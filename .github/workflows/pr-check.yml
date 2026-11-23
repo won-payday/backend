@@ -1,0 +1,92 @@
+# PR 규칙 검사: 브랜치 이름, PR 제목, 대상 브랜치를 확인하고 PR 제목에 맞는 라벨을 붙입니다.
+# Private 레포는 무료 플랜에서 merge를 막을 수 없으므로, 규칙에 맞지 않으면 빨간 X로 알려 줍니다.
+# 빨간 X가 있는 PR은 merge하지 않는 것이 팀 규칙입니다.
+# 사용 시간 절약: 코드 push(synchronize) 때는 돌지 않고, PR을 열거나 제목을 고칠 때만 실행합니다.
+name: PR 규칙 검사
+
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+
+permissions:
+  pull-requests: write   # 라벨 붙이기
+  issues: write          # 라벨 붙이기 (GitHub에서 PR 라벨은 이슈 API를 씀)
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 규칙 검사
+        id: rules
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          fail=0
+          sum() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          err() { echo "::error::$1"; sum "- ❌ $1"; fail=1; }
+          ok()  { sum "- ✅ $1"; }
+
+          TYPES='feat|fix|refactor|test|docs|style|chore|db'
+          BRANCH_RE='^(feat|fix|refactor|docs|chore|test|hotfix)/#[0-9]+-[a-z0-9][a-z0-9-]*$'
+          TITLE_RE="^($TYPES): .+ \(#[0-9]+\)$"
+          RELEASE_RE='^release: v[0-9]+\.[0-9]+\.[0-9]+'
+          BRANCH_HELP="브랜치 이름은 'feat/#23-emergency-expense'처럼 '종류/#이슈번호-영어-소문자'로 만들어 주세요. (종류: feat, fix, refactor, docs, chore, test, hotfix)"
+          TITLE_HELP="PR 제목은 'feat: 긴급 지출 등록 API 추가 (#23)'처럼 '타입: 요약 (#이슈번호)'로 써 주세요. (타입: feat, fix, refactor, test, docs, style, chore, db)"
+
+          sum "## PR 규칙 검사"
+          sum "- 브랜치: \`$HEAD\` → \`$BASE\`"
+          sum "- 제목: $TITLE"
+          sum ""
+
+          check_branch() { if [[ "$HEAD" =~ $BRANCH_RE ]]; then ok "브랜치 이름"; else err "$BRANCH_HELP"; fi; }
+          check_title()  { if [[ "$TITLE" =~ $TITLE_RE ]]; then ok "PR 제목"; else err "$TITLE_HELP"; fi; }
+
+          case "$BASE" in
+            main)
+              if [ "$HEAD" = "develop" ]; then
+                if [[ "$TITLE" =~ $RELEASE_RE ]]; then ok "릴리스 PR 제목"
+                else err "develop → main PR 제목은 'release: v0.2.0 M2 핵심 흐름'처럼 써 주세요."; fi
+              elif [[ "$HEAD" =~ ^hotfix/ ]]; then
+                check_branch; check_title
+              else
+                err "main으로는 develop과 hotfix/ 브랜치만 PR을 올릴 수 있어요. 대상 브랜치(base)를 develop으로 바꿔 주세요."
+              fi ;;
+            develop)
+              if [ "$HEAD" = "main" ]; then
+                ok "hotfix 반영 PR (main → develop)"
+              else
+                check_branch; check_title
+              fi ;;
+            *)
+              ok "main·develop이 아닌 브랜치로 가는 PR은 검사하지 않아요." ;;
+          esac
+
+          # 제목 타입 → 라벨 (릴리스 노트 분류용)
+          type="${TITLE%%:*}"
+          case "$type" in
+            feat) label=feature ;;
+            fix) label=bug ;;
+            refactor) label=refactor ;;
+            docs) label=docs ;;
+            test|style|chore|db) label=chore ;;
+            *) label="" ;;
+          esac
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          exit $fail
+
+      - name: PR에 종류 라벨 붙이기
+        if: success() && steps.rules.outputs.label != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          LABEL: ${{ steps.rules.outputs.label }}
+        run: |
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label "$LABEL" \
+            || echo "::warning::'$LABEL' 라벨을 붙이지 못했어요. 레포에 라벨이 있는지 확인해 주세요."
