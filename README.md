@@ -17,7 +17,7 @@
 | AI | Spring AI (OpenAI) | 2.0.x (AI 기능 이슈에서 추가 예정) |
 | 보안 | Spring Security + JWT | Boot 관리 버전 |
 | 데이터 | Spring Data JPA, PostgreSQL | DB 17 |
-| 마이그레이션 | Flyway | Boot 관리 버전 |
+| 스키마 관리 | JPA `ddl-auto: update` + ERD 문서 (`docs/erd/`) | Flyway 미사용 |
 | API 문서 | springdoc-openapi (Swagger UI) | 3.1.1 |
 | 모니터링 | Actuator, Micrometer Prometheus | Boot 관리 버전 |
 | 테스트 | JUnit, Mockito | Boot 관리 버전 |
@@ -104,7 +104,6 @@ src/
 │     각 도메인 안: controller / service / repository / domain / dto
 ├─ main/resources/
 │  ├─ application.yml, application-prod.yml
-│  ├─ db/migration/      Flyway (V1__init.sql …)
 │  ├─ mock/mydata/       페르소나별 모의 마이데이터
 │  └─ prompts/           프롬프트 파일
 └─ test/
@@ -124,8 +123,10 @@ P번호는 산출물 시트에 있는 서비스 이용 흐름의 단계 번호�
 | 커밋·PR 제목 | `feat: 긴급 지출 등록 API 추가 (#23)` |
 | merge | 작업 브랜치 → develop은 Squash, develop → main은 Merge commit |
 | 리뷰 | 1명 이상 승인 + PR 검사·CI 통과 (빨간 X가 있으면 merge하지 않음) |
+| 리뷰어 | PR을 열면 자동 지정: 이채원 PR → 성루비(`quipu1`), 그 외 → 이채원(`cheiwonlee`) |
+| 리뷰 시간 | 요청받으면 30분 안에 확인. 늦으면 Slack 호출 (호출에 짜증내지 않기) |
 | API | `/api/v1/...`, JSON camelCase, 공통 응답 `{ success, data, error }` |
-| DB 변경 | Flyway 파일로만 (`V{번호}__{설명}.sql`) |
+| DB 변경 | 엔티티 수정 + `docs/erd/` 함께 수정, PR 제목 타입 `db:`. 컬럼 이름 변경·삭제는 Slack 공유 후 로컬 DB 초기화 |
 | 계산 | 금액·날짜·부족액은 규칙 기반 코드로만. LLM은 설명 생성에만 사용 |
 | 비밀값 | 코드·`application.yml`에 직접 쓰지 않음. 환경 변수 사용 |
 | AI 도구 | 작업 전 `AGENTS.md`를 따릅니다 |
@@ -149,7 +150,7 @@ GitHub(main) → Jenkins(빌드·테스트) → Docker Hub(이미지) → AWS SS
 | 영역 | 담당 |
 |---|---|
 | 백엔드 전체, 보안 | 이채원 |
-| AI(`ai/`), DB(`db/migration/`) | 박은비 |
+| AI(`ai/`), DB(엔티티·`docs/erd/`) | 박은비 |
 | 배포 설정(Dockerfile, Jenkinsfile, workflows) | 성루비 |
 
-리뷰 담당 경로는 `.github/CODEOWNERS`를 따릅니다.
+리뷰어는 `.github/workflows/auto-reviewer.yml`이 PR 작성자를 보고 자동으로 지정합니다.
