@@ -1,0 +1,20 @@
+# 배포(prod) 프로필: 모든 접속 정보는 환경 변수로만 받습니다. 기본값을 두지 않습니다.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    properties:
+      hibernate:
+        format_sql: false
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}

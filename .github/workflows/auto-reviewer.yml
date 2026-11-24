@@ -1,0 +1,39 @@
+name: 리뷰어 자동 지정
+
+# 팀 컨벤션 4번: PR 작성자에 따라 리뷰어를 정합니다.
+#   cheiwonlee(이채원) → quipu1(성루비)
+#   eunbii0(박은비)·그 외 팀원 → cheiwonlee(이채원)
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  assign:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: 작성자에 맞는 리뷰어 지정
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          case "$AUTHOR" in
+            cheiwonlee) REVIEWER="quipu1" ;;
+            *)          REVIEWER="cheiwonlee" ;;
+          esac
+
+          if [ "$AUTHOR" = "$REVIEWER" ]; then
+            echo "작성자와 리뷰어가 같아 건너뜁니다."
+            exit 0
+          fi
+
+          if gh pr edit "$PR_NUMBER" --repo "$REPO" --add-reviewer "$REVIEWER"; then
+            echo "### 리뷰어 지정: @$REVIEWER (30분 안에 확인)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::리뷰어 $REVIEWER 지정에 실패했습니다. 레포 접근 권한을 확인하고 PR 화면에서 직접 지정해 주세요."
+          fi

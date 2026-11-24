@@ -6,7 +6,7 @@
 ## 프로젝트
 
 - WON Life Planning: 마이데이터 기반 현금흐름·목표 분석 후 자금 부족 시 대안을 제시하는 서비스의 백엔드
-- Java 21, Spring Boot 4.1.x, Spring AI 2.0.x, Spring Data JPA, PostgreSQL 17, Flyway, Gradle
+- Java 21, Spring Boot 4.1.x, Spring AI 2.0.x, Spring Data JPA, PostgreSQL 17, Gradle
 - 기본 패키지: `com.won.lifeplanning`
 - 도메인 패키지 안 구조: `controller / service / repository / domain / dto`
 
@@ -25,7 +25,7 @@
 1. **금융 계산은 규칙 기반 Java 코드로만** 작성합니다. 금액·날짜·부족액·대안 비용을 LLM에게 계산시키지 않습니다. `ai/` 패키지는 계산 도구(tool) 호출과 설명 문장 생성만 맡습니다.
 2. **금액은 `long`(원 단위) 또는 `BigDecimal`** 을 씁니다. `double`/`float`로 금액을 다루지 않습니다.
 3. **테스트 기대값은 `src/test/resources/fixtures/`의 페르소나 기대값 표**에서 가져옵니다. 기대값을 직접 계산해 만들거나 구현 결과를 그대로 기대값으로 쓰지 않습니다. 표에 없는 경우는 테스트에 `// TODO: 기대값 팀 확인 필요`를 남기고 보고합니다.
-4. **DB 스키마 변경은 새 Flyway 파일**(`src/main/resources/db/migration/V{다음번호}__{설명}.sql`)로만 합니다. 이미 있는 마이그레이션 파일은 수정하지 않습니다. JPA `ddl-auto`로 스키마를 바꾸지 않습니다.
+4. **DB 스키마는 엔티티로 관리합니다.** Flyway는 쓰지 않고 JPA `ddl-auto: update`가 테이블을 맞춥니다. 엔티티의 테이블·컬럼을 바꾸면 `docs/erd/`도 같은 작업에서 함께 고치고, 결과 보고에 "DB 변경"으로 적습니다. 컬럼 이름 변경·삭제는 자동 반영되지 않으니 팀 공유가 필요하다고 보고합니다.
 5. **의존성을 추가하지 않습니다.** `build.gradle`에 라이브러리가 필요하다고 판단되면 코드를 쓰지 말고 이유와 함께 제안만 합니다.
 6. **비밀값을 코드에 쓰지 않습니다.** DB 비밀번호, JWT 시크릿, API 키는 환경 변수(`${DB_PASSWORD}` 등)로만 참조합니다. `.env`, `application-local.yml`을 읽거나 내용을 출력하지 않습니다.
 7. **API 형식을 지킵니다.** 경로는 `/api/v1/...`, JSON은 camelCase, 응답은 공통 형식 `{ success, data, error }`. 기존 API의 요청·응답을 바꾸면 결과 보고에 "API 변경"으로 따로 적습니다(프론트와 공유해야 함).
@@ -50,5 +50,5 @@
 
 1. 바꾼 파일 목록과 각 변경 이유 (한 줄씩)
 2. 실행한 테스트와 결과
-3. API 변경, DB 변경(Flyway 파일명), 필요한 의존성 제안이 있으면 따로 표시
+3. API 변경, DB 변경(바뀐 엔티티·컬럼), 필요한 의존성 제안이 있으면 따로 표시
 4. 확신이 없는 부분, 팀 확인이 필요한 부분
