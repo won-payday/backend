@@ -13,17 +13,17 @@
 | 구분 | 기술 | 버전 |
 |---|---|---|
 | 언어 | Java | 21 (LTS) |
-| 프레임워크 | Spring Boot | 4.1.x |
-| AI | Spring AI (OpenAI) | 2.0.x |
+| 프레임워크 | Spring Boot | 4.1.2 |
+| AI | Spring AI (OpenAI) | 2.0.x (AI 기능 이슈에서 추가 예정) |
 | 보안 | Spring Security + JWT | Boot 관리 버전 |
 | 데이터 | Spring Data JPA, PostgreSQL | DB 17 |
 | 마이그레이션 | Flyway | Boot 관리 버전 |
-| API 문서 | springdoc-openapi (Swagger UI) | Boot 4.1 호환 버전 |
+| API 문서 | springdoc-openapi (Swagger UI) | 3.1.1 |
 | 모니터링 | Actuator, Micrometer Prometheus | Boot 관리 버전 |
 | 테스트 | JUnit, Mockito | Boot 관리 버전 |
-| 빌드 | Gradle (Wrapper) | Wrapper에 고정 |
+| 빌드 | Gradle (Wrapper) | 8.14.3 |
 
-> 프로젝트 생성일에 확정한 정확한 버전(예: 4.1.2)으로 위 표를 바꿔 적고, 프로젝트 기간 동안은 올리지 않습니다.
+> 위 버전은 프로젝트 생성일(2026-11-24) 기준으로 고정했습니다. 프로젝트 기간 동안은 올리지 않습니다.
 
 ---
 
@@ -67,7 +67,7 @@ docker run -d --name wlp-postgres \
 
 | 확인 주소 | 내용 |
 |---|---|
-| http://localhost:8080/swagger-ui/index.html | API 명세 (Swagger) |
+| http://localhost:8080/swagger-ui.html | API 명세 (Swagger) |
 | http://localhost:8080/actuator/health | 서버 상태 |
 | http://localhost:8080/actuator/prometheus | 모니터링 지표 |
 
