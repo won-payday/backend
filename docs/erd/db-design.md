@@ -1,7 +1,7 @@
 # WON Life Planning DB 설계서 v0.4
 
-> 작성: 박은비 · 2026-11-24 · 기준 스키마: [`V1__init.sql`](../src/main/resources/db/migration/V1__init.sql) (#8)  
-> 관련 문서: [AI 대안 비교 (LLM·임베딩)](ai-llm-embedding-comparison.md)
+> 작성: 박은비 · 2026-11-24 · 기준 스키마: [`schema.sql`](schema.sql) (참고용 DDL) · 규칙: [DB 생성·변경 기준](DB_RULES.md)  
+> 관련 문서: [AI 대안 비교 (LLM·임베딩)](../ai-llm-embedding-comparison.md)
 
 ## 이 문서 읽는 법
 
@@ -72,7 +72,7 @@ WON Life Planning DB는 PostgreSQL 하나에 테이블 26개이고, 서비스 �
 
 **ERD 01 회원·로그인**
 
-![ERD 01 회원·로그인](images/erd/01-member.png)
+![ERD 01 회원·로그인](images/01-member.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -141,7 +141,7 @@ erDiagram
 
 **ERD 02 마이데이터**
 
-![ERD 02 마이데이터](images/erd/02-mydata.png)
+![ERD 02 마이데이터](images/02-mydata.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -214,7 +214,7 @@ erDiagram
 
 **ERD 03 내 재무 정보**
 
-![ERD 03 내 재무 정보](images/erd/03-finance.png)
+![ERD 03 내 재무 정보](images/03-finance.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -352,7 +352,7 @@ erDiagram
 
 **ERD 04 목표·긴급 지출**
 
-![ERD 04 목표·긴급 지출](images/erd/04-goals.png)
+![ERD 04 목표·긴급 지출](images/04-goals.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -439,7 +439,7 @@ erDiagram
 
 **ERD 05 분석·진단**
 
-![ERD 05 분석·진단](images/erd/05-analysis.png)
+![ERD 05 분석·진단](images/05-analysis.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -554,7 +554,7 @@ erDiagram
 
 **ERD 06 대안·실행 계획**
 
-![ERD 06 대안·실행 계획](images/erd/06-alternatives.png)
+![ERD 06 대안·실행 계획](images/06-alternatives.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -674,7 +674,7 @@ erDiagram
 
 **ERD 07 상품 연결**
 
-![ERD 07 상품 연결](images/erd/07-products.png)
+![ERD 07 상품 연결](images/07-products.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -789,7 +789,7 @@ erDiagram
 
 **ERD 08 PB 상담·기록**
 
-![ERD 08 PB 상담·기록](images/erd/08-pb-audit.png)
+![ERD 08 PB 상담·기록](images/08-pb-audit.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>
@@ -870,7 +870,7 @@ erDiagram
 
 **ERD 09 AI·RAG**
 
-![ERD 09 AI·RAG](images/erd/09-ai-rag.png)
+![ERD 09 AI·RAG](images/09-ai-rag.png)
 
 <details>
 <summary>Mermaid 원본 보기</summary>

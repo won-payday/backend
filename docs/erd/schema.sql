@@ -1,8 +1,11 @@
 -- =====================================================================
 -- WON Life Planning - 초기 DB 스키마 (설계 v0.4, 2026-11-24, 테이블 26개)
--- Flyway V1. 이 파일은 적용 후 수정하지 않는다. 변경은 V2__... 새 파일로.
---  설계 문서·ERD: 프로젝트 DB 설계서 v0.4 참고
--- PostgreSQL 17 + pgvector (확장 vector, uuid-ossp 필요)
+-- [참고용 DDL] 실행하는 파일이 아니라 설계 기준으로 읽는 파일입니다.
+--  실제 테이블은 JPA Entity(ddl-auto)가 만들고, JPA가 못 만드는 것만
+--  src/main/resources/db/init/init.sql 에서 만듭니다. 규칙: docs/erd/DB_RULES.md
+--  테이블·컬럼을 바꾸면 Entity·이 파일·ERD(db-design.md)를 같은 PR에서 함께 고칩니다.
+--  설계 문서·ERD: docs/erd/db-design.md
+-- PostgreSQL 17 + pgvector
 --  * 금액은 모두 BIGINT(원 단위), 금리/수익률은 NUMERIC(5,2) (%)
 --  * 상태/유형 값은 VARCHAR + CHECK (JPA @Enumerated(STRING) 과 맞추기 쉬움)
 --  * [MVP] = 1차 개발 필수, [선택] = 시간 되면
@@ -32,7 +35,6 @@
 -- =====================================================================
 
 CREATE EXTENSION IF NOT EXISTS vector;
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- ---------------------------------------------------------------------
 -- 1. 회원 · 동의 · 마이데이터
@@ -510,7 +512,7 @@ CREATE TABLE knowledge_documents (
 -- [MVP] 벡터 저장소 - Spring AI PgVectorStore 기본 구조와 동일
 --  metadata 예: {"documentId":1,"productId":3,"docType":"TERMS","page":2}
 CREATE TABLE vector_store (
-    id              UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+    id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,   -- PostgreSQL 기본 함수 (uuid-ossp 확장 불필요)
     content         TEXT,
     metadata        JSON,
     embedding       VECTOR(1536)                        -- TODO 임베딩 모델 미정. 모델 차원 수와 반드시 일치시킬 것
