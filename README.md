@@ -41,10 +41,8 @@ docker run -d --name wlp-postgres \
   -e POSTGRES_DB=lifeplanning \
   -e POSTGRES_USER=wlp \
   -e POSTGRES_PASSWORD=wlp-local \
-  -p 5432:5432 pgvector/pgvector:pg17
+  -p 5432:5432 postgres:17
 ```
-
-`pgvector/pgvector:pg17`은 PostgreSQL 17에 AI 검색용 확장(pgvector)이 들어 있는 이미지입니다. 앱을 처음 실행하면 JPA가 테이블을 만들고, 이어서 `db/init/init.sql`이 pgvector 확장과 JPA가 못 만드는 테이블·인덱스를 만듭니다. 자세한 규칙은 [`docs/erd/DB_RULES.md`](docs/erd/DB_RULES.md)를 봅니다.
 
 ### 3. 환경 변수
 
