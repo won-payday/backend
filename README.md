@@ -16,7 +16,7 @@
 |---|---|---|
 | 언어 | Java | 21 (LTS) |
 | 프레임워크 | Spring Boot | 4.1.2 |
-| AI | Spring AI (OpenAI) | 2.0.x (AI 기능 이슈에서 추가 예정) |
+| AI | Spring AI (OpenAI) | 2.0.0 |
 | 보안 | Spring Security + JWT | Boot 관리 버전 |
 | 데이터 | Spring Data JPA, PostgreSQL | DB 17 |
 | 스키마 관리 | JPA `ddl-auto: update` + ERD 문서 (`docs/erd/`) | Flyway 미사용 |
@@ -84,6 +84,10 @@ docker run -d --name wlp-postgres \
 LLM 응답 및 금융 배분 테스트의 기대값은 `src/test/resources/fixtures/`의 **페르소나 기대값 표**를 기준으로 합니다. AI가 만든 값을 기대값으로 쓰지 않습니다.
 
 ---
+
+## AI 모델 호출
+
+기본적으로 AI는 비활성화되어 있어 API 키 없이 일반 기능을 개발할 수 있습니다. 실제 호출 설정, 보안 및 테스트는 [AI 개발 가이드](docs/ai/README.md)를 참고합니다.
 
 ## 폴더 구조
 
