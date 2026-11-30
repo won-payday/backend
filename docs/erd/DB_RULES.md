@@ -19,10 +19,12 @@
 
 ## 3. 설계 문서
 
-- `docs/erd/` 아래 버전별 `v0.1/`, `v0.2/` 등을 사용한다. 승인된 최신 버전은 README에 표시하며 CHANGELOG에 변경 이유를 기록한다.
-- 각 버전은 ERD, 데이터 사전, 확보된 참고용 schema/seed SQL을 함께 관리한다. v0.1은 원본 기준선으로 보존하고 이후 변경은 새 버전에 기록한다.
-- 승인된 설계가 구현 목표이며 실제 생성은 Entity가 담당한다. 불일치 발견 시 DB 담당자와 확인하고 Entity·DDL·ERD·관련 DTO/API를 같은 작업에서 맞춘다.
-- 이전 Life Planning DB v0.4, ERD 이미지, 참고 SQL, AI/임베딩 비교는 [archive](../archive/life-planning/README.md)에 보존하며 현행 설계 또는 실행 파일로 사용하지 않는다.
+- 최신 승인 버전 및 파일 구성은 [ERD 관리 README](README.md)를 기준으로 확인합니다. 실제 승인된 버전이 없거나 문서가 누락되면 담당자에게 확인합니다.
+- 주요 설계 기준선만 버전 폴더로 보존하고 사소한 수정은 Git commit/PR로 추적합니다. [CHANGELOG.md](CHANGELOG.md)에 상태, 변경 사유, 영향 범위, Issue/PR을 기록합니다.
+- 각 기준선은 Mermaid ERD.md와 DATA_DICTIONARY.md를 필수로 관리합니다. 참고용 PostgreSQL schema.sql은 권장, 모의 seed.sql과 이미지/DBML 원본은 선택입니다. 데이터 사전에는 타입·PK/FK·NULL·DEFAULT·제약·인덱스·관계·업무 의미·단위·상태·출처·기준일·갱신 시점을 정의합니다.
+- 최초 설계 확정은 문서 PR로 먼저 진행할 수 있습니다. 구현 이후 실제 스키마 변경은 ERD·데이터 사전·Entity 및 관련 DTO/API/AI 계약/fixture를 동일 PR에서 맞춥니다. 참고 DDL이 존재하면 함께 수정합니다.
+- 승인된 설계가 구현 목표이며 실제 DB 매핑은 Entity가 담당합니다. 불일치가 발견되면 담당자에게 보고하고 임의로 테이블/컬럼을 추가하지 않습니다.
+- 이전 Life Planning DB v0.4 및 관련 자료는 [archive](../archive/life-planning/README.md)에 보존하며 현행 설계 또는 실행 파일로 사용하지 않습니다.
 
 ## 4. 이름 및 타입
 
@@ -55,7 +57,7 @@
 ## 6. 변경 절차
 
 1. Issue에 변경 대상·사유를 작성하고 DB 담당자 및 관련 개발자와 공유한다.
-2. ERD/데이터 사전과 참고용 DDL을 먼저 수정한다.
+2. ERD/데이터 사전을 먼저 수정하고 참고용 DDL이 있으면 함께 수정한다. 최초 설계 확정은 문서 PR로 분리할 수 있다.
 3. Entity/Repository/DTO 및 관련 API·Fixture를 함께 수정한다.
 4. 로컬 PostgreSQL에서 테이블, 컬럼, 제약조건, 기존 데이터 영향을 확인한다.
 5. `db: 요약 (#이슈)` PR에서 관련 자료와 검증 결과를 함께 리뷰한다.
@@ -77,7 +79,8 @@
 
 ## 8. PR 체크
 
-- [ ] Entity·ERD·데이터 사전·참고용 DDL 일치
+- [ ] 최신 승인 ERD 확인, Entity·ERD·데이터 사전·참고용 DDL(있는 경우) 일치
+- [ ] README 승인 버전 및 CHANGELOG 변경 사유·관련 PR 확인
 - [ ] 관련 API 및 AI DTO, 금액·금리·비중 단위 확인
 - [ ] 중복 방지·부분 실행·데이터 출처 및 개인정보 확인
 - [ ] 기존 데이터 영향 및 필요한 변경 SQL 공유
