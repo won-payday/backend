@@ -45,6 +45,12 @@
 7. **API 형식을 지킵니다.** 경로는 `/api/v1/...`, JSON은 camelCase, 응답은 공통 형식 `{ success, data, error }`. 기존 API의 요청·응답을 바꾸면 결과 보고에 "API 변경"으로 따로 적습니다(프론트와 공유해야 함).
 8. **요청받은 범위만 수정합니다.** 관련 없는 파일의 포맷팅, 이름 변경, 리팩터링을 하지 않습니다.
 
+## REST API 설계 참조 규칙
+
+- API 작업 전 [API 관리 문서](docs/api/README.md)에서 승인 상태를 확인하고 승인된 OpenAPI 원본 및 API_RULES를 읽습니다. 미승인 초안은 리뷰에 활용하되 확정 계약으로 간주하지 않습니다.
+- REST API와 내부 AI JSON 계약을 분리합니다. API 변경 시 OpenAPI, Controller/DTO, 관련 테스트, 변경 이력을 함께 수정하고 FE에 공유합니다. 실제 Springdoc /v3/api-docs와 설계 원본을 대조합니다.
+- 설계용 YAML 등록만으로 실제 Swagger에 자동 반영되지 않습니다. DEV Gateway/보안 설정과 의존성을 승인 없이 바꾸지 않습니다.
+
 ## DB 설계 참조 규칙
 
 - DB, Entity, Repository, 데이터 관련 DTO/API 및 AI 입력·출력 계약 작업 전 [ERD 관리 README](docs/erd/README.md)에서 최신 승인 버전을 확인하고 해당 ERD.md, DATA_DICTIONARY.md 및 [DB_RULES.md](docs/erd/DB_RULES.md)를 읽습니다. 참고 DDL이 있으면 대조합니다.
