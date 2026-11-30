@@ -1,0 +1,10 @@
+# 고객별 합성 금융 데이터 v1.0 (BE #3 / #53 / #58)
+
+- ERD PR #48 2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec 및 AI PR #52 리뷰 기준. 모든 고객 정보 합성, 실제 개인정보/비밀번호/키 없음. example.invalid 이메일과 로그인 비활성 sentinel hash. 상품 master 공식 출처와 모의 고객 계약 분리.
+- customer_seed.json: 482행, 25개 테이블. profiles는 서비스 입력/기존 확보금/선호도(정규 테이블 아님); _key 및 FK 문자열은 논리키. KRW 정수, DECIMAL_RATIO, KST. 4개 모의 적용약정 별도. P01/WON 만기 2027-05-11, S05 180일은 별개 사례. 증권 보유 평가·매입·분류 합성, 순수 예수금과 평가액 별개. 적금 10회 인정은 모의 판정, 실제 인정 미확인.
+- 5명 모두 3개 완료 급여 주기 및 11/25 현재 거래. P01은 검산 시트 기준 급여 320만, 생활비125만, 대출50만, 적금60만, 본인 이동85만, 급여계좌345만, 기타535만, 금융자산2320만(급여 포함), 대출8500만. 과거 적금 11/7건 전체, 카드 4청구월(현재 확정 미납 포함)·취소, 정기 상환 3건·예정, Q001~Q003. P02 대출 조회 성공 0건; P03 급여200만·필수 생활비140만+대출70만(희망 저축5만 별도); P04 우대조건 직전; P05 대출 실패·카드 부분 조회/청구 실패·증권 미연결. P02~P05 나머지 수치와 일정, 카드 승인·청구·취소, 대출 원리금 분해, 거래일·기초잔액 등 신규 합성 가정. 미래 원리금 분해와 실은행 견적은 미확인 null. 대출 lifetime 전체 이력 없음. 증권 기간 시작 예수금999,000원+합성 이자1,000원. 카드 결제 20일 휴일 이월, 마감 24일 전월(모의). 승인과 청구 출금 중복 금지, 본인 계좌 이동 통합 소비/순현금흐름 제외. Q004~Q006은 테스트 전용.
+- mydata_projections.json: MYDATA_MAPPING.md 15개 영역 선별 필드 투영, 실제 API 응답/완전 provider schema 아님. 메타 mock wrapper, 코드표·필수값 미확인 null/생략, 가명 ID만. 실제 DTO/인증 검증 별도. BANK-004 투영은 적금 전체 납입을 포함해 공통 조회 메타 기간과 다를 수 있으며 실제 호출 단위별 완전한 응답을 뜻하지 않음.
+- customer_debt_input.json: P01 이전 debt-input에 상환·예정 지출 연결. 독립 기대값 미포함. 기존 테스트 fixture는 변경 없음. 미래 원리금 분해 null, 총 50만 plannedCashflows에서 확인, 중복 합산 금지.
+- seed_customers.sql: 별도 개인 PostgreSQL 17 DB 이름 payday_seed_review만 허용. PR #48 schema.sql, seed_products.sql 먼저. 기존 고객/모의 약정 중복은 오류/롤백. 기존 상품 code를 사용해 내부 PK 연결, RETURNING id. 본 SQL이 Q001~Q003 포함하므로 별도 seed_repayment_quotes.sql 중복 실행 금지. 로그인 테스트용 사용자 아님. 
+- 예시 (개인 DB): createdb payday_seed_review; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f schema.sql; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f ../seed_products.sql; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f seed_customers.sql. DB 접속 설정은 팀 로컬 환경. 
+- validation.json: 열·타입·필수·FK·단순 enum·unique·잔액/납입/청구/견적 합계 정적 검사. 모든 SQL CHECK나 실제 실행을 증명하지 않음. PostgreSQL/Repository/LLM/CI/실제 provider DTO NOT_RUN. 기대값은 별도 테스트 fixtures 및 검산 시트에서만 사용.

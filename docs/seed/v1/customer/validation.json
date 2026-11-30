@@ -1,0 +1,298 @@
+{
+  "datasetVersion": "2026-12-01-customer-v1",
+  "validation": "STATIC_ONLY",
+  "rows": 482,
+  "tableCounts": {
+    "product_terms": 4,
+    "savings_benefit": 4,
+    "users": 5,
+    "finance_sync": 75,
+    "bank_account": 6,
+    "payday_setting": 5,
+    "expense_schedule": 15,
+    "card": 5,
+    "savings_contract": 4,
+    "savings_benefit_progress": 8,
+    "auto_transfer": 2,
+    "loan": 2,
+    "loan_schedule": 8,
+    "securities_account": 1,
+    "securities_holding": 2,
+    "securities_transaction": 1,
+    "bank_transaction": 106,
+    "transaction_match": 33,
+    "loan_repayment": 6,
+    "savings_deposit": 36,
+    "card_bill": 16,
+    "card_usage": 64,
+    "card_bill_line": 48,
+    "planned_cashflow": 23,
+    "loan_repayment_quote": 3
+  },
+  "personas": [
+    {
+      "personaId": "P01",
+      "bankAccounts": 2,
+      "bankTransactions": 33,
+      "savingsContracts": 2,
+      "loans": 1,
+      "cardBills": 4,
+      "securitiesAccounts": 1,
+      "lookup": {
+        "bank": "SUCCESS",
+        "card": "SUCCESS",
+        "loan": "SUCCESS",
+        "securities": "SUCCESS"
+      }
+    },
+    {
+      "personaId": "P02",
+      "bankAccounts": 1,
+      "bankTransactions": 19,
+      "savingsContracts": 1,
+      "loans": 0,
+      "cardBills": 4,
+      "securitiesAccounts": 0,
+      "lookup": {
+        "bank": "SUCCESS",
+        "card": "SUCCESS",
+        "loan": "SUCCESS",
+        "securities": "SUCCESS"
+      }
+    },
+    {
+      "personaId": "P03",
+      "bankAccounts": 1,
+      "bankTransactions": 19,
+      "savingsContracts": 0,
+      "loans": 1,
+      "cardBills": 4,
+      "securitiesAccounts": 0,
+      "lookup": {
+        "bank": "SUCCESS",
+        "card": "SUCCESS",
+        "loan": "SUCCESS",
+        "securities": "SUCCESS"
+      }
+    },
+    {
+      "personaId": "P04",
+      "bankAccounts": 1,
+      "bankTransactions": 19,
+      "savingsContracts": 1,
+      "loans": 0,
+      "cardBills": 4,
+      "securitiesAccounts": 0,
+      "lookup": {
+        "bank": "SUCCESS",
+        "card": "SUCCESS",
+        "loan": "SUCCESS",
+        "securities": "NOT_CONNECTED"
+      }
+    },
+    {
+      "personaId": "P05",
+      "bankAccounts": 1,
+      "bankTransactions": 16,
+      "savingsContracts": 0,
+      "loans": 0,
+      "cardBills": 0,
+      "securitiesAccounts": 0,
+      "lookup": {
+        "bank": "SUCCESS",
+        "card": "PARTIAL",
+        "loan": "FAILED",
+        "securities": "NOT_CONNECTED"
+      }
+    }
+  ],
+  "checks": {
+    "schemaColumnsTypesRequired": "PASS",
+    "foreignKeys": "PASS",
+    "uniqueConstraints": "PASS",
+    "simpleEnumChecks": "PASS",
+    "bankBalanceReconciliation": "PASS",
+    "savingsPrincipalReconciliation": "PASS",
+    "loanAndCardAmounts": "PASS",
+    "normalQuoteTotals": "PASS",
+    "P01SheetBalance": "PASS",
+    "P02SuccessEmptyVsP05Failure": "PASS",
+    "P03ShortfallInput": "PASS"
+  },
+  "P01": {
+    "salaryAccountBalance": 3450000,
+    "otherAccountBalance": 5350000,
+    "totalFinancialAssets": 23200000,
+    "currentRiskRatio": 0.25862068965517243,
+    "completedSalaryCycles": [
+      {
+        "persona": "P01",
+        "start": "2026-08-25",
+        "end_exclusive": "2026-09-23",
+        "salary": 3200000,
+        "opening_balance": 250000,
+        "closing_balance": 250000,
+        "bank_outflow": 3200000
+      },
+      {
+        "persona": "P01",
+        "start": "2026-09-23",
+        "end_exclusive": "2026-10-23",
+        "salary": 3200000,
+        "opening_balance": 250000,
+        "closing_balance": 250000,
+        "bank_outflow": 3200000
+      },
+      {
+        "persona": "P01",
+        "start": "2026-10-23",
+        "end_exclusive": "2026-11-25",
+        "salary": 3200000,
+        "opening_balance": 250000,
+        "closing_balance": 250000,
+        "bank_outflow": 3200000
+      }
+    ]
+  },
+  "historicalCycles": [
+    {
+      "persona": "P01",
+      "start": "2026-08-25",
+      "end_exclusive": "2026-09-23",
+      "salary": 3200000,
+      "opening_balance": 250000,
+      "closing_balance": 250000,
+      "bank_outflow": 3200000
+    },
+    {
+      "persona": "P01",
+      "start": "2026-09-23",
+      "end_exclusive": "2026-10-23",
+      "salary": 3200000,
+      "opening_balance": 250000,
+      "closing_balance": 250000,
+      "bank_outflow": 3200000
+    },
+    {
+      "persona": "P01",
+      "start": "2026-10-23",
+      "end_exclusive": "2026-11-25",
+      "salary": 3200000,
+      "opening_balance": 250000,
+      "closing_balance": 250000,
+      "bank_outflow": 3200000
+    },
+    {
+      "persona": "P02",
+      "start": "2026-08-25",
+      "end_exclusive": "2026-09-23",
+      "salary": 2800000,
+      "opening_balance": 200000,
+      "closing_balance": 1700000,
+      "bank_outflow": 1300000
+    },
+    {
+      "persona": "P02",
+      "start": "2026-09-23",
+      "end_exclusive": "2026-10-23",
+      "salary": 2800000,
+      "opening_balance": 1700000,
+      "closing_balance": 3200000,
+      "bank_outflow": 1300000
+    },
+    {
+      "persona": "P02",
+      "start": "2026-10-23",
+      "end_exclusive": "2026-11-25",
+      "salary": 2800000,
+      "opening_balance": 3200000,
+      "closing_balance": 4700000,
+      "bank_outflow": 1300000
+    },
+    {
+      "persona": "P03",
+      "start": "2026-08-25",
+      "end_exclusive": "2026-09-23",
+      "salary": 2000000,
+      "opening_balance": 600000,
+      "closing_balance": 500000,
+      "bank_outflow": 2100000
+    },
+    {
+      "persona": "P03",
+      "start": "2026-09-23",
+      "end_exclusive": "2026-10-23",
+      "salary": 2000000,
+      "opening_balance": 500000,
+      "closing_balance": 400000,
+      "bank_outflow": 2100000
+    },
+    {
+      "persona": "P03",
+      "start": "2026-10-23",
+      "end_exclusive": "2026-11-25",
+      "salary": 2000000,
+      "opening_balance": 400000,
+      "closing_balance": 300000,
+      "bank_outflow": 2100000
+    },
+    {
+      "persona": "P04",
+      "start": "2026-08-25",
+      "end_exclusive": "2026-09-23",
+      "salary": 2600000,
+      "opening_balance": 100000,
+      "closing_balance": 1300000,
+      "bank_outflow": 1400000
+    },
+    {
+      "persona": "P04",
+      "start": "2026-09-23",
+      "end_exclusive": "2026-10-23",
+      "salary": 2600000,
+      "opening_balance": 1300000,
+      "closing_balance": 2500000,
+      "bank_outflow": 1400000
+    },
+    {
+      "persona": "P04",
+      "start": "2026-10-23",
+      "end_exclusive": "2026-11-25",
+      "salary": 2600000,
+      "opening_balance": 2500000,
+      "closing_balance": 3700000,
+      "bank_outflow": 1400000
+    },
+    {
+      "persona": "P05",
+      "start": "2026-08-25",
+      "end_exclusive": "2026-09-23",
+      "salary": 3000000,
+      "opening_balance": 400000,
+      "closing_balance": 2200000,
+      "bank_outflow": 1200000
+    },
+    {
+      "persona": "P05",
+      "start": "2026-09-23",
+      "end_exclusive": "2026-10-23",
+      "salary": 3000000,
+      "opening_balance": 2200000,
+      "closing_balance": 4000000,
+      "bank_outflow": 1200000
+    },
+    {
+      "persona": "P05",
+      "start": "2026-10-23",
+      "end_exclusive": "2026-11-25",
+      "salary": 3000000,
+      "opening_balance": 4000000,
+      "closing_balance": 5800000,
+      "bank_outflow": 1200000
+    }
+  ],
+  "actualPostgresql": "NOT_RUN",
+  "repository": "NOT_RUN",
+  "llm": "NOT_RUN",
+  "fullProviderDto": "NOT_RUN"
+}
