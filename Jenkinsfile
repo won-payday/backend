@@ -17,14 +17,15 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                script {
-                    if (env.BRANCH_NAME != 'develop' || env.CHANGE_ID || env.TAG_NAME) {
-                        error('Only develop branch can deploy to DEV')
-                    }
-                }
-
                 deleteDir()
-                checkout scm
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: '*/develop']],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/won-payday/backend.git',
+                        credentialsId: 'github-pat'
+                    ]]
+                ])
 
                 script {
                     env.GIT_SHA = sh(
@@ -34,12 +35,14 @@ pipeline {
 
                     env.IMAGE = "${env.IMAGE_REPO}:was-dev-${env.GIT_SHA}"
                 }
+                echo "Deploy source: ${env.GIT_SHA}"
             }
         }
 
         stage('Build & Test') {
             steps {
                 script { env.WLP_NOTIFY_PHASE = 'build-test' }
+                sh 'test -f Dockerfile'
                 sh 'docker build --platform linux/amd64 -t "$IMAGE" .'
             }
         }
