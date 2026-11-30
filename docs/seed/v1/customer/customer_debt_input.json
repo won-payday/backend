@@ -69,7 +69,7 @@
         "amount": 650000,
         "completedAmount": 0,
         "certainty": "CONFIRMED",
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-RENT"
         ]
@@ -83,7 +83,7 @@
         "amount": 100000,
         "completedAmount": 0,
         "certainty": "CONFIRMED",
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-TEL"
         ]
@@ -97,7 +97,7 @@
         "amount": 200000,
         "completedAmount": 0,
         "certainty": "ESTIMATED",
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-VAR"
         ]
@@ -111,7 +111,7 @@
         "amount": 300000,
         "completedAmount": 0,
         "certainty": "CONFIRMED",
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-CARD-DEC"
         ]
@@ -125,7 +125,7 @@
         "amount": 500000,
         "completedAmount": 0,
         "certainty": "ESTIMATED",
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-L-SCH-01"
         ]
@@ -139,7 +139,7 @@
         "amount": 300000,
         "completedAmount": 0,
         "certainty": "ESTIMATED",
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-SAVE-DEC"
         ]
@@ -175,7 +175,7 @@
         "exemptionLimitUsed": 10000000,
         "exemptionRemainingAmount": 0,
         "nextExemptionDate": "2026-12-01",
-        "exemptionRuleStatus": "MOCK_ASSUMPTION",
+        "exemptionRuleStatus": "MOCK",
         "appliedTermsSummary": "2025-12-01 신규 모의 계약, 적용금리 4.5%, 해약금 요율 0.73% 가정. 연간 최초 원금 10% 면제 상품 공개조건; 정확한 갱신일 및 회차별 실제 처리 미확인. 모의 견적만 활용.",
         "sourceIds": [
           "MOCK-SCENARIO-C",
@@ -192,7 +192,7 @@
         "principalDue": null,
         "interestDue": null,
         "otherDue": null,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "sourceIds": [
           "P01-L-SCH-01"
         ]
