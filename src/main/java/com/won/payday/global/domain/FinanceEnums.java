@@ -38,4 +38,28 @@ public final class FinanceEnums {
     public enum Certainty { CONFIRMED, ESTIMATED, UNKNOWN }
     public enum EffectStatus { CONFIRMED, ESTIMATED, CONDITIONAL, UNKNOWN }
     public enum FeasibilityStatus { FEASIBLE, CONDITIONAL, INFEASIBLE }
+    public enum PaydayShiftRule { PREVIOUS_BUSINESS_DAY, NEXT_BUSINESS_DAY, CALENDAR_DAY, UNKNOWN }
+    public enum DedupStatus { CONFIRMED, AMBIGUOUS, DUPLICATE }
+    public enum TransactionDirection { IN, OUT, UNKNOWN }
+    public enum TransactionCategory { SALARY, OTHER_INCOME, FIXED_LIVING, FIXED_SAVING, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, NEEDS_CONFIRMATION, UNKNOWN }
+    public enum ClassificationStatus { CONFIRMED, CANDIDATE, NEEDS_CONFIRMATION, UNKNOWN }
+    public enum ExpenseScheduleType { RECURRING, ONE_TIME }
+    public enum AutoTransferStatus { ACTIVE, INACTIVE, UNKNOWN }
+    public enum ProductSaleStatus { ON_SALE, CLOSED, UNKNOWN }
+    public enum SavingsProductType { DEPOSIT, SAVINGS }
+    public enum MaturityHandling { AUTO_CLOSE, RENEW, MANUAL, UNKNOWN }
+    public enum ContractStatus { ACTIVE, CLOSED, UNKNOWN }
+    public enum SavingsBenefitProgressSourceType { MOCK, CUSTOMER_CONFIRMED, DERIVED, UNKNOWN }
+    public enum SavingsTransactionType { DEPOSIT, WITHDRAWAL, REVERSAL, OTHER }
+    public enum SavingsTransferMethod { AUTO_TRANSFER, MANUAL, UNKNOWN }
+    public enum FinancialTransactionStatus { COMPLETED, CANCELLED, UNKNOWN }
+    public enum LoanContractEventType { NEW, INCREASE, RENEWAL, EXTENSION, UNKNOWN }
+    public enum LoanInterestRateType { FIXED, VARIABLE, UNKNOWN }
+    public enum CardType { CREDIT, DEBIT, UNKNOWN }
+    public enum CardBillStatus { ESTIMATED, CONFIRMED, PARTIALLY_PAID, PAID, UNKNOWN }
+    public enum PlannedCashflowSourceType { USER_INPUT, MOCK, DERIVED }
+    public enum TransactionMatchStatus { CONFIRMED, CANDIDATE, REJECTED, AMBIGUOUS }
+    public enum AnalysisArchitecture { SPECIALISTS, SINGLE, PERSONAS }
+    public enum QuestionStatus { OPEN, ANSWERED, SKIPPED, UNKNOWN }
+    public enum ExecutionKind { MOCK_APPROVED, OBSERVED_SETTLEMENT }
 }
