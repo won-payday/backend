@@ -1,7 +1,7 @@
 # 우리WON 페이데이 — DB 생성·변경 기준
 
 > 최초 작성: 박은비 (2026-11-25) · 페이데이 전환 개정: 2026-11-30 (#30, #31)
-> [ERD v0.1 원본](https://app.notion.com/p/6bf3c9cbb5a4833f9b2f012987b9e7b4) · [팀 피드백](https://app.notion.com/p/4283c9cbb5a480618302e8cf73df0920) · [DB 보완안](https://app.notion.com/p/ee03c9cbb5a483288c7881130c6ea82b)
+> ERD v0.1 원본 · 팀 피드백 · DB 보완안
 
 ## 1. 기본 원칙
 
