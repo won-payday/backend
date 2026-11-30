@@ -1,0 +1,1744 @@
+{
+  "status": "DRY_RUN_ONLY",
+  "sourceSeedCommit": "595f1c9534957ea6ff9dba5f44ebd2b291703f17",
+  "note": "index zero-based; original source data unchanged; proposed normalized values are approved-dictionary-compatible, not executed SQL",
+  "changes": [
+    {
+      "dataset": "product",
+      "table": "financial_product",
+      "index": 0,
+      "logicalKey": "FREE",
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "financial_product",
+      "index": 1,
+      "logicalKey": "WON",
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "financial_product",
+      "index": 2,
+      "logicalKey": "HOME",
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "dataset": "product",
+      "table": "financial_product",
+      "index": 3,
+      "logicalKey": "SAMSUNG",
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "financial_product",
+      "index": 4,
+      "logicalKey": "NH",
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 0,
+      "logicalKey": "FREE",
+      "field": "code_kind",
+      "original": "BANK_PRODUCT_CODE",
+      "normalized": "BANK_PRODUCT"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 1,
+      "logicalKey": "WON",
+      "field": "code_kind",
+      "original": "BANK_PRODUCT_CODE",
+      "normalized": "BANK_PRODUCT"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 2,
+      "logicalKey": "HOME",
+      "field": "code_kind",
+      "original": "BANK_PRODUCT_CODE",
+      "normalized": "BANK_PRODUCT"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 3,
+      "logicalKey": "WON",
+      "field": "code_kind",
+      "original": "DISCLOSURE_PRODUCT_CODE",
+      "normalized": "FSS_PRODUCT"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 4,
+      "logicalKey": "SAMSUNG",
+      "field": "code_kind",
+      "original": "FUND_SHORT_CODE",
+      "normalized": "FUND_CLASS"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 5,
+      "logicalKey": "SAMSUNG",
+      "field": "code_kind",
+      "original": "FUND_STANDARD_CODE",
+      "normalized": "STANDARD_FUND"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 6,
+      "logicalKey": "NH",
+      "field": "code_kind",
+      "original": "FUND_SHORT_CODE",
+      "normalized": "FUND_CLASS"
+    },
+    {
+      "dataset": "product",
+      "table": "product_code",
+      "index": 7,
+      "logicalKey": "NH",
+      "field": "code_kind",
+      "original": "FUND_STANDARD_CODE",
+      "normalized": "STANDARD_FUND"
+    },
+    {
+      "dataset": "product",
+      "table": "product_terms",
+      "index": 0,
+      "logicalKey": "FREE:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "product_terms",
+      "index": 1,
+      "logicalKey": "WON:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "product_terms",
+      "index": 2,
+      "logicalKey": "HOME:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "dataset": "product",
+      "table": "product_terms",
+      "index": 3,
+      "logicalKey": "SAMSUNG:PROSPECTUS-2026-06-17",
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "product_terms",
+      "index": 4,
+      "logicalKey": "NH:PROSPECTUS-2026-11-19",
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 0,
+      "logicalKey": "FREE:SNAPSHOT-20261201",
+      "field": "condition_type",
+      "original": "AUTO_TRANSFER_COUNT",
+      "normalized": "COUNT"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 0,
+      "logicalKey": "FREE:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 1,
+      "logicalKey": "FREE:SNAPSHOT-20261201",
+      "field": "condition_type",
+      "original": "OR_CONDITION",
+      "normalized": "OTHER"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 1,
+      "logicalKey": "FREE:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 2,
+      "logicalKey": "WON:SNAPSHOT-20261201",
+      "field": "condition_type",
+      "original": "LINKED_ACCOUNT",
+      "normalized": "OTHER"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 2,
+      "logicalKey": "WON:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 3,
+      "logicalKey": "WON:SNAPSHOT-20261201",
+      "field": "condition_type",
+      "original": "OPEN_BANKING",
+      "normalized": "OTHER"
+    },
+    {
+      "dataset": "product",
+      "table": "savings_benefit",
+      "index": 3,
+      "logicalKey": "WON:SNAPSHOT-20261201",
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "dataset": "customer",
+      "table": "product_terms",
+      "index": 0,
+      "logicalKey": "FREE:MOCK-CONTRACT-20260105",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "product_terms",
+      "index": 1,
+      "logicalKey": "WON:MOCK-CONTRACT-20260511",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "product_terms",
+      "index": 2,
+      "logicalKey": "HOME:MOCK-CONTRACT-20251201",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "product_terms",
+      "index": 3,
+      "logicalKey": "HOME:MOCK-CONTRACT-P03",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 0,
+      "logicalKey": "FREE:MOCK-CONTRACT-20260105:AUTO_TRANSFER_11",
+      "field": "condition_type",
+      "original": "AUTO_TRANSFER_COUNT",
+      "normalized": "COUNT"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 0,
+      "logicalKey": "FREE:MOCK-CONTRACT-20260105:AUTO_TRANSFER_11",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 1,
+      "logicalKey": "FREE:MOCK-CONTRACT-20260105:INTERNET_OR_HOUSING_SUBSCRIPTION",
+      "field": "condition_type",
+      "original": "OR_CONDITION",
+      "normalized": "OTHER"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 1,
+      "logicalKey": "FREE:MOCK-CONTRACT-20260105:INTERNET_OR_HOUSING_SUBSCRIPTION",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 2,
+      "logicalKey": "WON:MOCK-CONTRACT-20260511:LINKED_ACCOUNT_AT_JOIN",
+      "field": "condition_type",
+      "original": "LINKED_ACCOUNT",
+      "normalized": "OTHER"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 2,
+      "logicalKey": "WON:MOCK-CONTRACT-20260511:LINKED_ACCOUNT_AT_JOIN",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 3,
+      "logicalKey": "WON:MOCK-CONTRACT-20260511:OPEN_BANKING_AT_MATURITY",
+      "field": "condition_type",
+      "original": "OPEN_BANKING",
+      "normalized": "OTHER"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_benefit",
+      "index": 3,
+      "logicalKey": "WON:MOCK-CONTRACT-20260511:OPEN_BANKING_AT_MATURITY",
+      "field": "verification_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "UNKNOWN"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 0,
+      "logicalKey": "P01-EXP-RENT",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 0,
+      "logicalKey": "P01-EXP-RENT",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 1,
+      "logicalKey": "P01-EXP-TEL",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 1,
+      "logicalKey": "P01-EXP-TEL",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 2,
+      "logicalKey": "P01-EXP-VARIABLE",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 2,
+      "logicalKey": "P01-EXP-VARIABLE",
+      "field": "source_type",
+      "original": "MOCK_FORECAST",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 3,
+      "logicalKey": "P02-EXP-RENT",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 3,
+      "logicalKey": "P02-EXP-RENT",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 4,
+      "logicalKey": "P02-EXP-TEL",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 4,
+      "logicalKey": "P02-EXP-TEL",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 5,
+      "logicalKey": "P02-EXP-VARIABLE",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 5,
+      "logicalKey": "P02-EXP-VARIABLE",
+      "field": "source_type",
+      "original": "MOCK_FORECAST",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 6,
+      "logicalKey": "P03-EXP-RENT",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 6,
+      "logicalKey": "P03-EXP-RENT",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 7,
+      "logicalKey": "P03-EXP-TEL",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 7,
+      "logicalKey": "P03-EXP-TEL",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 8,
+      "logicalKey": "P03-EXP-VARIABLE",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 8,
+      "logicalKey": "P03-EXP-VARIABLE",
+      "field": "source_type",
+      "original": "MOCK_FORECAST",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 9,
+      "logicalKey": "P04-EXP-RENT",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 9,
+      "logicalKey": "P04-EXP-RENT",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 10,
+      "logicalKey": "P04-EXP-TEL",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 10,
+      "logicalKey": "P04-EXP-TEL",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 11,
+      "logicalKey": "P04-EXP-VARIABLE",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 11,
+      "logicalKey": "P04-EXP-VARIABLE",
+      "field": "source_type",
+      "original": "MOCK_FORECAST",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 12,
+      "logicalKey": "P05-EXP-RENT",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 12,
+      "logicalKey": "P05-EXP-RENT",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 13,
+      "logicalKey": "P05-EXP-TEL",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 13,
+      "logicalKey": "P05-EXP-TEL",
+      "field": "source_type",
+      "original": "MOCK_CUSTOMER_CONFIRMED",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 14,
+      "logicalKey": "P05-EXP-VARIABLE",
+      "field": "payment_method",
+      "original": "BANK_TRANSFER",
+      "normalized": "BANK"
+    },
+    {
+      "dataset": "customer",
+      "table": "expense_schedule",
+      "index": 14,
+      "logicalKey": "P05-EXP-VARIABLE",
+      "field": "source_type",
+      "original": "MOCK_FORECAST",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_contract",
+      "index": 0,
+      "logicalKey": "P01-S-FREE",
+      "field": "accumulation_type",
+      "original": "FREE",
+      "normalized": "FLEXIBLE"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_contract",
+      "index": 1,
+      "logicalKey": "P01-S-WON",
+      "field": "accumulation_type",
+      "original": "FREE",
+      "normalized": "FLEXIBLE"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_contract",
+      "index": 2,
+      "logicalKey": "P02-S-WON",
+      "field": "accumulation_type",
+      "original": "FREE",
+      "normalized": "FLEXIBLE"
+    },
+    {
+      "dataset": "customer",
+      "table": "savings_contract",
+      "index": 3,
+      "logicalKey": "P04-S-FREE",
+      "field": "accumulation_type",
+      "original": "FREE",
+      "normalized": "FLEXIBLE"
+    },
+    {
+      "dataset": "customer",
+      "table": "auto_transfer",
+      "index": 0,
+      "logicalKey": "P01-AT-FREE",
+      "field": "rule_status",
+      "original": "MOCK_PRESET",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "auto_transfer",
+      "index": 1,
+      "logicalKey": "P04-AT-FREE",
+      "field": "rule_status",
+      "original": "MOCK_PRESET",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan",
+      "index": 0,
+      "logicalKey": "P01-L001",
+      "field": "exemption_rule_status",
+      "original": "MOCK_ASSUMPTION",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 0,
+      "logicalKey": "P01-L001-SCH-H1",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 1,
+      "logicalKey": "P01-L001-SCH-H2",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 2,
+      "logicalKey": "P01-L001-SCH-H3",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 3,
+      "logicalKey": "P01-L-SCH-01",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 3,
+      "logicalKey": "P01-L-SCH-01",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 4,
+      "logicalKey": "P03-L001-SCH-H1",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 5,
+      "logicalKey": "P03-L001-SCH-H2",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 6,
+      "logicalKey": "P03-L001-SCH-H3",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 7,
+      "logicalKey": "P03-L-SCH-01",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_schedule",
+      "index": 7,
+      "logicalKey": "P03-L-SCH-01",
+      "field": "source_type",
+      "original": "MOCK_CONTRACT",
+      "normalized": "MOCK"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 0,
+      "logicalKey": "P01-202609-TRANSFER-MATCH",
+      "field": "match_type",
+      "original": "OWN_TRANSFER",
+      "normalized": "INTERNAL_TRANSFER"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 2,
+      "logicalKey": "P01-202610-TRANSFER-MATCH",
+      "field": "match_type",
+      "original": "OWN_TRANSFER",
+      "normalized": "INTERNAL_TRANSFER"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 4,
+      "logicalKey": "P01-202611-TRANSFER-MATCH",
+      "field": "match_type",
+      "original": "OWN_TRANSFER",
+      "normalized": "INTERNAL_TRANSFER"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 6,
+      "logicalKey": "P01-S-FREE-DEP-9-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 7,
+      "logicalKey": "P01-S-FREE-DEP-10-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 8,
+      "logicalKey": "P01-S-FREE-DEP-11-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 9,
+      "logicalKey": "P01-S-WON-DEP-5-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 10,
+      "logicalKey": "P01-S-WON-DEP-6-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 11,
+      "logicalKey": "P01-S-WON-DEP-7-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 15,
+      "logicalKey": "P02-S-WON-DEP-5-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 16,
+      "logicalKey": "P02-S-WON-DEP-6-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 17,
+      "logicalKey": "P02-S-WON-DEP-7-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 27,
+      "logicalKey": "P04-S-FREE-DEP-9-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 28,
+      "logicalKey": "P04-S-FREE-DEP-10-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "transaction_match",
+      "index": 29,
+      "logicalKey": "P04-S-FREE-DEP-11-MATCH",
+      "field": "match_type",
+      "original": "SAVINGS_DEPOSIT",
+      "normalized": "SAVING_PAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_repayment",
+      "index": 0,
+      "logicalKey": "P01-L001-REPAY-1",
+      "field": "transaction_type",
+      "original": "SCHEDULED_REPAYMENT",
+      "normalized": "REPAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_repayment",
+      "index": 1,
+      "logicalKey": "P01-L001-REPAY-2",
+      "field": "transaction_type",
+      "original": "SCHEDULED_REPAYMENT",
+      "normalized": "REPAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_repayment",
+      "index": 2,
+      "logicalKey": "P01-L001-REPAY-3",
+      "field": "transaction_type",
+      "original": "SCHEDULED_REPAYMENT",
+      "normalized": "REPAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_repayment",
+      "index": 3,
+      "logicalKey": "P03-L001-REPAY-1",
+      "field": "transaction_type",
+      "original": "SCHEDULED_REPAYMENT",
+      "normalized": "REPAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_repayment",
+      "index": 4,
+      "logicalKey": "P03-L001-REPAY-2",
+      "field": "transaction_type",
+      "original": "SCHEDULED_REPAYMENT",
+      "normalized": "REPAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "loan_repayment",
+      "index": 5,
+      "logicalKey": "P03-L001-REPAY-3",
+      "field": "transaction_type",
+      "original": "SCHEDULED_REPAYMENT",
+      "normalized": "REPAYMENT"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 3,
+      "logicalKey": "P01-BILL-202609-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 7,
+      "logicalKey": "P01-BILL-202610-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 11,
+      "logicalKey": "P01-BILL-202611-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 15,
+      "logicalKey": "P01-BILL-202612-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 19,
+      "logicalKey": "P02-BILL-202609-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 23,
+      "logicalKey": "P02-BILL-202610-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 27,
+      "logicalKey": "P02-BILL-202611-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 31,
+      "logicalKey": "P02-BILL-202612-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 35,
+      "logicalKey": "P03-BILL-202609-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 39,
+      "logicalKey": "P03-BILL-202610-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 43,
+      "logicalKey": "P03-BILL-202611-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 47,
+      "logicalKey": "P03-BILL-202612-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 51,
+      "logicalKey": "P04-BILL-202609-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 55,
+      "logicalKey": "P04-BILL-202610-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 59,
+      "logicalKey": "P04-BILL-202611-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_usage",
+      "index": 63,
+      "logicalKey": "P04-BILL-202612-CANCEL",
+      "field": "status",
+      "original": "CANCELED",
+      "normalized": "CANCELLED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 0,
+      "logicalKey": "P01-BILL-202609-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 1,
+      "logicalKey": "P01-BILL-202609-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 2,
+      "logicalKey": "P01-BILL-202609-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 3,
+      "logicalKey": "P01-BILL-202610-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 4,
+      "logicalKey": "P01-BILL-202610-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 5,
+      "logicalKey": "P01-BILL-202610-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 6,
+      "logicalKey": "P01-BILL-202611-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 7,
+      "logicalKey": "P01-BILL-202611-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 8,
+      "logicalKey": "P01-BILL-202611-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 9,
+      "logicalKey": "P01-BILL-202612-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 10,
+      "logicalKey": "P01-BILL-202612-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 11,
+      "logicalKey": "P01-BILL-202612-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 12,
+      "logicalKey": "P02-BILL-202609-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 13,
+      "logicalKey": "P02-BILL-202609-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 14,
+      "logicalKey": "P02-BILL-202609-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 15,
+      "logicalKey": "P02-BILL-202610-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 16,
+      "logicalKey": "P02-BILL-202610-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 17,
+      "logicalKey": "P02-BILL-202610-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 18,
+      "logicalKey": "P02-BILL-202611-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 19,
+      "logicalKey": "P02-BILL-202611-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 20,
+      "logicalKey": "P02-BILL-202611-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 21,
+      "logicalKey": "P02-BILL-202612-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 22,
+      "logicalKey": "P02-BILL-202612-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 23,
+      "logicalKey": "P02-BILL-202612-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 24,
+      "logicalKey": "P03-BILL-202609-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 25,
+      "logicalKey": "P03-BILL-202609-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 26,
+      "logicalKey": "P03-BILL-202609-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 27,
+      "logicalKey": "P03-BILL-202610-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 28,
+      "logicalKey": "P03-BILL-202610-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 29,
+      "logicalKey": "P03-BILL-202610-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 30,
+      "logicalKey": "P03-BILL-202611-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 31,
+      "logicalKey": "P03-BILL-202611-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 32,
+      "logicalKey": "P03-BILL-202611-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 33,
+      "logicalKey": "P03-BILL-202612-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 34,
+      "logicalKey": "P03-BILL-202612-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 35,
+      "logicalKey": "P03-BILL-202612-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 36,
+      "logicalKey": "P04-BILL-202609-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 37,
+      "logicalKey": "P04-BILL-202609-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 38,
+      "logicalKey": "P04-BILL-202609-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 39,
+      "logicalKey": "P04-BILL-202610-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 40,
+      "logicalKey": "P04-BILL-202610-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 41,
+      "logicalKey": "P04-BILL-202610-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 42,
+      "logicalKey": "P04-BILL-202611-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 43,
+      "logicalKey": "P04-BILL-202611-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 44,
+      "logicalKey": "P04-BILL-202611-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 45,
+      "logicalKey": "P04-BILL-202612-USE-1-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 46,
+      "logicalKey": "P04-BILL-202612-USE-2-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "card_bill_line",
+      "index": 47,
+      "logicalKey": "P04-BILL-202612-USE-3-LINE",
+      "field": "match_status",
+      "original": "CONFIRMED",
+      "normalized": "MATCHED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 0,
+      "logicalKey": "P01-PCF-RENT",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 1,
+      "logicalKey": "P01-PCF-TEL",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 2,
+      "logicalKey": "P01-PCF-VAR",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 3,
+      "logicalKey": "P01-PCF-CARD-DEC",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 4,
+      "logicalKey": "P01-PCF-L-SCH-01",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 5,
+      "logicalKey": "P01-PCF-SAVE-DEC",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 6,
+      "logicalKey": "P02-PCF-RENT",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 7,
+      "logicalKey": "P02-PCF-TEL",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 8,
+      "logicalKey": "P02-PCF-VAR",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 9,
+      "logicalKey": "P02-PCF-CARD-DEC",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 10,
+      "logicalKey": "P03-PCF-RENT",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 11,
+      "logicalKey": "P03-PCF-TEL",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 12,
+      "logicalKey": "P03-PCF-VAR",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 13,
+      "logicalKey": "P03-PCF-CARD-DEC",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 14,
+      "logicalKey": "P03-PCF-L-SCH-01",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 15,
+      "logicalKey": "P04-PCF-RENT",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 16,
+      "logicalKey": "P04-PCF-TEL",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 17,
+      "logicalKey": "P04-PCF-VAR",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 18,
+      "logicalKey": "P04-PCF-CARD-DEC",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 19,
+      "logicalKey": "P04-PCF-SAVE-DEC",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 20,
+      "logicalKey": "P05-PCF-RENT",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 21,
+      "logicalKey": "P05-PCF-TEL",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    },
+    {
+      "dataset": "customer",
+      "table": "planned_cashflow",
+      "index": 22,
+      "logicalKey": "P05-PCF-VAR",
+      "field": "status",
+      "original": "PLANNED",
+      "normalized": "SCHEDULED"
+    }
+  ]
+}
