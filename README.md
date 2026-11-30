@@ -1,10 +1,12 @@
-# WON Life Planning · Backend
+# 우리WON 페이데이 · Backend
 
-마이데이터로 불러온 고객의 자산·부채·수입·지출을 바탕으로 미래 현금흐름과 목표 달성 가능성을 계산하고, 자금이 부족한 시점에 실행 가능한 대안을 제시하는 서비스의 백엔드입니다.
+우리은행 급여 거래를 기준으로 다음 급여일까지 생활비·필수 납부를 확보하고 대출 추가 상환 및 저축·투자 배분안을 제안하는 모의 금융 서비스입니다.
 
-- **계산은 규칙 기반 Java 코드**가 맡고, **AI(Spring AI)는 계산 도구 호출과 설명 문장 생성**만 맡습니다.
-- 관련 레포: [frontend](https://github.com/won-life-planning/frontend) · [infra](https://github.com/won-life-planning/infra)
-- 팀 컨벤션(브랜치·커밋·PR·AI 협업 규칙): [노션 팀 컨벤션](https://app.notion.com/p/4213c9cbb5a480ecaf7df88391ea5bf6)
+- MVP는 월급만 분석합니다. 최근 3개 급여 주기, 거래 분류·마스킹(백엔드), 전문 AI 3종 및 총괄 AI를 사용합니다. 대출 조회 성공 및 잔액 있는 대출 0건이면 대출 AI를 생략합니다.
+- 금융 계산과 전략은 LLM이 담당하며 백엔드는 데이터 조회·전처리·응답 형식/타입 및 기본 무결성 검사·고객 승인·모의 실행을 담당합니다. 독립 금융 계산 검증은 후속 개선입니다. 실제 금융거래는 하지 않습니다.
+- [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
+- 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
+- 팀 컨벤션: [Notion](https://app.notion.com/p/4213c9cbb5a480ecaf7df88391ea5bf6)
 
 ---
 
@@ -28,6 +30,8 @@
 ---
 
 ## 시작하기
+
+현재 런타임 이름과 로컬 DB 설정은 기존 값을 유지합니다. 이름 변경은 배포 설정과 함께 별도 PR로 검증합니다.
 
 ### 1. 필요한 것
 
@@ -55,7 +59,7 @@ docker run -d --name wlp-postgres \
 | `DB_USERNAME` | DB 계정 | `wlp` |
 | `DB_PASSWORD` | DB 비밀번호 | `wlp-local` |
 | `JWT_SECRET` | JWT 서명 키 (32자 이상) | 각자 임의 문자열 |
-| `OPENAI_API_KEY` | LLM API 키 | 팀 공유 키 (Slack DM으로만 전달) |
+| `OPENAI_API_KEY` | LLM API 키 | 팀 승인 비밀값 전달 경로 사용 |
 
 `application-local.yml`은 `.gitignore`에 들어 있습니다. 로컬 전용 설정은 여기에 둡니다.
 
@@ -77,41 +81,20 @@ docker run -d --name wlp-postgres \
 ./gradlew test
 ```
 
-금융 계산(현금흐름, 부족액, 대안 비용) 테스트의 기대값은 `src/test/resources/fixtures/`의 **페르소나 기대값 표**를 기준으로 합니다. AI가 만든 값을 기대값으로 쓰지 않습니다.
+LLM 응답 및 금융 배분 테스트의 기대값은 `src/test/resources/fixtures/`의 **페르소나 기대값 표**를 기준으로 합니다. AI가 만든 값을 기대값으로 쓰지 않습니다.
 
 ---
 
 ## 폴더 구조
 
-```
-src/
-├─ main/java/com/won/lifeplanning/
-│  ├─ global/            공통 (config, security, response, exception)
-│  ├─ member/            로그인·고객                     P01
-│  ├─ mydata/            동의 범위·동기화, client/(모의 마이데이터)   P02 P03 P07
-│  ├─ transaction/       거래내역·분류 (classification/)   P03
-│  ├─ asset/             자산·부채·미연결 자산             P03 P04 P06-3
-│  ├─ profile/           투자성향·은퇴 시점·소득 변화       P04
-│  ├─ goal/              목표·긴급 지출(지출 이벤트)        P04 P06-1 P06-2
-│  ├─ analysis/          분석 조건·현금흐름·부족 진단·버전   P08 P09 P17   ← 규칙 기반 계산
-│  ├─ alternative/       대안 생성·검증·비교                P10 P11
-│  ├─ plan/              대안 선택·계획 저장                P12 P13
-│  ├─ product/           상품 정보·연결                     P14
-│  ├─ report/            보고서 데이터                      P15
-│  ├─ consultation/      PB 상담 신청                       P16
-│  ├─ dashboard/         대시보드 조회                      P05 P18
-│  └─ ai/                Spring AI (tool/, prompt/, validator/)
-│     각 도메인 안: controller / service / repository / domain / dto
-├─ main/resources/
-│  ├─ application.yml, application-prod.yml
-│  ├─ mock/mydata/       페르소나별 모의 마이데이터
-│  └─ prompts/           프롬프트 파일
-└─ test/
-   ├─ java/…             main과 같은 구조
-   └─ resources/fixtures/   페르소나 기대값 표
-```
+기존 `com.won.lifeplanning` 패키지와 공통 설정은 전환 기간에 유지합니다. 신규 도메인 경계는 ERD/API 합의 후 확정합니다. 기존 goal/alternative/report 등은 신규 기능 구현의 기준이 아닙니다.
 
-P번호는 산출물 시트에 있는 서비스 이용 흐름의 단계 번호입니다.
+- `docs/erd/`: 페이데이 ERD 버전 및 설계 문서
+- `docs/api/`: 페이데이 API 계약 (확정 후 등록)
+- `docs/archive/life-planning/`: 이전 기획 참고 자료
+- `src/main/resources/prompts/`: 공통·전문 AI 프롬프트
+- `src/main/resources/mock/mydata/`: 모의 고객 데이터
+- `src/test/resources/fixtures/`: 독립 검산 기대값
 
 ---
 
@@ -120,14 +103,14 @@ P번호는 산출물 시트에 있는 서비스 이용 흐름의 단계 번호�
 | 항목 | 규칙 |
 |---|---|
 | 브랜치 | `main`(배포) ← `develop`(통합) ← `feat/#이슈번호-설명` |
-| 커밋·PR 제목 | `feat: 긴급 지출 등록 API 추가 (#23)` |
+| 커밋·PR 제목 | `feat: 급여 배분 시작 API 추가 (#23)` |
 | merge | 작업 브랜치 → develop은 Squash, develop → main은 Merge commit |
 | 리뷰 | 1명 이상 승인 + PR 검사·CI 통과 (빨간 X가 있으면 merge하지 않음) |
 | 리뷰어 | PR을 열면 자동 지정: 이채원 PR → 성루비(`quipu1`), 그 외 → 이채원(`cheiwonlee`) |
 | 리뷰 시간 | 요청받으면 30분 안에 확인. 늦으면 Slack 호출 (호출에 짜증내지 않기) |
 | API | `/api/v1/...`, JSON camelCase, 공통 응답 `{ success, data, error }` |
-| DB 변경 | 엔티티 수정 + `docs/erd/` 함께 수정, PR 제목 타입 `db:`. 컬럼 이름 변경·삭제는 Slack 공유 후 로컬 DB 초기화 |
-| 계산 | 금액·날짜·부족액은 규칙 기반 코드로만. LLM은 설명 생성에만 사용 |
+| DB 변경 | 엔티티 수정 + `docs/erd/` 함께 수정, PR 제목 타입 `db:`. 데이터 영향 변경은 사전 공유 및 [DB 관리 규칙](docs/erd/DB_RULES.md) 준수 |
+| 계산 | MVP 금융 계산·전략은 LLM. 백엔드는 형식·합계·잔액·중복 등 기본 무결성 검증 |
 | 비밀값 | 코드·`application.yml`에 직접 쓰지 않음. 환경 변수 사용 |
 | AI 도구 | 작업 전 `AGENTS.md`를 따릅니다 |
 
