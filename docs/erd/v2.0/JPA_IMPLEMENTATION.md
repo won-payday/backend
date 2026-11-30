@@ -48,3 +48,19 @@
 | allocation_execution | AllocationExecution | itemRef.planRef.userId | - |
 
 검증 상태: 생성 시 DDL/model 컬럼 554개 일치, 타입·enum 값 집합 및 FK 경로 정적 대조. Java 컴파일/CI/실제 DB는 별도 기록. 다음 단계는 DB 조회 통합 테스트 및 공통 금융 조회 서비스/AI 입력 조립.
+
+## 격리 PostgreSQL 검증 방법
+
+`SeedJpaReadIntegrationTest`는 명시적으로 활성화한 경우에만 실행된다. CI의 별도 JPA Seed 검증 워크플로는 임시 PostgreSQL 17 서비스에 참고 DDL과 합성 Seed를 적재한 뒤, Hibernate validate, 28개 테이블 COUNT(506행), P01 실제 Repository 및 P02 교차 소유권 조회, JSONB를 읽기 전용으로 검증한다. 공유 DEV/PRD 및 실제 모델 호출 없음. CI의 DB 비밀번호는 해당 일회성 컨테이너에서만 사용하는 합성 값이다.
+
+개인 Windows CMD에서 이미 적재된 payday_seed_review를 재사용한다면:
+
+~~~cmd
+set "PAYDAY_JPA_INTEGRATION_TEST=true"
+set "PAYDAY_JPA_TEST_DB_URL=jdbc:postgresql://localhost:5432/payday_seed_review"
+set "PAYDAY_JPA_TEST_DB_USERNAME=wlp"
+set "PAYDAY_JPA_TEST_DB_PASSWORD=본인_로컬_DB_비밀번호"
+gradlew.bat test --tests "*SeedJpaReadIntegrationTest" --tests "*ErdJpaMappingTest"
+~~~
+
+실제 비밀번호는 공유하지 않는다. 위 테스트는 로컬/CI loopback 전용이며 DDL 변경 없이 validate로 실행된다. Seed 1,277개 Enum 값 정적 대조 오류 0. CI 실행 결과는 PR Checks에서 확인한다.
