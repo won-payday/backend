@@ -8,7 +8,8 @@
     "asOf": "2026-11-25T12:00:00+09:00",
     "historyStart": "2026-08-25",
     "logicalKeySemantics": "_key and FK strings staging-only; resolve DB PK; unknown null/omitted",
-    "productSeed": "../product_seed.json"
+    "productSeed": "../product_seed.json",
+    "normalizationVersion": "2026-12-01-v1.1"
   },
   "profiles": [
     {
@@ -244,7 +245,7 @@
         "source_document": "페이데이 모의 고객 계약",
         "source_clause": "시연 조건 (MOCK)",
         "verified_at": null,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "rules_json": {
           "source": "MOCK_CONTRACT",
           "publicProductKey": "FREE",
@@ -253,7 +254,23 @@
           "auto_transfer_count_threshold": 11,
           "auto_transfer_bonus_rate": 0.002,
           "recognition_rules_unconfirmed": true,
-          "maturity_required_for_bonus": true
+          "maturity_required_for_bonus": true,
+          "normalization_provenance": {
+            "terms_verification_detail": "MOCK_ASSUMPTION",
+            "source": "SYNTHETIC_CONTRACT",
+            "benefit_details": [
+              {
+                "condition_code": "AUTO_TRANSFER_11",
+                "original_condition_type": "AUTO_TRANSFER_COUNT",
+                "original_verification_status": "MOCK_ASSUMPTION"
+              },
+              {
+                "condition_code": "INTERNET_OR_HOUSING_SUBSCRIPTION",
+                "original_condition_type": "OR_CONDITION",
+                "original_verification_status": "MOCK_ASSUMPTION"
+              }
+            ]
+          }
         }
       },
       {
@@ -267,14 +284,31 @@
         "source_document": "페이데이 모의 고객 계약",
         "source_clause": "시연 조건 (MOCK)",
         "verified_at": null,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "rules_json": {
           "source": "MOCK_CONTRACT",
           "publicProductKey": "WON",
           "base_rate": 0.032,
           "monthly_limit": 500000,
-          "accumulation_type": "FREE",
-          "actual_preferential_conditions": "UNKNOWN"
+          "accumulation_type": "FLEXIBLE",
+          "actual_preferential_conditions": "UNKNOWN",
+          "normalization_provenance": {
+            "terms_verification_detail": "MOCK_ASSUMPTION",
+            "source": "SYNTHETIC_CONTRACT",
+            "benefit_details": [
+              {
+                "condition_code": "LINKED_ACCOUNT_AT_JOIN",
+                "original_condition_type": "LINKED_ACCOUNT",
+                "original_verification_status": "MOCK_ASSUMPTION"
+              },
+              {
+                "condition_code": "OPEN_BANKING_AT_MATURITY",
+                "original_condition_type": "OPEN_BANKING",
+                "original_verification_status": "MOCK_ASSUMPTION"
+              }
+            ],
+            "original_accumulation_type": "FREE"
+          }
         }
       },
       {
@@ -288,7 +322,7 @@
         "source_document": "페이데이 모의 고객 계약",
         "source_clause": "시연 조건 (MOCK)",
         "verified_at": null,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "rules_json": {
           "source": "MOCK_CONTRACT",
           "publicProductKey": "HOME",
@@ -297,7 +331,12 @@
           "annual_exemption_limit": 10000000,
           "annual_exemption_reset": "2026-12-01",
           "reset_rule_verified": false,
-          "quote_source": "MOCK_BANK"
+          "quote_source": "MOCK_BANK",
+          "normalization_provenance": {
+            "terms_verification_detail": "MOCK_ASSUMPTION",
+            "source": "SYNTHETIC_CONTRACT",
+            "benefit_details": []
+          }
         }
       },
       {
@@ -311,14 +350,19 @@
         "source_document": "페이데이 모의 고객 계약",
         "source_clause": "시연 조건 (MOCK)",
         "verified_at": null,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "rules_json": {
           "source": "MOCK_CONTRACT",
           "publicProductKey": "HOME",
           "interest_rate": 0.045,
           "prepayment_fee_rate": null,
           "exemption_rule_status": "UNKNOWN",
-          "quote_source": "NONE"
+          "quote_source": "NONE",
+          "normalization_provenance": {
+            "terms_verification_detail": "MOCK_ASSUMPTION",
+            "source": "SYNTHETIC_CONTRACT",
+            "benefit_details": []
+          }
         }
       }
     ],
@@ -327,7 +371,7 @@
         "_key": "FREE:MOCK-CONTRACT-20260105:AUTO_TRANSFER_11",
         "condition_code": "AUTO_TRANSFER_11",
         "condition_name": "자동이체 인정 11회 이상",
-        "condition_type": "AUTO_TRANSFER_COUNT",
+        "condition_type": "COUNT",
         "threshold_amount": null,
         "threshold_count": 11,
         "minimum_eligible_amount": null,
@@ -340,7 +384,7 @@
         "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
         "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
         "maturity_required": true,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "source_clause": "공개 자료를 참고한 합성 계약; 실제 적용 여부 미확인",
         "terms_id": "FREE:MOCK-CONTRACT-20260105"
       },
@@ -348,7 +392,7 @@
         "_key": "FREE:MOCK-CONTRACT-20260105:INTERNET_OR_HOUSING_SUBSCRIPTION",
         "condition_code": "INTERNET_OR_HOUSING_SUBSCRIPTION",
         "condition_name": "기존 입출금 고객 인터넷 신규 또는 주택청약종합저축 가입",
-        "condition_type": "OR_CONDITION",
+        "condition_type": "OTHER",
         "threshold_amount": null,
         "threshold_count": null,
         "minimum_eligible_amount": null,
@@ -361,7 +405,7 @@
         "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
         "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
         "maturity_required": true,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "source_clause": "공개 자료를 참고한 합성 계약; 실제 적용 여부 미확인",
         "terms_id": "FREE:MOCK-CONTRACT-20260105"
       },
@@ -369,7 +413,7 @@
         "_key": "WON:MOCK-CONTRACT-20260511:LINKED_ACCOUNT_AT_JOIN",
         "condition_code": "LINKED_ACCOUNT_AT_JOIN",
         "condition_name": "WON통장 또는 우리꿈통장 연결 가입",
-        "condition_type": "LINKED_ACCOUNT",
+        "condition_type": "OTHER",
         "threshold_amount": null,
         "threshold_count": null,
         "minimum_eligible_amount": null,
@@ -382,7 +426,7 @@
         "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
         "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
         "maturity_required": null,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "source_clause": "공개 자료를 참고한 합성 계약; 실제 적용 여부 미확인",
         "terms_id": "WON:MOCK-CONTRACT-20260511"
       },
@@ -390,7 +434,7 @@
         "_key": "WON:MOCK-CONTRACT-20260511:OPEN_BANKING_AT_MATURITY",
         "condition_code": "OPEN_BANKING_AT_MATURITY",
         "condition_name": "만기해지 시 타행계좌 오픈뱅킹 등록",
-        "condition_type": "OPEN_BANKING",
+        "condition_type": "OTHER",
         "threshold_amount": null,
         "threshold_count": null,
         "minimum_eligible_amount": null,
@@ -403,7 +447,7 @@
         "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
         "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
         "maturity_required": true,
-        "verification_status": "MOCK_ASSUMPTION",
+        "verification_status": "UNKNOWN",
         "source_clause": "공개 자료를 참고한 합성 계약; 실제 적용 여부 미확인",
         "terms_id": "WON:MOCK-CONTRACT-20260511"
       }
@@ -1962,8 +2006,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 26,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -1976,8 +2020,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 27,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -1989,8 +2033,8 @@
         "amount": 200000,
         "schedule_type": "ONE_TIME",
         "expense_date": "2026-12-04",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_FORECAST",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "ESTIMATED",
         "active": true
       },
@@ -2003,8 +2047,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 26,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2017,8 +2061,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 27,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2030,8 +2074,8 @@
         "amount": 180000,
         "schedule_type": "ONE_TIME",
         "expense_date": "2026-12-04",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_FORECAST",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "ESTIMATED",
         "active": true
       },
@@ -2044,8 +2088,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 26,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2058,8 +2102,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 27,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2071,8 +2115,8 @@
         "amount": 150000,
         "schedule_type": "ONE_TIME",
         "expense_date": "2026-12-04",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_FORECAST",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "ESTIMATED",
         "active": true
       },
@@ -2085,8 +2129,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 26,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2099,8 +2143,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 27,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2112,8 +2156,8 @@
         "amount": 180000,
         "schedule_type": "ONE_TIME",
         "expense_date": "2026-12-04",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_FORECAST",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "ESTIMATED",
         "active": true
       },
@@ -2126,8 +2170,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 26,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2140,8 +2184,8 @@
         "schedule_type": "RECURRING",
         "day_of_month": 27,
         "start_date": "2026-08-01",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_CUSTOMER_CONFIRMED",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "CONFIRMED",
         "active": true
       },
@@ -2153,8 +2197,8 @@
         "amount": 200000,
         "schedule_type": "ONE_TIME",
         "expense_date": "2026-12-04",
-        "payment_method": "BANK_TRANSFER",
-        "source_type": "MOCK_FORECAST",
+        "payment_method": "BANK",
+        "source_type": "MOCK",
         "confirmation_status": "ESTIMATED",
         "active": true
       }
@@ -2267,7 +2311,7 @@
         "source_account_key": "P01-S-FREE",
         "product_name": "우리자유적금",
         "product_type": "SAVINGS",
-        "accumulation_type": "FREE",
+        "accumulation_type": "FLEXIBLE",
         "subscribed_at": "2026-01-05",
         "maturity_date": "2027-01-05",
         "balance": 3300000,
@@ -2299,7 +2343,7 @@
         "source_account_key": "P01-S-WON",
         "product_name": "WON 적금",
         "product_type": "SAVINGS",
-        "accumulation_type": "FREE",
+        "accumulation_type": "FLEXIBLE",
         "subscribed_at": "2026-05-11",
         "maturity_date": "2027-05-11",
         "balance": 2100000,
@@ -2331,7 +2375,7 @@
         "source_account_key": "P02-S-WON",
         "product_name": "WON 적금",
         "product_type": "SAVINGS",
-        "accumulation_type": "FREE",
+        "accumulation_type": "FLEXIBLE",
         "subscribed_at": "2026-05-11",
         "maturity_date": "2027-05-11",
         "balance": 2100000,
@@ -2363,7 +2407,7 @@
         "source_account_key": "P04-S-FREE",
         "product_name": "우리자유적금",
         "product_type": "SAVINGS",
-        "accumulation_type": "FREE",
+        "accumulation_type": "FLEXIBLE",
         "subscribed_at": "2026-01-05",
         "maturity_date": "2027-01-05",
         "balance": 3300000,
@@ -2546,7 +2590,7 @@
         "start_date": "2026-02-05",
         "end_date": "2026-12-05",
         "status": "ACTIVE",
-        "rule_status": "MOCK_PRESET"
+        "rule_status": "MOCK"
       },
       {
         "_key": "P04-AT-FREE",
@@ -2563,7 +2607,7 @@
         "start_date": "2026-02-05",
         "end_date": "2026-12-05",
         "status": "ACTIVE",
-        "rule_status": "MOCK_PRESET"
+        "rule_status": "MOCK"
       }
     ],
     "loan": [
@@ -2599,7 +2643,7 @@
         "exemption_limit_used": 10000000,
         "exemption_remaining_amount": 0,
         "next_exemption_date": "2026-12-01",
-        "exemption_rule_status": "MOCK_ASSUMPTION",
+        "exemption_rule_status": "MOCK",
         "status": "ACTIVE"
       },
       {
@@ -2648,7 +2692,7 @@
         "interest_due": 320000,
         "other_due": 0,
         "status": "PAID",
-        "source_type": "MOCK_CONTRACT",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2660,7 +2704,7 @@
         "interest_due": 320000,
         "other_due": 0,
         "status": "PAID",
-        "source_type": "MOCK_CONTRACT",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2672,7 +2716,7 @@
         "interest_due": 320000,
         "other_due": 0,
         "status": "PAID",
-        "source_type": "MOCK_CONTRACT",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2683,8 +2727,8 @@
         "principal_due": null,
         "interest_due": null,
         "other_due": null,
-        "status": "PLANNED",
-        "source_type": "MOCK_CONTRACT",
+        "status": "SCHEDULED",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2696,7 +2740,7 @@
         "interest_due": 150000,
         "other_due": 0,
         "status": "PAID",
-        "source_type": "MOCK_CONTRACT",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2708,7 +2752,7 @@
         "interest_due": 150000,
         "other_due": 0,
         "status": "PAID",
-        "source_type": "MOCK_CONTRACT",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2720,7 +2764,7 @@
         "interest_due": 150000,
         "other_due": 0,
         "status": "PAID",
-        "source_type": "MOCK_CONTRACT",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       },
       {
@@ -2731,8 +2775,8 @@
         "principal_due": null,
         "interest_due": null,
         "other_due": null,
-        "status": "PLANNED",
-        "source_type": "MOCK_CONTRACT",
+        "status": "SCHEDULED",
+        "source_type": "MOCK",
         "as_of": "2026-11-25T12:00:00+09:00"
       }
     ],
@@ -4982,7 +5026,7 @@
         "_key": "P01-202609-TRANSFER-MATCH",
         "bank_transaction_id": "P01-202609-TRANSFER",
         "other_bank_transaction_id": "P01-202609-TRANSFER-IN",
-        "match_type": "OWN_TRANSFER",
+        "match_type": "INTERNAL_TRANSFER",
         "matched_amount": 850000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5000,7 +5044,7 @@
         "_key": "P01-202610-TRANSFER-MATCH",
         "bank_transaction_id": "P01-202610-TRANSFER",
         "other_bank_transaction_id": "P01-202610-TRANSFER-IN",
-        "match_type": "OWN_TRANSFER",
+        "match_type": "INTERNAL_TRANSFER",
         "matched_amount": 850000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5018,7 +5062,7 @@
         "_key": "P01-202611-TRANSFER-MATCH",
         "bank_transaction_id": "P01-202611-TRANSFER",
         "other_bank_transaction_id": "P01-202611-TRANSFER-IN",
-        "match_type": "OWN_TRANSFER",
+        "match_type": "INTERNAL_TRANSFER",
         "matched_amount": 850000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5036,7 +5080,7 @@
         "_key": "P01-S-FREE-DEP-9-MATCH",
         "bank_transaction_id": "P01-202609-FREE",
         "savings_deposit_id": "P01-S-FREE-DEP-9",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5045,7 +5089,7 @@
         "_key": "P01-S-FREE-DEP-10-MATCH",
         "bank_transaction_id": "P01-202610-FREE",
         "savings_deposit_id": "P01-S-FREE-DEP-10",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5054,7 +5098,7 @@
         "_key": "P01-S-FREE-DEP-11-MATCH",
         "bank_transaction_id": "P01-202611-FREE",
         "savings_deposit_id": "P01-S-FREE-DEP-11",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5063,7 +5107,7 @@
         "_key": "P01-S-WON-DEP-5-MATCH",
         "bank_transaction_id": "P01-202609-WON",
         "savings_deposit_id": "P01-S-WON-DEP-5",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5072,7 +5116,7 @@
         "_key": "P01-S-WON-DEP-6-MATCH",
         "bank_transaction_id": "P01-202610-WON",
         "savings_deposit_id": "P01-S-WON-DEP-6",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5081,7 +5125,7 @@
         "_key": "P01-S-WON-DEP-7-MATCH",
         "bank_transaction_id": "P01-202611-WON",
         "savings_deposit_id": "P01-S-WON-DEP-7",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5117,7 +5161,7 @@
         "_key": "P02-S-WON-DEP-5-MATCH",
         "bank_transaction_id": "P02-202609-WON",
         "savings_deposit_id": "P02-S-WON-DEP-5",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5126,7 +5170,7 @@
         "_key": "P02-S-WON-DEP-6-MATCH",
         "bank_transaction_id": "P02-202610-WON",
         "savings_deposit_id": "P02-S-WON-DEP-6",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5135,7 +5179,7 @@
         "_key": "P02-S-WON-DEP-7-MATCH",
         "bank_transaction_id": "P02-202611-WON",
         "savings_deposit_id": "P02-S-WON-DEP-7",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5225,7 +5269,7 @@
         "_key": "P04-S-FREE-DEP-9-MATCH",
         "bank_transaction_id": "P04-202609-FREE",
         "savings_deposit_id": "P04-S-FREE-DEP-9",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5234,7 +5278,7 @@
         "_key": "P04-S-FREE-DEP-10-MATCH",
         "bank_transaction_id": "P04-202610-FREE",
         "savings_deposit_id": "P04-S-FREE-DEP-10",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5243,7 +5287,7 @@
         "_key": "P04-S-FREE-DEP-11-MATCH",
         "bank_transaction_id": "P04-202611-FREE",
         "savings_deposit_id": "P04-S-FREE-DEP-11",
-        "match_type": "SAVINGS_DEPOSIT",
+        "match_type": "SAVING_PAYMENT",
         "matched_amount": 300000,
         "match_status": "CONFIRMED",
         "matched_at": "2026-11-25T12:00:00+09:00"
@@ -5286,7 +5330,7 @@
         "external_txn_id": "P01-L001-REPAY-1",
         "bank_transaction_id": "P01-202609-LOAN",
         "trans_date": "2026-09-15",
-        "transaction_type": "SCHEDULED_REPAYMENT",
+        "transaction_type": "REPAYMENT",
         "amount": 500000,
         "principal_amount": 180000,
         "interest_amount": 320000,
@@ -5306,7 +5350,7 @@
         "external_txn_id": "P01-L001-REPAY-2",
         "bank_transaction_id": "P01-202610-LOAN",
         "trans_date": "2026-10-15",
-        "transaction_type": "SCHEDULED_REPAYMENT",
+        "transaction_type": "REPAYMENT",
         "amount": 500000,
         "principal_amount": 180000,
         "interest_amount": 320000,
@@ -5326,7 +5370,7 @@
         "external_txn_id": "P01-L001-REPAY-3",
         "bank_transaction_id": "P01-202611-LOAN",
         "trans_date": "2026-11-16",
-        "transaction_type": "SCHEDULED_REPAYMENT",
+        "transaction_type": "REPAYMENT",
         "amount": 500000,
         "principal_amount": 180000,
         "interest_amount": 320000,
@@ -5346,7 +5390,7 @@
         "external_txn_id": "P03-L001-REPAY-1",
         "bank_transaction_id": "P03-202609-LOAN",
         "trans_date": "2026-09-15",
-        "transaction_type": "SCHEDULED_REPAYMENT",
+        "transaction_type": "REPAYMENT",
         "amount": 700000,
         "principal_amount": 550000,
         "interest_amount": 150000,
@@ -5366,7 +5410,7 @@
         "external_txn_id": "P03-L001-REPAY-2",
         "bank_transaction_id": "P03-202610-LOAN",
         "trans_date": "2026-10-15",
-        "transaction_type": "SCHEDULED_REPAYMENT",
+        "transaction_type": "REPAYMENT",
         "amount": 700000,
         "principal_amount": 550000,
         "interest_amount": 150000,
@@ -5386,7 +5430,7 @@
         "external_txn_id": "P03-L001-REPAY-3",
         "bank_transaction_id": "P03-202611-LOAN",
         "trans_date": "2026-11-16",
-        "transaction_type": "SCHEDULED_REPAYMENT",
+        "transaction_type": "REPAYMENT",
         "amount": 700000,
         "principal_amount": 550000,
         "interest_amount": 150000,
@@ -6350,7 +6394,7 @@
         "approval_date": "2026-08-23",
         "canceled_date": "2026-08-24",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6411,7 +6455,7 @@
         "approval_date": "2026-08-28",
         "canceled_date": "2026-08-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6472,7 +6516,7 @@
         "approval_date": "2026-09-28",
         "canceled_date": "2026-09-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6533,7 +6577,7 @@
         "approval_date": "2026-10-28",
         "canceled_date": "2026-10-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6594,7 +6638,7 @@
         "approval_date": "2026-08-23",
         "canceled_date": "2026-08-24",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6655,7 +6699,7 @@
         "approval_date": "2026-08-28",
         "canceled_date": "2026-08-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6716,7 +6760,7 @@
         "approval_date": "2026-09-28",
         "canceled_date": "2026-09-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6777,7 +6821,7 @@
         "approval_date": "2026-10-28",
         "canceled_date": "2026-10-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6838,7 +6882,7 @@
         "approval_date": "2026-08-23",
         "canceled_date": "2026-08-24",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6899,7 +6943,7 @@
         "approval_date": "2026-08-28",
         "canceled_date": "2026-08-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -6960,7 +7004,7 @@
         "approval_date": "2026-09-28",
         "canceled_date": "2026-09-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -7021,7 +7065,7 @@
         "approval_date": "2026-10-28",
         "canceled_date": "2026-10-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -7082,7 +7126,7 @@
         "approval_date": "2026-08-23",
         "canceled_date": "2026-08-24",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -7143,7 +7187,7 @@
         "approval_date": "2026-08-28",
         "canceled_date": "2026-08-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -7204,7 +7248,7 @@
         "approval_date": "2026-09-28",
         "canceled_date": "2026-09-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -7265,7 +7309,7 @@
         "approval_date": "2026-10-28",
         "canceled_date": "2026-10-29",
         "amount": 50000,
-        "status": "CANCELED",
+        "status": "CANCELLED",
         "installment_count": 0,
         "category": "VARIABLE_INCLUDED",
         "classification_status": "CONFIRMED",
@@ -7287,7 +7331,7 @@
         "billed_total_amount": 120000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7304,7 +7348,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7321,7 +7365,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7338,7 +7382,7 @@
         "billed_total_amount": 120000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7355,7 +7399,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7372,7 +7416,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7389,7 +7433,7 @@
         "billed_total_amount": 120000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7406,7 +7450,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7423,7 +7467,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7440,7 +7484,7 @@
         "billed_total_amount": 120000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7457,7 +7501,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7474,7 +7518,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7491,7 +7535,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7508,7 +7552,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7525,7 +7569,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7542,7 +7586,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7559,7 +7603,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7576,7 +7620,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7593,7 +7637,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7610,7 +7654,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7627,7 +7671,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7644,7 +7688,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7661,7 +7705,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7678,7 +7722,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7695,7 +7739,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7712,7 +7756,7 @@
         "billed_total_amount": 83333,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7729,7 +7773,7 @@
         "billed_total_amount": 66667,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7746,7 +7790,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7763,7 +7807,7 @@
         "billed_total_amount": 83333,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7780,7 +7824,7 @@
         "billed_total_amount": 66667,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7797,7 +7841,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7814,7 +7858,7 @@
         "billed_total_amount": 83333,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7831,7 +7875,7 @@
         "billed_total_amount": 66667,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7848,7 +7892,7 @@
         "billed_total_amount": 100000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7865,7 +7909,7 @@
         "billed_total_amount": 83333,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7882,7 +7926,7 @@
         "billed_total_amount": 66667,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7899,7 +7943,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7916,7 +7960,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7933,7 +7977,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7950,7 +7994,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7967,7 +8011,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -7984,7 +8028,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -8001,7 +8045,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -8018,7 +8062,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -8035,7 +8079,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -8052,7 +8096,7 @@
         "billed_total_amount": 96000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -8069,7 +8113,7 @@
         "billed_total_amount": 80000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       },
       {
@@ -8086,7 +8130,7 @@
         "billed_total_amount": 64000,
         "product_type_code": "MOCK_LUMP_SUM",
         "remaining_principal": 0,
-        "match_status": "CONFIRMED",
+        "match_status": "MATCHED",
         "excluded_from_strategy": false
       }
     ],
@@ -8101,7 +8145,7 @@
         "scheduled_date": "2026-11-26",
         "expected_processing_date": "2026-11-26",
         "amount": 650000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8117,7 +8161,7 @@
         "scheduled_date": "2026-11-27",
         "expected_processing_date": "2026-11-27",
         "amount": 100000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8133,7 +8177,7 @@
         "scheduled_date": "2026-12-04",
         "expected_processing_date": "2026-12-04",
         "amount": 200000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8149,7 +8193,7 @@
         "scheduled_date": "2026-12-20",
         "expected_processing_date": "2026-12-21",
         "amount": 300000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8165,7 +8209,7 @@
         "scheduled_date": "2026-12-15",
         "expected_processing_date": "2026-12-15",
         "amount": 500000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8182,7 +8226,7 @@
         "scheduled_date": "2026-12-05",
         "expected_processing_date": "2026-12-07",
         "amount": 300000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8198,7 +8242,7 @@
         "scheduled_date": "2026-11-26",
         "expected_processing_date": "2026-11-26",
         "amount": 500000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8214,7 +8258,7 @@
         "scheduled_date": "2026-11-27",
         "expected_processing_date": "2026-11-27",
         "amount": 80000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8230,7 +8274,7 @@
         "scheduled_date": "2026-12-04",
         "expected_processing_date": "2026-12-04",
         "amount": 180000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8246,7 +8290,7 @@
         "scheduled_date": "2026-12-20",
         "expected_processing_date": "2026-12-21",
         "amount": 240000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8262,7 +8306,7 @@
         "scheduled_date": "2026-11-26",
         "expected_processing_date": "2026-11-26",
         "amount": 900000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8278,7 +8322,7 @@
         "scheduled_date": "2026-11-27",
         "expected_processing_date": "2026-11-27",
         "amount": 100000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8294,7 +8338,7 @@
         "scheduled_date": "2026-12-04",
         "expected_processing_date": "2026-12-04",
         "amount": 150000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8310,7 +8354,7 @@
         "scheduled_date": "2026-12-20",
         "expected_processing_date": "2026-12-21",
         "amount": 250000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8326,7 +8370,7 @@
         "scheduled_date": "2026-12-15",
         "expected_processing_date": "2026-12-15",
         "amount": 700000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8342,7 +8386,7 @@
         "scheduled_date": "2026-11-26",
         "expected_processing_date": "2026-11-26",
         "amount": 600000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8358,7 +8402,7 @@
         "scheduled_date": "2026-11-27",
         "expected_processing_date": "2026-11-27",
         "amount": 80000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8374,7 +8418,7 @@
         "scheduled_date": "2026-12-04",
         "expected_processing_date": "2026-12-04",
         "amount": 180000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8390,7 +8434,7 @@
         "scheduled_date": "2026-12-20",
         "expected_processing_date": "2026-12-21",
         "amount": 240000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8407,7 +8451,7 @@
         "scheduled_date": "2026-12-05",
         "expected_processing_date": "2026-12-07",
         "amount": 300000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8423,7 +8467,7 @@
         "scheduled_date": "2026-11-26",
         "expected_processing_date": "2026-11-26",
         "amount": 700000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8439,7 +8483,7 @@
         "scheduled_date": "2026-11-27",
         "expected_processing_date": "2026-11-27",
         "amount": 100000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "CONFIRMED",
         "source_type": "MOCK",
         "matched_transaction_id": null,
@@ -8455,7 +8499,7 @@
         "scheduled_date": "2026-12-04",
         "expected_processing_date": "2026-12-04",
         "amount": 200000,
-        "status": "PLANNED",
+        "status": "SCHEDULED",
         "certainty": "ESTIMATED",
         "source_type": "MOCK",
         "matched_transaction_id": null,

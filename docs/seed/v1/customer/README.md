@@ -8,3 +8,5 @@
 - seed_customers.sql: 별도 개인 PostgreSQL 17 DB 이름 payday_seed_review만 허용. PR #48 schema.sql, seed_products.sql 먼저. 기존 고객/모의 약정 중복은 오류/롤백. 기존 상품 code를 사용해 내부 PK 연결, RETURNING id. 본 SQL이 Q001~Q003 포함하므로 별도 seed_repayment_quotes.sql 중복 실행 금지. 로그인 테스트용 사용자 아님. 
 - 예시 (개인 DB): createdb payday_seed_review; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f schema.sql; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f ../seed_products.sql; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f seed_customers.sql. DB 접속 설정은 팀 로컬 환경. 
 - validation.json: 열·타입·필수·FK·단순 enum·unique·잔액/납입/청구/견적 합계 정적 검사. 모든 SQL CHECK나 실제 실행을 증명하지 않음. PostgreSQL/Repository/LLM/CI/실제 provider DTO NOT_RUN. 기대값은 별도 테스트 fixtures 및 검산 시트에서만 사용.
+
+- v1.1: 고객 Enum 167개 값 정규화, 약정 JSON에 기존 검증 상세 보존. 상품 Seed v1.1의 정규 코드와 연계. 공식 약정 및 금융 값 변경 없음. 실제 SQL 실행 NOT_RUN.

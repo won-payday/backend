@@ -294,5 +294,19 @@
   "actualPostgresql": "NOT_RUN",
   "repository": "NOT_RUN",
   "llm": "NOT_RUN",
-  "fullProviderDto": "NOT_RUN"
+  "fullProviderDto": "NOT_RUN",
+  "normalization": {
+    "status": "STATIC_ONLY",
+    "sourceCommit": "bf0ae4f05c1015dd91edd4d907b9a75c03718f61",
+    "erdRef": "2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec",
+    "customerFieldsChanged": 167,
+    "productFieldsChanged": 27,
+    "normalizedTotal": 194,
+    "dictionaryFieldChecks": 1101,
+    "remainingDictionaryMismatch": 0,
+    "customerSqlRows": 482,
+    "financialDataUnchanged": true,
+    "actualPostgresql": "NOT_RUN",
+    "actualGradle": "NOT_RUN"
+  }
 }
