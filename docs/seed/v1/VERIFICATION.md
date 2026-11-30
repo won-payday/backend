@@ -9,3 +9,7 @@ Refs #53, #58, #3; ERD #48 / AI contract #52 review (unmerged). Existing public 
 - Existing verification workbook P01 uses 1,250,000 living / 500,000 required debt; Notion original C05/C08/C11 uses 1,500,000 / 300,000. Preserve separate scenarios; both salary 3,200,000. C02 mandatory shortfall 100,000 vs preferred-plan shortage 150,000 including voluntary 50,000. I03 policy unresolved; no automatic pass. L02/L12 round nearest KRW tolerance 1; savings truncate after sum; ratios tolerance 0.0001. C08 components rounded separately. 
 - Test statuses all NOT_RUN. Run actual LLM/Controller, record model, prompt version, snapshot, actual value, result and evidence. A/T/M and non-debt cases require team adapter/manual checks. Static calculations are not LLM PASS. Original test IDs retained.
 - Sources: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2 (sections 5-2 to 5-6), 금융 테스트 케이스, WON 페이데이_독립 검산, backend #53/#58, PR #48/#52. Internal Notion links omitted per repository convention.
+
+## 2026-12-01 후속 확인
+
+작성자 로컬 test/build 및 개인 PostgreSQL 참고 DDL/상품/고객 SQL 실행 성공 로그 확인. PR #60 기존 CI 성공. 독립 검산 58건은 여전히 실제 LLM 결과 NOT_RUN. 8개 대출 입력 정적 검사 통과, 나머지 전문/총괄 입력 DTO는 구현 필요. [통합 계약 대조](review/INTEGRATION_CHECK_2026-12-01.md). 이전 NOT_RUN 기록은 최초 생성 당시의 상태.

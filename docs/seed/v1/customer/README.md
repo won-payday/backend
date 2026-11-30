@@ -1,4 +1,4 @@
-# 고객별 합성 금융 데이터 v1.0 (BE #3 / #53 / #58)
+# 고객별 합성 금융 데이터 v1.1 (BE #3 / #53 / #58)
 
 - ERD PR #48 2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec 및 AI PR #52 리뷰 기준. 모든 고객 정보 합성, 실제 개인정보/비밀번호/키 없음. example.invalid 이메일과 로그인 비활성 sentinel hash. 상품 master 공식 출처와 모의 고객 계약 분리.
 - customer_seed.json: 482행, 25개 테이블. profiles는 서비스 입력/기존 확보금/선호도(정규 테이블 아님); _key 및 FK 문자열은 논리키. KRW 정수, DECIMAL_RATIO, KST. 4개 모의 적용약정 별도. P01/WON 만기 2027-05-11, S05 180일은 별개 사례. 증권 보유 평가·매입·분류 합성, 순수 예수금과 평가액 별개. 적금 10회 인정은 모의 판정, 실제 인정 미확인.
@@ -10,3 +10,7 @@
 - validation.json: 열·타입·필수·FK·단순 enum·unique·잔액/납입/청구/견적 합계 정적 검사. 모든 SQL CHECK나 실제 실행을 증명하지 않음. PostgreSQL/Repository/LLM/CI/실제 provider DTO NOT_RUN. 기대값은 별도 테스트 fixtures 및 검산 시트에서만 사용.
 
 - v1.1: 고객 Enum 167개 값 정규화, 약정 JSON에 기존 검증 상세 보존. 상품 Seed v1.1의 정규 코드와 연계. 공식 약정 및 금융 값 변경 없음. 실제 SQL 실행 NOT_RUN.
+
+## 최신 확인 (2026-12-01)
+
+작성자 제공 로그에서 DDL/상품/고객 SQL COMMIT과 상품 5건 확인. 고객 482건 INSERT 및 10개 임시 매핑 성공 로그. 위의 과거 NOT_RUN 기록은 최초 생성 시점 상태이며 최신 로컬 증빙은 [통합 계약 대조](../review/INTEGRATION_CHECK_2026-12-01.md)를 기준으로 한다. 전체 테이블 직접 조회는 [verify_seed_counts.sql](../verify_seed_counts.sql), Repository/실제 DTO/LLM은 별도 검증. 기존 확보금 25만원은 profiles에만 있으므로 DB 원천 확정 필요. 기존 테스트 대출 입력은 v1.1 정규화 반영, 기대값 미변경.
