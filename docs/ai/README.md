@@ -12,6 +12,20 @@ $env:OPENAI_MODEL="gpt-5-mini"
 
 Spring Boot는 .env를 자동으로 읽지 않는다. 실제 키는 IDE 환경 변수 또는 배포 시 비밀 관리 경로를 이용한다. 프롬프트/응답 본문과 키, 실제 계좌번호는 로그에 남기지 않는다.
 
+## DEV 배포 연동
+
+기존 인프라 구성([backend #34](https://github.com/won-payday/backend/pull/34), [infra #8](https://github.com/won-payday/infra/issues/8))을 유지한다. Jenkins의 이미지 빌드·테스트에는 실제 API 키를 제공하지 않는다. AI를 활성화할 때만 승인된 비밀 관리 경로를 통해 WAS 컨테이너 런타임에 다음 값을 주입한다.
+
+| 환경 변수 | 설정 |
+|---|---|
+| AI_CHAT_PROVIDER | openai (기본 none) |
+| OPENAI_MODEL | gpt-5-mini 또는 팀 확정 모델 |
+| OPENAI_API_KEY | 인프라 비밀 관리 경로에서 주입 |
+
+Dockerfile, 이미지 레이어, 빌드 인자, 프론트엔드 VITE 변수, 저장소와 로그에 키를 넣지 않는다. 기존 DB/JWT 환경 변수와 실행 프로필을 그대로 유지한다. 실제 비밀값 전달 구현은 인프라 담당자와 협의하며, 현재 PR에서는 변경하지 않는다.
+
+AI 활성화 전 WAS에서 OpenAI API로의 HTTPS 외부 통신 가능 여부와 모델 권한을 확인한다. 합성 데이터로 실제 호출을 검증하고, Gateway의 응답 제한 시간과 프론트 요청 제한 시간(현재 15초)을 실제 AI 응답 시간과 비교한다. 장시간 호출이 필요한 분석 API의 시간 제한/비동기 처리 방식은 API 계약 확정 시 정하며 전역 타임아웃을 임의 변경하지 않는다. 헬스체크는 기존 Actuator 경로를 유지하고 유료 모델 호출을 헬스체크에 포함하지 않는다.
+
 ## 공통 코드
 - LlmClient: 모델 호출 인터페이스
 - OpenAiLlmClient: ChatClient 기반 구현
