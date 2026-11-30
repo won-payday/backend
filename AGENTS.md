@@ -1,7 +1,17 @@
 # AGENTS.md · backend
 
 이 파일은 이 레포에서 일하는 AI 코딩 도구(Claude Code, Cursor, Copilot, Codex 등)가 따를 규칙입니다.
-사람용 설명은 README.md, 팀 규칙 전체는 노션 '팀 컨벤션'에 있습니다.
+사람용 설명은 README.md, 공통 규칙은 조직 CONTRIBUTING.md에 있습니다.
+
+공통 기준: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [공통 AGENTS.md](https://github.com/won-payday/.github/blob/main/AGENTS.md). 조직 PR #4 병합 전에는 기존 Notion 합의와 최신 팀 결정 및 [개정 PR](https://github.com/won-payday/.github/pull/4)을 참조한다.
+
+## 작업 시작 전 필수 확인 (모든 AI 도구 및 GitHub API 작업)
+
+- 반드시 현재 저장소의 AGENTS.md, 적용 경로의 추가 지침, [팀 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), 최신 develop 및 기존 Issue/PR을 조회한다. 접근 불가 시 확인하지 못한 항목을 보고하고 임의의 양식으로 대체하지 않는다.
+- Issue 생성·수정 전 [조직 Issue 템플릿](https://github.com/won-payday/.github/tree/main/.github/ISSUE_TEMPLATE)의 해당 YAML을 실제로 읽고 제목 말머리, 필수 항목, WBS 옵션, 라벨, 담당자를 반영한다. 마일스톤·Projects·Development 연결은 실제 설정을 확인하고 미지원 사항을 보고한다.
+- PR 생성·수정 전 [조직 PR 템플릿](https://github.com/won-payday/.github/blob/main/pull_request_template.md)을 실제로 읽고 모든 공통 섹션과 해당 조건부 체크리스트를 채운다. 검증하지 않은 항목을 체크하지 않는다. 제목·브랜치·관련 Issue 번호를 대조한다. 다른 사람의 Issue/PR을 임의 수정하지 않는다.
+- 기존 승인 범위, 브랜치/커밋/PR 컨벤션, 리뷰·CI 통과 후 병합 규칙을 그대로 적용한다. 최종 보고에 사용한 템플릿과 확인하지 못한 검증을 명시한다.
+- 파일 지침 자동 로딩 여부와 무관하게 위 절차를 수행한다. GitHub API/CLI에서 자동으로 템플릿이 채워진다고 가정하지 않는다.
 
 ## 프로젝트
 

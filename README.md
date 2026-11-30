@@ -6,7 +6,7 @@
 - 금융 계산과 전략은 LLM이 담당하며 백엔드는 데이터 조회·전처리·응답 형식/타입 및 기본 무결성 검사·고객 승인·모의 실행을 담당합니다. 독립 금융 계산 검증은 후속 개선입니다. 실제 금융거래는 하지 않습니다.
 - [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
-- 팀 컨벤션: [Notion](https://app.notion.com/p/4213c9cbb5a480ecaf7df88391ea5bf6)
+- 팀 컨벤션: [GitHub (조직 PR #4 병합 후)](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md)
 
 ---
 
@@ -143,3 +143,5 @@ GitHub(develop) → Jenkins → Docker Hub → deploy.sh was <image-digest> → 
 | 배포 설정(Dockerfile, Jenkinsfile, workflows) | 성루비 |
 
 리뷰어는 `.github/workflows/auto-reviewer.yml`이 PR 작성자를 보고 자동으로 지정합니다.
+
+공통 개발 컨벤션: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md) (조직 PR #4 병합 후). 병합 전에는 기존 Notion 합의와 최신 팀 결정을 따른다.
