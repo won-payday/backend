@@ -31,7 +31,7 @@
 
 ## 시작하기
 
-애플리케이션 및 Gradle 프로젝트명은 payday입니다. 기존 DB 접속 설정은 배포 호환성을 위해 유지합니다. Jenkins JAR 이름 및 모니터링 설정을 확인합니다.
+애플리케이션 및 Gradle 프로젝트명은 payday입니다. 기존 DB 접속 설정은 배포 호환성을 위해 유지합니다. 기존 인프라의 DB명·계정 및 WLP 운영 식별자는 호환성을 위해 유지합니다. 배포 이미지에서는 실행 JAR를 `/app/app.jar`로 사용하도록 구성하는 PR #34가 등록되어 있습니다.
 
 ### 1. 필요한 것
 
@@ -118,11 +118,17 @@ LLM 응답 및 금융 배분 테스트의 기대값은 `src/test/resources/fixtu
 
 ## 배포
 
-`develop` → `main` merge 후 로컬 Jenkins가 빌드합니다.
+DEV 기준: GitHub Actions에서 PR 빌드·테스트 및 리뷰를 완료한 뒤, 관리자 관리 일반 Jenkins Pipeline에서 develop 소스를 빌드하고 Docker Hub에 SHA 태그로 Push한 다음 이미지 digest를 배포 스크립트에 전달합니다.
 
 ```
-GitHub(main) → Jenkins(빌드·테스트) → Docker Hub(이미지) → AWS SSM → BE EC2 A/B (Docker)
+GitHub(develop) → Jenkins → Docker Hub → deploy.sh was <image-digest> → DEV WAS
 ```
+
+대표 Gateway가 동일 출처 /api/v1 요청을 WAS:8080으로 전달합니다. 내부 Actuator 헬스체크 및 메트릭 경로는 외부에 임의 공개하지 않습니다. 배포 시 기존 DB 및 JWT 환경 변수를 사용하고, 로컬 기본값을 공유 환경에 사용하지 않습니다. AI 활성화와 API 키는 [Spring AI PR #38](https://github.com/won-payday/backend/pull/38)의 환경 변수 계약을 기존 비밀 관리 경로에 맞춰 주입합니다.
+
+저장소 Jenkinsfile과 실제 관리자 Pipeline Script의 SCM/브랜치 설정 일치 여부, 실제 DEV 배포·롤백·Webhook 상태는 인프라 담당자와 확인합니다. 자동 실행을 완료했다고 간주하지 않습니다. PRD(main → AWS) 흐름은 별도 인프라 검증 후 확정합니다.
+
+참조: [BE PR #34](https://github.com/won-payday/backend/pull/34), [infra #8](https://github.com/won-payday/infra/issues/8).
 
 마일스톤마다 `main`에 태그와 Release를 남깁니다. (M1 v0.1.0 · M2 v0.2.0 · M3 v0.3.0 · 제출본 v1.0.0)
 
