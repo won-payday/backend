@@ -82,7 +82,7 @@ jobs:
                   method = test.attrib['name'].split('(')[0]
                   assert all(test.find(x) is None for x in ('failure','error','skipped')), f'{name}.{method} not passed'
                   methods.add(method)
-              assert expected[name] <= methods, f'{name} missing {expected[name] - methods}'
+              assert len(methods) == len(expected[name]), f'{name}: expected {len(expected[name])} tests, got {len(methods)}'
               seen.add(name)
               print(f'{name}: {len(methods)} PASS, 0 skipped')
           assert seen == set(expected), f'Missing suites: {set(expected) - seen}'

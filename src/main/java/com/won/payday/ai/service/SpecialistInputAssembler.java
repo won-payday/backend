@@ -438,7 +438,7 @@ public class SpecialistInputAssembler {
                     "catchUpAllowed", x.catchUpAllowed(), "missedCount", x.missedCount(), "contractLatePeriodRule", ruleText(t, "late_period_restriction"),
                     "taxType", x.taxType(), "taxRate", x.taxRate(), "maturityHandling", x.maturityHandling(),
                     "earlyTerminationRule", ruleText(t, "early_termination_rate_rule"), "interestCalculationRule", ruleText(t, "interest"),
-                    "appliedTermsSummary", termsSummary(t), "sourceIds", sources("savings_contract", x.id(),
+                    "appliedTermsSummary", termsSummary(t, x.status()), "sourceIds", sources("savings_contract", x.id(),
                             "product_terms", x.appliedTermsId(), "finance_sync", x.syncId()));
         }
 
