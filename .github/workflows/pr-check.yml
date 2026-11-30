@@ -6,7 +6,7 @@ name: PR 규칙 검사
 
 on:
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, ready_for_review]
 
 permissions:
   pull-requests: write   # 라벨 붙이기
@@ -24,6 +24,7 @@ jobs:
       - name: 규칙 검사
         id: rules
         env:
+          BODY: ${{ github.event.pull_request.body }}
           TITLE: ${{ github.event.pull_request.title }}
           HEAD: ${{ github.head_ref }}
           BASE: ${{ github.base_ref }}
@@ -67,6 +68,23 @@ jobs:
             *)
               ok "main·develop이 아닌 브랜치로 가는 PR은 검사하지 않아요." ;;
           esac
+
+          # 일반 작업 PR의 공통 템플릿 섹션과 이슈 연결을 검사한다.
+          if [[ "$HEAD" =~ $BRANCH_RE ]] && [[ "$BASE" == "develop" || "$BASE" == "main" ]]; then
+            for heading in '관련 이슈' '변경 사항' '테스트' '스크린샷' 'AI 사용 범위' '체크리스트' '리뷰어에게'; do
+              if ! printf '%s\n' "$BODY" | grep -Eq "^## ${heading}[[:space:]]*$"; then
+                err "PR 템플릿 필수 섹션 누락: $heading"
+              fi
+            done
+            issue="${HEAD#*#}"
+            issue="${issue%%-*}"
+            if [[ "$TITLE" != *"(#$issue)" ]]; then
+              err "브랜치와 PR 제목의 이슈 번호가 일치해야 합니다."
+            fi
+            if ! printf '%s\n' "$BODY" | grep -Eiq "^[[:space:]]*(Closes|Fixes|Resolves|Refs)[[:space:]]+#${issue}([[:space:],.]|$)"; then
+              err "관련 이슈에 Closes #$issue 또는 Refs #$issue 를 명시해 주세요."
+            fi
+          fi
 
           # 제목 타입 → 라벨 (릴리스 노트 분류용)
           type="${TITLE%%:*}"
