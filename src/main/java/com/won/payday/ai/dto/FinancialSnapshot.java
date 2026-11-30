@@ -37,7 +37,7 @@ public record FinancialSnapshot(
         List<SecuritiesHoldingRow> securitiesHoldings,
         List<SecuritiesTransactionRow> securitiesTransactions,
         List<PlannedCashflowRow> plannedCashflows,
-        List<TransactionMatchRow> transactionMatchs,
+        List<TransactionMatchRow> transactionMatches,
         List<AllocationPlanRow> allocationPlans,
         List<AllocationItemRow> allocationItems,
         List<AllocationExecutionRow> allocationExecutions,
@@ -69,7 +69,7 @@ public record FinancialSnapshot(
         securitiesHoldings = List.copyOf(securitiesHoldings);
         securitiesTransactions = List.copyOf(securitiesTransactions);
         plannedCashflows = List.copyOf(plannedCashflows);
-        transactionMatchs = List.copyOf(transactionMatchs);
+        transactionMatches = List.copyOf(transactionMatches);
         allocationPlans = List.copyOf(allocationPlans);
         allocationItems = List.copyOf(allocationItems);
         allocationExecutions = List.copyOf(allocationExecutions);
@@ -564,3 +564,4 @@ public record FinancialSnapshot(
             String verificationStatus
     ) {}
 }
+

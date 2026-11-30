@@ -89,6 +89,10 @@ public class SpecialistInputAssembler {
             this.c = Objects.requireNonNull(c);
             this.json = json;
             analysisDate = s.dataAsOf().atZoneSameInstant(KST).toLocalDate();
+            if (s.bankAccounts().stream().anyMatch(x -> !"KRW".equals(x.currencyCode()))
+                    || s.securitiesAccounts().stream().anyMatch(x -> !"KRW".equals(x.currencyCode()))) {
+                throw invalid("현재 원화 기준 계약에서 환율 또는 외화 자산을 확인할 수 없습니다.");
+            }
             if (s.paydaySettings().size() != 1) throw invalid("급여계좌 설정이 필요합니다.");
             setting = s.paydaySettings().getFirst();
             transactions = index(s.bankTransactions(), BankTransactionRow::id);
@@ -123,7 +127,10 @@ public class SpecialistInputAssembler {
             long alreadyReserved = reservations.stream()
                     .filter(r -> Objects.equals(r.get("accountId"), token("bank_account", salaryAccount.id())))
                     .map(r -> (Long) r.get("reservedAmount")).reduce(0L, Math::addExact);
-            long debitLimit = Math.max(0L, salaryAccount.withdrawableAmount() - alreadyReserved);
+            if (salaryAccount.withdrawableAmount() < 0 || alreadyReserved > salaryAccount.withdrawableAmount()) {
+                throw invalid("급여계좌 잔액과 기존 확보금이 일치하지 않습니다.");
+            }
+            long debitLimit = salaryAccount.withdrawableAmount() - alreadyReserved;
             if (c.allocationBudget() > debitLimit) throw invalid("이미 확보한 자금을 제외한 출금 가능액을 초과합니다.");
             targetRatio = obj("stableRatio", setting.targetStableRatio(), "riskRatio", setting.targetRiskRatio());
         }
@@ -259,8 +266,18 @@ public class SpecialistInputAssembler {
                             (!t.approvalDate().isBefore(from) || includedUsages.contains(t.id()))
                                     && atOrBefore(t.approvalDate(), t.approvalAt()))
                             .map(this::cardUsage).toList(),
-                    "availableMaturityFunds", List.of(), "customerExpenseChanges", List.of(),
+                    "availableMaturityFunds", List.of(), "customerExpenseChanges", expenseChanges(),
                     "forecastPolicy", "확인된 급여일 사이의 완료 주기만 사용. 3개 미만 또는 조회 미완료는 근거 부족. 만기 지급 가능액 및 생활비 추가 계좌는 미확인 시 추정하지 않음.");
+        }
+
+        private List<String> expenseChanges() {
+            return s.expenseSchedules().stream().filter(x -> Boolean.TRUE.equals(x.active())
+                            && "ONE_TIME".equals(x.scheduleType()) && x.expenseDate() != null
+                            && !x.expenseDate().isBefore(salary.transDate()) && x.expenseDate().isBefore(c.nextPayday()))
+                    .map(x -> "일회성 지출: " + token("expense_schedule", x.id()) + " / " + x.expenseDate()
+                            + " / " + (x.amount() == null ? "금액 미확인" : x.amount() + "원")
+                            + " / " + x.confirmationStatus() + " (예정 현금흐름과 중복 계산 금지)")
+                    .toList();
         }
 
         private LookupStatus historyCoverage(LocalDate from, LocalDate to) {
@@ -274,7 +291,7 @@ public class SpecialistInputAssembler {
         }
 
         private Map<String, Object> bankTransaction(BankTransactionRow t) {
-            var matches = s.transactionMatchs().stream().filter(m -> "CONFIRMED".equals(m.matchStatus())
+            var matches = s.transactionMatches().stream().filter(m -> "CONFIRMED".equals(m.matchStatus())
                     && (Objects.equals(m.bankTransactionId(), t.id()) || Objects.equals(m.otherBankTransactionId(), t.id())))
                     .toList();
             return obj("transactionId", token("bank_transaction", t.id()), "accountId", token("bank_account", t.accountId()),
@@ -296,7 +313,7 @@ public class SpecialistInputAssembler {
             var billIds = s.cardBillLines().stream().filter(l -> Objects.equals(l.cardUsageId(), u.id())
                     && "MATCHED".equals(l.matchStatus()) && !Boolean.TRUE.equals(l.excludedFromStrategy()))
                     .map(CardBillLineRow::billId).distinct().toList();
-            var matches = s.transactionMatchs().stream().filter(m -> Objects.equals(m.cardUsageId(), u.id())
+            var matches = s.transactionMatches().stream().filter(m -> Objects.equals(m.cardUsageId(), u.id())
                     && "CONFIRMED".equals(m.matchStatus())).map(TransactionMatchRow::bankTransactionId).distinct().toList();
             var card = cards.get(u.cardId());
             Boolean consumption = u.consumptionIncluded();
@@ -322,7 +339,9 @@ public class SpecialistInputAssembler {
                                     "otherDue", x.otherDue(), "status", x.status(),
                                     "sourceIds", sources("loan_schedule", x.id(), "loan", x.loanId()))).toList(),
                     "loanRepayments", s.loanRepayments().stream().filter(x -> atOrBefore(x.transDate(), x.transAt()))
-                            .filter(x -> "COMPLETED".equals(x.status()))
+                            .filter(x -> "COMPLETED".equals(x.status()) && "REPAYMENT".equals(x.transactionType())
+                                    && s.loanRepayments().stream().noneMatch(r -> Objects.equals(r.reversalOfId(), x.id())
+                                            && "COMPLETED".equals(r.status()) && atOrBefore(r.transDate(), r.transAt())))
                             .map(x -> obj("repaymentId", token("loan_repayment", x.id()), "loanAccountId", token("loan", x.loanId()),
                                     "repaymentDate", x.transDate(), "principalAmount", x.principalAmount(), "interestAmount", x.interestAmount(),
                                     "feeAmount", x.prepaymentFeeAmount(), "totalAmount", x.amount(),
@@ -344,7 +363,7 @@ public class SpecialistInputAssembler {
                     "maximumPartialRepayment", x.maximumPartialRepayment(), "prepaymentFeeRate", x.prepaymentFeeRate(),
                     "feeExemptDate", x.feeExemptDate(), "exemptionLimitTotal", x.exemptionLimitTotal(), "exemptionLimitUsed", x.exemptionLimitUsed(),
                     "exemptionRemainingAmount", x.exemptionRemainingAmount(), "nextExemptionDate", x.nextExemptionDate(),
-                    "exemptionRuleStatus", x.exemptionRuleStatus(), "appliedTermsSummary", termsSummary(t),
+                    "exemptionRuleStatus", x.exemptionRuleStatus(), "appliedTermsSummary", termsSummary(t, x.status()),
                     "sourceIds", sources("loan", x.id(), "product_terms", x.appliedTermsId(), "finance_sync", x.syncId()));
         }
 
@@ -461,9 +480,9 @@ public class SpecialistInputAssembler {
         }
 
         /** 약정의 필요한 정책 필드만 전달한다. 원본 전체·고객 식별자·응답 로그는 전달하지 않는다. */
-        private String termsSummary(ProductTermsRow t) {
+        private String termsSummary(ProductTermsRow t, String contractStatus) {
             if (t == null) return null;
-            var summary = obj("verificationStatus", t.verificationStatus(), "termsVersion", t.termsVersion(),
+            var summary = obj("verificationStatus", t.verificationStatus(), "contractStatus", contractStatus,
                     "effectiveFrom", t.effectiveFrom(), "effectiveTo", t.effectiveTo());
             var selected = new LinkedHashMap<String, Object>();
             for (String key : List.of("source", "interest", "interest_rate", "prepayment_fee_rate",
@@ -537,4 +556,5 @@ public class SpecialistInputAssembler {
         return result;
     }
 }
+
 

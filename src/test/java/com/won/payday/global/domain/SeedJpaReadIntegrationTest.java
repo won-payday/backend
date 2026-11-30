@@ -1,6 +1,17 @@
 package com.won.payday.global.domain;
 
 import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.ai.dto.*;
+import com.won.payday.ai.dto.InitialAnalysisContext.ReservationEvidence;
+import com.won.payday.ai.dto.InitialAnalysisContext.TaxBasis;
+import com.won.payday.ai.service.*;
+import com.won.payday.global.exception.BusinessException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.*;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.account.repository.LoanRepository;
 import com.won.payday.account.repository.LoanRepaymentQuoteRepository;
@@ -54,6 +65,10 @@ class SeedJpaReadIntegrationTest {
     @Autowired LoanRepaymentQuoteRepository quotes;
     @Autowired SecuritiesHoldingRepository holdings;
     @Autowired ProductTermsRepository terms;
+    @Autowired FinancialDataQueryService financialData;
+    @Autowired SpecialistInputAssembler specialistInputs;
+    @Autowired SupervisorInputAssembler supervisorInputs;
+    @Autowired AiJsonSchemaValidator json;
 
     @Test
     @DisplayName("참고 DDL과 Seed의 28개 테이블 실제 행 수 검증")
@@ -110,4 +125,157 @@ class SeedJpaReadIntegrationTest {
         assertTrue(terms.findAll().stream().allMatch(t -> t.getRulesJson() != null
             && t.getRulesJson().stripLeading().startsWith("{")));
     }
+
+    @Test
+    @DisplayName("P01~P05의 실제 PostgreSQL 데이터를 읽어 세 역할의 입력 JSON을 생성한다")
+    void assembleAllPersonas() throws Exception {
+        var customerFixture = json.readObject(Files.readString(Path.of("docs/seed/v1/customer/customer_seed.json")));
+        var debtFixture = json.readObject(Files.readString(Path.of("docs/seed/v1/customer/customer_debt_input.json")));
+        for (Map<String, Object> profile : rows(customerFixture.get("profiles"))) {
+            String persona = (String) profile.get("personaId");
+            long user = userId(persona);
+            var snapshot = financialData.read(user, OffsetDateTime.parse((String) profile.get("dataAsOf")));
+            var context = context(profile, snapshot, debtFixture);
+            var prepared = specialistInputs.prepare(snapshot, context);
+
+            for (var input : List.of(prepared.cashflow(), prepared.debt(), prepared.savingInvestment())) {
+                // 역할별 계약과 실제 JSON 왕복 검증. 금융 결과 정답 파일은 읽지 않는다.
+                String wire = json.encode(input);
+                var payload = json.readObject(wire);
+                json.validate(input.schemaName(), payload);
+                assertEquals(number(profile.get("salaryAmount")), number(payload.get("salaryAmount")), persona);
+                assertEquals(profile.get("dataLookupStatus"), payload.get("dataLookupStatus"), persona);
+                assertEquals(profile.get("nextPayday"), payload.get("nextPayday"), persona);
+                assertFalse(wire.contains("@example.invalid"), persona);
+                assertFalse(wire.contains("password_hash"), persona);
+                assertFalse(wire.contains((String) profile.get("salaryTransactionId")), persona);
+                assertFalse(wire.contains((String) profile.get("salaryAccountId")), persona);
+                assertEquals(context.salaryTransactionId(),
+                        prepared.references().get((String) payload.get("salaryTransactionId")).databaseId(), persona);
+                assertEquals(rows(profile.get("existingReservations")).stream()
+                                .mapToLong(r -> number(r.get("reservedAmount"))).sum(),
+                        rows(payload.get("existingReservations")).stream()
+                                .mapToLong(r -> number(r.get("reservedAmount"))).sum(), persona);
+            }
+            var cashflow = prepared.cashflow().payload();
+            var debt = prepared.debt().payload();
+            var saving = prepared.savingInvestment().payload();
+            assertEquals(cashflow.get("snapshotId"), debt.get("snapshotId"), persona);
+            assertEquals(cashflow.get("analysisId"), saving.get("analysisId"), persona);
+            assertEquals(3, rows(cashflow.get("historyCycles")).size(), persona);
+            if ("P01".equals(persona)) {
+                var source = object(debtFixture.get("P01"));
+                assertEquals(number(source.get("availableAllocationAmount")), number(debt.get("availableAllocationAmount")));
+                assertEquals(rows(source.get("loans")).size(), rows(debt.get("loans")).size());
+                assertEquals(rows(source.get("repaymentQuotes")).size(), rows(debt.get("repaymentQuotes")).size());
+                assertEquals(number(rows(source.get("loans")).getFirst().get("remainingPrincipal")),
+                        number(rows(debt.get("loans")).getFirst().get("remainingPrincipal")));
+                assertEquals(2, rows(saving.get("securitiesHoldings")).size());
+                assertTrue(rows(debt.get("loanSchedules")).stream().anyMatch(r -> r.get("principalDue") == null));
+                assertTrue(rows(debt.get("repaymentQuotes")).stream().anyMatch(r -> "PARTIAL".equals(r.get("verificationStatus"))));
+            }
+            if ("P02".equals(persona) || "P04".equals(persona)) {
+                assertTrue(rows(debt.get("loans")).isEmpty());
+                assertFalse(prepared.loanAnalysisRequired());
+            }
+            if ("P05".equals(persona)) {
+                assertTrue(rows(debt.get("loans")).isEmpty());
+                assertTrue(prepared.loanAnalysisRequired());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("타 고객 급여와 미확인 기존 확보금으로 AI 입력을 만들지 않는다")
+    void rejectsUntrustedContext() throws Exception {
+        var customer = json.readObject(Files.readString(Path.of("docs/seed/v1/customer/customer_seed.json")));
+        var debt = json.readObject(Files.readString(Path.of("docs/seed/v1/customer/customer_debt_input.json")));
+        var p01 = rows(customer.get("profiles")).getFirst();
+        var p02 = rows(customer.get("profiles")).get(1);
+        var snapshot = financialData.read(userId("P01"), OffsetDateTime.parse((String) p01.get("dataAsOf")));
+        var ctx = context(p01, snapshot, debt);
+        var other = salaryId(userId("P02"), (String) p02.get("salaryTransactionId"));
+        assertThrows(BusinessException.class, () -> specialistInputs.prepare(snapshot,
+                new InitialAnalysisContext(other, ctx.allocationBudget(), ctx.availableAllocationAmount(),
+                        ctx.nextPayday(), ctx.comparisonEndDate(), ctx.taxBasis(), ctx.reservations())));
+        assertThrows(BusinessException.class, () -> specialistInputs.prepare(snapshot,
+                new InitialAnalysisContext(ctx.salaryTransactionId(), ctx.allocationBudget(), ctx.availableAllocationAmount(),
+                        ctx.nextPayday(), ctx.comparisonEndDate(), ctx.taxBasis(), new ReservationEvidence(false, Map.of()))));
+        var first = specialistInputs.prepare(snapshot, ctx);
+        var second = specialistInputs.prepare(snapshot, ctx);
+        assertNotEquals(first.cashflow().payload().get("salaryTransactionId"), second.cashflow().payload().get("salaryTransactionId"));
+    }
+
+    @Test
+    @DisplayName("총괄 입력은 동일한 분석 기준의 전문 결과만 받고 만료 견적은 확정으로 넘기지 않는다")
+    void supervisorAndQuoteExpiry() throws Exception {
+        var customer = json.readObject(Files.readString(Path.of("docs/seed/v1/customer/customer_seed.json")));
+        var debt = json.readObject(Files.readString(Path.of("docs/seed/v1/customer/customer_debt_input.json")));
+        var p01 = rows(customer.get("profiles")).getFirst();
+        var snapshot = financialData.read(userId("P01"), OffsetDateTime.parse("2026-12-01T12:00:00+09:00"));
+        var prepared = specialistInputs.prepare(snapshot, context(p01, snapshot, debt));
+        assertTrue(rows(prepared.debt().payload().get("repaymentQuotes")).stream()
+                .allMatch(r -> "UNKNOWN".equals(r.get("verificationStatus"))));
+
+        var cashflow = resultFixture("cashflow", prepared);
+        var loan = resultFixture("debt", prepared);
+        var saving = resultFixture("saving-investment", prepared);
+        var dto = supervisorInputs.prepare(prepared, cashflow, loan, saving);
+        assertEquals("supervisor-input", dto.schemaName());
+        json.validate(dto.schemaName(), json.readObject(json.encode(dto)));
+        loan.put("snapshotId", "WRONG-SNAPSHOT");
+        assertThrows(BusinessException.class, () -> supervisorInputs.prepare(prepared, cashflow, loan, saving));
+    }
+
+    private Map<String, Object> resultFixture(String role, PreparedAnalysisInputs inputs) throws Exception {
+        // 형식 검증용 보류 응답만 사용한다. 실제 LLM 응답이나 계산 결과가 아니다.
+        try (var in = getClass().getResourceAsStream("/fixtures/ai/shape/" + role + "-output.json")) {
+            assertNotNull(in);
+            var output = json.readObject(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            for (String k : List.of("analysisId", "snapshotId", "requestRevision", "dataAsOf")) {
+                output.put(k, inputs.supervisorBase().get(k));
+            }
+            return output;
+        }
+    }
+
+    private long userId(String persona) {
+        return users.findByEmail(persona.toLowerCase(Locale.ROOT) + "@example.invalid").orElseThrow().getId();
+    }
+
+    private long salaryId(long user, String sourceKey) {
+        return transactions.findAllOwnedByUserId(user).stream()
+                .filter(t -> sourceKey.equals(t.getSourceRowKey())).findFirst().orElseThrow().getId();
+    }
+
+    private InitialAnalysisContext context(Map<String, Object> profile, FinancialSnapshot snapshot,
+            Map<String, Object> debtFixture) {
+        String persona = (String) profile.get("personaId");
+        var supplemental = new LinkedHashMap<Long, Long>();
+        // 프로필에만 존재하는 기존 확보금의 확인된 합성 입력. 운영 코드는 이 파일을 읽지 않는다.
+        for (var reservation : rows(profile.get("existingReservations"))) {
+            long account = accounts.findAllOwnedByUserId(snapshot.userId()).stream()
+                    .filter(x -> reservation.get("accountId").equals(x.getSourceAccountKey()))
+                    .findFirst().orElseThrow().getId();
+            var due = LocalDate.parse((String) reservation.get("scheduledDate"));
+            var matched = snapshot.plannedCashflows().stream()
+                    .filter(x -> Objects.equals(x.paymentAccountId(), account)
+                            && "AUTO_TRANSFER".equals(x.sourceKind()) && due.equals(x.expectedProcessingDate())).toList();
+            assertEquals(1, matched.size(), persona + " 확보금 지급 일정");
+            supplemental.put(matched.getFirst().id(), number(reservation.get("reservedAmount")));
+        }
+        long budget = number(profile.get("salaryAmount"));
+        // P01의 사전 입력 예시에서 가용액을 가져온다. 다른 고객은 형식 검증 전용 0원 입력이며 계산 정답이 아니다.
+        long available = "P01".equals(persona) ? number(object(debtFixture.get("P01")).get("availableAllocationAmount")) : 0L;
+        return new InitialAnalysisContext(salaryId(snapshot.userId(), (String) profile.get("salaryTransactionId")),
+                budget, available, LocalDate.parse((String) profile.get("nextPayday")), LocalDate.parse("2027-01-05"),
+                TaxBasis.PRE_TAX, new ReservationEvidence(true, supplemental));
+    }
+
+    private static long number(Object value) { return ((Number) value).longValue(); }
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> object(Object value) { return (Map<String, Object>) value; }
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> rows(Object value) { return (List<Map<String, Object>>) value; }
 }
+

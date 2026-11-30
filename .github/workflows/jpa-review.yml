@@ -58,5 +58,34 @@ jobs:
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.0/schema.sql
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/seed_products.sql
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/customer/seed_customers.sql
-      - name: JPA 스키마 및 Repository 조회 테스트
-        run: ./gradlew test --no-daemon --tests '*ErdJpaMappingTest' --tests '*SeedJpaReadIntegrationTest'
+      - name: JPA 스키마 및 고객 금융 조회·AI 입력 계약 테스트
+        run: ./gradlew test --no-daemon --tests '*ErdJpaMappingTest' --tests '*SeedJpaReadIntegrationTest' --tests '*AiJsonSchemaValidatorTest' --tests '*FinancialLookupStatusTest'
+      - name: 테스트 실제 실행 여부 확인
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          expected = {
+              'ErdJpaMappingTest': {'columnsMatchReferenceDdl'},
+              'SeedJpaReadIntegrationTest': {'seededTableCounts', 'readByOwner', 'assembleAllPersonas', 'rejectsUntrustedContext', 'supervisorAndQuoteExpiry'},
+              'AiJsonSchemaValidatorTest': {'validatesShapeFixtures', 'rejectsInvalidFixtures', 'rejectsAmbiguousJson'},
+              'FinancialLookupStatusTest': {'distinguishesStatus', 'usesLatest'},
+          }
+          seen = set()
+          for file in glob.glob('build/test-results/test/TEST-*.xml'):
+              root = ET.parse(file).getroot()
+              name = root.attrib['name'].split('.')[-1]
+              if name not in expected:
+                  continue
+              methods = set()
+              for test in root.findall('testcase'):
+                  method = test.attrib['name'].split('(')[0]
+                  assert all(test.find(x) is None for x in ('failure','error','skipped')), f'{name}.{method} not passed'
+                  methods.add(method)
+              assert expected[name] <= methods, f'{name} missing {expected[name] - methods}'
+              seen.add(name)
+              print(f'{name}: {len(methods)} PASS, 0 skipped')
+          assert seen == set(expected), f'Missing suites: {set(expected) - seen}'
+          print('All required tests executed successfully.')
+          PY
+

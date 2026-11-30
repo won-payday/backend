@@ -1,6 +1,6 @@
 # AI 데이터 매핑 — ERD v2.0 / OpenAPI v0.1.0 리뷰 제안
 
-ERD #48, API #50, AI 원문 v3 기준. DB 필드와 DTO 명칭은 서로 같을 필요가 없고, 서버가 변환한다. 기존 Entity 미구현/ERD 미승인 상태로 아래는 개념 매핑이다.
+ERD #48, API #50, AI 원문 v3 기준. DB 필드와 DTO 명칭은 서로 같을 필요가 없고, 서버가 변환한다. 아래는 최초 계약의 개념 매핑이다. 2026-12-01 통합 Draft #65에서 Entity·Repository와 최초 분석용 조회·입력 조립기를 추가했다. ERD/AI/REST 계약은 여전히 미승인이다. [실제 구현과 남은 항목](INPUT_ASSEMBLY.md) 참조.
 
 | AI 입력/출력 | ERD 원천/저장 | REST 대응 및 처리 |
 |---|---|---|
@@ -25,3 +25,4 @@ ERD #48, API #50, AI 원문 v3 기준. DB 필드와 DTO 명칭은 서로 같을 
 
 ## DTO 값에 대한 미확정 사항
 역할별 상세 입력은 원문에 필드명이 정의되지 않아 ERD 컬럼 및 금융 분석 필요 항목으로 제안했다. forecastPolicy, historyCycles, duplicateGroupId, 미청구 예상일, 금리 적용기간, 적금 후반부 제한/이자 계산 규칙, 펀드 클래스·수익률, assetScope 등은 기존 테이블의 약정 JSON/거래 매칭/조회·고객 정책에서 구성하거나 null로 제공한다. DB에 존재하지 않는 값은 임의 생성하지 않는다. enum 값의 세부 정책(quoteSource, assetClass, suitabilityStatus, selectionMode, taxBasis 등)은 팀 검토 후 ERD와 통일한다. requiredSavingsItems/requiredRepaymentItems/assetCoverage/calculationDetails/실행 항목의 내부 형태는 신규 제안이다.
+

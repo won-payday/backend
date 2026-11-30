@@ -35,10 +35,14 @@ public class SupervisorInputAssembler {
     private void verify(String schema, Map<String, Object> base, Map<String, Object> result) {
         if (result == null) throw new BusinessException(ErrorCode.INVALID_INPUT, "전문 AI 응답이 없습니다.");
         validator.validate(schema, result);
-        for (String key : java.util.List.of("analysisId", "snapshotId", "dataAsOf")) {
+        for (String key : java.util.List.of("analysisId", "snapshotId")) {
             if (!Objects.equals(base.get(key), result.get(key))) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "전문 AI 분석 기준이 일치하지 않습니다: " + key);
             }
+        }
+        if (!java.time.OffsetDateTime.parse((String) base.get("dataAsOf")).toInstant()
+                .equals(java.time.OffsetDateTime.parse((String) result.get("dataAsOf")).toInstant())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "전문 AI 데이터 기준시각이 일치하지 않습니다.");
         }
         if (!(result.get("requestRevision") instanceof Number n)
                 || n.longValue() != ((Number) base.get("requestRevision")).longValue()) {
@@ -47,4 +51,5 @@ public class SupervisorInputAssembler {
         // 결과 내부의 모든 근거 ID/금액/상태 검증 및 최종 승인 판단은 후속 오케스트레이션에서 수행한다.
     }
 }
+
 

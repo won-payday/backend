@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,6 +27,7 @@ public class AiJsonSchemaValidator {
             "minimum", "maximum", "enum", "format", "anyOf", "oneOf", "const", "items", "maxItems");
     private static final Pattern NAME = Pattern.compile("[a-z][a-z-]*");
     private final JsonMapper mapper = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .enable(DeserializationFeature.USE_BIG_INTEGER_FOR_INTS)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -176,4 +178,5 @@ public class AiJsonSchemaValidator {
         private Violation(String message) { super(message); }
     }
 }
+
 

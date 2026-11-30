@@ -436,7 +436,7 @@ public class FinancialDataQueryService {
                 e.getMatchedTransactionId(),
                 e.getRetryStatus()
         )).toList();
-        var transactionMatchs = transactionMatchRepository.findAllOwnedByUserId(userId).stream().map(e -> new TransactionMatchRow(
+        var transactionMatches = transactionMatchRepository.findAllOwnedByUserId(userId).stream().map(e -> new TransactionMatchRow(
                 e.getId(),
                 e.getBankTransactionId(),
                 e.getOtherBankTransactionId(),
@@ -597,14 +597,14 @@ public class FinancialDataQueryService {
         assertReferences("planned_cashflow.card_bill_id", plannedCashflows.stream().map(PlannedCashflowRow::cardBillId).toList(), cardBills.stream().map(CardBillRow::id).toList());
         assertReferences("planned_cashflow.savings_contract_id", plannedCashflows.stream().map(PlannedCashflowRow::savingsContractId).toList(), savingsContracts.stream().map(SavingsContractRow::id).toList());
         assertReferences("planned_cashflow.matched_transaction_id", plannedCashflows.stream().map(PlannedCashflowRow::matchedTransactionId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
-        assertReferences("transaction_match.bank_transaction_id", transactionMatchs.stream().map(TransactionMatchRow::bankTransactionId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
-        assertReferences("transaction_match.other_bank_transaction_id", transactionMatchs.stream().map(TransactionMatchRow::otherBankTransactionId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
-        assertReferences("transaction_match.card_usage_id", transactionMatchs.stream().map(TransactionMatchRow::cardUsageId).toList(), cardUsages.stream().map(CardUsageRow::id).toList());
-        assertReferences("transaction_match.card_bill_id", transactionMatchs.stream().map(TransactionMatchRow::cardBillId).toList(), cardBills.stream().map(CardBillRow::id).toList());
-        assertReferences("transaction_match.loan_repayment_id", transactionMatchs.stream().map(TransactionMatchRow::loanRepaymentId).toList(), loanRepayments.stream().map(LoanRepaymentRow::id).toList());
-        assertReferences("transaction_match.savings_deposit_id", transactionMatchs.stream().map(TransactionMatchRow::savingsDepositId).toList(), savingsDeposits.stream().map(SavingsDepositRow::id).toList());
-        assertReferences("transaction_match.securities_transaction_id", transactionMatchs.stream().map(TransactionMatchRow::securitiesTransactionId).toList(), securitiesTransactions.stream().map(SecuritiesTransactionRow::id).toList());
-        assertReferences("transaction_match.planned_cashflow_id", transactionMatchs.stream().map(TransactionMatchRow::plannedCashflowId).toList(), plannedCashflows.stream().map(PlannedCashflowRow::id).toList());
+        assertReferences("transaction_match.bank_transaction_id", transactionMatches.stream().map(TransactionMatchRow::bankTransactionId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
+        assertReferences("transaction_match.other_bank_transaction_id", transactionMatches.stream().map(TransactionMatchRow::otherBankTransactionId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
+        assertReferences("transaction_match.card_usage_id", transactionMatches.stream().map(TransactionMatchRow::cardUsageId).toList(), cardUsages.stream().map(CardUsageRow::id).toList());
+        assertReferences("transaction_match.card_bill_id", transactionMatches.stream().map(TransactionMatchRow::cardBillId).toList(), cardBills.stream().map(CardBillRow::id).toList());
+        assertReferences("transaction_match.loan_repayment_id", transactionMatches.stream().map(TransactionMatchRow::loanRepaymentId).toList(), loanRepayments.stream().map(LoanRepaymentRow::id).toList());
+        assertReferences("transaction_match.savings_deposit_id", transactionMatches.stream().map(TransactionMatchRow::savingsDepositId).toList(), savingsDeposits.stream().map(SavingsDepositRow::id).toList());
+        assertReferences("transaction_match.securities_transaction_id", transactionMatches.stream().map(TransactionMatchRow::securitiesTransactionId).toList(), securitiesTransactions.stream().map(SecuritiesTransactionRow::id).toList());
+        assertReferences("transaction_match.planned_cashflow_id", transactionMatches.stream().map(TransactionMatchRow::plannedCashflowId).toList(), plannedCashflows.stream().map(PlannedCashflowRow::id).toList());
         assertReferences("allocation_plan.deposit_txn_id", allocationPlans.stream().map(AllocationPlanRow::depositTxnId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
         assertReferences("allocation_item.plan_id", allocationItems.stream().map(AllocationItemRow::planId).toList(), allocationPlans.stream().map(AllocationPlanRow::id).toList());
         assertReferences("allocation_item.payment_account_id", allocationItems.stream().map(AllocationItemRow::paymentAccountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
@@ -639,7 +639,7 @@ public class FinancialDataQueryService {
         rejectFuture(securitiesHoldings.stream().map(SecuritiesHoldingRow::valuationAt).toList(), dataAsOf);
         rejectFuture(loanRepaymentQuotes.stream().map(LoanRepaymentQuoteRow::quoteAsOf).toList(), dataAsOf);
         rejectFuture(savingsBenefitProgress.stream().map(SavingsBenefitProgressRow::evaluatedAt).toList(), dataAsOf);
-        rejectFuture(transactionMatchs.stream().map(TransactionMatchRow::matchedAt).toList(), dataAsOf);
+        rejectFuture(transactionMatches.stream().map(TransactionMatchRow::matchedAt).toList(), dataAsOf);
         rejectFuture(allocationPlans.stream().map(AllocationPlanRow::confirmedAt).toList(), dataAsOf);
         rejectFuture(allocationExecutions.stream().map(AllocationExecutionRow::executedAt).toList(), dataAsOf);
 
@@ -665,7 +665,7 @@ public class FinancialDataQueryService {
                 securitiesHoldings,
                 securitiesTransactions,
                 plannedCashflows,
-                transactionMatchs,
+                transactionMatches,
                 allocationPlans,
                 allocationItems,
                 allocationExecutions,
@@ -718,3 +718,4 @@ public class FinancialDataQueryService {
         return Map.copyOf(out);
     }
 }
+

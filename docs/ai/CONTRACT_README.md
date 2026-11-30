@@ -8,3 +8,8 @@
 - [프롬프트 원문](../../src/main/resources/prompts/README.md), [스키마](../../src/main/resources/schemas/ai), [형식 fixture](../../src/test/resources/fixtures/ai/README.md).
 
 Spring AI 개발 환경 README는 PR #38의 기존 내용을 존중해 별도 파일로 두었다. 아직 팀 승인 전, 실제 Java 구현/DB/API/배포 변경 없음. ERD/API/AI 공통 환경 PR의 리뷰·병합 순서 확인 필요.
+
+## 2026-12-01 통합 Draft 구현
+
+[DB 금융정보 → AI 입력 조립](INPUT_ASSEMBLY.md): 공통 조회, 최초 분석의 전문 3종 및 총괄 입력, 검증 방법과 미확정 항목. 기존 계약은 리뷰 후보이며 실제 모델 호출은 후속입니다.
+
