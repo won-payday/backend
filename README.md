@@ -3,8 +3,8 @@
 우리은행 급여 거래를 기준으로 다음 급여일까지 생활비·필수 납부를 확보하고 대출 추가 상환 및 저축·투자 배분안을 제안하는 모의 금융 서비스입니다.
 
 - MVP는 월급만 분석합니다. 최근 3개 급여 주기, 거래 분류·마스킹(백엔드), 전문 AI 3종 및 총괄 AI를 사용합니다. 대출 조회 성공 및 잔액 있는 대출 0건이면 대출 AI를 생략합니다.
-- 금융 계산과 전략은 LLM이 담당하며 백엔드는 데이터 조회·검증·고객 승인·모의 실행을 담당합니다. 실제 금융거래는 하지 않습니다.
-- [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
+- 금융 계산과 전략은 LLM이 담당하며 백엔드는 데이터 조회·전처리·응답 형식/타입 및 기본 무결성 검사·고객 승인·모의 실행을 담당합니다. 독립 금융 계산 검증은 후속 개선입니다. 실제 금융거래는 하지 않습니다.
+- [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
 - 팀 컨벤션: [Notion](https://app.notion.com/p/4213c9cbb5a480ecaf7df88391ea5bf6)
 
@@ -109,7 +109,7 @@ LLM 응답 및 금융 배분 테스트의 기대값은 `src/test/resources/fixtu
 | 리뷰어 | PR을 열면 자동 지정: 이채원 PR → 성루비(`quipu1`), 그 외 → 이채원(`cheiwonlee`) |
 | 리뷰 시간 | 요청받으면 30분 안에 확인. 늦으면 Slack 호출 (호출에 짜증내지 않기) |
 | API | `/api/v1/...`, JSON camelCase, 공통 응답 `{ success, data, error }` |
-| DB 변경 | 엔티티 수정 + `docs/erd/` 함께 수정, PR 제목 타입 `db:`. 컬럼 이름 변경·삭제는 Slack 공유 후 로컬 DB 초기화 |
+| DB 변경 | 엔티티 수정 + `docs/erd/` 함께 수정, PR 제목 타입 `db:`. 데이터 영향 변경은 사전 공유 및 [DB 관리 규칙](docs/erd/DB_RULES.md) 준수 |
 | 계산 | MVP 금융 계산·전략은 LLM. 백엔드는 형식·합계·잔액·중복 등 기본 무결성 검증 |
 | 비밀값 | 코드·`application.yml`에 직접 쓰지 않음. 환경 변수 사용 |
 | AI 도구 | 작업 전 `AGENTS.md`를 따릅니다 |
