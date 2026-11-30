@@ -1,0 +1,3912 @@
+{
+  "metadata": {
+    "source": "SYNTHETIC_SELECTED_FIELD_PROJECTIONS",
+    "schemaRef": "2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec",
+    "notProviderApiSchema": true,
+    "unknownCodeOrRequiredField": "null/omitted; no guessed provider code"
+  },
+  "personas": {
+    "P01": {
+      "BANK-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 5,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 5,
+          "account_list": [
+            {
+              "account_num": "P01-B001",
+              "is_consent": true,
+              "prod_name": "모의 급여 입출금 계좌",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P01-B002",
+              "is_consent": true,
+              "prod_name": "모의 기타 입출금 계좌",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "is_consent": true,
+              "prod_name": "우리자유적금",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P01-S-WON",
+              "is_consent": true,
+              "prod_name": "WON 적금",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P01-L001",
+              "is_consent": true,
+              "prod_name": "우리 플랫폼WON주택대출",
+              "account_type": null,
+              "account_status": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 2,
+          "basic_list": [
+            {
+              "account_num": "P01-S-FREE",
+              "currency_code": "KRW",
+              "saving_method": null,
+              "issue_date": "2026-01-05",
+              "exp_date": "2027-01-05",
+              "commit_amt": null,
+              "monthly_paid_in_amt": null
+            },
+            {
+              "account_num": "P01-S-WON",
+              "currency_code": "KRW",
+              "saving_method": null,
+              "issue_date": "2026-05-11",
+              "exp_date": "2027-05-11",
+              "commit_amt": null,
+              "monthly_paid_in_amt": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 4,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "detail_cnt": 4,
+          "detail_list": [
+            {
+              "account_num": "P01-B001",
+              "currency_code": "KRW",
+              "balance_amt": 3450000,
+              "withdrawable_amt": 3450000,
+              "offered_rate": null,
+              "last_paid_in_cnt": null
+            },
+            {
+              "account_num": "P01-B002",
+              "currency_code": "KRW",
+              "balance_amt": 5350000,
+              "withdrawable_amt": 5350000,
+              "offered_rate": null,
+              "last_paid_in_cnt": null
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "currency_code": "KRW",
+              "balance_amt": 3300000,
+              "withdrawable_amt": null,
+              "offered_rate": null,
+              "last_paid_in_cnt": 11
+            },
+            {
+              "account_num": "P01-S-WON",
+              "currency_code": "KRW",
+              "balance_amt": 2100000,
+              "withdrawable_amt": null,
+              "offered_rate": null,
+              "last_paid_in_cnt": 7
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 51,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 51,
+          "trans_list": [
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-08-25",
+              "trans_no": "P01-SAL-20260825",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3200000,
+              "balance_amt": 3450000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-08-26",
+              "trans_no": "P01-202609-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 650000,
+              "balance_amt": 2800000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-08-27",
+              "trans_no": "P01-202609-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 2700000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-08-28",
+              "trans_no": "P01-202609-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 2500000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-08-31",
+              "trans_no": "P01-202609-TRANSFER",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 850000,
+              "balance_amt": 1650000,
+              "trans_memo": "본인 기타 계좌 이체"
+            },
+            {
+              "account_num": "P01-B002",
+              "trans_dtime": "2026-08-31",
+              "trans_no": "P01-202609-TRANSFER-IN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 850000,
+              "balance_amt": 3650000,
+              "trans_memo": "본인 급여 계좌에서 이동"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-07",
+              "trans_no": "P01-202609-FREE",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1350000,
+              "trans_memo": "자유적금 자동이체"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-10",
+              "trans_no": "P01-202609-WON",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1050000,
+              "trans_memo": "WON 적금 납입"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-15",
+              "trans_no": "P01-202609-LOAN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 550000,
+              "trans_memo": "모의 정기 대출 상환"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-21",
+              "trans_no": "P01-202609-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 250000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-23",
+              "trans_no": "P01-SAL-20260923",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3200000,
+              "balance_amt": 3450000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-25",
+              "trans_no": "P01-202610-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 650000,
+              "balance_amt": 2800000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-28",
+              "trans_no": "P01-202610-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 2700000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-29",
+              "trans_no": "P01-202610-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 2500000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-09-30",
+              "trans_no": "P01-202610-TRANSFER",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 850000,
+              "balance_amt": 1650000,
+              "trans_memo": "본인 기타 계좌 이체"
+            },
+            {
+              "account_num": "P01-B002",
+              "trans_dtime": "2026-09-30",
+              "trans_no": "P01-202610-TRANSFER-IN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 850000,
+              "balance_amt": 4500000,
+              "trans_memo": "본인 급여 계좌에서 이동"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-05",
+              "trans_no": "P01-202610-FREE",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1350000,
+              "trans_memo": "자유적금 자동이체"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-12",
+              "trans_no": "P01-202610-WON",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1050000,
+              "trans_memo": "WON 적금 납입"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-15",
+              "trans_no": "P01-202610-LOAN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 550000,
+              "trans_memo": "모의 정기 대출 상환"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-20",
+              "trans_no": "P01-202610-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 250000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-23",
+              "trans_no": "P01-SAL-20261023",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3200000,
+              "balance_amt": 3450000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-26",
+              "trans_no": "P01-202611-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 650000,
+              "balance_amt": 2800000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-27",
+              "trans_no": "P01-202611-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 2700000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-28",
+              "trans_no": "P01-202611-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 2500000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-10-30",
+              "trans_no": "P01-202611-TRANSFER",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 850000,
+              "balance_amt": 1650000,
+              "trans_memo": "본인 기타 계좌 이체"
+            },
+            {
+              "account_num": "P01-B002",
+              "trans_dtime": "2026-10-30",
+              "trans_no": "P01-202611-TRANSFER-IN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 850000,
+              "balance_amt": 5350000,
+              "trans_memo": "본인 급여 계좌에서 이동"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-05",
+              "trans_no": "P01-202611-FREE",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1350000,
+              "trans_memo": "자유적금 자동이체"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-10",
+              "trans_no": "P01-202611-WON",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1050000,
+              "trans_memo": "WON 적금 납입"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-16",
+              "trans_no": "P01-202611-LOAN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 550000,
+              "trans_memo": "모의 정기 대출 상환"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-20",
+              "trans_no": "P01-202611-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 250000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-25T09:00:00+09:00",
+              "trans_no": "P01-SAL-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3200000,
+              "balance_amt": 3450000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-25T10:00:00+09:00",
+              "trans_no": "P01-BONUS-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 3550000,
+              "trans_memo": "모의 성과급 (급여 배분 대상 제외)"
+            },
+            {
+              "account_num": "P01-B001",
+              "trans_dtime": "2026-11-25T11:00:00+09:00",
+              "trans_no": "P01-EXCLUDED-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 3450000,
+              "trans_memo": "일회성 제외 지출"
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-01-05",
+              "trans_no": "P01-S-FREE-DEP-1",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 300000,
+              "paid_in_cnt": 1
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-02-05",
+              "trans_no": "P01-S-FREE-DEP-2",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 600000,
+              "paid_in_cnt": 2
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-03-05",
+              "trans_no": "P01-S-FREE-DEP-3",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 900000,
+              "paid_in_cnt": 3
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-04-06",
+              "trans_no": "P01-S-FREE-DEP-4",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1200000,
+              "paid_in_cnt": 4
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-05-06",
+              "trans_no": "P01-S-FREE-DEP-5",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1500000,
+              "paid_in_cnt": 5
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-06-05",
+              "trans_no": "P01-S-FREE-DEP-6",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1800000,
+              "paid_in_cnt": 6
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-07-06",
+              "trans_no": "P01-S-FREE-DEP-7",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2100000,
+              "paid_in_cnt": 7
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-08-05",
+              "trans_no": "P01-S-FREE-DEP-8",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2400000,
+              "paid_in_cnt": 8
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-09-07",
+              "trans_no": "P01-S-FREE-DEP-9",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2700000,
+              "paid_in_cnt": 9
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-10-05",
+              "trans_no": "P01-S-FREE-DEP-10",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 3000000,
+              "paid_in_cnt": 10
+            },
+            {
+              "account_num": "P01-S-FREE",
+              "trans_dtime": "2026-11-05",
+              "trans_no": "P01-S-FREE-DEP-11",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 3300000,
+              "paid_in_cnt": 11
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-05-11",
+              "trans_no": "P01-S-WON-DEP-1",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 300000,
+              "paid_in_cnt": 1
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-06-10",
+              "trans_no": "P01-S-WON-DEP-2",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 600000,
+              "paid_in_cnt": 2
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-07-10",
+              "trans_no": "P01-S-WON-DEP-3",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 900000,
+              "paid_in_cnt": 3
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-08-10",
+              "trans_no": "P01-S-WON-DEP-4",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1200000,
+              "paid_in_cnt": 4
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-09-10",
+              "trans_no": "P01-S-WON-DEP-5",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1500000,
+              "paid_in_cnt": 5
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-10-12",
+              "trans_no": "P01-S-WON-DEP-6",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1800000,
+              "paid_in_cnt": 6
+            },
+            {
+              "account_num": "P01-S-WON",
+              "trans_dtime": "2026-11-10",
+              "trans_no": "P01-S-WON-DEP-7",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2100000,
+              "paid_in_cnt": 7
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-008": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": [
+            {
+              "account_num": "P01-L001",
+              "issue_date": "2025-12-01",
+              "exp_date": null,
+              "last_offered_rate": null,
+              "repay_date": 15,
+              "repay_method": null,
+              "repay_account_num": "P01-B001"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-009": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": [
+            {
+              "account_num": "P01-L001",
+              "currency_code": "KRW",
+              "balance_amt": 85000000,
+              "loan_principal": 100000000,
+              "next_repay_date": "2026-12-15"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-010": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 3,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 3,
+          "trans_list": [
+            {
+              "account_num": "P01-L001",
+              "trans_dtime": "2026-09-15",
+              "trans_no": "P01-L001-REPAY-1",
+              "trans_type": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 85360000,
+              "principal_amt": 180000,
+              "int_amt": 320000,
+              "ret_int_amt": 0,
+              "int_cnt": null,
+              "int_list": null
+            },
+            {
+              "account_num": "P01-L001",
+              "trans_dtime": "2026-10-15",
+              "trans_no": "P01-L001-REPAY-2",
+              "trans_type": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 85180000,
+              "principal_amt": 180000,
+              "int_amt": 320000,
+              "ret_int_amt": 0,
+              "int_cnt": null,
+              "int_list": null
+            },
+            {
+              "account_num": "P01-L001",
+              "trans_dtime": "2026-11-16",
+              "trans_no": "P01-L001-REPAY-3",
+              "trans_type": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 85000000,
+              "principal_amt": 180000,
+              "int_amt": 320000,
+              "ret_int_amt": 0,
+              "int_cnt": null,
+              "int_list": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-014": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "scheduled_cnt": 1,
+          "scheduled_list": [
+            {
+              "account_num": "P01-B001",
+              "scheduled_org_code": "0010001",
+              "scheduled_account_num": "P01-S-FREE",
+              "currency_code": "KRW",
+              "scheduled_amt": 300000,
+              "scheduled_cycle": null,
+              "scheduled_date": null,
+              "trans_memo": "모의 자유적금 자동이체"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "CARD-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 4,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_cnt": 4,
+          "bill_list": [
+            {
+              "seqno": "1",
+              "charge_amt": 300000,
+              "charge_day": 20,
+              "charge_month": "202609",
+              "paid_out_date": "2026-09-21"
+            },
+            {
+              "seqno": "2",
+              "charge_amt": 300000,
+              "charge_day": 20,
+              "charge_month": "202610",
+              "paid_out_date": "2026-10-20"
+            },
+            {
+              "seqno": "3",
+              "charge_amt": 300000,
+              "charge_day": 20,
+              "charge_month": "202611",
+              "paid_out_date": "2026-11-20"
+            },
+            {
+              "seqno": "4",
+              "charge_amt": 300000,
+              "charge_day": 20,
+              "charge_month": "202612",
+              "paid_out_date": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "CARD-005": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 12,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_detail_cnt": 12,
+          "bill_detail_list": [
+            {
+              "bill_key": "P01-BILL-202609",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-08-21",
+              "trans_no": "P01-BILL-202609-USE-1",
+              "paid_amt": 120000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202609",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-08-22",
+              "trans_no": "P01-BILL-202609-USE-2",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202609",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-08-23",
+              "trans_no": "P01-BILL-202609-USE-3",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202610",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-08-26",
+              "trans_no": "P01-BILL-202610-USE-1",
+              "paid_amt": 120000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202610",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-08-27",
+              "trans_no": "P01-BILL-202610-USE-2",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202610",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-08-28",
+              "trans_no": "P01-BILL-202610-USE-3",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202611",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-09-26",
+              "trans_no": "P01-BILL-202611-USE-1",
+              "paid_amt": 120000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202611",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-09-27",
+              "trans_no": "P01-BILL-202611-USE-2",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202611",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-09-28",
+              "trans_no": "P01-BILL-202611-USE-3",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202612",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-10-26",
+              "trans_no": "P01-BILL-202612-USE-1",
+              "paid_amt": 120000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202612",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-10-27",
+              "trans_no": "P01-BILL-202612-USE-2",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P01-BILL-202612",
+              "card_id": "P01-CARD001",
+              "paid_dtime": "2026-10-28",
+              "trans_no": "P01-BILL-202612-USE-3",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "WOORICARD": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 17,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "R2900_2": [
+            {
+              "CD_NO_16": "P01-CARD001",
+              "STL_USE_ACT_21": "P01-B001",
+              "CD_PRD_NM_100": "모의 신용카드"
+            }
+          ],
+          "R2900_3": [
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 120000,
+              "APV_DY_8": "2026-08-21",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-08-22",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": "2026-08-24",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 120000,
+              "APV_DY_8": "2026-08-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-08-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": "2026-08-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 120000,
+              "APV_DY_8": "2026-09-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-09-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": "2026-09-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 120000,
+              "APV_DY_8": "2026-10-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-10-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P01-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": "2026-10-29",
+              "SAL_DIS_2": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 1,
+          "account_list": [
+            {
+              "account_num": "P01-SEC001",
+              "is_consent": true,
+              "account_type": null,
+              "is_cma": false,
+              "is_account_link": false
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 1,
+          "basic_list": [
+            {
+              "account_num": "P01-SEC001",
+              "base_date": "2026-11-25",
+              "currency_code": "KRW",
+              "withholdings_amt": 1000000,
+              "credit_loan_amt": 0,
+              "mortgage_amt": 0,
+              "avail_balance": 1000000
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 1,
+          "trans_list": [
+            {
+              "account_num": "P01-SEC001",
+              "prod_code": null,
+              "trans_dtime": "2026-09-01",
+              "trans_no": "P01-SEC001-TX1",
+              "trans_type": null,
+              "trans_type_detail": "모의 예수금 이자",
+              "trans_amt": 1000,
+              "settle_amt": 1000,
+              "balance_amt": 1000000,
+              "currency_code": "KRW"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "prod_cnt": 2,
+          "prod_list": [
+            {
+              "account_num": "P01-SEC001",
+              "base_date": "2026-11-25",
+              "prod_type": null,
+              "prod_type_detail": "채권형 S 클래스",
+              "prod_code": "BC914",
+              "prod_name": "삼성코리아단기채권증권자투자신탁 제1호[채권]_S",
+              "credit_type": null,
+              "purchase_amt": 1900000,
+              "holding_num": null,
+              "eval_amt": 2000000,
+              "is_execution": true,
+              "currency_code": "KRW"
+            },
+            {
+              "account_num": "P01-SEC001",
+              "base_date": "2026-11-25",
+              "prod_type": null,
+              "prod_type_detail": "주식형 S 클래스",
+              "prod_code": "C9959",
+              "prod_name": "NH-Amundi 필승 코리아 증권투자신탁[주식] Class S",
+              "credit_type": null,
+              "purchase_amt": 5700000,
+              "holding_num": null,
+              "eval_amt": 6000000,
+              "is_execution": true,
+              "currency_code": "KRW"
+            }
+          ]
+        },
+        "errorCode": null
+      }
+    },
+    "P02": {
+      "BANK-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 2,
+          "account_list": [
+            {
+              "account_num": "P02-B001",
+              "is_consent": true,
+              "prod_name": "모의 급여 입출금 계좌",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P02-S-WON",
+              "is_consent": true,
+              "prod_name": "WON 적금",
+              "account_type": null,
+              "account_status": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 1,
+          "basic_list": [
+            {
+              "account_num": "P02-S-WON",
+              "currency_code": "KRW",
+              "saving_method": null,
+              "issue_date": "2026-05-11",
+              "exp_date": "2027-05-11",
+              "commit_amt": null,
+              "monthly_paid_in_amt": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "detail_cnt": 2,
+          "detail_list": [
+            {
+              "account_num": "P02-B001",
+              "currency_code": "KRW",
+              "balance_amt": 7500000,
+              "withdrawable_amt": 7500000,
+              "offered_rate": null,
+              "last_paid_in_cnt": null
+            },
+            {
+              "account_num": "P02-S-WON",
+              "currency_code": "KRW",
+              "balance_amt": 2100000,
+              "withdrawable_amt": null,
+              "offered_rate": null,
+              "last_paid_in_cnt": 7
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 26,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 26,
+          "trans_list": [
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-08-25",
+              "trans_no": "P02-SAL-20260825",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2800000,
+              "balance_amt": 3000000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-08-26",
+              "trans_no": "P02-202609-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 2500000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-08-27",
+              "trans_no": "P02-202609-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 80000,
+              "balance_amt": 2420000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-08-28",
+              "trans_no": "P02-202609-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 180000,
+              "balance_amt": 2240000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-09-10",
+              "trans_no": "P02-202609-WON",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1940000,
+              "trans_memo": "WON 적금 납입"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-09-21",
+              "trans_no": "P02-202609-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 240000,
+              "balance_amt": 1700000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-09-23",
+              "trans_no": "P02-SAL-20260923",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2800000,
+              "balance_amt": 4500000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-09-25",
+              "trans_no": "P02-202610-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 4000000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-09-28",
+              "trans_no": "P02-202610-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 80000,
+              "balance_amt": 3920000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-09-29",
+              "trans_no": "P02-202610-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 180000,
+              "balance_amt": 3740000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-10-12",
+              "trans_no": "P02-202610-WON",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 3440000,
+              "trans_memo": "WON 적금 납입"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-10-20",
+              "trans_no": "P02-202610-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 240000,
+              "balance_amt": 3200000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-10-23",
+              "trans_no": "P02-SAL-20261023",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2800000,
+              "balance_amt": 6000000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-10-26",
+              "trans_no": "P02-202611-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 500000,
+              "balance_amt": 5500000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-10-27",
+              "trans_no": "P02-202611-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 80000,
+              "balance_amt": 5420000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-10-28",
+              "trans_no": "P02-202611-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 180000,
+              "balance_amt": 5240000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-11-10",
+              "trans_no": "P02-202611-WON",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 4940000,
+              "trans_memo": "WON 적금 납입"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-11-20",
+              "trans_no": "P02-202611-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 240000,
+              "balance_amt": 4700000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P02-B001",
+              "trans_dtime": "2026-11-25T09:00:00+09:00",
+              "trans_no": "P02-SAL-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2800000,
+              "balance_amt": 7500000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-05-11",
+              "trans_no": "P02-S-WON-DEP-1",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 300000,
+              "paid_in_cnt": 1
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-06-10",
+              "trans_no": "P02-S-WON-DEP-2",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 600000,
+              "paid_in_cnt": 2
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-07-10",
+              "trans_no": "P02-S-WON-DEP-3",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 900000,
+              "paid_in_cnt": 3
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-08-10",
+              "trans_no": "P02-S-WON-DEP-4",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1200000,
+              "paid_in_cnt": 4
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-09-10",
+              "trans_no": "P02-S-WON-DEP-5",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1500000,
+              "paid_in_cnt": 5
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-10-12",
+              "trans_no": "P02-S-WON-DEP-6",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1800000,
+              "paid_in_cnt": 6
+            },
+            {
+              "account_num": "P02-S-WON",
+              "trans_dtime": "2026-11-10",
+              "trans_no": "P02-S-WON-DEP-7",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2100000,
+              "paid_in_cnt": 7
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-008": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": []
+        },
+        "errorCode": null
+      },
+      "BANK-009": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": []
+        },
+        "errorCode": null
+      },
+      "BANK-010": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 0,
+          "trans_list": []
+        },
+        "errorCode": null
+      },
+      "BANK-014": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "scheduled_cnt": 0,
+          "scheduled_list": []
+        },
+        "errorCode": null
+      },
+      "CARD-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 4,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_cnt": 4,
+          "bill_list": [
+            {
+              "seqno": "1",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202609",
+              "paid_out_date": "2026-09-21"
+            },
+            {
+              "seqno": "2",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202610",
+              "paid_out_date": "2026-10-20"
+            },
+            {
+              "seqno": "3",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202611",
+              "paid_out_date": "2026-11-20"
+            },
+            {
+              "seqno": "4",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202612",
+              "paid_out_date": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "CARD-005": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 12,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_detail_cnt": 12,
+          "bill_detail_list": [
+            {
+              "bill_key": "P02-BILL-202609",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-08-21",
+              "trans_no": "P02-BILL-202609-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202609",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-08-22",
+              "trans_no": "P02-BILL-202609-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202609",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-08-23",
+              "trans_no": "P02-BILL-202609-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202610",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-08-26",
+              "trans_no": "P02-BILL-202610-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202610",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-08-27",
+              "trans_no": "P02-BILL-202610-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202610",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-08-28",
+              "trans_no": "P02-BILL-202610-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202611",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-09-26",
+              "trans_no": "P02-BILL-202611-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202611",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-09-27",
+              "trans_no": "P02-BILL-202611-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202611",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-09-28",
+              "trans_no": "P02-BILL-202611-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202612",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-10-26",
+              "trans_no": "P02-BILL-202612-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202612",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-10-27",
+              "trans_no": "P02-BILL-202612-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P02-BILL-202612",
+              "card_id": "P02-CARD001",
+              "paid_dtime": "2026-10-28",
+              "trans_no": "P02-BILL-202612-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "WOORICARD": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 17,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "R2900_2": [
+            {
+              "CD_NO_16": "P02-CARD001",
+              "STL_USE_ACT_21": "P02-B001",
+              "CD_PRD_NM_100": "모의 신용카드"
+            }
+          ],
+          "R2900_3": [
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-08-21",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-08-22",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": "2026-08-24",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-08-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-08-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": "2026-08-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-09-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-09-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": "2026-09-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-10-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-10-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P02-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": "2026-10-29",
+              "SAL_DIS_2": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 0,
+          "account_list": []
+        },
+        "errorCode": null
+      },
+      "SEC-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 0,
+          "basic_list": []
+        },
+        "errorCode": null
+      },
+      "SEC-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 0,
+          "trans_list": []
+        },
+        "errorCode": null
+      },
+      "SEC-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "prod_cnt": 0,
+          "prod_list": []
+        },
+        "errorCode": null
+      }
+    },
+    "P03": {
+      "BANK-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 2,
+          "account_list": [
+            {
+              "account_num": "P03-B001",
+              "is_consent": true,
+              "prod_name": "모의 급여 입출금 계좌",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P03-L001",
+              "is_consent": true,
+              "prod_name": "우리 플랫폼WON주택대출",
+              "account_type": null,
+              "account_status": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 0,
+          "basic_list": []
+        },
+        "errorCode": null
+      },
+      "BANK-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "detail_cnt": 1,
+          "detail_list": [
+            {
+              "account_num": "P03-B001",
+              "currency_code": "KRW",
+              "balance_amt": 2300000,
+              "withdrawable_amt": 2300000,
+              "offered_rate": null,
+              "last_paid_in_cnt": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 19,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 19,
+          "trans_list": [
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-08-25",
+              "trans_no": "P03-SAL-20260825",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2000000,
+              "balance_amt": 2600000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-08-26",
+              "trans_no": "P03-202609-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 900000,
+              "balance_amt": 1700000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-08-27",
+              "trans_no": "P03-202609-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 1600000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-08-28",
+              "trans_no": "P03-202609-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 150000,
+              "balance_amt": 1450000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-09-15",
+              "trans_no": "P03-202609-LOAN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 750000,
+              "trans_memo": "모의 정기 대출 상환"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-09-21",
+              "trans_no": "P03-202609-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 250000,
+              "balance_amt": 500000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-09-23",
+              "trans_no": "P03-SAL-20260923",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2000000,
+              "balance_amt": 2500000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-09-25",
+              "trans_no": "P03-202610-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 900000,
+              "balance_amt": 1600000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-09-28",
+              "trans_no": "P03-202610-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 1500000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-09-29",
+              "trans_no": "P03-202610-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 150000,
+              "balance_amt": 1350000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-10-15",
+              "trans_no": "P03-202610-LOAN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 650000,
+              "trans_memo": "모의 정기 대출 상환"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-10-20",
+              "trans_no": "P03-202610-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 250000,
+              "balance_amt": 400000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-10-23",
+              "trans_no": "P03-SAL-20261023",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2000000,
+              "balance_amt": 2400000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-10-26",
+              "trans_no": "P03-202611-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 900000,
+              "balance_amt": 1500000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-10-27",
+              "trans_no": "P03-202611-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 1400000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-10-28",
+              "trans_no": "P03-202611-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 150000,
+              "balance_amt": 1250000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-11-16",
+              "trans_no": "P03-202611-LOAN",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 550000,
+              "trans_memo": "모의 정기 대출 상환"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-11-20",
+              "trans_no": "P03-202611-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 250000,
+              "balance_amt": 300000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P03-B001",
+              "trans_dtime": "2026-11-25T09:00:00+09:00",
+              "trans_no": "P03-SAL-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2000000,
+              "balance_amt": 2300000,
+              "trans_memo": "모의 급여"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-008": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": [
+            {
+              "account_num": "P03-L001",
+              "issue_date": "2025-12-01",
+              "exp_date": null,
+              "last_offered_rate": null,
+              "repay_date": 15,
+              "repay_method": null,
+              "repay_account_num": "P03-B001"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-009": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": [
+            {
+              "account_num": "P03-L001",
+              "currency_code": "KRW",
+              "balance_amt": 40000000,
+              "loan_principal": 50000000,
+              "next_repay_date": "2026-12-15"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-010": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 3,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 3,
+          "trans_list": [
+            {
+              "account_num": "P03-L001",
+              "trans_dtime": "2026-09-15",
+              "trans_no": "P03-L001-REPAY-1",
+              "trans_type": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 41100000,
+              "principal_amt": 550000,
+              "int_amt": 150000,
+              "ret_int_amt": 0,
+              "int_cnt": null,
+              "int_list": null
+            },
+            {
+              "account_num": "P03-L001",
+              "trans_dtime": "2026-10-15",
+              "trans_no": "P03-L001-REPAY-2",
+              "trans_type": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 40550000,
+              "principal_amt": 550000,
+              "int_amt": 150000,
+              "ret_int_amt": 0,
+              "int_cnt": null,
+              "int_list": null
+            },
+            {
+              "account_num": "P03-L001",
+              "trans_dtime": "2026-11-16",
+              "trans_no": "P03-L001-REPAY-3",
+              "trans_type": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 40000000,
+              "principal_amt": 550000,
+              "int_amt": 150000,
+              "ret_int_amt": 0,
+              "int_cnt": null,
+              "int_list": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-014": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "scheduled_cnt": 0,
+          "scheduled_list": []
+        },
+        "errorCode": null
+      },
+      "CARD-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 4,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_cnt": 4,
+          "bill_list": [
+            {
+              "seqno": "1",
+              "charge_amt": 250000,
+              "charge_day": 20,
+              "charge_month": "202609",
+              "paid_out_date": "2026-09-21"
+            },
+            {
+              "seqno": "2",
+              "charge_amt": 250000,
+              "charge_day": 20,
+              "charge_month": "202610",
+              "paid_out_date": "2026-10-20"
+            },
+            {
+              "seqno": "3",
+              "charge_amt": 250000,
+              "charge_day": 20,
+              "charge_month": "202611",
+              "paid_out_date": "2026-11-20"
+            },
+            {
+              "seqno": "4",
+              "charge_amt": 250000,
+              "charge_day": 20,
+              "charge_month": "202612",
+              "paid_out_date": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "CARD-005": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 12,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_detail_cnt": 12,
+          "bill_detail_list": [
+            {
+              "bill_key": "P03-BILL-202609",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-08-21",
+              "trans_no": "P03-BILL-202609-USE-1",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202609",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-08-22",
+              "trans_no": "P03-BILL-202609-USE-2",
+              "paid_amt": 83333,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202609",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-08-23",
+              "trans_no": "P03-BILL-202609-USE-3",
+              "paid_amt": 66667,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202610",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-08-26",
+              "trans_no": "P03-BILL-202610-USE-1",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202610",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-08-27",
+              "trans_no": "P03-BILL-202610-USE-2",
+              "paid_amt": 83333,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202610",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-08-28",
+              "trans_no": "P03-BILL-202610-USE-3",
+              "paid_amt": 66667,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202611",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-09-26",
+              "trans_no": "P03-BILL-202611-USE-1",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202611",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-09-27",
+              "trans_no": "P03-BILL-202611-USE-2",
+              "paid_amt": 83333,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202611",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-09-28",
+              "trans_no": "P03-BILL-202611-USE-3",
+              "paid_amt": 66667,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202612",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-10-26",
+              "trans_no": "P03-BILL-202612-USE-1",
+              "paid_amt": 100000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202612",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-10-27",
+              "trans_no": "P03-BILL-202612-USE-2",
+              "paid_amt": 83333,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P03-BILL-202612",
+              "card_id": "P03-CARD001",
+              "paid_dtime": "2026-10-28",
+              "trans_no": "P03-BILL-202612-USE-3",
+              "paid_amt": 66667,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "WOORICARD": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 17,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "R2900_2": [
+            {
+              "CD_NO_16": "P03-CARD001",
+              "STL_USE_ACT_21": "P03-B001",
+              "CD_PRD_NM_100": "모의 신용카드"
+            }
+          ],
+          "R2900_3": [
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-08-21",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 83333,
+              "APV_DY_8": "2026-08-22",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 66667,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": "2026-08-24",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-08-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 83333,
+              "APV_DY_8": "2026-08-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 66667,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": "2026-08-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-09-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 83333,
+              "APV_DY_8": "2026-09-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 66667,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": "2026-09-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 100000,
+              "APV_DY_8": "2026-10-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 83333,
+              "APV_DY_8": "2026-10-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 66667,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P03-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": "2026-10-29",
+              "SAL_DIS_2": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 0,
+          "account_list": []
+        },
+        "errorCode": null
+      },
+      "SEC-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 0,
+          "basic_list": []
+        },
+        "errorCode": null
+      },
+      "SEC-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 0,
+          "trans_list": []
+        },
+        "errorCode": null
+      },
+      "SEC-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "prod_cnt": 0,
+          "prod_list": []
+        },
+        "errorCode": null
+      }
+    },
+    "P04": {
+      "BANK-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 2,
+          "account_list": [
+            {
+              "account_num": "P04-B001",
+              "is_consent": true,
+              "prod_name": "모의 급여 입출금 계좌",
+              "account_type": null,
+              "account_status": null
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "is_consent": true,
+              "prod_name": "우리자유적금",
+              "account_type": null,
+              "account_status": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 1,
+          "basic_list": [
+            {
+              "account_num": "P04-S-FREE",
+              "currency_code": "KRW",
+              "saving_method": null,
+              "issue_date": "2026-01-05",
+              "exp_date": "2027-01-05",
+              "commit_amt": null,
+              "monthly_paid_in_amt": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 2,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "detail_cnt": 2,
+          "detail_list": [
+            {
+              "account_num": "P04-B001",
+              "currency_code": "KRW",
+              "balance_amt": 6300000,
+              "withdrawable_amt": 6300000,
+              "offered_rate": null,
+              "last_paid_in_cnt": null
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "currency_code": "KRW",
+              "balance_amt": 3300000,
+              "withdrawable_amt": null,
+              "offered_rate": null,
+              "last_paid_in_cnt": 11
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 30,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 30,
+          "trans_list": [
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-08-25",
+              "trans_no": "P04-SAL-20260825",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2600000,
+              "balance_amt": 2700000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-08-26",
+              "trans_no": "P04-202609-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 600000,
+              "balance_amt": 2100000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-08-27",
+              "trans_no": "P04-202609-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 80000,
+              "balance_amt": 2020000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-08-28",
+              "trans_no": "P04-202609-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 180000,
+              "balance_amt": 1840000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-09-07",
+              "trans_no": "P04-202609-FREE",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1540000,
+              "trans_memo": "자유적금 자동이체"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-09-21",
+              "trans_no": "P04-202609-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 240000,
+              "balance_amt": 1300000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-09-23",
+              "trans_no": "P04-SAL-20260923",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2600000,
+              "balance_amt": 3900000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-09-25",
+              "trans_no": "P04-202610-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 600000,
+              "balance_amt": 3300000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-09-28",
+              "trans_no": "P04-202610-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 80000,
+              "balance_amt": 3220000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-09-29",
+              "trans_no": "P04-202610-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 180000,
+              "balance_amt": 3040000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-10-05",
+              "trans_no": "P04-202610-FREE",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2740000,
+              "trans_memo": "자유적금 자동이체"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-10-20",
+              "trans_no": "P04-202610-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 240000,
+              "balance_amt": 2500000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-10-23",
+              "trans_no": "P04-SAL-20261023",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2600000,
+              "balance_amt": 5100000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-10-26",
+              "trans_no": "P04-202611-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 600000,
+              "balance_amt": 4500000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-10-27",
+              "trans_no": "P04-202611-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 80000,
+              "balance_amt": 4420000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-10-28",
+              "trans_no": "P04-202611-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 180000,
+              "balance_amt": 4240000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-11-05",
+              "trans_no": "P04-202611-FREE",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 3940000,
+              "trans_memo": "자유적금 자동이체"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-11-20",
+              "trans_no": "P04-202611-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 240000,
+              "balance_amt": 3700000,
+              "trans_memo": "신용카드 대금 출금"
+            },
+            {
+              "account_num": "P04-B001",
+              "trans_dtime": "2026-11-25T09:00:00+09:00",
+              "trans_no": "P04-SAL-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 2600000,
+              "balance_amt": 6300000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-01-05",
+              "trans_no": "P04-S-FREE-DEP-1",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 300000,
+              "paid_in_cnt": 1
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-02-05",
+              "trans_no": "P04-S-FREE-DEP-2",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 600000,
+              "paid_in_cnt": 2
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-03-05",
+              "trans_no": "P04-S-FREE-DEP-3",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 900000,
+              "paid_in_cnt": 3
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-04-06",
+              "trans_no": "P04-S-FREE-DEP-4",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1200000,
+              "paid_in_cnt": 4
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-05-06",
+              "trans_no": "P04-S-FREE-DEP-5",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1500000,
+              "paid_in_cnt": 5
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-06-05",
+              "trans_no": "P04-S-FREE-DEP-6",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 1800000,
+              "paid_in_cnt": 6
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-07-06",
+              "trans_no": "P04-S-FREE-DEP-7",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2100000,
+              "paid_in_cnt": 7
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-08-05",
+              "trans_no": "P04-S-FREE-DEP-8",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2400000,
+              "paid_in_cnt": 8
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-09-07",
+              "trans_no": "P04-S-FREE-DEP-9",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 2700000,
+              "paid_in_cnt": 9
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-10-05",
+              "trans_no": "P04-S-FREE-DEP-10",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 3000000,
+              "paid_in_cnt": 10
+            },
+            {
+              "account_num": "P04-S-FREE",
+              "trans_dtime": "2026-11-05",
+              "trans_no": "P04-S-FREE-DEP-11",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 300000,
+              "balance_amt": 3300000,
+              "paid_in_cnt": 11
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-008": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": []
+        },
+        "errorCode": null
+      },
+      "BANK-009": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "records": []
+        },
+        "errorCode": null
+      },
+      "BANK-010": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 0,
+          "trans_list": []
+        },
+        "errorCode": null
+      },
+      "BANK-014": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "scheduled_cnt": 1,
+          "scheduled_list": [
+            {
+              "account_num": "P04-B001",
+              "scheduled_org_code": "0010001",
+              "scheduled_account_num": "P04-S-FREE",
+              "currency_code": "KRW",
+              "scheduled_amt": 300000,
+              "scheduled_cycle": null,
+              "scheduled_date": null,
+              "trans_memo": "모의 자유적금 자동이체"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "CARD-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 4,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_cnt": 4,
+          "bill_list": [
+            {
+              "seqno": "1",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202609",
+              "paid_out_date": "2026-09-21"
+            },
+            {
+              "seqno": "2",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202610",
+              "paid_out_date": "2026-10-20"
+            },
+            {
+              "seqno": "3",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202611",
+              "paid_out_date": "2026-11-20"
+            },
+            {
+              "seqno": "4",
+              "charge_amt": 240000,
+              "charge_day": 20,
+              "charge_month": "202612",
+              "paid_out_date": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "CARD-005": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 12,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "bill_detail_cnt": 12,
+          "bill_detail_list": [
+            {
+              "bill_key": "P04-BILL-202609",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-08-21",
+              "trans_no": "P04-BILL-202609-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202609",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-08-22",
+              "trans_no": "P04-BILL-202609-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202609",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-08-23",
+              "trans_no": "P04-BILL-202609-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202610",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-08-26",
+              "trans_no": "P04-BILL-202610-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202610",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-08-27",
+              "trans_no": "P04-BILL-202610-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202610",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-08-28",
+              "trans_no": "P04-BILL-202610-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202611",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-09-26",
+              "trans_no": "P04-BILL-202611-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202611",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-09-27",
+              "trans_no": "P04-BILL-202611-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202611",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-09-28",
+              "trans_no": "P04-BILL-202611-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202612",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-10-26",
+              "trans_no": "P04-BILL-202612-USE-1",
+              "paid_amt": 96000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202612",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-10-27",
+              "trans_no": "P04-BILL-202612-USE-2",
+              "paid_amt": 80000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            },
+            {
+              "bill_key": "P04-BILL-202612",
+              "card_id": "P04-CARD001",
+              "paid_dtime": "2026-10-28",
+              "trans_no": "P04-BILL-202612-USE-3",
+              "paid_amt": 64000,
+              "currency_code": "KRW",
+              "credit_fee_amt": 0,
+              "balance_amt": 0,
+              "prod_type": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "WOORICARD": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 17,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "R2900_2": [
+            {
+              "CD_NO_16": "P04-CARD001",
+              "STL_USE_ACT_21": "P04-B001",
+              "CD_PRD_NM_100": "모의 신용카드"
+            }
+          ],
+          "R2900_3": [
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-08-21",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-08-22",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-23",
+              "CAN_DY_8": "2026-08-24",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-08-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-08-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-08-28",
+              "CAN_DY_8": "2026-08-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-09-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-09-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-09-28",
+              "CAN_DY_8": "2026-09-29",
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 96000,
+              "APV_DY_8": "2026-10-26",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 80000,
+              "APV_DY_8": "2026-10-27",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 64000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": null,
+              "SAL_DIS_2": null
+            },
+            {
+              "CD_NO_16": "P04-CARD001",
+              "APV_AM_18": 50000,
+              "APV_DY_8": "2026-10-28",
+              "CAN_DY_8": "2026-10-29",
+              "SAL_DIS_2": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "SEC-001": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      },
+      "SEC-002": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      },
+      "SEC-003": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      },
+      "SEC-004": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      }
+    },
+    "P05": {
+      "BANK-001": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "account_cnt": 1,
+          "account_list": [
+            {
+              "account_num": "P05-B001",
+              "is_consent": true,
+              "prod_name": "모의 급여 입출금 계좌",
+              "account_type": null,
+              "account_status": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-002": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "basic_cnt": 0,
+          "basic_list": []
+        },
+        "errorCode": null
+      },
+      "BANK-003": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 1,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "detail_cnt": 1,
+          "detail_list": [
+            {
+              "account_num": "P05-B001",
+              "currency_code": "KRW",
+              "balance_amt": 8800000,
+              "withdrawable_amt": 8800000,
+              "offered_rate": null,
+              "last_paid_in_cnt": null
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-004": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 16,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "trans_cnt": 16,
+          "trans_list": [
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-08-25",
+              "trans_no": "P05-SAL-20260825",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3000000,
+              "balance_amt": 3400000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-08-26",
+              "trans_no": "P05-202609-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 2700000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-08-27",
+              "trans_no": "P05-202609-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 2600000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-08-28",
+              "trans_no": "P05-202609-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 2400000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-09-21",
+              "trans_no": "P05-202609-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 2200000,
+              "trans_memo": "카드 상세 조회 실패: 목적 확인 필요"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-09-23",
+              "trans_no": "P05-SAL-20260923",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3000000,
+              "balance_amt": 5200000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-09-25",
+              "trans_no": "P05-202610-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 4500000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-09-28",
+              "trans_no": "P05-202610-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 4400000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-09-29",
+              "trans_no": "P05-202610-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 4200000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-10-20",
+              "trans_no": "P05-202610-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 4000000,
+              "trans_memo": "카드 상세 조회 실패: 목적 확인 필요"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-10-23",
+              "trans_no": "P05-SAL-20261023",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3000000,
+              "balance_amt": 7000000,
+              "trans_memo": "모의 급여"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-10-26",
+              "trans_no": "P05-202611-RENT",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 700000,
+              "balance_amt": 6300000,
+              "trans_memo": "월세"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-10-27",
+              "trans_no": "P05-202611-TEL",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 100000,
+              "balance_amt": 6200000,
+              "trans_memo": "통신비"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-10-28",
+              "trans_no": "P05-202611-VAR",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 6000000,
+              "trans_memo": "체크/현금 생활비"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-11-20",
+              "trans_no": "P05-202611-CARD",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 200000,
+              "balance_amt": 5800000,
+              "trans_memo": "카드 상세 조회 실패: 목적 확인 필요"
+            },
+            {
+              "account_num": "P05-B001",
+              "trans_dtime": "2026-11-25T09:00:00+09:00",
+              "trans_no": "P05-SAL-20261125",
+              "trans_type": null,
+              "trans_class": null,
+              "currency_code": "KRW",
+              "trans_amt": 3000000,
+              "balance_amt": 8800000,
+              "trans_memo": "모의 급여"
+            }
+          ]
+        },
+        "errorCode": null
+      },
+      "BANK-008": {
+        "lookupStatus": "FAILED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": "MOCK_TIMEOUT"
+      },
+      "BANK-009": {
+        "lookupStatus": "FAILED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": "MOCK_TIMEOUT"
+      },
+      "BANK-010": {
+        "lookupStatus": "FAILED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": "MOCK_TIMEOUT"
+      },
+      "BANK-014": {
+        "lookupStatus": "SUCCESS",
+        "resultCount": 0,
+        "allPagesFetched": true,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "scheduled_cnt": 0,
+          "scheduled_list": []
+        },
+        "errorCode": null
+      },
+      "CARD-004": {
+        "lookupStatus": "FAILED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": "MOCK_TIMEOUT"
+      },
+      "CARD-005": {
+        "lookupStatus": "FAILED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": "MOCK_TIMEOUT"
+      },
+      "WOORICARD": {
+        "lookupStatus": "PARTIAL",
+        "resultCount": 1,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": {
+          "R2900_2": [
+            {
+              "CD_NO_16": "P05-CARD001",
+              "STL_USE_ACT_21": "P05-B001",
+              "CD_PRD_NM_100": "모의 신용카드"
+            }
+          ],
+          "R2900_3": []
+        },
+        "errorCode": null
+      },
+      "SEC-001": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      },
+      "SEC-002": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      },
+      "SEC-003": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      },
+      "SEC-004": {
+        "lookupStatus": "NOT_CONNECTED",
+        "resultCount": null,
+        "allPagesFetched": false,
+        "source": "SYNTHETIC_SELECTED_FIELDS",
+        "projection": null,
+        "errorCode": null
+      }
+    }
+  }
+}

@@ -3,6 +3,29 @@ spring:
     name: payday
   profiles:
     default: local
+  ai:
+    model:
+      chat: ${AI_CHAT_PROVIDER:none}
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      timeout: 60s
+      max-retries: 1
+      chat:
+        model: ${OPENAI_MODEL:gpt-5-mini}
+    chat:
+      client:
+        observations:
+          log-prompt: false
+          log-completion: false
+      observations:
+        log-prompt: false
+        log-completion: false
   datasource:
     # 기본값은 README의 로컬 Docker PostgreSQL 기준입니다. 배포 환경은 환경 변수로 덮어씁니다.
     url: ${DB_URL:jdbc:postgresql://localhost:5432/lifeplanning}

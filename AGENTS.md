@@ -45,6 +45,12 @@
 7. **API 형식을 지킵니다.** 경로는 `/api/v1/...`, JSON은 camelCase, 응답은 공통 형식 `{ success, data, error }`. 기존 API의 요청·응답을 바꾸면 결과 보고에 "API 변경"으로 따로 적습니다(프론트와 공유해야 함).
 8. **요청받은 범위만 수정합니다.** 관련 없는 파일의 포맷팅, 이름 변경, 리팩터링을 하지 않습니다.
 
+## REST API 설계 참조 규칙
+
+- API 작업 전 [API 관리 문서](docs/api/README.md)에서 승인 상태를 확인하고 승인된 OpenAPI 원본 및 API_RULES를 읽습니다. 미승인 초안은 리뷰에 활용하되 확정 계약으로 간주하지 않습니다.
+- REST API와 내부 AI JSON 계약을 분리합니다. API 변경 시 OpenAPI, Controller/DTO, 관련 테스트, 변경 이력을 함께 수정하고 FE에 공유합니다. 실제 Springdoc /v3/api-docs와 설계 원본을 대조합니다.
+- 설계용 YAML 등록만으로 실제 Swagger에 자동 반영되지 않습니다. DEV Gateway/보안 설정과 의존성을 승인 없이 바꾸지 않습니다.
+
 ## DB 설계 참조 규칙
 
 - DB, Entity, Repository, 데이터 관련 DTO/API 및 AI 입력·출력 계약 작업 전 [ERD 관리 README](docs/erd/README.md)에서 최신 승인 버전을 확인하고 해당 ERD.md, DATA_DICTIONARY.md 및 [DB_RULES.md](docs/erd/DB_RULES.md)를 읽습니다. 참고 DDL이 있으면 대조합니다.
@@ -81,3 +87,12 @@
 2. 실행한 테스트와 결과
 3. API 변경, DB 변경(바뀐 엔티티·컬럼), 필요한 의존성 제안이 있으면 따로 표시
 4. 확신이 없는 부분, 팀 확인이 필요한 부분
+
+## AI 내부 계약 참조 규칙
+
+- AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. 미승인 v3 후보의 추가 필드는 팀 리뷰 후 확정합니다.
+- 역할별 프롬프트와 JSON Schema, Java DTO, 관련 검증 및 독립 기대값 fixture를 함께 변경합니다. AI 원본 응답을 바로 API로 전달하거나 실행 승인으로 간주하지 않습니다. 새 의존성/실제 모델 호출은 별도 승인 범위에서 수행합니다.
+
+## MVP 통합 Draft 작업 경계
+
+- Issue #64 통합 작업은 승인 전 개발용으로만 v2.0/REST/AI 리뷰안을 사용합니다. develop/main에 직접 반영하거나 승인 상태를 바꾸지 않습니다. 선행 PR 및 기존 담당 이슈를 유지하고, 병합 전에 최신 승인 기준과 충돌을 다시 대조합니다.

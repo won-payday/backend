@@ -1,0 +1,69 @@
+{
+  "analysisId": "",
+  "snapshotId": "",
+  "requestRevision": 1,
+  "dataAsOf": "",
+  "agentType": "SUPERVISOR",
+  "analysisMode": "INITIAL",
+  "analysisStatus": "",
+  "planStatus": "",
+  "salaryAmount": null,
+  "allocationBudget": null,
+  "availableAllocationAmount": null,
+  "totalRequiredAmount": null,
+  "shortageAmount": null,
+  "recommendedCandidateId": null,
+  "allocationCandidates": [
+    {
+      "candidateId": "",
+      "strategyType": "",
+      "allocation": {
+        "livingExpense": null,
+        "requiredLoanRepayment": null,
+        "requiredSavings": null,
+        "existingSavingsTopup": null,
+        "additionalSavings": null,
+        "additionalLoanRepaymentBudget": null,
+        "investmentAllocation": null,
+        "cashHold": null
+      },
+      "totalAllocatedAmount": null,
+      "unallocatedAmount": null,
+      "financialEffect": {
+        "comparisonEndDate": "",
+        "taxBasis": "",
+        "netLoanFinancialEffect": null,
+        "comparableSavingsFinancialEffect": null,
+        "totalComparableFinancialEffect": null,
+        "commonConditionalBonusInterest": null,
+        "longTermFinancialEffect": null
+      },
+      "investmentAnalysis": {
+        "currentRiskRatio": null,
+        "targetRiskRatio": null,
+        "projectedTotalAsset": null,
+        "projectedRiskRatio": null
+      },
+      "executionItems": [],
+      "projectedCashflow": [],
+      "sourceCandidateIds": [],
+      "feasibilityStatus": "",
+      "effectStatus": "",
+      "advantages": [],
+      "disadvantages": [],
+      "unknownConditions": [],
+      "reasonSummary": ""
+    }
+  ],
+  "modificationComparison": null,
+  "reanalysisRequests": [],
+  "questions": [],
+  "nextQuestion": null,
+  "sourceIds": [],
+  "unknownConditions": [],
+  "assumptions": [],
+  "calculationDetails": [],
+  "canConfirm": false,
+  "reasonSummary": "",
+  "validationStatus": "NOT_INDEPENDENTLY_VERIFIED"
+}

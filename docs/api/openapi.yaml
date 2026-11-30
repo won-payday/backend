@@ -1,0 +1,4314 @@
+# REVIEW DRAFT - 승인 전 구현 계약 아님. JSON 예시는 합성 데이터.
+openapi: "3.1.0"
+info:
+  title: "우리WON 페이데이 REST API"
+  version: "0.1.0"
+  description: "2026-11-30 리뷰용 API First 계약. 승인 및 실제 구현 전 초안. ERD v2.0 PR #48, AI 프롬프트 v3 기준. 합성 예시이며 금융 계산 정답 아님. 실제 거래·실제 마이데이터 연동 없음."
+servers:
+  -
+    url: "/api/v1"
+    description: "동일 출처 Gateway (실제 DEV 접근 경로 확인 필요)"
+  -
+    url: "http://localhost:8080/api/v1"
+    description: "개인 로컬"
+security:
+  -
+    bearerAuth: []
+tags:
+  -
+    name: "Auth"
+  -
+    name: "MyData"
+  -
+    name: "Settings"
+  -
+    name: "Payday"
+  -
+    name: "Allocation"
+  -
+    name: "Execution"
+  -
+    name: "Dashboard"
+paths:
+  "/auth/login":
+    post:
+      tags:
+        - "Auth"
+      summary: "모의 고객 로그인"
+      description: "JWT 로그인 계약 제안. 현재 develop에는 JWT 필터/로그인 미구현; 로그인만 인증 예외 추가 필요. 합성 계정만 사용."
+      operationId: "login"
+      x-priority: "P0"
+      x-erd-tables:
+        - "users"
+      security: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: "demo@example.test"
+              password: "DEMO_ONLY_PLACEHOLDER"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+              example:
+                success: true
+                data:
+                  accessToken: "DEMO_TOKEN_NOT_VALID"
+                  tokenType: "Bearer"
+                  expiresIn: 3600
+                  user:
+                    id: 1
+                    name: "모의 고객"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/members/me":
+    get:
+      tags:
+        - "Auth"
+      summary: "현재 고객 및 초기 설정 여부"
+      description: "JWT subject에서 고객 식별. userId 요청 금지."
+      operationId: "getProfile"
+      x-priority: "P0"
+      x-erd-tables:
+        - "users"
+        - "payday_setting"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/GetProfileResponse"
+              example:
+                success: true
+                data:
+                  id: 1
+                  name: "모의 고객"
+                  onboardingComplete: false
+                error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/mydata/status":
+    get:
+      tags:
+        - "MyData"
+      summary: "금융정보 조회 상태"
+      description: "성공 0건과 미연결·실패·부분 조회 구분. 각 범위별 상태 반환; 과거 성공을 현재 성공으로 표시 금지."
+      operationId: "getMyDataStatus"
+      x-priority: "P0"
+      x-erd-tables:
+        - "finance_sync"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/GetMyDataStatusResponse"
+              example:
+                success: true
+                data:
+                  statuses:
+                    -
+                      scope: "BANK"
+                      institutionCode: "WOORI_BANK"
+                      lookupStatus: "SUCCESS"
+                      dataAsOf: "2026-11-30T12:00:00+09:00"
+                      resultCount: 1
+                      allPagesFetched: true
+                      warning: null
+                    -
+                      scope: "CARD"
+                      institutionCode: "WOORI_BANK"
+                      lookupStatus: "NOT_CONNECTED"
+                      dataAsOf: null
+                      resultCount: null
+                      allPagesFetched: false
+                      warning: "선택 연결하지 않음"
+                  dataAsOf: "2026-11-30T12:00:00+09:00"
+                error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/mydata/sync":
+    post:
+      tags:
+        - "MyData"
+      summary: "모의 금융정보 조회 및 선택 연결"
+      description: "로컬 합성 자료 적재/갱신. 개별 범위의 실패도 HTTP 200 응답 내 상태로 표현 가능; 요청 전체를 처리할 수 없는 장애만 503. 실제 마이데이터 인증 및 금융회사 API 호출 없음. source_row_key 기준 중복 방지."
+      operationId: "syncMyData"
+      x-priority: "P0"
+      x-erd-tables:
+        - "finance_sync"
+        - "bank_account"
+        - "bank_transaction"
+        - "card"
+        - "loan"
+        - "savings_contract"
+        - "securities_account"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/SyncRequest"
+            example:
+              connectCard: true
+              connectSecurities: false
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SyncMyDataResponse"
+              example:
+                success: true
+                data:
+                  statuses:
+                    -
+                      scope: "BANK"
+                      institutionCode: "WOORI_BANK"
+                      lookupStatus: "SUCCESS"
+                      dataAsOf: "2026-11-30T12:00:00+09:00"
+                      resultCount: 1
+                      allPagesFetched: true
+                      warning: null
+                  dataAsOf: "2026-11-30T12:00:00+09:00"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
+  "/accounts":
+    get:
+      tags:
+        - "MyData"
+      summary: "입출금 계좌 선택 목록"
+      description: "소유한 계좌만, 계좌번호 마스킹. 잔액과 출금 가능액 분리, 미확인 null."
+      operationId: "listAccounts"
+      x-priority: "P0"
+      x-erd-tables:
+        - "bank_account"
+        - "finance_sync"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ListAccountsResponse"
+              example:
+                success: true
+                data:
+                  -
+                    id: 11
+                    institutionCode: "WOORI_BANK"
+                    productName: "모의 급여계좌"
+                    accountNumberMasked: "***-**-0001"
+                    balance: 3200000
+                    availableAmount: 3200000
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    lookupStatus: "SUCCESS"
+                error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/payday/settings":
+    get:
+      tags:
+        - "Settings"
+      summary: "급여 설정 조회"
+      description: "최초 미설정은 200 data=null."
+      operationId: "getPaydaySettings"
+      x-priority: "P0"
+      x-erd-tables:
+        - "payday_setting"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/GetPaydaySettingsResponse"
+              examples:
+                default:
+                  value:
+                    success: true
+                    data:
+                      salaryAccountId: 11
+                      companyConfigured: true
+                      paydayDayOfMonth: 25
+                      paydayShiftRule: "PREVIOUS_BUSINESS_DAY"
+                      targetStableRatio: 0.6
+                      targetRiskRatio: 0.4
+                      updatedAt: "2026-11-30T12:00:00+09:00"
+                    error: null
+                notConfigured:
+                  value:
+                    success: true
+                    data: null
+                    error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+    put:
+      tags:
+        - "Settings"
+      summary: "급여 계좌 및 장기 목표 비중 저장"
+      description: "계좌 소유권·비중 합 1·급여일 검증. 비율 0~1. 현재 월급 배분 수정은 이 설정을 갱신하지 않는다. 투자성향 검사 및 알림 설정 저장은 MVP 계약에서 제외/추후 협의."
+      operationId: "savePaydaySettings"
+      x-priority: "P0"
+      x-erd-tables:
+        - "payday_setting"
+        - "bank_account"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/PaydaySettingsRequest"
+            example:
+              salaryAccountId: 11
+              companyName: "모의 회사"
+              paydayDayOfMonth: 25
+              paydayShiftRule: "PREVIOUS_BUSINESS_DAY"
+              targetStableRatio: 0.6
+              targetRiskRatio: 0.4
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SavePaydaySettingsResponse"
+              example:
+                success: true
+                data:
+                  salaryAccountId: 11
+                  companyConfigured: true
+                  paydayDayOfMonth: 25
+                  paydayShiftRule: "PREVIOUS_BUSINESS_DAY"
+                  targetStableRatio: 0.6
+                  targetRiskRatio: 0.4
+                  updatedAt: "2026-11-30T12:00:00+09:00"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/expenses":
+    get:
+      tags:
+        - "Settings"
+      summary: "등록·탐지된 지출 일정 조회"
+      description: "고객 확인이 필요한 탐지 항목도 구분. 자동이체 실제 변경 API 아님."
+      operationId: "listExpenses"
+      x-priority: "P0"
+      x-erd-tables:
+        - "expense_schedule"
+        - "auto_transfer"
+        - "card_bill"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ListExpensesResponse"
+              example:
+                success: true
+                data:
+                  -
+                    id: 5
+                    name: "모의 통신비"
+                    amount: 50000
+                    scheduleType: "RECURRING"
+                    dayOfMonth: 10
+                    expenseDate: null
+                    startDate: null
+                    endDate: null
+                    paymentMethod: "BANK"
+                    paymentAccountId: 11
+                    paymentCardId: null
+                    active: true
+                    sourceType: "CUSTOMER"
+                    confirmationStatus: "CONFIRMED"
+                error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+    post:
+      tags:
+        - "Settings"
+      summary: "정기·일회 지출 일정 등록"
+      description: "계획용 일정만 등록. 특별 지출은 선택 입력; 최초부터 강제하지 않는다."
+      operationId: "createExpense"
+      x-priority: "P0"
+      x-erd-tables:
+        - "expense_schedule"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ExpenseRequest"
+            example:
+              name: "모의 통신비"
+              amount: 50000
+              scheduleType: "RECURRING"
+              dayOfMonth: 10
+              expenseDate: null
+              startDate: null
+              endDate: null
+              paymentMethod: "BANK"
+              paymentAccountId: 11
+              paymentCardId: null
+              active: true
+      responses:
+        "201":
+          description: "생성 완료"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CreateExpenseResponse"
+              example:
+                success: true
+                data:
+                  id: 5
+                  name: "모의 통신비"
+                  amount: 50000
+                  scheduleType: "RECURRING"
+                  dayOfMonth: 10
+                  expenseDate: null
+                  startDate: null
+                  endDate: null
+                  paymentMethod: "BANK"
+                  paymentAccountId: 11
+                  paymentCardId: null
+                  active: true
+                  sourceType: "CUSTOMER"
+                  confirmationStatus: "CONFIRMED"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/expenses/{expenseId}":
+    put:
+      tags:
+        - "Settings"
+      summary: "지출 일정 수정·비활성화"
+      description: "전체 설정 교체. active=false는 미래 계획용 비활성화; 실제 카드 청구·은행 자동이체 취소/과거 거래 삭제 아님."
+      operationId: "updateExpense"
+      x-priority: "P0"
+      x-erd-tables:
+        - "expense_schedule"
+      parameters:
+        -
+          name: "expenseId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ExpenseRequest"
+            example:
+              name: "모의 통신비"
+              amount: 50000
+              scheduleType: "RECURRING"
+              dayOfMonth: 10
+              expenseDate: null
+              startDate: null
+              endDate: null
+              paymentMethod: "BANK"
+              paymentAccountId: 11
+              paymentCardId: null
+              active: false
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateExpenseResponse"
+              example:
+                success: true
+                data:
+                  id: 5
+                  name: "모의 통신비"
+                  amount: 50000
+                  scheduleType: "RECURRING"
+                  dayOfMonth: 10
+                  expenseDate: null
+                  startDate: null
+                  endDate: null
+                  paymentMethod: "BANK"
+                  paymentAccountId: 11
+                  paymentCardId: null
+                  active: false
+                  sourceType: "CUSTOMER"
+                  confirmationStatus: "CONFIRMED"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/payday/deposits":
+    get:
+      tags:
+        - "Payday"
+      summary: "급여 입금 후보 및 배분 가능 여부 조회"
+      description: "등록 급여 계좌의 실제 입금 후보. 날짜는 KST inclusive. SALARY+CONFIRMED+IN+dedup CONFIRMED만 배분 가능. 기타 입금은 제외. 알림 UI는 해당 조회/모의 이벤트 활용."
+      operationId: "listSalaryDeposits"
+      x-priority: "P0"
+      x-erd-tables:
+        - "bank_transaction"
+        - "payday_setting"
+        - "allocation_plan"
+      parameters:
+        -
+          name: "from"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date"
+        -
+          name: "to"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ListSalaryDepositsResponse"
+              example:
+                success: true
+                data:
+                  -
+                    id: 101
+                    accountId: 11
+                    depositDate: "2026-11-25"
+                    depositAt: null
+                    amount: 3200000
+                    category: "SALARY"
+                    classificationStatus: "CONFIRMED"
+                    dedupStatus: "CONFIRMED"
+                    eligibleForAllocation: true
+                    allocationId: null
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/payday/deposits/{transactionId}/classification":
+    post:
+      tags:
+        - "Payday"
+      summary: "모호한 실제 입금 성격 고객 확인"
+      description: "본인 계좌의 기존 입금 후보만. 모의 급여 확인, 이미 확정된 배분에 연결된 분류 임의 변경 금지; 중복 의심은 별도 서버 검증."
+      operationId: "classifySalaryDeposit"
+      x-priority: "P0"
+      x-erd-tables:
+        - "bank_transaction"
+        - "allocation_plan"
+      parameters:
+        -
+          name: "transactionId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/SalaryClassification"
+            example:
+              category: "SALARY"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ClassifySalaryDepositResponse"
+              example:
+                success: true
+                data:
+                  id: 101
+                  accountId: 11
+                  depositDate: "2026-11-25"
+                  depositAt: null
+                  amount: 3200000
+                  category: "SALARY"
+                  classificationStatus: "CONFIRMED"
+                  dedupStatus: "CONFIRMED"
+                  eligibleForAllocation: true
+                  allocationId: null
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocations":
+    post:
+      tags:
+        - "Allocation"
+      summary: "이번 월급 배분 분석 시작"
+      description: "실제 급여액 일부 선택 가능; 출금 가능액 및 이전 예약 재원 검증. 동일 급여·동일 원금 재요청은 기존 plan (200 또는 202); 다른 원금 충돌은 409. 최신 합성 조회와 세 급여 주기 입력 준비 후 백엔드가 AI 호출. 비동기 제안: GET 상세 폴링."
+      operationId: "createAllocation"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "analysis_run"
+        - "bank_transaction"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CreateAllocation"
+            example:
+              salaryTransactionId: 101
+              allocationAmount: 3000000
+      responses:
+        "200":
+          description: "기존 계획 반환"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CreateAllocationResponse"
+              example:
+                success: true
+                data:
+                  id: 21
+                  salaryTransactionId: 101
+                  depositAmount: 3200000
+                  allocationAmount: 3000000
+                  thisPayday: "2026-11-25"
+                  nextPayday: "2026-12-25"
+                  status: "READY_FOR_CONFIRMATION"
+                  lockVersion: 1
+                  currentRun:
+                    runId: 31
+                    revision: 1
+                    mode: "INITIAL"
+                    status: "SUCCESS"
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                    completedAt: "2026-11-30T12:00:00+09:00"
+                  question: null
+                  proposal:
+                    items:
+                      -
+                        itemKey: "item-living-1"
+                        category: "LIVING"
+                        purpose: "LIVING_RESERVE"
+                        plannedAmount: 3000000
+                        paymentAccountId: 11
+                        plannedCashflowId: null
+                        loanId: null
+                        savingsContractId: null
+                        securitiesAccountId: null
+                        quote: null
+                        executionTiming: "KEEP"
+                        scheduledDate: null
+                        reason: "응답 형태를 설명하기 위한 합성 예시"
+                        effectStatus: "ESTIMATED"
+                        feasibilityStatus: "FEASIBLE"
+                        effects: []
+                    reason: "합성 응답 예시; 금융 판단 정답 아님"
+                    warnings: []
+                    assetSummary: null
+                  comparison: null
+                  confirmedRevision: null
+                  confirmedAt: null
+                  confirmedItems: []
+                  warnings: []
+                error: null
+        "202":
+          description: "분석 접수 또는 진행 중"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CreateAllocationResponse"
+              example:
+                success: true
+                data:
+                  id: 21
+                  salaryTransactionId: 101
+                  depositAmount: 3200000
+                  allocationAmount: 3000000
+                  thisPayday: "2026-11-25"
+                  nextPayday: "2026-12-25"
+                  status: "DRAFT"
+                  lockVersion: 0
+                  currentRun:
+                    runId: 31
+                    revision: 1
+                    mode: "INITIAL"
+                    status: "RUNNING"
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                    completedAt: null
+                  question: null
+                  proposal: null
+                  comparison: null
+                  confirmedRevision: null
+                  confirmedAt: null
+                  confirmedItems: []
+                  warnings: []
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+    get:
+      tags:
+        - "Allocation"
+      summary: "확정 급여 배분 이력"
+      description: "확정된 계획(CONFIRMED/PARTIALLY_EXECUTED/COMPLETED)만, 급여일·id 내림차순. 중간 분석 전체 이력은 노출하지 않음. 기본 page=0,size=20."
+      operationId: "listAllocationHistory"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "allocation_item"
+        - "allocation_execution"
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            minimum: 0
+        -
+          name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ListAllocationHistoryResponse"
+              example:
+                success: true
+                data:
+                  items:
+                    -
+                      id: 21
+                      salaryTransactionId: 101
+                      allocationAmount: 3000000
+                      thisPayday: "2026-11-25"
+                      status: "CONFIRMED"
+                      confirmedAt: "2026-11-30T12:00:00+09:00"
+                      plannedTotal: 3000000
+                      executedTotal: 0
+                      unexecutedTotal: 3000000
+                  page: 0
+                  size: 20
+                  totalElements: 1
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocations/{allocationId}":
+    get:
+      tags:
+        - "Allocation"
+      summary: "배분 계획·진행 상태·질문·결과 조회"
+      description: "RUNNING은 currentRun.status, 질문은 최대 한 개. draft/ready/확정 데이터 분리. raw LLM JSON·내부 프롬프트 및 원본 금융 데이터 미노출."
+      operationId: "getAllocation"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "analysis_run"
+        - "ai_analysis"
+        - "ai_question"
+        - "allocation_item"
+        - "allocation_execution"
+      parameters:
+        -
+          name: "allocationId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/GetAllocationResponse"
+              examples:
+                default:
+                  value:
+                    success: true
+                    data:
+                      id: 21
+                      salaryTransactionId: 101
+                      depositAmount: 3200000
+                      allocationAmount: 3000000
+                      thisPayday: "2026-11-25"
+                      nextPayday: "2026-12-25"
+                      status: "READY_FOR_CONFIRMATION"
+                      lockVersion: 1
+                      currentRun:
+                        runId: 31
+                        revision: 1
+                        mode: "INITIAL"
+                        status: "SUCCESS"
+                        dataAsOf: "2026-11-30T12:00:00+09:00"
+                        validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                        completedAt: "2026-11-30T12:00:00+09:00"
+                      question: null
+                      proposal:
+                        items:
+                          -
+                            itemKey: "item-living-1"
+                            category: "LIVING"
+                            purpose: "LIVING_RESERVE"
+                            plannedAmount: 3000000
+                            paymentAccountId: 11
+                            plannedCashflowId: null
+                            loanId: null
+                            savingsContractId: null
+                            securitiesAccountId: null
+                            quote: null
+                            executionTiming: "KEEP"
+                            scheduledDate: null
+                            reason: "응답 형태를 설명하기 위한 합성 예시"
+                            effectStatus: "ESTIMATED"
+                            feasibilityStatus: "FEASIBLE"
+                            effects: []
+                        reason: "합성 응답 예시; 금융 판단 정답 아님"
+                        warnings: []
+                        assetSummary: null
+                      comparison: null
+                      confirmedRevision: null
+                      confirmedAt: null
+                      confirmedItems: []
+                      warnings: []
+                    error: null
+                running:
+                  value:
+                    success: true
+                    data:
+                      id: 21
+                      salaryTransactionId: 101
+                      depositAmount: 3200000
+                      allocationAmount: 3000000
+                      thisPayday: "2026-11-25"
+                      nextPayday: "2026-12-25"
+                      status: "DRAFT"
+                      lockVersion: 0
+                      currentRun:
+                        runId: 31
+                        revision: 1
+                        mode: "INITIAL"
+                        status: "RUNNING"
+                        dataAsOf: "2026-11-30T12:00:00+09:00"
+                        validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                        completedAt: null
+                      question: null
+                      proposal: null
+                      comparison: null
+                      confirmedRevision: null
+                      confirmedAt: null
+                      confirmedItems: []
+                      warnings: []
+                    error: null
+                needsInput:
+                  value:
+                    success: true
+                    data:
+                      id: 21
+                      salaryTransactionId: 101
+                      depositAmount: 3200000
+                      allocationAmount: 3000000
+                      thisPayday: "2026-11-25"
+                      nextPayday: "2026-12-25"
+                      status: "NEEDS_INPUT"
+                      lockVersion: 1
+                      currentRun:
+                        runId: 31
+                        revision: 1
+                        mode: "INITIAL"
+                        status: "NEEDS_INPUT"
+                        dataAsOf: "2026-11-30T12:00:00+09:00"
+                        validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                        completedAt: "2026-11-30T12:00:00+09:00"
+                      question:
+                        id: 71
+                        text: "이번 주기의 생활비가 평소보다 커진 이유가 있나요?"
+                        reason: "생활비 예측에 영향을 줄 수 있음"
+                        answerType: "CHOICE"
+                        options:
+                          -
+                            optionId: "NORMAL"
+                            label: "평소 수준으로 예상"
+                          -
+                            optionId: "SAME"
+                            label: "지난 주기와 비슷하게 예상"
+                        skipEffect: "조건부 결과 또는 보류"
+                      proposal: null
+                      comparison: null
+                      confirmedRevision: null
+                      confirmedAt: null
+                      confirmedItems: []
+                      warnings: []
+                    error: null
+                confirmed:
+                  value:
+                    success: true
+                    data:
+                      id: 21
+                      salaryTransactionId: 101
+                      depositAmount: 3200000
+                      allocationAmount: 3000000
+                      thisPayday: "2026-11-25"
+                      nextPayday: "2026-12-25"
+                      status: "CONFIRMED"
+                      lockVersion: 2
+                      currentRun:
+                        runId: 31
+                        revision: 1
+                        mode: "INITIAL"
+                        status: "SUCCESS"
+                        dataAsOf: "2026-11-30T12:00:00+09:00"
+                        validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                        completedAt: "2026-11-30T12:00:00+09:00"
+                      question: null
+                      proposal: null
+                      comparison: null
+                      confirmedRevision: 1
+                      confirmedAt: "2026-11-30T12:00:00+09:00"
+                      confirmedItems:
+                        -
+                          id: 81
+                          category: "LIVING"
+                          purpose: "LIVING_RESERVE"
+                          plannedAmount: 3000000
+                          reservedAmount: 3000000
+                          releasedAmount: 0
+                          executedAmount: 0
+                          unexecutedAmount: 3000000
+                          executionTiming: "KEEP"
+                          scheduledDate: null
+                          status: "PENDING"
+                          reason: "생활비 재원 확보; 거래 완료 아님"
+                          effectStatus: "ESTIMATED"
+                          paymentAccountId: 11
+                          plannedCashflowId: null
+                          loanId: null
+                          savingsContractId: null
+                          securitiesAccountId: null
+                          quote: null
+                      warnings: []
+                    error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "500":
+          $ref: "#/components/responses/Error500"
+    patch:
+      tags:
+        - "Allocation"
+      summary: "이번 배분안 수정 및 효과 재분석"
+      description: "READY 상태에서만. 금액 합계, 음수, 대상, 날짜, 견적 검증 후 새 revision. 비교 결과는 상세 comparison에 반환; 목표 비중 변경 금지. 동일 버전 중복 요청은 409 후 최신 조회."
+      operationId: "editAllocation"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "analysis_run"
+        - "ai_analysis"
+      parameters:
+        -
+          name: "allocationId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/EditAllocation"
+            example:
+              expectedRevision: 1
+              lockVersion: 1
+              items:
+                -
+                  itemKey: "item-living-1"
+                  plannedAmount: 3000000
+                  scheduledDate: null
+      responses:
+        "202":
+          description: "분석 접수 또는 진행 중"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EditAllocationResponse"
+              example:
+                success: true
+                data:
+                  id: 21
+                  salaryTransactionId: 101
+                  depositAmount: 3200000
+                  allocationAmount: 3000000
+                  thisPayday: "2026-11-25"
+                  nextPayday: "2026-12-25"
+                  status: "DRAFT"
+                  lockVersion: 2
+                  currentRun:
+                    runId: 33
+                    revision: 2
+                    mode: "USER_EDIT"
+                    status: "RUNNING"
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                    completedAt: null
+                  question: null
+                  proposal: null
+                  comparison: null
+                  confirmedRevision: null
+                  confirmedAt: null
+                  confirmedItems: []
+                  warnings: []
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocations/{allocationId}/answers":
+    post:
+      tags:
+        - "Allocation"
+      summary: "AI 질문 답변 또는 스킵 후 재분석"
+      description: "현재 OPEN 질문 및 최신 revision/version 검증. SKIP/UNKNOWN은 반복 질문 금지. 새 run 생성. 금융사 약정·금리 고객 입력으로 대체 금지."
+      operationId: "answerQuestion"
+      x-priority: "P0"
+      x-erd-tables:
+        - "ai_question"
+        - "analysis_run"
+        - "allocation_plan"
+      parameters:
+        -
+          name: "allocationId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/QuestionAnswer"
+            example:
+              questionId: 71
+              expectedRevision: 1
+              lockVersion: 1
+              action: "ANSWER"
+              answer:
+                optionId: "NORMAL"
+      responses:
+        "202":
+          description: "분석 접수 또는 진행 중"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AnswerQuestionResponse"
+              example:
+                success: true
+                data:
+                  id: 21
+                  salaryTransactionId: 101
+                  depositAmount: 3200000
+                  allocationAmount: 3000000
+                  thisPayday: "2026-11-25"
+                  nextPayday: "2026-12-25"
+                  status: "DRAFT"
+                  lockVersion: 2
+                  currentRun:
+                    runId: 32
+                    revision: 2
+                    mode: "REANALYSIS"
+                    status: "RUNNING"
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                    completedAt: null
+                  question: null
+                  proposal: null
+                  comparison: null
+                  confirmedRevision: null
+                  confirmedAt: null
+                  confirmedItems: []
+                  warnings: []
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocations/{allocationId}/retry":
+    post:
+      tags:
+        - "Allocation"
+      summary: "분석 실패·보류 후 재시도"
+      description: "FAILED/BLOCKED/INSUFFICIENT_FUNDS에서 원인이 해소된 경우. RUNNING 중 중복 호출 금지; 내부 전문 재분석 라운드와 사용자 재시도는 별도. 확정된 계획 재분석으로 덮어쓰기 금지."
+      operationId: "retryAllocation"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "analysis_run"
+      parameters:
+        -
+          name: "allocationId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RevisionRequest"
+            example:
+              expectedRevision: 1
+              lockVersion: 1
+      responses:
+        "202":
+          description: "분석 접수 또는 진행 중"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RetryAllocationResponse"
+              example:
+                success: true
+                data:
+                  id: 21
+                  salaryTransactionId: 101
+                  depositAmount: 3200000
+                  allocationAmount: 3000000
+                  thisPayday: "2026-11-25"
+                  nextPayday: "2026-12-25"
+                  status: "DRAFT"
+                  lockVersion: 2
+                  currentRun:
+                    runId: 34
+                    revision: 2
+                    mode: "REANALYSIS"
+                    status: "RUNNING"
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                    completedAt: null
+                  question: null
+                  proposal: null
+                  comparison: null
+                  confirmedRevision: null
+                  confirmedAt: null
+                  confirmedItems: []
+                  warnings: []
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocations/{allocationId}/confirm":
+    post:
+      tags:
+        - "Allocation"
+      summary: "최신 배분안 고객 확정"
+      description: "READY 및 성공한 최신 run, 실제 출금재원·합계·근거 ID 확인. 하나의 트랜잭션에서 확정. 동일 revision의 반복 승인은 기존 결과 반환. 다른 revision은 409. 금융거래 실행 아님."
+      operationId: "confirmAllocation"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "analysis_run"
+        - "allocation_item"
+      parameters:
+        -
+          name: "allocationId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ConfirmRequest"
+            example:
+              expectedRevision: 1
+              lockVersion: 1
+              approved: true
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ConfirmAllocationResponse"
+              example:
+                success: true
+                data:
+                  id: 21
+                  salaryTransactionId: 101
+                  depositAmount: 3200000
+                  allocationAmount: 3000000
+                  thisPayday: "2026-11-25"
+                  nextPayday: "2026-12-25"
+                  status: "CONFIRMED"
+                  lockVersion: 2
+                  currentRun:
+                    runId: 31
+                    revision: 1
+                    mode: "INITIAL"
+                    status: "SUCCESS"
+                    dataAsOf: "2026-11-30T12:00:00+09:00"
+                    validationStatus: "NOT_INDEPENDENTLY_VERIFIED"
+                    completedAt: "2026-11-30T12:00:00+09:00"
+                  question: null
+                  proposal: null
+                  comparison: null
+                  confirmedRevision: 1
+                  confirmedAt: "2026-11-30T12:00:00+09:00"
+                  confirmedItems:
+                    -
+                      id: 81
+                      category: "LIVING"
+                      purpose: "LIVING_RESERVE"
+                      plannedAmount: 3000000
+                      reservedAmount: 3000000
+                      releasedAmount: 0
+                      executedAmount: 0
+                      unexecutedAmount: 3000000
+                      executionTiming: "KEEP"
+                      scheduledDate: null
+                      status: "PENDING"
+                      reason: "생활비 재원 확보; 거래 완료 아님"
+                      effectStatus: "ESTIMATED"
+                      paymentAccountId: 11
+                      plannedCashflowId: null
+                      loanId: null
+                      savingsContractId: null
+                      securitiesAccountId: null
+                      quote: null
+                  warnings: []
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocation-items/{itemId}/execution-check":
+    post:
+      tags:
+        - "Execution"
+      summary: "모의 실행 전 금액·가용액·견적 재확인"
+      description: "승인/거래 없음. 실행 가능일·미실행액·계좌 소유권·견적 유효성 확인. 추가 상환은 날짜·원금·총액 일치 견적. 현재 당일 모의 실행만; WAIT 항목은 예정일/조건 충족 전 불가. LIVING_RESERVE/INVESTMENT_DIRECTION/CASH_HOLD는 이 API로 거래 완료 처리하지 않음."
+      operationId: "checkExecution"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_item"
+        - "allocation_execution"
+        - "loan_repayment_quote"
+        - "analysis_run"
+        - "bank_account"
+      parameters:
+        -
+          name: "itemId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ExecutionCheckRequest"
+            example:
+              requestedAmount: 400000
+              principalAmount: 400000
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CheckExecutionResponse"
+              example:
+                success: true
+                data:
+                  itemId: 82
+                  requestedAmount: 400000
+                  availableAmount: 500000
+                  remainingAmount: 600000
+                  feasibilityStatus: "FEASIBLE"
+                  quote:
+                    quoteId: 91
+                    executionDate: "2026-11-30"
+                    principalAmount: 400000
+                    feeAmount: 0
+                    settlementInterestAmount: 0
+                    otherSettlementAmount: 0
+                    totalDebitAmount: 400000
+                    validUntil: "2026-11-30T23:00:00+09:00"
+                    source: "MOCK_BANK"
+                  recheckRunId: 35
+                  checkedAt: "2026-11-30T12:00:00+09:00"
+                  reason: "합성 견적 예시"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocation-items/{itemId}/execute":
+    post:
+      tags:
+        - "Execution"
+      summary: "고객 승인 후 모의 거래 실행"
+      description: "승인된 금액만 실행, 최신 가용액/잔여액/견적/실행일 재검증. 금액이 변경되면 409/422 후 다시 확인 및 승인. 같은 키·요청은 기존 결과, 다른 요청 충돌. 승인 시도 결과는 PENDING/EXECUTED/PARTIALLY_EXECUTED/FAILED/DEFERRED. 실행 40만 원 완전 성공과 계획 60만 원 부분 완료는 별도 상태. 모의 거래/잔액/성공 이력 원자 반영. 실거래 금지."
+      operationId: "executeAllocationItem"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_item"
+        - "allocation_execution"
+        - "bank_account"
+        - "loan_repayment"
+        - "savings_deposit"
+        - "bank_transaction"
+      parameters:
+        -
+          name: "itemId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+        -
+          name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 128
+          description: "실행 승인 1회에 대한 불변 키. 동일 키+동일 요청은 기존 결과 반환; 다른 요청은 409."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ExecuteRequest"
+            example:
+              requestedAmount: 400000
+              quoteId: 91
+              recheckRunId: 35
+              approved: true
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ExecuteAllocationItemResponse"
+              example:
+                success: true
+                data:
+                  execution:
+                    id: 93
+                    itemId: 82
+                    executionKind: "MOCK_APPROVED"
+                    status: "EXECUTED"
+                    requestedAmount: 400000
+                    executedAmount: 400000
+                    principalAmount: 400000
+                    feeAmount: 0
+                    settlementInterestAmount: 0
+                    otherSettlementAmount: 0
+                    failureCode: null
+                    approvedAt: "2026-11-30T12:00:00+09:00"
+                    executedAt: "2026-11-30T12:00:00+09:00"
+                  item:
+                    id: 82
+                    category: "DEBT"
+                    purpose: "EXTRA_REPAYMENT"
+                    plannedAmount: 600000
+                    reservedAmount: 200000
+                    releasedAmount: 0
+                    executedAmount: 400000
+                    unexecutedAmount: 200000
+                    executionTiming: "NOW"
+                    scheduledDate: "2026-11-30"
+                    status: "PARTIALLY_EXECUTED"
+                    reason: "모의 상환 40만 원 완료"
+                    effectStatus: "ESTIMATED"
+                    paymentAccountId: 11
+                    plannedCashflowId: null
+                    loanId: 51
+                    savingsContractId: null
+                    securitiesAccountId: null
+                    quote:
+                      quoteId: 91
+                      executionDate: "2026-11-30"
+                      principalAmount: 400000
+                      feeAmount: 0
+                      settlementInterestAmount: 0
+                      otherSettlementAmount: 0
+                      totalDebitAmount: 400000
+                      validUntil: "2026-11-30T23:00:00+09:00"
+                      source: "MOCK_BANK"
+                  planStatus: "PARTIALLY_EXECUTED"
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/allocation-items/{itemId}/executions":
+    get:
+      tags:
+        - "Execution"
+      summary: "항목별 실제 모의 실행·관측 기록"
+      description: "고객 소유 항목만. OBSERVED_SETTLEMENT는 기존 자동 출금 관측이며 서비스 신규 실행 아님."
+      operationId: "listExecutions"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_execution"
+        - "allocation_item"
+      parameters:
+        -
+          name: "itemId"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            maximum: 9007199254740991
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ListExecutionsResponse"
+              example:
+                success: true
+                data:
+                  -
+                    id: 93
+                    itemId: 82
+                    executionKind: "MOCK_APPROVED"
+                    status: "EXECUTED"
+                    requestedAmount: 400000
+                    executedAmount: 400000
+                    principalAmount: 400000
+                    feeAmount: 0
+                    settlementInterestAmount: 0
+                    otherSettlementAmount: 0
+                    failureCode: null
+                    approvedAt: "2026-11-30T12:00:00+09:00"
+                    executedAt: "2026-11-30T12:00:00+09:00"
+                error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/dashboard":
+    get:
+      tags:
+        - "Dashboard"
+      summary: "생활비 전망·자산 비중·미실행 항목 요약"
+      description: "LLM 분석의 기준시점/조건/미확인 상태 포함. 새 분석이 없으면 null 또는 명시적 오래된 값; GET에서 유료 AI 호출 강제하지 않음. 생활비 KEEP은 거래 완료로 표시하지 않음."
+      operationId: "getDashboard"
+      x-priority: "P0"
+      x-erd-tables:
+        - "allocation_plan"
+        - "allocation_item"
+        - "allocation_execution"
+        - "planned_cashflow"
+        - "finance_sync"
+        - "securities_holding"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/GetDashboardResponse"
+              example:
+                success: true
+                data:
+                  dataAsOf: "2026-11-30T12:00:00+09:00"
+                  lookupStatuses:
+                    -
+                      scope: "BANK"
+                      institutionCode: "WOORI_BANK"
+                      lookupStatus: "SUCCESS"
+                      dataAsOf: "2026-11-30T12:00:00+09:00"
+                      resultCount: 1
+                      allPagesFetched: true
+                      warning: null
+                  latestPlan:
+                    id: 21
+                    salaryTransactionId: 101
+                    allocationAmount: 3000000
+                    thisPayday: "2026-11-25"
+                    status: "CONFIRMED"
+                    confirmedAt: "2026-11-30T12:00:00+09:00"
+                    plannedTotal: 3000000
+                    executedTotal: 0
+                    unexecutedTotal: 3000000
+                  livingOutlook: null
+                  assetSummary: null
+                  pendingItems:
+                    -
+                      id: 81
+                      category: "LIVING"
+                      purpose: "LIVING_RESERVE"
+                      plannedAmount: 3000000
+                      reservedAmount: 3000000
+                      releasedAmount: 0
+                      executedAmount: 0
+                      unexecutedAmount: 3000000
+                      executionTiming: "KEEP"
+                      scheduledDate: null
+                      status: "PENDING"
+                      reason: "생활비 재원 확보; 거래 완료 아님"
+                      effectStatus: "ESTIMATED"
+                      paymentAccountId: 11
+                      plannedCashflowId: null
+                      loanId: null
+                      savingsContractId: null
+                      securitiesAccountId: null
+                      quote: null
+                  upcomingEvents:
+                    -
+                      eventKey: "expense-5-20261210"
+                      sourceKind: "EXPENSE"
+                      scheduledDate: "2026-12-10"
+                      expectedProcessingDate: "2026-12-10"
+                      amount: 50000
+                      certainty: "CONFIRMED"
+                      status: "PLANNED"
+                      label: "모의 통신비"
+                      allocationItemId: null
+                      allocationId: null
+                  warnings:
+                    - "합성 예시: 전망 미확인"
+                error: null
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+  "/calendar":
+    get:
+      tags:
+        - "Dashboard"
+      summary: "금융 캘린더 조회"
+      description: "KST 날짜 양끝 포함, from<=to, 최대 93일(제안). 원천·예정·실제 매칭 중복 표시 금지. 예정/실제/추정 구분."
+      operationId: "getCalendar"
+      x-priority: "P0"
+      x-erd-tables:
+        - "planned_cashflow"
+        - "allocation_plan"
+        - "allocation_item"
+        - "bank_transaction"
+      parameters:
+        -
+          name: "from"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            format: "date"
+        -
+          name: "to"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            format: "date"
+      responses:
+        "200":
+          description: "정상 응답"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/GetCalendarResponse"
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  events:
+                    -
+                      eventKey: "expense-5-20261210"
+                      sourceKind: "EXPENSE"
+                      scheduledDate: "2026-12-10"
+                      expectedProcessingDate: "2026-12-10"
+                      amount: 50000
+                      certainty: "CONFIRMED"
+                      status: "PLANNED"
+                      label: "모의 통신비"
+                      allocationItemId: null
+                      allocationId: null
+                error: null
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "500":
+          $ref: "#/components/responses/Error500"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+      description: "구현 예정. 현재 develop에 인증 필터 없음."
+  schemas:
+    LookupStatus:
+      type: "string"
+      enum:
+        - "SUCCESS"
+        - "PARTIAL"
+        - "FAILED"
+        - "NOT_CONNECTED"
+    PlanStatus:
+      type: "string"
+      enum:
+        - "DRAFT"
+        - "NEEDS_INPUT"
+        - "READY_FOR_CONFIRMATION"
+        - "INSUFFICIENT_FUNDS"
+        - "BLOCKED"
+        - "CONFIRMED"
+        - "PARTIALLY_EXECUTED"
+        - "COMPLETED"
+        - "CANCELLED"
+    RunStatus:
+      type: "string"
+      enum:
+        - "RUNNING"
+        - "SUCCESS"
+        - "NEEDS_INPUT"
+        - "NEEDS_REANALYSIS"
+        - "BLOCKED"
+        - "FAILED"
+    ItemStatus:
+      type: "string"
+      enum:
+        - "PENDING"
+        - "PARTIALLY_EXECUTED"
+        - "EXECUTED"
+        - "DEFERRED"
+        - "FAILED"
+        - "CANCELLED"
+    ExecutionStatus:
+      type: "string"
+      enum:
+        - "PENDING"
+        - "EXECUTED"
+        - "PARTIALLY_EXECUTED"
+        - "DEFERRED"
+        - "FAILED"
+    EffectStatus:
+      type: "string"
+      enum:
+        - "CONFIRMED"
+        - "ESTIMATED"
+        - "CONDITIONAL"
+        - "UNKNOWN"
+    FeasibilityStatus:
+      type: "string"
+      enum:
+        - "FEASIBLE"
+        - "CONDITIONAL"
+        - "INFEASIBLE"
+    Category:
+      type: "string"
+      enum:
+        - "LIVING"
+        - "DEBT"
+        - "SAVING"
+        - "INVESTMENT"
+        - "CASH_HOLD"
+    Purpose:
+      type: "string"
+      enum:
+        - "LIVING_RESERVE"
+        - "REQUIRED_PAYMENT"
+        - "EXTRA_REPAYMENT"
+        - "SAVING_DEPOSIT"
+        - "INVESTMENT_DIRECTION"
+        - "CASH_HOLD"
+    Timing:
+      type: "string"
+      enum:
+        - "KEEP"
+        - "WAIT"
+        - "NOW"
+    Scope:
+      type: "string"
+      enum:
+        - "BANK"
+        - "CARD"
+        - "SECURITIES"
+        - "LOAN"
+        - "SAVINGS"
+    Error:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "code"
+        - "message"
+      properties:
+        code:
+          type: "string"
+          minLength: 1
+          maxLength: 80
+        message:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+    ErrorResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: false
+        data:
+          type: "null"
+        error:
+          $ref: "#/components/schemas/Error"
+    LoginRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "email"
+        - "password"
+      properties:
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+        password:
+          type: "string"
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+    LoginData:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "accessToken"
+        - "tokenType"
+        - "expiresIn"
+        - "user"
+      properties:
+        accessToken:
+          type: "string"
+          minLength: 1
+          maxLength: 4096
+        tokenType:
+          const: "Bearer"
+        expiresIn:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+        user:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "id"
+            - "name"
+          properties:
+            id:
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            name:
+              type: "string"
+              minLength: 1
+              maxLength: 100
+    Profile:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "name"
+        - "onboardingComplete"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        onboardingComplete:
+          type: "boolean"
+    Account:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "institutionCode"
+        - "productName"
+        - "accountNumberMasked"
+        - "balance"
+        - "availableAmount"
+        - "dataAsOf"
+        - "lookupStatus"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        institutionCode:
+          type: "string"
+          minLength: 1
+          maxLength: 64
+        productName:
+          anyOf:
+            -
+              type: "string"
+              minLength: 1
+              maxLength: 100
+            -
+              type: "null"
+        accountNumberMasked:
+          anyOf:
+            -
+              type: "string"
+              minLength: 1
+              maxLength: 100
+            -
+              type: "null"
+        balance:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            -
+              type: "null"
+        availableAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        dataAsOf:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        lookupStatus:
+          $ref: "#/components/schemas/LookupStatus"
+    SyncStatus:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "scope"
+        - "institutionCode"
+        - "lookupStatus"
+        - "dataAsOf"
+        - "resultCount"
+        - "allPagesFetched"
+        - "warning"
+      properties:
+        scope:
+          $ref: "#/components/schemas/Scope"
+        institutionCode:
+          type: "string"
+          minLength: 1
+          maxLength: 64
+        lookupStatus:
+          $ref: "#/components/schemas/LookupStatus"
+        dataAsOf:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        resultCount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int32"
+              minimum: 0
+            -
+              type: "null"
+        allPagesFetched:
+          type: "boolean"
+        warning:
+          anyOf:
+            -
+              type: "string"
+              minLength: 1
+              maxLength: 500
+            -
+              type: "null"
+    SyncRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "connectCard"
+        - "connectSecurities"
+      properties:
+        connectCard:
+          type: "boolean"
+        connectSecurities:
+          type: "boolean"
+      description: "모의 동의/연결 선택. BANK/LOAN/SAVINGS는 기본 범위; 실제 인증·연동 없음."
+    SyncResult:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "statuses"
+        - "dataAsOf"
+      properties:
+        statuses:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SyncStatus"
+        dataAsOf:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+    PaydaySettingsRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "salaryAccountId"
+        - "companyName"
+        - "paydayDayOfMonth"
+        - "paydayShiftRule"
+        - "targetStableRatio"
+        - "targetRiskRatio"
+      properties:
+        salaryAccountId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        companyName:
+          anyOf:
+            -
+              type: "string"
+              minLength: 1
+              maxLength: 128
+            -
+              type: "null"
+        paydayDayOfMonth:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 31
+        paydayShiftRule:
+          type: "string"
+          enum:
+            - "PREVIOUS_BUSINESS_DAY"
+            - "NEXT_BUSINESS_DAY"
+            - "CALENDAR_DAY"
+            - "UNKNOWN"
+        targetStableRatio:
+          type: "number"
+          minimum: 0
+          maximum: 1
+        targetRiskRatio:
+          type: "number"
+          minimum: 0
+          maximum: 1
+      description: "비중 합=1. 회사명은 서버에서 매칭 토큰으로 정규화/비식별 처리. 원문 장기 저장 제외."
+    PaydaySettings:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "salaryAccountId"
+        - "companyConfigured"
+        - "paydayDayOfMonth"
+        - "paydayShiftRule"
+        - "targetStableRatio"
+        - "targetRiskRatio"
+        - "updatedAt"
+      properties:
+        salaryAccountId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        companyConfigured:
+          type: "boolean"
+        paydayDayOfMonth:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 31
+        paydayShiftRule:
+          type: "string"
+          enum:
+            - "PREVIOUS_BUSINESS_DAY"
+            - "NEXT_BUSINESS_DAY"
+            - "CALENDAR_DAY"
+            - "UNKNOWN"
+        targetStableRatio:
+          type: "number"
+          minimum: 0
+          maximum: 1
+        targetRiskRatio:
+          type: "number"
+          minimum: 0
+          maximum: 1
+        updatedAt:
+          type: "string"
+          format: "date-time"
+    ExpenseRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "name"
+        - "amount"
+        - "scheduleType"
+        - "dayOfMonth"
+        - "expenseDate"
+        - "startDate"
+        - "endDate"
+        - "paymentMethod"
+        - "paymentAccountId"
+        - "paymentCardId"
+        - "active"
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        amount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        scheduleType:
+          type: "string"
+          enum:
+            - "RECURRING"
+            - "ONE_TIME"
+        dayOfMonth:
+          anyOf:
+            -
+              type: "integer"
+              format: "int32"
+              minimum: 1
+              maximum: 31
+            -
+              type: "null"
+        expenseDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        startDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        endDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        paymentMethod:
+          type: "string"
+          enum:
+            - "BANK"
+            - "CARD"
+            - "UNKNOWN"
+        paymentAccountId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        paymentCardId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        active:
+          type: "boolean"
+      description: "정기: dayOfMonth 필수, expenseDate null; 일회: 반대. paymentMethod에 맞는 소유 계좌/카드. UNKNOWN은 양쪽 null. 미확인 amount=null."
+    Expense:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "name"
+        - "amount"
+        - "scheduleType"
+        - "dayOfMonth"
+        - "expenseDate"
+        - "startDate"
+        - "endDate"
+        - "paymentMethod"
+        - "paymentAccountId"
+        - "paymentCardId"
+        - "active"
+        - "sourceType"
+        - "confirmationStatus"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        amount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        scheduleType:
+          type: "string"
+          enum:
+            - "RECURRING"
+            - "ONE_TIME"
+        dayOfMonth:
+          anyOf:
+            -
+              type: "integer"
+              format: "int32"
+              minimum: 1
+              maximum: 31
+            -
+              type: "null"
+        expenseDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        startDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        endDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        paymentMethod:
+          type: "string"
+          enum:
+            - "BANK"
+            - "CARD"
+            - "UNKNOWN"
+        paymentAccountId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        paymentCardId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        active:
+          type: "boolean"
+        sourceType:
+          type: "string"
+          enum:
+            - "CUSTOMER"
+            - "DETECTED"
+            - "MOCK"
+        confirmationStatus:
+          type: "string"
+          enum:
+            - "CONFIRMED"
+            - "NEEDS_CONFIRMATION"
+            - "UNKNOWN"
+    SalaryDeposit:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "accountId"
+        - "depositDate"
+        - "depositAt"
+        - "amount"
+        - "category"
+        - "classificationStatus"
+        - "dedupStatus"
+        - "eligibleForAllocation"
+        - "allocationId"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        accountId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        depositDate:
+          type: "string"
+          format: "date"
+        depositAt:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        amount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        category:
+          type: "string"
+          enum:
+            - "SALARY"
+            - "OTHER_INCOME"
+            - "NEEDS_CONFIRMATION"
+            - "UNKNOWN"
+        classificationStatus:
+          type: "string"
+          enum:
+            - "CONFIRMED"
+            - "CANDIDATE"
+            - "NEEDS_CONFIRMATION"
+            - "UNKNOWN"
+        dedupStatus:
+          type: "string"
+          enum:
+            - "CONFIRMED"
+            - "AMBIGUOUS"
+            - "DUPLICATE"
+        eligibleForAllocation:
+          type: "boolean"
+        allocationId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+    SalaryClassification:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "category"
+      properties:
+        category:
+          type: "string"
+          enum:
+            - "SALARY"
+            - "OTHER_INCOME"
+      description: "기존 입금 후보만 확인; 성과급·출장비·복지금·본인 이체는 OTHER_INCOME. 중복 의심 해소 없이 배분 불가."
+    CreateAllocation:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "salaryTransactionId"
+        - "allocationAmount"
+      properties:
+        salaryTransactionId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        allocationAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+    RunSummary:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "runId"
+        - "revision"
+        - "mode"
+        - "status"
+        - "dataAsOf"
+        - "validationStatus"
+        - "completedAt"
+      properties:
+        runId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        revision:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+        mode:
+          type: "string"
+          enum:
+            - "INITIAL"
+            - "REANALYSIS"
+            - "USER_EDIT"
+            - "EXECUTION_RECHECK"
+        status:
+          $ref: "#/components/schemas/RunStatus"
+        dataAsOf:
+          type: "string"
+          format: "date-time"
+        validationStatus:
+          const: "NOT_INDEPENDENTLY_VERIFIED"
+        completedAt:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+    QuestionOption:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "optionId"
+        - "label"
+      properties:
+        optionId:
+          type: "string"
+          minLength: 1
+          maxLength: 64
+        label:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+    Question:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "text"
+        - "reason"
+        - "answerType"
+        - "options"
+        - "skipEffect"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        text:
+          type: "string"
+          minLength: 1
+          maxLength: 1000
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+        answerType:
+          type: "string"
+          enum:
+            - "CHOICE"
+            - "AMOUNT"
+            - "TEXT"
+            - "BOOLEAN"
+        options:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/QuestionOption"
+        skipEffect:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+    QuestionAnswer:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "questionId"
+        - "expectedRevision"
+        - "lockVersion"
+        - "action"
+        - "answer"
+      properties:
+        questionId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        expectedRevision:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+        lockVersion:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        action:
+          type: "string"
+          enum:
+            - "ANSWER"
+            - "SKIP"
+            - "UNKNOWN"
+        answer:
+          anyOf:
+            -
+              oneOf:
+                -
+                  type: "object"
+                  additionalProperties: false
+                  required:
+                    - "optionId"
+                  properties:
+                    optionId:
+                      type: "string"
+                      minLength: 1
+                      maxLength: 64
+                -
+                  type: "object"
+                  additionalProperties: false
+                  required:
+                    - "amount"
+                  properties:
+                    amount:
+                      type: "integer"
+                      format: "int64"
+                      minimum: 0
+                      maximum: 9007199254740991
+                -
+                  type: "object"
+                  additionalProperties: false
+                  required:
+                    - "text"
+                  properties:
+                    text:
+                      type: "string"
+                      minLength: 1
+                      maxLength: 500
+                -
+                  type: "object"
+                  additionalProperties: false
+                  required:
+                    - "value"
+                  properties:
+                    value:
+                      type: "boolean"
+            -
+              type: "null"
+      description: "ANSWER는 question.answerType과 일치하는 값 하나; SKIP/UNKNOWN은 answer=null. 동일 질문에 반복 답변 금지."
+    LoanQuote:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "quoteId"
+        - "executionDate"
+        - "principalAmount"
+        - "feeAmount"
+        - "settlementInterestAmount"
+        - "otherSettlementAmount"
+        - "totalDebitAmount"
+        - "validUntil"
+        - "source"
+      properties:
+        quoteId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        executionDate:
+          type: "string"
+          format: "date"
+        principalAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        feeAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        settlementInterestAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        otherSettlementAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        totalDebitAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        validUntil:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        source:
+          const: "MOCK_BANK"
+      description: "총출금액=원금+수수료+정산이자+기타정산; 발생이자를 별도로 중복 가산하지 않는다."
+    FinancialEffect:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "label"
+        - "amount"
+        - "effectStatus"
+        - "comparisonEndDate"
+        - "explanation"
+      properties:
+        label:
+          type: "string"
+          minLength: 1
+          maxLength: 150
+        amount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            -
+              type: "null"
+        effectStatus:
+          $ref: "#/components/schemas/EffectStatus"
+        comparisonEndDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        explanation:
+          type: "string"
+          minLength: 1
+          maxLength: 600
+    ProposalItem:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "itemKey"
+        - "category"
+        - "purpose"
+        - "plannedAmount"
+        - "paymentAccountId"
+        - "plannedCashflowId"
+        - "loanId"
+        - "savingsContractId"
+        - "securitiesAccountId"
+        - "quote"
+        - "executionTiming"
+        - "scheduledDate"
+        - "reason"
+        - "effectStatus"
+        - "feasibilityStatus"
+        - "effects"
+      properties:
+        itemKey:
+          type: "string"
+          minLength: 1
+          maxLength: 80
+        category:
+          $ref: "#/components/schemas/Category"
+        purpose:
+          $ref: "#/components/schemas/Purpose"
+        plannedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        paymentAccountId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        plannedCashflowId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        loanId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        savingsContractId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        securitiesAccountId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        quote:
+          anyOf:
+            -
+              $ref: "#/components/schemas/LoanQuote"
+            -
+              type: "null"
+        executionTiming:
+          $ref: "#/components/schemas/Timing"
+        scheduledDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 600
+        effectStatus:
+          $ref: "#/components/schemas/EffectStatus"
+        feasibilityStatus:
+          $ref: "#/components/schemas/FeasibilityStatus"
+        effects:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/FinancialEffect"
+      description: "itemKey는 해당 revision 내 서버 발급 키. draft에는 DB allocation_item ID가 없다. 확정 시에만 영구 item 생성."
+    AssetSummary:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "totalAssetAmount"
+        - "stableRatio"
+        - "riskRatio"
+        - "unclassifiedRatio"
+        - "targetStableRatio"
+        - "targetRiskRatio"
+        - "dataAsOf"
+        - "effectStatus"
+        - "scopeDescription"
+      properties:
+        totalAssetAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        stableRatio:
+          anyOf:
+            -
+              type: "number"
+              minimum: 0
+              maximum: 1
+            -
+              type: "null"
+        riskRatio:
+          anyOf:
+            -
+              type: "number"
+              minimum: 0
+              maximum: 1
+            -
+              type: "null"
+        unclassifiedRatio:
+          anyOf:
+            -
+              type: "number"
+              minimum: 0
+              maximum: 1
+            -
+              type: "null"
+        targetStableRatio:
+          anyOf:
+            -
+              type: "number"
+              minimum: 0
+              maximum: 1
+            -
+              type: "null"
+        targetRiskRatio:
+          anyOf:
+            -
+              type: "number"
+              minimum: 0
+              maximum: 1
+            -
+              type: "null"
+        dataAsOf:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        effectStatus:
+          $ref: "#/components/schemas/EffectStatus"
+        scopeDescription:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+    Proposal:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "items"
+        - "reason"
+        - "warnings"
+        - "assetSummary"
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ProposalItem"
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 1000
+        warnings:
+          type: "array"
+          items:
+            type: "string"
+            minLength: 1
+            maxLength: 500
+        assetSummary:
+          anyOf:
+            -
+              $ref: "#/components/schemas/AssetSummary"
+            -
+              type: "null"
+    EditComparison:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "summary"
+        - "benefits"
+        - "tradeoffs"
+        - "effects"
+      properties:
+        summary:
+          type: "string"
+          minLength: 1
+          maxLength: 1000
+        benefits:
+          type: "array"
+          items:
+            type: "string"
+            minLength: 1
+            maxLength: 500
+        tradeoffs:
+          type: "array"
+          items:
+            type: "string"
+            minLength: 1
+            maxLength: 500
+        effects:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/FinancialEffect"
+      description: "별도 비교 화면 없이 수정 결과 설명에 활용; 금융 효과는 추정/조건부 표시."
+    EditItem:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "itemKey"
+        - "plannedAmount"
+        - "scheduledDate"
+      properties:
+        itemKey:
+          type: "string"
+          minLength: 1
+          maxLength: 80
+        plannedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        scheduledDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+    EditAllocation:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "expectedRevision"
+        - "lockVersion"
+        - "items"
+      properties:
+        expectedRevision:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+        lockVersion:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/EditItem"
+          minItems: 1
+      description: "최신 proposal의 전체 itemKey 집합을 정확히 한 번씩 포함. 대상·종류 임의 추가 불가; 이번 원금의 합계 유지. 날짜 변경은 허용 가능한 항목만. 서버 재분석."
+    RevisionRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "expectedRevision"
+        - "lockVersion"
+      properties:
+        expectedRevision:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+        lockVersion:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+    ConfirmRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "expectedRevision"
+        - "lockVersion"
+        - "approved"
+      properties:
+        expectedRevision:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+        lockVersion:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        approved:
+          const: true
+    ConfirmedItem:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "category"
+        - "purpose"
+        - "plannedAmount"
+        - "reservedAmount"
+        - "releasedAmount"
+        - "executedAmount"
+        - "unexecutedAmount"
+        - "executionTiming"
+        - "scheduledDate"
+        - "status"
+        - "reason"
+        - "effectStatus"
+        - "paymentAccountId"
+        - "plannedCashflowId"
+        - "loanId"
+        - "savingsContractId"
+        - "securitiesAccountId"
+        - "quote"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        category:
+          $ref: "#/components/schemas/Category"
+        purpose:
+          $ref: "#/components/schemas/Purpose"
+        plannedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        reservedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        releasedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        executedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        unexecutedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        executionTiming:
+          $ref: "#/components/schemas/Timing"
+        scheduledDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        status:
+          $ref: "#/components/schemas/ItemStatus"
+        reason:
+          anyOf:
+            -
+              type: "string"
+              minLength: 1
+              maxLength: 600
+            -
+              type: "null"
+        effectStatus:
+          $ref: "#/components/schemas/EffectStatus"
+        paymentAccountId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        plannedCashflowId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        loanId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        savingsContractId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        securitiesAccountId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        quote:
+          anyOf:
+            -
+              $ref: "#/components/schemas/LoanQuote"
+            -
+              type: "null"
+    PlanView:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "salaryTransactionId"
+        - "depositAmount"
+        - "allocationAmount"
+        - "thisPayday"
+        - "nextPayday"
+        - "status"
+        - "lockVersion"
+        - "currentRun"
+        - "question"
+        - "proposal"
+        - "comparison"
+        - "confirmedRevision"
+        - "confirmedAt"
+        - "confirmedItems"
+        - "warnings"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        salaryTransactionId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        depositAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        allocationAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        thisPayday:
+          type: "string"
+          format: "date"
+        nextPayday:
+          type: "string"
+          format: "date"
+        status:
+          $ref: "#/components/schemas/PlanStatus"
+        lockVersion:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        currentRun:
+          anyOf:
+            -
+              $ref: "#/components/schemas/RunSummary"
+            -
+              type: "null"
+        question:
+          anyOf:
+            -
+              $ref: "#/components/schemas/Question"
+            -
+              type: "null"
+        proposal:
+          anyOf:
+            -
+              $ref: "#/components/schemas/Proposal"
+            -
+              type: "null"
+        comparison:
+          anyOf:
+            -
+              $ref: "#/components/schemas/EditComparison"
+            -
+              type: "null"
+        confirmedRevision:
+          anyOf:
+            -
+              type: "integer"
+              format: "int32"
+              minimum: 1
+            -
+              type: "null"
+        confirmedAt:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        confirmedItems:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ConfirmedItem"
+        warnings:
+          type: "array"
+          items:
+            type: "string"
+            minLength: 1
+            maxLength: 500
+      description: "RUNNING은 currentRun.status. 최신 READY 결과만 proposal로 제공; 질문은 최대 1개. 확정 이후 confirmedItems가 기준이며 실행 재확인이 확정안/confirmedRevision을 덮어쓰지 않는다."
+    PlanSummary:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "salaryTransactionId"
+        - "allocationAmount"
+        - "thisPayday"
+        - "status"
+        - "confirmedAt"
+        - "plannedTotal"
+        - "executedTotal"
+        - "unexecutedTotal"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        salaryTransactionId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        allocationAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        thisPayday:
+          type: "string"
+          format: "date"
+        status:
+          $ref: "#/components/schemas/PlanStatus"
+        confirmedAt:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        plannedTotal:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        executedTotal:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        unexecutedTotal:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+    PlanPage:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "items"
+        - "page"
+        - "size"
+        - "totalElements"
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/PlanSummary"
+        page:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        size:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+    ExecutionCheckRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "requestedAmount"
+        - "principalAmount"
+      properties:
+        requestedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        principalAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+      description: "requestedAmount는 총출금 예산, 추가상환만 principalAmount 필수; 그 외 null. 실행일은 서버 KST 당일. 미래 예약 실행 아님."
+    ExecutionCheck:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "itemId"
+        - "requestedAmount"
+        - "availableAmount"
+        - "remainingAmount"
+        - "feasibilityStatus"
+        - "quote"
+        - "recheckRunId"
+        - "checkedAt"
+        - "reason"
+      properties:
+        itemId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        requestedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        availableAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        remainingAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9007199254740991
+        feasibilityStatus:
+          $ref: "#/components/schemas/FeasibilityStatus"
+        quote:
+          anyOf:
+            -
+              $ref: "#/components/schemas/LoanQuote"
+            -
+              type: "null"
+        recheckRunId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        checkedAt:
+          type: "string"
+          format: "date-time"
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 600
+      description: "견적 없거나 만료/변경/가용액 부족 시 조건부/불가; 새 견적 또는 고객의 변경된 금액 승인 필요. 검토 결과 자체가 실행 승인은 아니다."
+    ExecuteRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "requestedAmount"
+        - "quoteId"
+        - "recheckRunId"
+        - "approved"
+      properties:
+        requestedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        quoteId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        recheckRunId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        approved:
+          const: true
+      description: "사전 확인과 동일 총액·견적·run. 서버는 실행 직전 재검증; 다른 금액으로 임의 실행 금지."
+    Execution:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "itemId"
+        - "executionKind"
+        - "status"
+        - "requestedAmount"
+        - "executedAmount"
+        - "principalAmount"
+        - "feeAmount"
+        - "settlementInterestAmount"
+        - "otherSettlementAmount"
+        - "failureCode"
+        - "approvedAt"
+        - "executedAt"
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        itemId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        executionKind:
+          type: "string"
+          enum:
+            - "MOCK_APPROVED"
+            - "OBSERVED_SETTLEMENT"
+        status:
+          $ref: "#/components/schemas/ExecutionStatus"
+        requestedAmount:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          maximum: 9007199254740991
+        executedAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        principalAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        feeAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        settlementInterestAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        otherSettlementAmount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        failureCode:
+          anyOf:
+            -
+              type: "string"
+              minLength: 1
+              maxLength: 80
+            -
+              type: "null"
+        approvedAt:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        executedAt:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+    ExecutionResult:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "execution"
+        - "item"
+        - "planStatus"
+      properties:
+        execution:
+          $ref: "#/components/schemas/Execution"
+        item:
+          $ref: "#/components/schemas/ConfirmedItem"
+        planStatus:
+          $ref: "#/components/schemas/PlanStatus"
+    CashflowEvent:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "eventKey"
+        - "sourceKind"
+        - "scheduledDate"
+        - "expectedProcessingDate"
+        - "amount"
+        - "certainty"
+        - "status"
+        - "label"
+        - "allocationItemId"
+        - "allocationId"
+      properties:
+        eventKey:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        sourceKind:
+          type: "string"
+          enum:
+            - "EXPENSE"
+            - "AUTO_TRANSFER"
+            - "LOAN"
+            - "CARD"
+            - "SAVINGS"
+            - "OTHER"
+            - "SALARY"
+            - "ALLOCATION"
+        scheduledDate:
+          type: "string"
+          format: "date"
+        expectedProcessingDate:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        amount:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        certainty:
+          type: "string"
+          enum:
+            - "CONFIRMED"
+            - "ESTIMATED"
+            - "UNKNOWN"
+        status:
+          type: "string"
+          enum:
+            - "PLANNED"
+            - "COMPLETED"
+            - "FAILED"
+            - "DEFERRED"
+            - "UNKNOWN"
+        label:
+          type: "string"
+          minLength: 1
+          maxLength: 150
+        allocationItemId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+        allocationId:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 1
+              maximum: 9007199254740991
+            -
+              type: "null"
+    LivingOutlook:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "nextPayday"
+        - "remainingDays"
+        - "availableAfterScheduled"
+        - "expectedLivingExpense"
+        - "projectedSurplus"
+        - "effectStatus"
+        - "dataAsOf"
+        - "reason"
+      properties:
+        nextPayday:
+          anyOf:
+            -
+              type: "string"
+              format: "date"
+            -
+              type: "null"
+        remainingDays:
+          anyOf:
+            -
+              type: "integer"
+              format: "int32"
+              minimum: 0
+            -
+              type: "null"
+        availableAfterScheduled:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            -
+              type: "null"
+        expectedLivingExpense:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: 0
+              maximum: 9007199254740991
+            -
+              type: "null"
+        projectedSurplus:
+          anyOf:
+            -
+              type: "integer"
+              format: "int64"
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            -
+              type: "null"
+        effectStatus:
+          $ref: "#/components/schemas/EffectStatus"
+        dataAsOf:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+    Dashboard:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "dataAsOf"
+        - "lookupStatuses"
+        - "latestPlan"
+        - "livingOutlook"
+        - "assetSummary"
+        - "pendingItems"
+        - "upcomingEvents"
+        - "warnings"
+      properties:
+        dataAsOf:
+          anyOf:
+            -
+              type: "string"
+              format: "date-time"
+            -
+              type: "null"
+        lookupStatuses:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SyncStatus"
+        latestPlan:
+          anyOf:
+            -
+              $ref: "#/components/schemas/PlanSummary"
+            -
+              type: "null"
+        livingOutlook:
+          anyOf:
+            -
+              $ref: "#/components/schemas/LivingOutlook"
+            -
+              type: "null"
+        assetSummary:
+          anyOf:
+            -
+              $ref: "#/components/schemas/AssetSummary"
+            -
+              type: "null"
+        pendingItems:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ConfirmedItem"
+        upcomingEvents:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/CashflowEvent"
+        warnings:
+          type: "array"
+          items:
+            type: "string"
+            minLength: 1
+            maxLength: 500
+    Calendar:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "from"
+        - "to"
+        - "events"
+      properties:
+        from:
+          type: "string"
+          format: "date"
+        to:
+          type: "string"
+          format: "date"
+        events:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/CashflowEvent"
+    LoginResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/LoginData"
+        error:
+          type: "null"
+    GetProfileResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Profile"
+        error:
+          type: "null"
+    GetMyDataStatusResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/SyncResult"
+        error:
+          type: "null"
+    SyncMyDataResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/SyncResult"
+        error:
+          type: "null"
+    ListAccountsResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Account"
+        error:
+          type: "null"
+    GetPaydaySettingsResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          anyOf:
+            -
+              $ref: "#/components/schemas/PaydaySettings"
+            -
+              type: "null"
+        error:
+          type: "null"
+    SavePaydaySettingsResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PaydaySettings"
+        error:
+          type: "null"
+    ListExpensesResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Expense"
+        error:
+          type: "null"
+    CreateExpenseResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Expense"
+        error:
+          type: "null"
+    UpdateExpenseResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Expense"
+        error:
+          type: "null"
+    ListSalaryDepositsResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SalaryDeposit"
+        error:
+          type: "null"
+    ClassifySalaryDepositResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/SalaryDeposit"
+        error:
+          type: "null"
+    CreateAllocationResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanView"
+        error:
+          type: "null"
+    GetAllocationResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanView"
+        error:
+          type: "null"
+    AnswerQuestionResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanView"
+        error:
+          type: "null"
+    EditAllocationResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanView"
+        error:
+          type: "null"
+    RetryAllocationResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanView"
+        error:
+          type: "null"
+    ConfirmAllocationResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanView"
+        error:
+          type: "null"
+    ListAllocationHistoryResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PlanPage"
+        error:
+          type: "null"
+    CheckExecutionResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/ExecutionCheck"
+        error:
+          type: "null"
+    ExecuteAllocationItemResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/ExecutionResult"
+        error:
+          type: "null"
+    ListExecutionsResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Execution"
+        error:
+          type: "null"
+    GetDashboardResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Dashboard"
+        error:
+          type: "null"
+    GetCalendarResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "data"
+        - "error"
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/Calendar"
+        error:
+          type: "null"
+  responses:
+    Error400:
+      description: "요청 값이 올바르지 않습니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "COMMON_400"
+              message: "요청 값이 올바르지 않습니다."
+    Error401:
+      description: "로그인이 필요합니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "COMMON_401"
+              message: "로그인이 필요합니다."
+    Error403:
+      description: "접근 권한이 없습니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "COMMON_403"
+              message: "접근 권한이 없습니다."
+    Error404:
+      description: "요청한 대상을 찾을 수 없습니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "COMMON_404"
+              message: "요청한 대상을 찾을 수 없습니다."
+    Error409:
+      description: "최신 상태를 다시 확인해 주세요."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "PAYDAY_STATE_CONFLICT"
+              message: "최신 상태를 다시 확인해 주세요."
+    Error422:
+      description: "현재 조건에서는 요청을 처리할 수 없습니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "PAYDAY_RULE_VIOLATION"
+              message: "현재 조건에서는 요청을 처리할 수 없습니다."
+    Error500:
+      description: "서버 오류가 발생했습니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "COMMON_500"
+              message: "서버 오류가 발생했습니다."
+    Error503:
+      description: "일시적으로 처리할 수 없습니다."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            data: null
+            error:
+              code: "PAYDAY_TEMPORARILY_UNAVAILABLE"
+              message: "일시적으로 처리할 수 없습니다."

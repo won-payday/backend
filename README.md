@@ -16,7 +16,7 @@
 |---|---|---|
 | 언어 | Java | 21 (LTS) |
 | 프레임워크 | Spring Boot | 4.1.2 |
-| AI | Spring AI (OpenAI) | 2.0.x (AI 기능 이슈에서 추가 예정) |
+| AI | Spring AI (OpenAI) | 2.0.0 (통합 Draft 기준) |
 | 보안 | Spring Security + JWT | Boot 관리 버전 |
 | 데이터 | Spring Data JPA, PostgreSQL | DB 17 |
 | 스키마 관리 | JPA `ddl-auto: update` + ERD 문서 (`docs/erd/`) | Flyway 미사용 |
@@ -32,6 +32,17 @@
 ## 시작하기 — 로컬 개발 환경 (Windows CMD 기준)
 
 처음 실행하는 팀원은 아래 1~7단계를 순서대로 진행합니다. 이미 설치한 프로그램이나 복제한 저장소는 다시 설치/복제하지 않아도 됩니다. 여기서 사용하는 DB는 **개인 PC의 모의 개발 DB**입니다. 공유 DEV/PRD 서버에 이 명령을 실행하지 않습니다.
+
+### 담당자별 준비 범위
+
+| 담당 | 개인 개발 환경 |
+|---|---|
+| 백엔드 | Git, JDK 21, Gradle Wrapper; 로컬 DB 연동 시 Docker Desktop/PostgreSQL 17 |
+| AI·금융 데이터 | BE 환경 + 동일 Seed v1.1/독립 검산 사용; 실제 모델 호출은 승인된 키와 별도 설정 |
+| 프론트엔드 | FE 레포 가이드의 Node 환경; 공유/개인 BE API 또는 mock 사용, 필요하지 않으면 JDK/DB 설치 생략 |
+| 인프라 | 공유 DEV/PRD, Jenkins, Docker/AWS 및 비밀 관리; 개인 로컬 설정과 분리 |
+
+Gradle Wrapper와 Docker 컨테이너를 사용하므로 별도 Gradle/Windows PostgreSQL 설치는 불필요합니다. 모든 팀원이 검증 DB를 별도 구축할 필요는 없으나 각자 담당 기능을 테스트할 환경은 필요합니다.
 
 ### 1. 필요한 프로그램 설치 (최초 1회)
 
@@ -161,7 +172,7 @@ for /f %i in ('powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[
 - set으로 설정한 변수는 현재 CMD와 자식 프로세스에만 적용되므로 새 CMD에서는 다시 설정합니다.
 - .env.example은 예시 파일입니다. Spring Boot가 .env 파일을 자동 로드하지 않습니다. IDE에서 실행한다면 Run Configuration의 Environment variables에 동일한 값을 설정합니다.
 - 개인 로컬 DB 예시 비밀번호와 JWT 키는 공유 DEV/PRD에서 사용하지 않습니다. 실제 키와 비밀번호는 Git, 채팅, 로그에 기록하지 않습니다.
-- Spring AI는 PR #38의 별도 작업입니다. 해당 PR 병합 후에는 기본 비활성화 상태에서 일반 기능 개발을 하고, 실제 모델 호출이 필요한 담당자만 승인된 키를 설정합니다.
+- 통합 Draft에 Spring AI PR #38을 반영했습니다. AI는 기본 비활성화 상태이며 실제 호출이 필요한 경우 [AI 개발 가이드](docs/ai/README.md)의 승인된 설정을 사용합니다.
 
 ### 6. Backend 실행
 
@@ -236,6 +247,65 @@ gradlew.bat build
 
 테스트에 DB 연결이 필요한 경우 개인 로컬 또는 테스트 전용 DB 설정을 확인합니다. 공유 DEV/PRD DB를 테스트 대상으로 사용하지 않습니다. LLM 금융 배분 테스트의 기대값은 `src/test/resources/fixtures/`의 팀 독립 기대값을 기준으로 하며 AI가 정답을 만들지 않습니다.
 
+### 금융 데이터 검증 전용 DB (PR #60)
+
+이 절차는 금융 데이터·AI 입력·DB 연동을 개발하는 담당자용입니다. 일반 BE 개발은 기존 lifeplanning DB를 사용하며, FE는 API/mock을 사용하는 경우 개인 DB·JDK가 필요하지 않습니다. 공유 DEV/PRD는 인프라 담당자와 협의합니다. **개인 로컬 DB에만 실행**하고, 이미 성공한 DB를 다시 만들거나 초기화하지 않습니다.
+
+현재 PR #48/#50/#52/#60은 미병합입니다. 작업 중인 파일은 보존한 후, 처음 Seed 검증 브랜치를 받는 경우:
+
+~~~cmd
+git status
+git fetch origin
+git switch --track "origin/feat/#53-product-customer-seed"
+~~~
+
+이미 해당 브랜치가 있으면 git switch "feat/#53-product-customer-seed" 후 git pull --ff-only로 최신 문서를 가져옵니다. GitHub 권한 필요. PR #60 병합 후에는 승인된 develop을 사용합니다.
+
+~~~cmd
+gradlew.bat --version
+gradlew.bat test
+gradlew.bat build
+docker ps -a
+docker exec wlp-postgres pg_isready -U wlp -d lifeplanning
+~~~
+
+BUILD SUCCESSFUL은 빌드 및 포함된 테스트 성공이고, DB 적재 성공이나 모든 AI 검산 성공을 뜻하지 않습니다.
+
+최초 1회: wlp-postgres가 실행 중이며 payday_seed_review DB가 아직 없을 때만 아래를 실행합니다. DB가 존재하면 우선 기존 적재 결과를 조회합니다. 기존 DB/볼륨 삭제 금지.
+
+~~~cmd
+docker exec wlp-postgres createdb -U wlp payday_seed_review
+git show 2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec:docs/erd/v2.0/schema.sql > "%TEMP%\payday-schema-review.sql"
+docker exec -i wlp-postgres psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < "%TEMP%\payday-schema-review.sql"
+docker exec -i wlp-postgres psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs\seed\v1\seed_products.sql
+docker exec -i wlp-postgres psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs\seed\v1\customer\seed_customers.sql
+~~~
+
+git show가 실패하면 git fetch origin 후 ERD #48 커밋/파일을 확인하고 중단합니다. 세 SQL은 각각 COMMIT과 오류 없음 확인. 상품 SQL과 고객 SQL은 동일 v1.1 사용. Q001~Q003은 고객 SQL에 포함되므로 seed_repayment_quotes.sql은 추가 실행하지 않습니다. 기존 v1 데이터 또는 고객이 있으면 중복 방지 오류가 발생할 수 있습니다. 자동 삭제·덮어쓰기 금지.
+
+**이미 적재 성공한 경우에는 아래 확인만 실행합니다.** 검증 스크립트는 조회 전용이며 기대 건수와 달라도 DB를 수정하지 않습니다.
+
+~~~cmd
+docker exec -i wlp-postgres psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs\seed\v1\verify_seed_counts.sql
+~~~
+
+DBeaver: localhost:5432 / payday_seed_review / 기존 wlp 로컬 계정. 이 DB는 참고 DDL 검증용이고 앱의 기본 lifeplanning DB가 아닙니다. 실제 도메인 Entity가 구현되기 전 bootRun으로 검증 DB의 스키마를 자동 변경하지 않습니다.
+
+| 주요 테이블 | 기대 건수 |
+|---|---:|
+| financial_product | 5 |
+| users | 5 |
+| bank_account | 6 |
+| bank_transaction | 106 |
+| finance_sync | 75 |
+| savings_contract / savings_deposit | 4 / 36 |
+| loan / loan_repayment_quote | 2 / 3 |
+| card_bill / securities_holding | 16 / 2 |
+
+- [Seed 사용 가이드](docs/seed/v1/README.md) · [고객 데이터](docs/seed/v1/customer/README.md) · [독립 검산](docs/seed/v1/VERIFICATION.md) · [정합성 및 실행 증빙](docs/seed/v1/review/INTEGRATION_CHECK_2026-12-01.md).
+- 합성 고객 P01(전체 기능), P02(대출 조회 성공 0건), P03(필수자금 부족), P04(우대 인정 직전), P05(일부 조회 실패). 실제 고객/거래 데이터 아님.
+- 2026-12-01 작성자 제공 로컬 로그에서 Gradle test/build, DDL/상품/고객 COMMIT, 상품 COUNT=5 확인. 원격 PR #60의 기존 CI/규칙 검사도 성공. 전체 테이블 개별 조회 및 Repository/DTO/실제 LLM 58건 검산은 별도. 로컬 로그에는 git rev-parse 결과가 없으므로 정확한 실행 SHA는 직접 증명되지 않음.
+
 ---
 
 ## 폴더 구조
@@ -248,6 +318,7 @@ gradlew.bat build
 - `src/main/resources/prompts/`: 공통·전문 AI 프롬프트
 - `src/main/resources/mock/mydata/`: 모의 고객 데이터
 - `src/test/resources/fixtures/`: 독립 검산 기대값
+- `docs/seed/v1/`: PR #60 상품·고객 JSON, SQL, 검산 가이드 및 정합성 검증 기록
 
 ---
 
@@ -298,3 +369,7 @@ GitHub(develop) → Jenkins → Docker Hub → deploy.sh was <image-digest> → 
 리뷰어는 `.github/workflows/auto-reviewer.yml`이 PR 작성자를 보고 자동으로 지정합니다.
 
 공통 개발 컨벤션: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md) (조직 PR #4 병합 후). 병합 전에는 기존 Notion 합의와 최신 팀 결정을 따른다.
+
+## MVP 통합 개발 (Draft)
+
+이 브랜치는 미승인 ERD #48, REST #50, AI #52, Spring AI #38, Seed #60을 통합한 검토용 브랜치입니다. 승인·공유 DEV 배포를 의미하지 않습니다. 실제 모델 호출 설정과 보안은 [AI 개발 가이드](docs/ai/README.md), [AI 계약](docs/ai/CONTRACT_README.md)을 참조합니다. 기존 선행 PR의 리뷰와 통합 후 중복 변경/충돌 확인을 유지합니다.

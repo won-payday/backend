@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/modification-comparison.schema.json",
+  "title": "Payday v3 modification-comparison",
+  "description": "원문 필드 유지, 배분 변화액 부호 허용.",
+  "type": "object",
+  "properties": {
+    "originalCandidateId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "modifiedCandidateId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "allocationChanges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "LIVING_EXPENSE",
+              "REQUIRED_LOAN_REPAYMENT",
+              "REQUIRED_SAVINGS",
+              "EXISTING_SAVINGS_TOPUP",
+              "ADDITIONAL_SAVINGS",
+              "ADDITIONAL_LOAN_REPAYMENT_BUDGET",
+              "INVESTMENT_ALLOCATION",
+              "CASH_HOLD"
+            ]
+          },
+          "originalAmount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "modifiedAmount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "difference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "category",
+          "originalAmount",
+          "modifiedAmount",
+          "difference"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "financialEffectChanges": {
+      "type": "object",
+      "properties": {
+        "loanFinancialEffectDifference": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "savingsInterestDifference": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bonusInterestDifference": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comparableEffectDifference": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectedRiskRatioDifference": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "loanFinancialEffectDifference",
+        "savingsInterestDifference",
+        "bonusInterestDifference",
+        "comparableEffectDifference",
+        "projectedRiskRatioDifference"
+      ],
+      "additionalProperties": false
+    },
+    "lostBenefits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "newBenefits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "advantages": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "disadvantages": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "feasibilityStatus": {
+      "type": "string",
+      "enum": [
+        "FEASIBLE",
+        "CONDITIONAL",
+        "INFEASIBLE"
+      ]
+    },
+    "unknownConditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "reasonSummary": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "originalCandidateId",
+    "modifiedCandidateId",
+    "allocationChanges",
+    "financialEffectChanges",
+    "lostBenefits",
+    "newBenefits",
+    "advantages",
+    "disadvantages",
+    "feasibilityStatus",
+    "unknownConditions",
+    "reasonSummary"
+  ],
+  "additionalProperties": false
+}

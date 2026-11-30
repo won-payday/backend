@@ -1,0 +1,754 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/debt-output.schema.json",
+  "title": "Payday v3 debt-output",
+  "description": "원문 대출 후보 필드 유지. 금융효과 부호 허용. 견적 미확인은 null.",
+  "type": "object",
+  "properties": {
+    "analysisId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "requestRevision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "dataAsOf": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "agentType": {
+      "const": "LOAN"
+    },
+    "analysisStatus": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "NOT_APPLICABLE",
+        "NEEDS_INPUT",
+        "NEEDS_REANALYSIS",
+        "BLOCKED",
+        "FAILED"
+      ]
+    },
+    "effectStatus": {
+      "type": "string",
+      "enum": [
+        "CONFIRMED",
+        "ESTIMATED",
+        "CONDITIONAL",
+        "UNKNOWN"
+      ]
+    },
+    "sourceIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "unknownConditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "calculationDetails": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "KRW",
+              "DECIMAL_RATIO",
+              "DAYS",
+              "COUNT",
+              "OTHER"
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "formula",
+          "result",
+          "unit",
+          "sourceIds"
+        ],
+        "additionalProperties": false,
+        "description": "빈 배열만 제공된 원문을 보완한 제안. 계산 근거 요약이며 독립 검산 아님."
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "customer-question.schema.json"
+      }
+    },
+    "reasonSummary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validationStatus": {
+      "const": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    "loanLookupStatus": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "PARTIAL",
+        "FAILED",
+        "NOT_CONNECTED"
+      ]
+    },
+    "outstandingLoanCount": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requiredRepaymentAmount": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "overdueAmount": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "existingReservedRepayment": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requiredNewAllocation": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requiredRepaymentItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scheduledTransactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paymentAccountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existingReservedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredNewAllocation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "scheduledTransactionId",
+          "accountId",
+          "paymentAccountId",
+          "dueDate",
+          "requiredAmount",
+          "existingReservedAmount",
+          "requiredNewAllocation",
+          "sourceIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "repaymentCandidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "candidateGroupId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "selectionMode": {
+            "type": "string",
+            "enum": [
+              "SELECT_ONE",
+              "INDEPENDENT"
+            ]
+          },
+          "loanAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "appliedTermsId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quoteId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quoteSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MOCK_BANK",
+                  "BANK",
+                  "ESTIMATED",
+                  "UNKNOWN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quoteAsOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quoteValidUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "earliestExecutionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plannedExecutionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "principalAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prepaymentFeeAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settlementInterestAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "otherSettlementAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalDebitAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existingReservedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredNewAllocation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparisonEndDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grossInterestSaving": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "incrementalRepaymentCost": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "netFinancialEffect": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitingInterestCost": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timingAdvantage": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effectStatus": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          },
+          "feasibilityStatus": {
+            "type": "string",
+            "enum": [
+              "FEASIBLE",
+              "CONDITIONAL",
+              "INFEASIBLE"
+            ]
+          },
+          "unknownConditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "calculationDetails": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "formula": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "result": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "KRW",
+                    "DECIMAL_RATIO",
+                    "DAYS",
+                    "COUNT",
+                    "OTHER"
+                  ]
+                },
+                "sourceIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                  }
+                }
+              },
+              "required": [
+                "label",
+                "formula",
+                "result",
+                "unit",
+                "sourceIds"
+              ],
+              "additionalProperties": false,
+              "description": "빈 배열만 제공된 원문을 보완한 제안. 계산 근거 요약이며 독립 검산 아님."
+            }
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          },
+          "reasonSummary": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidateId",
+          "candidateGroupId",
+          "selectionMode",
+          "loanAccountId",
+          "appliedTermsId",
+          "quoteId",
+          "quoteSource",
+          "quoteAsOf",
+          "quoteValidUntil",
+          "earliestExecutionDate",
+          "plannedExecutionDate",
+          "principalAmount",
+          "prepaymentFeeAmount",
+          "settlementInterestAmount",
+          "otherSettlementAmount",
+          "totalDebitAmount",
+          "existingReservedAmount",
+          "requiredNewAllocation",
+          "comparisonEndDate",
+          "grossInterestSaving",
+          "incrementalRepaymentCost",
+          "netFinancialEffect",
+          "waitingInterestCost",
+          "timingAdvantage",
+          "effectStatus",
+          "feasibilityStatus",
+          "unknownConditions",
+          "calculationDetails",
+          "sourceIds",
+          "reasonSummary"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "analysisId",
+    "snapshotId",
+    "requestRevision",
+    "dataAsOf",
+    "agentType",
+    "analysisStatus",
+    "effectStatus",
+    "sourceIds",
+    "unknownConditions",
+    "assumptions",
+    "calculationDetails",
+    "questions",
+    "reasonSummary",
+    "validationStatus",
+    "loanLookupStatus",
+    "outstandingLoanCount",
+    "requiredRepaymentAmount",
+    "overdueAmount",
+    "existingReservedRepayment",
+    "requiredNewAllocation",
+    "requiredRepaymentItems",
+    "repaymentCandidates"
+  ],
+  "additionalProperties": false
+}

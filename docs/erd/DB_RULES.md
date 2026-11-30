@@ -41,7 +41,7 @@
 | 날짜·시각 | DATE / LocalDate, TIMESTAMPTZ / OffsetDateTime |
 | 상태 | EnumType.STRING, 미확인과 0/false 구분 |
 | JSONB | @JdbcTypeCode(SqlTypes.JSON), 필요한 원본/약정/분석 결과만 저장 |
-| 공통 컬럼 | 필요한 Entity는 BaseTimeEntity 상속, created_at/updated_at |
+| 공통 컬럼 | ERD에 두 컬럼 모두 있을 때 BaseTimeEntity, 생성만 CreatedTimeEntity, 수정만 UpdatedTimeEntity, 없으면 미상속 (PR #60 리뷰안) |
 | 제약 | @Table uniqueConstraints/indexes, @Check 등 사용; 실제 DB 제약 생성 확인 |
 
 ## 5. 데이터 무결성
@@ -87,3 +87,9 @@
 - [ ] 로컬/테스트 DB 검증 및 실제 결과 기록
 
 테이블명, 비율 단위, 분석 이력 보존 범위 및 배포 validate 전환은 팀 확정 전 제안이다.
+
+## PR #60 공통 시간 및 Enum 정합화 (리뷰안)
+
+- allocation_plan만 BaseTimeEntity. users/analysis_run/ai_analysis/allocation_item은 CreatedTimeEntity, payday_setting은 UpdatedTimeEntity, 나머지는 미상속. TIMESTAMPTZ ↔ OffsetDateTime, DATE ↔ LocalDate. UTC Auditing과 KST 업무일 구분.
+- DB 정규 Enum은 ERD 사전 기준, EnumType.STRING. 원본 provider 코드·검증 근거 보존, REST/AI 상태는 FinanceEnumMapper 명시 변환. 실제 Entity/DTO 연결과 계약 확정 전.
+- 개인 payday_seed_review에만 검토 SQL 실행. 작성자 로컬 적재 성공; 공유 DEV/PRD 적용은 인프라·DB 담당 협의. [정합성/실행 검증 기록](../seed/v1/review/INTEGRATION_CHECK_2026-12-01.md).

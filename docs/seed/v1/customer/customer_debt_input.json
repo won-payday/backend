@@ -1,0 +1,306 @@
+{
+  "P01": {
+    "analysisId": "P01-DEBT",
+    "snapshotId": "P01-20261125",
+    "requestRevision": 1,
+    "analysisMode": "INITIAL",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
+    "analysisDate": "2026-11-25",
+    "salaryTransactionId": "P01-SAL-20261125",
+    "salaryDate": "2026-11-25",
+    "salaryAmount": 3200000,
+    "allocationBudget": 3200000,
+    "availableAllocationAmount": 1400000,
+    "assignedBudget": 1000000,
+    "nextPayday": "2026-12-24",
+    "comparisonEndDate": "2027-01-05",
+    "currency": "KRW",
+    "rateUnit": "DECIMAL_RATIO",
+    "taxBasis": "PRE_TAX",
+    "timezone": "Asia/Seoul",
+    "dataLookupStatus": {
+      "bank": "SUCCESS",
+      "card": "SUCCESS",
+      "loan": "SUCCESS",
+      "securities": "SUCCESS"
+    },
+    "customerAnswers": [],
+    "skippedQuestionIds": [],
+    "automaticReanalysisLimit": 1,
+    "automaticReanalysisCount": 0,
+    "accounts": [
+      {
+        "accountId": "P01-B001",
+        "balance": 3450000,
+        "withdrawableAmount": 3450000,
+        "balanceAsOf": "2026-11-25T12:00:00+09:00",
+        "lookupStatus": "SUCCESS",
+        "isMinus": false
+      },
+      {
+        "accountId": "P01-B002",
+        "balance": 5350000,
+        "withdrawableAmount": 5350000,
+        "balanceAsOf": "2026-11-25T12:00:00+09:00",
+        "lookupStatus": "SUCCESS",
+        "isMinus": false
+      }
+    ],
+    "existingReservations": [
+      {
+        "reservationId": "P01-RES-SAVE",
+        "accountId": "P01-B001",
+        "purpose": "우리자유적금 예정 납입 기존 확보금",
+        "reservedAmount": 250000,
+        "unexecutedAmount": 250000,
+        "scheduledDate": "2026-12-07",
+        "sourceIds": [
+          "P01-RES-SAVE"
+        ]
+      }
+    ],
+    "plannedCashflows": [
+      {
+        "scheduledTransactionId": "P01-RENT",
+        "accountId": "P01-B001",
+        "sourceKind": "EXPENSE",
+        "scheduledDate": "2026-11-26",
+        "expectedProcessingDate": "2026-11-26",
+        "amount": 650000,
+        "completedAmount": 0,
+        "certainty": "CONFIRMED",
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-RENT"
+        ]
+      },
+      {
+        "scheduledTransactionId": "P01-TEL",
+        "accountId": "P01-B001",
+        "sourceKind": "EXPENSE",
+        "scheduledDate": "2026-11-27",
+        "expectedProcessingDate": "2026-11-27",
+        "amount": 100000,
+        "completedAmount": 0,
+        "certainty": "CONFIRMED",
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-TEL"
+        ]
+      },
+      {
+        "scheduledTransactionId": "P01-VAR",
+        "accountId": "P01-B001",
+        "sourceKind": "EXPENSE",
+        "scheduledDate": "2026-12-04",
+        "expectedProcessingDate": "2026-12-04",
+        "amount": 200000,
+        "completedAmount": 0,
+        "certainty": "ESTIMATED",
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-VAR"
+        ]
+      },
+      {
+        "scheduledTransactionId": "P01-CARD-DEC",
+        "accountId": "P01-B001",
+        "sourceKind": "CARD",
+        "scheduledDate": "2026-12-20",
+        "expectedProcessingDate": "2026-12-21",
+        "amount": 300000,
+        "completedAmount": 0,
+        "certainty": "CONFIRMED",
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-CARD-DEC"
+        ]
+      },
+      {
+        "scheduledTransactionId": "P01-L-SCH-01",
+        "accountId": "P01-B001",
+        "sourceKind": "LOAN",
+        "scheduledDate": "2026-12-15",
+        "expectedProcessingDate": "2026-12-15",
+        "amount": 500000,
+        "completedAmount": 0,
+        "certainty": "ESTIMATED",
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-L-SCH-01"
+        ]
+      },
+      {
+        "scheduledTransactionId": "P01-SAVE-DEC",
+        "accountId": "P01-B001",
+        "sourceKind": "AUTO_TRANSFER",
+        "scheduledDate": "2026-12-05",
+        "expectedProcessingDate": "2026-12-07",
+        "amount": 300000,
+        "completedAmount": 0,
+        "certainty": "ESTIMATED",
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-SAVE-DEC"
+        ]
+      }
+    ],
+    "customerPreferences": [
+      "기존 30만원 저축 계획 유지 희망"
+    ],
+    "loans": [
+      {
+        "loanAccountId": "P01-L001",
+        "productId": "HOME",
+        "appliedTermsId": "HOME:MOCK-CONTRACT-20251201",
+        "repaymentAccountId": "P01-B001",
+        "originalLoanDate": "2025-12-01",
+        "originalLoanAmount": 100000000,
+        "renewedAt": null,
+        "contractEventType": "NEW",
+        "remainingPrincipal": 85000000,
+        "balanceAsOf": "2026-11-25T12:00:00+09:00",
+        "interestRate": 0.045,
+        "interestRateType": null,
+        "interestRatePeriod": null,
+        "maturityDate": null,
+        "repaymentMethod": "INSTALLMENT",
+        "overdueAmount": 0,
+        "partialRepaymentAllowed": true,
+        "minimumPartialRepayment": null,
+        "maximumPartialRepayment": 85000000,
+        "prepaymentFeeRate": 0.0073,
+        "feeExemptDate": null,
+        "exemptionLimitTotal": 10000000,
+        "exemptionLimitUsed": 10000000,
+        "exemptionRemainingAmount": 0,
+        "nextExemptionDate": "2026-12-01",
+        "exemptionRuleStatus": "MOCK",
+        "appliedTermsSummary": "2025-12-01 신규 모의 계약, 적용금리 4.5%, 해약금 요율 0.73% 가정. 연간 최초 원금 10% 면제 상품 공개조건; 정확한 갱신일 및 회차별 실제 처리 미확인. 모의 견적만 활용.",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "P01-L001",
+          "HOME:MOCK-CONTRACT-20251201"
+        ]
+      }
+    ],
+    "loanSchedules": [
+      {
+        "scheduleId": "P01-L-SCH-01",
+        "loanAccountId": "P01-L001",
+        "dueDate": "2026-12-15",
+        "principalDue": null,
+        "interestDue": null,
+        "otherDue": null,
+        "status": "SCHEDULED",
+        "sourceIds": [
+          "P01-L-SCH-01"
+        ]
+      }
+    ],
+    "loanRepayments": [
+      {
+        "repaymentId": "P01-L001-REPAY-1",
+        "loanAccountId": "P01-L001",
+        "repaymentDate": "2026-09-15",
+        "principalAmount": 180000,
+        "interestAmount": 320000,
+        "feeAmount": 0,
+        "totalAmount": 500000,
+        "sourceIds": [
+          "P01-L001-REPAY-1"
+        ]
+      },
+      {
+        "repaymentId": "P01-L001-REPAY-2",
+        "loanAccountId": "P01-L001",
+        "repaymentDate": "2026-10-15",
+        "principalAmount": 180000,
+        "interestAmount": 320000,
+        "feeAmount": 0,
+        "totalAmount": 500000,
+        "sourceIds": [
+          "P01-L001-REPAY-2"
+        ]
+      },
+      {
+        "repaymentId": "P01-L001-REPAY-3",
+        "loanAccountId": "P01-L001",
+        "repaymentDate": "2026-11-16",
+        "principalAmount": 180000,
+        "interestAmount": 320000,
+        "feeAmount": 0,
+        "totalAmount": 500000,
+        "sourceIds": [
+          "P01-L001-REPAY-3"
+        ]
+      }
+    ],
+    "repaymentQuotes": [
+      {
+        "quoteId": "Q001",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-11-25",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": 4909,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 1004909,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "Q001"
+        ]
+      },
+      {
+        "quoteId": "Q002",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-12-01",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": 0,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 1000000,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "Q002"
+        ]
+      },
+      {
+        "quoteId": "Q003",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-12-01",
+        "principalAmount": 500000,
+        "prepaymentFeeAmount": 0,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 500000,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "Q003"
+        ]
+      }
+    ],
+    "reanalysisRequest": null
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-01",
+  "accountId": "ACC-001",
+  "confirmedInflow": 0,
+  "estimatedInflow": 0,
+  "confirmedOutflow": 300000,
+  "estimatedOutflow": 50000,
+  "projectedBalance": null,
+  "sourceIds": []
+}

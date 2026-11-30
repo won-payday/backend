@@ -1,0 +1,26 @@
+{
+  "originalCandidateId": "PLAN-001",
+  "modifiedCandidateId": "PLAN-002",
+  "allocationChanges": [
+    {
+      "category": "LIVING_EXPENSE",
+      "originalAmount": 1500000,
+      "modifiedAmount": 1600000,
+      "difference": 100000
+    }
+  ],
+  "financialEffectChanges": {
+    "loanFinancialEffectDifference": null,
+    "savingsInterestDifference": null,
+    "bonusInterestDifference": null,
+    "comparableEffectDifference": null,
+    "projectedRiskRatioDifference": null
+  },
+  "lostBenefits": [],
+  "newBenefits": [],
+  "advantages": [],
+  "disadvantages": [],
+  "feasibilityStatus": "",
+  "unknownConditions": [],
+  "reasonSummary": ""
+}
