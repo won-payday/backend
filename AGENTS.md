@@ -7,7 +7,7 @@
 
 - 우리WON 페이데이: 월급 입금 기반 생활비·대출상환·저축투자 배분 서비스. 최신 기준은 `docs/README.md`.
 - Java 21, Spring Boot 4.1.x, Spring AI 2.0.x, Spring Data JPA, PostgreSQL 17, Gradle
-- 기존 기본 패키지: `com.won.lifeplanning` (이름 변경은 별도 PR)
+- 기본 패키지: `com.won.payday`
 - 도메인 패키지 안 구조: `controller / service / repository / domain / dto`
 
 ## MVP 범위

@@ -2,7 +2,7 @@
 
 우리은행 급여 거래를 기준으로 다음 급여일까지 생활비·필수 납부를 확보하고 대출 추가 상환 및 저축·투자 배분안을 제안하는 모의 금융 서비스입니다.
 
-- MVP는 월급만 분석합니다. 최근 3개 급여 주기, 거래 분류·마스킹(백엔드), 전문 AI 3종 및 총괄 AI를 사용합니다. 대출 조회 성공 및 잔액 있는 대출 0건이면 대출 AI를 생략합니다.
+- MVP는 월급만 분석합니다. 최근 3개 급여 주기, 거래 분류·마스킹(백엔드), 전문 AI 3종 및 총괄 AI를 현재 기준으로 사용하며 최종 호출 구조는 팀 결정에 따릅니다. 대출 조회 성공 및 잔액 있는 대출 0건이면 대출 AI를 생략합니다.
 - 금융 계산과 전략은 LLM이 담당하며 백엔드는 데이터 조회·전처리·응답 형식/타입 및 기본 무결성 검사·고객 승인·모의 실행을 담당합니다. 독립 금융 계산 검증은 후속 개선입니다. 실제 금융거래는 하지 않습니다.
 - [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
@@ -31,7 +31,7 @@
 
 ## 시작하기
 
-현재 런타임 이름과 로컬 DB 설정은 기존 값을 유지합니다. 이름 변경은 배포 설정과 함께 별도 PR로 검증합니다.
+애플리케이션 및 Gradle 프로젝트명은 payday입니다. 기존 DB 접속 설정은 배포 호환성을 위해 유지합니다. Jenkins JAR 이름 및 모니터링 설정을 확인합니다.
 
 ### 1. 필요한 것
 
@@ -87,7 +87,7 @@ LLM 응답 및 금융 배분 테스트의 기대값은 `src/test/resources/fixtu
 
 ## 폴더 구조
 
-기존 `com.won.lifeplanning` 패키지와 공통 설정은 전환 기간에 유지합니다. 신규 도메인 경계는 ERD/API 합의 후 확정합니다. 기존 goal/alternative/report 등은 신규 기능 구현의 기준이 아닙니다.
+기본 패키지 `com.won.payday`: global, member, mydata, account, transaction, expense, payday, product, allocation, ai, execution, dashboard, notification. 도메인 내부는 필요 시 controller/service/repository/domain/dto를 추가합니다.
 
 - `docs/erd/`: 페이데이 ERD 버전 및 설계 문서
 - `docs/api/`: 페이데이 API 계약 (확정 후 등록)
@@ -133,7 +133,7 @@ GitHub(main) → Jenkins(빌드·테스트) → Docker Hub(이미지) → AWS SS
 | 영역 | 담당 |
 |---|---|
 | 백엔드 전체, 보안 | 이채원 |
-| AI(`ai/`), DB(엔티티·`docs/erd/`) | 박은비 |
+| AI 프롬프트·계약, DB 협업 | 이채원 (DB 보완 설계: 최낙준) |
 | 배포 설정(Dockerfile, Jenkinsfile, workflows) | 성루비 |
 
 리뷰어는 `.github/workflows/auto-reviewer.yml`이 PR 작성자를 보고 자동으로 지정합니다.
