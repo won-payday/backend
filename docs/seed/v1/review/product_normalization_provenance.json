@@ -1,0 +1,194 @@
+{
+  "status": "APPLIED_ON_REVIEW_BRANCH",
+  "changes": [
+    {
+      "table": "financial_product",
+      "index": 0,
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "financial_product",
+      "index": 1,
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "financial_product",
+      "index": 2,
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "table": "financial_product",
+      "index": 3,
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "financial_product",
+      "index": 4,
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "product_code",
+      "index": 0,
+      "field": "code_kind",
+      "original": "BANK_PRODUCT_CODE",
+      "normalized": "BANK_PRODUCT"
+    },
+    {
+      "table": "product_code",
+      "index": 1,
+      "field": "code_kind",
+      "original": "BANK_PRODUCT_CODE",
+      "normalized": "BANK_PRODUCT"
+    },
+    {
+      "table": "product_code",
+      "index": 2,
+      "field": "code_kind",
+      "original": "BANK_PRODUCT_CODE",
+      "normalized": "BANK_PRODUCT"
+    },
+    {
+      "table": "product_code",
+      "index": 3,
+      "field": "code_kind",
+      "original": "DISCLOSURE_PRODUCT_CODE",
+      "normalized": "FSS_PRODUCT"
+    },
+    {
+      "table": "product_code",
+      "index": 4,
+      "field": "code_kind",
+      "original": "FUND_SHORT_CODE",
+      "normalized": "FUND_CLASS"
+    },
+    {
+      "table": "product_code",
+      "index": 5,
+      "field": "code_kind",
+      "original": "FUND_STANDARD_CODE",
+      "normalized": "STANDARD_FUND"
+    },
+    {
+      "table": "product_code",
+      "index": 6,
+      "field": "code_kind",
+      "original": "FUND_SHORT_CODE",
+      "normalized": "FUND_CLASS"
+    },
+    {
+      "table": "product_code",
+      "index": 7,
+      "field": "code_kind",
+      "original": "FUND_STANDARD_CODE",
+      "normalized": "STANDARD_FUND"
+    },
+    {
+      "table": "product_terms",
+      "index": 0,
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "product_terms",
+      "index": 1,
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "product_terms",
+      "index": 2,
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "table": "product_terms",
+      "index": 3,
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "product_terms",
+      "index": 4,
+      "field": "verification_status",
+      "original": "API_AND_DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "product_rate_option",
+      "index": 1,
+      "field": "accumulation_type",
+      "original": "FREE",
+      "normalized": "FLEXIBLE"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 0,
+      "field": "condition_type",
+      "original": "AUTO_TRANSFER_COUNT",
+      "normalized": "COUNT"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 0,
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 1,
+      "field": "condition_type",
+      "original": "OR_CONDITION",
+      "normalized": "OTHER"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 1,
+      "field": "verification_status",
+      "original": "PARTIAL_DOCUMENT_VERIFIED",
+      "normalized": "PARTIAL"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 2,
+      "field": "condition_type",
+      "original": "LINKED_ACCOUNT",
+      "normalized": "OTHER"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 2,
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 3,
+      "field": "condition_type",
+      "original": "OPEN_BANKING",
+      "normalized": "OTHER"
+    },
+    {
+      "table": "savings_benefit",
+      "index": 3,
+      "field": "verification_status",
+      "original": "DOCUMENT_VERIFIED",
+      "normalized": "VERIFIED"
+    }
+  ]
+}

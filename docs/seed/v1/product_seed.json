@@ -8,7 +8,8 @@
     "logical_keys": "seed_key, product_key, terms_key are staging-only; SQL resolves database-generated IDs",
     "fetched_at_semantics": "Actual API request times unknown. Where present, fetched_at is the recorded evidence-upload timestamp (proxy), not provider query time. Source as-of fields are separately preserved.",
     "scope": "P0 product master only; no customer or answer fixtures",
-    "enum_status": "source_system, code_kind, verification_status, sale_status, institution_code namespaces and rules_json keys are local seed conventions pending team approval."
+    "enum_status": "source_system, code_kind, verification_status, sale_status, institution_code namespaces and rules_json keys are local seed conventions pending team approval.",
+    "normalizationVersion": "2026-12-01-v1.1"
   },
   "financial_product": [
     {
@@ -19,7 +20,7 @@
       "sale_status": "UNKNOWN",
       "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010000301&withyou=PODEP0019",
       "fetched_at": null,
-      "verification_status": "DOCUMENT_VERIFIED"
+      "verification_status": "VERIFIED"
     },
     {
       "seed_key": "WON",
@@ -29,7 +30,7 @@
       "sale_status": "UNKNOWN",
       "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010002353&withyou=PODEP0019",
       "fetched_at": "2026-11-30T15:16:44Z",
-      "verification_status": "API_AND_DOCUMENT_VERIFIED"
+      "verification_status": "VERIFIED"
     },
     {
       "seed_key": "HOME",
@@ -39,7 +40,7 @@
       "sale_status": "UNKNOWN",
       "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P020006690&withyou=POLON0056",
       "fetched_at": null,
-      "verification_status": "PARTIAL_DOCUMENT_VERIFIED"
+      "verification_status": "PARTIAL"
     },
     {
       "seed_key": "SAMSUNG",
@@ -49,7 +50,7 @@
       "sale_status": "UNKNOWN",
       "source_url": "https://m.samsungfund.com/upload/core/1M9600-Aa.pdf",
       "fetched_at": "2026-11-30T15:09:04Z",
-      "verification_status": "API_AND_DOCUMENT_VERIFIED"
+      "verification_status": "VERIFIED"
     },
     {
       "seed_key": "NH",
@@ -59,7 +60,7 @@
       "sale_status": "UNKNOWN",
       "source_url": "https://www.nh-amundi.com/_upload/public/fund-new/75F76B0562774CA1/6L7CGFMVPGTE10FB.pdf",
       "fetched_at": "2026-11-30T15:09:05Z",
-      "verification_status": "API_AND_DOCUMENT_VERIFIED"
+      "verification_status": "VERIFIED"
     }
   ],
   "product_code": [
@@ -68,7 +69,7 @@
       "source_system": "WOORI_PUBLIC",
       "source_institution_code": "0010001",
       "source_product_code": "P010000301",
-      "code_kind": "BANK_PRODUCT_CODE",
+      "code_kind": "BANK_PRODUCT",
       "verified_at": null
     },
     {
@@ -76,7 +77,7 @@
       "source_system": "WOORI_PUBLIC",
       "source_institution_code": "0010001",
       "source_product_code": "P010002353",
-      "code_kind": "BANK_PRODUCT_CODE",
+      "code_kind": "BANK_PRODUCT",
       "verified_at": null
     },
     {
@@ -84,7 +85,7 @@
       "source_system": "WOORI_PUBLIC",
       "source_institution_code": "0010001",
       "source_product_code": "P020006690",
-      "code_kind": "BANK_PRODUCT_CODE",
+      "code_kind": "BANK_PRODUCT",
       "verified_at": null
     },
     {
@@ -92,7 +93,7 @@
       "source_system": "FSS_FINLIFE",
       "source_institution_code": "0010001",
       "source_product_code": "WR0001L",
-      "code_kind": "DISCLOSURE_PRODUCT_CODE",
+      "code_kind": "FSS_PRODUCT",
       "verified_at": "2026-11-30T15:16:44Z"
     },
     {
@@ -100,7 +101,7 @@
       "source_system": "FSC_FUND",
       "source_institution_code": "NOT_PROVIDED",
       "source_product_code": "BC914",
-      "code_kind": "FUND_SHORT_CODE",
+      "code_kind": "FUND_CLASS",
       "verified_at": "2026-11-30T15:09:04Z"
     },
     {
@@ -108,7 +109,7 @@
       "source_system": "FSC_FUND",
       "source_institution_code": "NOT_PROVIDED",
       "source_product_code": "K55105BC9141",
-      "code_kind": "FUND_STANDARD_CODE",
+      "code_kind": "STANDARD_FUND",
       "verified_at": "2026-11-30T15:09:04Z"
     },
     {
@@ -116,7 +117,7 @@
       "source_system": "FSC_FUND",
       "source_institution_code": "NOT_PROVIDED",
       "source_product_code": "C9959",
-      "code_kind": "FUND_SHORT_CODE",
+      "code_kind": "FUND_CLASS",
       "verified_at": "2026-11-30T15:09:05Z"
     },
     {
@@ -124,7 +125,7 @@
       "source_system": "FSC_FUND",
       "source_institution_code": "NOT_PROVIDED",
       "source_product_code": "K55232C99592",
-      "code_kind": "FUND_STANDARD_CODE",
+      "code_kind": "STANDARD_FUND",
       "verified_at": "2026-11-30T15:09:05Z"
     }
   ],
@@ -141,7 +142,7 @@
       "source_document": "우리 자유적금 특약·상품설명서 2026-6393",
       "source_clause": "특약 제2~7조, 설명서 1~3p",
       "verified_at": null,
-      "verification_status": "DOCUMENT_VERIFIED",
+      "verification_status": "VERIFIED",
       "rules_json": {
         "interest": {
           "free_installment": {
@@ -178,7 +179,7 @@
           "fss_product_code": null
         },
         "accumulation_types": [
-          "FREE"
+          "FLEXIBLE"
         ],
         "term_months": {
           "min": 6,
@@ -220,7 +221,33 @@
           "정확한 후반부 한도 누적·경계 적용",
           "자동이체 인정 최소금액·마감일·재처리 인정",
           "고객별 적용약정·세율"
-        ]
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "DOCUMENT_VERIFIED",
+          "terms_verification_detail": "DOCUMENT_VERIFIED",
+          "benefit_details": [
+            {
+              "condition_code": "AUTO_TRANSFER_11",
+              "original_condition_type": "AUTO_TRANSFER_COUNT",
+              "original_verification_status": "PARTIAL_DOCUMENT_VERIFIED"
+            },
+            {
+              "condition_code": "INTERNET_OR_HOUSING_SUBSCRIPTION",
+              "original_condition_type": "OR_CONDITION",
+              "original_verification_status": "PARTIAL_DOCUMENT_VERIFIED"
+            }
+          ],
+          "code_details": [
+            {
+              "source_system": "WOORI_PUBLIC",
+              "source_product_code": "P010000301",
+              "original_code_kind": "BANK_PRODUCT_CODE"
+            }
+          ],
+          "original_accumulation_types": [
+            "FREE"
+          ]
+        }
       }
     },
     {
@@ -235,7 +262,7 @@
       "source_document": "WON 적금 특약·상품설명서 2026-6378",
       "source_clause": "특약 제2~3,6~8조 및 변경사항",
       "verified_at": null,
-      "verification_status": "API_AND_DOCUMENT_VERIFIED",
+      "verification_status": "VERIFIED",
       "rules_json": {
         "interest": {
           "free_installment": {
@@ -274,7 +301,7 @@
         },
         "accumulation_types": [
           "FIXED",
-          "FREE"
+          "FLEXIBLE"
         ],
         "term_months": 12,
         "monthly_deposit_limit": 500000,
@@ -301,7 +328,39 @@
           "고객 계약 정액/자유 여부",
           "계약별 적용금리 및 과세",
           "정액식 추가납입 적용 세부조건"
-        ]
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "benefit_details": [
+            {
+              "condition_code": "LINKED_ACCOUNT_AT_JOIN",
+              "original_condition_type": "LINKED_ACCOUNT",
+              "original_verification_status": "DOCUMENT_VERIFIED"
+            },
+            {
+              "condition_code": "OPEN_BANKING_AT_MATURITY",
+              "original_condition_type": "OPEN_BANKING",
+              "original_verification_status": "DOCUMENT_VERIFIED"
+            }
+          ],
+          "code_details": [
+            {
+              "source_system": "WOORI_PUBLIC",
+              "source_product_code": "P010002353",
+              "original_code_kind": "BANK_PRODUCT_CODE"
+            },
+            {
+              "source_system": "FSS_FINLIFE",
+              "source_product_code": "WR0001L",
+              "original_code_kind": "DISCLOSURE_PRODUCT_CODE"
+            }
+          ],
+          "original_accumulation_types": [
+            "FIXED",
+            "FREE"
+          ]
+        }
       }
     },
     {
@@ -316,7 +375,7 @@
       "source_document": "플랫폼WON주택대출 상품공시 및 2025.10 공통 추가약정",
       "source_clause": "공식 상품 상세; 공통 추가약정 제2~3조",
       "verified_at": null,
-      "verification_status": "PARTIAL_DOCUMENT_VERIFIED",
+      "verification_status": "PARTIAL",
       "rules_json": {
         "source_ids": [
           "HOME-PUBLIC",
@@ -369,7 +428,19 @@
           "회차별 3개월 면제와 3년 제한 결합",
           "최소 부분상환액",
           "상환 후 회차·기간 재조정"
-        ]
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "PARTIAL_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "PARTIAL_DOCUMENT_VERIFIED",
+          "benefit_details": [],
+          "code_details": [
+            {
+              "source_system": "WOORI_PUBLIC",
+              "source_product_code": "P020006690",
+              "original_code_kind": "BANK_PRODUCT_CODE"
+            }
+          ]
+        }
       }
     },
     {
@@ -384,7 +455,7 @@
       "source_document": "삼성 코리아단기채권 S 투자설명서·간이투자설명서·신탁계약서",
       "source_clause": "제1부 클래스; 제2부 13; 간이투자설명서",
       "verified_at": null,
-      "verification_status": "API_AND_DOCUMENT_VERIFIED",
+      "verification_status": "VERIFIED",
       "rules_json": {
         "source_ids": [
           "FSC-BC914",
@@ -457,7 +528,24 @@
           "실제 판매사 적용 위험등급 및 수수료",
           "주문가능 상태·최소금액",
           "고객별 보유 평가액"
-        ]
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "benefit_details": [],
+          "code_details": [
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "BC914",
+              "original_code_kind": "FUND_SHORT_CODE"
+            },
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "K55105BC9141",
+              "original_code_kind": "FUND_STANDARD_CODE"
+            }
+          ]
+        }
       }
     },
     {
@@ -472,7 +560,7 @@
       "source_document": "NH-Amundi 필승 코리아 S 투자설명서·간이투자설명서·신탁계약서",
       "source_clause": "제1부 클래스; 제2부 13; 간이투자설명서",
       "verified_at": null,
-      "verification_status": "API_AND_DOCUMENT_VERIFIED",
+      "verification_status": "VERIFIED",
       "rules_json": {
         "source_ids": [
           "FSC-C9959",
@@ -545,7 +633,24 @@
           "실제 판매사 적용 위험등급 및 수수료",
           "주문가능 상태·최소금액",
           "고객별 보유 평가액"
-        ]
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "benefit_details": [],
+          "code_details": [
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "C9959",
+              "original_code_kind": "FUND_SHORT_CODE"
+            },
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "K55232C99592",
+              "original_code_kind": "FUND_STANDARD_CODE"
+            }
+          ]
+        }
       }
     }
   ],
@@ -572,7 +677,7 @@
       "source_option_key": "WR0001L:S:F:12",
       "disclosure_month": "202611",
       "term_months": 12,
-      "accumulation_type": "FREE",
+      "accumulation_type": "FLEXIBLE",
       "rate_type": "SIMPLE",
       "repayment_type": null,
       "base_rate": 0.032,
@@ -588,7 +693,7 @@
       "terms_key": "FREE:SNAPSHOT-20261201",
       "condition_code": "AUTO_TRANSFER_11",
       "condition_name": "자동이체 인정 11회 이상",
-      "condition_type": "AUTO_TRANSFER_COUNT",
+      "condition_type": "COUNT",
       "threshold_amount": null,
       "threshold_count": 11,
       "minimum_eligible_amount": null,
@@ -601,14 +706,14 @@
       "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
       "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
       "maturity_required": null,
-      "verification_status": "PARTIAL_DOCUMENT_VERIFIED",
+      "verification_status": "PARTIAL",
       "source_clause": "우리 자유적금 특약 제6조 제2항; 2014.01.24 개정"
     },
     {
       "terms_key": "FREE:SNAPSHOT-20261201",
       "condition_code": "INTERNET_OR_HOUSING_SUBSCRIPTION",
       "condition_name": "기존 입출금 고객 인터넷 신규 또는 주택청약종합저축 가입",
-      "condition_type": "OR_CONDITION",
+      "condition_type": "OTHER",
       "threshold_amount": null,
       "threshold_count": null,
       "minimum_eligible_amount": null,
@@ -621,14 +726,14 @@
       "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
       "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
       "maturity_required": null,
-      "verification_status": "PARTIAL_DOCUMENT_VERIFIED",
+      "verification_status": "PARTIAL",
       "source_clause": "우리 자유적금 특약 제6조 제1항"
     },
     {
       "terms_key": "WON:SNAPSHOT-20261201",
       "condition_code": "LINKED_ACCOUNT_AT_JOIN",
       "condition_name": "WON통장 또는 우리꿈통장 연결 가입",
-      "condition_type": "LINKED_ACCOUNT",
+      "condition_type": "OTHER",
       "threshold_amount": null,
       "threshold_count": null,
       "minimum_eligible_amount": null,
@@ -641,14 +746,14 @@
       "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
       "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
       "maturity_required": null,
-      "verification_status": "DOCUMENT_VERIFIED",
+      "verification_status": "VERIFIED",
       "source_clause": "WON 적금 특약 제8조 제1호"
     },
     {
       "terms_key": "WON:SNAPSHOT-20261201",
       "condition_code": "OPEN_BANKING_AT_MATURITY",
       "condition_name": "만기해지 시 타행계좌 오픈뱅킹 등록",
-      "condition_type": "OPEN_BANKING",
+      "condition_type": "OTHER",
       "threshold_amount": null,
       "threshold_count": null,
       "minimum_eligible_amount": null,
@@ -661,7 +766,7 @@
       "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
       "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
       "maturity_required": true,
-      "verification_status": "DOCUMENT_VERIFIED",
+      "verification_status": "VERIFIED",
       "source_clause": "WON 적금 특약 제8조 제2호"
     }
   ],
