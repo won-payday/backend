@@ -6,7 +6,7 @@ plugins {
 
 group = 'com.won'
 version = '0.0.1-SNAPSHOT'
-description = 'WON Life Planning backend'
+description = 'WON Payday backend'
 
 java {
     toolchain {

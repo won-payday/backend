@@ -1,6 +1,6 @@
 spring:
   application:
-    name: lifeplanning
+    name: payday
   profiles:
     default: local
   datasource:
@@ -12,7 +12,7 @@ spring:
     open-in-view: false
     hibernate:
       # Flyway를 쓰지 않으므로 JPA가 엔티티를 보고 테이블을 만들고 고칩니다.
-      # update는 컬럼 이름 변경·삭제를 반영하지 않습니다. 그런 변경은 Slack에 공유하고 로컬 DB를 초기화합니다.
+      # update는 모든 변경을 안전하게 처리하지 않습니다. 데이터 영향 변경은 DB_RULES.md에 따라 사전 공유합니다.
       ddl-auto: update
     properties:
       hibernate:
