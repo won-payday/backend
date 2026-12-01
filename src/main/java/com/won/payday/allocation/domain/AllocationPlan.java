@@ -13,6 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -78,6 +79,7 @@ public class AllocationPlan extends BaseTimeEntity {
     @Column(name = "selected_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime selectedAt;
 
+    @ColumnDefault("1")
     @Column(name = "plan_version", nullable = false)
     private Long planVersion = 1L;
 

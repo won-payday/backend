@@ -5,7 +5,7 @@
 
 | 변경 | 설명 |
 |---|---|
-| 로그인 ID | 기존 P01~P05에 같은 이름의 시연용 ID 추가. 기존 비밀번호 해시는 비활성 sentinel 유지(로그인 성공 불가). 실제 비밀번호는 인증 구현 후 로컬에서 별도로 안전하게 설정. |
+| 로그인 ID | 원본/검증 P01~P05는 비활성 sentinel 유지. F01 시연 시 승인된 기존 DEV DB에서 P01의 동일 내부 ID에 payday 로그인 및 주입된 BCrypt 해시 적용. [시연 운영안](DEMO_SETUP.md) 참고. |
 | 기존 확보금 | P01·P04 각 250,000원을 fund_reservation에 저장하고 각자의 300,000원 적금 예정 건에 연결. 예정일 12/05, 처리일 12/07은 기존 원천과 일치. 신규 월급으로 250,000원을 다시 확보하지 않도록 재원 구분. |
 | 금융상품 점수 근거 | 기존 공식 투자설명서 위험등급 5(삼성), 1(NH)을 최신 설계의 7-등급 규칙으로 2점, 6점으로 변환하여 근거 테이블 및 보유 종목에 연결. 정책 버전은 리뷰용 식별자. 설명서 기준일의 값이며 현재 판매사 적용 등급/전체 포트폴리오 점수/미래 수익이 아님. 공시 표준펀드코드는 기존 product_code에 보존하고 별도 ISIN 확인은 하지 않았으므로 ISIN은 NULL. 예·적금/미투자 원화 예수금 1점은 최신 기획의 백엔드 서비스 분류 규칙으로 적용하며, 고객의 생활비·대출 대기금 제외 후 전체 점수를 계산합니다. |
 | 연결 상태 | 기존 P04/P05의 증권 미연결 2건만 저장. 조회 성공·실패를 고객 동의/철회 사실로 바꾸지 않음. 동의 미확인 기관은 새 연결 정보 없음. |
@@ -14,28 +14,31 @@
 
 ## PR #48 리뷰 연동
 
-상품·약정/점수 근거 및 우대조건 연결을 강화한 ERD 리뷰 수정에 맞춰 기존 고객 행 16건에 참조 키만 추가했습니다. 적금 4건·대출 2건·증권 보유 2건의 product_id, 우대 실적 8건의 terms_id는 기존 적용 약정과 원천 연결에서 도출했습니다. 기존 금융 값, 행 수, P01~P05 및 독립 검산 값은 유지합니다. 실제 적재 후 [부정 데이터 검증 SQL](verify_integrity.sql)을 개인 검토 DB에서 실행하세요. 아직 실행한 테스트가 아닙니다.
+상품·약정/점수 근거 및 우대조건 연결을 강화한 ERD 리뷰 수정에 맞춰 기존 고객 행 16건에 참조 키만 추가했습니다. 적금 4건·대출 2건·증권 보유 2건의 product_id, 우대 실적 8건의 terms_id는 기존 적용 약정과 원천 연결에서 도출했습니다. 기존 금융 값, 행 수, P01~P05 및 독립 검산 값은 유지합니다. 실제 적재 후 [부정 데이터 검증 SQL](verify_integrity.sql)을 격리 DB에서 실행하세요. 이전 커밋 07b0ab0의 격리 검증은 통과했으며 이번 변경의 CI 결과는 별도 확인합니다.
 
 ## 데이터 규모
 - 원본 상품 24행, 고객 데이터 482행 → 고객 Seed 488행(기존 확보금 2 + 명시 미연결 2 + 상품 점수 근거 2).
 - 총 512행 / 데이터가 있는 31개 테이블. 전체 최신 ERD 39개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
-- [최신 고객 JSON](customer/customer_seed.json), [고객 적재 SQL 원본](customer/seed_customers.sql) + [최신 스키마 투영 스크립트](../../../scripts/project_seed_v21.py), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json).
+- [최신 고객 JSON](customer/customer_seed.json), [실행용 고객 SQL](customer/seed_customers.sql) + [보존용 원본 SQL(직접 실행 금지)](customer/seed_customers.source.sql) + [투영 스크립트](../../../scripts/project_seed_v21.py), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json).
 - 기존 마이데이터 필드 투영 및 대출 입력 원천은 v1/customer에 보존합니다. 최신 AI 공통 입력 구조는 PR #52에서 별도로 투영합니다.
 - 기존 [독립 검산 자료](../v1/VERIFICATION.md) 58건과 기대값은 그대로 보존. 최신 백엔드 계산 정책에 대한 검증은 실제 계산기 구현 후 수행.
 
-## 로컬 개인 검토 DB에서만 사용
-이 PR의 기존 v1.1 SQL을 이미 실행한 DB에 이 버전을 덧붙이지 마세요. 기존 데이터가 들어 있는 DB의 마이그레이션은 별도 변경 SQL·리뷰가 필요합니다. **공유 DEV/PRD에는 실행하지 않습니다.** 기존 개인 DB를 삭제하거나 덮어쓰지 말고 별도 PostgreSQL 인스턴스/새 빈 개인 DB를 준비하세요. SQL에는 DB 이름 payday_seed_review 및 중복 방지 가드가 있습니다.
+## 개인 검토/CI 초기 적재 (DEV 적용과 구분)
+이 PR의 기존 v1.1 SQL을 이미 실행한 DB에 이 버전을 덧붙이지 마세요. 기존 데이터가 들어 있는 DB의 마이그레이션은 별도 변경 SQL·리뷰가 필요합니다. **아래 검토용 SQL은 기존 DEV/PRD에 직접 실행하지 않습니다.** DEV 시연은 별도 인프라 없이 기존 DEV PostgreSQL을 재사용하는 방향으로 진행합니다. 실제 DEV 적용은 [DEV 운영안](DEMO_SETUP.md)에 따라 #13에서 검증된 별도 실행 경로를 사용합니다. 기존 개인 DB를 삭제하거나 덮어쓰지 말고 별도 PostgreSQL 인스턴스/새 빈 개인 DB를 준비하세요. SQL에는 DB 이름 payday_seed_review 및 중복 방지 가드가 있습니다.
 
-최신 [ERD v2.1 참고 DDL](../../erd/v2.1/schema.sql)을 사용합니다. #65의 `589920f` 통합 커밋에서 검증한 5개 설정 행의 폐기된 목표 비중 컬럼 두 개만 적재 시 제외합니다. JSON/금융 원천 SQL/58건 독립 기대값은 수정하지 않습니다. 원본 SQL을 직접 실행하지 말고 투영 결과를 사용하세요.
+최신 [ERD v2.1 참고 DDL](../../erd/v2.1/schema.sql)을 사용합니다. #65의 `589920f` 통합 커밋에서 검증한 5개 설정 행의 폐기된 목표 비중 컬럼 두 개만 적재 시 제외합니다. JSON/금융 원천 SQL/58건 독립 기대값은 수정하지 않습니다. 원본 SQL은 `seed_customers.source.sql`로 이름을 변경하여 보존합니다(직접 실행 금지). 최신 스키마에 맞는 생성 결과를 `seed_customers.sql`에 커밋했으므로 이 파일만 실행하면 됩니다. CI에서는 투영 재생성 결과와 실행용 파일을 비교합니다. 기존 검증 기록의 원본 경로는 당시 경로입니다.
 
 ```bash
 # 저장소 루트; 별도 빈 개인 검토 DB(payday_seed_review)만 사용
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/erd/v2.1/schema.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v1/seed_products.sql
-python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
-psql -d payday_seed_review -v ON_ERROR_STOP=1 -f /tmp/payday-v21-customers.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/customer/seed_customers.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_seed_counts.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
 ```
 
 Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하지 마세요. 기존 실제 거래·개인 데이터·비밀값 없음. #60 분리 커밋의 독립 Seed 검증 CI 결과를 확인하세요. 실제 LLM·금융 계산 검산은 별도 #58, JPA 매핑은 #14, 격리 통합 조회는 #13/#24에서 검증합니다.
+
+## 시연 로그인 활성화
+
+기본 적재·검증은 P01~P05 비활성 상태에서 수행합니다. 검토 DB에서는 [활성화 스크립트](../../../scripts/activate_demo_account.py)를 사용합니다. 현재 이 스크립트와 Seed 검증 SQL은 payday_seed_review 전용입니다. DEV용 실행 가드를 임의로 제거하지 말고 #13에서 실제 접속 대상 및 빈 스키마·무결성 확인과 최초 적재 절차를 마련합니다. F01 실제 로그인은 #15에서 검증합니다. [DEV 운영안](DEMO_SETUP.md) 참고.

@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 
 /** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
@@ -38,9 +39,11 @@ public class AllocationItemFunding extends CreatedTimeEntity {
     @Column(name = "amount", nullable = false)
     private Long amount;
 
+    @ColumnDefault("0")
     @Column(name = "consumed_amount", nullable = false)
     private Long consumedAmount = 0L;
 
+    @ColumnDefault("0")
     @Column(name = "released_amount", nullable = false)
     private Long releasedAmount = 0L;
 

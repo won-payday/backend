@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -78,6 +79,7 @@ public class AllocationExecution {
     @Column(name = "request_fingerprint", nullable = true, length = 64)
     private String requestFingerprint;
 
+    @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "accepted_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime acceptedAt;
 
