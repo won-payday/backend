@@ -106,7 +106,7 @@
           }
         },
         "max_chars": {
-          "const": 85
+          "const": 120
         }
       },
       "required": [

@@ -153,6 +153,7 @@ class V5ContractTest {
                 boolean challenge = n%2==0;
                 turn.put("speaker", seats.get(challenge?challenger:target));
                 turn.put("stage", challenge?"CHALLENGE":"REPLY");
+                turn.put("text", "가".repeat(20) + "\n" + "나".repeat(20) + "\n" + "다".repeat(20));
                 turn.put("responds_to", challenge?target+1:n-1);
             }
             turns.add(turn);

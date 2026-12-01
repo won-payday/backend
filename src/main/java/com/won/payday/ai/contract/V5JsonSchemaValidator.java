@@ -81,6 +81,9 @@ public class V5JsonSchemaValidator {
         if (depth > 80 || !KEYWORDS.containsAll(rule.keySet())) {
             throw new IllegalStateException("지원하지 않는 AI 스키마 구조입니다.");
         }
+        if (rule.containsKey("additionalProperties") && !(rule.get("additionalProperties") instanceof Boolean)) {
+            throw new IllegalStateException("지원하지 않는 additionalProperties 스키마입니다.");
+        }
         if (rule.get("$ref") instanceof String ref) {
             if (!ref.endsWith(".schema.json")) throw new IllegalStateException("외부 스키마 참조 금지");
             check(schema(ref.substring(0, ref.length() - ".schema.json".length())), value, path, depth + 1);

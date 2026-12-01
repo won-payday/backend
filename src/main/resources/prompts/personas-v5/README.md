@@ -1,3 +1,3 @@
-# 페이데이 v5 프롬프트 — 원문 대조 전 비활성
+# 팀 원문 프롬프트
 
-14개 등록 키는 registry.json에 있다. 공통 분석 1, 준비 3, 공개 발언 9, 수정 비교 1. 질문 없는 기본 호출은 13회다. 실제 호출 활성화 금지(activation_allowed=false). Notion 최종 본문으로 작성한 개정 검토안으로, 최신 ZIP과 입력 데이터 원문을 다운로드하지 못했다. 원문을 대체하거나 기존 01~04 원문을 수정하지 않는다. 승인 및 원문 차이 대조 후 로더와 JSON Schema 연결을 별도 구현한다. v3 loadWithCommon 자동 조합 및 v4 RESPOND/FINALIZE를 사용하지 않는다. [계약 문서](../../../../../docs/ai/personas-v5/README.md).
+team-source/는 제공 ZIP의 15개 파일과 byte-identical. AI_상황별_프롬프트.zip는 동일 파일이라고 사용자 확인. 상위 registry.json은 서버용 비활성 등록표로 원문 txt만 참조한다. 이전 자체 작성 프롬프트는 docs/ai/archive/v5-draft/에 보관한다. wire 요청 봉투와 회의 공개 투영은 구현 제안이며, ANALYZE/PREPARE/COMPARE 금융 payload 상세 계약·매핑은 아직 승인 전이다. activation_allowed=false. [계약](../../../../../docs/ai/personas-v5/TEAM_SOURCE_CONTRACT.md).

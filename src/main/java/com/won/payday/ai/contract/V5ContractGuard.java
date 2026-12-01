@@ -32,6 +32,7 @@ public class V5ContractGuard {
         }
     }
 
+    /** 이전 내부 정규화 계약 전용. 팀 원문 모델 응답에 직접 사용하지 않는다. */
     public void validateQuestion(Map<String, Object> question) {
         schema.validate("question", question);
         Set<Object> ids = new HashSet<>();
@@ -135,6 +136,7 @@ public class V5ContractGuard {
             }
             require(speaker.equals(turn.get("speaker")) && stage.equals(turn.get("stage")), "화자 또는 단계 불일치");
             require(sameNumber(respondsTo, turn.get("responds_to")), "참조 발언 불일치");
+            V5WireGuard.validateSpeechText(stage, (String) turn.get("text"));
             require(evidence.containsAll((List<?>) turn.get("evidence_ids")), "미공개 근거 참조");
         }
     }
@@ -143,6 +145,7 @@ public class V5ContractGuard {
                                        Set<String> allowedEvidence) {
         require(Set.of("OPEN", "CHALLENGE", "REPLY").contains(stage), "발언 단계 오류");
         schema.validate(stage.toLowerCase(Locale.ROOT) + "-response", response);
+        V5WireGuard.validateSpeechText(stage, (String) response.get("text"));
         require(sameNumber(expectedReference, response.get("responds_to")), "참조 발언 불일치");
         require(allowedEvidence.containsAll((List<?>) response.get("evidence_ids")), "미공개 근거 참조");
         // 텍스트의 숫자·조건 및 비공개 재서술 여부는 검증된 카드와 별도로 대조해야 한다.
@@ -153,7 +156,12 @@ public class V5ContractGuard {
     }
     private static long number(Object value) {
         if (!(value instanceof Number n)) { reject("숫자 형식 오류"); return 0; }
-        return new java.math.BigDecimal(n.toString()).longValueExact();
+        try {
+            return new java.math.BigDecimal(n.toString()).longValueExact();
+        } catch (ArithmeticException | NumberFormatException e) {
+            reject("정수 범위 오류");
+            return 0;
+        }
     }
     private static boolean sameNumber(Object a, Object b) {
         return a == null || b == null ? a == b : a instanceof Number && b instanceof Number && number(a) == number(b);

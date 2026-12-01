@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array"
+    },
+    "benefits": {
+      "type": "array"
+    },
+    "tradeoffs": {
+      "type": "array"
+    },
+    "execution_issues": {
+      "type": "array"
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    }
+  },
+  "required": [
+    "changes",
+    "benefits",
+    "tradeoffs",
+    "execution_issues",
+    "evidence_ids"
+  ],
+  "additionalProperties": false
+}

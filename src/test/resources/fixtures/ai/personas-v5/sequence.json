@@ -40,7 +40,7 @@
       "turn_no": 4,
       "speaker": "wibee",
       "stage": "CHALLENGE",
-      "text": "두지야, 가격이 변동하면 기다려야 하지 않을까?",
+      "text": "두지야, 돈을 넣는 건 좋은 선택이야.\n하지만 필요할 때 바로 꺼낼 수 있는지도 봐야 해.\n난 비용과 시기를 같이 확인하고 싶어.",
       "responds_to": 3,
       "evidence_ids": [
         "ev-invest"
@@ -50,7 +50,7 @@
       "turn_no": 5,
       "speaker": "dooji",
       "stage": "REPLY",
-      "text": "기다릴 수 있는 범위 안에서 제안했어.",
+      "text": "그래, 당장 쓰는 돈과 구분했어.\n돈이 묶일 수 있다는 점도 생각해야 하지.\n이번에 정한 범위 안에서만 활용할 거야.",
       "responds_to": 4,
       "evidence_ids": [
         "ev-invest"
@@ -60,7 +60,7 @@
       "turn_no": 6,
       "speaker": "pudding",
       "stage": "CHALLENGE",
-      "text": "위비야, 돈이 묶이면 필요할 때 불편하지 않을까?",
+      "text": "위비야, 혜택이 생기는 건 좋은데...\n갑자기 돈이 필요해질 때도 생각해야 하지 않을까?\n난 바로 쓸 돈을 먼저 남기고 싶어.",
       "responds_to": 2,
       "evidence_ids": [
         "ev-benefit"
@@ -70,7 +70,7 @@
       "turn_no": 7,
       "speaker": "wibee",
       "stage": "REPLY",
-      "text": "유지할 수 있는 범위에서 혜택을 비교했어.",
+      "text": "그 점도 생각해서 필요한 돈부터 남겼어.\n남은 돈으로 조건이 맞는 혜택을 비교했지.\n기한과 비용을 같이 보는 게 내 기준이야.",
       "responds_to": 6,
       "evidence_ids": [
         "ev-benefit"
@@ -80,7 +80,7 @@
       "turn_no": 8,
       "speaker": "dooji",
       "stage": "CHALLENGE",
-      "text": "푸딩아, 여유금이 너무 많으면 기회가 줄지 않을까?",
+      "text": "푸딩아, 여유금을 남기는 이유는 알겠어.\n하지만 쓰지 않고 남는 돈의 기회도 생각해 봐.\n나는 당분간 쓸 필요 없는 돈을 챙기고 싶어.",
       "responds_to": 1,
       "evidence_ids": [
         "ev-cash"
@@ -90,7 +90,7 @@
       "turn_no": 9,
       "speaker": "pudding",
       "stage": "REPLY",
-      "text": "예상하지 못한 지출에도 대비하고 싶어.",
+      "text": "음... 그 말도 이해는 해.\n하지만 예정에 없던 지출이 생기면 마음이 급해지잖아.\n난 그때 바로 쓸 수 있는 돈을 남기고 싶어.",
       "responds_to": 8,
       "evidence_ids": [
         "ev-cash"

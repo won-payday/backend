@@ -14,3 +14,7 @@ API-15/16: ANALYZE → PREPARE → 고정 → OPEN/CHALLENGE/REPLY → 선택 �
 
 ## Java 연계 (PR #65 후속)
 기존 분야별 SpecialistInputAssembler/SupervisorInputAssembler를 활성 경로에서 교체, 공통 금융 조회 객체 재사용. registry의 stage/role 및 prompt 파일 조립, v5 전용 schema 해석기/DTO, 세션 상태 머신, 세 계획 사전 검증·고정, 9턴 스케줄러, 공개 투영 및 응답 검사, 선택·수정 적용 및 실행 보호를 구현한다. 공통 호출 LlmClient/마스킹/JSON 검증 기반 유지. v3/v4 PromptLoader 자동 연결 금지. 현재 역할별 snake_case를 REST camelCase로 명시적 변환한다. 이 PR은 독립 v5 계약 검증 기반까지만 다루며 실제 호출·금융 계산·세션 상태 전이·DB/REST 구현은 #65/#48/#50 범위다. 기존 #65의 v3 입력 조립기/PromptLoader/검증기/테스트는 보관 경로로 이동한 리소스를 참조하므로 v5로 전환한 후 통합한다. 미전환 상태로 병합 금지.
+
+팀 원문 I/O와 서버 내부 구조는 [TEAM_SOURCE_CONTRACT](TEAM_SOURCE_CONTRACT.md) 기준으로 분리한다. #65는 wire 응답을 금융 검산 후 내부 후보로 정규화해야 한다. 원문 ID 및 점수 필드 임의 보충 금지.
+
+원본 입력 MD의 논리 항목별 상세 매핑은 [INPUT_MAPPING.md](INPUT_MAPPING.md) 참조. 실제 기관/API 필드로 확정하지 않는다.

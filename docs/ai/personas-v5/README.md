@@ -12,7 +12,7 @@
 - [호출 흐름](ORCHESTRATION.md), [데이터 매핑](DATA_MAPPING.md), [확정/남은 결정](DECISIONS.md), [검증 기록](VALIDATION.md).
 - [프롬프트 등록표](../../../src/main/resources/prompts/personas-v5/registry.json), [JSON Schema](../../../src/main/resources/schemas/ai/v5), [형식·상태 테스트 사례](../../../src/test/resources/fixtures/ai/personas-v5).
 - 기존 v3/v4 프롬프트·스키마·AI 형식 예시는 [문서 보관소](../archive/README.md)로 원본 그대로 이동했다. v5만 실행 리소스에 남기며 아직 실제 호출은 비활성이다.
-- **첨부 ZIP 원문 미확보:** Payday_Server_Prompts_Windows.zip, AI_상황별_프롬프트.zip, AI별_입력데이터.md, 최종 HTML. 최신 본문에서 확인한 규칙 및 v4 상세 금융 데이터 구조를 기반으로 작성한 제안이며 원문과 동일하다고 주장하지 않는다. registry.activation_allowed=false. 원본 대조 및 팀 승인 전 실제 호출 금지.
+- **팀 서버 프롬프트 ZIP 확보·15개 파일 해시 대조 완료.** [원문 계약](TEAM_SOURCE_CONTRACT.md)이 모델 I/O 기준이다. [AI별 입력 데이터 원문](source/AI-input-data.md)도 확보했다. 논리 항목의 [매핑](INPUT_MAPPING.md)은 작성했으며 중첩 JSON 타입·어댑터는 미승인, 실제 호출 비활성 유지.
 - 계약의 요청 봉투: run_id, data_version, stage, role, request_id, payload. role은 common/pudding/wibee/dooji로 통일. 상세 금융 payload는 기존 v4 스키마에서 목표 점수 제거, 동일 run_id/data_version으로 이름 정리. candidate_id는 계획의 plan_id(세션용 가명 참조)로 변경. REST camelCase 매핑은 #50에서 합의하며 DB PK와 혼용 금지.
-- 모델 응답: ANALYZE/PREPARE는 type과 payload를 가진 QUESTION/CALC/FACT_PACK 또는 PLAN/BLOCKED, 회의는 text/responds_to/evidence_ids만, COMPARE는 설명만. 이 포장 규격은 본문 기반 구현 제안(첨부 원문 대조 필요).
+- 모델 응답은 wire-* 스키마, 기존 v5는 서버 내부 정규화 제안. 모델이 plan_id·점수·검증 상태를 발급하지 않는다.
 - JSON Schema는 형식 검증이다. 동일 버전, role/요청 매칭, 범위·권한, 문장 숫자 근거, 날짜·금액 합계·조건·중복·저장 잠금은 백엔드 검증 필수. 실제 계산 기대값을 모델에 전달하지 않는다.
