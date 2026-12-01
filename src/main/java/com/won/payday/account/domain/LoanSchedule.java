@@ -27,7 +27,7 @@ import org.hibernate.type.SqlTypes;
     "(other_due >= 0)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LoanSchedule {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

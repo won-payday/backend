@@ -29,7 +29,7 @@ import org.hibernate.type.SqlTypes;
     "(revoked_at IS NULL OR consented_at IS NULL OR revoked_at >= consented_at)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FinanceConnection extends UpdatedTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

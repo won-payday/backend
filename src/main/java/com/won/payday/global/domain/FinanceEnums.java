@@ -1,6 +1,6 @@
 package com.won.payday.global.domain;
 
-/** Domain enums; persist using EnumType.STRING. Provider codes remain separate. */
+/** 도메인 상태값은 EnumType.STRING으로 저장하고 외부 기관 코드는 별도로 관리한다. */
 public final class FinanceEnums {
     private FinanceEnums() {}
     public enum VerificationStatus { VERIFIED, PARTIAL, UNKNOWN }

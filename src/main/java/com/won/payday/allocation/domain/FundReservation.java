@@ -30,7 +30,7 @@ import org.hibernate.type.SqlTypes;
     "(status <> 'ACTIVE' OR remaining_amount IS NOT NULL)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FundReservation {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -28,7 +28,7 @@ import org.hibernate.type.SqlTypes;
     "(paid_in_count >= 0)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SavingsDeposit {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

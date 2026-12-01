@@ -41,10 +41,10 @@
 | 날짜·시각 | DATE / LocalDate, TIMESTAMPTZ / OffsetDateTime |
 | 상태 | EnumType.STRING, 미확인과 0/false 구분 |
 | JSONB | @JdbcTypeCode(SqlTypes.JSON), 원본/약정 및 최종 적용·승인·실행 근거, 기한부 analysis_session 최소 상태만 저장; 영구 분석 이력 금지 |
-| 공통 컬럼 | 두 컬럼이 모두 있으면 BaseTimeEntity, 생성만 CreatedTimeEntity, 수정만 UpdatedTimeEntity, 없으면 미상속 |
+| 공통 컬럼 | 일반 Auditing 대상: 두 컬럼이 모두 있으면 BaseTimeEntity, 생성만 CreatedTimeEntity, 수정만 UpdatedTimeEntity, 없으면 미상속. analysis_session은 업무 시각 직접 관리 예외 |
 | 제약 | @Table uniqueConstraints/indexes, @Check 등 사용; 실제 DB 제약 생성 확인 |
 
-공통 시간 매핑은 최신 ERD v2.1의 각 테이블에 존재하는 컬럼에 맞춘다. Auditing은 UTC 시각을 사용하고 KST 업무일과 분리한다. 업무 버전과 JPA 낙관적 잠금 버전은 분리한다. 상태값은 EnumType.STRING으로 저장하며 REST/AI 변환은 FinanceEnumMapper 경계에서 수행한다. [JPA 매핑 명세](v2.1/JPA_IMPLEMENTATION.md).
+공통 시간 매핑은 최신 ERD v2.1의 각 테이블에 존재하는 컬럼에 맞춘다. `analysis_session`은 일반 감사용 시각이 아니라 세션 유효성의 업무 시각을 함께 관리하므로 예외로 둔다. 서비스가 DB 기준 현재시각으로 created_at(생성 시 고정), updated_at, expires_at, absolute_expires_at 및 work_expires_at을 검증하고 필요한 변경을 짧은 트랜잭션/조건 갱신(CAS)으로 처리한다. GET/폴링은 시각·TTL을 변경하지 않으며, 생성·상태 변경·만료/작업권 정책은 [저장 계약](v2.1/STORAGE_CONTRACT.md) 및 후속 #21/#22 구현에서 검증한다. Auditing은 UTC 시각을 사용하고 KST 업무일과 분리한다. 업무 버전과 JPA 낙관적 잠금 버전은 분리한다. 상태값은 EnumType.STRING으로 저장하며 REST/AI 변환은 FinanceEnumMapper 경계에서 수행한다. [JPA 매핑 명세](v2.1/JPA_IMPLEMENTATION.md).
 
 ## 5. 데이터 무결성
 

@@ -67,6 +67,8 @@ class ErdJpaMappingTest {
         Map<String, Class<?>> byTable = new HashMap<>();
         for (Class<?> entity : ENTITIES) {
             assertNotNull(entity.getAnnotation(Entity.class));
+            assertTrue(java.lang.reflect.Modifier.isProtected(entity.getDeclaredConstructor().getModifiers()),
+                    entity.getSimpleName() + " JPA 기본 생성자는 protected");
             assertNull(byTable.put(entity.getAnnotation(Table.class).name(), entity));
         }
         Matcher tables = Pattern.compile("CREATE TABLE (\\w+) \\(([\\s\\S]*?)\\n\\);").matcher(ddl);

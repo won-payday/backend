@@ -34,7 +34,7 @@ import org.hibernate.type.SqlTypes;
     "(verification_status IN ('MOCK_CONFIRMED', 'PARTIAL', 'UNKNOWN'))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LoanRepaymentQuote {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

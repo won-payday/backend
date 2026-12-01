@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 
-/** Audit timestamps use UTC instants; business dates use Asia/Seoul. */
+/** 감사용 시각은 UTC, 업무일은 Asia/Seoul 기준으로 관리한다. */
 @Configuration
 @EnableJpaAuditing(dateTimeProviderRef = "auditDateTimeProvider")
 public class JpaConfig {

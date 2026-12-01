@@ -23,7 +23,7 @@ import org.hibernate.type.SqlTypes;
     "(payday_shift_rule IN ('PREVIOUS_BUSINESS_DAY', 'NEXT_BUSINESS_DAY', 'CALENDAR_DAY', 'UNKNOWN'))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PaydaySetting extends UpdatedTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

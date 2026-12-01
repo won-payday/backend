@@ -21,7 +21,7 @@ import org.hibernate.type.SqlTypes;
     })
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SecuritiesTransaction {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

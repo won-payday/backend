@@ -29,7 +29,7 @@ import org.hibernate.type.SqlTypes;
     "(condition_type IN ('AMOUNT','COUNT','SALARY','CARD','TRANSFER','NEW_CUSTOMER','OTHER'))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SavingsBenefit {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

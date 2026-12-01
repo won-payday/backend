@@ -20,7 +20,7 @@ import org.hibernate.type.SqlTypes;
     "(code_kind IN ('FSS_PRODUCT','BANK_PRODUCT','FUND_CLASS','STANDARD_FUND','OTHER'))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductCode {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

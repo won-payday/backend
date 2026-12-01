@@ -24,7 +24,7 @@ import org.hibernate.type.SqlTypes;
     "(status <> 'SENT' OR sent_at IS NOT NULL)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PaydayNotification extends CreatedTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

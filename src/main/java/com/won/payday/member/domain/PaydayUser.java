@@ -18,7 +18,7 @@ import org.hibernate.annotations.Check;
     "(login_id ~ '^[A-Za-z0-9]{1,10}$')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PaydayUser extends CreatedTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

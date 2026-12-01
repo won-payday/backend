@@ -54,7 +54,7 @@ import org.hibernate.type.SqlTypes;
     "(execution_kind <> 'OBSERVED_SETTLEMENT' OR (approval_id IS NULL AND check_ref IS NULL AND accepted_snapshot_json IS NULL))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AllocationExecution {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
     "(billing_cutoff_day BETWEEN 1 AND 31)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Card {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

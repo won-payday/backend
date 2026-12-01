@@ -24,7 +24,7 @@ import org.hibernate.type.SqlTypes;
     "(remaining_principal >= 0)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CardBillLine {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

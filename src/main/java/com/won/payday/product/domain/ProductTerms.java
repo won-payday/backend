@@ -24,7 +24,7 @@ import org.hibernate.type.SqlTypes;
     "(jsonb_typeof(rules_json) = 'object')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductTerms {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

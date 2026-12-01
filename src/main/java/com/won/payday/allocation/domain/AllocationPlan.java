@@ -37,7 +37,7 @@ import org.hibernate.type.SqlTypes;
     "(apply_request_fingerprint ~ '^[0-9a-f]{64}$')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AllocationPlan extends BaseTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

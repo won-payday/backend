@@ -15,7 +15,11 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
+/**
+ * ERD v2.1 임시 분석 세션. 생성·갱신·만료·작업권 시각은 서비스에서 함께 관리한다.
+ * 조회만으로 유휴 만료를 연장하지 않도록 일반 Auditing 상속을 사용하지 않는다.
+ * Entity를 REST/AI에 직접 반환하지 않는다.
+ */
 @Entity
 @Table(name = "analysis_session", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"deposit_txn_id"})
@@ -31,7 +35,7 @@ import org.hibernate.type.SqlTypes;
     "((work_token IS NULL AND work_expires_at IS NULL) OR (work_token IS NOT NULL AND work_expires_at IS NOT NULL AND status = 'RUNNING' AND work_expires_at <= expires_at))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AnalysisSession {
     @Id
     @Column(name = "id", nullable = false)
@@ -63,6 +67,7 @@ public class AnalysisSession {
     @Column(name = "schema_version", nullable = false)
     private Integer schemaVersion = 1;
 
+    // 생성 및 유효한 상태 변경 시 서비스가 DB 기준 시각과 TTL을 함께 검증·반영한다.
     @Column(name = "created_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime createdAt;
 

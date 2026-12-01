@@ -27,7 +27,7 @@ import org.hibernate.type.SqlTypes;
     "(end_date >= start_date)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExpenseSchedule {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

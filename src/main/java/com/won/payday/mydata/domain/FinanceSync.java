@@ -26,7 +26,7 @@ import org.hibernate.type.SqlTypes;
     "(lookup_status <> 'FAILED' OR result_count IS NULL)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FinanceSync {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
