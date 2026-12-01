@@ -177,6 +177,22 @@ public class V5WireGuard {
         require(issues.equals(issueRefs), "서버 실행 문제 누락 또는 위조");
     }
 
+    /** 서버가 확인한 질문과 답변 값의 일치 여부. 미확인은 null로 보존한다. */
+    public void validateAnswerValue(Map<String,Object> savedQuestion, Map<String,Object> answer) {
+        schema.validate("wire-question",savedQuestion);
+        schema.validate("wire-answer",answer);
+        require(Objects.equals(savedQuestion.get("question_id"),answer.get("question_id")), "질문 ID 불일치");
+        Object value = answer.get("answer");
+        require(((List<?>)savedQuestion.get("choices")).stream()
+                .map(V5WireGuard::object).anyMatch(c -> equal(c.get("value"),value)), "허용되지 않은 선택값");
+        List<Object> uniqueValues = new ArrayList<>();
+        for (Object raw : (List<?>)savedQuestion.get("choices")) {
+            Object v = object(raw).get("value");
+            require(uniqueValues.stream().noneMatch(x -> equal(x,v)), "중복 질문 선택값");
+            uniqueValues.add(v);
+        }
+    }
+
     /** 질문의 네 조건은 실제 서버 검산/이미 받은 답을 통해 확인하고, 조건별 판단을 호출자가 전달한다. */
     public void validateQuestionGate(Map<String,Object> response, String stage, Set<String> evidence,
                                      boolean onlyCustomerKnows, boolean alternativesVerified,

@@ -22,8 +22,6 @@
 - PREPARE의 점수 분포는 계산 결과로만 전달한다. PLAN wire 출력에서 plan_id/agent_type/context/score/validation_status를 금지; 서버만 발급·계산·검증한다.
 - 입력 문서의 "공통 분석 AI · 수정·실행"은 수정 설명 단계와 서버 실행 단계로 분리. LLM에 거래 승인/실행 권한 없음.
 
-## 구현 전에 확정할 상세 매핑
-1. 공통/준비/수정 payload는 원문의 봉투 필드만 확정되어 있고 상세 키·타입 예시 없음. 기존 내부 DTO와 증거·옵션·원문 question_id+answer를 투영할 어댑터 필요. 기존 내부 스키마를 모델 출력 validator로 사용하지 않는다.
-2. FACT_PACK 중첩 값·PLAN premises/benefit/tradeoff 타입, category 코드, choice.value 표현 및 직접 금액 입력 방식, CALC operation 및 입력 whitelist, COMPARE 배열 항목, 발언 ID 타입은 팀 검토 필요. operation이 미등록이거나 입력이 맞지 않으면 서버 실행 금지.
-3. 기존 내부 29종 스키마는 논리 구조 검토안이다. 입력 문서 모든 행의 실제 공급·단위·값 정합성(#65, #60)을 검증해야 한다. 특히 완료 거래, 기관 조회 상태, 계획 잠금, 계약 기준일 및 개인 답변 원천 검증.
-4. 등록표의 wire-request는 봉투 검사 전용, 회의 wire-meeting-request는 공개 투영 제안. 상세 매핑 승인·금융 검산·P01 시연 통합 테스트 및 실제 호출 전 검증기 연결까지 activation_allowed=false.
+## 상세 계약 및 구현 경계
+
+상세 타입과 허용 연산은 [WIRE_CONTRACT.md](WIRE_CONTRACT.md)를 따른다. 이 매핑은 실제 기관 필드 확인을 대신하지 않는다. #65에서 서버 소유권·근거·계약·일정·금액 검증 및 역할별 투영 어댑터를 연결한다. #48/#50의 영구 저장·API 경계를 적용한다. 기존 P0/P01과 독립 검산 58건을 유지한다.

@@ -15,7 +15,7 @@ class V5WireContractTest {
     void plan() {
         var response = schema.readObject("""
             {"type":"PLAN","payload":{"items":[{"category":"LIVING_RESERVE","amount_krw":1,
-            "account_ref":"account-1","execution_day":0,"evidence_ids":["e1"]}],
+            "account_ref":"account-1","execution_day":null,"evidence_ids":["e1"]}],
             "premises":[],"benefit":"형식 예시","tradeoff":"형식 예시","evidence_ids":["e1"]}}
             """);
         guard.validateResponse("prepare", response, null, Set.of("e1"));
@@ -137,5 +137,21 @@ class V5WireContractTest {
             assertNotNull(in,name);
             return schema.readObject(new String(in.readAllBytes(),StandardCharsets.UTF_8));
         }
+    }
+    @Test @DisplayName("질문 선택값을 서버 기록과 대조하며 0원과 모름을 구별")
+    void answerValue() {
+        var q = schema.readObject("""
+            {"question_id":"q1","context":"예시","question":"선택",
+            "choices":[{"label":"첫째","value":0,"effect":"0원"},{"label":"둘째","value":1,"effect":"1원"},{"label":"모름","value":null,"effect":"보류"}],
+            "scope":"local_preference","evidence_ids":["e1"]}
+            """);
+        var answer = schema.readObject("""
+            {"question_id":"q1","answer":null}
+            """);
+        guard.validateAnswerValue(q,answer);
+        answer.put("answer",0);
+        guard.validateAnswerValue(q,answer);
+        answer.put("answer",2);
+        assertThrows(BusinessException.class, () -> guard.validateAnswerValue(q,answer));
     }
 }

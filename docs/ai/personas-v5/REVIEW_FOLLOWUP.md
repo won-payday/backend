@@ -14,3 +14,9 @@
 
 ## 원문 확인 후 추가 리뷰
 - 원문 15파일 그대로 등록, 자체 작성 프롬프트 보관. 모델 응답 wire-*와 서버 내부 스키마 분리. ID/점수는 서버 내부 필드. 질문 원문 네 조건, 3종 scope, 0질문 가능, 발언 90/60~120자와 줄 수. 숫자 변환 BusinessException 및 지원하지 않는 additionalProperties 형태 거절. 요청 봉투와 공개 투영 검사 및 형태 테스트 추가. 모델 출력에서 ID·점수 삽입 금지. 상세 입력 타입과 실제 금융 검증 연결 미완료. 팀원 리뷰 승인, #48/#50 공통 문서 병합 순서, 조직 CONTRIBUTING, #65 전환은 별도 후속. 대형 PR 분리/브랜치 변경은 팀 합의 전 수행하지 않았다.
+
+## 리뷰 잔여 처리 (97a2bb0 이후)
+- 보관된 v4의 예측 추정/FINALIZE/RESPOND/INVALID 공개 후보 등 5개 스레드: 실행 classpath 제외 및 원본 보존, 현재 모델 응답에 적용하지 않음. 현재 흐름은 서버 검산과 세 후보 VALID, 고정 9턴만 사용한다.
+- 내부 질문 option_id: V5ContractGuard.validateQuestion/validateAnswer에서 중복 거절, 팀 wire 선택값도 중복 거절. reply-request: 직전 CHALLENGE 턴과 참조 ID 검사; wire 발언 ID와 내부 턴을 분리.
+- 팀 리뷰의 공통 문서 충돌: #52를 AGENTS/README/DB_RULES/docs README 단일 변경 담당으로 정한다. #48/#50에서 공유 파일 중복 변경을 제거하고 #65에서 #52 기준을 적용해야 한다.
+- 프롬프트 원본/MD 해시 보존. 상세 계약은 백엔드 담당자 결정에 따라 확정, 실제 모델 호출은 비활성. 기존 PR/리뷰 스레드는 삭제하거나 resolved 처리하지 않는다.
