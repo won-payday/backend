@@ -1,9 +1,22 @@
 package com.won.payday.transaction.service;
 
-import com.won.payday.global.domain.FinanceEnums.*;
+import com.won.payday.global.domain.FinanceEnums.CardUsageStatus;
+import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
+import com.won.payday.global.domain.FinanceEnums.DedupStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
+import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
+import com.won.payday.global.domain.FinanceEnums.TransactionMatchStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionMatchType;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /** 같은 고객·조회 버전으로 정규화한 원천을 소비와 계좌 현금흐름으로 분리한다. */
@@ -13,7 +26,7 @@ public class TransactionClassificationPolicy {
     public record Ref(Source source, long id) {
         public Ref {
             Objects.requireNonNull(source);
-            if (id <= 0) throw new IllegalArgumentException("거래 ID 오류");
+            if (id <= 0) throw new BusinessException(ErrorCode.INTERNAL_ERROR, "거래 ID 오류");
         }
     }
     public record Row(Ref ref, long scopeId, String sourceRowKey, LocalDate day, long amount,
@@ -29,10 +42,10 @@ public class TransactionClassificationPolicy {
             Objects.requireNonNull(classificationStatus);
             Objects.requireNonNull(dedupStatus);
             if (scopeId <= 0 || sourceRowKey == null || sourceRowKey.isBlank() || amount < 0) {
-                throw new IllegalArgumentException("정규화 거래 오류");
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "정규화 거래 오류");
             }
             if ((ref.source() == Source.CARD) != (cardStatus != null)) {
-                throw new IllegalArgumentException("거래 원천 오류");
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "거래 원천 오류");
             }
         }
     }
@@ -56,18 +69,18 @@ public class TransactionClassificationPolicy {
             var key = new SourceKey(row.ref().source(), row.scopeId(), row.sourceRowKey());
             var previous = unique.putIfAbsent(key, row);
             if (previous != null && !previous.equals(row)) {
-                throw new IllegalArgumentException("동일 원천 키의 거래 내용 충돌");
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "동일 원천 키의 거래 내용 충돌");
             }
             var previousRef = byRef.putIfAbsent(row.ref(), row);
             if (previousRef != null && !previousRef.equals(row)) {
-                throw new IllegalArgumentException("동일 거래 ID의 내용 충돌");
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "동일 거래 ID의 내용 충돌");
             }
         }
         Map<Long, Bill> billIndex = new HashMap<>();
         for (Bill bill : bills) {
             var previous = billIndex.putIfAbsent(bill.id(), bill);
             if (previous != null && !previous.equals(bill)) {
-                throw new IllegalArgumentException("동일 청구 ID의 내용 충돌");
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "동일 청구 ID의 내용 충돌");
             }
         }
         var confirmed = links.stream().filter(l -> l.status() == TransactionMatchStatus.CONFIRMED)
@@ -117,7 +130,7 @@ public class TransactionClassificationPolicy {
         }
         if (row.ref().source() == Source.CARD) {
             if (row.cardStatus() == CardUsageStatus.CANCELLED && Boolean.FALSE.equals(row.sourceConsumption())) {
-                return decision(row, TransactionCategory.VARIABLE_EXCLUDED, ClassificationStatus.CONFIRMED,
+                return decision(row, TransactionCategory.TRANSFER_DUPLICATE, ClassificationStatus.CONFIRMED,
                     false, 0L, 0L, 0L, false, false);
             }
             if (row.cardStatus() != CardUsageStatus.APPROVED) return unknown(row, account);
@@ -200,12 +213,7 @@ public class TransactionClassificationPolicy {
 
     private Decision reverse(Row row, Row original, Decision previous, long totalReversed) {
         Long account = usable(row) ? accountMovement(row) : null;
-        if (!usable(row) || !usable(original) || previous == null || original.reversalOfId() != null
-            || original.scopeId() != row.scopeId() || original.direction() == TransactionDirection.UNKNOWN
-            || row.direction() == TransactionDirection.UNKNOWN || original.direction() == row.direction()
-            || row.day().isBefore(original.day()) || totalReversed > original.amount()
-            || previous.forecastConsumptionKrw() == null
-            || (row.ref().source() == Source.CARD && row.cardStatus() != CardUsageStatus.CANCELLED)) {
+        if (!isReversalUsable(row, original, previous, totalReversed)) {
             return unknown(row, account);
         }
         boolean consumed = Boolean.TRUE.equals(previous.consumptionIncluded());
@@ -213,6 +221,21 @@ public class TransactionClassificationPolicy {
             && previous.category() == TransactionCategory.TRANSFER_DUPLICATE ? null : account;
         return decision(row, TransactionCategory.TRANSFER_DUPLICATE, ClassificationStatus.CONFIRMED,
             consumed, consumed ? -row.amount() : 0L, account, external, external == null, false);
+    }
+
+    private static boolean isReversalUsable(Row row, Row original, Decision previous, long totalReversed) {
+        if (!usable(row) || !usable(original) || previous == null) return false;
+        if (original.reversalOfId() != null || original.scopeId() != row.scopeId()) return false;
+        if (!hasOppositeKnownDirections(row, original)) return false;
+        if (row.day().isBefore(original.day()) || totalReversed > original.amount()) return false;
+        if (previous.forecastConsumptionKrw() == null) return false;
+        return row.ref().source() != Source.CARD || row.cardStatus() == CardUsageStatus.CANCELLED;
+    }
+
+    private static boolean hasOppositeKnownDirections(Row row, Row original) {
+        return row.direction() != TransactionDirection.UNKNOWN
+            && original.direction() != TransactionDirection.UNKNOWN
+            && row.direction() != original.direction();
     }
 
     private static Long accountMovement(Row row) {
@@ -244,16 +267,18 @@ public class TransactionClassificationPolicy {
 
     /** API-10의 고객 답변을 원거래에 연결한다. 저장·버전 갱신은 #17/#22에서 같은 트랜잭션으로 처리한다. */
     public Confirmation confirm(Row row, TransactionCategory answer) {
-        Objects.requireNonNull(answer);
-        if (!usable(row) || row.reversalOfId() != null || "06".equals(row.rawType()) || "07".equals(row.rawType())
-            || row.cardStatus() != null && row.cardStatus() != CardUsageStatus.APPROVED
-            || answer == TransactionCategory.SALARY || answer == TransactionCategory.OTHER_INCOME
-            || answer == TransactionCategory.NEEDS_CONFIRMATION
-            || row.category() == TransactionCategory.SALARY || row.category() == TransactionCategory.OTHER_INCOME
-            || row.classificationStatus() == ClassificationStatus.CONFIRMED && row.category() != answer
-            || row.direction() != TransactionDirection.OUT && answer != TransactionCategory.UNKNOWN
-                && answer != TransactionCategory.TRANSFER_DUPLICATE) {
-            throw new IllegalArgumentException("확인할 수 없는 거래 분류");
+        if (row == null || !isCustomerAnswer(answer)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "선택할 수 없는 거래 분류입니다.");
+        }
+        if (!isConfirmableRow(row)) {
+            throw new BusinessException(ErrorCode.CLASSIFICATION_CONFLICT);
+        }
+        if (row.classificationStatus() == ClassificationStatus.CONFIRMED && row.category() != answer) {
+            // 확정 거래의 재분류 허용 범위는 #17에서 팀 합의 후 결정한다.
+            throw new BusinessException(ErrorCode.CLASSIFICATION_CONFLICT, "이미 확정된 거래 분류입니다.");
+        }
+        if (!isAnswerCompatibleWithDirection(row, answer)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "입출금 방향과 분류가 일치하지 않습니다.");
         }
         ClassificationStatus status = answer == TransactionCategory.UNKNOWN
             ? ClassificationStatus.UNKNOWN : ClassificationStatus.CONFIRMED;
@@ -262,19 +287,43 @@ public class TransactionClassificationPolicy {
             row.direction(), answer, status, row.dedupStatus(), null, row.reversalOfId(), row.rawType(), row.cardStatus()), true);
     }
 
+    private static boolean isCustomerAnswer(TransactionCategory answer) {
+        return answer != null && switch (answer) {
+            case FIXED_LIVING, FIXED_SAVING, FIXED_DEBT, VARIABLE_INCLUDED,
+                 VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isConfirmableRow(Row row) {
+        if (!usable(row) || row.reversalOfId() != null) return false;
+        if ("06".equals(row.rawType()) || "07".equals(row.rawType())) return false;
+        if (row.cardStatus() != null && row.cardStatus() != CardUsageStatus.APPROVED) return false;
+        return row.category() != TransactionCategory.SALARY && row.category() != TransactionCategory.OTHER_INCOME;
+    }
+
+    private static boolean isAnswerCompatibleWithDirection(Row row, TransactionCategory answer) {
+        return row.direction() == TransactionDirection.OUT
+            || answer == TransactionCategory.UNKNOWN || answer == TransactionCategory.TRANSFER_DUPLICATE;
+    }
+
     public record MaskedRow(String transactionRef, String scopeRef, long relativeDay,
                             TransactionCategory category, ClassificationStatus status,
                             Boolean consumptionIncluded, Long forecastConsumptionKrw,
                             Long accountMovementKrw, Long externalMovementKrw) {}
     public record MaskedBatch(List<MaskedRow> rows, Map<Ref, String> serverOnlyRefs) {}
 
-    /** run 안에서만 사용하는 토큰. rows만 AI 입력 조립에 전달하고 서버용 매핑은 외부로 보내지 않는다. */
+    /**
+     * 단일 투영용 임시 토큰. 재호출 및 다른 데이터 조립기와의 토큰 공유를 보장하지 않는다.
+     * #24에서 세션 공통 가명표로 교체하기 전 실제 AI 호출에 연결하지 않는다.
+     * 서버용 매핑은 외부로 보내지 않는다.
+     */
     public MaskedBatch mask(List<Decision> decisions, LocalDate asOf) {
         Map<Scope, String> scopes = new LinkedHashMap<>();
         Map<Ref, String> refs = new LinkedHashMap<>();
         List<MaskedRow> masked = new ArrayList<>();
         for (Decision d : decisions) {
-            if (refs.containsKey(d.ref())) throw new IllegalArgumentException("중복 거래 투영");
+            if (refs.containsKey(d.ref())) throw new BusinessException(ErrorCode.INTERNAL_ERROR, "중복 거래 투영");
             String ref = "txn_" + (refs.size() + 1);
             refs.put(d.ref(), ref);
             String scope = scopes.computeIfAbsent(new Scope(d.ref().source(), d.scopeId()),

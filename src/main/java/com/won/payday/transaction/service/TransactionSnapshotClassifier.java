@@ -2,23 +2,27 @@ package com.won.payday.transaction.service;
 
 import com.won.payday.account.domain.CardBill;
 import com.won.payday.account.domain.CardUsage;
-import com.won.payday.global.domain.FinanceEnums.*;
+import com.won.payday.global.domain.FinanceEnums.CardUsageStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
 import com.won.payday.transaction.domain.BankTransaction;
 import com.won.payday.transaction.domain.TransactionMatch;
-import com.won.payday.transaction.service.TransactionClassificationPolicy.*;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Bill;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Decision;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Link;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Row;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** #16/#24가 소유권 및 동일 조회 버전을 확인한 원천만 받는다. DB나 분석 세션을 변경하지 않는다. */
 @Component
+@RequiredArgsConstructor
 public class TransactionSnapshotClassifier {
     private final TransactionClassificationPolicy policy;
-
-    public TransactionSnapshotClassifier(TransactionClassificationPolicy policy) {
-        this.policy = policy;
-    }
 
     public List<Decision> classifyOwnedSnapshot(List<BankTransaction> bank, List<CardUsage> card,
                                                List<CardBill> bills, List<TransactionMatch> matches) {

@@ -1,7 +1,20 @@
 package com.won.payday.transaction.service;
 
-import com.won.payday.global.domain.FinanceEnums.*;
-import com.won.payday.transaction.service.TransactionClassificationPolicy.*;
+import com.won.payday.global.domain.FinanceEnums.CardUsageStatus;
+import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
+import com.won.payday.global.domain.FinanceEnums.DedupStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
+import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
+import com.won.payday.global.domain.FinanceEnums.TransactionMatchStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionMatchType;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Bill;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Decision;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Link;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Row;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +67,8 @@ class TransactionClassificationPolicyTest {
             List.of(new Link(1, 11, TransactionMatchType.CARD_SETTLEMENT, TransactionMatchStatus.CONFIRMED, settlement)),
             List.of(new Bill(11, 1L, settlement)));
         assertEquals(expected("T01").get("consumption").asLong(), consumption(result));
-        assertTrue(expected("T01").get("not600000").asBoolean());
+        assertEquals(expected("T01").get("not600000").asBoolean(),
+            consumption(result) != Math.addExact(use, settlement));
         assertEquals(-settlement, result.getFirst().accountMovementKrw());
         assertEquals(0L, result.getLast().accountMovementKrw());
     }
@@ -99,7 +113,8 @@ class TransactionClassificationPolicyTest {
         assertEquals(row.amount(), skipped.updated().amount());
         assertEquals(TransactionCategory.UNKNOWN, policy.classify(List.of(skipped.updated()), List.of(), List.of()).getFirst().category());
         assertFalse(policy.confirm(skipped.updated(), TransactionCategory.UNKNOWN).invalidateFactPack());
-        assertThrows(IllegalArgumentException.class, () -> policy.confirm(row, TransactionCategory.SALARY));
+        var invalid = assertThrows(BusinessException.class, () -> policy.confirm(row, TransactionCategory.SALARY));
+        assertEquals(ErrorCode.INVALID_INPUT, invalid.getErrorCode());
     }
 
     @Test @DisplayName("T05 같은 계좌 원천 키 중복은 한 번만 반영")
@@ -112,10 +127,34 @@ class TransactionClassificationPolicyTest {
         assertEquals(expected("T05").get("uniqueCount").asInt(), result.size());
         assertEquals(expected("T05").get("uniqueAmount").asLong(), consumption(result));
         var conflict = bank(2, 1, row.sourceRowKey(), row.amount() + 1, row.direction(), row.category(), row.classificationStatus());
-        assertThrows(IllegalArgumentException.class, () -> policy.classify(List.of(row, conflict), List.of(), List.of()));
+        var duplicate = assertThrows(BusinessException.class,
+            () -> policy.classify(List.of(row, conflict), List.of(), List.of()));
+        assertEquals(ErrorCode.INTERNAL_ERROR, duplicate.getErrorCode());
     }
 
     // TODO: 아래 추가 경계 사례의 독립 기대값은 팀 확인 필요. 원천 보존·부정 조건에 대한 구조 테스트.
+    @Test @DisplayName("확정 거래의 다른 분류 요청은 현재 정책에서 409 충돌로 처리")
+    void confirmedClassificationConflict() {
+        var row = bank(1, 1, "B1", 100, TransactionDirection.OUT,
+            TransactionCategory.FIXED_LIVING, ClassificationStatus.CONFIRMED);
+        assertFalse(policy.confirm(row, TransactionCategory.FIXED_LIVING).invalidateFactPack());
+        var conflict = assertThrows(BusinessException.class,
+            () -> policy.confirm(row, TransactionCategory.VARIABLE_EXCLUDED));
+        assertEquals(ErrorCode.CLASSIFICATION_CONFLICT, conflict.getErrorCode());
+        assertEquals(409, conflict.getErrorCode().getStatus().value());
+    }
+
+    @Test @DisplayName("소비에서 이미 제외된 취소 카드는 중복·취소 분류이며 다시 차감하지 않음")
+    void cancelledCard() {
+        var row = new Row(new Ref(Source.CARD, 1), 10, "cancelled", DAY, 100,
+            TransactionDirection.OUT, TransactionCategory.VARIABLE_INCLUDED, ClassificationStatus.CONFIRMED,
+            DedupStatus.CONFIRMED, false, null, null, CardUsageStatus.CANCELLED);
+        var decision = policy.classify(List.of(row), List.of(), List.of()).getFirst();
+        assertEquals(TransactionCategory.TRANSFER_DUPLICATE, decision.category());
+        assertFalse(decision.consumptionIncluded());
+        assertEquals(0L, decision.forecastConsumptionKrw());
+    }
+
     @Test @DisplayName("확인된 환불은 원거래를 보정하되 실제 계좌 입금도 보존")
     void reversalAndMask() {
         var original = bank(1, 98765, "PRIVATE-SOURCE", 100, TransactionDirection.OUT,
