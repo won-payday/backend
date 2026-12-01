@@ -12,8 +12,8 @@
 
 | 순서 | 담당 | 작업 |
 | --- | --- | --- |
-| 1 | BE | #66과 #60 리뷰/머지. #13에서 Hibernate로 실제 생성한 빈 검증 DB의 39개 업무 테이블·641개 컬럼, 타입/기본값/PK·FK·CHECK·UNIQUE·인덱스를 참고 ERD와 대조한다. 현재 CI의 참고 DDL 선적재 성공만으로 Hibernate 생성 성공을 단정하지 않는다. |
-| 2 | BE | #66 배포 전에 필요한 Entity 보완 및 승인된 최소 변경 SQL 확정. 복합 FK 12개, 부분 UNIQUE INDEX 4개, 실제 DB DEFAULT 등의 차이를 검증한다. 특히 planned_cashflow.direction은 Java 초기값 OUT과 DB DEFAULT가 다르며 Seed INSERT가 DB 기본값을 이용한다. |
+| 1 | BE | #66과 #60 머지 완료. #13에서 Hibernate로 실제 생성한 빈 검증 DB의 39개 업무 테이블·641개 컬럼, 타입/기본값/PK·FK·CHECK·UNIQUE·인덱스를 참고 ERD와 대조한다. 현재 CI의 참고 DDL 선적재 성공만으로 Hibernate 생성 성공을 단정하지 않는다. |
+| 2 | BE | 최신 #66 Entity 배포 전 #13 격리 검증 및 승인된 최소 변경 SQL 적용 경로 확정. 복합 FK 12개, 부분 UNIQUE INDEX 4개, 실제 DB DEFAULT 등의 차이를 검증한다. 특히 planned_cashflow.direction은 Java 초기값 OUT과 DB DEFAULT가 다르며 Seed INSERT가 DB 기본값을 이용한다. |
 | 3 | BE/Infra | 승인된 기존 배포 경로로 최신 BE를 DEV에 반영. 기존 접속 환경을 이용해 실제 DB 및 스키마를 확인한다. 신규 인프라를 생성하지 않는다. |
 | 4 | BE | JPA 생성 결과를 점검하고 승인된 보완 경로로 제약을 반영한다. 기존 테이블/행이 예상과 다르거나 권한 부족이면 중단한다. 적용 전 백업·복구 또는 빈 DB 상태 확인을 남긴다. |
 | 5 | BE | #13의 DEV용 1회 적재 절차로 상품 24행 → 고객 491행(합성 과거 적금 조회 근거 3건 포함)을 입력하고 총 515행 및 원천 데이터/고객 소유권/미확인 상태 검증. 중복/부분 성공 시 자동 덮어쓰기 금지. 초기화된 운영 DB에 참고 DDL, 검토용 SQL을 직접 실행하지 않는다. |
@@ -31,14 +31,14 @@ ORDER BY table_name;
 
 실제 업무 테이블 생성·제약 반영·Seed 입력은 개발자 로컬에서 연결할 수 있다는 사실만으로 자동 승인된 것이 아니다. 팀 DB 규칙 및 부여된 권한 안에서 실행한다. 일반 Seed 적재는 1회 수동 실행하고 Jenkins 배포/앱 재시작마다 자동 반복하지 않는다.
 
-**현재 파일의 실행 경계:** seed_products.sql, seed_customers.sql, verify_seed_counts.sql, verify_integrity.sql 및 scripts/activate_demo_account.py는 payday_seed_review 검토 DB에 제한되어 있다. #13에서 승인된 DEV 전용 적재·계정 활성화·읽기 전용 검증 경로를 구현하고 Hibernate 생성 스키마에서 테스트하기 전에는 기존 DEV에 실행하지 않는다. 검토 DB 가드를 제거하거나 DB명을 억지로 바꾸지 않는다.
+**실행 경계:** 원본 seed_products.sql, seed_customers.sql, verify_seed_counts.sql, verify_integrity.sql의 payday_seed_review 가드는 그대로 유지한다. #13 [최초 적용 절차](../../erd/v2.1/DB_REVIEW_WORKFLOW.md)의 `scripts/dev_seed_v21.py --mode dev` 경로는 승인된 빈 DEV에서만 사용하며, 직접 DDL 금지 원칙에 따른 별도 승인과 검증이 필요하다. 활성화는 `scripts/activate_demo_account.py --dev`의 초기 Seed·스키마 확인 후에만 수행한다. 실제 DEV 적용은 아직 미실행이다.
 
 ## 3. F01 시연 계정
 
 - 원본/CI P01~P05와 58건 독립 기대값은 보존한다. 최초 적재 후 원본 비활성 계정 검증을 마친 뒤 DEV에서만 P01의 동일 users.id를 유지하며 login_id를 payday로 변경한다. 다른 고객 및 금융 데이터 복제 없음.
 - #15에서 raw BCryptPasswordEncoder(권장 cost 12, 현재 검토 스크립트 허용 10~14, $2a$/$2b$/$2y$)의 해시 생성·matches 및 sentinel 거절을 맞춘다. 검토 스크립트는 평문·기본값을 허용하지 않는다.
 - BE 담당자가 자신의 PC의 승인된 도구로 해시를 생성하고 적재 작업에만 PAYDAY_DEMO_PASSWORD_HASH를 임시 주입한다. WAS/Jenkins에 영구적인 시연 비밀번호 환경 변수를 추가할 필요는 없다. 실제 평문/해시는 코드·문서·CLI 인자·출력·로그에 남기지 않는다. 기존 승인된 비밀관리 경로 사용. 인프라에 구현 방법을 별도로 문의할 필요는 없으며 필요한 실행 권한만 확인한다.
-- [현재 검토용 활성화 스크립트](../../../scripts/activate_demo_account.py)는 변경 전 pristine 합성 고객과 미설정 상태를 검사하고 COPY stdin으로 해시를 전달한다. #13 DEV 적용 경로로 확장 전에는 검토 DB에서만 사용한다.
+- [활성화 스크립트](../../../scripts/activate_demo_account.py)는 변경 전 초기 합성 고객과 미설정 상태를 검사하고 COPY stdin으로 해시를 전달한다. 기본 실행은 검토 DB, 명시적 --dev 경로는 #13 전체 스키마 및 초기 Seed 검증과 대상 확인을 거친 경우에만 허용한다.
 - 실제 로그인, 잘못된 비밀번호 401, JWT 및 초기 CONNECT 분기는 #15/#16/#18의 통합 테스트에서 확인한다. 공개 운영 서비스(PRD)에서는 이 계정을 활성화하지 않는다.
 
 ## 4. 반복 시연: DEV 전용 초기화 버튼 (후속 구현 제안)
@@ -57,7 +57,7 @@ ORDER BY table_name;
 
 ## 5. 남은 작업 및 확인
 
-- #13/#14: JPA 실생성 DB의 차이 검증, 최소 제약/기본값 보완, 안전한 DEV용 1회 적재·실패 복구 및 계정 활성화 실행 경로 마련. 기존 DB명·Compose·Jenkins는 유지한다.
+- #13: [초기 적용 도구 및 검증](../../erd/v2.1/DB_REVIEW_WORKFLOW.md)의 최신 CI/팀 승인 및 실제 DEV 작업 전 대상·권한·백업/복구 확인. 기존 DB명·Compose·Jenkins는 유지한다.
 - #15: BCrypt 기반 인증 및 실제 F01 초기 진입.
 - FE/BE: 시연 초기화 기능/응답/상태 전환 확정.
 - Infra: 기존 배포·접속 권한/필요 시 승인된 변경 SQL 적용 경로만 확인. 실제 DEV 조작은 아직 미실행. CI PostgreSQL 이미지 태그/digest는 기존 인프라 승인 버전 확인 후 정합화.

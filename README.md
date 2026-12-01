@@ -5,6 +5,7 @@
 - MVP는 월급만 분석합니다. 최근 3개 완료 급여 주기, 공통 분석 및 푸딩·위비·두지의 독립 배분안, 세 안 검증 뒤 9턴 회의를 사용합니다. 대출 미보유와 조회 실패를 구분합니다. [최신 AI 계약 검토안](docs/ai/personas-v5/README.md).
 - 금융 계산·검증은 Java 백엔드, AI는 검증된 사실에 기반한 전략 판단·설명 담당입니다. 승인 전 실제 거래를 하지 않으며 실행은 모의입니다. 중간 분석은 세션에만 유지하고 급여별 최종 선택·적용안과 승인·실행 결과만 DB에 저장합니다.
 - [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
+- [#13 DB 검증 및 기존 DEV 최초 적용](docs/erd/v2.1/DB_REVIEW_WORKFLOW.md): 참고 DDL과 실제 Hibernate 생성/보완·Seed 적재를 구분합니다. 실제 DEV는 승인된 대상·권한·복구 절차 확인 후에만 적용합니다.
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
 - 팀 컨벤션: [GitHub (조직 PR #4 병합 후)](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md)
 

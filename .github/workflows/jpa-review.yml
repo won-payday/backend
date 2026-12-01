@@ -1,0 +1,186 @@
+name: JPA Seed 검증
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'src/main/java/**'
+      - 'src/test/java/**'
+      - 'docs/erd/**'
+      - 'docs/seed/**'
+      - 'scripts/dev_seed_v21.py'
+      - 'scripts/project_seed_v21.py'
+      - 'scripts/activate_demo_account.py'
+      - '.github/workflows/jpa-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jpa-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hibernate-generated-seed:
+    name: 실제 Hibernate 스키마 보완 및 최초 적재 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: wlp
+      PAYDAY_JPA_TEST_DB_PASSWORD: payday-review-ci-only
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: payday_seed_review
+      PGUSER: wlp
+      PGPASSWORD: payday-review-ci-only
+      PAYDAY_DEMO_DB_CONFIRM: payday_seed_review
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 참고 DDL 없이 Hibernate로 실제 스키마 생성
+        env:
+          PAYDAY_JPA_CREATE_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY
+      - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/dev_seed_v21.py scripts/activate_demo_account.py scripts/project_seed_v21.py
+          python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+          cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
+          python3 scripts/dev_seed_v21.py --mode review --action inventory
+          python3 scripts/dev_seed_v21.py --mode review --action inspect
+          if python3 scripts/dev_seed_v21.py --mode dev --action seed; then
+            echo 'DEV 모드에서 검토 DB가 허용되었습니다'; exit 1
+          fi
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo '필수 제약 보완 전 적재가 허용되었습니다'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          # 격리 CI에서만 P03 삽입 실패를 유도하여 상품과 고객이 함께 롤백되는지 확인한다.
+          psql -X -w -q -v ON_ERROR_STOP=1 -c "ALTER TABLE public.users ADD CONSTRAINT ck_ci_seed_rollback CHECK (login_id <> 'P03')"
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo '롤백 유도 테스트에서 적재가 성공했습니다'; exit 1
+          fi
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          DO $verify$
+          DECLARE t record; n bigint;
+          BEGIN
+            FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
+              EXECUTE format('SELECT count(*) FROM public.%I', t.tablename) INTO n;
+              IF n <> 0 THEN RAISE EXCEPTION '부분 적재 발생: %', t.tablename; END IF;
+            END LOOP;
+          END $verify$;
+          ALTER TABLE public.users DROP CONSTRAINT ck_ci_seed_rollback;
+          SQL
+          python3 scripts/dev_seed_v21.py --mode review --action seed
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo '중복 최초 적재가 허용되었습니다'; exit 1
+          fi
+          if python3 scripts/dev_seed_v21.py --mode review --action constraints; then
+            echo '데이터가 존재하는 DB의 초기 보완이 허용되었습니다'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/verify_hibernate_constraints.sql
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: Hibernate 재시작 후 JPA 조회 및 소유권 검증
+        env:
+          PAYDAY_JPA_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*SeedJpaReadIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*SeedJpaReadIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 4 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 격리 백업 및 복원 검증
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          # 합성 CI DB에서만 덤프를 생성하고 별도 빈 복구 검증 DB에 복원한다.
+          docker exec "$PG_CONTAINER" pg_dump -U wlp -d payday_seed_review -Fc --no-owner --no-privileges > "$tmp/seed.dump"
+          docker exec "$PG_CONTAINER" createdb -U wlp payday_seed_recovery_review
+          docker exec -i "$PG_CONTAINER" pg_restore -U wlp -d payday_seed_recovery_review --no-owner --no-privileges --exit-on-error --single-transaction < "$tmp/seed.dump"
+          cat > "$tmp/fingerprint.sql" <<'SQL'
+          SELECT format('SELECT %L, count(*), md5(COALESCE(string_agg(to_jsonb(t)::text, ''|'' ORDER BY t.id), '''')) FROM public.%I t;', tablename, tablename)
+          FROM pg_tables WHERE schemaname='public' ORDER BY tablename COLLATE "C"
+          \gexec
+          SELECT 'CONSTRAINT', t.relname, c.conname, pg_get_constraintdef(c.oid)
+          FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
+          JOIN pg_namespace n ON n.oid=t.relnamespace
+          WHERE n.nspname='public' ORDER BY t.relname, c.conname;
+          SELECT 'INDEX', tablename, indexname, indexdef
+          FROM pg_indexes WHERE schemaname='public' ORDER BY tablename, indexname;
+          SELECT 'SEQUENCE', sequencename, last_value
+          FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename;
+          SQL
+          for db in payday_seed_review payday_seed_recovery_review; do
+            docker exec -i "$PG_CONTAINER" psql -U wlp -d "$db" -X -At -v ON_ERROR_STOP=1 < "$tmp/fingerprint.sql" > "$tmp/$db.txt"
+          done
+          cmp "$tmp/payday_seed_review.txt" "$tmp/payday_seed_recovery_review.txt"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 39
+          echo '격리 DB 백업/복구의 전체 행, 제약, 인덱스 및 시퀀스 대조 완료'
+      - name: 신규 적재 경로의 시연 계정 활성화 확인
+        run: |
+          set -euo pipefail
+          p01_id="$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='P01'")"
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
+          export PAYDAY_DEMO_PASSWORD_HASH="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          if PAYDAY_DEMO_PASSWORD_HASH=invalid python3 scripts/activate_demo_account.py --review; then
+            echo '잘못된 해시가 허용되었습니다'; exit 1
+          fi
+          python3 scripts/activate_demo_account.py --review
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          test "$retry_hash" != "$PAYDAY_DEMO_PASSWORD_HASH"
+          if PAYDAY_DEMO_PASSWORD_HASH="$retry_hash" python3 scripts/activate_demo_account.py --review; then
+            echo '중복 계정 활성화가 허용되었습니다'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          unset retry_hash PAYDAY_DEMO_PASSWORD_HASH
+          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='payday' AND email='p01@example.invalid'")" = "$p01_id"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users")" = 5
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id IN ('P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 4
+          test "$(psql -X -w -Atc "SELECT count(*) FROM finance_connection WHERE status='CONNECTED'")" = 0
+          test "$(psql -X -w -Atc "SELECT count(*) FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL")" = 0
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'
