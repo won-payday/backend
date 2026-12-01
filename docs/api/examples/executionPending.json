@@ -1,14 +1,14 @@
 {
   "success": true,
   "data": {
-    "executionId": "exe_01",
-    "lineId": "item_01",
+    "executionId": "P01-execution-structure-only",
+    "lineId": "P01-line-4",
     "status": "PENDING",
-    "requestedKrw": 200000,
+    "requestedKrw": 1000000,
     "executedKrw": null,
-    "remainingKrw": 200000,
-    "asOf": "2026-11-25T09:05:00+09:00",
-    "reason": null,
+    "remainingKrw": 1000000,
+    "asOf": "2026-11-25T12:00:00+09:00",
+    "reason": "구조 예시; 실제 P01 실행 기록 없음",
     "investmentFollowupAvailable": false
   },
   "error": null

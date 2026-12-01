@@ -3,21 +3,21 @@
   "data": {
     "checkRef": null,
     "status": "BLOCKED",
-    "lineId": "item_01",
-    "approvalId": "approval_mock",
+    "lineId": "P01-line-4",
+    "approvalId": "P01-approval-structure-only",
     "planVersion": 3,
-    "requestedKrw": 200000,
-    "remainingKrw": 200000,
+    "requestedKrw": 1000000,
+    "remainingKrw": 1000000,
     "currentlyExecutableKrw": null,
     "availableKrw": null,
     "quote": null,
-    "checkedAt": "2026-11-25T09:05:00+09:00",
+    "checkedAt": "2026-11-25T12:00:00+09:00",
     "expiresAt": null,
     "requiresReapproval": true,
     "issues": [
       {
-        "code": "MOCK_UNVERIFIED",
-        "message": "화면 형태 예시: 실제 금융 검증 미실행",
+        "code": "P01_CALCULATION_NOT_RUN",
+        "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
         "retryable": false
       }
     ]

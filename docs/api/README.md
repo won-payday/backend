@@ -11,7 +11,7 @@ ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전�
 - [공통 규칙 및 상태](API_RULES.md)
 - [프론트 연동 가이드](FRONTEND_GUIDE.md): 화면별 호출 순서, 상태 처리, 기존 경로와의 차이
 - [팀 확인/ERD 정합성](DECISIONS.md)
-- [Mock JSON](examples/README.md): 기획안 가상 금액을 사용한 **형식 확인 전용 예시**(P01 시연용 아님, 검증 안 됨).
+- [Mock JSON](examples/README.md): 기존 P01 금융 원천 기준 화면 테스트 초안(계산·AI 검증 미실행).
 - [Swagger 가이드](SWAGGER_GUIDE.md), [변경 이력](CHANGELOG.md)
 
 ## API 목록
@@ -55,4 +55,4 @@ ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전�
 
 
 ## 시연 데이터 기준
-서비스 기능·정책은 최신 노션 기획안, 실제 개발·시연용 고객·상품·거래 데이터는 [기존 금융 데이터 Seed](https://github.com/won-payday/backend/tree/f9be292b266e2243033347cdcd5648b0e807b0bf/docs/seed/v1)(P01 대표 사례, P02~P05 보조 사례)를 따른다. 기존 Seed와 독립 검산 자료를 기획안 설명용 수치로 변경하지 않는다. 최종 시연용 Mock은 구축한 고객 데이터와 최신 계산 결과에 맞춰 별도로 정합화해야 한다.
+서비스 기능·정책은 최신 노션 기획안, 실제 개발·시연용 고객·상품·거래 데이터는 [기존 금융 데이터 Seed](https://github.com/won-payday/backend/tree/f9be292b266e2243033347cdcd5648b0e807b0bf/docs/seed/v1)(P01 대표 사례, P02~P05 보조 사례)를 따른다. 기존 Seed와 독립 검산 자료를 기획안 설명용 수치로 변경하지 않는다. P01 원천 기반 Mock으로 수정했다. 최종 시연에는 최신 계산·AI 검증값을 반영해야 한다.

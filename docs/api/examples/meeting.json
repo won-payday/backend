@@ -1,30 +1,30 @@
 {
   "success": true,
   "data": {
-    "runId": "run_01",
-    "planId": "pl_01",
+    "runId": "run_P01_mock",
+    "planId": "plan_P01_mock",
     "planVersion": 1,
     "revision": 1,
-    "snapshotId": "snap_01",
+    "snapshotId": "P01-20261125",
     "factPackVersion": 1,
     "phase": "RESPOND",
     "state": "RUNNING",
     "mode": "INITIAL",
     "isCurrent": true,
-    "currentRunId": "run_01",
-    "dataAsOf": "2026-11-25T09:05:00+09:00",
+    "currentRunId": "run_P01_mock",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
     "currentQuestion": null,
     "speeches": [
       {
-        "messageId": "msg_01",
+        "messageId": "P01-msg-mock-1",
         "seq": 1,
         "role": "PUDDING",
         "stage": "OPENING",
-        "message": "생활비와 추가 여유금을 확보하는 안을 검토해요.",
+        "message": "기존 P01 생활비와 적금 확보금을 먼저 확인하는 화면 예시입니다. 아직 계산 검증 전입니다.",
         "replyToMessageIds": [],
-        "candidateId": "cand_pudding",
+        "candidateId": "P01-draft-pudding",
         "evidenceSummaries": [
-          "기획 시연 가정"
+          "P01 Seed 기준; 실제 AI 발언 아님"
         ]
       }
     ],

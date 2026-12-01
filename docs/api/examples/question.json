@@ -1,40 +1,35 @@
 {
   "success": true,
   "data": {
-    "runId": "run_01",
-    "planId": "pl_01",
+    "runId": "run_P01_mock",
+    "planId": "plan_P01_mock",
     "planVersion": 1,
     "revision": 1,
-    "snapshotId": "snap_01",
+    "snapshotId": "P01-20261125",
     "factPackVersion": null,
     "phase": "ANALYZE",
     "state": "NEEDS_INPUT",
     "mode": "INITIAL",
     "isCurrent": true,
-    "currentRunId": "run_01",
-    "dataAsOf": "2026-11-25T09:05:00+09:00",
+    "currentRunId": "run_P01_mock",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
     "currentQuestion": {
-      "questionId": "q_01",
+      "questionId": "P01-q-savings",
       "askedBy": "COMMON",
       "scope": "GLOBAL_CONSTRAINT",
-      "text": "이번 달 쇼핑비를 평소 수준으로 줄일까요?",
+      "text": "기존 P01의 이번 적금 납입 계획 300,000원을 유지할까요? (기존 확보금 250,000원)",
       "affects": [
         "AMOUNT",
         "CONDITION"
       ],
       "choices": [
         {
-          "optionId": "normal",
-          "label": "150,000원으로 줄이기",
-          "amountKrw": 150000
-        },
-        {
-          "optionId": "keep",
-          "label": "지난달 수준 유지",
-          "amountKrw": 350000
+          "optionId": "maintain",
+          "label": "기존 납입 계획 유지",
+          "amountKrw": 300000
         }
       ],
-      "allowDirectAmount": true,
+      "allowDirectAmount": false,
       "allowSkip": true,
       "requiresGlobalConfirmation": true
     },

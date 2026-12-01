@@ -17,3 +17,5 @@
 - 기존 공통 응답 형식과 /api/v1 유지. 상태/오류/멱등성/소유권, 합성 예시, 실행 전 재확인, 로컬/DEV Swagger 가이드 추가.
 - 승인된 계약/Controller/DTO/Entity/인프라/의존성 변경 없음. 기존 Notion 원본 URL은 미등록.
 - 정적 생성 검사: operationId 유일, 모든 내부 $ref 해석, 요청·응답 예시의 구조·타입·필수 필드·enum·범위 검사. 공식 OpenAPI validator, YAML parser, 실제 Swagger UI, 로컬 Gradle, 금융 검산 및 DEV 호출 미수행.
+
+- P01 원천 기반 API 화면 Mock 및 OpenAPI 예시 보완. 기획 예시 배분 수치 제거, 원천 및 기초 합계 파일 추가. 실제 계산·AI 응답 및 승인/실행은 미검증.

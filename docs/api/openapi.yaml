@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.2.0-review",
-    "description": "최신 노션 기획안(2026-12-01 11:17) 및 이후 명시적 팀 결정이 최우선. 아직 개정되지 않은 단계별 기능 명세·기존 API 가안은 이전 식별자·경로를 참고하기 위한 자료이며, 기획과 충돌하면 최신 기획을 적용한다. ERD v2.1 #48, AI v4 #52 기반 미승인/미구현 REST 검토안. 금융 계산·검증은 Java 백엔드. 금융 효과 비교는 동일 기간·세후 기준. 예시는 합성 UI/형식용. 실제 개발·시연 데이터는 이미 구축한 P01 고객 Seed 기준이며, 본 명세의 기획안 가상 금액은 형식 예시일 뿐이다. 기존 Seed 및 독립 검산 데이터를 변경하지 않는다."
+    "description": "최신 노션 기획안(2026-12-01 11:17) 및 이후 명시적 팀 결정이 최우선. 아직 개정되지 않은 단계별 기능 명세·기존 API 가안은 이전 식별자·경로를 참고하기 위한 자료이며, 기획과 충돌하면 최신 기획을 적용한다. ERD v2.1 #48, AI v4 #52 기반 미승인/미구현 REST 검토안. 금융 계산·검증은 Java 백엔드. 금융 효과 비교는 동일 기간·세후 기준. 예시는 P01 원천 기반 화면 테스트 초안. 실제 개발·시연 데이터는 이미 구축한 P01 고객 Seed 기준이며, 배분 후보·사용자 선택·상태 예시는 실제 계산/거래 결과가 아니다. 목표 점수와 실행 검증값은 미확인 상태로 둔다. 기존 Seed 및 독립 검산 데이터를 변경하지 않는다."
   },
   "servers": [
     {
@@ -54,7 +54,7 @@
         ],
         "operationId": "getEntry",
         "summary": "서비스 진입·설정 진행 상태",
-        "description": "인증 고객의 최초 설정 진행 상태에 따라 다음 화면 결정. 설정 완료의 판정·저장 기준 확인 필요. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "인증 고객의 최초 설정 진행 상태에 따라 다음 화면 결정. 설정 완료의 판정·저장 기준 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-01",
         "x-feature-id": "F01, F08",
         "x-priority": "P0",
@@ -117,7 +117,7 @@
         ],
         "operationId": "grantConsent",
         "summary": "기관별 연결 동의 기록",
-        "description": "기관별 허용 scope·약관 버전·동의/거절 기록. 거절한 선택 기관 조회 금지. 동의 이력/범위/약관 버전 저장은 ERD 보완 필요. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "기관별 허용 scope·약관 버전·동의/거절 기록. 거절한 선택 기관 조회 금지. 동의 이력/범위/약관 버전 저장은 ERD 보완 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-02",
         "x-feature-id": "F02",
         "x-priority": "P0",
@@ -219,7 +219,7 @@
         ],
         "operationId": "startSync",
         "summary": "동의 범위 모의 조회 시작",
-        "description": "동의된 기관만 조회. 실패 범위만 다시 조회 가능. syncId 그룹 식별/복원 저장 방식 확인 필요. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "동의된 기관만 조회. 실패 범위만 다시 조회 가능. syncId 그룹 식별/복원 저장 방식 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-03",
         "x-feature-id": "F03",
         "x-priority": "P0",
@@ -324,7 +324,7 @@
         ],
         "operationId": "getSync",
         "summary": "조회 상태·실패 범위 확인",
-        "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-04",
         "x-feature-id": "F03",
         "x-priority": "P0",
@@ -407,7 +407,7 @@
         ],
         "operationId": "getAssets",
         "summary": "계좌·개별 보유 상품·현재 구성 점수",
-        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-05",
         "x-feature-id": "F04, F05",
         "x-priority": "P0",
@@ -434,24 +434,103 @@
                   "data": {
                     "accounts": [
                       {
-                        "accountRef": "acc_salary",
-                        "label": "급여 통장",
-                        "maskedNumber": "***1234",
+                        "accountRef": "P01-B001",
+                        "label": "모의 급여 입출금 계좌",
+                        "maskedNumber": null,
                         "institution": "BANK",
                         "kind": "BANK",
-                        "balanceKrw": 3200000,
-                        "withdrawableKrw": 3200000,
-                        "asOf": "2026-11-25T09:05:00+09:00",
+                        "balanceKrw": 3450000,
+                        "withdrawableKrw": 3450000,
+                        "asOf": "2026-11-25T12:00:00+09:00",
                         "isSalaryAccount": true,
                         "isLivingAccount": false,
-                        "certainty": "ESTIMATED"
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "accountRef": "P01-B002",
+                        "label": "모의 기타 입출금 계좌",
+                        "maskedNumber": null,
+                        "institution": "BANK",
+                        "kind": "BANK",
+                        "balanceKrw": 5350000,
+                        "withdrawableKrw": 5350000,
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "isSalaryAccount": false,
+                        "isLivingAccount": false,
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "accountRef": "P01-S-FREE",
+                        "label": "우리자유적금",
+                        "maskedNumber": null,
+                        "institution": "BANK",
+                        "kind": "SAVING",
+                        "balanceKrw": 3300000,
+                        "withdrawableKrw": null,
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "isSalaryAccount": false,
+                        "isLivingAccount": false,
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "accountRef": "P01-S-WON",
+                        "label": "WON 적금",
+                        "maskedNumber": null,
+                        "institution": "BANK",
+                        "kind": "SAVING",
+                        "balanceKrw": 2100000,
+                        "withdrawableKrw": null,
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "isSalaryAccount": false,
+                        "isLivingAccount": false,
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "accountRef": "P01-SEC001",
+                        "label": "모의 증권계좌 (예수금)",
+                        "maskedNumber": null,
+                        "institution": "SECURITIES",
+                        "kind": "SECURITIES",
+                        "balanceKrw": 1000000,
+                        "withdrawableKrw": 1000000,
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "isSalaryAccount": false,
+                        "isLivingAccount": false,
+                        "certainty": "CONFIRMED"
                       }
                     ],
-                    "holdings": [],
+                    "holdings": [
+                      {
+                        "holdingRef": "P01-SEC001-SAMSUNG",
+                        "accountRef": "P01-SEC001",
+                        "label": "삼성코리아단기채권증권자투자신탁 제1호[채권]_S",
+                        "currency": "KRW",
+                        "valuationKrw": 2000000,
+                        "internalScore": null,
+                        "officialRiskGrade": 5,
+                        "gradeSource": "공식 투자설명서",
+                        "classification": "UNCLASSIFIED",
+                        "pastReturn": null,
+                        "asOf": "2026-11-25T12:00:00+09:00"
+                      },
+                      {
+                        "holdingRef": "P01-SEC001-NH",
+                        "accountRef": "P01-SEC001",
+                        "label": "NH-Amundi 필승 코리아 증권투자신탁[주식] Class S",
+                        "currency": "KRW",
+                        "valuationKrw": 6000000,
+                        "internalScore": null,
+                        "officialRiskGrade": 1,
+                        "gradeSource": "공식 투자설명서",
+                        "classification": "UNCLASSIFIED",
+                        "pastReturn": null,
+                        "asOf": "2026-11-25T12:00:00+09:00"
+                      }
+                    ],
                     "groups": [],
-                    "financialAssetsKrw": null,
-                    "debtKrw": null,
-                    "netAssetsKrw": null,
+                    "financialAssetsKrw": 23200000,
+                    "debtKrw": 85000000,
+                    "netAssetsKrw": -61800000,
                     "currentScore": null,
                     "targetScore": null,
                     "classifiedKrw": null,
@@ -461,15 +540,127 @@
                     "scorePolicyVersion": null,
                     "scopes": [
                       {
-                        "scope": "BANK",
+                        "scope": "BANK-001",
                         "status": "SUCCESS",
-                        "asOf": "2026-11-25T09:05:00+09:00",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 5,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-002",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 2,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-003",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 4,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-004",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 51,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-008",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
                         "itemCount": 1,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-009",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 1,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-010",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 3,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "BANK-014",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 1,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "CARD-004",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 4,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "CARD-005",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 12,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "WOORICARD",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 17,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "SEC-001",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 1,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "SEC-002",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 1,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "SEC-003",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 1,
+                        "allPagesFetched": true,
+                        "warning": null
+                      },
+                      {
+                        "scope": "SEC-004",
+                        "status": "SUCCESS",
+                        "asOf": "2026-11-25T12:00:00+09:00",
+                        "itemCount": 2,
                         "allPagesFetched": true,
                         "warning": null
                       }
                     ],
-                    "asOf": "2026-11-25T09:05:00+09:00"
+                    "asOf": "2026-11-25T12:00:00+09:00"
                   },
                   "error": null
                 }
@@ -510,7 +701,7 @@
         ],
         "operationId": "saveAssetGoal",
         "summary": "장기 목표 자산 구성 점수 설정·저장",
-        "description": "최신 기획의 첫 이용 단계에서 고객이 직접 목표 자산 구성 점수(1~6점)를 설정·저장한다. 현재 구성 점수와 구분하며 이번 월급 배분안 선택·수정으로 장기 목표를 자동 변경하지 않는다. 이전 기능 ID F05는 추적용 참고이며 개정 대상. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "최신 기획의 첫 이용 단계에서 고객이 직접 목표 자산 구성 점수(1~6점)를 설정·저장한다. 현재 구성 점수와 구분하며 이번 월급 배분안 선택·수정으로 장기 목표를 자동 변경하지 않는다. 이전 기능 ID F05는 추적용 참고이며 개정 대상. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-06",
         "x-feature-id": "F05 (이전 ID 참고)",
         "x-priority": "P0",
@@ -586,7 +777,7 @@
         ],
         "operationId": "savePayrollSettings",
         "summary": "급여·생활비 계좌와 급여일·알림 저장",
-        "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천의 생활비 계좌·알림 동의는 미설정이다. 예시에서 급여계좌를 생활비 계좌로 선택/알림 미동의를 가정하며 기존 데이터에 저장된 값이 아니다.",
         "x-api-id": "API-07",
         "x-feature-id": "F06",
         "x-priority": "P0",
@@ -605,12 +796,12 @@
                 "$ref": "#/components/schemas/SettingsInput"
               },
               "example": {
-                "salaryAccountRef": "acc_salary",
-                "livingAccountRef": "acc_living",
-                "employer": "시연 회사",
+                "salaryAccountRef": "P01-B001",
+                "livingAccountRef": "P01-B001",
+                "employer": "MOCK_EMPLOYER_P01",
                 "payday": 25,
-                "notifications": true,
-                "paydayShiftRule": "UNKNOWN"
+                "notifications": false,
+                "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
               }
             }
           }
@@ -626,12 +817,12 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "salaryAccountRef": "acc_salary",
-                    "livingAccountRef": "acc_living",
-                    "employer": "시연 회사",
+                    "salaryAccountRef": "P01-B001",
+                    "livingAccountRef": "P01-B001",
+                    "employer": "MOCK_EMPLOYER_P01",
                     "payday": 25,
-                    "notifications": true,
-                    "paydayShiftRule": "UNKNOWN"
+                    "notifications": false,
+                    "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
                   },
                   "error": null
                 }
@@ -672,7 +863,7 @@
         ],
         "operationId": "listExpenses",
         "summary": "정기지출 및 분류 확인 후보 조회",
-        "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-08",
         "x-feature-id": "F07, F08",
         "x-priority": "P0",
@@ -697,15 +888,26 @@
                   "data": {
                     "schedules": [
                       {
-                        "scheduleId": "exp_01",
-                        "counterpartyLabel": "통신비",
-                        "amountKrw": 50000,
-                        "dueDay": 20,
-                        "paymentMethod": "자동이체",
-                        "paymentAccountRef": "acc_living",
+                        "scheduleId": "P01-EXP-RENT",
+                        "counterpartyLabel": "월세",
+                        "amountKrw": 650000,
+                        "dueDay": 26,
+                        "paymentMethod": "BANK",
+                        "paymentAccountRef": "P01-B001",
                         "purpose": "LIVING",
                         "active": true,
-                        "certainty": "ESTIMATED"
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "scheduleId": "P01-EXP-TEL",
+                        "counterpartyLabel": "통신비",
+                        "amountKrw": 100000,
+                        "dueDay": 27,
+                        "paymentMethod": "BANK",
+                        "paymentAccountRef": "P01-B001",
+                        "purpose": "LIVING",
+                        "active": true,
+                        "certainty": "CONFIRMED"
                       }
                     ],
                     "needsClassification": []
@@ -747,7 +949,7 @@
         ],
         "operationId": "updateExpenses",
         "summary": "정기지출 일괄 반영",
-        "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-09",
         "x-feature-id": "F07",
         "x-priority": "P0",
@@ -781,12 +983,22 @@
               "example": {
                 "changes": [
                   {
-                    "scheduleId": "exp_01",
+                    "scheduleId": "P01-EXP-RENT",
+                    "counterpartyLabel": "월세",
+                    "amountKrw": 650000,
+                    "dueDay": 26,
+                    "paymentMethod": "BANK",
+                    "paymentAccountRef": "P01-B001",
+                    "purpose": "LIVING",
+                    "active": true
+                  },
+                  {
+                    "scheduleId": "P01-EXP-TEL",
                     "counterpartyLabel": "통신비",
-                    "amountKrw": 50000,
-                    "dueDay": 20,
-                    "paymentMethod": "자동이체",
-                    "paymentAccountRef": "acc_living",
+                    "amountKrw": 100000,
+                    "dueDay": 27,
+                    "paymentMethod": "BANK",
+                    "paymentAccountRef": "P01-B001",
                     "purpose": "LIVING",
                     "active": true
                   }
@@ -808,15 +1020,26 @@
                   "data": {
                     "schedules": [
                       {
-                        "scheduleId": "exp_01",
-                        "counterpartyLabel": "통신비",
-                        "amountKrw": 50000,
-                        "dueDay": 20,
-                        "paymentMethod": "자동이체",
-                        "paymentAccountRef": "acc_living",
+                        "scheduleId": "P01-EXP-RENT",
+                        "counterpartyLabel": "월세",
+                        "amountKrw": 650000,
+                        "dueDay": 26,
+                        "paymentMethod": "BANK",
+                        "paymentAccountRef": "P01-B001",
                         "purpose": "LIVING",
                         "active": true,
-                        "certainty": "ESTIMATED"
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "scheduleId": "P01-EXP-TEL",
+                        "counterpartyLabel": "통신비",
+                        "amountKrw": 100000,
+                        "dueDay": 27,
+                        "paymentMethod": "BANK",
+                        "paymentAccountRef": "P01-B001",
+                        "purpose": "LIVING",
+                        "active": true,
+                        "certainty": "CONFIRMED"
                       }
                     ],
                     "needsClassification": []
@@ -860,7 +1083,7 @@
         ],
         "operationId": "classifyTransaction",
         "summary": "모호한 거래 용도 확정",
-        "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-10",
         "x-feature-id": "F08",
         "x-priority": "P0",
@@ -950,7 +1173,7 @@
         ],
         "operationId": "completeOnboarding",
         "summary": "최초 설정 완료",
-        "description": "필수 계좌·급여 설정·정기지출 확인 및 목표 구성 점수 설정을 첫 이용 흐름에 포함한다. 선택 기관 거절을 오류로 보지 않는다. 목표 미설정 고객은 임의 점수 대신 설정 화면으로 안내한다(건너뛰기 허용 여부는 UI 세부 확인). 같은 키 재요청은 기존 결과. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "필수 계좌·급여 설정·정기지출 확인 및 목표 구성 점수 설정을 첫 이용 흐름에 포함한다. 선택 기관 거절을 오류로 보지 않는다. 목표 미설정 고객은 임의 점수 대신 설정 화면으로 안내한다(건너뛰기 허용 여부는 UI 세부 확인). 같은 키 재요청은 기존 결과. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-11",
         "x-feature-id": "F09",
         "x-priority": "P0",
@@ -1029,7 +1252,7 @@
         ],
         "operationId": "receivePayrollEvent",
         "summary": "모의 급여 입금 이벤트 수신",
-        "description": "모의 은행 서버 전용; 고객 토큰 사용 금지. 회사·급여일·거래 분류·알림 동의 확인. 성과급·출장비·일반 송금 제외. eventId 중복 기존 결과, 본문 다르면 충돌. 이벤트 ID 보존 방식 확인. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "모의 은행 서버 전용; 고객 토큰 사용 금지. 회사·급여일·거래 분류·알림 동의 확인. 성과급·출장비·일반 송금 제외. eventId 중복 기존 결과, 본문 다르면 충돌. 이벤트 ID 보존 방식 확인. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 postedAt은 형식 테스트용 snapshot 시각이며 실제 급여 이벤트 시각이 아니다.",
         "x-api-id": "API-12",
         "x-feature-id": "F10",
         "x-priority": "P0",
@@ -1054,11 +1277,11 @@
                 "$ref": "#/components/schemas/Event"
               },
               "example": {
-                "eventId": "evt_01",
-                "transactionRef": "txn_salary",
-                "accountRef": "acc_salary",
-                "payerLabel": "시연 회사",
-                "postedAt": "2026-11-25T09:05:00+09:00",
+                "eventId": "P01-event-structure-only",
+                "transactionRef": "P01-SAL-20261125",
+                "accountRef": "P01-B001",
+                "payerLabel": "MOCK_EMPLOYER_P01",
+                "postedAt": "2026-11-25T12:00:00+09:00",
                 "amountKrw": 3200000,
                 "kind": "SALARY"
               }
@@ -1076,9 +1299,9 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "eventId": "evt_01",
-                    "state": "MATCHED",
-                    "salaryId": "sal_01",
+                    "eventId": "P01-event-structure-only",
+                    "state": "UNCONFIRMED",
+                    "salaryId": "P01-SAL-20261125",
                     "notificationSent": false
                   },
                   "error": null
@@ -1120,7 +1343,7 @@
         ],
         "operationId": "getSalary",
         "summary": "이번 급여 입금액·선택 가능액 조회",
-        "description": "실제 확인된 급여, 최신 자기 자금과 기존 확보금 대조. 동일 급여에 계획 존재 시 existingPlanId로 복귀. 미확인 한도 null. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "실제 확인된 급여, 최신 자기 자금과 기존 확보금 대조. 동일 급여에 계획 존재 시 existingPlanId로 복귀. 미확인 한도 null. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천에는 급여 날짜만 있고 trans_at은 null이다. 예시 creditedAt은 화면 형식 테스트에 한해 자료 기준시각을 넣었으며 실제 입금 시각이 아니다. 구현 시 날짜만 있는 원천의 처리 계약 확인 필요.",
         "x-api-id": "API-13",
         "x-feature-id": "F10, F11",
         "x-priority": "P0",
@@ -1154,14 +1377,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "salaryId": "sal_01",
-                    "employerLabel": "시연 회사",
-                    "creditedAt": "2026-11-25T09:05:00+09:00",
+                    "salaryId": "P01-SAL-20261125",
+                    "employerLabel": "모의 급여 (P01)",
+                    "creditedAt": "2026-11-25T12:00:00+09:00",
                     "amountKrw": 3200000,
-                    "selectableMaxKrw": 3200000,
+                    "selectableMaxKrw": null,
                     "currency": "KRW",
                     "existingPlanId": null,
-                    "eligibility": "ELIGIBLE"
+                    "eligibility": "UNCONFIRMED"
                   },
                   "error": null
                 }
@@ -1202,7 +1425,7 @@
         ],
         "operationId": "createPlan",
         "summary": "이번 월급 배분 초안 생성",
-        "description": "선택 원금 >0, 급여 입금액·가용금액 이하. 미배분 월급은 생활비 재원에 한 번만 반영. 동일 급여 계획 유니크; 같은 요청 기존 결과(200), 다른 원금 충돌(409). 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "선택 원금 >0, 급여 입금액·가용금액 이하. 미배분 월급은 생활비 재원에 한 번만 반영. 동일 급여 계획 유니크; 같은 요청 기존 결과(200), 다른 원금 충돌(409). 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-14",
         "x-feature-id": "F11",
         "x-priority": "P0",
@@ -1236,7 +1459,7 @@
                 "$ref": "#/components/schemas/PlanInput"
               },
               "example": {
-                "salaryId": "sal_01",
+                "salaryId": "P01-SAL-20261125",
                 "principalKrw": 3200000
               }
             }
@@ -1253,14 +1476,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "planId": "pl_01",
-                    "salaryId": "sal_01",
+                    "planId": "plan_P01_mock",
+                    "salaryId": "P01-SAL-20261125",
                     "principalKrw": 3200000,
                     "unallocatedKrw": 0,
                     "version": 1,
                     "status": "DRAFT",
                     "selectedCandidateId": null,
-                    "currentRunId": "run_01",
+                    "currentRunId": "run_P01_mock",
                     "approvalId": null
                   },
                   "error": null
@@ -1278,14 +1501,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "planId": "pl_01",
-                    "salaryId": "sal_01",
+                    "planId": "plan_P01_mock",
+                    "salaryId": "P01-SAL-20261125",
                     "principalKrw": 3200000,
                     "unallocatedKrw": 0,
                     "version": 1,
                     "status": "DRAFT",
                     "selectedCandidateId": null,
-                    "currentRunId": "run_01",
+                    "currentRunId": "run_P01_mock",
                     "approvalId": null
                   },
                   "error": null
@@ -1325,7 +1548,7 @@
         ],
         "operationId": "listPlanHistory",
         "summary": "확정 월급 배분 이력",
-        "description": "확정된 계획 최근순, 커서 페이지. 실제 성공한 금액만 actualExecutedKrw에 산입. 미선택/중간 분석 전체 이력 미노출. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "확정된 계획 최근순, 커서 페이지. 실제 성공한 금액만 actualExecutedKrw에 산입. 미선택/중간 분석 전체 이력 미노출. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-26",
         "x-feature-id": "F26",
         "x-priority": "P0",
@@ -1412,7 +1635,7 @@
         ],
         "operationId": "startRun",
         "summary": "분석 시작 또는 실패·보류 후 재시도",
-        "description": "서버에서 계산·마스킹한 자료로 공통 분석→PREPARE→RESPOND→FINALIZE→COMPARE. 기본 10회 모델 호출은 내부. RUNNING 중 중복 실행 금지; 원인 해소 후 retryOfRunId로 재시도. 새 run ID 반환. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "서버에서 계산·마스킹한 자료로 공통 분석→PREPARE→RESPOND→FINALIZE→COMPARE. 기본 10회 모델 호출은 내부. RUNNING 중 중복 실행 금지; 원인 해소 후 retryOfRunId로 재시도. 새 run ID 반환. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-15",
         "x-feature-id": "F12, F13, F14, F15",
         "x-priority": "P0",
@@ -1473,18 +1696,18 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "runId": "run_01",
-                    "planId": "pl_01",
+                    "runId": "run_P01_mock",
+                    "planId": "plan_P01_mock",
                     "planVersion": 1,
                     "revision": 1,
-                    "snapshotId": "snap_01",
+                    "snapshotId": "P01-20261125",
                     "factPackVersion": null,
                     "phase": "ANALYZE",
                     "state": "RUNNING",
                     "mode": "INITIAL",
                     "isCurrent": true,
-                    "currentRunId": "run_01",
-                    "dataAsOf": "2026-11-25T09:05:00+09:00",
+                    "currentRunId": "run_P01_mock",
+                    "dataAsOf": "2026-11-25T12:00:00+09:00",
                     "currentQuestion": null,
                     "speeches": [],
                     "impact": null,
@@ -1529,7 +1752,7 @@
         ],
         "operationId": "getRun",
         "summary": "분석·질문·회의 진행 조회",
-        "description": "현재 질문 최대 1개; phase/state 구분. 공개 발언만 seq로 표시하고 발언 수 고정 금지. 응답의 currentRunId가 변경되면 그 ID로 폴링. GET은 AI 추가 호출 없음. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "현재 질문 최대 1개; phase/state 구분. 공개 발언만 seq로 표시하고 발언 수 고정 금지. 응답의 currentRunId가 변경되면 그 ID로 폴링. GET은 AI 추가 호출 없음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-16",
         "x-feature-id": "F12, F16, F17, F18",
         "x-priority": "P0",
@@ -1563,18 +1786,18 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "runId": "run_01",
-                    "planId": "pl_01",
+                    "runId": "run_P01_mock",
+                    "planId": "plan_P01_mock",
                     "planVersion": 1,
                     "revision": 1,
-                    "snapshotId": "snap_01",
+                    "snapshotId": "P01-20261125",
                     "factPackVersion": null,
                     "phase": "ANALYZE",
                     "state": "RUNNING",
                     "mode": "INITIAL",
                     "isCurrent": true,
-                    "currentRunId": "run_01",
-                    "dataAsOf": "2026-11-25T09:05:00+09:00",
+                    "currentRunId": "run_P01_mock",
+                    "dataAsOf": "2026-11-25T12:00:00+09:00",
                     "currentQuestion": null,
                     "speeches": [],
                     "impact": null,
@@ -1619,7 +1842,7 @@
         ],
         "operationId": "answerQuestion",
         "summary": "분석 질문 답변·건너뛰기",
-        "description": "현재 OPEN 질문·revision·factPackVersion 검사. OPTION은 optionId, DIRECT_AMOUNT는 amountKrw, SKIP은 둘 다 없음. scope는 서버 결정. FACT/GLOBAL 변경 시 새 run/버전, LOCAL은 해당 캐릭터만; 응답 ID로 폴링. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "현재 OPEN 질문·revision·factPackVersion 검사. OPTION은 optionId, DIRECT_AMOUNT는 amountKrw, SKIP은 둘 다 없음. scope는 서버 결정. FACT/GLOBAL 변경 시 새 run/버전, LOCAL은 해당 캐릭터만; 응답 ID로 폴링. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-17",
         "x-feature-id": "F16, F17",
         "x-priority": "P0",
@@ -1676,7 +1899,7 @@
                 "revision": 1,
                 "factPackVersion": null,
                 "answerType": "OPTION",
-                "optionId": "normal",
+                "optionId": "maintain",
                 "globalApplicationConfirmed": true
               }
             }
@@ -1693,18 +1916,18 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "runId": "run_01",
-                    "planId": "pl_01",
+                    "runId": "run_P01_mock",
+                    "planId": "plan_P01_mock",
                     "planVersion": 1,
                     "revision": 1,
-                    "snapshotId": "snap_01",
+                    "snapshotId": "P01-20261125",
                     "factPackVersion": null,
                     "phase": "ANALYZE",
                     "state": "RUNNING",
                     "mode": "INITIAL",
                     "isCurrent": true,
-                    "currentRunId": "run_01",
-                    "dataAsOf": "2026-11-25T09:05:00+09:00",
+                    "currentRunId": "run_P01_mock",
+                    "dataAsOf": "2026-11-25T12:00:00+09:00",
                     "currentQuestion": null,
                     "speeches": [],
                     "impact": null,
@@ -1749,7 +1972,7 @@
         ],
         "operationId": "listCandidates",
         "summary": "세 캐릭터 최종 후보 비교",
-        "description": "COMPARE 완료 및 현재 run에서 조회. 세 안은 독립 전체 원금. 검증 통과한 안만 selectable=true. 실패한 안 표시/부분 선택 정책 미확정. 준비 중이면 409. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "COMPARE 완료 및 현재 run에서 조회. 세 안은 독립 전체 원금. 검증 통과한 안만 selectable=true. 실패한 안 표시/부분 선택 정책 미확정. 준비 중이면 409. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-18",
         "x-feature-id": "F19",
         "x-priority": "P0",
@@ -1784,455 +2007,459 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "runId": "run_01",
+                    "runId": "run_P01_mock",
                     "revision": 1,
                     "factPackVersion": 1,
                     "candidates": [
                       {
-                        "candidateId": "cand_pudding",
+                        "candidateId": "P01-draft-pudding",
                         "role": "PUDDING",
                         "totalNewAllocationKrw": 3200000,
                         "lines": [
                           {
-                            "lineId": "line_0",
+                            "lineId": "P01-line-1",
                             "category": "LIVING",
                             "purpose": "LIVING_RESERVE",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "생활비 재원(계좌 선택 전)",
                             "targetRef": null,
-                            "amountKrw": 1482000,
-                            "existingFundingKrw": null,
+                            "amountKrw": 1250000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "KEEP",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_1",
+                            "lineId": "P01-line-2",
                             "category": "EXTRA_CASH",
                             "purpose": "EXTRA_CASH_RESERVE",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "추가 여유금",
                             "targetRef": null,
-                            "amountKrw": 200000,
-                            "existingFundingKrw": null,
+                            "amountKrw": 1400000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "KEEP",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_2",
+                            "lineId": "P01-line-3",
                             "category": "REQUIRED_DEBT",
                             "purpose": "REQUIRED_PAYMENT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 180000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리 플랫폼WON주택대출",
+                            "targetRef": "P01-L001",
+                            "amountKrw": 500000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
-                            "executionDate": null,
-                            "deadline": null,
+                            "executionDate": "2026-12-15",
+                            "deadline": "2026-12-15",
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_3",
+                            "lineId": "P01-line-4",
                             "category": "EXTRA_DEBT",
                             "purpose": "EXTRA_REPAYMENT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 470000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리 플랫폼WON주택대출",
+                            "targetRef": "P01-L001",
+                            "amountKrw": 0,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_4",
+                            "lineId": "P01-line-5",
                             "category": "SAVING",
                             "purpose": "SAVING_DEPOSIT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 868000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리자유적금",
+                            "targetRef": "P01-S-FREE",
+                            "amountKrw": 50000,
+                            "existingFundingKrw": 250000,
                             "executionTotalKrw": null,
-                            "executionDate": null,
-                            "deadline": null,
+                            "executionDate": "2026-12-07",
+                            "deadline": "2026-12-07",
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안",
+                              "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_5",
+                            "lineId": "P01-line-6",
                             "category": "INVESTMENT",
                             "purpose": "SECURITIES_DEPOSIT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
+                            "targetAccountRef": "P01-SEC001",
+                            "targetLabel": "모의 증권계좌",
+                            "targetRef": "P01-SEC001",
                             "amountKrw": 0,
-                            "existingFundingKrw": null,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           }
                         ],
                         "premises": [
-                          "12/01 기획 시연 가정"
+                          "기존 P01 Seed 기반 화면 테스트 초안",
+                          "생활비 125만원 및 예정 납부는 기존 기준값; 최신 계산기 재검증 필요",
+                          "성향별 배정은 UI 표시용 가정이며 실제 AI 응답 아님"
                         ],
-                        "advantages": [
-                          "UI 구조 예시"
-                        ],
+                        "advantages": [],
                         "drawbacks": [
-                          "실제 상품·견적 검증 필요"
+                          "최신 계산 및 조건 검증 미완료"
                         ],
                         "validationStatus": "CONDITIONAL",
                         "selectable": false,
                         "issues": [
                           {
-                            "code": "MOCK_UNVERIFIED",
-                            "message": "화면 형태 예시: 실제 금융 검증 미실행",
+                            "code": "P01_CALCULATION_NOT_RUN",
+                            "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
                             "retryable": false
                           }
                         ],
-                        "targetScore": 2.5,
+                        "targetScore": null,
                         "postDepositScore": null,
                         "hypotheticalPurchaseScore": null,
                         "scoreGap": null,
                         "finalReason": null
                       },
                       {
-                        "candidateId": "cand_wibi",
+                        "candidateId": "P01-draft-wibi",
                         "role": "WIBI",
                         "totalNewAllocationKrw": 3200000,
                         "lines": [
                           {
-                            "lineId": "line_0",
+                            "lineId": "P01-line-1",
                             "category": "LIVING",
                             "purpose": "LIVING_RESERVE",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "생활비 재원(계좌 선택 전)",
                             "targetRef": null,
-                            "amountKrw": 1482000,
-                            "existingFundingKrw": null,
+                            "amountKrw": 1250000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "KEEP",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_1",
+                            "lineId": "P01-line-2",
                             "category": "EXTRA_CASH",
                             "purpose": "EXTRA_CASH_RESERVE",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "추가 여유금",
                             "targetRef": null,
-                            "amountKrw": 0,
-                            "existingFundingKrw": null,
+                            "amountKrw": 400000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "KEEP",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_2",
+                            "lineId": "P01-line-3",
                             "category": "REQUIRED_DEBT",
                             "purpose": "REQUIRED_PAYMENT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 180000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리 플랫폼WON주택대출",
+                            "targetRef": "P01-L001",
+                            "amountKrw": 500000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
-                            "executionDate": null,
-                            "deadline": null,
+                            "executionDate": "2026-12-15",
+                            "deadline": "2026-12-15",
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_3",
+                            "lineId": "P01-line-4",
                             "category": "EXTRA_DEBT",
                             "purpose": "EXTRA_REPAYMENT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 600000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리 플랫폼WON주택대출",
+                            "targetRef": "P01-L001",
+                            "amountKrw": 1000000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
-                            "executionDate": null,
+                            "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "WAIT",
-                            "quoteRef": null,
+                            "quoteRef": "Q002",
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안",
+                              "견적·실행 날짜 최신 확인 필요"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_4",
+                            "lineId": "P01-line-5",
                             "category": "SAVING",
                             "purpose": "SAVING_DEPOSIT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 200000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리자유적금",
+                            "targetRef": "P01-S-FREE",
+                            "amountKrw": 50000,
+                            "existingFundingKrw": 250000,
                             "executionTotalKrw": null,
-                            "executionDate": null,
-                            "deadline": null,
+                            "executionDate": "2026-12-07",
+                            "deadline": "2026-12-07",
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안",
+                              "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_5",
+                            "lineId": "P01-line-6",
                             "category": "INVESTMENT",
                             "purpose": "SECURITIES_DEPOSIT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 738000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-SEC001",
+                            "targetLabel": "모의 증권계좌",
+                            "targetRef": "P01-SEC001",
+                            "amountKrw": 0,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           }
                         ],
                         "premises": [
-                          "12/01 기획 시연 가정"
+                          "기존 P01 Seed 기반 화면 테스트 초안",
+                          "생활비 125만원 및 예정 납부는 기존 기준값; 최신 계산기 재검증 필요",
+                          "성향별 배정은 UI 표시용 가정이며 실제 AI 응답 아님"
                         ],
-                        "advantages": [
-                          "UI 구조 예시"
-                        ],
+                        "advantages": [],
                         "drawbacks": [
-                          "실제 상품·견적 검증 필요"
+                          "최신 계산 및 조건 검증 미완료"
                         ],
                         "validationStatus": "CONDITIONAL",
                         "selectable": false,
                         "issues": [
                           {
-                            "code": "MOCK_UNVERIFIED",
-                            "message": "화면 형태 예시: 실제 금융 검증 미실행",
+                            "code": "P01_CALCULATION_NOT_RUN",
+                            "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
                             "retryable": false
                           }
                         ],
-                        "targetScore": 2.5,
+                        "targetScore": null,
                         "postDepositScore": null,
                         "hypotheticalPurchaseScore": null,
                         "scoreGap": null,
                         "finalReason": null
                       },
                       {
-                        "candidateId": "cand_duji",
+                        "candidateId": "P01-draft-duji",
                         "role": "DUJI",
                         "totalNewAllocationKrw": 3200000,
                         "lines": [
                           {
-                            "lineId": "line_0",
+                            "lineId": "P01-line-1",
                             "category": "LIVING",
                             "purpose": "LIVING_RESERVE",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "생활비 재원(계좌 선택 전)",
                             "targetRef": null,
-                            "amountKrw": 1482000,
-                            "existingFundingKrw": null,
+                            "amountKrw": 1250000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "KEEP",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_1",
+                            "lineId": "P01-line-2",
                             "category": "EXTRA_CASH",
                             "purpose": "EXTRA_CASH_RESERVE",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "추가 여유금",
                             "targetRef": null,
-                            "amountKrw": 0,
-                            "existingFundingKrw": null,
+                            "amountKrw": 400000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "KEEP",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_2",
+                            "lineId": "P01-line-3",
                             "category": "REQUIRED_DEBT",
                             "purpose": "REQUIRED_PAYMENT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 180000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리 플랫폼WON주택대출",
+                            "targetRef": "P01-L001",
+                            "amountKrw": 500000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
-                            "executionDate": null,
-                            "deadline": null,
+                            "executionDate": "2026-12-15",
+                            "deadline": "2026-12-15",
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_3",
+                            "lineId": "P01-line-4",
                             "category": "EXTRA_DEBT",
                             "purpose": "EXTRA_REPAYMENT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리 플랫폼WON주택대출",
+                            "targetRef": "P01-L001",
                             "amountKrw": 0,
-                            "existingFundingKrw": null,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_4",
+                            "lineId": "P01-line-5",
                             "category": "SAVING",
                             "purpose": "SAVING_DEPOSIT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 200000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-B001",
+                            "targetLabel": "우리자유적금",
+                            "targetRef": "P01-S-FREE",
+                            "amountKrw": 50000,
+                            "existingFundingKrw": 250000,
                             "executionTotalKrw": null,
-                            "executionDate": null,
-                            "deadline": null,
+                            "executionDate": "2026-12-07",
+                            "deadline": "2026-12-07",
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안",
+                              "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           },
                           {
-                            "lineId": "line_5",
+                            "lineId": "P01-line-6",
                             "category": "INVESTMENT",
                             "purpose": "SECURITIES_DEPOSIT",
-                            "targetAccountRef": null,
-                            "targetLabel": null,
-                            "targetRef": null,
-                            "amountKrw": 1338000,
-                            "existingFundingKrw": null,
+                            "targetAccountRef": "P01-SEC001",
+                            "targetLabel": "모의 증권계좌",
+                            "targetRef": "P01-SEC001",
+                            "amountKrw": 1000000,
+                            "existingFundingKrw": 0,
                             "executionTotalKrw": null,
                             "executionDate": null,
                             "deadline": null,
                             "timing": "WAIT",
                             "quoteRef": null,
                             "conditions": [
-                              "형식 예시·실행 불가"
+                              "화면용 미검증 초안"
                             ],
                             "effects": [],
                             "certainty": "UNKNOWN"
                           }
                         ],
                         "premises": [
-                          "12/01 기획 시연 가정"
+                          "기존 P01 Seed 기반 화면 테스트 초안",
+                          "생활비 125만원 및 예정 납부는 기존 기준값; 최신 계산기 재검증 필요",
+                          "성향별 배정은 UI 표시용 가정이며 실제 AI 응답 아님"
                         ],
-                        "advantages": [
-                          "UI 구조 예시"
-                        ],
+                        "advantages": [],
                         "drawbacks": [
-                          "실제 상품·견적 검증 필요"
+                          "최신 계산 및 조건 검증 미완료"
                         ],
                         "validationStatus": "CONDITIONAL",
                         "selectable": false,
                         "issues": [
                           {
-                            "code": "MOCK_UNVERIFIED",
-                            "message": "화면 형태 예시: 실제 금융 검증 미실행",
+                            "code": "P01_CALCULATION_NOT_RUN",
+                            "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
                             "retryable": false
                           }
                         ],
-                        "targetScore": 2.5,
+                        "targetScore": null,
                         "postDepositScore": null,
                         "hypotheticalPurchaseScore": null,
                         "scoreGap": null,
@@ -2279,7 +2506,7 @@
         ],
         "operationId": "selectCandidate",
         "summary": "검증된 후보 하나 선택",
-        "description": "현재 동일 plan/run/revision/factPackVersion의 VALID 최종 후보만 선택. 최초 원안 불변, 승인 전 거래 항목 생성 금지. 동일 선택은 기존 결과; 다른 후보로 재선택 정책은 팀 확인(현재 보류). 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "현재 동일 plan/run/revision/factPackVersion의 VALID 최종 후보만 선택. 최초 원안 불변, 승인 전 거래 항목 생성 금지. 동일 선택은 기존 결과; 다른 후보로 재선택 정책은 팀 확인(현재 보류). 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-19",
         "x-feature-id": "F19",
         "x-priority": "P0",
@@ -2313,8 +2540,8 @@
                 "$ref": "#/components/schemas/Select"
               },
               "example": {
-                "candidateId": "cand_wibi",
-                "runId": "run_01",
+                "candidateId": "P01-draft-wibi",
+                "runId": "run_P01_mock",
                 "revision": 1,
                 "factPackVersion": 1,
                 "planVersion": 1
@@ -2333,14 +2560,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "planId": "pl_01",
-                    "salaryId": "sal_01",
+                    "planId": "plan_P01_mock",
+                    "salaryId": "P01-SAL-20261125",
                     "principalKrw": 3200000,
                     "unallocatedKrw": 0,
                     "version": 1,
                     "status": "DRAFT",
                     "selectedCandidateId": null,
-                    "currentRunId": "run_01",
+                    "currentRunId": "run_P01_mock",
                     "approvalId": null
                   },
                   "error": null
@@ -2382,7 +2609,7 @@
         ],
         "operationId": "revisePlan",
         "summary": "선택한 계획 수정 및 비동기 비교",
-        "description": "기존 시트 201 Impact 대신 202 Run으로 접수, GET /runs/{runId}의 impact에서 결과 확인. 최초 원안 불변, 수정안 전체 신규 합계/일정/계약/견적/점수 서버 재계산. 위반 시 executable=false, 승인 불가. 새 금액·대상 임의 추가는 범위 협의. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "기존 시트 201 Impact 대신 202 Run으로 접수, GET /runs/{runId}의 impact에서 결과 확인. 최초 원안 불변, 수정안 전체 신규 합계/일정/계약/견적/점수 서버 재계산. 위반 시 executable=false, 승인 불가. 새 금액·대상 임의 추가는 범위 협의. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-20",
         "x-feature-id": "F20",
         "x-priority": "P0",
@@ -2429,33 +2656,33 @@
                 "planVersion": 1,
                 "items": [
                   {
-                    "lineId": "line_0",
-                    "amountKrw": 1482000,
+                    "lineId": "P01-line-1",
+                    "amountKrw": 1250000,
                     "executionDate": null
                   },
                   {
-                    "lineId": "line_1",
+                    "lineId": "P01-line-2",
+                    "amountKrw": 450000,
+                    "executionDate": null
+                  },
+                  {
+                    "lineId": "P01-line-3",
+                    "amountKrw": 500000,
+                    "executionDate": "2026-12-15"
+                  },
+                  {
+                    "lineId": "P01-line-4",
+                    "amountKrw": 950000,
+                    "executionDate": null
+                  },
+                  {
+                    "lineId": "P01-line-5",
                     "amountKrw": 50000,
-                    "executionDate": null
+                    "executionDate": "2026-12-07"
                   },
                   {
-                    "lineId": "line_2",
-                    "amountKrw": 180000,
-                    "executionDate": null
-                  },
-                  {
-                    "lineId": "line_3",
-                    "amountKrw": 600000,
-                    "executionDate": null
-                  },
-                  {
-                    "lineId": "line_4",
-                    "amountKrw": 150000,
-                    "executionDate": null
-                  },
-                  {
-                    "lineId": "line_5",
-                    "amountKrw": 738000,
+                    "lineId": "P01-line-6",
+                    "amountKrw": 0,
                     "executionDate": null
                   }
                 ]
@@ -2474,22 +2701,305 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "runId": "run_01",
-                    "planId": "pl_01",
-                    "planVersion": 1,
-                    "revision": 1,
-                    "snapshotId": "snap_01",
-                    "factPackVersion": null,
-                    "phase": "ANALYZE",
-                    "state": "RUNNING",
-                    "mode": "INITIAL",
+                    "runId": "run_P01_edit_mock",
+                    "planId": "plan_P01_mock",
+                    "planVersion": 2,
+                    "revision": 2,
+                    "snapshotId": "P01-20261125",
+                    "factPackVersion": 1,
+                    "phase": "USER_EDIT",
+                    "state": "BLOCKED",
+                    "mode": "USER_EDIT",
                     "isCurrent": true,
-                    "currentRunId": "run_01",
-                    "dataAsOf": "2026-11-25T09:05:00+09:00",
+                    "currentRunId": "run_P01_edit_mock",
+                    "dataAsOf": "2026-11-25T12:00:00+09:00",
                     "currentQuestion": null,
                     "speeches": [],
-                    "impact": null,
-                    "issues": []
+                    "impact": {
+                      "planVersion": 2,
+                      "original": [
+                        {
+                          "lineId": "P01-line-1",
+                          "category": "LIVING",
+                          "purpose": "LIVING_RESERVE",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "생활비 재원(계좌 선택 전)",
+                          "targetRef": null,
+                          "amountKrw": 1250000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "KEEP",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-2",
+                          "category": "EXTRA_CASH",
+                          "purpose": "EXTRA_CASH_RESERVE",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "추가 여유금",
+                          "targetRef": null,
+                          "amountKrw": 400000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "KEEP",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-3",
+                          "category": "REQUIRED_DEBT",
+                          "purpose": "REQUIRED_PAYMENT",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "우리 플랫폼WON주택대출",
+                          "targetRef": "P01-L001",
+                          "amountKrw": 500000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": "2026-12-15",
+                          "deadline": "2026-12-15",
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-4",
+                          "category": "EXTRA_DEBT",
+                          "purpose": "EXTRA_REPAYMENT",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "우리 플랫폼WON주택대출",
+                          "targetRef": "P01-L001",
+                          "amountKrw": 1000000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": "2026-12-01",
+                          "deadline": null,
+                          "timing": "WAIT",
+                          "quoteRef": "Q002",
+                          "conditions": [
+                            "화면용 미검증 초안",
+                            "견적·실행 날짜 최신 확인 필요"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-5",
+                          "category": "SAVING",
+                          "purpose": "SAVING_DEPOSIT",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "우리자유적금",
+                          "targetRef": "P01-S-FREE",
+                          "amountKrw": 50000,
+                          "existingFundingKrw": 250000,
+                          "executionTotalKrw": null,
+                          "executionDate": "2026-12-07",
+                          "deadline": "2026-12-07",
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안",
+                            "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-6",
+                          "category": "INVESTMENT",
+                          "purpose": "SECURITIES_DEPOSIT",
+                          "targetAccountRef": "P01-SEC001",
+                          "targetLabel": "모의 증권계좌",
+                          "targetRef": "P01-SEC001",
+                          "amountKrw": 0,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        }
+                      ],
+                      "edited": [
+                        {
+                          "lineId": "P01-line-1",
+                          "category": "LIVING",
+                          "purpose": "LIVING_RESERVE",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "생활비 재원(계좌 선택 전)",
+                          "targetRef": null,
+                          "amountKrw": 1250000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "KEEP",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-2",
+                          "category": "EXTRA_CASH",
+                          "purpose": "EXTRA_CASH_RESERVE",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "추가 여유금",
+                          "targetRef": null,
+                          "amountKrw": 450000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "KEEP",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-3",
+                          "category": "REQUIRED_DEBT",
+                          "purpose": "REQUIRED_PAYMENT",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "우리 플랫폼WON주택대출",
+                          "targetRef": "P01-L001",
+                          "amountKrw": 500000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": "2026-12-15",
+                          "deadline": "2026-12-15",
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-4",
+                          "category": "EXTRA_DEBT",
+                          "purpose": "EXTRA_REPAYMENT",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "우리 플랫폼WON주택대출",
+                          "targetRef": "P01-L001",
+                          "amountKrw": 950000,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안",
+                            "견적·실행 날짜 최신 확인 필요"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-5",
+                          "category": "SAVING",
+                          "purpose": "SAVING_DEPOSIT",
+                          "targetAccountRef": "P01-B001",
+                          "targetLabel": "우리자유적금",
+                          "targetRef": "P01-S-FREE",
+                          "amountKrw": 50000,
+                          "existingFundingKrw": 250000,
+                          "executionTotalKrw": null,
+                          "executionDate": "2026-12-07",
+                          "deadline": "2026-12-07",
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안",
+                            "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        },
+                        {
+                          "lineId": "P01-line-6",
+                          "category": "INVESTMENT",
+                          "purpose": "SECURITIES_DEPOSIT",
+                          "targetAccountRef": "P01-SEC001",
+                          "targetLabel": "모의 증권계좌",
+                          "targetRef": "P01-SEC001",
+                          "amountKrw": 0,
+                          "existingFundingKrw": 0,
+                          "executionTotalKrw": null,
+                          "executionDate": null,
+                          "deadline": null,
+                          "timing": "WAIT",
+                          "quoteRef": null,
+                          "conditions": [
+                            "화면용 미검증 초안"
+                          ],
+                          "effects": [],
+                          "certainty": "UNKNOWN"
+                        }
+                      ],
+                      "changes": [
+                        {
+                          "lineId": "P01-line-2",
+                          "deltaKrw": 50000,
+                          "description": "여유금 증가 화면 테스트"
+                        },
+                        {
+                          "lineId": "P01-line-4",
+                          "deltaKrw": -50000,
+                          "description": "추가상환 감액: 변경 금액의 견적 필요"
+                        }
+                      ],
+                      "executable": false,
+                      "benefits": [],
+                      "tradeoffs": [
+                        "변경 금액 및 견적 검증 필요"
+                      ],
+                      "issues": [
+                        {
+                          "code": "P01_CALCULATION_NOT_RUN",
+                          "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
+                          "retryable": false
+                        }
+                      ],
+                      "originalPostDepositScore": null,
+                      "editedPostDepositScore": null,
+                      "comparisonAsOf": "2026-11-25T12:00:00+09:00"
+                    },
+                    "issues": [
+                      {
+                        "code": "P01_CALCULATION_NOT_RUN",
+                        "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
+                        "retryable": false
+                      }
+                    ]
                   },
                   "error": null
                 }
@@ -2530,7 +3040,7 @@
         ],
         "operationId": "approvePlan",
         "summary": "최신 선택·수정안 고객 승인",
-        "description": "현재 planVersion/run/revision 및 검증 완료, 고객 확인. 승인된 항목만 생성. KEEP은 송금 작업 아님. 동일 승인 반복은 200 기존 결과. approvalId 서버 발행 핸들 저장/유효성 확인 필요. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "현재 planVersion/run/revision 및 검증 완료, 고객 확인. 승인된 항목만 생성. KEEP은 송금 작업 아님. 동일 승인 반복은 200 기존 결과. approvalId 서버 발행 핸들 저장/유효성 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-21",
         "x-feature-id": "F21",
         "x-priority": "P0",
@@ -2576,7 +3086,7 @@
               },
               "example": {
                 "planVersion": 2,
-                "runId": "run_edit",
+                "runId": "run_P01_edit_mock",
                 "revision": 2,
                 "confirmed": true
               }
@@ -2594,9 +3104,9 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "planId": "pl_demo_approved",
+                    "planId": "plan_P01_mock",
                     "planVersion": 3,
-                    "approvalId": "approval_mock",
+                    "approvalId": "P01-approval-structure-only",
                     "items": []
                   },
                   "error": null
@@ -2614,9 +3124,9 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "planId": "pl_demo_approved",
+                    "planId": "plan_P01_mock",
                     "planVersion": 3,
-                    "approvalId": "approval_mock",
+                    "approvalId": "P01-approval-structure-only",
                     "items": []
                   },
                   "error": null
@@ -2658,7 +3168,7 @@
         ],
         "operationId": "executeItem",
         "summary": "고객 확인 후 항목별 모의 실행",
-        "description": "API-29의 유효 checkRef와 승인 ID·금액·버전 대조, 실행 직전 재검증. 요청액은 총 출금액. 견적/조건 변경 시 재승인 필요. 실행 성공 금액만 반영. 동일 키 기존 결과, 다른 키의 중복 성공도 차단. 증권 입금은 매수 아님. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "API-29의 유효 checkRef와 승인 ID·금액·버전 대조, 실행 직전 재검증. 요청액은 총 출금액. 견적/조건 변경 시 재승인 필요. 실행 성공 금액만 반영. 동일 키 기존 결과, 다른 키의 중복 성공도 차단. 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-22",
         "x-feature-id": "F22, F23",
         "x-priority": "P0",
@@ -2715,10 +3225,10 @@
                 "$ref": "#/components/schemas/Execute"
               },
               "example": {
-                "approvalId": "approval_mock",
+                "approvalId": "P01-approval-structure-only",
                 "planVersion": 3,
-                "checkRef": "check_mock_only",
-                "requestedKrw": 200000,
+                "checkRef": "P01-check-structure-only",
+                "requestedKrw": 1000000,
                 "confirmed": true
               }
             }
@@ -2735,14 +3245,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "executionId": "exe_01",
-                    "lineId": "item_01",
+                    "executionId": "P01-execution-structure-only",
+                    "lineId": "P01-line-4",
                     "status": "PENDING",
-                    "requestedKrw": 200000,
+                    "requestedKrw": 1000000,
                     "executedKrw": null,
-                    "remainingKrw": 200000,
-                    "asOf": "2026-11-25T09:05:00+09:00",
-                    "reason": null,
+                    "remainingKrw": 1000000,
+                    "asOf": "2026-11-25T12:00:00+09:00",
+                    "reason": "구조 예시; 실제 P01 실행 기록 없음",
                     "investmentFollowupAvailable": false
                   },
                   "error": null
@@ -2760,14 +3270,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "executionId": "exe_01",
-                    "lineId": "item_01",
+                    "executionId": "P01-execution-structure-only",
+                    "lineId": "P01-line-4",
                     "status": "PENDING",
-                    "requestedKrw": 200000,
+                    "requestedKrw": 1000000,
                     "executedKrw": null,
-                    "remainingKrw": 200000,
-                    "asOf": "2026-11-25T09:05:00+09:00",
-                    "reason": null,
+                    "remainingKrw": 1000000,
+                    "asOf": "2026-11-25T12:00:00+09:00",
+                    "reason": "구조 예시; 실제 P01 실행 기록 없음",
                     "investmentFollowupAvailable": false
                   },
                   "error": null
@@ -2809,7 +3319,7 @@
         ],
         "operationId": "getExecution",
         "summary": "모의 실행 결과 조회",
-        "description": "PENDING/UNKNOWN은 결과부터 확인. PARTIALLY_SUCCEEDED는 실행 요청 일부 성공, 잔여액만 재검토 가능. 증권입금 성공 후 후속 안내 가능. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "PENDING/UNKNOWN은 결과부터 확인. PARTIALLY_SUCCEEDED는 실행 요청 일부 성공, 잔여액만 재검토 가능. 증권입금 성공 후 후속 안내 가능. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-23",
         "x-feature-id": "F22, F23",
         "x-priority": "P0",
@@ -2841,14 +3351,14 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "executionId": "exe_01",
-                    "lineId": "item_01",
+                    "executionId": "P01-execution-structure-only",
+                    "lineId": "P01-line-4",
                     "status": "PENDING",
-                    "requestedKrw": 200000,
+                    "requestedKrw": 1000000,
                     "executedKrw": null,
-                    "remainingKrw": 200000,
-                    "asOf": "2026-11-25T09:05:00+09:00",
-                    "reason": null,
+                    "remainingKrw": 1000000,
+                    "asOf": "2026-11-25T12:00:00+09:00",
+                    "reason": "구조 예시; 실제 P01 실행 기록 없음",
                     "investmentFollowupAvailable": false
                   },
                   "error": null
@@ -2890,7 +3400,7 @@
         ],
         "operationId": "getDashboard",
         "summary": "생활비·추가 여유금·모든 미실행 항목",
-        "description": "승인·실제 성공 계획만 반영. 예정 지출·남은 생활비·사용액·별도 여유금. KEEP 항목은 pending 제외. 계획 없으면 금액 null. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "승인·실제 성공 계획만 반영. 예정 지출·남은 생활비·사용액·별도 여유금. KEEP 항목은 pending 제외. 계획 없으면 금액 null. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-24",
         "x-feature-id": "F09, F24",
         "x-priority": "P0",
@@ -2920,8 +3430,8 @@
                     "spentKrw": null,
                     "extraCashKrw": null,
                     "pending": [],
-                    "currentSalaryId": "sal_01",
-                    "asOf": "2026-11-25T09:05:00+09:00"
+                    "currentSalaryId": "P01-SAL-20261125",
+                    "asOf": "2026-11-25T12:00:00+09:00"
                   },
                   "error": null
                 }
@@ -2962,7 +3472,7 @@
         ],
         "operationId": "getCalendar",
         "summary": "월간 금융 캘린더",
-        "description": "month=YYYY-MM KST, 예정·실제·추정 구분. 미선택 후보 제외. 원천/실행 중복 제거, 같은 날 입출금 시 파란 마커(IN), 상세 모두. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "month=YYYY-MM KST, 예정·실제·추정 구분. 미선택 후보 제외. 원천/실행 중복 제거, 같은 날 입출금 시 파란 마커(IN), 상세 모두. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-25",
         "x-feature-id": "F25",
         "x-priority": "P0",
@@ -2996,9 +3506,107 @@
                 "example": {
                   "success": true,
                   "data": {
-                    "month": "2026-11",
-                    "entries": [],
-                    "days": []
+                    "month": "2026-12",
+                    "entries": [
+                      {
+                        "entryId": "P01-PCF-VAR",
+                        "date": "2026-12-04",
+                        "direction": "OUT",
+                        "amountKrw": 200000,
+                        "label": "예상 생활비",
+                        "state": "ESTIMATED",
+                        "certainty": "ESTIMATED"
+                      },
+                      {
+                        "entryId": "P01-PCF-CARD-DEC",
+                        "date": "2026-12-21",
+                        "direction": "OUT",
+                        "amountKrw": 300000,
+                        "label": "카드 결제",
+                        "state": "SCHEDULED",
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "entryId": "P01-PCF-L-SCH-01",
+                        "date": "2026-12-15",
+                        "direction": "OUT",
+                        "amountKrw": 500000,
+                        "label": "우리 플랫폼WON주택대출",
+                        "state": "ESTIMATED",
+                        "certainty": "ESTIMATED"
+                      },
+                      {
+                        "entryId": "P01-PCF-SAVE-DEC",
+                        "date": "2026-12-07",
+                        "direction": "OUT",
+                        "amountKrw": 300000,
+                        "label": "우리자유적금",
+                        "state": "ESTIMATED",
+                        "certainty": "ESTIMATED"
+                      }
+                    ],
+                    "days": [
+                      {
+                        "date": "2026-12-04",
+                        "marker": "OUT",
+                        "entries": [
+                          {
+                            "entryId": "P01-PCF-VAR",
+                            "date": "2026-12-04",
+                            "direction": "OUT",
+                            "amountKrw": 200000,
+                            "label": "예상 생활비",
+                            "state": "ESTIMATED",
+                            "certainty": "ESTIMATED"
+                          }
+                        ]
+                      },
+                      {
+                        "date": "2026-12-07",
+                        "marker": "OUT",
+                        "entries": [
+                          {
+                            "entryId": "P01-PCF-SAVE-DEC",
+                            "date": "2026-12-07",
+                            "direction": "OUT",
+                            "amountKrw": 300000,
+                            "label": "우리자유적금",
+                            "state": "ESTIMATED",
+                            "certainty": "ESTIMATED"
+                          }
+                        ]
+                      },
+                      {
+                        "date": "2026-12-15",
+                        "marker": "OUT",
+                        "entries": [
+                          {
+                            "entryId": "P01-PCF-L-SCH-01",
+                            "date": "2026-12-15",
+                            "direction": "OUT",
+                            "amountKrw": 500000,
+                            "label": "우리 플랫폼WON주택대출",
+                            "state": "ESTIMATED",
+                            "certainty": "ESTIMATED"
+                          }
+                        ]
+                      },
+                      {
+                        "date": "2026-12-21",
+                        "marker": "OUT",
+                        "entries": [
+                          {
+                            "entryId": "P01-PCF-CARD-DEC",
+                            "date": "2026-12-21",
+                            "direction": "OUT",
+                            "amountKrw": 300000,
+                            "label": "카드 결제",
+                            "state": "SCHEDULED",
+                            "certainty": "CONFIRMED"
+                          }
+                        ]
+                      }
+                    ]
                   },
                   "error": null
                 }
@@ -3039,7 +3647,7 @@
         ],
         "operationId": "getPlan",
         "summary": "선택 원안·최신안·실행 상세",
-        "description": "최초 선택 원안, 최신 수정안 및 실행 영수증 분리. 승인 전에는 실제 실행 항목이 없음. 다른 두 후보는 저장된 실제 자산/캘린더에 반영하지 않음. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "최초 선택 원안, 최신 수정안 및 실행 영수증 분리. 승인 전에는 실제 실행 항목이 없음. 다른 두 후보는 저장된 실제 자산/캘린더에 반영하지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-27",
         "x-feature-id": "F20, F26",
         "x-priority": "P0",
@@ -3074,14 +3682,14 @@
                   "success": true,
                   "data": {
                     "plan": {
-                      "planId": "pl_01",
-                      "salaryId": "sal_01",
+                      "planId": "plan_P01_mock",
+                      "salaryId": "P01-SAL-20261125",
                       "principalKrw": 3200000,
                       "unallocatedKrw": 0,
                       "version": 1,
                       "status": "DRAFT",
                       "selectedCandidateId": null,
-                      "currentRunId": "run_01",
+                      "currentRunId": "run_P01_mock",
                       "approvalId": null
                     },
                     "original": [],
@@ -3129,7 +3737,7 @@
         ],
         "operationId": "login",
         "summary": "모의 고객 ID·비밀번호 로그인",
-        "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-28",
         "x-feature-id": "F01",
         "x-priority": "P0",
@@ -3212,7 +3820,7 @@
         ],
         "operationId": "checkExecution",
         "summary": "모의 실행 전 금액·견적·잔액 확인",
-        "description": "승인 항목만. KEEP 제외. 당일 잔액·미실행액·약정·견적 및 실제 완료 대조. READY만 checkRef 발행, 변경 시 NEEDS_REVIEW 또는 BLOCKED, 실행 없음. checkRef 저장/서명·유효시간 정책 확인 필요. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "승인 항목만. KEEP 제외. 당일 잔액·미실행액·약정·견적 및 실제 완료 대조. READY만 checkRef 발행, 변경 시 NEEDS_REVIEW 또는 BLOCKED, 실행 없음. checkRef 저장/서명·유효시간 정책 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-29",
         "x-feature-id": "F22",
         "x-priority": "P0",
@@ -3257,9 +3865,10 @@
                 "$ref": "#/components/schemas/ExecutionCheckInput"
               },
               "example": {
-                "approvalId": "approval_mock",
+                "approvalId": "P01-approval-structure-only",
                 "planVersion": 3,
-                "requestedKrw": 200000
+                "requestedKrw": 1000000,
+                "requestedPrincipalKrw": 1000000
               }
             }
           }
@@ -3277,21 +3886,21 @@
                   "data": {
                     "checkRef": null,
                     "status": "BLOCKED",
-                    "lineId": "item_01",
-                    "approvalId": "approval_mock",
+                    "lineId": "P01-line-4",
+                    "approvalId": "P01-approval-structure-only",
                     "planVersion": 3,
-                    "requestedKrw": 200000,
-                    "remainingKrw": 200000,
+                    "requestedKrw": 1000000,
+                    "remainingKrw": 1000000,
                     "currentlyExecutableKrw": null,
                     "availableKrw": null,
                     "quote": null,
-                    "checkedAt": "2026-11-25T09:05:00+09:00",
+                    "checkedAt": "2026-11-25T12:00:00+09:00",
                     "expiresAt": null,
                     "requiresReapproval": true,
                     "issues": [
                       {
-                        "code": "MOCK_UNVERIFIED",
-                        "message": "화면 형태 예시: 실제 금융 검증 미실행",
+                        "code": "P01_CALCULATION_NOT_RUN",
+                        "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
                         "retryable": false
                       }
                     ]

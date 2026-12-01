@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "f9be292b266e2243033347cdcd5648b0e807b0bf",
+  "personaId": "P01",
+  "snapshotId": "P01-20261125",
+  "salaryKrw": 3200000,
+  "salaryDate": "2026-11-25",
+  "nextPayday": "2026-12-24",
+  "salaryAccountBalanceKrw": 3450000,
+  "otherAccountBalanceKrw": 5350000,
+  "existingLivingBaselineKrw": 1250000,
+  "plannedRequiredLoanKrw": 500000,
+  "maintainedSavingsKrw": 300000,
+  "existingReservedSavingsKrw": 250000,
+  "illustrativeNewSavingsTopupKrw": 50000,
+  "illustrativeRemainderKrw": 1400000,
+  "financialAssetsKrw": 23200000,
+  "loanPrincipalKrw": 85000000,
+  "targetScore": null,
+  "latestCalculationStatus": "NOT_RUN",
+  "candidateStatus": "CONDITIONAL",
+  "sourceNotes": "원본 예정 흐름 단순 합계 및 차감. 최신 정책의 백엔드 계산/AI 결과 아님. 실제 생활비 예측·가용액·목표점수 검증 전."
+}

@@ -7,8 +7,8 @@
     "spentKrw": null,
     "extraCashKrw": null,
     "pending": [],
-    "currentSalaryId": "sal_01",
-    "asOf": "2026-11-25T09:05:00+09:00"
+    "currentSalaryId": "P01-SAL-20261125",
+    "asOf": "2026-11-25T12:00:00+09:00"
   },
   "error": null
 }
