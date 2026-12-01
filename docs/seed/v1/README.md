@@ -1,3 +1,5 @@
+> **최신 ERD v2.1용 Seed:** [v2.1 검토안](../v2.1/README.md). 아래 v1.1은 이전 ERD v2.0 재현용입니다. 금융 원천과 독립 검산은 보존했습니다.
+
 # 우리WON 페이데이 P0 데이터 Seed (review)
 
 - 관련 이슈: #53, #3, #48, #52. ERD v2.0 review commit `2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec` (`docs/erd/v2.0/schema.sql`). 아직 develop에 병합되지 않았으며 실제 Entity와 enum은 확정 전입니다.

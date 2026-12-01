@@ -1,0 +1,36 @@
+# 금융 데이터 Seed v2.1 — 최신 기획 적용 검토안
+
+## 무엇을 변경했나요?
+기획의 기능·정책은 12/01 11:17 최신 노션 기획안, 개발·시연 금융 데이터는 [기존 구축 P01~P05 원본](https://github.com/won-payday/backend/blob/f9be292b266e2243033347cdcd5648b0e807b0bf/docs/seed/v1/customer/customer_seed.json)을 기준으로 합니다. **금융상품, 잔액, 급여, 거래, 계약, 금리, 고객별 기존 선호 및 독립 검산 정답은 바꾸지 않았습니다.** 기존 v1.1은 v2.0 재현용으로 유지하고 v2.1을 별도 버전으로 등록합니다.
+
+| 변경 | 설명 |
+|---|---|
+| 로그인 ID | 기존 P01~P05에 같은 이름의 시연용 ID 추가. 기존 비밀번호 해시는 비활성 sentinel 유지(로그인 성공 불가). 실제 비밀번호는 인증 구현 후 로컬에서 별도로 안전하게 설정. |
+| 기존 확보금 | P01·P04 각 250,000원을 fund_reservation에 저장하고 각자의 300,000원 적금 예정 건에 연결. 예정일 12/05, 처리일 12/07은 기존 원천과 일치. 신규 월급으로 250,000원을 다시 확보하지 않도록 재원 구분. |
+| 금융상품 점수 근거 | 기존 공식 투자설명서 위험등급 5(삼성), 1(NH)을 최신 설계의 7-등급 규칙으로 2점, 6점으로 변환하여 근거 테이블 및 보유 종목에 연결. 정책 버전은 리뷰용 식별자. 설명서 기준일의 값이며 현재 판매사 적용 등급/전체 포트폴리오 점수/미래 수익이 아님. |
+| 연결 상태 | 기존 P04/P05의 증권 미연결 2건만 저장. 조회 성공·실패를 고객 동의/철회 사실로 바꾸지 않음. 동의 미확인 기관은 새 연결 정보 없음. |
+| 최신 설정 | 목표 자산 구성 점수, 생활비 계좌, 알림 동의는 원본에 없으므로 NULL. 기존 위험자산 비율을 목표 점수로 임의 변환하지 않음. |
+| 예정 현금흐름·만기 | 기존 예정 출금은 OUT, 만기 지급액/일자는 미확인, 만기 지급 상태 UNKNOWN. 새 수입·분석·후보·승인·실행 기록을 생성하지 않음. |
+
+## 데이터 규모
+- 원본 상품 24행, 고객 데이터 482행 → 고객 Seed 488행(기존 확보금 2 + 명시 미연결 2 + 상품 점수 근거 2).
+- 총 512행 / 데이터가 있는 31개 테이블. 전체 ERD 41개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
+- [최신 고객 JSON](customer/customer_seed.json), [최신 고객 적재 SQL](customer/seed_customers.sql), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json).
+- 기존 [독립 검산 자료](../v1/VERIFICATION.md) 58건과 기대값은 그대로 보존. 최신 백엔드 계산 정책에 대한 검증은 실제 계산기 구현 후 수행.
+
+## 로컬 개인 검토 DB에서만 사용
+이 PR의 기존 v1.1 SQL을 이미 실행한 DB에 이 버전을 덧붙이지 마세요. 기존 데이터가 들어 있는 DB의 마이그레이션은 별도 변경 SQL·리뷰가 필요합니다. **공유 DEV/PRD에는 실행하지 않습니다.** 기존 개인 DB를 삭제하거나 덮어쓰지 말고 별도 PostgreSQL 인스턴스/새 빈 개인 DB를 준비하세요. SQL에는 DB 이름 payday_seed_review 및 중복 방지 가드가 있습니다.
+
+최신 [ERD v2.1 참고 DDL](https://github.com/won-payday/backend/blob/542a7228ce006be7b8021bf0d4610d3a2dd50ebd/docs/erd/v2.1/schema.sql)을 같은 커밋 기준으로 준비합니다. 아래 명령은 저장소 루트에서 실행하는 예시이며 실제 실행한 기록이 아닙니다.
+
+```bash
+git fetch origin 'docs/#47-erd-v2-review'
+git show 542a7228ce006be7b8021bf0d4610d3a2dd50ebd:docs/erd/v2.1/schema.sql > schema-v2.1-review.sql
+# 새 빈 개인 DB(payday_seed_review) 준비 후:
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f schema-v2.1-review.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/seed_products.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/customer/seed_customers.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_seed_counts.sql
+```
+
+Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하지 마세요. 기존 실제 거래·개인 데이터·비밀값 없음. 새 SQL 및 JPA/Repository/실제 LLM·금융 계산 검증은 미실행. 현재 정적 검사만 확인.
