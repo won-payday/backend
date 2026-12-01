@@ -39,7 +39,7 @@ def key_columns(key, relation):
 
 
 def require(condition, label):
-    return f"DO $verify$ BEGIN IF NOT ({condition}) THEN RAISE EXCEPTION {literal(label)}; END IF; END $verify$;"
+    return f"DO $verify$ BEGIN IF ({condition}) IS NOT TRUE THEN RAISE EXCEPTION {literal(label)}; END IF; END $verify$;"
 
 
 def target(mode):
@@ -190,7 +190,7 @@ END $columns$;""")
             f"Missing primary key: {table}"))
         if any(x.startswith("CHECK (") for x in spec.get("constraints", [])):
             checks.append(require(
-                f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='c' AND c.convalidated AND c.conrelid='public.{table}'::regclass)",
+                f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='c' AND c.convalidated AND c.conrelid='public.{table}'::regclass AND c.conname={literal('ck_'+table+'_erd_v21')})",
                 f"Missing CHECK: {table}"))
         for col in spec["columns"]:
             if col.get("references"):
@@ -243,16 +243,16 @@ def verify_seed(connection):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("review", "dev"), required=True)
-    parser.add_argument("--action", choices=("check", "constraints", "seed", "verify"), required=True)
+    parser.add_argument("--action", choices=("inspect", "check", "constraints", "seed", "verify"), required=True)
     args = parser.parse_args()
     connection = target(args.mode)
     op = args.action
-    readonly = op in ("check", "verify")
+    readonly = op in ("inspect", "check", "verify")
     sql = begin(connection, op, readonly)
     if not readonly:
         # Lock before checking rows; another initialization cannot race this one.
         sql += lock_all() + empty_tables()
-    sql += schema_checks(full=op != "constraints")
+    sql += schema_checks(full=op not in ("inspect", "constraints"))
     if op == "constraints":
         sql += (ROOT / "docs/erd/changes/20261202_v21_constraints.sql").read_text(encoding="utf-8")
         sql += schema_checks(full=True)

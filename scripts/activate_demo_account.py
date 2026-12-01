@@ -1,4 +1,4 @@
-"""Enable the F01 demo login on the same synthetic P01 customer in a dedicated DB.
+"""Enable F01 on the same synthetic P01 customer: default review-only or explicit #13 DEV path.
 No default password/hash; no shared DB reset; no actual login/API implementation.
 Requires Python 3 and PostgreSQL psql; hash is sent via COPY stdin, not argv/SQL literal.
 """
@@ -8,11 +8,21 @@ import shutil
 import subprocess
 import sys
 
-DB = "payday_seed_review"
-if os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != DB:
-    raise SystemExit("Explicit confirmation of the dedicated demo DB is required.")
-if os.environ.get("PGDATABASE") != DB or not os.environ.get("PGHOST") or not os.environ.get("PGUSER"):
-    raise SystemExit("Set PGDATABASE=payday_seed_review, PGHOST and PGUSER for the approved isolated instance.")
+# Preserve #60's review-only default; the explicit #13 path also checks the full schema and seed.
+if sys.argv[1:] not in ([], ["--review"], ["--dev"]):
+    raise SystemExit("Usage: activate_demo_account.py [--review | --dev]")
+mode = sys.argv[1][2:] if len(sys.argv) > 1 else None
+if mode:
+    from dev_seed_v21 import target, begin, lock_all, schema_checks, verify_seed, literal, run_psql
+    connection = target(mode)
+    DB = connection[2]
+else:
+    DB = "payday_seed_review"
+if mode != "dev":
+    if os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != "payday_seed_review":
+        raise SystemExit("Explicit confirmation of the dedicated review DB is required.")
+    if os.environ.get("PGDATABASE") != "payday_seed_review" or not os.environ.get("PGHOST") or not os.environ.get("PGUSER"):
+        raise SystemExit("Set PGDATABASE=payday_seed_review, PGHOST and PGUSER for the approved review instance.")
 hash_value = os.environ.get("PAYDAY_DEMO_PASSWORD_HASH", "")
 # Raw BCrypt with cost 10-14 (proposed #15 encoder contract).
 if not re.fullmatch(r"\$2[aby]\$(?:10|11|12|13|14)\$[./A-Za-z0-9]{53}", hash_value):
@@ -63,6 +73,20 @@ BEGIN
 END $activate$;
 COMMIT;
 """
+if mode:
+    # Compose the same activation SQL with the verified #13 target in one transaction.
+    # Keep the reference review guard for the default path.
+    if sql.count("BEGIN;\n") != 1 or sql.count("\nCOMMIT;\n") != 1 or sql.count("current_database() <> 'payday_seed_review'") != 1:
+        raise SystemExit("Activation SQL wrapper changed; review before using DEV.")
+    body = sql.removeprefix("BEGIN;\n").removesuffix("COMMIT;\n")
+    body = body.replace("current_database() <> 'payday_seed_review'",
+                        "current_database() <> " + literal(DB), 1)
+    payload = (begin(connection, "activate") + lock_all() + schema_checks(full=True)
+               + verify_seed(connection) + body + "\nCOMMIT;\n")
+    run_psql(connection, payload)
+    print("Demo account activated: P01 customer -> payday (same internal ID).")
+    raise SystemExit(0)
+
 env = dict(os.environ)
 # Do not pass the credential to subprocess env; psql receives COPY data over stdin.
 env.pop("PAYDAY_DEMO_PASSWORD_HASH", None)

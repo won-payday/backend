@@ -9,6 +9,9 @@ on:
       - 'docs/erd/v2.1/schema.sql'
       - 'docs/seed/**'
       - 'scripts/project_seed_v21.py'
+      - 'scripts/dev_seed_v21.py'
+      - 'scripts/activate_demo_account.py'
+      - 'docs/erd/changes/**'
       - '.github/workflows/jpa-review.yml'
 
 permissions:
@@ -59,7 +62,8 @@ jobs:
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.1/schema.sql
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/seed_products.sql
           python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
-          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < /tmp/payday-v21-customers.sql
+          cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/customer/seed_customers.sql
       - name: JPA 스키마 및 고객 금융 조회·v5 등록표 테스트
         run: ./gradlew test --no-daemon --tests '*ErdJpaMappingTest' --tests '*SeedJpaReadIntegrationTest' --tests '*FinancialLookupStatusTest' --tests '*FinanceEnumMapperTest' --tests '*V5PromptRegistryTest'
       - name: 테스트 실제 실행 여부 확인
@@ -91,3 +95,108 @@ jobs:
           assert seen == set(expected), f'Missing suites: {set(expected) - seen}'
           print('All required tests executed successfully.')
           PY
+
+  hibernate-generated-seed:
+    name: 실제 Hibernate 스키마 보완 및 최초 적재 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: wlp
+      PAYDAY_JPA_TEST_DB_PASSWORD: payday-review-ci-only
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: payday_seed_review
+      PGUSER: wlp
+      PGPASSWORD: payday-review-ci-only
+      PAYDAY_DEMO_DB_CONFIRM: payday_seed_review
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 참고 DDL 없이 Hibernate로 실제 스키마 생성
+        env:
+          PAYDAY_JPA_CREATE_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY
+      - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/dev_seed_v21.py scripts/activate_demo_account.py
+          python3 scripts/dev_seed_v21.py --mode review --action inspect
+          if python3 scripts/dev_seed_v21.py --mode dev --action seed; then
+            echo 'Review DB accepted in DEV mode'; exit 1
+          fi
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo 'Seed accepted before mandatory constraint supplement'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          python3 scripts/dev_seed_v21.py --mode review --action seed
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo 'Duplicate initial load accepted'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: Hibernate 재시작 후 JPA 조회 및 소유권 검증
+        env:
+          PAYDAY_JPA_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*SeedJpaReadIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*SeedJpaReadIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 4 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+      - name: 신규 적재 경로의 시연 계정 활성화 확인
+        run: |
+          set -euo pipefail
+          p01_id="$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='P01'")"
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
+          export PAYDAY_DEMO_PASSWORD_HASH="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          if PAYDAY_DEMO_PASSWORD_HASH=invalid python3 scripts/activate_demo_account.py --review; then
+            echo 'Invalid hash accepted'; exit 1
+          fi
+          python3 scripts/activate_demo_account.py --review
+          if python3 scripts/activate_demo_account.py --review; then
+            echo 'Duplicate activation accepted'; exit 1
+          fi
+          unset PAYDAY_DEMO_PASSWORD_HASH
+          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='payday' AND email='p01@example.invalid'")" = "$p01_id"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users")" = 5
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id IN ('P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 4
+          test "$(psql -X -w -Atc "SELECT count(*) FROM finance_connection WHERE status='CONNECTED'")" = 0
+          test "$(psql -X -w -Atc "SELECT count(*) FROM payday_setting WHERE living_account_id IS NOT NULL")" = 0
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'
