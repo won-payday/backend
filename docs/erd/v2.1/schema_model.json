@@ -2,7 +2,7 @@
   "users": {
     "group": "사용자·조회 상태",
     "priority": "P0",
-    "description": "로그인 및 고객 소유권의 기준. 실제 고객 개인정보 미사용.",
+    "description": "ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인정보 미사용.",
     "columns": [
       {
         "name": "id",
@@ -12,11 +12,18 @@
         "meaning": "내부 식별자 (Long)"
       },
       {
-        "name": "email",
-        "sql": "VARCHAR(254) NOT NULL",
+        "name": "login_id",
+        "sql": "VARCHAR(10) NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "로그인용 합성 이메일"
+        "meaning": "고객 로그인 ID. 영문·숫자 1~10자, 중복 금지. 이메일 로그인 미지원. 내부 고객 식별자 id와 구분."
+      },
+      {
+        "name": "email",
+        "sql": "VARCHAR(254)",
+        "required": false,
+        "references": null,
+        "meaning": "기존 합성 이메일 보존용 선택 정보. 로그인에 사용하지 않음."
       },
       {
         "name": "password_hash",
@@ -41,7 +48,9 @@
       }
     ],
     "constraints": [
-      "UNIQUE (email)"
+      "UNIQUE (email)",
+      "UNIQUE (login_id)",
+      "CHECK (login_id ~ '^[A-Za-z0-9]{1,10}$')"
     ]
   },
   "bank_account": {

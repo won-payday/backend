@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 11:17 기획안 + 제공 AI 프롬프트 4개 기준. 리뷰용, 미승인, 실제 DB 미적용. 41개 테이블 · 668개 컬럼. v2.0은 이전 설계안.
+> 2026-12-01 11:17 기획안 + 제공 AI 프롬프트 4개 기준. 리뷰용, 미승인, 실제 DB 미적용. 41개 테이블 · 669개 컬럼. v2.0은 이전 설계안.
 
 ## 전체 관계
 
@@ -147,6 +147,7 @@ flowchart TD
 erDiagram
     users {
         BIGINT id PK
+        VARCHAR_10_ login_id UK
         VARCHAR_254_ email
         VARCHAR_255_ password_hash
         VARCHAR_100_ name
