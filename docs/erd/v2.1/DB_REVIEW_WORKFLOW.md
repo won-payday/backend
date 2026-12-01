@@ -31,7 +31,7 @@
 
 ## 4. 상태
 
-#66 커밋 cb4b61f의 [실제 Hibernate 생성 CI](https://github.com/won-payday/backend/actions/runs/46688019012) 통과. #13의 보완 SQL/최초 적재/활성화/조회 통합 CI는 이슈 전용 PR을 열고 선행 PR이 머지된 최신 develop에서 실행 확인한다. 실제 DEV 접속·변경·적재·로그인 및 초기화 API는 아직 실행/완료하지 않았다.
+#66 커밋 cb4b61f의 [실제 Hibernate 생성 CI](https://github.com/won-payday/backend/actions/runs/46688019012) 통과. #13의 보완 SQL/최초 적재/활성화/조회 통합 CI는 준비 브랜치 push에서 먼저 수행하고, 선행 PR 머지 후 최신 develop 대상 #13 PR에서 다시 검증한다. 준비 브랜치 push 트리거는 배포를 수행하지 않는다. 실제 DEV 접속·변경·적재·로그인 및 초기화 API는 아직 실행/완료하지 않았다.
 
 ## 5. 기존 DEV 최초 적재 실행안 (검증 및 승인 후)
 

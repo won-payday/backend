@@ -1,6 +1,15 @@
 name: JPA Seed 검증
 
 on:
+  # 선행 PR 머지 전 준비 브랜치에서도 DB 검증만 실행 (배포 없음).
+  push:
+    branches: ['feat/#13-v21-db-integration']
+    paths:
+      - '.github/workflows/jpa-review.yml'
+      - 'scripts/**'
+      - 'docs/erd/**'
+      - 'docs/seed/**'
+      - 'src/**'
   pull_request:
     branches: [develop]
     paths:
