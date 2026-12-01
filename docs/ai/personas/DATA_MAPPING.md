@@ -26,4 +26,4 @@ READY → 단계 성공 후 DB SUCCESS(최종 COMPARE 전 전체 run은 RUNNING)
 - final_candidates → finalCandidates[]: candidateId, agentType, totalNewAllocationKrw, items(6대 배분 항목/계좌 표시명/업무일/신규 배정·기존 재원·총액), advantages, downsides, conditions, 구성점수 비교, selectable, validationStatus, blockers. 선택 불가 이유 표시.
 - selected_candidate_id → selectedCandidateId, edit_comparison → original/edited/changes/advantages/downsides/executable/blockers.
 - 내부 DTO schema의 ID/근거/조건은 무조건 그대로 전송하지 않고 접근 권한/마스킹 검사와 사용자 표시명·날짜 매핑을 거친다. 실제 숫자는 서버에서 공급, 프론트 금융 계산 금지. HTTP 응답은 기존 {success,data,error} 유지.
-- [public-result.json](../../../src/test/resources/fixtures/ai/personas/public-result.json)은 **화면 구조용** 3개 시연안(모두 selectable=false). #50의 camelCase Mock 및 날짜/계좌 표시값과 대조. 최신 기획 시연 사례를 우선 기준으로 하되 금융 검산 전 실제 실행 가능성을 보장하지 않는다. 기존 P01 seed는 별도 테스트 데이터로 보존.
+- [public-result.json](../../../src/test/resources/fixtures/ai/personas/public-result.json)은 **화면 구조용** 3개 시연안(모두 selectable=false). #50의 camelCase Mock 및 날짜/계좌 표시값과 대조. 실제 개발·시연 기준은 기존 P01 금융 Seed이며, 이 파일의 기획안 가상 예시는 화면 형식 확인 전용이다. 기존 P01 데이터와 독립 검산 자료는 변경하지 않으며 실제 계산값과 시연 Mock은 별도로 정합화해야 한다.
