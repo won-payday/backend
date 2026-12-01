@@ -15,7 +15,7 @@
 | [editComparison](editComparison.json), [executionCheck](executionCheck.json) | 미검증 수정안·실행 차단 화면. 적용/실행 불가 |
 | [dashboardEmpty](dashboardEmpty.json), [conflict](conflict.json) | 빈 대시보드 및 오류 화면 |
 
-P01 기초 예정액: 월급 3,200,000원, 생활비 기준 1,250,000원, 예정 대출 500,000원, 적금 300,000원(기존 확보 250,000원, 신규 필요 50,000원), 단순 잔여 1,400,000원. 최신 계산기·AI를 실행한 결과가 아닙니다. P01의 실제 급여 입금 시각은 원천에서 미확인이라 creditedAt=null, creditedDate만 사용합니다. 생활비 계좌·알림·연결 동의 등은 예시와 실제 고객 설정을 구분합니다. 목표 점수 설정은 현재 범위에서 제외입니다.
+P01 기초 예정액: 월급 3,200,000원, 생활비 기준 1,250,000원, 예정 대출 500,000원, 적금 300,000원(기존 확보 250,000원, 신규 필요 50,000원), 단순 잔여 1,400,000원. 최신 계산기·AI를 실행한 결과가 아닙니다. P01의 실제 급여 입금 시각은 원천에서 미확인이라 creditedAt은 필수 키로 null을 반환하고 실제 날짜는 creditedDate를 사용합니다. 생활비 계좌·알림·연결 동의 등은 예시와 실제 고객 설정을 구분합니다. 목표 점수 설정은 현재 범위에서 제외입니다.
 
 ## 2. 합성 성공 계약 예시
 
@@ -23,14 +23,14 @@ P01 기초 예정액: 월급 3,200,000원, 생활비 기준 1,250,000원, 예정
 
 | 묶음의 키 | API | 확인 내용 |
 | --- | --- | --- |
-| salary → draft → run | 13 → 14 → 15 | 임시 planId = runId, 최초 version=0 |
-| meeting → candidates → selection | 16 → 18 → 19 | 세 VALID 후보, 9턴, 선택 |
+| salary → draft → run | 13 → 14 → 15 | Session.runId, 최초 planVersion=0; /runs 및 /runs/{runId}/start |
+| meeting → candidates → selection | 16 → 18 → 19 | 세 VALID 후보, 9턴, PUDDING/WIBEE/DOOJI, 선택 Session |
 | edit | 20 → 16 | 같은 runId의 수정 미리보기 및 previewId |
 | apply | 30 (제안) | 영구 planId, version=1, READY_FOR_CONFIRMATION |
-| approval → check → execute → receipt | 21 → 29 → 22 → 23 | 승인, 일회성 확인 토큰, 영구 항목 ID, 처리 중·성공 결과 |
+| approval → check → execute → receipt | 21 → 29 → 22 → 23 | confirmedQuotes[]로 승인, 일회성 확인 토큰, 영구 항목 ID, 처리 중·성공 결과 |
 
 [meeting.json](meeting.json)은 합성 1턴 진행 상태, [executionPending.json](executionPending.json)은 합성 PENDING 상태입니다. P01 차단 예시에서 성공 예시로 이어진 실제 기록이 아닙니다. 샘플의 checkRef·ID는 실사용 토큰이나 계정이 아니며 실제 API 요청에 하드코딩하지 않습니다. 캘린더·이력은 최종 적용안과 거래·실행 증빙을 사용합니다.
 
 ## 3. 검증 범위
 
-직전 OpenAPI 개정에서 91개 요청·응답/공통 오류 예시, 개별 Mock 8개(미검증 후보의 선택 불가 포함), 상태·형식 추가 검사 10개를 제한적으로 확인했습니다. 합성 전체 흐름 파일은 그 검사에 사용한 데이터 묶음입니다. 공식 OpenAPI validator·실제 금융 계산·LLM·DB/REST 호출은 미실행이며, 화면 Mock만으로 실제 금융 실행 가능성을 판단할 수 없습니다.
+직전 OpenAPI 개정에서 96개 요청·응답/공통 오류 예시, 개별 Mock 13개(미검증 후보의 선택 불가 포함), 상태·형식 추가 검사 20개를 제한적으로 확인했습니다. 합성 전체 흐름 파일은 그 검사에 사용한 데이터 묶음입니다. 공식 OpenAPI validator·실제 금융 계산·LLM·DB/REST 호출은 미실행이며, 화면 Mock만으로 실제 금융 실행 가능성을 판단할 수 없습니다.

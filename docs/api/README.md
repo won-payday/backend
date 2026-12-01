@@ -1,13 +1,13 @@
 # 우리WON 페이데이 API 명세 v0.2.0-review
 
-> 2026-12-01 · **리뷰용 설계안(미승인·미구현)**. [12/01 최종 기획안](https://app.notion.com/p/2026-12-01-4293c9cbb5a480829c85ce07a0053841)의 히스토리 이후 본문, [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준. API-06은 폐기하고 번호를 유지한다. API-20의 비동기 응답 및 API-30/31의 새 경로는 프론트·백엔드 합의가 필요한 제안이다. GitHub에 아직 승인된 REST 기준선은 없다.
+> 2026-12-01 · **리뷰용 설계안(미승인·미구현)**. [12/01 최종 기획안](https://app.notion.com/p/2026-12-01-4293c9cbb5a480829c85ce07a0053841)의 히스토리 이후 본문, [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준. API-06은 폐기하고 번호를 유지한다. API-14/15/19/20의 세션 경로 분리와 API-20의 비동기 응답 및 API-30/31의 새 경로는 프론트·백엔드 합의가 필요한 제안이다. GitHub에 아직 승인된 REST 기준선은 없다.
 
 ## 먼저 확인할 것
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 30개 활성 API, 83개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (62개 모델 항목) |
+| [OpenAPI](openapi.yaml) | 30개 활성 API, 87개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (65개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -20,9 +20,9 @@
 ## 핵심 흐름
 
 1. ID·비밀번호 로그인 → 세 기관(BANK/CARD/SECURITIES) 유효 연결·조회 → 최초 설정 완료. 고객 목표 점수 설정은 제외.
-2. 급여 및 원금 확인 → 임시 분석 세션 생성(API-14/15). 이때 영구 배분 계획을 만들지 않는다.
+2. 급여 및 원금 확인 → 임시 분석 세션 생성(API-14: POST /runs) 및 시작(API-15: POST /runs/{runId}/start). Session.runId만 사용하며 영구 계획은 생성하지 않는다.
 3. Java 금융 검산 → 세 후보 모두 VALID → 읽기 전용 9턴 AI 회의 → 비교·선택 및 필요 시 수정 미리보기(API-16~20).
-4. 최종 적용(API-30 제안)에서만 영구 계획/항목 저장 및 임시 세션 삭제. 새 실제 planId를 사용한다.
+4. 최종 적용(API-30 제안)에서만 영구 계획/항목 저장 및 임시 세션 삭제. 이때 반환된 Plan.planId만 /plans 경로에 사용한다. REST에서는 DB PK를 숫자로 가정하지 않고 불투명 문자열로 처리한다.
 5. 고객 승인(API-21) → 실행 전 확인(API-29) → 실행 접수(API-22) → 결과 조회(API-23). 적용·승인·실행 성공을 서로 구분한다.
 6. 적용 전 취소(API-31 제안)·만료 시 임시 세션 삭제. 급여별 최종 적용안과 승인·실행 증빙만 조회한다.
 
@@ -43,17 +43,17 @@
 | API-11 | F09 | POST | `/api/v1/onboarding/complete` | 최초 설정 완료 | 200 Entry | P0 |
 | API-12 | F10 | POST | `/api/v1/internal/payroll-events` | 모의 급여 입금 이벤트 수신 | 200 Matched | P0 |
 | API-13 | F10, F11 | GET | `/api/v1/salaries/{salaryId}` | 이번 급여 입금액·선택 가능액 조회 | 200 Salary | P0 |
-| API-14 | F11 | POST | `/api/v1/plans` | 급여 배분 임시 세션 생성 | 201 Plan (임시 생성), 200 Plan (재사용) | P0 |
-| API-15 | F12, F13, F14, F15 | POST | `/api/v1/plans/{planId}/runs` | 분석 시작 또는 실패·보류 후 재시도 | 202 Run | P0 |
+| API-14 | F11 | POST | `/api/v1/runs` | 급여별 임시 분석 세션 생성 | 201 Session (신규), 200 Session (재사용) | P0 |
+| API-15 | F12, F13, F14, F15 | POST | `/api/v1/runs/{runId}/start` | 분석 시작 또는 실패·보류 후 재시도 | 202 Run | P0 |
 | API-16 | F12, F16, F17, F18 | GET | `/api/v1/runs/{runId}` | 분석·질문·회의 진행 조회 | 200 Run | P0 |
 | API-17 | F16, F17 | POST | `/api/v1/runs/{runId}/questions/{questionId}/answers` | 분석 질문 답변·건너뛰기 | 202 Run | P0 |
 | API-18 | F19 | GET | `/api/v1/runs/{runId}/candidates` | 세 캐릭터 최종 후보 비교 | 200 Candidates | P0 |
-| API-19 | F19 | PUT | `/api/v1/plans/{planId}/selection` | 검증된 후보 하나 선택 | 200 Plan (임시 선택) | P0 |
-| API-20 | F20 | POST | `/api/v1/plans/{planId}/revisions` | 선택한 계획 수정 및 비동기 비교 | 202 Run (같은 세션 수정 접수) | P0 |
+| API-19 | F19 | PUT | `/api/v1/runs/{runId}/selection` | 검증된 후보 하나 선택 | 200 Session (임시 선택) | P0 |
+| API-20 | F20 | POST | `/api/v1/runs/{runId}/revisions` | 선택한 계획 수정 및 비동기 비교 | 202 Run (같은 세션 수정 접수) | P0 (202 응답 합의 전 제안) |
 | API-21 | F21 | POST | `/api/v1/plans/{planId}/approvals` | 최종 적용 계획 고객 승인 | 201 Approval (신규 승인), 200 Approval (동일 요청) | P0 |
 | API-22 | F22, F23 | POST | `/api/v1/plans/{planId}/items/{itemId}/executions` | 고객 확인 후 항목별 모의 실행 | 202 Receipt (신규 접수), 200 Receipt (동일 요청 기존 상태) | P0 |
 | API-23 | F22, F23 | GET | `/api/v1/executions/{executionId}` | 모의 실행 결과 조회 | 200 Receipt | P0 |
-| API-24 | F09, F24 | GET | `/api/v1/dashboard` | 생활비·추가 여유금·모든 미실행 항목 | 200 Home | P0 |
+| API-24 | F09, F24 | GET | `/api/v1/dashboard` | 생활비·모든 미실행 항목 | 200 Home | P0 |
 | API-25 | F25 | GET | `/api/v1/calendar` | 월간 금융 캘린더 | 200 Calendar | P0 |
 | API-26 | F26 | GET | `/api/v1/plans` | 확정 월급 배분 이력 | 200 History | P0 |
 | API-27 | F20, F26 | GET | `/api/v1/plans/{planId}` | 급여별 최종 적용 계획 상세 | 200 Detail (영구 적용 계획) | P0 |
@@ -62,10 +62,12 @@
 | API-30 | F20/F21 연계 (제안) | POST | `/api/v1/runs/{runId}/apply` | 검증된 배분안 최종 적용 (제안) | 200 Plan | P0 (경로 합의 전 제안) |
 | API-31 | F20/F21 연계 (제안) | DELETE | `/api/v1/runs/{runId}` | 미적용 세션 취소 (제안) | 200 CancelResult | P0 (경로 합의 전 제안) |
 
-API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다. API-06을 다른 용도로 재사용하지 않는다.
+API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 기존 201 Impact에서 202 Run+조회로 변경하는 FE 합의 전 제안이다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
+
+캐릭터 enum은 PUDDING / WIBEE / DOOJI(#52 철자 통일). OPENING은 90자 이하, CHALLENGE/REPLY는 줄바꿈 포함 60~120자 및 비어 있지 않은 3~4줄. 대시보드에는 추가 여유금을 노출하거나 생활비 합계에 합산하지 않는다. API-13의 creditedAt은 필수 키이고 실제 시각 미확인 시 null이다. API-06을 다른 용도로 재사용하지 않는다.
 
 ## 검증 및 적용 범위
 
-직전 명세 커밋(`5c225e5`)에서 제한적 정적 검사로 요청·응답 및 공통 오류 예시 91개, 개별 Mock 8개(P01 미검증 후보는 선택 불가로 별도 검사), 추가 상태·형식 검사 10개를 확인했다. 이번 문서 보완은 목록·경로·상태·ID를 그 명세에 맞추는 작업이다. 공식 OpenAPI validator, 실제 Swagger/Gradle/CI/DEV 연동·금융 검산 및 다중 WAS 테스트는 아직 확인하지 않았다.
+명세 커밋(`36438b7`)에서 제한적 정적 검사로 요청·응답 및 공통 오류 예시 96개, 개별 Mock 13개(P01 미검증 후보는 선택 불가 별도 검사), 추가 상태·형식 검사 20개를 확인했다. 공식 OpenAPI validator, 실제 Swagger/Gradle/CI/DEV 연동·금융 검산 및 다중 WAS 테스트는 아직 확인하지 않았다.
 
 P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합성 `contract-demo-*` 예시는 금융 정답이나 실제 시연 결과가 아니다. [상세 Mock 구분](examples/README.md).

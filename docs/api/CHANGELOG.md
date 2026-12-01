@@ -1,6 +1,13 @@
 # API 변경 이력
 
-## 2026-12-01 — 최종 v5 및 PR #50 리뷰 보완 (현재 검토안)
+## 2026-12-02 — #50 추가 피드백 반영 (현재 검토안)
+
+- 임시 세션 API-14 POST /runs, API-15 /runs/{runId}/start, API-19 /runs/{runId}/selection, API-20 /runs/{runId}/revisions로 분리. Session.runId와 Plan.planId를 별도 모델로 정의. API-30 적용 및 API-31 취소 번호 유지. /plans는 영구 계획만 다룬다.
+- 역할 enum PUDDING/WIBEE/DOOJI, #52 OPENING ≤90자 및 CHALLENGE/REPLY 60~120자·3~4줄 검증, 대시보드 extraCashKrw 제거(구현-24).
+- 미해결 리뷰 보완: API-21 고객 확인 견적의 ID·최신 조건 대조, API-27 PENDING/UNKNOWN 포함, API-29 existingExecutionId 및 요청액 전액 실행 가능 조건과 차단 예시, API-04 재조회 식별자 범위 구분, creditedAt 필수/null 명시. API-20 202 비동기 응답 합의 전 제안 표시.
+- 활성 API 30개, Schema 87개, 카탈로그 모델 65개. 제한적 정적 검사: 예시 96개, Mock 13개, 추가 검사 20개. 실제 API/DB/Gradle/Swagger/금융 검산 및 CI 미확인. P01~P05 Seed/58건 기대값 변경 없음. 최신 명세의 경로·모델로 설명 문서 개정.
+
+## 2026-12-01 — 최종 v5 및 PR #50 리뷰 보완 (이전 이력; 경로·모델은 12/02 개정으로 대체)
 
 - 최종 기획, ERD v2.1(#48), AI v5(#52)에 맞춤. API-06 폐기(번호 유지), 세 기관 연결 필수, 고객 목표 점수 설정 제외, 세 후보 모두 VALID 및 읽기 전용 9턴 회의(기본 13회 호출).
 - 임시 analysis_session과 영구 계획 저장을 분리. 기존 경로의 임시 planId=runId 별칭, 업무 planVersion 최초 적용 전 0/최초 적용 1. API-30 최종 적용 및 API-31 미적용 세션 취소를 신규 검토안으로 추가. 적용과 고객 승인·실행 분리, 같은 적용 요청의 재전송·만료·기존 실행/재원 의존성 규칙 반영.

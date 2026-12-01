@@ -2,7 +2,7 @@
 
 > **이 문서부터 읽어 주세요!** 화면을 처음 만드는 팀원이 어떤 데이터를 쓰고, 어느 API를 호출하고, 응답에 따라 어떤 화면을 보여줘야 하는지 순서대로 정리했습니다.
 >
-> 기준: 2026/12/01 최종 노션 기획안, API v0.2.0-review, ERD v2.1, AI v5. API-20/30/31의 변경 경로·응답은 FE/BE 합의 전 제안입니다. 현재 API는 **리뷰용 설계안**이며 실제 서버 구현·연동이 완료된 상태가 아닙니다.
+> 기준: 2026/12/01 최종 노션 기획안, API v0.2.0-review, ERD v2.1, AI v5. API-14/15/19/20의 세션 경로 및 API-20/30/31의 변경 경로·응답은 FE/BE 합의 전 제안입니다. 현재 API는 **리뷰용 설계안**이며 실제 서버 구현·연동이 완료된 상태가 아닙니다.
 
 ## 목차
 
@@ -163,7 +163,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 동의한 기관의 데이터 불러오기 | API-03 · `POST /syncs` | `syncId` |
 | 조회 완료 여부 확인 | API-04 · `GET /syncs/{syncId}` | `state`, `scopes` |
 
-은행·카드·증권 세 기관 모두 유효한 동의와 연결이 필요합니다. 만료·철회·미연결 기관이 있으면 다시 연결하도록 안내합니다. 미연결·조회 실패를 보유 자산 0원으로 표시하지 않습니다. API-03 최초 조회는 consentIds를 전달하고, 실패 범위만 재조회할 때는 이전 retryOfSyncId와 retryScopes를 함께 보냅니다. 신규 접수 202, 동일 키/본문 재전송 200은 기존 접수 결과이며 조회 완료는 API-04로 확인합니다. 새 재조회에는 새 멱등 키를 사용합니다.
+은행·카드·증권 세 기관 모두 유효한 동의와 연결이 필요합니다. 만료·철회·미연결 기관이 있으면 다시 연결하도록 안내합니다. 미연결·조회 실패를 보유 자산 0원으로 표시하지 않습니다. API-03 최초 조회는 consentIds를 전달하고, 실패 범위만 재조회할 때는 이전 retryOfSyncId와 retryScopes를 함께 보냅니다. 신규 접수 202, 동일 키/본문 재전송 200은 기존 접수 결과이며 조회 완료는 API-04로 확인합니다. 새 재조회에는 새 멱등 키를 사용합니다. retryScopes는 API-04의 실패 식별자만 사용하며 API-05의 자산 scope는 사용할 수 없습니다. consentIds는 세 기관의 유효 ID 3개입니다.
 
 ### STEP 3. 자산 조회 및 최초 설정
 
@@ -185,9 +185,9 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 고객 행동 | 호출할 API | 화면에 사용할 값 |
 | --- | --- | --- |
 | 급여 알림 또는 대시보드에서 급여 확인 | API-13 · `GET /salaries/{salaryId}` | `creditedDate`, `creditedAt`, `amountKrw`, `selectableMaxKrw`, `eligibility`, `existingPlanId` |
-| 이번 월급 중 배분할 금액 확정 | API-14 · `POST /plans` | `planId`, `version`, `principalKrw` |
+| 이번 월급 중 배분할 금액 확정 | API-14 · `POST /runs` | `runId`, `planVersion`, `principalKrw`, `expiresAt` |
 
-월급 입금액과 실제로 선택 가능한 금액은 다를 수 있습니다. `selectableMaxKrw`가 null이면 한도를 모르는 상태입니다. 서버가 배분 가능 여부를 확인하기 전 승인 가능한 금액으로 표시하지 않습니다. 이미 적용 계획이 있으면 `existingPlanId`로 기존 계획을 확인합니다. `creditedDate`는 실제 입금 날짜, `creditedAt`은 실제 시각을 확인한 경우만 표시합니다. P01의 입금 시각은 null입니다.
+월급 입금액과 실제로 선택 가능한 금액은 다를 수 있습니다. `selectableMaxKrw`가 null이면 한도를 모르는 상태입니다. 서버가 배분 가능 여부를 확인하기 전 승인 가능한 금액으로 표시하지 않습니다. 이미 적용 계획이 있으면 `existingPlanId`로 기존 계획을 확인합니다. `creditedDate`는 실제 입금 날짜, `creditedAt`은 필수 응답 키입니다. 실제 시각을 모르면 null이며 P01도 null입니다.
 
 예를 들어 고객이 P01의 월급 전체를 배분하겠다고 선택하는 요청 형식은 다음과 같습니다. 실제 접수 가능 여부는 서버가 판단합니다.
 
@@ -198,17 +198,17 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 }
 ```
 
-API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션을 재사용(200)합니다. **이때의 planId는 runId와 같은 임시 세션 UUID 별칭**입니다. 아직 실제 배분 계획이 없습니다. 최초 적용 전 version=0이며, 이후 분석 요청의 planVersion으로 전달합니다. API-30 적용 뒤 실제 영구 planId와 version으로 교체해야 합니다.
+API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션을 재사용(200)하고 Session.runId를 반환합니다. **적용 전에는 runId만, 적용 후에는 planId만 사용**합니다. Session.planVersion은 기존 적용 계획 업무 버전(최초 0)입니다. 영구 계획은 API-30에서만 생성됩니다.
 
 ### STEP 5. AI 분석 및 추가 질문
 
 | 고객 행동·상황 | 호출할 API | 응답에서 확인할 값 |
 | --- | --- | --- |
-| 분석 시작 버튼 | API-15 · `POST /plans/{planId}/runs` | `runId`, `state`, `phase` |
+| 분석 시작 버튼 | API-15 · `POST /runs/{runId}/start` | `runId`, `state`, `phase` |
 | 분석 진행 화면 | API-16 · `GET /runs/{runId}` | `state`, `phase`, `currentQuestion`, `revision`, `factPackVersion`, `expiresAt` |
 | 질문에 답변 또는 건너뛰기 | API-17 · `POST /runs/{runId}/questions/{questionId}/answers` | 갱신된 분석 정보 |
 
-분석 시작 요청은 API-14가 반환한 `version`을 `planVersion`으로 전달합니다. HTTP 202는 분석을 **접수했다**는 뜻이지 결과가 준비됐다는 뜻이 아닙니다. API-16으로 상태를 반복 조회합니다(폴링). 같은 분석 시작 버튼을 자동으로 반복 호출하지 않습니다.
+분석 시작 요청은 API-14가 반환한 `planVersion`을 `planVersion`으로 전달합니다. HTTP 202는 분석을 **접수했다**는 뜻이지 결과가 준비됐다는 뜻이 아닙니다. API-16으로 상태를 반복 조회합니다(폴링). 같은 분석 시작 버튼을 자동으로 반복 호출하지 않습니다.
 
 | `state` 값 | 화면에서 처리할 내용 |
 | --- | --- |
@@ -246,13 +246,13 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 
 | 응답 필드 | 화면에서의 의미 |
 | --- | --- |
-| `role` | PUDDING=푸딩, WIBI=위비, DUJI=두지 |
+| `role` | PUDDING=푸딩, WIBEE=위비, DOOJI=두지 |
 | `message` | 캐릭터가 말하는 내용 |
 | `seq` | 발언 표시 순서 |
 | `messageId` | 같은 발언 중복 표시 방지 |
 | `stage` | 첫 입장(OPENING), 상대 입장 질문(CHALLENGE), 직전 질문 답변(REPLY) |
 
-세 후보 모두 동일 공통 자료 버전으로 VALID일 때만 MEETING 단계에 진입합니다. 고정 9턴 발언을 seq 순서로 표시하고 같은 messageId는 중복 추가하지 않습니다. OPENING은 참조 없음, CHALLENGE는 상대 OPENING, REPLY는 직전 CHALLENGE를 참조합니다. 회의는 읽기 전용이며 금액·조건은 바뀌지 않습니다. 기본 모델 호출은 공통 1회+준비 3회+회의 9회=13회(추가 질문/재시도 제외)입니다.
+세 후보 모두 동일 공통 자료 버전으로 VALID일 때만 MEETING 단계에 진입합니다. 고정 9턴 발언을 seq 순서로 표시하고 같은 messageId는 중복 추가하지 않습니다. OPENING은 참조 없음, CHALLENGE는 상대 OPENING, REPLY는 직전 CHALLENGE를 참조합니다. 회의는 읽기 전용이며 금액·조건은 바뀌지 않습니다. 기본 모델 호출은 공통 1회+준비 3회+회의 9회=13회(추가 질문/재시도 제외)입니다. OPENING은 90자 이하, CHALLENGE/REPLY는 줄바꿈(\n) 포함 60~120자, 비어 있지 않은 3~4줄입니다. 말풍선은 줄바꿈을 보존하고 글자 수로 자르지 않습니다. 서버가 길이와 줄 수를 검증합니다.
 
 **화면 테스트 자료:** [meeting.json](examples/meeting.json)
 
@@ -261,7 +261,7 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 | 고객 행동 | 호출할 API | 화면에 사용할 값 |
 | --- | --- | --- |
 | AI 분석 결과 보기 | API-18 · `GET /runs/{runId}/candidates` | `candidates` |
-| 원하는 배분안 선택 | API-19 · `PUT /plans/{planId}/selection` | `selectedCandidateId`, `version` |
+| 원하는 배분안 선택 | API-19 · `PUT /runs/{runId}/selection` | `selectedCandidateId`, `planVersion`, `runId` |
 
 세 캐릭터의 배분안은 **각각 이번 월급 전체에 대한 독립적인 제안**입니다. 세 안의 금액을 합치지 않고 각 카드 또는 그래프로 비교합니다.
 
@@ -279,7 +279,7 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 - `existingFundingKrw`: 기존에 확보한 돈. 화면 예시에서는 250,000원.
 - `executionTotalKrw`: 실제 실행할 총액. 최신 계산·조건 검증 전에는 null.
 
-기존 확보금을 월급에서 다시 빼거나 신규 배정액 합계에 더하지 않습니다. 실제 실행 총액은 서버가 확정합니다. API-18 정상 응답은 세 성향 후보 모두 VALID/selectable=true이고 9턴 회의도 완료된 경우입니다. 하나라도 실패하거나 회의가 미완료면 409로 비교·선택을 차단합니다. P01 화면 Mock은 모두 selectable=false이며 API-18 성공 응답으로 사용하지 않습니다. API-19에 보낼 `candidateId`, `runId`, `revision`, `factPackVersion`, `planVersion`은 해당 화면의 최신 응답에서 가져옵니다.
+기존 확보금을 월급에서 다시 빼거나 신규 배정액 합계에 더하지 않습니다. 실제 실행 총액은 서버가 확정합니다. API-18 정상 응답은 세 성향 후보 모두 VALID/selectable=true이고 9턴 회의도 완료된 경우입니다. 하나라도 실패하거나 회의가 미완료면 409로 비교·선택을 차단합니다. P01 화면 Mock은 모두 selectable=false이며 API-18 성공 응답으로 사용하지 않습니다. API-19는 URL의 runId와 본문의 candidateId, revision, factPackVersion, planVersion을 사용합니다. 본문에 runId를 중복 보내지 않습니다. 선택 결과는 Session이며 영구 계획이 아닙니다.
 
 **화면 테스트 자료:** [candidates.json](examples/candidates.json)
 
@@ -287,11 +287,11 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 
 | 고객 행동 | 호출할 API | 화면에 사용할 값 |
 | --- | --- | --- |
-| 금액·일정 수정 후 재분석 요청 | API-20 · `POST /plans/{planId}/revisions` | 접수된 `runId` |
+| 금액·일정 수정 후 재분석 요청 | API-20 · `POST /runs/{runId}/revisions` | 접수된 `runId` |
 | 수정 결과 확인 | API-16 · `GET /runs/{runId}` | `impact`, `state` |
 | 원안·수정 미리보기 다시 보기 | API-16 · `GET /runs/{runId}` | `impact.original`, `impact.edited`, `impact.previewId` |
 
-API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방식의 제안(합의 전)입니다. 임시 planId 경로에 planVersion, revision, factPackVersion, items[]를 보냅니다. 같은 runId에 새 revision의 미리보기를 생성하고 `impact.original`과 `impact.edited`, changes, benefits, tradeoffs를 비교합니다. executable=true이고 previewId가 있을 때만 수정안 적용 버튼을 활성화합니다. 최초 원안·비교는 임시 세션에서만 유지하며 적용 후에는 조회할 수 없습니다.
+API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방식의 제안(합의 전)입니다. 임시 runId 경로에 planVersion, revision, factPackVersion, items[]를 보냅니다. 같은 runId에 새 revision의 미리보기를 생성하고 `impact.original`과 `impact.edited`, changes, benefits, tradeoffs를 비교합니다. executable=true이고 previewId가 있을 때만 수정안 적용 버튼을 활성화합니다. 최초 원안·비교는 임시 세션에서만 유지하며 적용 후에는 조회할 수 없습니다.
 
 **화면 테스트 자료:** [editComparison.json](examples/editComparison.json)
 
@@ -303,18 +303,20 @@ API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방
 
 API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source를 보냅니다. 원안은 CANDIDATE이며 previewId를 생략하고, 수정안은 PREVIEW와 최신 previewId를 보냅니다. [합성 요청/응답 예시](examples/contract-success.json)를 참고하세요.
 
-적용 성공(200)은 실제 planId, version(최초 1), READY_FOR_CONFIRMATION을 반환합니다. 임시 runId/planId 별칭을 실제 planId로 교체하고, 이전 후보·대화·미리보기를 버립니다. 네트워크 응답 유실 시 원래 runId와 동일한 본문으로만 재전송합니다. 서버가 같은 적용 요청의 현재 결과를 반환합니다. 409이면 최신 상태를 확인하고, 404 RUN_NOT_AVAILABLE이면 만료/삭제된 세션을 다시 사용하지 않습니다. 적용 전 취소는 API-31 `DELETE /runs/{runId}`를 호출합니다. 기존 영구 계획에는 영향이 없습니다. 성공·부분 성공/PENDING/UNKNOWN/재원 의존성 계획의 전체 재적용은 차단됩니다.
+적용 성공(200)은 실제 planId, version(최초 1), READY_FOR_CONFIRMATION을 반환합니다. 이후 /plans 호출에는 반환된 실제 Plan.planId를 사용하며, 임시 세션 화면 상태를 폐기하고, 이전 후보·대화·미리보기를 버립니다. 네트워크 응답 유실 시 원래 runId와 동일한 본문으로만 재전송합니다. 서버가 같은 적용 요청의 현재 결과를 반환합니다. 409이면 최신 상태를 확인하고, 404 RUN_NOT_AVAILABLE이면 만료/삭제된 세션을 다시 사용하지 않습니다. 적용 전 취소는 API-31 `DELETE /runs/{runId}`를 호출합니다. 기존 영구 계획에는 영향이 없습니다. 성공·부분 성공/PENDING/UNKNOWN/재원 의존성 계획의 전체 재적용은 차단됩니다.
 
 #### 승인 및 항목별 모의 실행
 
 | 고객 행동 | 호출할 API | 다음 처리 |
 | --- | --- | --- |
-| 최종 적용 계획 승인 | API-21 · `POST /plans/{planId}/approvals` | 실제 planId, planVersion, confirmed=true → approvalId, items 확인 |
+| 최종 적용 계획 승인 | API-21 · `POST /plans/{planId}/approvals` | 실제 planId, planVersion, confirmed=true, confirmedQuotes[] → approvalId, items 확인 |
 | 실행할 항목 선택 후 조건 확인 | API-29 · `POST /plans/{planId}/items/{itemId}/execution-check` | `status`, `checkRef`, 견적·잔액·사유 확인 |
 | 조건이 맞는 경우 고객 실행 확인 | API-22 · `POST /plans/{planId}/items/{itemId}/executions` | `executionId` |
 | 모의 실행 결과 확인 | API-23 · `GET /executions/{executionId}` | `status`, `executedKrw`, `remainingKrw` |
 
-실행 URL의 itemId는 API-21 승인 항목 items[].lineId입니다. 임시 후보 lineId를 사용하지 않습니다. READY이고 유효한 checkRef/expiresAt, requiresReapproval=false일 때만 실행을 확인받습니다. NEEDS_REVIEW/BLOCKED이면 토큰은 null이고 실행 버튼을 막습니다. 재승인이 필요한 경우 동일 영구 계획의 미실행 잔여액에 대해 API-21로 새 승인을 받은 뒤 API-29를 다시 호출합니다. 확인 토큰은 일회성이며 로그에 남기지 않습니다. KEEP은 기존 계좌에 돈을 남기는 항목으로 별도 이체하지 않습니다. 증권계좌에 입금하는 것은 주식·ETF를 매수하는 것과 다릅니다.
+승인 전에 API-27 상세의 approvalQuotes에서 미실행 견적 필요 항목의 최신 견적(원금·비용·총액·일자·유효시각)을 표시합니다. 고객이 확인한 lineId/quoteRef를 confirmedQuotes에 모두 담습니다(필요 항목이 없으면 [] 필수). 견적 변경 409 QUOTE_CHANGED는 API-27 재조회 후 고객이 다시 확인하고 새 멱등 키로 승인합니다.
+
+실행 URL의 itemId는 API-21 승인 항목 items[].lineId 또는 대시보드의 pending[].lineId입니다. 임시 후보 lineId를 사용하지 않습니다. READY이고 요청액이 remainingKrw 및 currentlyExecutableKrw 각각 이하이며 유효한 checkRef/expiresAt, requiresReapproval=false일 때만 실행을 확인받습니다. 금액 초과·미확인 또는 실행 불가이면 BLOCKED, 조건 변경에 따른 재승인 필요 시 NEEDS_REVIEW입니다. 두 상태 모두 토큰과 expiresAt은 null이며 실행 버튼을 막습니다. 재승인이 필요한 경우 동일 영구 계획의 미실행 잔여액에 대해 API-21로 새 승인을 받은 뒤 API-29를 다시 호출합니다. 확인 토큰은 일회성이며 로그에 남기지 않습니다. KEEP은 기존 계좌에 돈을 남기는 항목으로 별도 이체하지 않습니다. 증권계좌에 입금하는 것은 주식·ETF를 매수하는 것과 다릅니다.
 
 | 실행 결과 `status` | 화면 처리 |
 | --- | --- |
@@ -331,7 +333,7 @@ API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expect
 1. 실행 ID(`executionId`)를 받았다면 API-23으로 조회합니다.
 2. 실행 ID를 받지 못했다면 처음 보낸 **동일한 멱등 키(Idempotency-Key)와 동일한 요청 본문**으로 API-22를 다시 호출합니다. 이미 접수된 건이면 HTTP 200으로 기존 실행 ID와 상태를 받습니다. 200 자체를 금융 성공으로 표시하지 않습니다.
 3. 처리 중(PENDING) 또는 결과 확인 필요(UNKNOWN)라면 다른 키를 만들어 재실행하지 않습니다. 서버가 중단된 요청을 별도로 확인하고 정리합니다. API-23 조회는 금융 작업을 실행하지 않습니다.
-4. 다른 키로 같은 항목을 요청해 `EXECUTION_IN_PROGRESS` 오류(409)가 발생하면 응답의 `error.executionId`에 있는 본인 기존 실행 ID를 조회합니다. API-29가 BLOCKED로 응답하면 새 실행 토큰을 요청하지 않습니다.
+4. 다른 키로 같은 항목을 요청해 `EXECUTION_IN_PROGRESS` 오류(409)가 발생하면 응답의 `error.executionId`에 있는 본인 기존 실행 ID를 조회합니다. API-29가 BLOCKED로 응답하면 새 실행 토큰을 요청하지 않습니다. 기존 실행이 있으면 existingExecutionId를 사용하고, ID 미확인 시 API-27 executions에서 lineId가 해당 영구 itemId인 PENDING/UNKNOWN 실행의 executionId를 찾은 뒤 API-23을 호출합니다.
 5. 실패·보류 또는 일부 성공이 확정되면 최신 잔여액, 조건·견적을 API-29로 확인하고 고객 확인 및 필요한 재승인 후 새 키로 요청합니다. 이미 성공한 금액은 다시 실행하지 않습니다.
 
 `IDEMPOTENCY_CONFLICT`(409)는 같은 키를 다른 요청에 사용했다는 의미입니다. 원래 요청과 결과를 먼저 확인합니다. 조회 장애(503)에서는 결과를 확정하지 않고 연결 회복 후 기존 요청을 확인합니다.
@@ -342,12 +344,12 @@ API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expect
 
 | 화면 | 호출할 API | 화면에 사용할 값 |
 | --- | --- | --- |
-| 대시보드 | API-24 · `GET /dashboard` | `hasPlan`, `remainingLivingKrw`, `spentKrw`, `extraCashKrw`, `pending`, `currentSalaryId` |
+| 대시보드 | API-24 · `GET /dashboard` | `hasPlan`, `remainingLivingKrw`, `spentKrw`, `pending`, `currentSalaryId` |
 | 월별 캘린더 | API-25 · `GET /calendar?month=2026-12` | `days`, `entries` |
 | 이전 월급 배분 이력 | API-26 · `GET /plans` | `items`, `nextCursor` |
-| 이력 상세 | API-27 · `GET /plans/{planId}` | `plan`, `latest`, `selectedRole`, `executions` |
+| 이력 상세 | API-27 · `GET /plans/{planId}` | `plan`, `latest`, `selectedRole`, `executions`, `approvalQuotes` |
 
-계획이 없을 때는 [dashboardEmpty.json](examples/dashboardEmpty.json)을 참고합니다. 캘린더는 [calendar.json](examples/calendar.json)의 날짜별 항목과 예정·실제 상태를 사용합니다. 미적용 후보의 금액이나 아직 성공하지 않은 거래를 실제 사용 금액에 합치지 않습니다. 이력은 급여별 최신 적용 계획과 승인·실행 증빙만 조회합니다. 분석 대화·임시 원안/수정 비교는 적용 이후 조회할 수 없습니다.
+계획이 없을 때는 [dashboardEmpty.json](examples/dashboardEmpty.json)을 참고합니다. 캘린더는 [calendar.json](examples/calendar.json)의 날짜별 항목과 예정·실제 상태를 사용합니다. 추가 여유금은 대시보드 응답에서 제외되며 화면에 표시하거나 생활비 합계에 더하지 않습니다(구현-24). 미적용 후보의 금액이나 아직 성공하지 않은 거래를 실제 사용 금액에 합치지 않습니다. 이력은 급여별 최신 적용 계획과 승인·실행 증빙만 조회합니다. 분석 대화·임시 원안/수정 비교는 적용 이후 조회할 수 없습니다.
 
 ---
 
@@ -405,8 +407,9 @@ const assets = await getApiData<Assets>('/assets');
 | ID·버전 | 어디서 받나요? | 어디에 사용하나요? |
 | --- | --- | --- |
 | `salaryId` | 급여 확인 및 대시보드 응답 | 배분 계획 생성 |
-| 임시 `planId` = `runId` | API-14/15 | 분석, 선택, 수정, 적용 전 취소 |
-| 실제 `planId`, `version` | API-30 최종 적용/27 상세 | 고객 승인·실행·이력 |
+| `runId` (임시 세션) | API-14 Session | /runs 하위 시작·조회·선택·수정·적용·취소 |
+
+| `planId`, `version` (영구 계획) | API-30 최종 적용/27 상세 | /plans 하위 고객 승인·실행·이력; ID는 불투명 문자열 |
 | `runId`, `revision`, `factPackVersion` | 분석 시작·진행 응답 | 질문 답변, 최종 후보 선택 |
 | `questionId` | 현재 질문 | 해당 질문의 답변 |
 | `candidateId` | 최종 후보 목록 | 고객 선택·최종 적용 |
@@ -416,7 +419,7 @@ const assets = await getApiData<Assets>('/assets');
 | `checkRef` | 실행 전 확인 응답 | 확인된 조건으로 실행 |
 | `executionId` | 실행 요청 응답 | 실행 결과 조회 |
 
-계획의 version은 업무 plan_version이며 적용 전 최초 0, 적용 후 최초 1입니다. 후속 요청의 planVersion, 적용 요청의 expectedPlanVersion에 사용합니다. revision(요청/미리보기 세대), factPackVersion(공통 자료 data_version) 및 DB lock_version과 서로 다른 값입니다. 예시 파일 속 ID와 버전을 실제 요청에 그대로 고정하지 않고 서버의 최신 응답을 사용합니다.
+Session.planVersion/Run.planVersion은 기존 적용 업무 버전(최초 0), Plan.version은 실제 영구 업무 버전(최초 1 이상)입니다. 후속 요청의 planVersion, 적용 요청의 expectedPlanVersion에 사용합니다. revision(요청/미리보기 세대), factPackVersion(공통 자료 data_version) 및 DB lock_version과 서로 다른 값입니다. 예시 파일 속 ID와 버전을 실제 요청에 그대로 고정하지 않고 서버의 최신 응답을 사용합니다.
 
 ---
 
@@ -445,7 +448,7 @@ Idempotency-Key는 API-02, 03, 09, 11, 14, 15, 17, 20, 21, 22의 요청 헤더�
 - [ ] 금액 표시, 미확인(null), 로딩, 실패, 빈 목록을 구분합니다.
 - [ ] 분석 중 조회, 질문 답변, 회의 발언의 중복 방지, 세션 만료·최신 버전 전환을 테스트했습니다.
 - [ ] 미검증 후보와 실행 불가 계획의 선택·승인·실행 버튼이 비활성화됩니다.
-- [ ] API-30 적용 전후의 임시/영구 ID 전환, 동일 적용 요청 재전송, API-31 취소·TTL 만료를 확인합니다.
+- [ ] API-30 적용 전후의 runId/planId 분리와 API-30 적용, 동일 적용 요청 재전송, API-31 취소·TTL 만료를 확인합니다.
 - [ ] 적용·승인·실행 결과를 구분하고 중복 실행을 방지합니다. 응답 유실, 동일 키 PENDING, 실패·보류, UNKNOWN, 409 중복 처리도 확인합니다.
 - [ ] 실제 서버를 연동할 때 Mock 모드를 끄고 인증, 요청·응답 및 오류를 검증합니다.
 - [ ] frontend 저장소에서 `npm run lint`, `npm test`, `npm run build`를 실행하고 PR에 결과와 화면 캡처를 남깁니다.
@@ -463,10 +466,10 @@ Idempotency-Key는 API-02, 03, 09, 11, 14, 15, 17, 20, 21, 22의 요청 헤더�
 | /accounts, /payday/settings | /assets, /settings/payroll (목표 설정 제외) |
 | POST /expenses, PUT /expenses/{expenseId} | PATCH /expenses |
 | /payday/deposits, /payday/deposits/{transactionId}/classification | /internal/payroll-events, /salaries/{salaryId}, /transactions/{transactionId}/classification |
-| POST /allocations | POST /plans + POST /plans/{planId}/runs |
+| POST /allocations | POST /runs + POST /runs/{runId}/start |
 | GET /allocations/{allocationId} | GET /runs/{runId}, GET /runs/{runId}/candidates, GET /plans/{planId} |
-| /allocations/{allocationId}/answers, /retry | /runs/{runId}/questions/{questionId}/answers, POST /plans/{planId}/runs(retryOfRunId) |
-| PATCH /allocations/{allocationId}, /confirm | POST /plans/{planId}/revisions → POST /runs/{runId}/apply → POST /plans/{planId}/approvals (영구 ID) |
+| /allocations/{allocationId}/answers, /retry | /runs/{runId}/questions/{questionId}/answers, POST /runs/{runId}/start (같은 세션 재시도) |
+| PATCH /allocations/{allocationId}, /confirm | POST /runs/{runId}/revisions → POST /runs/{runId}/apply → POST /plans/{planId}/approvals (영구 ID) |
 | GET /allocations | GET /plans |
 | /allocation-items/{itemId}/execution-check, /execute, /executions | /plans/{planId}/items/{itemId}/execution-check, /plans/{planId}/items/{itemId}/executions, GET /executions/{executionId} |
 | /dashboard, /calendar | 유지 (응답·월 조회 형식 보완) |
