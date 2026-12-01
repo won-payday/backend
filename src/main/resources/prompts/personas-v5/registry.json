@@ -1,0 +1,163 @@
+{
+  "contract_version": "5.0.0-review",
+  "source_status": "NOTION_BODY_DERIVED_PENDING_ATTACHMENT_RECONCILIATION",
+  "activation_allowed": false,
+  "entries": {
+    "common.analyze": {
+      "stage": "ANALYZE",
+      "role": "common",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/common-analyze.md",
+        "prompts/personas-v5/question-rules.md"
+      ],
+      "request_schema": "schemas/ai/v5/analyze-request.schema.json",
+      "response_schema": "schemas/ai/v5/analyze-response.schema.json"
+    },
+    "pudding.prepare": {
+      "stage": "PREPARE",
+      "role": "pudding",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/pudding-voice.md",
+        "prompts/personas-v5/pudding-prepare.md",
+        "prompts/personas-v5/question-rules.md"
+      ],
+      "request_schema": "schemas/ai/v5/prepare-request.schema.json",
+      "response_schema": "schemas/ai/v5/prepare-response.schema.json"
+    },
+    "pudding.open": {
+      "stage": "OPEN",
+      "role": "pudding",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/pudding-voice.md",
+        "prompts/personas-v5/open.md"
+      ],
+      "request_schema": "schemas/ai/v5/open-request.schema.json",
+      "response_schema": "schemas/ai/v5/open-response.schema.json"
+    },
+    "pudding.challenge": {
+      "stage": "CHALLENGE",
+      "role": "pudding",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/pudding-voice.md",
+        "prompts/personas-v5/challenge.md"
+      ],
+      "request_schema": "schemas/ai/v5/challenge-request.schema.json",
+      "response_schema": "schemas/ai/v5/challenge-response.schema.json"
+    },
+    "pudding.reply": {
+      "stage": "REPLY",
+      "role": "pudding",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/pudding-voice.md",
+        "prompts/personas-v5/reply.md"
+      ],
+      "request_schema": "schemas/ai/v5/reply-request.schema.json",
+      "response_schema": "schemas/ai/v5/reply-response.schema.json"
+    },
+    "wibee.prepare": {
+      "stage": "PREPARE",
+      "role": "wibee",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/wibee-voice.md",
+        "prompts/personas-v5/wibee-prepare.md",
+        "prompts/personas-v5/question-rules.md"
+      ],
+      "request_schema": "schemas/ai/v5/prepare-request.schema.json",
+      "response_schema": "schemas/ai/v5/prepare-response.schema.json"
+    },
+    "wibee.open": {
+      "stage": "OPEN",
+      "role": "wibee",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/wibee-voice.md",
+        "prompts/personas-v5/open.md"
+      ],
+      "request_schema": "schemas/ai/v5/open-request.schema.json",
+      "response_schema": "schemas/ai/v5/open-response.schema.json"
+    },
+    "wibee.challenge": {
+      "stage": "CHALLENGE",
+      "role": "wibee",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/wibee-voice.md",
+        "prompts/personas-v5/challenge.md"
+      ],
+      "request_schema": "schemas/ai/v5/challenge-request.schema.json",
+      "response_schema": "schemas/ai/v5/challenge-response.schema.json"
+    },
+    "wibee.reply": {
+      "stage": "REPLY",
+      "role": "wibee",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/wibee-voice.md",
+        "prompts/personas-v5/reply.md"
+      ],
+      "request_schema": "schemas/ai/v5/reply-request.schema.json",
+      "response_schema": "schemas/ai/v5/reply-response.schema.json"
+    },
+    "dooji.prepare": {
+      "stage": "PREPARE",
+      "role": "dooji",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/dooji-voice.md",
+        "prompts/personas-v5/dooji-prepare.md",
+        "prompts/personas-v5/question-rules.md"
+      ],
+      "request_schema": "schemas/ai/v5/prepare-request.schema.json",
+      "response_schema": "schemas/ai/v5/prepare-response.schema.json"
+    },
+    "dooji.open": {
+      "stage": "OPEN",
+      "role": "dooji",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/dooji-voice.md",
+        "prompts/personas-v5/open.md"
+      ],
+      "request_schema": "schemas/ai/v5/open-request.schema.json",
+      "response_schema": "schemas/ai/v5/open-response.schema.json"
+    },
+    "dooji.challenge": {
+      "stage": "CHALLENGE",
+      "role": "dooji",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/dooji-voice.md",
+        "prompts/personas-v5/challenge.md"
+      ],
+      "request_schema": "schemas/ai/v5/challenge-request.schema.json",
+      "response_schema": "schemas/ai/v5/challenge-response.schema.json"
+    },
+    "dooji.reply": {
+      "stage": "REPLY",
+      "role": "dooji",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/dooji-voice.md",
+        "prompts/personas-v5/reply.md"
+      ],
+      "request_schema": "schemas/ai/v5/reply-request.schema.json",
+      "response_schema": "schemas/ai/v5/reply-response.schema.json"
+    },
+    "common.compare": {
+      "stage": "COMPARE",
+      "role": "common",
+      "prompt_files": [
+        "prompts/personas-v5/common-system.md",
+        "prompts/personas-v5/common-compare.md"
+      ],
+      "request_schema": "schemas/ai/v5/compare-request.schema.json",
+      "response_schema": "schemas/ai/v5/compare-response.schema.json"
+    }
+  }
+}

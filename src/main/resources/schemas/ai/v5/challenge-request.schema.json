@@ -1,0 +1,126 @@
+{
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "data_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "stage": {
+      "const": "CHALLENGE"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "pudding",
+        "wibee",
+        "dooji"
+      ]
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "turn_no": {
+          "type": "integer",
+          "enum": [
+            4,
+            6,
+            8
+          ]
+        },
+        "seat_order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pudding",
+              "wibee",
+              "dooji"
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "own_card": {
+          "$ref": "public-card.schema.json"
+        },
+        "public_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "public-evidence.schema.json"
+          }
+        },
+        "addressed_to": {
+          "type": "string",
+          "enum": [
+            "pudding",
+            "wibee",
+            "dooji"
+          ]
+        },
+        "opponent_card": {
+          "$ref": "public-card.schema.json"
+        },
+        "responds_to": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "referenced_speech": {
+          "$ref": "speech.schema.json"
+        },
+        "public_history": {
+          "type": "array",
+          "items": {
+            "$ref": "speech.schema.json"
+          }
+        },
+        "max_chars": {
+          "const": 85
+        }
+      },
+      "required": [
+        "meeting_id",
+        "turn_no",
+        "seat_order",
+        "own_card",
+        "public_evidence",
+        "addressed_to",
+        "opponent_card",
+        "responds_to",
+        "referenced_speech",
+        "public_history",
+        "max_chars"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "run_id",
+    "data_version",
+    "stage",
+    "role",
+    "request_id",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

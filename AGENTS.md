@@ -22,7 +22,7 @@
 
 ## MVP 범위
 
-월급만 배분, 최근 3개 완료 급여 주기 분석. 생활비와 추가 여유금 구분, 장기 비상금 목표는 범위 밖. 공통 분석 AI 1개 + 푸딩·위비·두지 성향별 AI, 별도 총괄 없음. 대출 미보유와 조회 실패 구분, 세 분야 공통 분석 유지. 목표 자산 구성 점수 1~6, 이번 선택/수정으로 장기 목표 변경 금지. 선택 원안·확정 계획·부분/미실행 보존. 미선택 중간 이력 정책은 팀 확인. 이전 Life Planning 문서는 archive 참고용.
+월급만 배분, 최근 3개 완료 급여 주기 분석. 생활비와 추가 여유금 구분, 장기 비상금 목표는 범위 밖. 공통 분석 AI 1개 + 푸딩·위비·두지 성향별 AI, 별도 총괄 없음. 대출 미보유와 조회 실패 구분, 세 분야 공통 분석 유지. 목표 점수 설정 없음, 현재 구성 지표 유지. 세 후보 전부 VALID 후 고정, 9턴 읽기 전용 회의. 중간 분석·후보·질문·대화·비교는 진행 세션만, 급여별 마지막 선택/적용안과 승인·실행만 DB 저장. 완료 거래가 있는 계획 단순 덮어쓰기 금지. 기존 P0/P01 시연 데이터 및 독립 기대값 유지. 이전 Life Planning 문서는 archive 참고용.
 
 ## 명령
 
@@ -54,7 +54,7 @@
 
 ## AI 내부 계약 참조 규칙
 
-- AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. 미승인 [v4 성향별 계약](docs/ai/personas/README.md)의 필드와 누락 원문은 팀 리뷰 후 확정합니다. 내부 AI snake_case, REST camelCase. v3는 이전 이력입니다.
+- AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. [v5 성향별 계약](docs/ai/personas-v5/README.md)은 최신 최종 기획 검토안이며 첨부 원문 대조·팀 리뷰 전 실제 호출 금지입니다. 내부 AI snake_case, REST camelCase. v3/v4는 이전 이력입니다.
 - 역할별 프롬프트와 JSON Schema, Java DTO, 관련 검증 및 독립 기대값 fixture를 함께 변경합니다. AI 원본 응답을 바로 API로 전달하거나 실행 승인으로 간주하지 않습니다. 새 의존성/실제 모델 호출은 별도 승인 범위에서 수행합니다.
 
 ## 인프라 연동
