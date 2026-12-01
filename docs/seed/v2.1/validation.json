@@ -58,7 +58,7 @@
     "columns": 6846,
     "foreignKeys": 1034,
     "enum": 596,
-    "types": 5111
+    "types": 5109
   },
   "loginIds": [
     "P01",
@@ -111,6 +111,7 @@
   "limitations": [
     "static required/type/FK/simple IN and original fields only; not all SQL CHECK/composite/unique or real execution",
     "v1 product SQL reused; actual load under v2.1 unverified",
-    "existing v1 independent expected-results unchanged; do not provide to AI"
+    "existing v1 independent expected-results unchanged; do not provide to AI",
+    "펀드 표준코드는 ISIN으로 단정하지 않고 score_evidence.isin=NULL; 원본 product_code 보존"
   ]
 }
