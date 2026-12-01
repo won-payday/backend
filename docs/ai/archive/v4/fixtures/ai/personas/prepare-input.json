@@ -1,0 +1,82 @@
+{
+  "mode": "PREPARE",
+  "agent_type": "PUDDING",
+  "context": {
+    "analysis_id": "analysis-demo",
+    "snapshot_id": "snapshot-demo",
+    "revision": 1,
+    "fact_pack_version": 1,
+    "contract_version": "4.0.0-review",
+    "calculation_policy_version": "demo-policy",
+    "score_policy_version": "demo-score-policy",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "UNKNOWN",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 29
+  },
+  "fact_pack": {
+    "context": {
+      "analysis_id": "analysis-demo",
+      "snapshot_id": "snapshot-demo",
+      "revision": 1,
+      "fact_pack_version": 1,
+      "contract_version": "4.0.0-review",
+      "calculation_policy_version": "demo-policy",
+      "score_policy_version": "demo-score-policy",
+      "currency": "KRW",
+      "rate_unit": "DECIMAL_RATIO",
+      "tax_basis": "UNKNOWN",
+      "timezone": "Asia/Seoul",
+      "comparison_end_day": null,
+      "next_payday": 29
+    },
+    "allocation_budget_krw": 3200000,
+    "available_allocation_krw": 3200000,
+    "optional_budget_krw": 1538000,
+    "baseline_cash_need_krw": 1482000,
+    "mandatory_need_krw": 1662000,
+    "shortfall_krw": 0,
+    "first_shortfall_day": null,
+    "mandatory_obligations": [],
+    "earmarks": [],
+    "options": [],
+    "constraints": [],
+    "target_score": 2.5,
+    "current_asset_score": {
+      "score": null,
+      "classified_amount_krw": 0,
+      "unclassified_amount_krw": null,
+      "distribution": [],
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    },
+    "forecast_scenarios": [],
+    "evidence": [
+      {
+        "evidence_id": "ev-demo",
+        "source_type": "SERVICE_ASSUMPTION",
+        "source_ref": null,
+        "as_of_day": 0,
+        "certainty": "estimated",
+        "summary": "기획안의 시연 가정(독립 검산값 아님)"
+      }
+    ]
+  },
+  "private_answers": [
+    {
+      "question_id": "q-pudding",
+      "scope": "LOCAL_PREFERENCE",
+      "owner_agent": "PUDDING",
+      "answer_type": "OPTION",
+      "option_id": "choice-200",
+      "amount_krw": null,
+      "global_application_confirmed": false,
+      "scenario_id": null
+    }
+  ],
+  "calculation_results": [],
+  "local_context": null
+}

@@ -4,7 +4,7 @@ import com.won.payday.member.domain.PaydayUser;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-/** 고객 데이터는 소유권 조건이 포함된 조회 메서드를 사용한다. */
+/** 로그인 ID 기준 조회. 이메일은 기존 선택 정보이며 로그인에 사용하지 않는다. */
 public interface PaydayUserRepository extends JpaRepository<PaydayUser, Long> {
-    Optional<PaydayUser> findByEmail(String email);
+    Optional<PaydayUser> findByLoginId(String loginId);
 }

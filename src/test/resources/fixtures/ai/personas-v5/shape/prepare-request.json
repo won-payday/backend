@@ -1,0 +1,197 @@
+{
+  "run_id": "shape-run",
+  "data_version": 1,
+  "stage": "PREPARE",
+  "role": "pudding",
+  "request_id": "shape-request",
+  "payload": {
+    "agent_type": "pudding",
+    "context": {
+      "run_id": "shape-run",
+      "snapshot_id": "shape-test",
+      "revision": 1,
+      "data_version": 1,
+      "contract_version": "5.0.0-review",
+      "calculation_policy_version": "shape-test",
+      "score_policy_version": "shape-test",
+      "currency": "KRW",
+      "rate_unit": "DECIMAL_RATIO",
+      "tax_basis": "AFTER_TAX",
+      "timezone": "Asia/Seoul",
+      "comparison_end_day": null,
+      "next_payday": 0
+    },
+    "fact_pack": {
+      "context": {
+        "run_id": "shape-run",
+        "snapshot_id": "shape-test",
+        "revision": 1,
+        "data_version": 1,
+        "contract_version": "5.0.0-review",
+        "calculation_policy_version": "shape-test",
+        "score_policy_version": "shape-test",
+        "currency": "KRW",
+        "rate_unit": "DECIMAL_RATIO",
+        "tax_basis": "AFTER_TAX",
+        "timezone": "Asia/Seoul",
+        "comparison_end_day": null,
+        "next_payday": 0
+      },
+      "allocation_budget_krw": 0,
+      "available_allocation_krw": null,
+      "optional_budget_krw": null,
+      "baseline_cash_need_krw": null,
+      "mandatory_need_krw": null,
+      "shortfall_krw": null,
+      "first_shortfall_day": null,
+      "mandatory_obligations": [],
+      "earmarks": [
+        {
+          "earmark_ref": "shape-test",
+          "account_ref": "shape-test",
+          "obligation_ref": null,
+          "purpose": "LIVING",
+          "remaining_krw": null,
+          "certainty": "confirmed",
+          "evidence_refs": []
+        }
+      ],
+      "options": [],
+      "constraints": [
+        {
+          "constraint_id": "shape-test",
+          "description": "형식 검증용 전역 제약",
+          "scope": "GLOBAL",
+          "owner_agent": null,
+          "scenario_id": null,
+          "evidence_refs": []
+        }
+      ],
+      "current_asset_score": {
+        "score": null,
+        "classified_amount_krw": 0,
+        "unclassified_amount_krw": null,
+        "distribution": [],
+        "evidence_refs": []
+      },
+      "forecast_scenarios": [
+        {
+          "scenario_id": "shape-test",
+          "certainty": "confirmed",
+          "description": "형식 검증용 전망",
+          "new_living_need_krw": null,
+          "first_shortfall_day": null,
+          "max_shortfall_krw": null,
+          "daily_balances": [
+            {
+              "account_ref": "shape-test",
+              "day": 0,
+              "balance_krw": -1,
+              "certainty": "confirmed",
+              "evidence_refs": []
+            }
+          ],
+          "evidence_refs": []
+        }
+      ],
+      "evidence": []
+    },
+    "private_answers": [],
+    "calculation_results": [
+      {
+        "request_id": "shape-test",
+        "calculation_id": "shape-test",
+        "context": {
+          "run_id": "shape-run",
+          "snapshot_id": "shape-test",
+          "revision": 1,
+          "data_version": 1,
+          "contract_version": "5.0.0-review",
+          "calculation_policy_version": "shape-test",
+          "score_policy_version": "shape-test",
+          "currency": "KRW",
+          "rate_unit": "DECIMAL_RATIO",
+          "tax_basis": "AFTER_TAX",
+          "timezone": "Asia/Seoul",
+          "comparison_end_day": null,
+          "next_payday": 0
+        },
+        "status": "VERIFIED",
+        "amount_krw": null,
+        "effects": [],
+        "option": null,
+        "forecast": {
+          "scenario_id": "shape-test",
+          "certainty": "confirmed",
+          "description": "형식 검증용 전망",
+          "new_living_need_krw": null,
+          "first_shortfall_day": null,
+          "max_shortfall_krw": null,
+          "daily_balances": [
+            {
+              "account_ref": "shape-test",
+              "day": 0,
+              "balance_krw": -1,
+              "certainty": "confirmed",
+              "evidence_refs": []
+            }
+          ],
+          "evidence_refs": []
+        },
+        "asset_score": null,
+        "blockers": [],
+        "evidence_refs": []
+      }
+    ],
+    "local_context": {
+      "owner_agent": "pudding",
+      "context": {
+        "run_id": "shape-run",
+        "snapshot_id": "shape-test",
+        "revision": 1,
+        "data_version": 1,
+        "contract_version": "5.0.0-review",
+        "calculation_policy_version": "shape-test",
+        "score_policy_version": "shape-test",
+        "currency": "KRW",
+        "rate_unit": "DECIMAL_RATIO",
+        "tax_basis": "AFTER_TAX",
+        "timezone": "Asia/Seoul",
+        "comparison_end_day": null,
+        "next_payday": 0
+      },
+      "constraints": [
+        {
+          "constraint_id": "shape-test",
+          "description": "형식 검증용 개인 제약",
+          "scope": "LOCAL",
+          "owner_agent": "pudding",
+          "scenario_id": null,
+          "evidence_refs": []
+        }
+      ],
+      "forecast_scenarios": [
+        {
+          "scenario_id": "shape-test",
+          "certainty": "confirmed",
+          "description": "형식 검증용 전망",
+          "new_living_need_krw": null,
+          "first_shortfall_day": null,
+          "max_shortfall_krw": null,
+          "daily_balances": [
+            {
+              "account_ref": "shape-test",
+              "day": 0,
+              "balance_krw": -1,
+              "certainty": "confirmed",
+              "evidence_refs": []
+            }
+          ],
+          "evidence_refs": []
+        }
+      ],
+      "options": [],
+      "evidence": []
+    }
+  }
+}

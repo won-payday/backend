@@ -6,6 +6,7 @@ import com.won.payday.account.domain.LoanSchedule;
 import com.won.payday.account.domain.SavingsContract;
 import com.won.payday.global.domain.FinanceEnums.CashflowSourceKind;
 import com.won.payday.global.domain.FinanceEnums.Certainty;
+import com.won.payday.global.domain.FinanceEnums.PlannedCashflowDirection;
 import com.won.payday.global.domain.FinanceEnums.PlannedCashflowSourceType;
 import com.won.payday.global.domain.FinanceEnums.PlannedCashflowStatus;
 import com.won.payday.member.domain.PaydayUser;
@@ -22,18 +23,25 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "planned_cashflow", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"user_id", "occurrence_key"})
     }, indexes = {
         @Index(name = "ix_cashflow_due", columnList = "user_id, expected_processing_date, scheduled_date")
     })
-@Check(name = "ck_planned_cashflow_erd_v2", constraints =
+@Check(name = "ck_planned_cashflow_erd_v21", constraints =
     "(amount >= 0)" + " AND " +
     "(num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) <= 1)" + " AND " +
-    "(source_kind IN ('EXPENSE', 'AUTO_TRANSFER', 'LOAN', 'CARD', 'SAVINGS', 'OTHER'))" + " AND " +
-    "((source_kind = 'EXPENSE' AND expense_schedule_id IS NOT NULL) OR (source_kind = 'AUTO_TRANSFER' AND auto_transfer_id IS NOT NULL) OR (source_kind = 'LOAN' AND loan_schedule_id IS NOT NULL) OR (source_kind = 'CARD' AND card_bill_id IS NOT NULL) OR (source_kind = 'SAVINGS' AND savings_contract_id IS NOT NULL) OR source_kind = 'OTHER')")
+    "(source_kind IN ('EXPENSE','AUTO_TRANSFER','LOAN','CARD','SAVINGS','SAVINGS_MATURITY','OTHER'))" + " AND " +
+    "((source_kind = 'EXPENSE' AND expense_schedule_id IS NOT NULL) OR (source_kind = 'AUTO_TRANSFER' AND auto_transfer_id IS NOT NULL) OR (source_kind = 'LOAN' AND loan_schedule_id IS NOT NULL) OR (source_kind = 'CARD' AND card_bill_id IS NOT NULL) OR (source_kind IN ('SAVINGS','SAVINGS_MATURITY') AND savings_contract_id IS NOT NULL) OR source_kind = 'OTHER')" + " AND " +
+    "(direction IN ('IN','OUT'))" + " AND " +
+    "(source_kind <> 'SAVINGS_MATURITY' OR direction = 'IN')" + " AND " +
+    "(savings_contract_id IS NULL OR source_kind IN ('SAVINGS','SAVINGS_MATURITY','AUTO_TRANSFER'))" + " AND " +
+    "(source_kind NOT IN ('SAVINGS','SAVINGS_MATURITY') OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0)" + " AND " +
+    "(source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0)" + " AND " +
+    "(direction <> 'IN' OR (certainty = 'CONFIRMED' AND amount IS NOT NULL))" + " AND " +
+    "(source_kind <> 'EXPENSE' OR direction = 'OUT')")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -109,7 +117,12 @@ public class PlannedCashflow {
     @Column(name = "retry_status", nullable = true, length = 32)
     private String retryStatus;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "direction", nullable = false, length = 8)
+    private PlannedCashflowDirection direction = PlannedCashflowDirection.OUT;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

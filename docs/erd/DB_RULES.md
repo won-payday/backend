@@ -6,9 +6,9 @@
 ## 1. 기본 원칙
 
 - PostgreSQL 17, Spring Data JPA Entity 기반 테이블 관리. Flyway 미사용.
-- 금융 계산과 전략은 MVP에서 LLM이 담당한다. DB는 상품·약정·고객 계약·거래·배분 및 실행 데이터와 근거를 제공한다.
+- 금융 계산·검증은 MVP에서 Java 백엔드가 담당하며 AI는 검증된 사실에 기반한 전략 판단·설명을 담당한다. DB는 상품·약정·고객 계약·거래·배분 및 실행 데이터와 근거를 제공한다.
 - 실제 상품 공시/약정과 모의 고객 금융 데이터의 출처 및 확인 상태를 구분한다. 미확인 값은 NULL 및 UNKNOWN으로 표현한다.
-- 별도 Java 금융 계산 엔진과 RAG/pgvector는 후속 개선으로 보류한다. 기존 PostgreSQL 이미지 및 런타임 이름을 유지한다.
+- 금융 계산은 기존 독립 기대값으로 검증한다. RAG/pgvector는 후속 개선으로 보류한다. 기존 PostgreSQL 이미지 및 런타임 이름을 유지한다.
 
 ## 2. 생성 및 초기화
 
@@ -40,19 +40,19 @@
 | 좌수·기준가격 | NUMERIC / BigDecimal |
 | 날짜·시각 | DATE / LocalDate, TIMESTAMPTZ / OffsetDateTime |
 | 상태 | EnumType.STRING, 미확인과 0/false 구분 |
-| JSONB | @JdbcTypeCode(SqlTypes.JSON), 필요한 원본/약정/분석 결과만 저장 |
-| 공통 컬럼 | ERD에 두 컬럼 모두 있을 때 BaseTimeEntity, 생성만 CreatedTimeEntity, 수정만 UpdatedTimeEntity, 없으면 미상속 (PR #60 리뷰안) |
+| JSONB | @JdbcTypeCode(SqlTypes.JSON), 원본/약정 및 최종 적용·승인·실행 근거, 기한부 analysis_session 최소 상태만 저장; 영구 분석 이력 금지 |
+| 공통 컬럼 | 필요한 Entity는 BaseTimeEntity 상속, created_at/updated_at |
 | 제약 | @Table uniqueConstraints/indexes, @Check 등 사용; 실제 DB 제약 생성 확인 |
 
 ## 5. 데이터 무결성
 
-- 동일 급여 거래로 배분안 중복 생성 금지(고객/원본 거래 식별자 범위에 맞는 UNIQUE).
+- 동일 급여 거래별 최종 선택·적용 계획 한 건 유지(고객/원본 거래 식별자 범위에 맞는 UNIQUE). 완료 거래가 있는 계획 단순 덮어쓰기 금지. 중간 분석·질문·후보·회의·미리보기는 PostgreSQL analysis_session 한 행에 임시 저장하고 적용·취소·만료 시 삭제한다. [저장 계약](v2.1/STORAGE_CONTRACT.md). 실제 Entity·FK 및 변경 SQL은 #48 후속 리뷰·승인 후 적용한다.
 - 동일 원본 금융 거래 중복 적재 금지(출처·계좌·원본 ID 기준; 원본 ID 미제공 시 별도 식별 정책 필요).
 - 거래 분류와 소비/현금흐름 반영 여부를 구분하며 카드 사용·카드대금 및 본인 계좌 이동의 중복 집계를 막는다.
 - 계획액, 기존 확보액, 실제 실행액, 미실행액을 구분하고 부분 실행을 기록한다. 고객의 승인 및 실제 실행 결과를 보존한다.
 - 상품 마스터·적용 약정·고객 계약을 분리하고 금리/조건 출처와 기준시점을 관리한다.
 - AI에는 역할별 필요한 데이터만 전달하며 개인정보 마스킹 및 로그 노출 방지를 적용한다.
-- LLM의 자체 검산은 독립 검증이 아니다. 별도 기대값으로 검산하며 계산 엔진은 후속 개선한다.
+- LLM의 자체 검산은 독립 검증이 아니다. 기존 독립 기대값으로 Java 금융 계산을 검증한다.
 
 ## 6. 변경 절차
 
@@ -86,10 +86,4 @@
 - [ ] 기존 데이터 영향 및 필요한 변경 SQL 공유
 - [ ] 로컬/테스트 DB 검증 및 실제 결과 기록
 
-테이블명, 비율 단위, 분석 이력 보존 범위 및 배포 validate 전환은 팀 확정 전 제안이다.
-
-## PR #60 공통 시간 및 Enum 정합화 (리뷰안)
-
-- allocation_plan만 BaseTimeEntity. users/analysis_run/ai_analysis/allocation_item은 CreatedTimeEntity, payday_setting은 UpdatedTimeEntity, 나머지는 미상속. TIMESTAMPTZ ↔ OffsetDateTime, DATE ↔ LocalDate. UTC Auditing과 KST 업무일 구분.
-- DB 정규 Enum은 ERD 사전 기준, EnumType.STRING. 원본 provider 코드·검증 근거 보존, REST/AI 상태는 FinanceEnumMapper 명시 변환. 실제 Entity/DTO 연결과 계약 확정 전.
-- 개인 payday_seed_review에만 검토 SQL 실행. 작성자 로컬 적재 성공; 공유 DEV/PRD 적용은 인프라·DB 담당 협의. [정합성/실행 검증 기록](../seed/v1/review/INTEGRATION_CHECK_2026-12-01.md).
+테이블명, 비율 단위 및 배포 validate 전환은 팀 확정 전 제안이다. 영구 분석 이력 미저장 및 PostgreSQL 임시 세션은 최신 확정 결정이며 실제 구현은 #65 후속.

@@ -1,15 +1,7 @@
-# AI 프롬프트 관리 — v3.0.0 리뷰 기준선
+# AI 프롬프트 관리
 
-Notion의 최신 v3 원문 5개를 그대로 등록(끝 개행만 추가). 기본 실행 후보는 분야별 전문 AI 3개 + 총괄 AI. 아직 팀 승인 및 실제 연결 전이다. v1/v2는 Notion에 보존. 성향별 3개는 docs/ai/alternatives/strategy/에 참고용 보존, 기본 classpath 호출 제외.
+현재 개발 검토 기준은 [v5 성향별 계약](../../../../docs/ai/personas-v5/README.md)과 [등록표](personas-v5/registry.json)입니다. 이전 v3/v4 프롬프트와 Schema 및 형식 예시는 [문서 보관소](../../../../docs/ai/archive/README.md)로 이동했습니다. 구버전 `loadWithCommon` 및 RESPOND/FINALIZE 호출을 사용하지 않습니다.
 
-| 역할 | 경로 |
-|---|---|
-| common | [common/financial-rules.md](common/financial-rules.md) |
-| cashflow | [cashflow/system.md](cashflow/system.md) |
-| debt | [debt/system.md](debt/system.md) |
-| saving-investment | [saving-investment/system.md](saving-investment/system.md) |
-| supervisor | [supervisor/system.md](supervisor/system.md) |
+v5도 첨부 원문 대조 및 팀 승인 전 실제 호출하지 않습니다(`activation_allowed: false`). #65의 기존 로더·입력 조립·테스트를 최신 계약에 맞춰 전환해야 합니다. 실제 모델 호출, 고객 정보 및 검산 정답 로그 노출 금지.
 
-PR #38의 PromptLoader.loadWithCommon(rolePath)로 공통 규칙+역할 프롬프트를 조합하고, 서버가 선택한 출력 schema와 역할별 입력 JSON을 별도로 전달한다. 현재 LlmClient는 문자열 호출만 제공하므로 JSON 파싱/검증/DTO/호출 순서는 후속 구현이다. [계약 문서](../../../../docs/ai/AI_CONTRACT.md) 참고. 키/개인정보/검산 정답을 프롬프트 또는 로그에 넣지 않는다. 변경 시 프롬프트·schema·DTO·fixture·변경 이력 동시 검토.
-
-`PromptLoader`는 서버에서 지정한 상대 .md 경로만 허용한다. `smoke/system.md`는 연결 확인용이며 금융 분석 프롬프트가 아니다.
+`PromptLoader.load`는 서버가 정한 상대 `.md`·`.txt` 경로 또는 등록표의 `prompts/` 접두어가 포함된 경로를 읽습니다. `smoke/system.md`는 연결 확인 전용입니다. 등록표에 따른 결합 및 활성화 검사·호출은 #65의 범위이며 이 로더 자체는 실제 호출을 수행하지 않습니다.

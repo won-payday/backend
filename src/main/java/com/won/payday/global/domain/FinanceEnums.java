@@ -20,18 +20,15 @@ public final class FinanceEnums {
     public enum CardBillLineMatchStatus { MATCHED, UNMATCHED, AMBIGUOUS }
     public enum PlannedCashflowStatus { SCHEDULED, PARTIALLY_PAID, PAID, CANCELLED, FAILED, UNKNOWN }
     public enum LookupStatus { SUCCESS, PARTIAL, FAILED, NOT_CONNECTED }
-    public enum ProductType { DEPOSIT, SAVINGS, LOAN, FUND, OTHER }
+    public enum ProductType { DEPOSIT, SAVINGS, LOAN, FUND, ETF, STOCK, BOND, OTHER }
     public enum SavingsBenefitProgressStatus { MET, NOT_MET, CONDITIONAL, UNKNOWN }
     public enum QuoteVerificationStatus { MOCK_CONFIRMED, PARTIAL, UNKNOWN }
     public enum AssetClass { STABLE, RISK, UNKNOWN }
-    public enum CashflowSourceKind { EXPENSE, AUTO_TRANSFER, LOAN, CARD, SAVINGS, OTHER }
-    public enum AgentType { CASHFLOW, DEBT, SAVING_INVESTMENT, SUPERVISOR, SINGLE, STABLE, BALANCED, PROACTIVE }
-    public enum AgentAnalysisStatus { SUCCESS, NOT_APPLICABLE, NEEDS_INPUT, NEEDS_REANALYSIS, BLOCKED, FAILED }
-    public enum PlanStatus { DRAFT, NEEDS_INPUT, READY_FOR_CONFIRMATION, INSUFFICIENT_FUNDS, BLOCKED, CONFIRMED, PARTIALLY_EXECUTED, COMPLETED, CANCELLED }
-    public enum RunStatus { RUNNING, SUCCESS, NEEDS_INPUT, NEEDS_REANALYSIS, BLOCKED, FAILED }
+    public enum CashflowSourceKind { EXPENSE, AUTO_TRANSFER, LOAN, CARD, SAVINGS, SAVINGS_MATURITY, OTHER }
+    public enum PlanStatus { READY_FOR_CONFIRMATION, CONFIRMED, PARTIALLY_EXECUTED, COMPLETED, CANCELLED }
     public enum AnalysisMode { INITIAL, REANALYSIS, USER_EDIT, EXECUTION_RECHECK }
-    public enum AllocationCategory { LIVING, DEBT, SAVING, INVESTMENT, CASH_HOLD }
-    public enum AllocationPurpose { LIVING_RESERVE, REQUIRED_PAYMENT, EXTRA_REPAYMENT, SAVING_DEPOSIT, INVESTMENT_DIRECTION, CASH_HOLD }
+    public enum AllocationCategory { LIVING, DEBT, SAVING, INVESTMENT, CASH_HOLD, CASH_BUFFER }
+    public enum AllocationPurpose { LIVING_RESERVE, REQUIRED_PAYMENT, EXTRA_REPAYMENT, SAVING_DEPOSIT, EXTRA_CASH_RESERVE, SECURITIES_DEPOSIT, CASH_HOLD }
     public enum ExecutionTiming { KEEP, WAIT, NOW }
     public enum ItemStatus { PENDING, PARTIALLY_EXECUTED, EXECUTED, DEFERRED, FAILED, CANCELLED }
     public enum ExecutionStatus { PENDING, EXECUTED, PARTIALLY_EXECUTED, DEFERRED, FAILED }
@@ -59,7 +56,13 @@ public final class FinanceEnums {
     public enum CardBillStatus { ESTIMATED, CONFIRMED, PARTIALLY_PAID, PAID, UNKNOWN }
     public enum PlannedCashflowSourceType { USER_INPUT, MOCK, DERIVED }
     public enum TransactionMatchStatus { CONFIRMED, CANDIDATE, REJECTED, AMBIGUOUS }
-    public enum AnalysisArchitecture { SPECIALISTS, SINGLE, PERSONAS }
-    public enum QuestionStatus { OPEN, ANSWERED, SKIPPED, UNKNOWN }
     public enum ExecutionKind { MOCK_APPROVED, OBSERVED_SETTLEMENT }
+    public enum PlannedCashflowDirection { IN, OUT }
+    public enum FinanceConnectionStatus { CONNECTED, NOT_CONNECTED, REVOKED, UNKNOWN }
+    public enum AnalysisSessionStatus { RUNNING, NEEDS_INPUT, READY, BLOCKED, FAILED }
+    public enum NotificationStatus { PENDING, SENT, FAILED, SUPPRESSED }
+    public enum ReservationStatus { ACTIVE, RELEASED, USED, UNKNOWN }
+    public enum ReservationPurpose { LIVING, EXTRA_CASH, DEBT, SAVING, OTHER }
+    public enum ReservationSource { CUSTOMER_CONFIRMED, MOCK_BANK, UNKNOWN }
+    public enum PersonaRole { PUDDING, WIBEE, DOOJI }
 }

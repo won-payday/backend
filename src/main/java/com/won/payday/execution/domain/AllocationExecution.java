@@ -1,8 +1,9 @@
 package com.won.payday.execution.domain;
 
 import com.won.payday.account.domain.LoanRepaymentQuote;
-import com.won.payday.ai.domain.AnalysisRun;
+import com.won.payday.allocation.domain.AllocationApproval;
 import com.won.payday.allocation.domain.AllocationItem;
+import com.won.payday.allocation.domain.AllocationPlan;
 import com.won.payday.global.domain.FinanceEnums.ExecutionKind;
 import com.won.payday.global.domain.FinanceEnums.ExecutionStatus;
 import com.won.payday.transaction.domain.BankTransaction;
@@ -16,16 +17,18 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "allocation_execution", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"idempotency_key"}),
         @UniqueConstraint(columnNames = {"mock_result_key"}),
-        @UniqueConstraint(columnNames = {"item_id", "mock_transaction_id"})
+        @UniqueConstraint(columnNames = {"item_id", "mock_transaction_id"}),
+        @UniqueConstraint(columnNames = {"check_ref"})
     }, indexes = {
-        @Index(name = "ix_execution_item", columnList = "item_id, status")
+        @Index(name = "ix_execution_item", columnList = "item_id, status"),
+        @Index(name = "ix_execution_plan_status", columnList = "plan_id, status")
     })
-@Check(name = "ck_allocation_execution_erd_v2", constraints =
+@Check(name = "ck_allocation_execution_erd_v21", constraints =
     "(requested_amount > 0)" + " AND " +
     "(available_amount_at_check >= 0)" + " AND " +
     "(executed_amount >= 0)" + " AND " +
@@ -40,7 +43,14 @@ import org.hibernate.type.SqlTypes;
     "(status <> 'PARTIALLY_EXECUTED' OR executed_amount < requested_amount)" + " AND " +
     "(execution_kind IN ('MOCK_APPROVED', 'OBSERVED_SETTLEMENT'))" + " AND " +
     "(execution_kind <> 'MOCK_APPROVED' OR approved_at IS NOT NULL)" + " AND " +
-    "(execution_kind <> 'OBSERVED_SETTLEMENT' OR mock_transaction_id IS NOT NULL)")
+    "(execution_kind <> 'OBSERVED_SETTLEMENT' OR mock_transaction_id IS NOT NULL)" + " AND " +
+    "(execution_kind <> 'MOCK_APPROVED' OR (request_fingerprint IS NOT NULL AND request_fingerprint ~ '^[0-9a-f]{64}$'))" + " AND " +
+    "(execution_kind <> 'MOCK_APPROVED' OR status IN ('EXECUTED','PARTIALLY_EXECUTED') OR (mock_transaction_id IS NULL AND mock_result_key IS NULL AND executed_at IS NULL))" + " AND " +
+    "(execution_kind <> 'MOCK_APPROVED' OR status NOT IN ('FAILED','DEFERRED') OR failure_code IS NOT NULL)" + " AND " +
+    "(execution_kind <> 'MOCK_APPROVED' OR status <> 'PENDING' OR failure_code IS NULL)" + " AND " +
+    "(plan_version > 0)" + " AND " +
+    "(execution_kind <> 'MOCK_APPROVED' OR (approval_id IS NOT NULL AND check_ref IS NOT NULL AND accepted_snapshot_json IS NOT NULL AND jsonb_typeof(accepted_snapshot_json) = 'object'))" + " AND " +
+    "(execution_kind <> 'OBSERVED_SETTLEMENT' OR (approval_id IS NULL AND check_ref IS NULL AND accepted_snapshot_json IS NULL))")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -59,14 +69,17 @@ public class AllocationExecution {
     @Column(name = "execution_kind", nullable = false, length = 32)
     private ExecutionKind executionKind;
 
-    @Column(name = "recheck_run_id", nullable = true)
-    private Long recheckRunId;
-
     @Column(name = "quote_id", nullable = true)
     private Long quoteId;
 
     @Column(name = "idempotency_key", nullable = false, length = 128)
     private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", nullable = true, length = 64)
+    private String requestFingerprint;
+
+    @Column(name = "accepted_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
+    private OffsetDateTime acceptedAt;
 
     @Column(name = "requested_amount", nullable = false)
     private Long requestedAmount;
@@ -112,18 +125,28 @@ public class AllocationExecution {
     @Column(name = "failure_code", nullable = true, length = 64)
     private String failureCode;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "plan_id", nullable = false)
+    private Long planId;
+
+    @Column(name = "plan_version", nullable = false)
+    private Long planVersion;
+
+    @Column(name = "approval_id", nullable = true)
+    private Long approvalId;
+
+    @Column(name = "check_ref", nullable = true, length = 128)
+    private String checkRef;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "accepted_snapshot_json", nullable = true, columnDefinition = "JSONB")
+    private String acceptedSnapshotJson;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "item_id", nullable = false, insertable = false, updatable = false)
     private AllocationItem itemRef;
-
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "recheck_run_id", nullable = true, insertable = false, updatable = false)
-    private AnalysisRun recheckRunRef;
 
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
@@ -136,4 +159,16 @@ public class AllocationExecution {
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "mock_transaction_id", nullable = true, insertable = false, updatable = false)
     private BankTransaction mockTransactionRef;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "plan_id", nullable = false, insertable = false, updatable = false)
+    private AllocationPlan planRef;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "approval_id", nullable = true, insertable = false, updatable = false)
+    private AllocationApproval approvalRef;
 }

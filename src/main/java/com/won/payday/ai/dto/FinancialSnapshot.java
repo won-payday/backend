@@ -43,7 +43,11 @@ public record FinancialSnapshot(
         List<AllocationExecutionRow> allocationExecutions,
         List<ProductTermsRow> productTerms,
         List<SavingsBenefitRow> savingsBenefits,
-        List<FinancialProductRow> financialProducts
+        List<FinancialProductRow> financialProducts,
+        List<FinanceConnectionRow> financeConnections,
+        List<FundReservationRow> fundReservations,
+        List<AllocationItemFundingRow> allocationItemFundings,
+        List<ProductScoreEvidenceRow> productScoreEvidence
 ) {
     public FinancialSnapshot {
         Objects.requireNonNull(dataAsOf);
@@ -76,6 +80,10 @@ public record FinancialSnapshot(
         productTerms = List.copyOf(productTerms);
         savingsBenefits = List.copyOf(savingsBenefits);
         financialProducts = List.copyOf(financialProducts);
+        financeConnections = List.copyOf(financeConnections);
+        fundReservations = List.copyOf(fundReservations);
+        allocationItemFundings = List.copyOf(allocationItemFundings);
+        productScoreEvidence = List.copyOf(productScoreEvidence);
     }
 
     @Override
@@ -103,8 +111,8 @@ public record FinancialSnapshot(
             Long salaryAccountId,
             Integer paydayDayOfMonth,
             String paydayShiftRule,
-            BigDecimal targetStableRatio,
-            BigDecimal targetRiskRatio,
+            Long livingAccountId,
+            Boolean salaryNotificationEnabled,
             OffsetDateTime updatedAt
     ) {}
 
@@ -139,7 +147,8 @@ public record FinancialSnapshot(
             Boolean consumptionIncluded,
             Boolean cashflowIncluded,
             Long reversalOfId,
-            Long expenseScheduleId
+            Long expenseScheduleId,
+            String counterpartyToken
     ) {}
 
     public record ExpenseScheduleRow(
@@ -199,7 +208,11 @@ public record FinancialSnapshot(
             String taxType,
             BigDecimal taxRate,
             String maturityHandling,
-            String status
+            String status,
+            Long productId,
+            Long maturityPayoutAmount,
+            LocalDate maturityPayoutDate,
+            String maturityPayoutStatus
     ) {}
 
     public record SavingsBenefitProgressRow(
@@ -214,7 +227,8 @@ public record FinancialSnapshot(
             Integer recognizedCount,
             String status,
             OffsetDateTime evaluatedAt,
-            String sourceType
+            String sourceType,
+            Long termsId
     ) {}
 
     public record SavingsDepositRow(
@@ -264,7 +278,14 @@ public record FinancialSnapshot(
             Long exemptionRemainingAmount,
             LocalDate nextExemptionDate,
             String exemptionRuleStatus,
-            String status
+            String status,
+            Long productId,
+            LocalDate interestRateEffectiveFrom,
+            LocalDate interestRateEffectiveTo,
+            Long overduePrincipal,
+            Long overdueInterest,
+            Long overdueFee,
+            Boolean overdueInScheduledAmount
     ) {}
 
     public record LoanScheduleRow(
@@ -348,7 +369,8 @@ public record FinancialSnapshot(
             Long paidAmount,
             Long unpaidAmount,
             String status,
-            OffsetDateTime asOf
+            OffsetDateTime asOf,
+            Boolean unpaidInConfirmedAmount
     ) {}
 
     public record CardUsageRow(
@@ -366,7 +388,10 @@ public record FinancialSnapshot(
             String category,
             String classificationStatus,
             Boolean consumptionIncluded,
-            Long reversalOfId
+            Long reversalOfId,
+            String merchantToken,
+            Long unbilledAmount,
+            LocalDate expectedPaymentDate
     ) {}
 
     public record CardBillLineRow(
@@ -420,7 +445,11 @@ public record FinancialSnapshot(
             String assetClass,
             String classificationPolicyVersion,
             Integer riskGrade,
-            Boolean principalGuaranteed
+            Boolean principalGuaranteed,
+            Long productId,
+            Long scoreEvidenceId,
+            BigDecimal historicalReturnRatio,
+            String riskGradeSource
     ) {}
 
     public record SecuritiesTransactionRow(
@@ -458,7 +487,8 @@ public record FinancialSnapshot(
             String certainty,
             String sourceType,
             Long matchedTransactionId,
-            String retryStatus
+            String retryStatus,
+            String direction
     ) {}
 
     public record TransactionMatchRow(
@@ -485,7 +515,14 @@ public record FinancialSnapshot(
             LocalDate thisPayday,
             LocalDate nextPayday,
             String status,
-            OffsetDateTime confirmedAt
+            OffsetDateTime confirmedAt,
+            Long planVersion,
+            String selectedRole,
+            Long appliedDataVersion,
+            OffsetDateTime selectedAt,
+            OffsetDateTime appliedAt,
+            String calculationPolicyVersion,
+            String scorePolicyVersion
     ) {}
 
     public record AllocationItemRow(
@@ -505,7 +542,9 @@ public record FinancialSnapshot(
             String executionTiming,
             LocalDate scheduledDate,
             String status,
-            String effectStatus
+            String effectStatus,
+            Long executionTotalAmount,
+            Long planVersion
     ) {}
 
     public record AllocationExecutionRow(
@@ -519,7 +558,11 @@ public record FinancialSnapshot(
             Long mockTransactionId,
             OffsetDateTime approvedAt,
             OffsetDateTime checkedAt,
-            OffsetDateTime executedAt
+            OffsetDateTime executedAt,
+            Long planId,
+            Long planVersion,
+            Long approvalId,
+            OffsetDateTime acceptedAt
     ) {}
 
     public record ProductTermsRow(
@@ -563,5 +606,66 @@ public record FinancialSnapshot(
             String saleStatus,
             String verificationStatus
     ) {}
-}
+    public record FinanceConnectionRow(
+            Long id,
+            String institutionCode,
+            String status,
+            OffsetDateTime consentedAt,
+            OffsetDateTime revokedAt,
+            OffsetDateTime updatedAt,
+            String consentScopes,
+            String termsVersion,
+            OffsetDateTime consentExpiresAt
+    ) {}
 
+    public record FundReservationRow(
+            Long id,
+            Long accountId,
+            Long plannedCashflowId,
+            String reservationKey,
+            String purpose,
+            Long reservedAmount,
+            Long remainingAmount,
+            String status,
+            String sourceType,
+            OffsetDateTime asOf
+    ) {}
+
+    public record AllocationItemFundingRow(
+            Long id,
+            Long itemId,
+            Long reservationId,
+            Long sourceItemId,
+            Long amount,
+            Long consumedAmount,
+            Long releasedAmount,
+            OffsetDateTime createdAt
+    ) {}
+
+    public record ProductScoreEvidenceRow(
+            Long id,
+            Long productId,
+            String policyVersion,
+            String instrumentKind,
+            Integer officialRiskGrade,
+            String creditRating,
+            String ratingAgency,
+            String ratingStatus,
+            Short internalScore,
+            String scoreStatus,
+            String basisType,
+            String sourceUrl,
+            LocalDate sourceAsOf,
+            String evidenceKey
+    ) {}
+
+    /** 이전 버전 항목은 증빙 조회용이며 현재 배분액에 합산하지 않는다. */
+    public List<AllocationItemRow> currentAllocationItems() {
+        Map<Long, Long> versions = new java.util.HashMap<>();
+        allocationPlans.forEach(plan -> versions.put(plan.id(), plan.planVersion()));
+        return allocationItems.stream()
+                .filter(item -> versions.containsKey(item.planId())
+                        && Objects.equals(versions.get(item.planId()), item.planVersion())
+                        && !"CANCELLED".equals(item.status())).toList();
+    }
+}

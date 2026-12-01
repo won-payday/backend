@@ -34,6 +34,10 @@ import com.won.payday.execution.repository.AllocationExecutionRepository;
 import com.won.payday.product.repository.ProductTermsRepository;
 import com.won.payday.product.repository.SavingsBenefitRepository;
 import com.won.payday.product.repository.FinancialProductRepository;
+import com.won.payday.mydata.repository.FinanceConnectionRepository;
+import com.won.payday.allocation.repository.FundReservationRepository;
+import com.won.payday.allocation.repository.AllocationItemFundingRepository;
+import com.won.payday.product.repository.ProductScoreEvidenceRepository;
 import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.stream.Stream;
@@ -75,6 +79,10 @@ public class FinancialDataQueryService {
     private final ProductTermsRepository productTermsRepository;
     private final SavingsBenefitRepository savingsBenefitRepository;
     private final FinancialProductRepository financialProductRepository;
+    private final FinanceConnectionRepository financeConnectionRepository;
+    private final FundReservationRepository fundReservationRepository;
+    private final AllocationItemFundingRepository allocationItemFundingRepository;
+    private final ProductScoreEvidenceRepository productScoreEvidenceRepository;
 
     /** 로그인 고객 ID는 서버 인증에서 전달한다. 과거 시점의 잔액 복원 기능은 아니다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -98,8 +106,8 @@ public class FinancialDataQueryService {
                 e.getSalaryAccountId(),
                 e.getPaydayDayOfMonth(),
                 enumName(e.getPaydayShiftRule()),
-                e.getTargetStableRatio(),
-                e.getTargetRiskRatio(),
+                e.getLivingAccountId(),
+                e.getSalaryNotificationEnabled(),
                 e.getUpdatedAt()
         )).toList();
         var financeSyncs = financeSyncRepository.findAllOwnedByUserId(userId).stream().map(e -> new FinanceSyncRow(
@@ -132,7 +140,8 @@ public class FinancialDataQueryService {
                 e.getConsumptionIncluded(),
                 e.getCashflowIncluded(),
                 e.getReversalOfId(),
-                e.getExpenseScheduleId()
+                e.getExpenseScheduleId(),
+                e.getCounterpartyToken()
         )).toList();
         var expenseSchedules = expenseScheduleRepository.findAllOwnedByUserId(userId).stream().map(e -> new ExpenseScheduleRow(
                 e.getId(),
@@ -189,7 +198,11 @@ public class FinancialDataQueryService {
                 e.getTaxType(),
                 e.getTaxRate(),
                 enumName(e.getMaturityHandling()),
-                enumName(e.getStatus())
+                enumName(e.getStatus()),
+                e.getProductId(),
+                e.getMaturityPayoutAmount(),
+                e.getMaturityPayoutDate(),
+                e.getMaturityPayoutStatus()
         )).toList();
         var savingsBenefitProgress = savingsBenefitProgressRepository.findAllOwnedByUserId(userId).stream().map(e -> new SavingsBenefitProgressRow(
                 e.getId(),
@@ -203,7 +216,8 @@ public class FinancialDataQueryService {
                 e.getRecognizedCount(),
                 enumName(e.getStatus()),
                 e.getEvaluatedAt(),
-                enumName(e.getSourceType())
+                enumName(e.getSourceType()),
+                e.getTermsId()
         )).toList();
         var savingsDeposits = savingsDepositRepository.findAllOwnedByUserId(userId).stream().map(e -> new SavingsDepositRow(
                 e.getId(),
@@ -251,7 +265,14 @@ public class FinancialDataQueryService {
                 e.getExemptionRemainingAmount(),
                 e.getNextExemptionDate(),
                 enumName(e.getExemptionRuleStatus()),
-                enumName(e.getStatus())
+                enumName(e.getStatus()),
+                e.getProductId(),
+                e.getInterestRateEffectiveFrom(),
+                e.getInterestRateEffectiveTo(),
+                e.getOverduePrincipal(),
+                e.getOverdueInterest(),
+                e.getOverdueFee(),
+                e.getOverdueInScheduledAmount()
         )).toList();
         var loanSchedules = loanScheduleRepository.findAllOwnedByUserId(userId).stream().map(e -> new LoanScheduleRow(
                 e.getId(),
@@ -330,7 +351,8 @@ public class FinancialDataQueryService {
                 e.getPaidAmount(),
                 e.getUnpaidAmount(),
                 enumName(e.getStatus()),
-                e.getAsOf()
+                e.getAsOf(),
+                e.getUnpaidInConfirmedAmount()
         )).toList();
         var cardUsages = cardUsageRepository.findAllOwnedByUserId(userId).stream().map(e -> new CardUsageRow(
                 e.getId(),
@@ -347,7 +369,10 @@ public class FinancialDataQueryService {
                 enumName(e.getCategory()),
                 enumName(e.getClassificationStatus()),
                 e.getConsumptionIncluded(),
-                e.getReversalOfId()
+                e.getReversalOfId(),
+                e.getMerchantToken(),
+                e.getUnbilledAmount(),
+                e.getExpectedPaymentDate()
         )).toList();
         var cardBillLines = cardBillLineRepository.findAllOwnedByUserId(userId).stream().map(e -> new CardBillLineRow(
                 e.getId(),
@@ -398,7 +423,11 @@ public class FinancialDataQueryService {
                 enumName(e.getAssetClass()),
                 e.getClassificationPolicyVersion(),
                 e.getRiskGrade(),
-                e.getPrincipalGuaranteed()
+                e.getPrincipalGuaranteed(),
+                e.getProductId(),
+                e.getScoreEvidenceId(),
+                e.getHistoricalReturnRatio(),
+                e.getRiskGradeSource()
         )).toList();
         var securitiesTransactions = securitiesTransactionRepository.findAllOwnedByUserId(userId).stream().map(e -> new SecuritiesTransactionRow(
                 e.getId(),
@@ -434,7 +463,8 @@ public class FinancialDataQueryService {
                 enumName(e.getCertainty()),
                 enumName(e.getSourceType()),
                 e.getMatchedTransactionId(),
-                e.getRetryStatus()
+                e.getRetryStatus(),
+                enumName(e.getDirection())
         )).toList();
         var transactionMatches = transactionMatchRepository.findAllOwnedByUserId(userId).stream().map(e -> new TransactionMatchRow(
                 e.getId(),
@@ -459,7 +489,14 @@ public class FinancialDataQueryService {
                 e.getThisPayday(),
                 e.getNextPayday(),
                 enumName(e.getStatus()),
-                e.getConfirmedAt()
+                e.getConfirmedAt(),
+                e.getPlanVersion(),
+                e.getSelectedRole(),
+                e.getAppliedDataVersion(),
+                e.getSelectedAt(),
+                e.getAppliedAt(),
+                e.getCalculationPolicyVersion(),
+                e.getScorePolicyVersion()
         )).toList();
         var allocationItems = allocationItemRepository.findAllOwnedByUserId(userId).stream().map(e -> new AllocationItemRow(
                 e.getId(),
@@ -478,7 +515,9 @@ public class FinancialDataQueryService {
                 enumName(e.getExecutionTiming()),
                 e.getScheduledDate(),
                 enumName(e.getStatus()),
-                enumName(e.getEffectStatus())
+                enumName(e.getEffectStatus()),
+                e.getExecutionTotalAmount(),
+                e.getPlanVersion()
         )).toList();
         var allocationExecutions = allocationExecutionRepository.findAllOwnedByUserId(userId).stream().map(e -> new AllocationExecutionRow(
                 e.getId(),
@@ -491,7 +530,61 @@ public class FinancialDataQueryService {
                 e.getMockTransactionId(),
                 e.getApprovedAt(),
                 e.getCheckedAt(),
-                e.getExecutedAt()
+                e.getExecutedAt(),
+                e.getPlanId(),
+                e.getPlanVersion(),
+                e.getApprovalId(),
+                e.getAcceptedAt()
+        )).toList();
+
+        var financeConnections = financeConnectionRepository.findAllOwnedByUserId(userId).stream().map(e -> new FinanceConnectionRow(
+                e.getId(),
+                e.getInstitutionCode(),
+                enumName(e.getStatus()),
+                e.getConsentedAt(),
+                e.getRevokedAt(),
+                e.getUpdatedAt(),
+                e.getConsentScopes(),
+                e.getTermsVersion(),
+                e.getConsentExpiresAt()
+        )).toList();
+        var fundReservations = fundReservationRepository.findAllOwnedByUserId(userId).stream().map(e -> new FundReservationRow(
+                e.getId(),
+                e.getAccountId(),
+                e.getPlannedCashflowId(),
+                e.getReservationKey(),
+                enumName(e.getPurpose()),
+                e.getReservedAmount(),
+                e.getRemainingAmount(),
+                enumName(e.getStatus()),
+                enumName(e.getSourceType()),
+                e.getAsOf()
+        )).toList();
+        var allocationItemFundings = allocationItemFundingRepository.findAllOwnedByUserId(userId).stream().map(e -> new AllocationItemFundingRow(
+                e.getId(),
+                e.getItemId(),
+                e.getReservationId(),
+                e.getSourceItemId(),
+                e.getAmount(),
+                e.getConsumedAmount(),
+                e.getReleasedAmount(),
+                e.getCreatedAt()
+        )).toList();
+        var productScoreEvidence = productScoreEvidenceRepository.findAllById(securitiesHoldings.stream().map(SecuritiesHoldingRow::scoreEvidenceId).filter(Objects::nonNull).distinct().toList()).stream().map(e -> new ProductScoreEvidenceRow(
+                e.getId(),
+                e.getProductId(),
+                e.getPolicyVersion(),
+                e.getInstrumentKind(),
+                e.getOfficialRiskGrade(),
+                e.getCreditRating(),
+                e.getRatingAgency(),
+                e.getRatingStatus(),
+                e.getInternalScore(),
+                e.getScoreStatus(),
+                e.getBasisType(),
+                e.getSourceUrl(),
+                e.getSourceAsOf(),
+                e.getEvidenceKey()
         )).toList();
 
         var termIds = Stream.of(
@@ -510,7 +603,12 @@ public class FinancialDataQueryService {
                 enumName(e.getVerificationStatus()),
                 e.getRulesJson()
         )).toList();
-        var productIds = productTerms.stream().map(ProductTermsRow::productId).distinct().sorted().toList();
+        var productIds = Stream.of(productTerms.stream().map(ProductTermsRow::productId),
+                savingsContracts.stream().map(SavingsContractRow::productId),
+                loans.stream().map(LoanRow::productId),
+                securitiesHoldings.stream().map(SecuritiesHoldingRow::productId),
+                productScoreEvidence.stream().map(ProductScoreEvidenceRow::productId))
+                .flatMap(stream -> stream).filter(Objects::nonNull).distinct().sorted().toList();
         var financialProducts = financialProductRepository.findAllById(productIds).stream().map(e -> new FinancialProductRow(
                 e.getId(),
                 e.getInstitutionCode(),
@@ -539,6 +637,33 @@ public class FinancialDataQueryService {
                 e.getMaturityRequired(),
                 enumName(e.getVerificationStatus())
         )).toList();
+
+        // 최신 v2.1 참조: 고객 범위와 현재 버전, 공개 점수 근거를 원천과 대조한다.
+        assertReferences("payday_setting.living_account_id", paydaySettings.stream().map(PaydaySettingRow::livingAccountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
+        assertReferences("fund_reservation.account_id", fundReservations.stream().map(FundReservationRow::accountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
+        assertReferences("fund_reservation.planned_cashflow_id", fundReservations.stream().map(FundReservationRow::plannedCashflowId).toList(), plannedCashflows.stream().map(PlannedCashflowRow::id).toList());
+        assertReferences("allocation_item_funding.item_id", allocationItemFundings.stream().map(AllocationItemFundingRow::itemId).toList(), allocationItems.stream().map(AllocationItemRow::id).toList());
+        assertReferences("allocation_item_funding.source_item_id", allocationItemFundings.stream().map(AllocationItemFundingRow::sourceItemId).toList(), allocationItems.stream().map(AllocationItemRow::id).toList());
+        assertReferences("allocation_item_funding.reservation_id", allocationItemFundings.stream().map(AllocationItemFundingRow::reservationId).toList(), fundReservations.stream().map(FundReservationRow::id).toList());
+        assertReferences("securities_holding.score_evidence_id", securitiesHoldings.stream().map(SecuritiesHoldingRow::scoreEvidenceId).toList(), productScoreEvidence.stream().map(ProductScoreEvidenceRow::id).toList());
+        assertReferences("allocation_execution.plan_id", allocationExecutions.stream().map(AllocationExecutionRow::planId).toList(), allocationPlans.stream().map(AllocationPlanRow::id).toList());
+        var evidenceById = new HashMap<Long, ProductScoreEvidenceRow>();
+        productScoreEvidence.forEach(e -> evidenceById.put(e.id(), e));
+        for (var holding : securitiesHoldings) {
+            if (holding.scoreEvidenceId() != null
+                    && !Objects.equals(holding.productId(), evidenceById.get(holding.scoreEvidenceId()).productId())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "보유 상품과 점수 근거가 일치하지 않습니다.");
+            }
+        }
+        var itemsById = new HashMap<Long, AllocationItemRow>();
+        allocationItems.forEach(item -> itemsById.put(item.id(), item));
+        for (var execution : allocationExecutions) {
+            var item = itemsById.get(execution.itemId());
+            if (item == null || !Objects.equals(execution.planId(), item.planId())
+                    || !Objects.equals(execution.planVersion(), item.planVersion())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "실행 증빙과 배분 항목의 버전이 일치하지 않습니다.");
+            }
+        }
 
         // 외래 키의 존재 검사와 별도로 고객 소유권 범위의 일치 여부를 확인한다.
         assertReferences("bank_account.sync_id", bankAccounts.stream().map(BankAccountRow::syncId).toList(), financeSyncs.stream().map(FinanceSyncRow::id).toList());
@@ -623,10 +748,16 @@ public class FinancialDataQueryService {
         var benefitTerms = new HashMap<Long, Long>();
         savingsBenefits.forEach(b -> benefitTerms.put(b.id(), b.termsId()));
         for (var progress : savingsBenefitProgress) {
-            if (!Objects.equals(contractTerms.get(progress.contractId()), benefitTerms.get(progress.benefitId()))) {
+            if (!Objects.equals(contractTerms.get(progress.contractId()), benefitTerms.get(progress.benefitId()))
+                    || !Objects.equals(progress.termsId(), contractTerms.get(progress.contractId()))) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "고객 적금의 적용 약정과 우대 실적이 일치하지 않습니다.");
             }
         }
+        rejectFuture(financeConnections.stream().map(FinanceConnectionRow::updatedAt).toList(), dataAsOf);
+        rejectFuture(fundReservations.stream().map(FundReservationRow::asOf).toList(), dataAsOf);
+        rejectFuture(allocationItemFundings.stream().map(AllocationItemFundingRow::createdAt).toList(), dataAsOf);
+        rejectFuture(allocationPlans.stream().map(AllocationPlanRow::appliedAt).toList(), dataAsOf);
+        rejectFuture(allocationExecutions.stream().map(AllocationExecutionRow::acceptedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::requestedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::dataAsOf).toList(), dataAsOf);
         rejectFuture(bankAccounts.stream().map(BankAccountRow::balanceAsOf).toList(), dataAsOf);
@@ -671,7 +802,11 @@ public class FinancialDataQueryService {
                 allocationExecutions,
                 productTerms,
                 savingsBenefits,
-                financialProducts);
+                financialProducts,
+                financeConnections,
+                fundReservations,
+                allocationItemFundings,
+                productScoreEvidence);
     }
 
     private static String enumName(Enum<?> value) { return value == null ? null : value.name(); }

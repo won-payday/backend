@@ -1,6 +1,5 @@
 package com.won.payday.allocation.domain;
 
-import com.won.payday.ai.domain.AnalysisRun;
 import com.won.payday.global.domain.BaseTimeEntity;
 import com.won.payday.global.domain.FinanceEnums.PlanStatus;
 import com.won.payday.member.domain.PaydayUser;
@@ -8,6 +7,7 @@ import com.won.payday.transaction.domain.BankTransaction;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,17 +16,24 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "allocation_plan", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"deposit_txn_id"})
+        @UniqueConstraint(columnNames = {"deposit_txn_id"}),
+        @UniqueConstraint(columnNames = {"applied_session_id"})
     })
-@Check(name = "ck_allocation_plan_erd_v2", constraints =
+@Check(name = "ck_allocation_plan_erd_v21", constraints =
     "(deposit_amount > 0 AND principal_amount > 0 AND principal_amount <= deposit_amount)" + " AND " +
     "(next_payday > this_payday)" + " AND " +
     "(lock_version >= 0)" + " AND " +
-    "(status NOT IN ('CONFIRMED','PARTIALLY_EXECUTED','COMPLETED') OR (confirmed_run_id IS NOT NULL AND confirmed_at IS NOT NULL))" + " AND " +
-    "(status IN ('DRAFT', 'NEEDS_INPUT', 'READY_FOR_CONFIRMATION', 'INSUFFICIENT_FUNDS', 'BLOCKED', 'CONFIRMED', 'PARTIALLY_EXECUTED', 'COMPLETED', 'CANCELLED'))")
+    "(status IN ('READY_FOR_CONFIRMATION','CONFIRMED','PARTIALLY_EXECUTED','COMPLETED','CANCELLED'))" + " AND " +
+    "(status NOT IN ('CONFIRMED','PARTIALLY_EXECUTED','COMPLETED') OR confirmed_at IS NOT NULL)" + " AND " +
+    "(status <> 'READY_FOR_CONFIRMATION' OR confirmed_at IS NULL)" + " AND " +
+    "(plan_version > 0 AND applied_data_version > 0)" + " AND " +
+    "(selected_role IN ('pudding','wibee','dooji'))" + " AND " +
+    "(applied_at >= selected_at)" + " AND " +
+    "(confirmed_at IS NULL OR confirmed_at >= applied_at)" + " AND " +
+    "(apply_request_fingerprint ~ '^[0-9a-f]{64}$')")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -60,20 +67,42 @@ public class AllocationPlan extends BaseTimeEntity {
     @Column(name = "status", nullable = false, length = 32)
     private PlanStatus status;
 
-    @Column(name = "confirmed_run_id", nullable = true)
-    private Long confirmedRunId;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "initial_proposal_json", nullable = true, columnDefinition = "JSONB")
-    private String initialProposalJson;
-
     @Column(name = "confirmed_at", nullable = true, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime confirmedAt;
 
+    @Version
+    @Setter(AccessLevel.NONE)
     @Column(name = "lock_version", nullable = false)
     private Integer lockVersion;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "selected_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
+    private OffsetDateTime selectedAt;
+
+    @Column(name = "plan_version", nullable = false)
+    private Long planVersion = 1L;
+
+    @Column(name = "selected_role", nullable = false, length = 32)
+    private String selectedRole;
+
+    @Column(name = "applied_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
+    private OffsetDateTime appliedAt;
+
+    @Column(name = "applied_data_version", nullable = false)
+    private Long appliedDataVersion;
+
+    @Column(name = "calculation_policy_version", nullable = false, length = 128)
+    private String calculationPolicyVersion;
+
+    @Column(name = "score_policy_version", nullable = false, length = 128)
+    private String scorePolicyVersion;
+
+    @Column(name = "applied_session_id", nullable = false)
+    private UUID appliedSessionId;
+
+    @Column(name = "apply_request_fingerprint", nullable = false, length = 64)
+    private String applyRequestFingerprint;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -85,10 +114,4 @@ public class AllocationPlan extends BaseTimeEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "deposit_txn_id", nullable = false, insertable = false, updatable = false)
     private BankTransaction depositTxnRef;
-
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "confirmed_run_id", nullable = true, insertable = false, updatable = false)
-    private AnalysisRun confirmedRunRef;
 }

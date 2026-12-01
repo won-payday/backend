@@ -13,11 +13,13 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "financial_product")
-@Check(name = "ck_financial_product_erd_v2", constraints =
-    "(product_type IN ('DEPOSIT', 'SAVINGS', 'LOAN', 'FUND', 'OTHER'))")
+@Check(name = "ck_financial_product_erd_v21", constraints =
+    "(product_type IN ('DEPOSIT','SAVINGS','LOAN','FUND','ETF','STOCK','BOND','OTHER'))" + " AND " +
+    "(verification_status IN ('VERIFIED','PARTIAL','UNKNOWN'))" + " AND " +
+    "(sale_status IN ('ON_SALE','CLOSED','UNKNOWN'))")
 @Getter
 @Setter
 @NoArgsConstructor

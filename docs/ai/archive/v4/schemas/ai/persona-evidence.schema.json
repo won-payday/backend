@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-evidence.schema.json",
+  "title": "Payday personas evidence (review)",
+  "type": "object",
+  "properties": {
+    "evidence_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "source_type": {
+      "type": "string",
+      "enum": [
+        "MOCK_BANK",
+        "MOCK_CARD",
+        "MOCK_SECURITIES",
+        "OFFICIAL_TERMS",
+        "CUSTOMER_CONFIRMED",
+        "BACKEND_CALCULATION",
+        "SERVICE_ASSUMPTION",
+        "UNKNOWN"
+      ]
+    },
+    "source_ref": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "as_of_day": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "certainty": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "estimated",
+        "conditional",
+        "unknown"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "evidence_id",
+    "source_type",
+    "source_ref",
+    "as_of_day",
+    "certainty",
+    "summary"
+  ],
+  "additionalProperties": false
+}

@@ -18,13 +18,14 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "transaction_match")
-@Check(name = "ck_transaction_match_erd_v2", constraints =
+@Check(name = "ck_transaction_match_erd_v21", constraints =
     "(num_nonnulls(other_bank_transaction_id,card_usage_id,card_bill_id,loan_repayment_id,savings_deposit_id,securities_transaction_id,planned_cashflow_id) = 1)" + " AND " +
     "(other_bank_transaction_id <> bank_transaction_id)" + " AND " +
-    "(matched_amount >= 0)")
+    "(matched_amount >= 0)" + " AND " +
+    "((match_type = 'INTERNAL_TRANSFER' AND other_bank_transaction_id IS NOT NULL) OR (match_type = 'CARD_SETTLEMENT' AND card_bill_id IS NOT NULL) OR (match_type = 'DEBIT_CARD' AND card_usage_id IS NOT NULL) OR (match_type = 'LOAN_PAYMENT' AND loan_repayment_id IS NOT NULL) OR (match_type = 'SAVING_PAYMENT' AND savings_deposit_id IS NOT NULL) OR (match_type = 'SECURITIES_TRANSFER' AND securities_transaction_id IS NOT NULL) OR (match_type = 'SCHEDULE_PAYMENT' AND planned_cashflow_id IS NOT NULL))")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -75,7 +76,7 @@ public class TransactionMatch {
     @Column(name = "matched_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime matchedAt;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

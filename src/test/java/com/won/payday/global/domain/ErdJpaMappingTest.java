@@ -46,17 +46,22 @@ class ErdJpaMappingTest {
             com.won.payday.expense.domain.PlannedCashflow.class,
             com.won.payday.transaction.domain.TransactionMatch.class,
             com.won.payday.allocation.domain.AllocationPlan.class,
-            com.won.payday.ai.domain.AnalysisRun.class,
-            com.won.payday.ai.domain.AiAnalysis.class,
-            com.won.payday.ai.domain.AiQuestion.class,
             com.won.payday.allocation.domain.AllocationItem.class,
-            com.won.payday.execution.domain.AllocationExecution.class
+            com.won.payday.execution.domain.AllocationExecution.class,
+            com.won.payday.mydata.domain.FinanceConnection.class,
+            com.won.payday.notification.domain.PaydayNotification.class,
+            com.won.payday.product.domain.ProductScoreEvidence.class,
+            com.won.payday.allocation.domain.FundReservation.class,
+            com.won.payday.allocation.domain.AllocationItemFunding.class,
+            com.won.payday.allocation.domain.AllocationApproval.class,
+            com.won.payday.ai.domain.AnalysisSession.class,
+            com.won.payday.execution.domain.ExecutionCheck.class
     );
 
     @Test
-    @DisplayName("검토 ERD 34개 테이블과 554개 컬럼의 JPA 매핑이 일치한다")
+    @DisplayName("검토 ERD v2.1 39개 테이블과 641개 컬럼의 JPA 매핑이 일치한다")
     void columnsMatchReferenceDdl() throws Exception {
-        String ddl = Files.readString(Path.of("docs/erd/v2.0/schema.sql"));
+        String ddl = Files.readString(Path.of("docs/erd/v2.1/schema.sql"));
         Map<String, Class<?>> byTable = new HashMap<>();
         for (Class<?> entity : ENTITIES) {
             assertNotNull(entity.getAnnotation(Entity.class));
@@ -96,6 +101,9 @@ class ErdJpaMappingTest {
                 Class<?> type = f.getType();
                 if (definition.startsWith("BIGINT")) assertEquals(Long.class, type);
                 if (definition.startsWith("INTEGER")) assertEquals(Integer.class, type);
+                if (definition.startsWith("SMALLINT")) assertEquals(Short.class, type);
+                if (definition.startsWith("UUID")) assertEquals(java.util.UUID.class, type);
+                if (name.equals("lock_version")) assertNotNull(f.getAnnotation(jakarta.persistence.Version.class), table + " lock version");
                 if (definition.startsWith("BOOLEAN")) assertEquals(Boolean.class, type);
                 if (definition.startsWith("NUMERIC")) assertEquals(java.math.BigDecimal.class, type);
                 if (definition.startsWith("DATE")) assertEquals(java.time.LocalDate.class, type);
@@ -115,7 +123,7 @@ class ErdJpaMappingTest {
             }
             assertTrue(relationships.isEmpty(), table + " unexpected FK");
         }
-        assertEquals(34, tableCount);
-        assertEquals(554, columnCount);
+        assertEquals(39, tableCount);
+        assertEquals(641, columnCount);
     }
 }

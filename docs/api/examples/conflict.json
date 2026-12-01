@@ -1,0 +1,10 @@
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "QUOTE_CHANGED",
+    "message": "견적이 변경되어 다시 확인해 주세요.",
+    "traceId": "trace_demo",
+    "retryable": false
+  }
+}

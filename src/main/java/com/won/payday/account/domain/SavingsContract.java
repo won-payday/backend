@@ -6,6 +6,7 @@ import com.won.payday.global.domain.FinanceEnums.MaturityHandling;
 import com.won.payday.global.domain.FinanceEnums.SavingsProductType;
 import com.won.payday.member.domain.PaydayUser;
 import com.won.payday.mydata.domain.FinanceSync;
+import com.won.payday.product.domain.FinancialProduct;
 import com.won.payday.product.domain.ProductTerms;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -19,19 +20,26 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "savings_contract", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"user_id", "institution_code", "source_account_key"})
+        @UniqueConstraint(columnNames = {"user_id", "institution_code", "source_account_key"}),
+        @UniqueConstraint(columnNames = {"id", "applied_terms_id"})
     })
-@Check(name = "ck_savings_contract_erd_v2", constraints =
+@Check(name = "ck_savings_contract_erd_v21", constraints =
     "(maturity_date >= subscribed_at)" + " AND " +
     "(balance >= 0)" + " AND " +
     "(required_monthly_amount >= 0)" + " AND " +
     "(planned_monthly_amount >= 0)" + " AND " +
     "(monthly_deposit_limit >= 0)" + " AND " +
     "(last_paid_in_count >= 0)" + " AND " +
-    "(missed_count >= 0)")
+    "(missed_count >= 0)" + " AND " +
+    "(maturity_payout_amount >= 0)" + " AND " +
+    "(maturity_payout_status IN ('CONFIRMED','CONDITIONAL','UNKNOWN'))" + " AND " +
+    "(maturity_payout_status IS DISTINCT FROM 'CONFIRMED' OR (maturity_payout_amount IS NOT NULL AND maturity_payout_date IS NOT NULL))" + " AND " +
+    "(applied_terms_id IS NULL OR product_id IS NOT NULL)" + " AND " +
+    "(applied_base_rate BETWEEN 0 AND 1)" + " AND " +
+    "(tax_rate BETWEEN 0 AND 1)")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -53,6 +61,9 @@ public class SavingsContract {
 
     @Column(name = "applied_terms_id", nullable = true)
     private Long appliedTermsId;
+
+    @Column(name = "product_id", nullable = true)
+    private Long productId;
 
     @Column(name = "institution_code", nullable = false, length = 64)
     private String institutionCode;
@@ -137,7 +148,16 @@ public class SavingsContract {
     @Column(name = "status", nullable = false, length = 32)
     private ContractStatus status;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "maturity_payout_amount", nullable = true)
+    private Long maturityPayoutAmount;
+
+    @Column(name = "maturity_payout_date", nullable = true)
+    private LocalDate maturityPayoutDate;
+
+    @Column(name = "maturity_payout_status", nullable = true, length = 32)
+    private String maturityPayoutStatus;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -161,4 +181,10 @@ public class SavingsContract {
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "applied_terms_id", nullable = true, insertable = false, updatable = false)
     private ProductTerms appliedTermsRef;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "product_id", nullable = true, insertable = false, updatable = false)
+    private FinancialProduct productRef;
 }

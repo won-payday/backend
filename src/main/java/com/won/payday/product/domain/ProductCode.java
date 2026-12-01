@@ -7,14 +7,17 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "product_code", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"source_system", "source_institution_code", "source_product_code", "code_kind"})
     })
+@Check(name = "ck_product_code_erd_v21", constraints =
+    "(code_kind IN ('FSS_PRODUCT','BANK_PRODUCT','FUND_CLASS','STANDARD_FUND','OTHER'))")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -45,7 +48,7 @@ public class ProductCode {
     @Column(name = "verified_at", nullable = true, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime verifiedAt;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

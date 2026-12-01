@@ -1,15 +1,7 @@
-# AI v3 프롬프트·JSON 계약 (리뷰 중)
+# AI 프롬프트·JSON 계약
 
-- [AI_CONTRACT.md](AI_CONTRACT.md): 계약 범위·원문/제안 구분·검증.
-- [DATA_MAPPING.md](DATA_MAPPING.md): ERD와 API 필드 매핑.
-- [ORCHESTRATION.md](ORCHESTRATION.md): 실제 AI 호출/검증/재분석 가이드.
-- [CHANGELOG.md](CHANGELOG.md): 변경 이력.
-- [원문 JSON](source-v3/README.md): Notion 9개 문서의 10개 예시.
-- [프롬프트 원문](../../src/main/resources/prompts/README.md), [스키마](../../src/main/resources/schemas/ai), [형식 fixture](../../src/test/resources/fixtures/ai/README.md).
+- 최신 [v5 최종 기획 검토안](personas-v5/README.md): 14개 등록 키, 기본 13회 호출, 세 안 검증 후 9턴 회의. 실제 모델 호출 비활성.
+- [이전 v3/v4 리소스 보관](archive/README.md): 실행 및 테스트 classpath에서 분리한 원본 프롬프트·스키마·AI 형식 예시.
+- [v3 이력](AI_CONTRACT.md), [v4 이력](personas/README.md), [변경 이력](CHANGELOG.md). 이 문서는 신규 구현 기준이 아니다.
 
-Spring AI 개발 환경 README는 PR #38의 기존 내용을 존중해 별도 파일로 두었다. 아직 팀 승인 전, 실제 Java 구현/DB/API/배포 변경 없음. ERD/API/AI 공통 환경 PR의 리뷰·병합 순서 확인 필요.
-
-## 2026-12-01 통합 Draft 구현
-
-[DB 금융정보 → AI 입력 조립](INPUT_ASSEMBLY.md): 공통 조회, 최초 분석의 전문 3종 및 총괄 입력, 검증 방법과 미확정 항목. 기존 계약은 리뷰 후보이며 실제 모델 호출은 후속입니다.
-
+원문 첨부 대조 및 팀 승인 전 실제 호출 금지. DB/API/통합 개발 PR의 후속 정합화 필요.

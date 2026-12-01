@@ -1,9 +1,19 @@
 package com.won.payday.ai.client;
 
+import com.openai.errors.OpenAIServiceException;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import java.util.concurrent.TimeUnit;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.EmptyUsage;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.template.NoOpTemplateRenderer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 @ConditionalOnProperty(name = "spring.ai.model.chat", havingValue = "openai")
 public class OpenAiLlmClient implements LlmClient {
@@ -14,25 +24,59 @@ public class OpenAiLlmClient implements LlmClient {
     }
 
     @Override
-    public String generate(String systemPrompt, String userPrompt) {
+    public LlmResult generate(String systemPrompt, String userPrompt) {
         if (systemPrompt == null || systemPrompt.isBlank()
                 || userPrompt == null || userPrompt.isBlank()) {
-            throw new IllegalArgumentException("AI 입력이 비어 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "AI 입력이 비어 있습니다.");
         }
-        final String content;
+
+        long started = System.nanoTime();
+        final ChatResponse response;
         try {
-            content = chatClient.prompt()
+            // v5 원문과 JSON의 중괄호를 템플릿 변수로 해석하지 않는다.
+            response = chatClient.prompt()
+                    .templateRenderer(new NoOpTemplateRenderer())
                     .system(systemPrompt)
                     .user(userPrompt)
                     .call()
-                    .content();
+                    .chatResponse();
         } catch (RuntimeException exception) {
-            // 공급자 오류에 요청 본문이나 인증 정보가 포함될 수 있어 외부로 전달하지 않는다.
-            throw new LlmCallException("AI 모델 호출에 실패했습니다.");
+            logFailure(exception);
+            // 공급자 메시지·본문·스택 및 원인 예외를 API 응답에 전달하지 않는다.
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
         }
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        String content = response == null || response.getResult() == null
+                || response.getResult().getOutput() == null
+                ? null : response.getResult().getOutput().getText();
         if (content == null || content.isBlank()) {
-            throw new LlmCallException("AI 응답이 비어 있습니다.");
+            log.warn("AI 모델 빈 응답");
+            throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
         }
-        return content;
+
+        Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        if (usage == null || usage instanceof EmptyUsage) {
+            return new LlmResult(content, null, null, null, elapsedMillis);
+        }
+        Integer promptTokens = usage.getPromptTokens();
+        Integer completionTokens = usage.getCompletionTokens();
+        Integer totalTokens = promptTokens == null || completionTokens == null
+                ? null : usage.getTotalTokens();
+        return new LlmResult(content, promptTokens, completionTokens, totalTokens, elapsedMillis);
+    }
+
+    private void logFailure(RuntimeException exception) {
+        Throwable cause = exception;
+        Integer status = null;
+        String causeType = exception.getClass().getSimpleName();
+        // 래핑된 SDK 오류도 상태 코드만 추출하고 메시지 및 스택은 기록하지 않는다.
+        for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
+            causeType = cause.getClass().getSimpleName();
+            if (cause instanceof OpenAIServiceException serviceException) {
+                status = serviceException.statusCode();
+            }
+        }
+        log.warn("AI 모델 호출 실패: type={}, causeType={}, httpStatus={}",
+                exception.getClass().getSimpleName(), causeType, status);
     }
 }

@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_P01_mock",
+    "planVersion": 0,
+    "revision": 1,
+    "snapshotId": "P01-20261125",
+    "factPackVersion": 1,
+    "phase": "COMPARE",
+    "state": "BLOCKED",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "run_P01_mock",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
+    "currentQuestion": null,
+    "speeches": [],
+    "impact": null,
+    "issues": [
+      {
+        "code": "P01_CALCULATION_NOT_RUN",
+        "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
+        "retryable": false
+      }
+    ],
+    "expiresAt": "2026-12-01T09:30:00+09:00"
+  },
+  "error": null
+}

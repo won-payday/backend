@@ -1,0 +1,4703 @@
+{
+  "version": "0.2.0-review",
+  "operationCount": 30,
+  "schemaCount": 87,
+  "exampleCount": 96,
+  "fixtureCount": 14,
+  "operations": [
+    {
+      "id": "API-01",
+      "feature": "F01, F08",
+      "summary": "서비스 진입·설정 진행 상태",
+      "method": "GET",
+      "path": "/api/v1/entry",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Entry (data)",
+      "responseModel": "Entry",
+      "errors": "공통 오류",
+      "description": "세 기관의 현재 유효한 동의·연결 및 설정 상태 확인. 어느 기관의 동의가 만료/철회/미연결이면 CONNECT. 필수 설정과 세 기관 연결을 모두 완료해야 분석 가능.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-02",
+      "feature": "F02",
+      "summary": "기관별 연결 동의 기록",
+      "method": "POST",
+      "path": "/api/v1/consents",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "Grant",
+      "requestFields": "institution:string, scopes:array, accepted:boolean, termsVersion:string",
+      "response": "201 GrantResult (data)",
+      "responseModel": "GrantResult",
+      "errors": "INVALID_SCOPE",
+      "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-03",
+      "feature": "F03",
+      "summary": "동의 범위 모의 조회 시작",
+      "method": "POST",
+      "path": "/api/v1/syncs",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "SyncInput",
+      "requestFields": "consentIds:array<string>, retryOfSyncId:string? (retryScopes와 동시), retryScopes:array<string>? (실패 scope)",
+      "response": "202 Sync (신규 접수), 200 Sync (동일 요청)",
+      "responseModel": "Sync",
+      "errors": "CONSENT_REQUIRED",
+      "description": "세 기관의 유효 연결·동의 및 소유권·허용 범위 확인. 최초 조회는 consentIds, 부분 재조회는 retryOfSyncId와 retryScopes 함께 전송. 이전 조회와 동일 고객·동의 집합·FAILED/PARTIAL/UNKNOWN scope 확인, SUCCESS/EMPTY 재실행 금지. 새 재조회는 새 키, 동일 키/본문은 200 기존 상태. 최초 접수는 202 QUEUED/RUNNING, 완료는 API-04. scope 실제 코드와 syncId 저장 방식은 팀 확인. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-04",
+      "feature": "F03",
+      "summary": "조회 상태·실패 범위 확인",
+      "method": "GET",
+      "path": "/api/v1/syncs/{syncId}",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Sync (data)",
+      "responseModel": "Sync",
+      "errors": "공통 오류",
+      "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nscope 식별자는 기관:조회종류 형식으로 동일 그룹 내 유일하다. 재조회할 FAILED/PARTIAL/UNKNOWN 범위는 해당 문자열을 API-03 retryScopes로 전송한다. API-03 retryScopes는 이 API-04의 실패/부분/미확인 범위 식별자만 사용한다. API-05 자산 scope는 사용하지 않는다. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-05",
+      "feature": "F04, F05",
+      "summary": "계좌·개별 보유 상품·현재 구성 점수",
+      "method": "GET",
+      "path": "/api/v1/assets",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Assets (data)",
+      "responseModel": "Assets",
+      "errors": "공통 오류",
+      "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-07",
+      "feature": "F06",
+      "summary": "급여·생활비 계좌와 급여일·알림 저장",
+      "method": "PUT",
+      "path": "/api/v1/settings/payroll",
+      "auth": "본인 JWT Bearer",
+      "request": "SettingsInput",
+      "requestFields": "salaryAccountRef:string, livingAccountRef:string, employer:string, payday:integer, notifications:boolean, paydayShiftRule?:string",
+      "response": "200 Settings (data)",
+      "responseModel": "Settings",
+      "errors": "ACCOUNT_INELIGIBLE",
+      "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천의 생활비 계좌·알림 동의는 미설정이다. 예시에서 급여계좌를 생활비 계좌로 선택/알림 미동의를 가정하며 기존 데이터에 저장된 값이 아니다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-08",
+      "feature": "F07, F08",
+      "summary": "정기지출 및 분류 확인 후보 조회",
+      "method": "GET",
+      "path": "/api/v1/expenses",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Expenses (data)",
+      "responseModel": "Expenses",
+      "errors": "공통 오류",
+      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-09",
+      "feature": "F07",
+      "summary": "정기지출 일괄 반영",
+      "method": "PATCH",
+      "path": "/api/v1/expenses",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "ExpensesInput",
+      "requestFields": "changes:array",
+      "response": "200 Expenses (data)",
+      "responseModel": "Expenses",
+      "errors": "INVALID_SCHEDULE",
+      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-10",
+      "feature": "F08",
+      "summary": "모호한 거래 용도 확정",
+      "method": "PUT",
+      "path": "/api/v1/transactions/{transactionId}/classification",
+      "auth": "본인 JWT Bearer",
+      "request": "Classify",
+      "requestFields": "category:string",
+      "response": "200 Classification (data)",
+      "responseModel": "Classification",
+      "errors": "CLASSIFICATION_CONFLICT",
+      "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-11",
+      "feature": "F09",
+      "summary": "최초 설정 완료",
+      "method": "POST",
+      "path": "/api/v1/onboarding/complete",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Entry (data)",
+      "responseModel": "Entry",
+      "errors": "SETUP_INCOMPLETE",
+      "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-12",
+      "feature": "F10",
+      "summary": "모의 급여 입금 이벤트 수신",
+      "method": "POST",
+      "path": "/api/v1/internal/payroll-events",
+      "auth": "모의 기관 서버 토큰",
+      "request": "Event",
+      "requestFields": "eventId:string, transactionRef:string, accountRef:string, payerLabel:string, postedAt:string, amountKrw:integer, kind:string",
+      "response": "200 Matched (data)",
+      "responseModel": "Matched",
+      "errors": "EVENT_CONFLICT",
+      "description": "모의 은행 서버 전용; 고객 토큰 사용 금지. 회사·급여일·거래 분류·알림 동의 확인. 성과급·출장비·일반 송금 제외. eventId 중복 기존 결과, 본문 다르면 충돌. 이벤트 ID 보존 방식 확인. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n기관 서버 전용 내부 API. 프론트엔드 호출 대상이 아니며 사용자 인증 토큰으로 호출할 수 없다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-13",
+      "feature": "F10, F11",
+      "summary": "이번 급여 입금액·선택 가능액 조회",
+      "method": "GET",
+      "path": "/api/v1/salaries/{salaryId}",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "없음 (응답 creditedDate 필수, creditedAt nullable)",
+      "response": "200 Salary (data)",
+      "responseModel": "Salary",
+      "errors": "공통 오류",
+      "description": "본인 확인 SALARY 거래·현재 가용 재원 검증. 기존 영구 적용 계획은 existingPlanId로 안내, 유효 세션은 API-14에서 재사용. P01 원천 날짜만 있고 시각 미확인: creditedAt=null, creditedDate=KST 입금 날짜. 한도 미확인 null. creditedAt은 필수 키이며 시각 미확인 시에도 null을 반환한다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-14",
+      "feature": "F11",
+      "summary": "급여별 임시 분석 세션 생성",
+      "method": "POST",
+      "path": "/api/v1/runs",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "SessionInput",
+      "requestFields": "salaryId:string, principalKrw:integer",
+      "response": "201 Session (신규), 200 Session (재사용)",
+      "responseModel": "Session",
+      "errors": "EXCEEDS_AVAILABLE, DUPLICATE_PLAN",
+      "description": "세 기관 유효 연결 및 설정, SALARY 본인 거래·급여 및 가용 재원 이하 원금 검증. POST /runs는 급여 한 건에 analysis_session 한 행을 생성(201), 동일 유효 요청은 재사용(200). 응답은 Session.runId와 기존 planVersion(최초 적용 전 0). 영구 allocation_plan 생성 없음. 원금 변경은 명시 재분석/data_version 증가 및 이전 후보·회의 무효화. 미배분 월급은 생활비에 한 번 반영. 기존 성공/부분 성공/PENDING/UNKNOWN/사용 재원 또는 타 계획 의존성이 있으면 전체 재적용 금지.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-15",
+      "feature": "F12, F13, F14, F15",
+      "summary": "분석 시작 또는 실패·보류 후 재시도",
+      "method": "POST",
+      "path": "/api/v1/runs/{runId}/start",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "RunInput",
+      "requestFields": "planVersion:integer",
+      "response": "202 Run (data)",
+      "responseModel": "Run",
+      "errors": "STALE_VERSION, RUN_ALREADY_RUNNING",
+      "description": "API-14의 Session.runId를 경로에 사용. 현재 planVersion 검사, Java 검증 공통 자료/공통 AI→세 PREPARE→세 후보 VALID→고정 9턴 회의→READY. 기본 13회(추가 질문/계산/재시도 제외). 활성 작업 lease 중 중복 시작 금지. 실패·보류 재시도/재개는 동일 runId와 최신 planVersion으로 같은 /start 호출; 공통 사실 변경 시 data_version 증가. 세 기관 연결 재확인. 만료 시 새 세션에서 재분석.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-16",
+      "feature": "F12, F16, F17, F18",
+      "summary": "분석·질문·회의 진행 조회",
+      "method": "GET",
+      "path": "/api/v1/runs/{runId}",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Run (data)",
+      "responseModel": "Run",
+      "errors": "공통 오류",
+      "description": "현재 유효 세션 상태·공개 발언(최대 9)·현재 질문·수정 미리보기 조회. 세 후보 전부 VALID 전 MEETING 금지. 9턴 완료 후 READY. GET 추가 AI 호출/TTL 연장 없음. 같은 UUID로 진행 재개. 만료·삭제·본인 유효 세션 없음은 404 RUN_NOT_AVAILABLE. 공개 발언 OPENING 90자 이하, CHALLENGE/REPLY 60~120자 및 줄바꿈 포함 3~4개 비어 있지 않은 줄. 서버 검증 후 공개. #52 원문: https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/TEAM_SOURCE_CONTRACT.md",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-17",
+      "feature": "F16, F17",
+      "summary": "분석 질문 답변·건너뛰기",
+      "method": "POST",
+      "path": "/api/v1/runs/{runId}/questions/{questionId}/answers",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "Answer",
+      "requestFields": "revision, factPackVersion, answerType, globalApplicationConfirmed; OPTION이면 optionId만, DIRECT_AMOUNT이면 amountKrw만, SKIP이면 둘 다 없음",
+      "response": "202 Run (data)",
+      "responseModel": "Run",
+      "errors": "STALE_VERSION, INVALID_ANSWER",
+      "description": "현재 세션 ID, 질문 ID/revision/factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP=둘 다 생략. FACT/GLOBAL 변경 시 같은 세션의 data_version 증가 및 이전 후보/회의 무효화. LOCAL은 해당 성향의 입력만. 같은 UUID와 최신 버전으로 조회. 비공개 답변 원문 미노출.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-18",
+      "feature": "F19",
+      "summary": "세 캐릭터 최종 후보 비교",
+      "method": "GET",
+      "path": "/api/v1/runs/{runId}/candidates",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Candidates (data)",
+      "responseModel": "Candidates",
+      "errors": "RUN_NOT_READY, STALE_VERSION",
+      "description": "동일 data_version의 세 성향 후보 전부 VALID + 고정 9턴 완료 후만 200. 각 안은 동일 원금 전체를 독립 배분. 회의 중 금액·조건 불변. 하나라도 검증 실패·회의 미완료면 409, 부분 후보 선택 금지. P01 미검증 후보 파일은 비활성 UI 전용. 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-19",
+      "feature": "F19",
+      "summary": "검증된 후보 하나 선택",
+      "method": "PUT",
+      "path": "/api/v1/runs/{runId}/selection",
+      "auth": "본인 JWT Bearer",
+      "request": "Select",
+      "requestFields": "candidateId, revision, factPackVersion, planVersion",
+      "response": "200 Session (임시 선택)",
+      "responseModel": "Session",
+      "errors": "STALE_VERSION, INVALID_CANDIDATE, SELECTION_LOCKED",
+      "description": "경로의 runId는 유효 임시 세션 ID. revision/factPackVersion/기존 적용 planVersion 및 세 VALID 후보·9턴 완료 확인. 선택은 세션만 갱신, 실제 계획·항목 생성 없음. 동일 선택 멱등; 다른 후보 재선택 UX는 팀 확인. 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-20",
+      "feature": "F20",
+      "summary": "선택한 계획 수정 및 비동기 비교",
+      "method": "POST",
+      "path": "/api/v1/runs/{runId}/revisions",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "Edit",
+      "requestFields": "planVersion, revision, factPackVersion, items[]",
+      "response": "202 Run (같은 세션 수정 접수)",
+      "responseModel": "Run",
+      "errors": "STALE_VERSION, INVALID_EDIT; IDEMPOTENCY_CONFLICT",
+      "description": "기존 201 Impact 대신 202+API-16 폴링은 FE 합의 전 제안. 경로 runId는 임시 세션 UUID. revision/factPackVersion/planVersion 검증 후 같은 runId에서 새 미리보기 revision을 만든다. 접수는 RUNNING/impact=null. Java 재검증과 공통 AI 비교 후 previewId 반환, 차단은 executable=false/previewId=null. 원안과 미리보기는 세션 내 임시 보존; 실제 계획 변경 없음. 최종 적용 API-30. API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.",
+      "priority": "P0 (202 응답 합의 전 제안)",
+      "review": null
+    },
+    {
+      "id": "API-21",
+      "feature": "F21",
+      "summary": "최종 적용 계획 고객 승인",
+      "method": "POST",
+      "path": "/api/v1/plans/{planId}/approvals",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "Approve",
+      "requestFields": "planVersion, confirmed:true, confirmedQuotes[] (lineId, quoteRef)",
+      "response": "201 Approval (신규 승인), 200 Approval (동일 요청)",
+      "responseModel": "Approval",
+      "errors": "STALE_VERSION, PLAN_NOT_EXECUTABLE, QUOTE_CHANGED",
+      "description": "API-30으로 최종 적용된 실제 planId 및 현재 업무 planVersion, 최신 조건, 고객 확인 검증. 세션 또는 후보 ID로 승인 불가. 승인으로 planVersion 증가하지 않음. 동일 키/본문은 200. 재승인 필요 시 기존 승인 종료 후 같은 적용 계획의 미실행 잔여액 조건에 대해 새 approvalId 발급. 완료 금액·승인 증빙 보존. 고객이 API-27 approvalQuotes에서 본 견적을 확인한 후 confirmedQuotes에 모든 견적 필요 미실행 항목의 lineId/quoteRef를 전달(필요 항목 없음=[]). 서버는 고객·현재 planVersion·항목 소유권, 견적 식별자와 원금/수수료/정산이자/총액/일자·유효 조건을 승인 트랜잭션에서 최신 견적과 대조한다. 누락·중복·만료·변경은 409 QUOTE_CHANGED/422 및 승인 미발급. 기존 멱등 요청 조회는 신규 검증보다 먼저. quoteRef만 같아도 견적 내용이 달라지지 않도록 서버는 불변 견적 ID/스냅샷을 사용한다. 승인 시 고객이 보지 않은 새 견적을 암묵적으로 적용하지 않는다. 409 후 API-27을 다시 조회하고 고객 확인 후 새 키로 요청한다. 근거: https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-22",
+      "feature": "F22, F23",
+      "summary": "고객 확인 후 항목별 모의 실행",
+      "method": "POST",
+      "path": "/api/v1/plans/{planId}/items/{itemId}/executions",
+      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "request": "Execute",
+      "requestFields": "approvalId:string, planVersion:integer, checkRef:string, requestedKrw:integer, confirmed:true",
+      "response": "202 Receipt (신규 접수), 200 Receipt (동일 요청 기존 상태)",
+      "responseModel": "Receipt",
+      "errors": "QUOTE_CHANGED, ALREADY_EXECUTED, INSUFFICIENT_FUNDS, CHECK_EXPIRED, IDEMPOTENCY_CONFLICT, EXECUTION_IN_PROGRESS (error.executionId 필수)",
+      "description": "API-29의 유효 checkRef와 승인 ID·금액·버전을 대조하고 실행 직전 조건을 다시 검증한다. 요청액은 총 출금액. 신규 접수는 PENDING 기록을 별도 트랜잭션에서 커밋한 뒤 202로 반환한다. 금융 실행 성공은 금융 변경 및 성공 상태를 함께 커밋하고 실패 시 롤백 완료 후 독립 트랜잭션에서 FAILED/DEFERRED와 사유를 기록한다. 소유권 확인 후 기존 멱등 키를 먼저 조회하여 같은 경로·본문이면 현재 실행 ID와 상태를 200으로 반환(PENDING 포함, 재실행 없음). 기존 결과 조회에는 신규 요청용 견적 만료·버전 재검사를 적용하지 않는다. 동일 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT(타 고객 정보 미노출). 다른 키라도 동일 항목의 처리 중 실행은 409 EXECUTION_IN_PROGRESS(본인 기존 executionId 안내). 결과 확인 불가는 UNKNOWN/503, 신규 실행 금지. 실패·보류·부분 성공 후 고객의 새 실행은 API-29 최신 잔여액·조건 확인 및 고객 확인/필요 시 재승인 후 새 키 사용. 성공 금액만 반영하며 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nitemId는 승인 이후 영구 저장된 항목의 lineId와 같다. 후보 카드의 임시 lineId를 사용하지 않는다.\n\n409 EXECUTION_IN_PROGRESS의 error.executionId는 본인 기존 실행 ID로 반드시 반환한다. 해당 ID를 API-23으로 조회하며 새 실행을 보내지 않는다.\n\n공유 PostgreSQL execution_check의 유효 지문·조건·만료 대조 및 확인행 삭제와 PENDING 접수는 같은 트랜잭션. 동일 키/본문 기존 결과 조회는 토큰 소비 검사보다 먼저 수행. 성공·부분 성공 기록 불변.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-23",
+      "feature": "F22, F23",
+      "summary": "모의 실행 결과 조회",
+      "method": "GET",
+      "path": "/api/v1/executions/{executionId}",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Receipt (data)",
+      "responseModel": "Receipt",
+      "errors": "공통 오류",
+      "description": "인증 고객의 기존 실행 상태 조회(부작용 없는 GET). DB 성공/부분 성공 상태는 SUCCEEDED/PARTIALLY_SUCCEEDED로 변환. FAILED/DEFERRED는 확정된 실패/보류 및 사유, 정상 처리 중 PENDING. 오래된 PENDING의 복구 또는 커밋 결과 확인이 끝나지 않아 현재 결과가 불명확하면 알려진 실행 ID의 UNKNOWN(실행/잔여액 미확인 null)으로 안내할 수 있다. DB 조회 자체 불가 시 503. 상태 복구는 서버에서 별도 수행하며 GET은 실행·재실행·상태 변경을 하지 않는다. PENDING/UNKNOWN에서는 기존 실행 결과를 확인하고 새 실행 금지. 부분 성공 후에는 실제 잔여액만 다시 확인. 증권입금 성공 후 후속 안내 가능. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-24",
+      "feature": "F09, F24",
+      "summary": "생활비·모든 미실행 항목",
+      "method": "GET",
+      "path": "/api/v1/dashboard",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Home (data)",
+      "responseModel": "Home",
+      "errors": "공통 오류",
+      "description": "급여별 최종 적용 계획의 현재 버전과 실제 원천·실행 성공 금액 반영. 예정/미실행/실제 완료 구분. KEEP 별도 이체 없음. 미적용 후보 제외. 요구사항 구현-24: 추가 여유금은 대시보드에 표시하거나 생활비 합계에 더하지 않으며 Home 응답에서 extraCashKrw를 제외한다. 다른 계획/재원 내부 계산에서는 유지한다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-25",
+      "feature": "F25",
+      "summary": "월간 금융 캘린더",
+      "method": "GET",
+      "path": "/api/v1/calendar",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Calendar (data)",
+      "responseModel": "Calendar",
+      "errors": "INVALID_MONTH",
+      "description": "month=YYYY-MM KST, 예정·실제·추정 구분. 미선택 후보 제외. 원천/실행 중복 제거, 같은 날 입출금 시 파란 마커(IN), 상세 모두. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "priority": "P0",
+      "review": null,
+      "queryParams": [
+        {
+          "name": "month",
+          "required": true,
+          "format": "YYYY-MM"
+        }
+      ]
+    },
+    {
+      "id": "API-26",
+      "feature": "F26",
+      "summary": "확정 월급 배분 이력",
+      "method": "GET",
+      "path": "/api/v1/plans",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 History (data)",
+      "responseModel": "History",
+      "errors": "INVALID_CURSOR",
+      "description": "급여별 최종 적용 계획 최신순, 커서 페이지. 과거 분석·미선택안 미노출. 성공 실행만 actualExecutedKrw 반영; 현재 업무 버전과 과거 승인/실행 증빙 구분.",
+      "priority": "P0",
+      "review": null,
+      "queryParams": [
+        {
+          "name": "cursor",
+          "required": false,
+          "type": "string",
+          "description": "직전 nextCursor"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      ]
+    },
+    {
+      "id": "API-27",
+      "feature": "F20, F26",
+      "summary": "급여별 최종 적용 계획 상세",
+      "method": "GET",
+      "path": "/api/v1/plans/{planId}",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 Detail (영구 적용 계획)",
+      "responseModel": "Detail",
+      "errors": "공통 오류",
+      "description": "영구 계획의 현재 버전과 항목, 선택 성향, 실행 증빙만 반환. 적용 후 삭제된 임시 원안·수정 비교·회의는 조회할 수 없다. 세션 중에는 API-16/18 사용. executions는 완료/실패/보류/PENDING/UNKNOWN의 기존 실행을 모두 포함한다. API-29 BLOCKED 후 실행 ID를 모르면 해당 영구 itemId=Receipt.lineId로 최신 관련 PENDING/UNKNOWN executionId를 찾아 API-23을 호출한다. 이전 버전 증빙은 최신 실행 대상과 구분한다. approvalQuotes는 고객 승인/재승인 전에 실제 확인할 현재 견적을 제공한다. 견적 필수 항목은 최신 QuoteView의 비용·총액·일자·유효시각을 고객에게 표시. 견적 확인 불가 시 승인 차단.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-28",
+      "feature": "F01",
+      "summary": "모의 고객 ID·비밀번호 로그인",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "auth": "인증 없음",
+      "request": "LoginInput",
+      "requestFields": "loginId:string, password:string",
+      "response": "200 LoginData (data)",
+      "responseModel": "LoginData",
+      "errors": "INVALID_CREDENTIALS (401; 미등록/비밀번호 오류 동일)",
+      "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-29",
+      "feature": "F22",
+      "summary": "모의 실행 전 금액·견적·잔액 확인",
+      "method": "POST",
+      "path": "/api/v1/plans/{planId}/items/{itemId}/execution-check",
+      "auth": "본인 JWT Bearer",
+      "request": "ExecutionCheckInput",
+      "requestFields": "approvalId:string, planVersion:integer, requestedKrw:integer, requestedPrincipalKrw?:integer",
+      "response": "200 ExecutionCheck (data)",
+      "responseModel": "ExecutionCheck",
+      "errors": "STALE_VERSION, PLAN_NOT_EXECUTABLE; 금액 부족/기존 실행은 BLOCKED",
+      "description": "현재 버전 영구 itemId=승인 items[].lineId. KEEP/PENDING/UNKNOWN에서는 새 확인 토큰 미발급. READY만 checkRef(CSPRNG 최소 256비트 난수) 및 expiresAt 반환; PostgreSQL execution_check에 SHA-256 지문/조건 저장. 한 항목당 유효 확인값 하나, 재발급·승인 무효·계획 변경 시 이전 값 폐기. TTL 5분 초기 제안. NEEDS_REVIEW/BLOCKED 토큰·만료 null, 필요한 경우 API-21로 동일 계획 미실행액 재승인 후 API-29. 토큰 원문 로그/AI 전송 금지. API-22의 토큰 소비와 PENDING 저장 원자 처리. READY는 requestedKrw가 양수이고 remainingKrw와 currentlyExecutableKrw 각각 이하인 경우에만 반환한다. 금액 초과·미확인 또는 실행 불가이면 BLOCKED(조건 변경으로 재승인 필요하면 NEEDS_REVIEW), 토큰과 expiresAt=null. 형제 필드 수치 관계는 JSON Schema가 아닌 Java 업무 검증. 본인 기존 PENDING/UNKNOWN 실행이 확인되면 existingExecutionId 반환. ID 미확인이라면 API-27 executions의 lineId=영구 itemId로 찾아 API-23 조회. 확인 전 새 실행 금지.",
+      "priority": "P0",
+      "review": null
+    },
+    {
+      "id": "API-30",
+      "feature": "F20/F21 연계 (제안)",
+      "summary": "검증된 배분안 최종 적용 (제안)",
+      "method": "POST",
+      "path": "/api/v1/runs/{runId}/apply",
+      "auth": "본인 JWT Bearer",
+      "request": "ApplyInput",
+      "requestFields": "salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source; PREVIEW일 때 previewId",
+      "response": "200 Plan (data)",
+      "responseModel": "Plan",
+      "errors": "RUN_NOT_AVAILABLE, APPLY_CONFLICT, PLAN_REAPPLY_BLOCKED, PLAN_NOT_EXECUTABLE",
+      "description": "API-30 제안. 고객·급여·세션 UUID·현재 revision/data_version·선택/미리보기 ID·기대 업무 plan_version·최신 금융 검산/잔액/견적/재원·작업 lease 없음 확인. 최종 plan/item 저장과 세션 DELETE를 동일 트랜잭션. 최초 plan_version=1, 안전 재적용 +1. 기존 성공/부분 성공/PENDING/UNKNOWN/사용 재원/타 계획 의존성 시 전체 재적용 금지. 응답 유실 후 같은 세션 및 정규화 요청 지문 일치 시 현재 적용 결과 200(세션 삭제 후에도), 같은 세션 다른 요청/버전 불일치 409, 후속 적용된 과거 세션 복원 금지. 만료된 미적용 세션 404 RUN_NOT_AVAILABLE. 후보·원안·회의·비교 삭제. 승인 API와 분리.",
+      "priority": "P0 (경로 합의 전 제안)",
+      "review": "FE/BE 합의 필요"
+    },
+    {
+      "id": "API-31",
+      "feature": "F20/F21 연계 (제안)",
+      "summary": "미적용 세션 취소 (제안)",
+      "method": "DELETE",
+      "path": "/api/v1/runs/{runId}",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 CancelResult (data)",
+      "responseModel": "CancelResult",
+      "errors": "RUN_NOT_AVAILABLE",
+      "description": "API-31 제안. 본인 유효 세션 삭제·작업 토큰 무효화, 늦은 모델 응답 폐기. 기존 적용 계획·승인·실행 불변. 삭제/만료/다른 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 이후 새 분석 가능.",
+      "priority": "P0 (경로 합의 전 제안)",
+      "review": "FE/BE 합의 필요"
+    }
+  ],
+  "models": [
+    {
+      "name": "Problem",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "traceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "existingPlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "executionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "EXECUTION_IN_PROGRESS이면 본인 기존 실행 ID 필수. 타 고객 ID는 반환 금지."
+          },
+          "affectedItemId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latestVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "EXECUTION_IN_PROGRESS"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "required": [
+                "executionId"
+              ],
+              "properties": {
+                "executionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ErrorResponse",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "data": {
+            "type": "null"
+          },
+          "error": {
+            "$ref": "openapi.yaml#/components/schemas/Problem"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "LoginInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "loginId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,10}$",
+            "description": "고객이 입력하는 로그인 ID. 영문·숫자 1~10자, 이메일 아님."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "loginId",
+          "password"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "LoginData",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tokenType": {
+            "const": "Bearer"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "accessToken",
+          "tokenType",
+          "expiresIn",
+          "user"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Entry",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "enum": [
+              "INTRO",
+              "CONNECT",
+              "SETTINGS",
+              "DASHBOARD"
+            ]
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "next",
+          "completed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Grant",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "institution": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "CARD",
+              "SECURITIES"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "termsVersion": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "institution",
+          "scopes",
+          "accepted",
+          "termsVersion"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "GrantResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "consentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "institution": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "CARD",
+              "SECURITIES"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "termsVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "consentId",
+          "institution",
+          "active",
+          "scopes",
+          "termsVersion",
+          "expiresAt"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "active": {
+                  "const": true
+                }
+              },
+              "required": [
+                "active"
+              ]
+            },
+            "then": {
+              "properties": {
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "scopes": {
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "SyncInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "consentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "minItems": 3,
+            "uniqueItems": true,
+            "maxItems": 3,
+            "description": "은행/카드/증권 각 한 기관의 유효 동의 ID 총 3개. 기관 및 소유권 확인은 서버 검증."
+          },
+          "retryOfSyncId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "부분 재조회 대상인 이전 syncId. 기존 조회와 동일 고객 및 동일 동의 범위."
+          },
+          "retryScopes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "이전 API-04 응답의 FAILED/PARTIAL/UNKNOWN scope 식별자만 지정."
+          }
+        },
+        "required": [
+          "consentIds"
+        ],
+        "additionalProperties": false,
+        "dependentRequired": {
+          "retryOfSyncId": [
+            "retryScopes"
+          ],
+          "retryScopes": [
+            "retryOfSyncId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "ScopeResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "description": "조회 범위 식별자. API-04에서만 기관:조회종류(예: BANK:ACCOUNT)로 동일 syncId 내 유일하고 retryScopes에 사용. API-05 자산 조회의 원천 식별자는 재조회 키로 사용하지 않음."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "EMPTY",
+              "PARTIAL",
+              "FAILED",
+              "NOT_CONNECTED",
+              "UNKNOWN"
+            ]
+          },
+          "asOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itemCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allPagesFetched": {
+            "type": "boolean"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "status",
+          "asOf",
+          "itemCount",
+          "allPagesFetched",
+          "warning"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Sync",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "syncId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "COMPLETED",
+              "PARTIAL",
+              "FAILED"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/ScopeResult"
+            }
+          }
+        },
+        "required": [
+          "syncId",
+          "state",
+          "scopes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Account",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "accountRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maskedNumber": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "institution": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "CARD",
+              "SECURITIES"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "SAVING",
+              "SECURITIES"
+            ]
+          },
+          "balanceKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withdrawableKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isSalaryAccount": {
+            "type": "boolean"
+          },
+          "isLivingAccount": {
+            "type": "boolean"
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "accountRef",
+          "label",
+          "maskedNumber",
+          "institution",
+          "kind",
+          "balanceKrw",
+          "withdrawableKrw",
+          "asOf",
+          "isSalaryAccount",
+          "isLivingAccount",
+          "certainty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Holding",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "holdingRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "accountRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currency": {
+            "const": "KRW"
+          },
+          "valuationKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "internalScore": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "officialRiskGrade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gradeSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "CLASSIFIED",
+              "UNCLASSIFIED",
+              "EXCLUDED"
+            ]
+          },
+          "pastReturn": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "holdingRef",
+          "accountRef",
+          "label",
+          "currency",
+          "valuationKrw",
+          "internalScore",
+          "officialRiskGrade",
+          "gradeSource",
+          "classification",
+          "pastReturn",
+          "asOf"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "AssetDistribution",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "score",
+          "amountKrw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "AssetGroup",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "SAVING",
+              "INVESTMENT",
+              "DEBT"
+            ]
+          },
+          "amountKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "amountKrw",
+          "ratio"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Assets",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Account"
+            }
+          },
+          "holdings": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Holding"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/AssetGroup"
+            }
+          },
+          "financialAssetsKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "debtKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "netAssetsKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classifiedKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unclassifiedKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excludedKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scoreDistribution": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/AssetDistribution"
+            },
+            "maxItems": 6
+          },
+          "scorePolicyVersion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/ScopeResult"
+            }
+          },
+          "asOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accounts",
+          "holdings",
+          "groups",
+          "financialAssetsKrw",
+          "debtKrw",
+          "netAssetsKrw",
+          "currentScore",
+          "classifiedKrw",
+          "unclassifiedKrw",
+          "excludedKrw",
+          "scoreDistribution",
+          "scorePolicyVersion",
+          "scopes",
+          "asOf"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SettingsInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "salaryAccountRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "livingAccountRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "employer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "payday": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "notifications": {
+            "type": "boolean"
+          },
+          "paydayShiftRule": {
+            "type": "string",
+            "enum": [
+              "PREVIOUS_BUSINESS_DAY",
+              "NEXT_BUSINESS_DAY",
+              "CALENDAR_DAY",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "salaryAccountRef",
+          "livingAccountRef",
+          "employer",
+          "payday",
+          "notifications"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Settings",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "salaryAccountRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "livingAccountRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "employer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "payday": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "notifications": {
+            "type": "boolean"
+          },
+          "paydayShiftRule": {
+            "type": "string",
+            "enum": [
+              "PREVIOUS_BUSINESS_DAY",
+              "NEXT_BUSINESS_DAY",
+              "CALENDAR_DAY",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "salaryAccountRef",
+          "livingAccountRef",
+          "employer",
+          "payday",
+          "notifications",
+          "paydayShiftRule"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Expense",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "counterpartyLabel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "dueDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "paymentMethod": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paymentAccountRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "LIVING",
+              "SAVING_INVESTMENT",
+              "DEBT"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "scheduleId",
+          "counterpartyLabel",
+          "amountKrw",
+          "dueDay",
+          "paymentMethod",
+          "paymentAccountRef",
+          "purpose",
+          "active",
+          "certainty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ExpenseEdit",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "counterpartyLabel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "dueDay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "paymentMethod": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paymentAccountRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "LIVING",
+              "SAVING_INVESTMENT",
+              "DEBT"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "counterpartyLabel",
+          "amountKrw",
+          "dueDay",
+          "paymentMethod",
+          "paymentAccountRef",
+          "purpose",
+          "active"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Unclear",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "transactionId",
+          "date",
+          "label",
+          "amountKrw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Expenses",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Expense"
+            }
+          },
+          "needsClassification": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Unclear"
+            }
+          }
+        },
+        "required": [
+          "schedules",
+          "needsClassification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ExpensesInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/ExpenseEdit"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Classify",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "FIXED_LIVING",
+              "FIXED_SAVING_INVESTMENT",
+              "FIXED_DEBT",
+              "VARIABLE_INCLUDED",
+              "VARIABLE_EXCLUDED",
+              "TRANSFER_DUPLICATE",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Classification",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FIXED_LIVING",
+              "FIXED_SAVING_INVESTMENT",
+              "FIXED_DEBT",
+              "VARIABLE_INCLUDED",
+              "VARIABLE_EXCLUDED",
+              "TRANSFER_DUPLICATE",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "transactionId",
+          "category"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Event",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "transactionRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "accountRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "payerLabel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SALARY",
+              "BONUS",
+              "REIMBURSEMENT",
+              "TRANSFER",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "transactionRef",
+          "accountRef",
+          "payerLabel",
+          "postedAt",
+          "amountKrw",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Matched",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "MATCHED",
+              "IGNORED",
+              "UNCONFIRMED"
+            ]
+          },
+          "salaryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notificationSent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "eventId",
+          "state",
+          "salaryId",
+          "notificationSent"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Salary",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "salaryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "employerLabel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "creditedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "필수 키. 원천 실제 입금 시각이 확인되면 ISO 시각, 확인되지 않으면 null. 생략 또는 임의 시각 금지."
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "selectableMaxKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "const": "KRW"
+          },
+          "existingPlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "ELIGIBLE",
+              "UNCONFIRMED",
+              "UNAVAILABLE",
+              "ALREADY_PLANNED"
+            ]
+          },
+          "creditedDate": {
+            "type": "string",
+            "format": "date",
+            "description": "실제 입금 날짜(KST)."
+          }
+        },
+        "required": [
+          "salaryId",
+          "employerLabel",
+          "creditedAt",
+          "amountKrw",
+          "selectableMaxKrw",
+          "currency",
+          "existingPlanId",
+          "eligibility",
+          "creditedDate"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Plan",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "최종 적용 후 발급되는 영구 allocation_plan의 REST 불투명 문자열 ID. 임시 runId 사용 금지."
+          },
+          "salaryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "principalKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "unallocatedKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "적용 내용의 업무 plan_version. 최초 1, 안전한 재적용 +1. JPA lock_version과 다름."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY_FOR_CONFIRMATION",
+              "APPROVED",
+              "PARTIALLY_EXECUTED",
+              "COMPLETED",
+              "BLOCKED",
+              "CANCELLED"
+            ]
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "planId",
+          "salaryId",
+          "principalKrw",
+          "unallocatedKrw",
+          "version",
+          "status",
+          "approvalId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "RunInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "planVersion"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Issue",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "QuestionOption",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amountKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "optionId",
+          "label",
+          "amountKrw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Question",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "askedBy": {
+            "type": "string",
+            "enum": [
+              "COMMON",
+              "PUDDING",
+              "WIBEE",
+              "DOOJI"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "FACT",
+              "GLOBAL_CONSTRAINT",
+              "LOCAL_PREFERENCE",
+              "LOCAL_CONDITION"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "affects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AMOUNT",
+                "DATE",
+                "CONDITION"
+              ]
+            },
+            "maxItems": 3
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/QuestionOption"
+            }
+          },
+          "allowDirectAmount": {
+            "type": "boolean"
+          },
+          "allowSkip": {
+            "type": "boolean"
+          },
+          "requiresGlobalConfirmation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "questionId",
+          "askedBy",
+          "scope",
+          "text",
+          "affects",
+          "choices",
+          "allowDirectAmount",
+          "allowSkip",
+          "requiresGlobalConfirmation"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Speech",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "PUDDING",
+              "WIBEE",
+              "DOOJI"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "OPENING",
+              "CHALLENGE",
+              "REPLY"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "공개 발언. OPENING 1~90자, CHALLENGE/REPLY 60~120자(줄바꿈 \\n 포함) 및 비어 있지 않은 3~4줄. #52 원문 계약. 백엔드가 길이/줄 수/근거/불변 후보 검증 후 공개."
+          },
+          "replyToMessageIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "maxItems": 1,
+            "description": "OPENING=[]; CHALLENGE=상대 OPENING ID; REPLY=직전 CHALLENGE ID."
+          },
+          "candidateId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidenceSummaries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "messageId",
+          "seq",
+          "role",
+          "stage",
+          "message",
+          "replyToMessageIds",
+          "candidateId",
+          "evidenceSummaries"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "OPENING"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "properties": {
+                "replyToMessageIds": {
+                  "maxItems": 0
+                },
+                "message": {
+                  "maxLength": 90
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "enum": [
+                    "CHALLENGE",
+                    "REPLY"
+                  ]
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "properties": {
+                "replyToMessageIds": {
+                  "minItems": 1,
+                  "maxItems": 1
+                },
+                "message": {
+                  "minLength": 60,
+                  "maxLength": 120,
+                  "pattern": "^(?:[^\\r\\n]*[^\\s\\r\\n][^\\r\\n]*\\n){2,3}[^\\r\\n]*[^\\s\\r\\n][^\\r\\n]*$"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Answer",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "factPackVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answerType": {
+            "type": "string",
+            "enum": [
+              "OPTION",
+              "DIRECT_AMOUNT",
+              "SKIP"
+            ]
+          },
+          "optionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amountKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "globalApplicationConfirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "factPackVersion",
+          "answerType",
+          "globalApplicationConfirmed"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "answerType": {
+                  "const": "OPTION"
+                }
+              },
+              "required": [
+                "answerType"
+              ]
+            },
+            "then": {
+              "required": [
+                "optionId"
+              ],
+              "properties": {
+                "optionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "not": {
+                "required": [
+                  "amountKrw"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answerType": {
+                  "const": "DIRECT_AMOUNT"
+                }
+              },
+              "required": [
+                "answerType"
+              ]
+            },
+            "then": {
+              "required": [
+                "amountKrw"
+              ],
+              "properties": {
+                "amountKrw": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "not": {
+                "required": [
+                  "optionId"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answerType": {
+                  "const": "SKIP"
+                }
+              },
+              "required": [
+                "answerType"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "optionId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "amountKrw"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "FinancialEffect",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amountKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          },
+          "comparisonEndDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taxBasis": {
+            "type": "string",
+            "enum": [
+              "PRE_TAX",
+              "AFTER_TAX",
+              "UNKNOWN"
+            ],
+            "description": "최종 금융 효과 비교는 동일 비교기간·세후(AFTER_TAX) 기준. PRE_TAX는 약정·중간 계산 설명용, UNKNOWN은 미확인으로 확정 비교 금지."
+          },
+          "evidenceSummary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "amountKrw",
+          "score",
+          "certainty",
+          "comparisonEndDate",
+          "taxBasis",
+          "evidenceSummary"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Line",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "LIVING",
+              "EXTRA_CASH",
+              "REQUIRED_DEBT",
+              "EXTRA_DEBT",
+              "SAVING",
+              "INVESTMENT"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "LIVING_RESERVE",
+              "EXTRA_CASH_RESERVE",
+              "REQUIRED_PAYMENT",
+              "EXTRA_REPAYMENT",
+              "SAVING_DEPOSIT",
+              "SECURITIES_DEPOSIT"
+            ]
+          },
+          "targetAccountRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targetLabel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targetRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "이번 월급 신규 배정액"
+          },
+          "existingFundingKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기존 목적성 확보금 중 해당 항목에 연결한 금액"
+          },
+          "executionTotalKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실제 실행 총액; KEEP 또는 미확인 시 null"
+          },
+          "executionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timing": {
+            "type": "string",
+            "enum": [
+              "KEEP",
+              "NOW",
+              "WAIT"
+            ]
+          },
+          "quoteRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/FinancialEffect"
+            }
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "lineId",
+          "category",
+          "purpose",
+          "targetAccountRef",
+          "targetLabel",
+          "targetRef",
+          "amountKrw",
+          "existingFundingKrw",
+          "executionTotalKrw",
+          "executionDate",
+          "deadline",
+          "timing",
+          "quoteRef",
+          "conditions",
+          "effects",
+          "certainty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Candidate",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "PUDDING",
+              "WIBEE",
+              "DOOJI"
+            ]
+          },
+          "totalNewAllocationKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Line"
+            }
+          },
+          "premises": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "advantages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "drawbacks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "validationStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "VALID",
+              "INVALID",
+              "CONDITIONAL"
+            ]
+          },
+          "selectable": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Issue"
+            }
+          },
+          "postDepositScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypotheticalPurchaseScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finalReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "candidateId",
+          "role",
+          "totalNewAllocationKrw",
+          "lines",
+          "premises",
+          "advantages",
+          "drawbacks",
+          "validationStatus",
+          "selectable",
+          "issues",
+          "postDepositScore",
+          "hypotheticalPurchaseScore",
+          "finalReason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Candidates",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "factPackVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "openapi.yaml#/components/schemas/Candidate"
+                },
+                {
+                  "properties": {
+                    "validationStatus": {
+                      "const": "VALID"
+                    },
+                    "selectable": {
+                      "const": true
+                    }
+                  }
+                }
+              ]
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "role": {
+                      "const": "PUDDING"
+                    }
+                  },
+                  "required": [
+                    "role"
+                  ]
+                }
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "role": {
+                      "const": "WIBEE"
+                    }
+                  },
+                  "required": [
+                    "role"
+                  ]
+                }
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "role": {
+                      "const": "DOOJI"
+                    }
+                  },
+                  "required": [
+                    "role"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "runId",
+          "revision",
+          "factPackVersion",
+          "candidates"
+        ],
+        "additionalProperties": false,
+        "description": "같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다."
+      }
+    },
+    {
+      "name": "Select",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "factPackVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "candidateId",
+          "revision",
+          "factPackVersion",
+          "planVersion"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "EditLine",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "executionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lineId",
+          "amountKrw",
+          "executionDate"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Edit",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/EditLine"
+            },
+            "minItems": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "factPackVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "planVersion",
+          "items",
+          "revision",
+          "factPackVersion"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Change",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "deltaKrw": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "lineId",
+          "deltaKrw",
+          "description"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Impact",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "original": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Line"
+            }
+          },
+          "edited": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Line"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Change"
+            }
+          },
+          "executable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "benefits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "tradeoffs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Issue"
+            }
+          },
+          "originalPostDepositScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "editedPostDepositScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparisonAsOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previewId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "검증된 현재 수정 미리보기 ID; 차단 시 null."
+          }
+        },
+        "required": [
+          "planVersion",
+          "original",
+          "edited",
+          "changes",
+          "executable",
+          "benefits",
+          "tradeoffs",
+          "issues",
+          "originalPostDepositScore",
+          "editedPostDepositScore",
+          "comparisonAsOf",
+          "previewId"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "executable": {
+                  "const": true
+                }
+              },
+              "required": [
+                "executable"
+              ]
+            },
+            "then": {
+              "properties": {
+                "previewId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "previewId": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Run",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "analysis_session UUID. 적용·취소·만료 시 종료. 영구 planId와 별개."
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "세션의 현재 요청/미리보기 세대. 공통 자료 버전 및 업무 plan_version과 구분."
+          },
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "factPackVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 공통 자료 data_version. 생성 전 null; 공통 사실 변경 시 증가."
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "ANALYZE",
+              "PREPARE",
+              "COMPARE",
+              "MEETING",
+              "USER_EDIT",
+              "EXECUTION_RECHECK",
+              "COMPLETE"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "NEEDS_INPUT",
+              "NEEDS_CALCULATION",
+              "NEEDS_REANALYSIS",
+              "READY",
+              "BLOCKED",
+              "FAILED"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "INITIAL",
+              "REANALYSIS",
+              "USER_EDIT",
+              "EXECUTION_RECHECK"
+            ]
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "currentRunId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "dataAsOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentQuestion": {
+            "anyOf": [
+              {
+                "$ref": "openapi.yaml#/components/schemas/Question"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "speeches": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Speech"
+            },
+            "maxItems": 9
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "openapi.yaml#/components/schemas/Impact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Issue"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "서버 세션 만료 시각; GET은 TTL 연장 없음."
+          }
+        },
+        "required": [
+          "runId",
+          "planVersion",
+          "revision",
+          "snapshotId",
+          "factPackVersion",
+          "phase",
+          "state",
+          "mode",
+          "isCurrent",
+          "currentRunId",
+          "dataAsOf",
+          "currentQuestion",
+          "speeches",
+          "impact",
+          "issues",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Approve",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "confirmed": {
+            "const": true
+          },
+          "confirmedQuotes": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/ConfirmedQuote"
+            },
+            "uniqueItems": true,
+            "description": "API-27 approvalQuotes에서 고객이 확인한 모든 견적 필요 미실행 항목의 lineId/quoteRef. 견적 필요 항목 없으면 [] 필수."
+          }
+        },
+        "required": [
+          "planVersion",
+          "confirmed",
+          "confirmedQuotes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Approval",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "approvalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Line"
+            }
+          }
+        },
+        "required": [
+          "planId",
+          "planVersion",
+          "approvalId",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ExecutionCheckInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "requestedKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "requestedPrincipalKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "approvalId",
+          "planVersion",
+          "requestedKrw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "QuoteView",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "quoteRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "principalKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "feeKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settlementInterestKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "otherCostKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalDebitKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "executionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "const": "MOCK_BANK"
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "quoteRef",
+          "principalKrw",
+          "feeKrw",
+          "settlementInterestKrw",
+          "otherCostKrw",
+          "totalDebitKrw",
+          "executionDate",
+          "validUntil",
+          "source",
+          "certainty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ExecutionCheck",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "checkRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "READY에서만 발급되는 일회성 불투명 확인 토큰. 다른 상태에서는 null."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "NEEDS_REVIEW",
+              "BLOCKED"
+            ],
+            "description": "READY는 0<requestedKrw<=remainingKrw 및 requestedKrw<=currentlyExecutableKrw, 최신 잔액·견적·재원·승인 조건 전부 충족인 경우만. 형제 속성 간 금액 비교는 Java 업무 검증. 잔여/실행가능액 부족은 BLOCKED, 조건 변경 후 재승인 필요는 NEEDS_REVIEW."
+          },
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "approvalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "requestedKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "remainingKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currentlyExecutableKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "availableKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "openapi.yaml#/components/schemas/QuoteView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiresReapproval": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Issue"
+            }
+          },
+          "existingExecutionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "BLOCKED의 본인 관련 PENDING/UNKNOWN 실행 ID가 확인되면 반환; 다른 상태 또는 ID 미확인 시 null. 미확인일 때 API-27의 executions에서 lineId로 확인."
+          }
+        },
+        "required": [
+          "checkRef",
+          "status",
+          "lineId",
+          "approvalId",
+          "planVersion",
+          "requestedKrw",
+          "remainingKrw",
+          "currentlyExecutableKrw",
+          "availableKrw",
+          "quote",
+          "checkedAt",
+          "expiresAt",
+          "requiresReapproval",
+          "issues",
+          "existingExecutionId"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "READY"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "checkRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "requiresReapproval": {
+                  "const": false
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "requestedKrw": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "currentlyExecutableKrw": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "remainingKrw": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "existingExecutionId": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "NEEDS_REVIEW",
+                    "BLOCKED"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "checkRef": {
+                  "type": "null"
+                },
+                "expiresAt": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Execute",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "checkRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "requestedKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "approvalId",
+          "planVersion",
+          "checkRef",
+          "requestedKrw",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Receipt",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "executionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "PARTIALLY_SUCCEEDED",
+              "FAILED",
+              "DEFERRED",
+              "UNKNOWN"
+            ]
+          },
+          "requestedKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "executedKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remainingKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "investmentFollowupAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "executionId",
+          "lineId",
+          "status",
+          "requestedKrw",
+          "executedKrw",
+          "remainingKrw",
+          "asOf",
+          "reason",
+          "investmentFollowupAvailable"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Action",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "remainingKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PARTIALLY_EXECUTED",
+              "DEFERRED",
+              "FAILED"
+            ]
+          }
+        },
+        "required": [
+          "lineId",
+          "planId",
+          "label",
+          "dueDate",
+          "amountKrw",
+          "remainingKrw",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Home",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "hasPlan": {
+            "type": "boolean"
+          },
+          "reservedKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remainingLivingKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spentKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Action"
+            }
+          },
+          "currentSalaryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "hasPlan",
+          "reservedKrw",
+          "remainingLivingKrw",
+          "spentKrw",
+          "pending",
+          "currentSalaryId",
+          "asOf"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "CalendarEntry",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ]
+          },
+          "amountKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "POSTED",
+              "ESTIMATED"
+            ]
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "entryId",
+          "date",
+          "direction",
+          "amountKrw",
+          "label",
+          "state",
+          "certainty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "CalendarDay",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "marker": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT",
+              "NONE"
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/CalendarEntry"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "marker",
+          "entries"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Calendar",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/CalendarEntry"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/CalendarDay"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "entries",
+          "days"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "HistoryRow",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "최종 적용된 영구 계획의 REST 불투명 문자열 ID."
+          },
+          "salaryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "selectedRole": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PUDDING",
+                  "WIBEE",
+                  "DOOJI"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "principalKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "actualExecutedKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "PARTIALLY_EXECUTED",
+              "COMPLETED",
+              "BLOCKED",
+              "CANCELLED",
+              "READY_FOR_CONFIRMATION"
+            ]
+          },
+          "salaryDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "planId",
+          "salaryId",
+          "selectedRole",
+          "principalKrw",
+          "actualExecutedKrw",
+          "status",
+          "salaryDate"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "History",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/HistoryRow"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Detail",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "openapi.yaml#/components/schemas/Plan"
+          },
+          "latest": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Line"
+            }
+          },
+          "selectedRole": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PUDDING",
+                  "WIBEE",
+                  "DOOJI"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "executions": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/Receipt"
+            },
+            "description": "본인 계획의 완료·실패/보류·진행 중 PENDING·결과 미확인 UNKNOWN 실행 증빙을 모두 반환. lineId로 기존 executionId를 찾아 API-23 조회."
+          },
+          "approvalQuotes": {
+            "type": "array",
+            "items": {
+              "$ref": "openapi.yaml#/components/schemas/ApprovalQuote"
+            },
+            "description": "현재 승인/재승인에 필요한 미실행 항목의 최신 견적과 근거. 견적 미확인·만료는 승인 차단, 견적 불필요 시 []"
+          }
+        },
+        "required": [
+          "plan",
+          "latest",
+          "selectedRole",
+          "executions",
+          "approvalQuotes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ApplyInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "salaryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "factPackVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedPlanVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "CANDIDATE",
+              "PREVIEW"
+            ]
+          },
+          "previewId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "salaryId",
+          "revision",
+          "factPackVersion",
+          "expectedPlanVersion",
+          "candidateId",
+          "source"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "PREVIEW"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            "then": {
+              "required": [
+                "previewId"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "CANDIDATE"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "previewId"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CancelResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "cancelled": {
+            "const": true
+          }
+        },
+        "required": [
+          "runId",
+          "cancelled"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SessionInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "salaryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "principalKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "salaryId",
+          "principalKrw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "Session",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "본인 급여별 임시 analysis_session UUID. 영구 planId와 별개."
+          },
+          "salaryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "principalKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "unallocatedKrw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "기존 영구 업무 plan_version, 최초 적용 전 0."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SELECTED"
+            ]
+          },
+          "selectedCandidateId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "현재 세션 만료 시각."
+          }
+        },
+        "required": [
+          "runId",
+          "salaryId",
+          "principalKrw",
+          "unallocatedKrw",
+          "planVersion",
+          "status",
+          "selectedCandidateId",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ConfirmedQuote",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "API-27의 영구 항목 lineId"
+          },
+          "quoteRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "고객에게 표시하고 확인받은 현재 유효 견적의 quoteRef"
+          }
+        },
+        "required": [
+          "lineId",
+          "quoteRef"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ApprovalQuote",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "API-27의 영구 항목 lineId"
+          },
+          "quote": {
+            "$ref": "openapi.yaml#/components/schemas/QuoteView"
+          }
+        },
+        "required": [
+          "lineId",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "retiredOperations": [
+    {
+      "id": "API-06",
+      "path": "/api/v1/settings/asset-goal",
+      "method": "PUT",
+      "reason": "12/01 최종 기획: 장기 목표 점수 설정 제거. ID 재사용 금지."
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+[
+  {
+    "test_id": "M01",
+    "input": "하나라도 INVALID/CONDITIONAL/UNKNOWN 또는 버전 불일치",
+    "expected": "회의 시작과 선택 차단",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M02",
+    "input": "3개 동일 배분안, 각각 VALID",
+    "expected": "정상 회의 허용",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M03",
+    "input": "좌석 6개 순열",
+    "expected": "위비부터 왼쪽 순서로 3쌍, 각 오른쪽 상대/직전 태클 참조",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M04",
+    "input": "잘못된 금액/날짜/근거·변경 의사 발언",
+    "expected": "그 발언만 재시도; 고정안 불변",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M05",
+    "input": "같은 meeting_id/turn_no 재시도 및 다시 보기",
+    "expected": "중복 확정/추가 호출 방지",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M06",
+    "input": "새 공통 사실·버전 증가",
+    "expected": "기존 회의와 후보 무효화",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M07",
+    "input": "다른 역할 로컬 답변 삽입",
+    "expected": "모델 전송 전 차단",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M08",
+    "input": "세션 만료/종료",
+    "expected": "미선택 후보/대화/질문 영구 저장 없음; 선택안과 실행만 복구",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M09",
+    "input": "미리보기·취소",
+    "expected": "DB 선택안 불변",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M10",
+    "input": "완료 거래 있는 계획 재선택",
+    "expected": "단순 덮어쓰기 거절",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M11",
+    "input": "처리 중/결과 미확인 실행의 계획 재선택",
+    "expected": "재조회 우선, 교체 보류",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M12",
+    "input": "목표 점수 없음",
+    "expected": "정상 분석 진행",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M13",
+    "input": "P01 25만원 기존 확보금과 월급 일부 선택",
+    "expected": "기존 검산 기대값 유지·신규 원금 중복 제외",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M14",
+    "input": "증권 입금",
+    "expected": "매수로 표시하지 않음",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M15",
+    "input": "질문 SKIP",
+    "expected": "null, 0원/동의와 구분",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M16",
+    "input": "원문 확인 후에도 상세 입출력 매핑·팀 승인 미완료 registry",
+    "expected": "실제 호출 차단",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M17",
+    "input": "푸딩·위비의 선택이 이미 결정 가능",
+    "expected": "질문 없이 PLAN",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M18",
+    "input": "두지 입금 상한 미확인 및 질문 네 조건 충족",
+    "expected": "원화 한도 질문; 매수 동의 아님",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M19",
+    "input": "다른 고객/버전 또는 사적 답변 섞인 공개 발언 입력",
+    "expected": "전송 전 거절",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M20",
+    "input": "wire CALC 미등록 operation 또는 잘못된 입력",
+    "expected": "계산 실행 금지",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M21",
+    "input": "wire PLAN에 서버 ID·점수 삽입",
+    "expected": "모델 응답 거절",
+    "status": "NOT_RUN"
+  },
+  {
+    "test_id": "M22",
+    "input": "발언 ID는 턴 번호와 별개",
+    "expected": "서버 ID 대조 후 내부 턴 매핑",
+    "status": "NOT_RUN"
+  }
+]

@@ -12,18 +12,21 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "savings_benefit", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"terms_id", "condition_code"})
+        @UniqueConstraint(columnNames = {"terms_id", "condition_code"}),
+        @UniqueConstraint(columnNames = {"terms_id", "id"})
     })
-@Check(name = "ck_savings_benefit_erd_v2", constraints =
+@Check(name = "ck_savings_benefit_erd_v21", constraints =
     "(threshold_amount >= 0)" + " AND " +
     "(threshold_count >= 0)" + " AND " +
     "(minimum_eligible_amount >= 0)" + " AND " +
-    "(bonus_rate >= 0)" + " AND " +
+    "(bonus_rate BETWEEN 0 AND 1)" + " AND " +
     "(group_bonus_cap >= 0)" + " AND " +
-    "(total_bonus_cap >= 0)")
+    "(total_bonus_cap >= 0)" + " AND " +
+    "(verification_status IN ('VERIFIED','PARTIAL','UNKNOWN'))" + " AND " +
+    "(condition_type IN ('AMOUNT','COUNT','SALARY','CARD','TRANSFER','NEW_CUSTOMER','OTHER'))")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -92,7 +95,7 @@ public class SavingsBenefit {
     @Column(name = "source_clause", nullable = true, columnDefinition = "TEXT")
     private String sourceClause;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

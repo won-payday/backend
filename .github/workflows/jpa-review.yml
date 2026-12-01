@@ -6,8 +6,9 @@ on:
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
-      - 'docs/erd/v2.0/schema.sql'
-      - 'docs/seed/v1/**'
+      - 'docs/erd/v2.1/schema.sql'
+      - 'docs/seed/**'
+      - 'scripts/project_seed_v21.py'
       - '.github/workflows/jpa-review.yml'
 
 permissions:
@@ -55,11 +56,12 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.0/schema.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.1/schema.sql
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/seed_products.sql
-          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/customer/seed_customers.sql
-      - name: JPA 스키마 및 고객 금융 조회·AI 입력 계약 테스트
-        run: ./gradlew test --no-daemon --tests '*ErdJpaMappingTest' --tests '*SeedJpaReadIntegrationTest' --tests '*AiJsonSchemaValidatorTest' --tests '*FinancialLookupStatusTest'
+          python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < /tmp/payday-v21-customers.sql
+      - name: JPA 스키마 및 고객 금융 조회·v5 등록표 테스트
+        run: ./gradlew test --no-daemon --tests '*ErdJpaMappingTest' --tests '*SeedJpaReadIntegrationTest' --tests '*FinancialLookupStatusTest' --tests '*FinanceEnumMapperTest' --tests '*V5PromptRegistryTest'
       - name: 테스트 실제 실행 여부 확인
         run: |
           python3 - <<'PY'
@@ -67,8 +69,9 @@ jobs:
           import xml.etree.ElementTree as ET
           expected = {
               'ErdJpaMappingTest': {'columnsMatchReferenceDdl'},
-              'SeedJpaReadIntegrationTest': {'seededTableCounts', 'readByOwner', 'assembleAllPersonas', 'rejectsUntrustedContext', 'supervisorAndQuoteExpiry'},
-              'AiJsonSchemaValidatorTest': {'validatesShapeFixtures', 'rejectsInvalidFixtures', 'rejectsAmbiguousJson'},
+              'SeedJpaReadIntegrationTest': {'seededTableCounts', 'readByOwner', 'readsV21Snapshots', 'readsExistingFundsAndScoreEvidence'},
+              'FinanceEnumMapperTest': {'v5RoleRoundTrip', 'executionAndApprovalStatesAreMappedWithoutChangingMeaning', 'providerCodes'},
+              'V5PromptRegistryTest': {'loadsAllFourteenEntriesInRegisteredOrder', 'activationRemainsDisabled'},
               'FinancialLookupStatusTest': {'distinguishesStatus', 'usesLatest'},
           }
           seen = set()
@@ -88,4 +91,3 @@ jobs:
           assert seen == set(expected), f'Missing suites: {set(expected) - seen}'
           print('All required tests executed successfully.')
           PY
-

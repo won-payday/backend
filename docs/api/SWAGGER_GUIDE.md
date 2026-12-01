@@ -6,7 +6,7 @@ Backend develop의 build.gradle에는 springdoc-openapi-starter-webmvc-ui:3.1.1,
 ## 설계용 vs 실행용
 | 대상 | 방법 |
 | --- | --- |
-| 설계 계약 | GitHub docs/api/openapi.yaml (OpenAPI 3.1.0). 승인된 버전을 내려받아 로컬 Swagger Editor/승인된 도구에서 열기. 내부 명세·고객/인증정보를 공개 웹 서비스에 올리지 않음 |
+| 설계 계약 | GitHub docs/api/openapi.yaml (OpenAPI 3.1.0, v0.2.0-review, JSON 문법 YAML 호환). 승인된 버전을 내려받아 로컬 Swagger Editor/승인된 도구에서 열기. 내부 명세·고객/인증정보를 공개 웹 서비스에 올리지 않음 |
 | 실행 계약 | Backend Controller/DTO를 springdoc이 자동 생성하는 /v3/api-docs, /swagger-ui.html |
 | FE | 승인 OpenAPI를 기준으로 타입 및 MSW 작성. 현재 자동 생성/CI 계약검사 미설정 |
 
@@ -38,5 +38,5 @@ Backend AGENTS/조직 컨벤션에 대표 Gateway가 /api/v1를 WAS:8080으로 �
 1. 인프라 담당에게 접속 URL, 네트워크 권한, Swagger 경로 라우팅 여부 확인.
 2. 승인된 환경에서 Swagger UI, /v3/api-docs, /v3/api-docs/swagger-config가 올바른 응답인지 확인(HTTP 200, JSON/정적 리소스). 302 리다이렉트는 정상일 수 있다.
 3. 404/React HTML이면 Gateway가 WEB으로 보내는지, UI만 뜨면 JS/CSS와 swagger-config 경로 확인.
-4. 로그인/JWT 구현 후 합성 사용자로 API 호출. 401/403은 인증 확인, 502/504는 WAS/Gateway 연결·timeout 확인. AI 분석은 202+조회 계약 제안.
+4. 로그인/JWT 구현 후 합성 사용자로 API 호출. 401/403은 인증 확인, 502/504는 WAS/Gateway 연결·timeout 확인. 임시 분석 시작·수정은 /runs/{runId}/start 및 /runs/{runId}/revisions의 202 + GET /runs/{runId}, API-30 적용 이후 실제 planId로 /plans의 승인·실행을 호출한다. 실행은 202 + GET /executions/{executionId} 계약 제안.
 5. /v3/api-docs와 승인된 openapi.yaml을 경로/메서드/스키마/오류 기준 비교. 실제 테스트는 팀원이 승인된 DEV 환경에서 수행.

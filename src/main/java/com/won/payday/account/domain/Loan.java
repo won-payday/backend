@@ -6,6 +6,7 @@ import com.won.payday.global.domain.FinanceEnums.LoanExemptionRuleStatus;
 import com.won.payday.global.domain.FinanceEnums.LoanInterestRateType;
 import com.won.payday.member.domain.PaydayUser;
 import com.won.payday.mydata.domain.FinanceSync;
+import com.won.payday.product.domain.FinancialProduct;
 import com.won.payday.product.domain.ProductTerms;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -19,12 +20,12 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "loan", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"user_id", "institution_code", "source_account_key"})
     })
-@Check(name = "ck_loan_erd_v2", constraints =
+@Check(name = "ck_loan_erd_v21", constraints =
     "(payment_day_of_month BETWEEN 1 AND 31)" + " AND " +
     "(exemption_period_end >= exemption_period_start)" + " AND " +
     "(maximum_partial_repayment >= minimum_partial_repayment)" + " AND " +
@@ -35,7 +36,14 @@ import org.hibernate.type.SqlTypes;
     "(maximum_partial_repayment >= 0)" + " AND " +
     "(exemption_limit_total >= 0)" + " AND " +
     "(exemption_limit_used >= 0)" + " AND " +
-    "(exemption_remaining_amount >= 0)")
+    "(exemption_remaining_amount >= 0)" + " AND " +
+    "(interest_rate_effective_to >= interest_rate_effective_from)" + " AND " +
+    "(overdue_principal >= 0)" + " AND " +
+    "(overdue_interest >= 0)" + " AND " +
+    "(overdue_fee >= 0)" + " AND " +
+    "(applied_terms_id IS NULL OR product_id IS NOT NULL)" + " AND " +
+    "(interest_rate BETWEEN 0 AND 1)" + " AND " +
+    "(prepayment_fee_rate BETWEEN 0 AND 1)")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -57,6 +65,9 @@ public class Loan {
 
     @Column(name = "applied_terms_id", nullable = true)
     private Long appliedTermsId;
+
+    @Column(name = "product_id", nullable = true)
+    private Long productId;
 
     @Column(name = "institution_code", nullable = false, length = 64)
     private String institutionCode;
@@ -170,7 +181,25 @@ public class Loan {
     @Column(name = "status", nullable = false, length = 32)
     private ContractStatus status;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "interest_rate_effective_from", nullable = true)
+    private LocalDate interestRateEffectiveFrom;
+
+    @Column(name = "interest_rate_effective_to", nullable = true)
+    private LocalDate interestRateEffectiveTo;
+
+    @Column(name = "overdue_principal", nullable = true)
+    private Long overduePrincipal;
+
+    @Column(name = "overdue_interest", nullable = true)
+    private Long overdueInterest;
+
+    @Column(name = "overdue_fee", nullable = true)
+    private Long overdueFee;
+
+    @Column(name = "overdue_in_scheduled_amount", nullable = true)
+    private Boolean overdueInScheduledAmount;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -194,4 +223,10 @@ public class Loan {
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "applied_terms_id", nullable = true, insertable = false, updatable = false)
     private ProductTerms appliedTermsRef;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "product_id", nullable = true, insertable = false, updatable = false)
+    private FinancialProduct productRef;
 }

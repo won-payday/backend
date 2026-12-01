@@ -1,0 +1,55 @@
+{
+  "mode": "EXECUTION_RECHECK",
+  "context": {
+    "analysis_id": "analysis-demo",
+    "snapshot_id": "snapshot-demo",
+    "revision": 1,
+    "fact_pack_version": 1,
+    "contract_version": "4.0.0-review",
+    "calculation_policy_version": "demo-policy",
+    "score_policy_version": "demo-score-policy",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "UNKNOWN",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 29
+  },
+  "selected_candidate_id": "candidate-wibi",
+  "approved_item": {
+    "item_ref": "item-4",
+    "option_id": null,
+    "purpose": "EXTRA_REPAYMENT",
+    "target_ref": null,
+    "account_ref": null,
+    "obligation_ref": null,
+    "new_allocation_krw": 600000,
+    "existing_funding": [],
+    "execution_total_krw": null,
+    "execution_day": null,
+    "deadline_day": null,
+    "quote_ref": null,
+    "conditions": [
+      "화면 형태 예시; 실행 불가"
+    ],
+    "calculation_refs": [],
+    "evidence_refs": [
+      "ev-demo"
+    ]
+  },
+  "latest_account": {
+    "account_ref": "account-demo",
+    "kind": "SALARY",
+    "balance_krw": null,
+    "withdrawable_krw": null,
+    "as_of_day": null,
+    "certainty": "unknown",
+    "evidence_refs": [
+      "ev-demo"
+    ]
+  },
+  "remaining_unexecuted_krw": 600000,
+  "completed_execution_refs": [],
+  "calculation_results": [],
+  "latest_quote_ref": null
+}

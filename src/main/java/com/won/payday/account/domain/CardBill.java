@@ -14,14 +14,14 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "card_bill", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"user_id", "institution_code", "source_bill_key"})
     }, indexes = {
         @Index(name = "ix_card_bill_due", columnList = "user_id, payment_due_date")
     })
-@Check(name = "ck_card_bill_erd_v2", constraints =
+@Check(name = "ck_card_bill_erd_v21", constraints =
     "(payment_day_of_month BETWEEN 1 AND 31)" + " AND " +
     "(period_end >= period_start)" + " AND " +
     "(paid_amount >= 0)" + " AND " +
@@ -96,7 +96,10 @@ public class CardBill {
     @Column(name = "as_of", nullable = false, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime asOf;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "unpaid_in_confirmed_amount", nullable = true)
+    private Boolean unpaidInConfirmedAmount;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

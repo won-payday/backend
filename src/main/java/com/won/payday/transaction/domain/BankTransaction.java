@@ -18,14 +18,14 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "bank_transaction", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"account_id", "source_row_key"})
     }, indexes = {
         @Index(name = "ix_bank_txn_date", columnList = "account_id, trans_date")
     })
-@Check(name = "ck_bank_transaction_erd_v2", constraints =
+@Check(name = "ck_bank_transaction_erd_v21", constraints =
     "(amount >= 0)" + " AND " +
     "(direction IN ('IN', 'OUT', 'UNKNOWN'))" + " AND " +
     "(dedup_status IN ('CONFIRMED', 'AMBIGUOUS', 'DUPLICATE'))" + " AND " +
@@ -106,7 +106,10 @@ public class BankTransaction {
     @Column(name = "expense_schedule_id", nullable = true)
     private Long expenseScheduleId;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "counterparty_token", nullable = true, length = 128)
+    private String counterpartyToken;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

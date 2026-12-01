@@ -2,6 +2,8 @@ package com.won.payday.account.domain;
 
 import com.won.payday.global.domain.FinanceEnums.AssetClass;
 import com.won.payday.mydata.domain.FinanceSync;
+import com.won.payday.product.domain.FinancialProduct;
+import com.won.payday.product.domain.ProductScoreEvidence;
 import com.won.payday.product.domain.ProductTerms;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -15,13 +17,16 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "securities_holding", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"account_id", "source_holding_key"})
     })
-@Check(name = "ck_securities_holding_erd_v2", constraints =
-    "(asset_class IN ('STABLE', 'RISK', 'UNKNOWN'))")
+@Check(name = "ck_securities_holding_erd_v21", constraints =
+    "(asset_class IN ('STABLE', 'RISK', 'UNKNOWN'))" + " AND " +
+    "(applied_terms_id IS NULL OR product_id IS NOT NULL)" + " AND " +
+    "(score_evidence_id IS NULL OR product_id IS NOT NULL)" + " AND " +
+    "(risk_grade BETWEEN 1 AND 6)")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -40,6 +45,9 @@ public class SecuritiesHolding {
 
     @Column(name = "applied_terms_id", nullable = true)
     private Long appliedTermsId;
+
+    @Column(name = "product_id", nullable = true)
+    private Long productId;
 
     @Column(name = "source_holding_key", nullable = false, length = 128)
     private String sourceHoldingKey;
@@ -103,7 +111,13 @@ public class SecuritiesHolding {
     @Column(name = "principal_guaranteed", nullable = true)
     private Boolean principalGuaranteed;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    @Column(name = "score_evidence_id", nullable = true)
+    private Long scoreEvidenceId;
+
+    @Column(name = "historical_return_ratio", nullable = true, precision = 16, scale = 8)
+    private BigDecimal historicalReturnRatio;
+
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -121,4 +135,16 @@ public class SecuritiesHolding {
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "applied_terms_id", nullable = true, insertable = false, updatable = false)
     private ProductTerms appliedTermsRef;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "product_id", nullable = true, insertable = false, updatable = false)
+    private FinancialProduct productRef;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "score_evidence_id", nullable = true, insertable = false, updatable = false)
+    private ProductScoreEvidence scoreEvidenceRef;
 }

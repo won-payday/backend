@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "wire-plan-item.schema.json"
+      },
+      "minItems": 1,
+      "maxItems": 50
+    },
+    "premises": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 20
+    },
+    "benefit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "tradeoff": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    }
+  },
+  "required": [
+    "items",
+    "premises",
+    "benefit",
+    "tradeoff",
+    "evidence_ids"
+  ],
+  "additionalProperties": false
+}

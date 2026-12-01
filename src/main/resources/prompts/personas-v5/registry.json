@@ -1,0 +1,176 @@
+{
+  "contract_version": "5.0.0-review",
+  "source_status": "TEAM_SOURCE_VERIFIED_BACKEND_APPENDIX_REVIEW_INTEGRATION_PENDING",
+  "activation_allowed": false,
+  "entries": {
+    "common.analyze": {
+      "role": "common",
+      "stage": "analyze",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/common.analyze.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/analyze.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-analyze-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-analyze-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "common.compare": {
+      "role": "common",
+      "stage": "compare",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/common.compare.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/compare.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-compare-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-compare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "pudding.prepare": {
+      "role": "pudding",
+      "stage": "prepare",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/pudding.prepare.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/prepare.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-prepare-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-prepare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "pudding.open": {
+      "role": "pudding",
+      "stage": "open",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/pudding.open.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/open.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-open-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "pudding.challenge": {
+      "role": "pudding",
+      "stage": "challenge",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/pudding.challenge.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/challenge.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-challenge-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "pudding.reply": {
+      "role": "pudding",
+      "stage": "reply",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/pudding.reply.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/reply.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-reply-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "wibee.prepare": {
+      "role": "wibee",
+      "stage": "prepare",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/wibee.prepare.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/prepare.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-prepare-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-prepare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "wibee.open": {
+      "role": "wibee",
+      "stage": "open",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/wibee.open.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/open.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-open-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "wibee.challenge": {
+      "role": "wibee",
+      "stage": "challenge",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/wibee.challenge.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/challenge.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-challenge-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "wibee.reply": {
+      "role": "wibee",
+      "stage": "reply",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/wibee.reply.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/reply.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-reply-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "dooji.prepare": {
+      "role": "dooji",
+      "stage": "prepare",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/dooji.prepare.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/prepare.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-prepare-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-prepare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "dooji.open": {
+      "role": "dooji",
+      "stage": "open",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/dooji.open.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/open.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-open-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "dooji.challenge": {
+      "role": "dooji",
+      "stage": "challenge",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/dooji.challenge.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/challenge.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-challenge-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    },
+    "dooji.reply": {
+      "role": "dooji",
+      "stage": "reply",
+      "prompt_files": [
+        "prompts/personas-v5/team-source/dooji.reply.txt",
+        "prompts/personas-v5/server-contract/common.txt",
+        "prompts/personas-v5/server-contract/reply.txt"
+      ],
+      "response_schema": "schemas/ai/v5/wire-reply-response.schema.json",
+      "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+    }
+  },
+  "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
+}

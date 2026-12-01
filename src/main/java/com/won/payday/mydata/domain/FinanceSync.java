@@ -13,16 +13,17 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "finance_sync", indexes = {
         @Index(name = "ix_sync_scope", columnList = "user_id, scope, scope_key, requested_at DESC")
     })
-@Check(name = "ck_finance_sync_erd_v2", constraints =
+@Check(name = "ck_finance_sync_erd_v21", constraints =
     "(lookup_status IN ('SUCCESS', 'PARTIAL', 'FAILED', 'NOT_CONNECTED'))" + " AND " +
     "(result_count >= 0)" + " AND " +
     "(lookup_status <> 'SUCCESS' OR (all_pages_fetched AND result_count IS NOT NULL))" + " AND " +
-    "(range_end >= range_start)")
+    "(range_end >= range_start)" + " AND " +
+    "(lookup_status <> 'FAILED' OR result_count IS NULL)")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -80,7 +81,7 @@ public class FinanceSync {
     @Column(name = "error_code", nullable = true, length = 64)
     private String errorCode;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

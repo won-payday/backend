@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "data": {
+    "schedules": [
+      {
+        "scheduleId": "P01-EXP-RENT",
+        "counterpartyLabel": "월세",
+        "amountKrw": 650000,
+        "dueDay": 26,
+        "paymentMethod": "BANK",
+        "paymentAccountRef": "P01-B001",
+        "purpose": "LIVING",
+        "active": true,
+        "certainty": "CONFIRMED"
+      },
+      {
+        "scheduleId": "P01-EXP-TEL",
+        "counterpartyLabel": "통신비",
+        "amountKrw": 100000,
+        "dueDay": 27,
+        "paymentMethod": "BANK",
+        "paymentAccountRef": "P01-B001",
+        "purpose": "LIVING",
+        "active": true,
+        "certainty": "CONFIRMED"
+      }
+    ],
+    "needsClassification": []
+  },
+  "error": null
+}

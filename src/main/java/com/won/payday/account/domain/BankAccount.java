@@ -12,12 +12,13 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "bank_account", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"user_id", "institution_code", "source_account_key"})
+        @UniqueConstraint(columnNames = {"user_id", "institution_code", "source_account_key"}),
+        @UniqueConstraint(columnNames = {"user_id", "id"})
     })
-@Check(name = "ck_bank_account_erd_v2", constraints =
+@Check(name = "ck_bank_account_erd_v21", constraints =
     "(currency_code = 'KRW')")
 @Getter
 @Setter
@@ -69,7 +70,7 @@ public class BankAccount {
     @Column(name = "sync_id", nullable = true)
     private Long syncId;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

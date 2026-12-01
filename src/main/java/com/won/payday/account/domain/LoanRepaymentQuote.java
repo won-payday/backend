@@ -12,14 +12,14 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** ERD v2.0 검토안 매핑. API/AI에 Entity를 직접 노출하지 않는다. */
+/** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
 @Table(name = "loan_repayment_quote", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"loan_id", "quote_key"})
     }, indexes = {
         @Index(name = "ix_quote_candidates", columnList = "loan_id, execution_date, principal_amount, quote_as_of DESC")
     })
-@Check(name = "ck_loan_repayment_quote_erd_v2", constraints =
+@Check(name = "ck_loan_repayment_quote_erd_v21", constraints =
     "(principal_amount > 0)" + " AND " +
     "(prepayment_fee_amount >= 0)" + " AND " +
     "(accrued_interest_amount >= 0)" + " AND " +
@@ -93,7 +93,7 @@ public class LoanRepaymentQuote {
     @Column(name = "assumptions_json", nullable = true, columnDefinition = "JSONB")
     private String assumptionsJson;
 
-    // 식별자 필드는 쓰기 원천, 관계는 소유권 조회 및 FK 매핑에만 사용한다.
+    // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

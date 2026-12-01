@@ -1,8 +1,44 @@
 # API 변경 이력
 
+- 12/02 최종 리뷰 정리: API-30/31의 x-api-id를 추가하여 카탈로그의 활성 30개 ID와 경로를 일치시킴. API-20 폴링 제안 및 API-13 필수 nullable 키 설명 명확화.
+
+- 12/02 추가 리뷰: 부분 재조회 누적 완료 판정, 수정 성공 previewId, RUN_NOT_READY, 수정 요청 멱등 선조회, 후보 ID 유일성, 최종 적용 전 금융 재검증 명시.
+
+## 2026-12-02 — #50 추가 피드백 반영 (현재 검토안)
+
+- 임시 세션 API-14 POST /runs, API-15 /runs/{runId}/start, API-19 /runs/{runId}/selection, API-20 /runs/{runId}/revisions로 분리. Session.runId와 Plan.planId를 별도 모델로 정의. API-30 적용 및 API-31 취소 번호 유지. /plans는 영구 계획만 다룬다.
+- 역할 enum PUDDING/WIBEE/DOOJI, #52 OPENING ≤90자 및 CHALLENGE/REPLY 60~120자·3~4줄 검증, 대시보드 extraCashKrw 제거(구현-24).
+- 미해결 리뷰 보완: API-21 고객 확인 견적의 ID·최신 조건 대조, API-27 PENDING/UNKNOWN 포함, API-29 existingExecutionId 및 요청액 전액 실행 가능 조건과 차단 예시, API-04 재조회 식별자 범위 구분, creditedAt 필수/null 명시. API-20 202 비동기 응답 합의 전 제안 표시.
+- 활성 API 30개, Schema 87개, 카탈로그 모델 65개. 제한적 정적 검사: 예시 96개, Mock 13개, 추가 검사 20개. 실제 API/DB/Gradle/Swagger/금융 검산 및 CI 미확인. P01~P05 Seed/58건 기대값 변경 없음. 최신 명세의 경로·모델로 설명 문서 개정.
+
+## 2026-12-01 — 최종 v5 및 PR #50 리뷰 보완 (이전 이력; 경로·모델은 12/02 개정으로 대체)
+
+- 최종 기획, ERD v2.1(#48), AI v5(#52)에 맞춤. API-06 폐기(번호 유지), 세 기관 연결 필수, 고객 목표 점수 설정 제외, 세 후보 모두 VALID 및 읽기 전용 9턴 회의(기본 13회 호출).
+- 임시 analysis_session과 영구 계획 저장을 분리. 기존 경로의 임시 planId=runId 별칭, 업무 planVersion 최초 적용 전 0/최초 적용 1. API-30 최종 적용 및 API-31 미적용 세션 취소를 신규 검토안으로 추가. 적용과 고객 승인·실행 분리, 같은 적용 요청의 재전송·만료·기존 실행/재원 의존성 규칙 반영.
+- API-03 실패 범위 재조회, API-13 실제 입금 날짜/시각 구분, API-17 답변 유형별 필드 제약, API-20 비동기 수정 비교(합의 전), API-22 기존 실행 ID 포함 충돌·멱등 재요청, API-28 동일 로그인 오류, API-29 READY 토큰·재승인 조건 보완.
+- 활성 API 30개, Schema 83개, 카탈로그 모델 62개. P01 금융 원천 및 독립 기대값은 그대로 유지하고, 미검증 화면 Mock과 합성 성공 계약을 분리.
+- 설명 문서(README, API_RULES, FRONTEND_GUIDE, DECISIONS, ERD_MAPPING, examples/README)와 목록·ID·버전·상태를 최신 OpenAPI에 맞춤. 공식 validator 및 실제 Gradle/Swagger/DB/DEV/금융 테스트 미확인. API-20/30/31 FE/BE 합의, 산출물 시트 재대조, #65 통합 구현 및 리뷰 필요.
+
+## 이전 이력 (보관; 현재 정책으로 사용하지 않음)
+
+- 시연 데이터 기준 정정: 최신 기획은 기능·정책 기준, 기존 P01 Seed는 대표 시연 기준. 기획 예시 수치는 API 형식 확인용으로만 유지. Seed/검산/기존 예시 JSON 자체는 변경하지 않음.
+
+- 12/01 기준 우선순위 정정: 최신 노션 기획 우선, 미개정 기능 명세는 참고. API-06 목표 구성 점수 설정 P0 및 최초 설정 흐름 반영, 동일 기간·세후 비교 명시, 팀 회의 안건에서 확정 정책 제거. 실제 API·DB 구현 변경 없음.
+
+- 12/01 후속 보완: ID + 비밀번호 로그인 확정. 이메일 로그인 제외. API-28 경로와 요청 형식 유지, DB 로그인 ID 기준 명시. 팀 회의 안건을 사용자가 결정할 사항과 개발 담당 검토 사항으로 분리.
+
+- 12/01 PR #48 추가 리뷰 반영: API-22 동일 키/동일 요청 200 기존 상태, 신규 접수 202, 409 IDEMPOTENCY_CONFLICT/EXECUTION_IN_PROGRESS 정의. API-23 결과 확인 및 API-29 처리 중 실행 차단, 프론트 네트워크 장애·재실행 규칙 보완. 기존 REST 경로/요청·응답 필드 구조와 P01 금융 예시는 변경 없음. 실제 서비스·복구 테스트 미실행.
+
+## v0.2.0-review — 2026-12-01
+- 3-3 산출물의 기존 27개 경로·ID 기준으로 GitHub v0.1.0을 교체. API-28 로그인 및 API-29 실행 전 확인 추가. 29 operation, 83 schema. 내부 AI v4/ERD v2.1 대응.
+- API-20 202 비동기 수정 비교, 상태/질문/후보/발언/승인/실행 및 점수/기존 확보금/가용액 보완. 공통 응답 envelope 유지. 이전 명세는 이전 커밋에서 보존.
+- 정적 ref/ID/path parameter·56개 예시·10개 mock 구조 확인. 실제 API/DB/빌드/금융 검산 미실행; 리뷰 및 팀 확인 필요.
+
 ## v0.1.0 — 2026-11-30 (리뷰 초안)
 - Issue #49, ERD 리뷰 PR #48 및 Spring AI 환경 PR #38 참조.
 - OpenAPI 3.1 REST 계약 24개: 인증, 모의 금융정보, 설정, 급여, 분석/질문/수정/확정, 모의 실행, 대시보드·캘린더·이력.
 - 기존 공통 응답 형식과 /api/v1 유지. 상태/오류/멱등성/소유권, 합성 예시, 실행 전 재확인, 로컬/DEV Swagger 가이드 추가.
 - 승인된 계약/Controller/DTO/Entity/인프라/의존성 변경 없음. 기존 Notion 원본 URL은 미등록.
 - 정적 생성 검사: operationId 유일, 모든 내부 $ref 해석, 요청·응답 예시의 구조·타입·필수 필드·enum·범위 검사. 공식 OpenAPI validator, YAML parser, 실제 Swagger UI, 로컬 Gradle, 금융 검산 및 DEV 호출 미수행.
+
+- P01 원천 기반 API 화면 Mock 및 OpenAPI 예시 보완. 기획 예시 배분 수치 제거, 원천 및 기초 합계 파일 추가. 실제 계산·AI 응답 및 승인/실행은 미검증.
