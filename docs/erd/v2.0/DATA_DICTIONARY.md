@@ -110,6 +110,7 @@
 **테이블 제약**
 
 - `CHECK (lookup_status IN ('SUCCESS', 'PARTIAL', 'FAILED', 'NOT_CONNECTED'))`
+- `CHECK (lookup_status <> 'FAILED' OR result_count IS NULL)`
 - `CHECK (result_count >= 0)`
 - `CHECK (lookup_status <> 'SUCCESS' OR (all_pages_fetched AND result_count IS NOT NULL))`
 - `CHECK (range_end >= range_start)`
@@ -902,6 +903,9 @@
 **테이블 제약**
 
 - `UNIQUE (user_id, occurrence_key)`
+- `CHECK (savings_contract_id IS NULL OR source_kind IN ('SAVINGS','AUTO_TRANSFER'))`
+- `CHECK (source_kind <> 'SAVINGS' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0)`
+- `CHECK (source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0)`
 - `CHECK (amount >= 0)`
 - `CHECK (num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) <= 1)`
 - `CHECK (source_kind IN ('EXPENSE', 'AUTO_TRANSFER', 'LOAN', 'CARD', 'SAVINGS', 'OTHER'))`
@@ -932,6 +936,7 @@
 **테이블 제약**
 
 - `CHECK (num_nonnulls(other_bank_transaction_id,card_usage_id,card_bill_id,loan_repayment_id,savings_deposit_id,securities_transaction_id,planned_cashflow_id) = 1)`
+- `CHECK ((match_type = 'INTERNAL_TRANSFER' AND other_bank_transaction_id IS NOT NULL) OR (match_type = 'CARD_SETTLEMENT' AND card_bill_id IS NOT NULL) OR (match_type = 'DEBIT_CARD' AND card_usage_id IS NOT NULL) OR (match_type = 'LOAN_PAYMENT' AND loan_repayment_id IS NOT NULL) OR (match_type = 'SAVING_PAYMENT' AND savings_deposit_id IS NOT NULL) OR (match_type = 'SECURITIES_TRANSFER' AND securities_transaction_id IS NOT NULL) OR (match_type = 'SCHEDULE_PAYMENT' AND planned_cashflow_id IS NOT NULL))`
 - `CHECK (other_bank_transaction_id <> bank_transaction_id)`
 - `CHECK (matched_amount >= 0)`
 

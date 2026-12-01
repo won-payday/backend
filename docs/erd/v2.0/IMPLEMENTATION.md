@@ -1,4 +1,6 @@
-# ERD v2.0 — 실제 기능 구현 계약 (리뷰용)
+# ERD v2.0 — 이전 기능 구현 계약 (리뷰용)
+
+> 이전 설계 재현용이며 현행 기획/AI/계산 계약으로 사용하지 않는다. 최신 기준은 [v2.1 무결성 및 실행 계약](../v2.1/INTEGRITY_RULES.md) 및 [계산 계약](../v2.1/CALCULATION_CONTRACT.md). 아래 상태·동시성 수정은 이전 설계에도 필요한 오류 보완이며, 구버전 LLM 담당 정책을 현행으로 복원하는 것이 아니다.
 
 ## 공통 규칙
 
@@ -86,6 +88,8 @@ stateDiagram-v2
     NEEDS_INPUT --> DRAFT: 답변 / 스킵 후 새 revision
     DRAFT --> READY_FOR_CONFIRMATION: 유효 결과
     DRAFT --> INSUFFICIENT_FUNDS
+    INSUFFICIENT_FUNDS --> DRAFT: 미승인 계획 원금 수정 또는 재원 재확인
+    BLOCKED --> DRAFT: 미승인 계획 원인 해소 후 재분석
     DRAFT --> BLOCKED
     READY_FOR_CONFIRMATION --> DRAFT: 고객 수정 / 재분석
     READY_FOR_CONFIRMATION --> CONFIRMED: 고객 승인
@@ -102,11 +106,11 @@ stateDiagram-v2
 
 ## 6. 확정·실행·부분 실행 트랜잭션
 
-**확정:** 소유권 + 현재 성공 run + READY_FOR_CONFIRMATION + 고객 승인 + `lock_version`을 확인한다. 같은 트랜잭션에서 신규 배분 원금과 항목 합계 일치, 이미 확보한 타 계획 자금을 새 예산으로 중복 사용하지 않음, 계좌별 실제 재원 확인, 계획 항목 생성/확정 시각 기록. 실패하면 저장하지 않거나 BLOCKED 상태.
+**확정:** 소유권 + 현재 성공 run + READY_FOR_CONFIRMATION + 고객 승인 + `lock_version`을 확인한다. 같은 트랜잭션에서 신규 배분 원금과 항목 합계 일치, 이미 확보한 타 계획 자금을 새 예산으로 중복 사용하지 않음, 계좌별 실제 재원 확인, 계획 항목 생성/확정 시각 기록. 실패하면 저장하지 않거나 BLOCKED 상태. 계획 lock_version만으로 동일 계좌의 재원을 보호할 수 없으므로, 고객 users 행을 먼저 잠그고 관련 계좌·계획·항목·재원 행을 일정한 순서로 잠근 후 최신 가용액을 재검증한다. 나중에 확정하는 계획은 먼저 확보된 자금을 중복 사용하지 않는다.
 
 **추가 상환:** `allocation_item.planned_amount`는 원금만이 아니라 이번 계획의 총 출금 예산이다. 견적 원금은 quote에서 읽는다. 실행 전 실제 남은 재원과 최신 견적을 확인하고 부족하면 고객이 부분 실행/보류를 선택. 부분 실행은 새로운 정확한 금액 견적을 사용한다(금액 비례 수수료 임의 적용 금지).
 
-**모의 실행:** 멱등 키, 사용자 승인 시각, 잠금/버전 확인 후 실행. PENDING→EXECUTED/PARTIALLY_EXECUTED/FAILED/DEFERRED. 성공일 때만 금액과 mock 거래 ID를 저장하고 실제 모의 계좌 잔액/대출 원금/적금 납입 등 영향을 원자적으로 반영하는 안을 권장한다. 실패 시 잔액/성공 이력을 변경하지 않는다. 실거래 연동 없음. 관측된 기존 정기 출금은 OBSERVED_SETTLEMENT로 기록하며 고객이 페이데이에서 새로 실행한 거래로 표시하지 않는다. 동일 관측 거래를 여러 항목에 연결하는 경우 승인된 매칭 금액 합계를 초과할 수 없다.
+**모의 실행:** 멱등 키, 사용자 승인 시각, 고객·계좌·해당 allocation_item 행 잠금 후 최신 성공 합계와 잔여액을 재검증하고 실행한다. 다른 멱등 키도 동일 잠금·검증을 통과해야 한다. PENDING→EXECUTED/PARTIALLY_EXECUTED/FAILED/DEFERRED. 성공일 때만 금액과 mock 거래 ID를 저장하고 실제 모의 계좌 잔액/대출 원금/적금 납입 등 영향을 원자적으로 반영하는 것을 필수로 한다. 실패·중단 시 전체 롤백하며, 멱등 재요청에 불일치 상태의 성공 결과를 반환하지 않는다. 실패 시 잔액/성공 이력을 변경하지 않는다. 실거래 연동 없음. 관측된 기존 정기 출금은 OBSERVED_SETTLEMENT로 기록하며 고객이 페이데이에서 새로 실행한 거래로 표시하지 않는다. 동일 관측 거래를 여러 항목에 연결하는 경우 승인된 매칭 금액 합계를 초과할 수 없다.
 
 - `successfulAmount = SUM(executed_amount WHERE status IN ('EXECUTED','PARTIALLY_EXECUTED'))`. `unexecutedAmount = planned_amount - successfulAmount`. 해제액은 미실행액에 포함하고 별도 표기한다. `reserved_amount + released_amount + successfulAmount <= planned_amount`를 서비스 트랜잭션에서 검증한다.
 - 예: 계획 총액 600,000원, 재확인 후 400,000원 총출금 성공 → 실행 400,000원 / 미실행 200,000원. 별도 수수료가 있다면 400,000원이 원금인지 총출금액인지 견적/응답에서 명확히 구분한다. 추가 이자 계산 정답이 아니라 상태 전이 예시이다.

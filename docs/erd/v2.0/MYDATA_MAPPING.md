@@ -14,10 +14,10 @@
 | MBR_NO_15 | 회원번호 | 미확인 | 동일 |
 | STL_DY | 결제일자 | 미확인 | card.payment_day_of_month (회원 단위인지 확인) |
 | DFR_YN_1 | 연체여부 | 미확인 | card.overdue_flag (고객 단위 신호; 카드별 연체 단정 금지) |
-| STCRDLN_USE_YN_1 | 단기카드대출이용여부_1 | 미확인 | card.excluded_credit_features (범위 제외 알림) |
+| STCRDLN_USE_YN_1 | 단기카드대출이용여부_1 | 미확인 | card.excluded_credit_features (세 플래그 통합 규칙 참조) |
 | STCRDLN_APL_IRT_5 | 단기카드대출적용금리_5 | 미확인 | 미저장 — 단기카드대출 제외 |
-| LTCRDLN_CDLN_USE_YN | 장기카드대출카드론이용여부 | 미확인 | card.excluded_credit_features (범위 제외 알림) |
-| PT_STL_AM_CROV_AGR_YN_1 | 일부결제금액이월약정약정여부_1 | 미확인 | card.excluded_credit_features (범위 제외 알림) |
+| LTCRDLN_CDLN_USE_YN | 장기카드대출카드론이용여부 | 미확인 | card.excluded_credit_features (세 플래그 통합 규칙 참조) |
+| PT_STL_AM_CROV_AGR_YN_1 | 일부결제금액이월약정약정여부_1 | 미확인 | card.excluded_credit_features (세 플래그 통합 규칙 참조) |
 | PT_STL_AM_CROV_AGR_RT_5 | 일부결제금액이월약정약정비율_5 | 미확인 | 미저장 — 리볼빙 제외 |
 | PT_STL_AM_CROV_APLY_IRT | 일부결제금액이월약정적용금리_5 | 미확인 | 미저장 — 리볼빙 제외 |
 | ISTL_FEE_APLY_IRT_5 | 할부수수료 적용금리 | 미확인 | 후속 — 할부 수수료 산식 확정 전 청구서 실제 수수료 사용 |
@@ -49,7 +49,7 @@
 | R2900_3.SAL_DIS_2 | 매출구분 | 미확인 | card_usage.raw_sales_type (승인/취소 해석 코드 확인) |
 | R2900_3.APV_TM_6 | 승인시간 | 미확인 | card_usage.approval_at (일자+시간) |
 | R2900_3.APV_CAN_TM_6 | 승인취소시간 | 미확인 | card_usage.canceled_at (취소일자+시간) |
-| R2900_3.CD_NO_16 | 카드번호 | 미확인 | card_usage.card_id 가명 키 연결 |
+| R2900_3.CD_NO_16 | 카드번호 | 미확인 | card_usage.card_id: 동일 고객·기관·카드 가명키로 card.id 조회 |
 
 ## 은행-001 계좌 목록 조회
 
@@ -228,7 +228,7 @@
 | next_page | 다음 페이지  기준개체 | N | 페이지 처리용; 모두 조회 후 finance_sync.all_pages_fetched |
 | bill_detail_cnt | 청구상세목록 수 | Y | 페이지별 배열 수 검증 |
 | bill_detail_list | 청구상세목록 | Y | 배열 파싱 |
-| bill_detail_list.card_id | 카드 식별자 | Y | card_bill_line.card_id 가명 키로 연결 |
+| bill_detail_list.card_id | 카드 식별자 | Y | card_bill_line.card_id: 카드 식별자 매핑 검증 후 card.id 조회 |
 | bill_detail_list.paid_dtime | 사용일시  또는  사용일자 | Y | card_bill_line.used_date / used_at |
 | bill_detail_list.trans_no | 거래번호 | N | card_bill_line.external_txn_id; 원거래 매칭 후보 |
 | bill_detail_list.paid_amt | 이용금액 | Y | card_bill_line.reported_paid_amount (회차 청구액으로 단정 금지) |
@@ -353,3 +353,10 @@
 - 카드-005 청구 상세는 사용 금액과 수수료, 총/현재 할부회차를 별도 제공한다. paid_amt를 매월 청구액으로 간주하거나 원 구매액을 모든 회차에 반복 합산하지 않는다.
 - 결제일/납부일·취소일만 있는 경우 시간 null 유지(card_usage.canceled_date에 저장).
 - 모든 API 상태와 페이지 완료를 확인한다. LOAN 조회 완전 성공 및 양수 잔액 0건일 때만 대출 역할 생략. 실패·미연결·부분조회·잔여원금 미확인은 생략 조건이 아니다.
+
+
+## 카드 연결 및 범위 제외 플래그 (v2.1에도 적용)
+
+- 단기카드대출·장기카드대출·리볼빙 플래그는 어느 하나라도 확인된 true이면 excluded_credit_features=true, 세 개 모두 확인된 false이면 false, 그 외 누락/미확인 조합은 NULL. 제외 기능이 포함되어 있어도 확인된 실제 카드 청구 의무를 제거하지 않는다.
+- 카드 목록 R2900_2.CD_NO_16과 카드 승인 R2900_3.CD_NO_16은 동일 원천 식별자임을 확인한 경우 동일 정규화/가명화 규칙을 사용한다. 카드-005 bill_detail_list.card_id가 카드번호 기반인지 별도 카드 식별자인지는 원본 명세로 확인되지 않았다. 같은 값이라고 가정하지 않는다. 모의 입력에서는 기존 명시적 매핑을 사용하고, 실제 원천 연동 시 제공자 식별자 대조 또는 검증된 매핑을 확보한다.
+- 현재 고객 user_id + institution_code + 검증된 source_card_key로 card 행을 조회하고 정확히 1건일 때 내부 BIGINT card.id를 card_usage.card_id 또는 card_bill_line.card_id에 저장한다. 0건이면 해당 상세를 보류/불완전 조회로 기록, 다건이면 매핑 오류로 보류한다. 임의 카드 생성·다른 고객 연결·원문 카드번호 저장 금지. 확인된 청구 총액은 상세 실패와 구분한다.

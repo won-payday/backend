@@ -1,4 +1,4 @@
--- Read-only diagnostic queries; each query should return zero rows for consistent data.
+-- Read-only diagnostic queries; except the explicitly marked overlap report, zero rows is expected.
 -- Review DB only. Never run reference DDL against DEV/PRD.
 SELECT f.id, f.matched_transaction_id FROM planned_cashflow f
 WHERE f.matched_transaction_id IS DISTINCT FROM (
@@ -11,7 +11,9 @@ SELECT terms_id, bonus_group_code FROM savings_benefit WHERE bonus_group_code IS
 GROUP BY terms_id, bonus_group_code HAVING COUNT(DISTINCT group_bonus_cap)>1;
 SELECT terms_id FROM savings_benefit GROUP BY terms_id HAVING COUNT(DISTINCT total_bonus_cap)>1;
 SELECT id FROM savings_benefit WHERE group_bonus_cap > total_bonus_cap;
-SELECT a.id FROM product_terms a JOIN product_terms b ON a.product_id=b.product_id AND a.id<b.id
+-- Overlap is diagnostic only, not a zero-row invariant: public and contract snapshots may coexist.
+-- Compare applicable versions of the same source/contract context before concluding that there is ambiguity.
+SELECT a.id AS first_terms_id,b.id AS second_terms_id,a.product_id FROM product_terms a JOIN product_terms b ON a.product_id=b.product_id AND a.id<b.id
 WHERE daterange(a.effective_from,a.effective_to,'[]') && daterange(b.effective_from,b.effective_to,'[]');
 SELECT i.id FROM allocation_item i LEFT JOIN allocation_item_funding f ON f.item_id=i.id
 GROUP BY i.id HAVING i.execution_total_amount IS NOT NULL

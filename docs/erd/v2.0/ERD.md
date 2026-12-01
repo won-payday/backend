@@ -88,7 +88,7 @@ erDiagram
     planned_cashflow |o--o{ transaction_match : "planned_cashflow_id"
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
-    analysis_run |o--o{ allocation_plan : "confirmed_run_id"
+    analysis_run |o--o| allocation_plan : "confirmed_run_id"
     allocation_plan ||--o{ analysis_run : "plan_id"
     analysis_run |o--o{ analysis_run : "parent_run_id"
     analysis_run ||--o{ ai_analysis : "run_id"
@@ -725,7 +725,7 @@ erDiagram
 erDiagram
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
-    analysis_run |o--o{ allocation_plan : "confirmed_run_id"
+    analysis_run |o--o| allocation_plan : "confirmed_run_id"
     allocation_plan ||--o{ analysis_run : "plan_id"
     analysis_run |o--o{ analysis_run : "parent_run_id"
     analysis_run ||--o{ ai_analysis : "run_id"

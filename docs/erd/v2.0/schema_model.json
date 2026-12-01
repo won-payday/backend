@@ -351,7 +351,11 @@
       "CHECK (lookup_status IN ('SUCCESS', 'PARTIAL', 'FAILED', 'NOT_CONNECTED'))",
       "CHECK (result_count >= 0)",
       "CHECK (lookup_status <> 'SUCCESS' OR (all_pages_fetched AND result_count IS NOT NULL))",
-      "CHECK (range_end >= range_start)"
+      "CHECK (range_end >= range_start)",
+      "CHECK (lookup_status <> 'FAILED' OR result_count IS NULL)"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_sync_scope ON finance_sync (user_id, scope, scope_key, requested_at DESC);"
     ]
   },
   "bank_transaction": {
@@ -507,6 +511,9 @@
       "CHECK (dedup_status IN ('CONFIRMED', 'AMBIGUOUS', 'DUPLICATE'))",
       "CHECK (classification_status IN ('CONFIRMED', 'CANDIDATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))",
       "CHECK (category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_bank_txn_date ON bank_transaction (account_id, trans_date);"
     ]
   },
   "expense_schedule": {
@@ -1682,6 +1689,9 @@
       "UNIQUE (contract_id, source_row_key)",
       "CHECK (amount >= 0)",
       "CHECK (paid_in_count >= 0)"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_saving_deposit_date ON savings_deposit (contract_id, transaction_date);"
     ]
   },
   "loan": {
@@ -2060,6 +2070,9 @@
       "CHECK (principal_due >= 0)",
       "CHECK (interest_due >= 0)",
       "CHECK (other_due >= 0)"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_loan_schedule_due ON loan_schedule (loan_id, due_date);"
     ]
   },
   "loan_repayment": {
@@ -2356,6 +2369,9 @@
       "CHECK (quote_source = 'MOCK_BANK')",
       "CHECK (verification_status <> 'MOCK_CONFIRMED' OR (prepayment_fee_amount IS NOT NULL AND settlement_interest_amount IS NOT NULL AND other_settlement_amount IS NOT NULL AND total_debit_amount IS NOT NULL AND total_debit_amount = principal_amount + prepayment_fee_amount + settlement_interest_amount + other_settlement_amount))",
       "CHECK (verification_status IN ('MOCK_CONFIRMED', 'PARTIAL', 'UNKNOWN'))"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_quote_candidates ON loan_repayment_quote (loan_id, execution_date, principal_amount, quote_as_of DESC);"
     ]
   },
   "card": {
@@ -2648,6 +2664,9 @@
       "CHECK (period_end >= period_start)",
       "CHECK (paid_amount >= 0)",
       "CHECK (unpaid_amount >= 0)"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_card_bill_due ON card_bill (user_id, payment_due_date);"
     ]
   },
   "card_usage": {
@@ -3517,7 +3536,13 @@
       "CHECK (amount >= 0)",
       "CHECK (num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) <= 1)",
       "CHECK (source_kind IN ('EXPENSE', 'AUTO_TRANSFER', 'LOAN', 'CARD', 'SAVINGS', 'OTHER'))",
-      "CHECK ((source_kind = 'EXPENSE' AND expense_schedule_id IS NOT NULL) OR (source_kind = 'AUTO_TRANSFER' AND auto_transfer_id IS NOT NULL) OR (source_kind = 'LOAN' AND loan_schedule_id IS NOT NULL) OR (source_kind = 'CARD' AND card_bill_id IS NOT NULL) OR (source_kind = 'SAVINGS' AND savings_contract_id IS NOT NULL) OR source_kind = 'OTHER')"
+      "CHECK ((source_kind = 'EXPENSE' AND expense_schedule_id IS NOT NULL) OR (source_kind = 'AUTO_TRANSFER' AND auto_transfer_id IS NOT NULL) OR (source_kind = 'LOAN' AND loan_schedule_id IS NOT NULL) OR (source_kind = 'CARD' AND card_bill_id IS NOT NULL) OR (source_kind = 'SAVINGS' AND savings_contract_id IS NOT NULL) OR source_kind = 'OTHER')",
+      "CHECK (savings_contract_id IS NULL OR source_kind IN ('SAVINGS','AUTO_TRANSFER'))",
+      "CHECK (source_kind <> 'SAVINGS' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0)",
+      "CHECK (source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0)"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_cashflow_due ON planned_cashflow (user_id, expected_processing_date, scheduled_date);"
     ]
   },
   "transaction_match": {
@@ -3620,7 +3645,8 @@
     "constraints": [
       "CHECK (num_nonnulls(other_bank_transaction_id,card_usage_id,card_bill_id,loan_repayment_id,savings_deposit_id,securities_transaction_id,planned_cashflow_id) = 1)",
       "CHECK (other_bank_transaction_id <> bank_transaction_id)",
-      "CHECK (matched_amount >= 0)"
+      "CHECK (matched_amount >= 0)",
+      "CHECK ((match_type = 'INTERNAL_TRANSFER' AND other_bank_transaction_id IS NOT NULL) OR (match_type = 'CARD_SETTLEMENT' AND card_bill_id IS NOT NULL) OR (match_type = 'DEBIT_CARD' AND card_usage_id IS NOT NULL) OR (match_type = 'LOAN_PAYMENT' AND loan_repayment_id IS NOT NULL) OR (match_type = 'SAVING_PAYMENT' AND savings_deposit_id IS NOT NULL) OR (match_type = 'SECURITIES_TRANSFER' AND securities_transaction_id IS NOT NULL) OR (match_type = 'SCHEDULE_PAYMENT' AND planned_cashflow_id IS NOT NULL))"
     ]
   },
   "allocation_plan": {
@@ -3864,6 +3890,9 @@
       "CHECK (validation_status = 'NOT_INDEPENDENTLY_VERIFIED')",
       "CHECK (status IN ('RUNNING', 'SUCCESS', 'NEEDS_INPUT', 'NEEDS_REANALYSIS', 'BLOCKED', 'FAILED'))",
       "CHECK (status NOT IN ('SUCCESS','NEEDS_INPUT','NEEDS_REANALYSIS') OR input_snapshot_json IS NOT NULL)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX ux_analysis_current ON analysis_run (plan_id) WHERE is_current;"
     ]
   },
   "ai_analysis": {
@@ -4351,6 +4380,9 @@
       "CHECK (execution_kind <> 'MOCK_APPROVED' OR approved_at IS NOT NULL)",
       "CHECK (execution_kind <> 'OBSERVED_SETTLEMENT' OR mock_transaction_id IS NOT NULL)",
       "UNIQUE (item_id, mock_transaction_id)"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_execution_item ON allocation_execution (item_id, status);"
     ]
   }
 }

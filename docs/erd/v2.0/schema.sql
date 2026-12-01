@@ -705,6 +705,7 @@ ALTER TABLE payday_setting ADD CHECK ((target_stable_ratio IS NULL AND target_ri
 ALTER TABLE payday_setting ADD CHECK (payday_shift_rule IN ('PREVIOUS_BUSINESS_DAY', 'NEXT_BUSINESS_DAY', 'CALENDAR_DAY', 'UNKNOWN'));
 ALTER TABLE finance_sync ADD FOREIGN KEY (user_id) REFERENCES users(id);
 ALTER TABLE finance_sync ADD CHECK (lookup_status IN ('SUCCESS', 'PARTIAL', 'FAILED', 'NOT_CONNECTED'));
+ALTER TABLE finance_sync ADD CHECK (lookup_status <> 'FAILED' OR result_count IS NULL);
 ALTER TABLE finance_sync ADD CHECK (result_count >= 0);
 ALTER TABLE finance_sync ADD CHECK (lookup_status <> 'SUCCESS' OR (all_pages_fetched AND result_count IS NOT NULL));
 ALTER TABLE finance_sync ADD CHECK (range_end >= range_start);
@@ -872,6 +873,9 @@ ALTER TABLE planned_cashflow ADD FOREIGN KEY (card_bill_id) REFERENCES card_bill
 ALTER TABLE planned_cashflow ADD FOREIGN KEY (savings_contract_id) REFERENCES savings_contract(id);
 ALTER TABLE planned_cashflow ADD FOREIGN KEY (matched_transaction_id) REFERENCES bank_transaction(id);
 ALTER TABLE planned_cashflow ADD UNIQUE (user_id, occurrence_key);
+ALTER TABLE planned_cashflow ADD CHECK (savings_contract_id IS NULL OR source_kind IN ('SAVINGS','AUTO_TRANSFER'));
+ALTER TABLE planned_cashflow ADD CHECK (source_kind <> 'SAVINGS' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0);
+ALTER TABLE planned_cashflow ADD CHECK (source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0);
 ALTER TABLE planned_cashflow ADD CHECK (amount >= 0);
 ALTER TABLE planned_cashflow ADD CHECK (num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) <= 1);
 ALTER TABLE planned_cashflow ADD CHECK (source_kind IN ('EXPENSE', 'AUTO_TRANSFER', 'LOAN', 'CARD', 'SAVINGS', 'OTHER'));
@@ -885,11 +889,11 @@ ALTER TABLE transaction_match ADD FOREIGN KEY (savings_deposit_id) REFERENCES sa
 ALTER TABLE transaction_match ADD FOREIGN KEY (securities_transaction_id) REFERENCES securities_transaction(id);
 ALTER TABLE transaction_match ADD FOREIGN KEY (planned_cashflow_id) REFERENCES planned_cashflow(id);
 ALTER TABLE transaction_match ADD CHECK (num_nonnulls(other_bank_transaction_id,card_usage_id,card_bill_id,loan_repayment_id,savings_deposit_id,securities_transaction_id,planned_cashflow_id) = 1);
+ALTER TABLE transaction_match ADD CHECK ((match_type = 'INTERNAL_TRANSFER' AND other_bank_transaction_id IS NOT NULL) OR (match_type = 'CARD_SETTLEMENT' AND card_bill_id IS NOT NULL) OR (match_type = 'DEBIT_CARD' AND card_usage_id IS NOT NULL) OR (match_type = 'LOAN_PAYMENT' AND loan_repayment_id IS NOT NULL) OR (match_type = 'SAVING_PAYMENT' AND savings_deposit_id IS NOT NULL) OR (match_type = 'SECURITIES_TRANSFER' AND securities_transaction_id IS NOT NULL) OR (match_type = 'SCHEDULE_PAYMENT' AND planned_cashflow_id IS NOT NULL));
 ALTER TABLE transaction_match ADD CHECK (other_bank_transaction_id <> bank_transaction_id);
 ALTER TABLE transaction_match ADD CHECK (matched_amount >= 0);
 ALTER TABLE allocation_plan ADD FOREIGN KEY (user_id) REFERENCES users(id);
 ALTER TABLE allocation_plan ADD FOREIGN KEY (deposit_txn_id) REFERENCES bank_transaction(id);
-ALTER TABLE allocation_plan ADD FOREIGN KEY (confirmed_run_id) REFERENCES analysis_run(id);
 ALTER TABLE allocation_plan ADD UNIQUE (deposit_txn_id);
 ALTER TABLE allocation_plan ADD CHECK (deposit_amount > 0 AND principal_amount > 0 AND principal_amount <= deposit_amount);
 ALTER TABLE allocation_plan ADD CHECK (next_payday > this_payday);
