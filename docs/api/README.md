@@ -62,7 +62,7 @@
 | API-30 | F20/F21 연계 (제안) | POST | `/api/v1/runs/{runId}/apply` | 검증된 배분안 최종 적용 (제안) | 200 Plan | P0 (경로 합의 전 제안) |
 | API-31 | F20/F21 연계 (제안) | DELETE | `/api/v1/runs/{runId}` | 미적용 세션 취소 (제안) | 200 CancelResult | P0 (경로 합의 전 제안) |
 
-API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 기존 201 Impact에서 202 Run+조회로 변경하는 FE 합의 전 제안이다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
+API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 기존 201 Impact에서 202 Run+조회로 변경하는 FE 합의 전 제안이다. 변경안 채택 시 API-16의 GET /runs/{runId}로 폴링한다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
 
 캐릭터 enum은 PUDDING / WIBEE / DOOJI(#52 철자 통일). OPENING은 90자 이하, CHALLENGE/REPLY는 줄바꿈 포함 60~120자 및 비어 있지 않은 3~4줄. 대시보드에는 추가 여유금을 노출하거나 생활비 합계에 합산하지 않는다. API-13의 creditedAt은 필수 키이고 실제 시각 미확인 시 null이다. API-06을 다른 용도로 재사용하지 않는다.
 
