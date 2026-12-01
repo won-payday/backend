@@ -1,0 +1,59 @@
+name: Hibernate 실제 스키마 생성 검증
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'src/main/java/**'
+      - 'src/main/resources/application*.yml'
+      - 'src/test/java/**'
+      - 'docs/erd/v2.1/schema.sql'
+      - '.github/workflows/hibernate-schema-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  hibernate-schema:
+    name: 빈 PostgreSQL 17 Hibernate update
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PAYDAY_JPA_CREATE_TEST: 'true'
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: wlp
+      PAYDAY_JPA_TEST_DB_PASSWORD: payday-review-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 참고 DDL 없이 Hibernate 실제 생성
+        run: ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+      - name: 테스트 실행 확인
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1, 'Missing Hibernate schema test'
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          print('Hibernate schema creation test passed; not skipped.')
+          PY
