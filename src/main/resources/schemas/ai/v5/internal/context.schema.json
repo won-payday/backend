@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "data_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "contract_version": {
+      "const": "5.0.0-review"
+    },
+    "calculation_policy_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "score_policy_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "currency": {
+      "const": "KRW"
+    },
+    "rate_unit": {
+      "const": "DECIMAL_RATIO"
+    },
+    "tax_basis": {
+      "type": "string",
+      "enum": [
+        "PRE_TAX",
+        "AFTER_TAX",
+        "UNKNOWN"
+      ]
+    },
+    "timezone": {
+      "const": "Asia/Seoul"
+    },
+    "comparison_end_day": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "next_payday": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "snapshot_id",
+    "revision",
+    "data_version",
+    "contract_version",
+    "calculation_policy_version",
+    "score_policy_version",
+    "currency",
+    "rate_unit",
+    "tax_basis",
+    "timezone",
+    "comparison_end_day",
+    "next_payday"
+  ],
+  "additionalProperties": false
+}

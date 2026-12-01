@@ -20,3 +20,11 @@ GROUP BY i.id HAVING i.execution_total_amount IS NOT NULL
 AND i.execution_total_amount <> i.planned_amount + COALESCE(SUM(f.amount),0);
 SELECT r.id FROM fund_reservation r JOIN allocation_item_funding f ON f.reservation_id=r.id
 GROUP BY r.id HAVING SUM(f.amount-f.consumed_amount-f.released_amount)>r.remaining_amount;
+
+-- Current plan totals and active approval/version consistency (zero rows expected).
+SELECT p.id FROM allocation_plan p LEFT JOIN allocation_item i ON i.plan_id=p.id AND i.plan_version=p.plan_version
+GROUP BY p.id HAVING COALESCE(SUM(i.planned_amount),0) <> p.principal_amount;
+SELECT a.id FROM allocation_approval a JOIN allocation_plan p ON p.id=a.plan_id
+WHERE a.revoked_at IS NULL AND (a.plan_version<>p.plan_version OR p.confirmed_at IS DISTINCT FROM a.approved_at OR p.status NOT IN ('CONFIRMED','PARTIALLY_EXECUTED','COMPLETED'));
+SELECT p.id FROM allocation_plan p WHERE p.status IN ('CONFIRMED','PARTIALLY_EXECUTED','COMPLETED') AND NOT EXISTS (SELECT 1 FROM allocation_approval a WHERE a.plan_id=p.id AND a.plan_version=p.plan_version AND a.revoked_at IS NULL);
+SELECT e.id FROM allocation_execution e JOIN allocation_plan p ON p.id=e.plan_id JOIN allocation_approval a ON a.id=e.approval_id WHERE e.status='PENDING' AND (e.plan_version<>p.plan_version OR a.revoked_at IS NOT NULL);

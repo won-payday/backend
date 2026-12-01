@@ -1,41 +1,72 @@
-// Optional documentation-only generator. Requires Node.js; no application dependencies.
-// Never executes SQL. Run from any directory.
-// node docs/erd/v2.1/render_reference.mjs --check
-// node docs/erd/v2.1/render_reference.mjs --write
+// Documentation-only: regenerate and verify reference SQL, dictionary, ERD. No DB access.
 import {readFileSync,writeFileSync} from "node:fs";
-function renderSchema(model) {
-  const deferred=new Set(["allocation_plan.confirmed_run_id","allocation_plan.selected_candidate_id"]);
-  const statements=[];
-  for(const [table,d] of Object.entries(model)){
-    statements.push("-- "+d.description,`CREATE TABLE ${table} (\n${d.columns.map(c=>`    ${c.name} ${c.sql}`).join(",\n")}\n);`,"");
+function validateModel(model){
+ const indexNames=new Set();
+ for(const [table,d] of Object.entries(model)){
+  const fields=new Set(d.columns.map(c=>c.name));if(fields.size!==d.columns.length)throw Error("duplicate "+table);
+  for(const c of d.columns)if(c.references&&!model[c.references])throw Error("dangling "+table+"."+c.name);
+  for(const q of d.constraints){
+   const fk=q.match(/^FOREIGN KEY \(([^)]+)\) REFERENCES ([a-z_]+) \(([^)]+)\)/);
+   if(fk){const left=fk[1].split(",").map(x=>x.trim()),right=fk[3].split(",").map(x=>x.trim()),target=model[fk[2]];
+    if(!target||left.length!==right.length||left.some(x=>!fields.has(x))||right.some(x=>!target.columns.some(c=>c.name===x)))throw Error("bad FK "+table+" "+q);
+    if(!target.constraints.includes("UNIQUE ("+right.join(", ")+")"))throw Error("FK target nonunique "+q);
+   }
   }
-  const all=Object.entries(model).flatMap(([table,d])=>d.constraints.map(q=>({table,q})));
-  const regular=all.filter(x=>!x.q.startsWith("FOREIGN KEY"));
-  const composite=all.filter(x=>x.q.startsWith("FOREIGN KEY"));
-  const singles=Object.entries(model).flatMap(([table,d])=>d.columns.filter(c=>c.references&&!deferred.has(table+"."+c.name)).map(c=>`ALTER TABLE ${table} ADD FOREIGN KEY (${c.name}) REFERENCES ${c.references}(id);`));
-  const indexes=Object.values(model).flatMap(d=>d.indexes??[]);
-  return ["-- Payday ERD v2.1 REVIEW CANDIDATE | 2026-12-01 review correction | PostgreSQL 17","-- Reference only: empty isolated DB. Not migration. DO NOT run on DEV/PRD.","BEGIN;",...statements,"-- Keys and checks first: referenced UNIQUE keys must exist before composite FKs.",...regular.map(x=>`ALTER TABLE ${x.table} ADD ${x.q};`),"","-- Foreign keys: deferred composite FK alone enforces plan ownership for confirmed_run_id / selected_candidate_id.",...singles,...composite.map(x=>`ALTER TABLE ${x.table} ADD ${x.q};`),"","-- Indexes",...indexes,"COMMIT;",""].join("\n");
+  for(const ix of d.indexes??[]){const n=ix.match(/^CREATE (?:UNIQUE )?INDEX ([a-z_]+)/)?.[1];if(!n||indexNames.has(n))throw Error("duplicate index "+ix);indexNames.add(n);}
+ }
 }
-function checkDictionary(model, text){
-  const sections=[...text.matchAll(/^### `([a-z_]+)` · P[01]$/gm)];
-  if(sections.length!==Object.keys(model).length||new Set(sections.map(x=>x[1])).size!==sections.length)throw Error("duplicate or missing table section");
-  for(let i=0;i<sections.length;i++){
-    const table=sections[i][1],d=model[table];
-    if(!d)throw Error("unexpected table "+table);
-    const block=text.slice(sections[i].index,sections[i+1]?.index??text.length);
-    const cols=[...block.matchAll(/^\| `([a-z_]+)` \| `/gm)].map(x=>x[1]);
-    if(JSON.stringify(cols)!==JSON.stringify(d.columns.map(c=>c.name)))throw Error("column order mismatch "+table);
-    for(const q of d.constraints)if(!block.includes("- `"+q+"`"))throw Error("constraint missing "+table+": "+q);
-    for(const q of d.indexes??[])if(!block.includes("- `"+q+"`"))throw Error("index missing "+table+": "+q);
+function renderSchema(model){
+ validateModel(model);
+ const lines=["-- Payday ERD v2.1 REVIEW CANDIDATE | 2026-12-01 v5 storage alignment | PostgreSQL 17","-- Reference only: empty isolated DB. Not migration. DO NOT run on DEV/PRD.","BEGIN;"];
+ for(const [table,d] of Object.entries(model))lines.push("-- "+d.description,"CREATE TABLE "+table+" (\n"+d.columns.map(c=>"    "+c.name+" "+c.sql).join(",\n")+"\n);","");
+ const all=Object.entries(model).flatMap(([table,d])=>d.constraints.map(q=>({table,q})));
+ lines.push("-- Keys and checks first: referenced UNIQUE keys must exist before composite FKs.",...all.filter(x=>!x.q.startsWith("FOREIGN KEY")).map(x=>`ALTER TABLE ${x.table} ADD ${x.q};`),"","-- Foreign keys");
+ lines.push(...Object.entries(model).flatMap(([table,d])=>d.columns.filter(c=>c.references).map(c=>`ALTER TABLE ${table} ADD FOREIGN KEY (${c.name}) REFERENCES ${c.references}(id);`)),...all.filter(x=>x.q.startsWith("FOREIGN KEY")).map(x=>`ALTER TABLE ${x.table} ADD ${x.q};`),"","-- Indexes",...Object.values(model).flatMap(d=>d.indexes??[]),"COMMIT;","");
+ return lines.join("\n");
+}
+function renderDictionary(model){
+ const count=Object.keys(model).length,columns=Object.values(model).reduce((n,d)=>n+d.columns.length,0);
+ const esc=s=>String(s).replaceAll("|","\\|").replaceAll("\n"," ");
+ const lines=["# DB 명세서 · 데이터 사전 v2.1","",`> 2026-12-01 최종 기획 및 #52 저장 경계 정합화 · 리뷰용 설계안 · PostgreSQL 17 / JPA. ${count}개 테이블, ${columns}개 컬럼. 실제 Entity 변경·DB 실행 전 승인 필요.`,"","원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 내부 BIGINT identity PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료와 승인/실행 증빙만; 분석 세션, 원시 모델 응답, 인증 토큰 및 내부 추론 전문 저장 금지.","","## 테이블 목록","","| 영역 | 테이블 | 우선순위 | 설명 |","|---|---|---|---|"];
+ for(const [name,d] of Object.entries(model))lines.push(`| ${esc(d.group)} | \`${name}\` | ${d.priority} | ${esc(d.description)} |`);
+ for(const group of [...new Set(Object.values(model).map(d=>d.group))]){
+  lines.push("","## "+group);
+  for(const [name,d] of Object.entries(model).filter(([k,v])=>v.group===group)){
+   lines.push("",`### \`${name}\` · ${d.priority}`,"",d.description,"","| 컬럼 | PostgreSQL 타입 | NULL 허용 | PK/FK | 기본값 | 업무 의미 |","|---|---|---|---|---|---|");
+   for(const c of d.columns){
+    const type=c.sql.split(/ GENERATED | NOT NULL| DEFAULT | PRIMARY KEY/)[0];
+    const def=c.sql.includes("GENERATED")?"GENERATED BY DEFAULT AS IDENTITY":(c.sql.match(/\bDEFAULT (.+)$/)?.[1]??"—");
+    const key=c.sql.includes("PRIMARY KEY")?"PK":c.references?"FK → "+c.references+".id":"—";
+    lines.push(`| \`${c.name}\` | \`${type}\` | ${c.required?"N":"Y"} | ${key} | ${esc(def)} | ${esc(c.meaning)} |`);
+   }
+   lines.push("","**제약조건**",...d.constraints.map(q=>"- `"+q+"`"));
+   if(d.indexes?.length)lines.push("","**인덱스**",...d.indexes.map(q=>"- `"+q+"`"));
   }
+ }
+ return lines.join("\n")+"\n";
+}
+function renderErd(model){
+ const count=Object.keys(model).length,columns=Object.values(model).reduce((n,d)=>n+d.columns.length,0);
+ const edges=Object.entries(model).flatMap(([name,d])=>d.columns.filter(c=>c.references).map(c=>{
+  const one=d.constraints.includes("UNIQUE ("+c.name+")")||c.sql.includes("UNIQUE");
+  return {from:c.references,to:name,line:`    ${c.references} ${c.required?"||":"|o"}--${one?"o|":"o{"} ${name} : "${c.name}"`};
+ }));
+ const lines=["# 우리WON 페이데이 ERD v2.1","",`> 2026-12-01 최종 기획 및 #52 저장 경계 반영. 리뷰용·실제 DB 미적용. ${count}개 테이블 · ${columns}개 컬럼. v2.0 및 이전 v2.1은 Git 이력으로 보존.`,"","## 전체 관계","","```mermaid","erDiagram",...edges.map(e=>e.line),"```","","## 분석 세션과 DB 경계","","```mermaid","flowchart LR","    A[급여 거래 및 최신 금융정보] --> B[서버 분석 세션]","    B --> C[공통 사실 및 세 후보 검산]","    C --> D[세 후보 VALID 후 9턴 회의]","    D --> E[고객 선택과 수정 미리보기]","    E -->|최종 적용| F[allocation_plan + allocation_item]","    F --> G[allocation_approval]","    G --> H[allocation_execution]","    R[fund_reservation] --> I[allocation_item_funding]","    I --> F","    H --> J[성공 거래와 잔액]","```","","세션에만 있는 공통 자료·질문·미선택 후보·회의·미리보기는 DB 테이블이 아니다. 승인 및 실행 증빙은 별도로 보존. 복합 FK·부분 유일 인덱스는 데이터 사전과 SQL 참조."];
+ for(const group of [...new Set(Object.values(model).map(x=>x.group))]){
+  const names=Object.keys(model).filter(n=>model[n].group===group);
+  lines.push("","## "+group,"","```mermaid","erDiagram");
+  for(const n of names){lines.push("    "+n+" {");for(const c of model[n].columns){const type=c.sql.split(/ GENERATED | NOT NULL| DEFAULT | PRIMARY KEY/)[0].replace(/[^A-Za-z0-9_]/g,"_");const key=c.sql.includes("PRIMARY KEY")?" PK":c.references?" FK":"";lines.push(`        ${type} ${c.name}${key}`);}lines.push("    }");}
+  lines.push(...edges.filter(e=>names.includes(e.to)).map(e=>e.line),"```");
+ }
+ return lines.join("\n")+"\n";
 }
 const here=path=>new URL(path,import.meta.url);
 const model=JSON.parse(readFileSync(here("schema_model.json"),"utf8"));
-const result=renderSchema(model);
+const files={"schema.sql":renderSchema(model),"DATA_DICTIONARY.md":renderDictionary(model),"ERD.md":renderErd(model)};
 const mode=process.argv[2]??"--check";
-if(mode==="--write")writeFileSync(here("schema.sql"),result,"utf8");
-else if(mode==="--check"){
-  if(readFileSync(here("schema.sql"),"utf8")!==result)throw Error("schema.sql differs from model; review --write diff");
-  checkDictionary(model,readFileSync(here("DATA_DICTIONARY.md"),"utf8"));
-  console.log("Reference SQL and dictionary structure match model (not a PostgreSQL execution test).");
-}else throw Error("Use --check or --write");
+for (const [name,content] of Object.entries(files)) {
+ if(mode==="--write")writeFileSync(here(name),content,"utf8");
+ else if(mode==="--check"){if(readFileSync(here(name),"utf8")!==content)throw Error(name+" differs from model; review --write diff");}
+ else throw Error("Use --check or --write");
+}
+console.log("Reference SQL, dictionary and ERD match model (not a PostgreSQL execution test).");

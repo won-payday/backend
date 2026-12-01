@@ -1,0 +1,401 @@
+{
+  "context": {
+    "analysis_id": "analysis-demo",
+    "snapshot_id": "snapshot-demo",
+    "revision": 1,
+    "fact_pack_version": 1,
+    "contract_version": "4.0.0-review",
+    "calculation_policy_version": "demo-policy",
+    "score_policy_version": "demo-score-policy",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "UNKNOWN",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 29
+  },
+  "mode": "USER_EDIT",
+  "agent_type": "COMMON",
+  "status": "NEEDS_CALCULATION",
+  "questions": [],
+  "calculation_requests": [
+    {
+      "request_id": "calc-demo",
+      "kind": "DEBT_QUOTE",
+      "target_ref": "loan-demo",
+      "option_id": null,
+      "scenario_id": null,
+      "amount_krw": 600000,
+      "execution_day": 7,
+      "comparison_end_day": null,
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    }
+  ],
+  "result": {
+    "original": {
+      "candidate_id": "candidate-wibi",
+      "agent_type": "WIBI",
+      "context": {
+        "analysis_id": "analysis-demo",
+        "snapshot_id": "snapshot-demo",
+        "revision": 1,
+        "fact_pack_version": 1,
+        "contract_version": "4.0.0-review",
+        "calculation_policy_version": "demo-policy",
+        "score_policy_version": "demo-score-policy",
+        "currency": "KRW",
+        "rate_unit": "DECIMAL_RATIO",
+        "tax_basis": "UNKNOWN",
+        "timezone": "Asia/Seoul",
+        "comparison_end_day": null,
+        "next_payday": 29
+      },
+      "scenario_id": null,
+      "total_new_allocation_krw": 3200000,
+      "items": [
+        {
+          "item_ref": "item-1",
+          "option_id": null,
+          "purpose": "LIVING_RESERVE",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 1482000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-2",
+          "option_id": null,
+          "purpose": "EXTRA_CASH_RESERVE",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 0,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-3",
+          "option_id": null,
+          "purpose": "REQUIRED_PAYMENT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 180000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-4",
+          "option_id": null,
+          "purpose": "EXTRA_REPAYMENT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 600000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-5",
+          "option_id": null,
+          "purpose": "SAVING_DEPOSIT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 200000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-6",
+          "option_id": null,
+          "purpose": "SECURITIES_DEPOSIT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 738000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        }
+      ],
+      "advantages": [
+        "화면 표현 예시"
+      ],
+      "downsides": [
+        "금융 조건 미검증"
+      ],
+      "conditions": [
+        "UI 테스트용 가정"
+      ],
+      "target_score_gap": null,
+      "post_deposit_score": null,
+      "hypothetical_purchase_score": null,
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    },
+    "edited": {
+      "candidate_id": "edited-demo",
+      "agent_type": "WIBI",
+      "context": {
+        "analysis_id": "analysis-demo",
+        "snapshot_id": "snapshot-demo",
+        "revision": 1,
+        "fact_pack_version": 1,
+        "contract_version": "4.0.0-review",
+        "calculation_policy_version": "demo-policy",
+        "score_policy_version": "demo-score-policy",
+        "currency": "KRW",
+        "rate_unit": "DECIMAL_RATIO",
+        "tax_basis": "UNKNOWN",
+        "timezone": "Asia/Seoul",
+        "comparison_end_day": null,
+        "next_payday": 29
+      },
+      "scenario_id": null,
+      "total_new_allocation_krw": 3200000,
+      "items": [
+        {
+          "item_ref": "item-1",
+          "option_id": null,
+          "purpose": "LIVING_RESERVE",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 1482000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-2",
+          "option_id": null,
+          "purpose": "EXTRA_CASH_RESERVE",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 50000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-3",
+          "option_id": null,
+          "purpose": "REQUIRED_PAYMENT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 180000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-4",
+          "option_id": null,
+          "purpose": "EXTRA_REPAYMENT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 600000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-5",
+          "option_id": null,
+          "purpose": "SAVING_DEPOSIT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 150000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        },
+        {
+          "item_ref": "item-6",
+          "option_id": null,
+          "purpose": "SECURITIES_DEPOSIT",
+          "target_ref": null,
+          "account_ref": null,
+          "obligation_ref": null,
+          "new_allocation_krw": 738000,
+          "existing_funding": [],
+          "execution_total_krw": null,
+          "execution_day": null,
+          "deadline_day": null,
+          "quote_ref": null,
+          "conditions": [
+            "화면 형태 예시; 실행 불가"
+          ],
+          "calculation_refs": [],
+          "evidence_refs": [
+            "ev-demo"
+          ]
+        }
+      ],
+      "advantages": [
+        "화면 표현 예시"
+      ],
+      "downsides": [
+        "금융 조건 미검증"
+      ],
+      "conditions": [
+        "UI 테스트용 가정"
+      ],
+      "target_score_gap": null,
+      "post_deposit_score": null,
+      "hypothetical_purchase_score": null,
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    },
+    "changes": [
+      {
+        "item_ref": "item-2",
+        "change_krw": 50000,
+        "description": "여유금 증가",
+        "evidence_refs": [
+          "ev-demo"
+        ]
+      },
+      {
+        "item_ref": "item-5",
+        "change_krw": -50000,
+        "description": "적금 감액",
+        "evidence_refs": [
+          "ev-demo"
+        ]
+      }
+    ],
+    "advantages": [
+      "여유금 증가 예시"
+    ],
+    "downsides": [
+      "우대조건 확인 필요"
+    ],
+    "executable": null,
+    "blockers": [
+      {
+        "code": "NOT_VERIFIED",
+        "message": "형식·화면 예시일 뿐, 백엔드 금융 검증 미실행",
+        "evidence_refs": [
+          "ev-demo"
+        ]
+      }
+    ]
+  },
+  "issues": []
+}

@@ -1,0 +1,44 @@
+{
+  "request_id": "shape-test",
+  "calculation_id": "shape-test",
+  "context": {
+    "run_id": "shape-run",
+    "snapshot_id": "shape-test",
+    "revision": 1,
+    "data_version": 1,
+    "contract_version": "5.0.0-review",
+    "calculation_policy_version": "shape-test",
+    "score_policy_version": "shape-test",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "AFTER_TAX",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 0
+  },
+  "status": "VERIFIED",
+  "amount_krw": null,
+  "effects": [],
+  "option": null,
+  "forecast": {
+    "scenario_id": "shape-test",
+    "certainty": "confirmed",
+    "description": "형식 검증용 전망",
+    "new_living_need_krw": null,
+    "first_shortfall_day": null,
+    "max_shortfall_krw": null,
+    "daily_balances": [
+      {
+        "account_ref": "shape-test",
+        "day": 0,
+        "balance_krw": -1,
+        "certainty": "confirmed",
+        "evidence_refs": []
+      }
+    ],
+    "evidence_refs": []
+  },
+  "asset_score": null,
+  "blockers": [],
+  "evidence_refs": []
+}

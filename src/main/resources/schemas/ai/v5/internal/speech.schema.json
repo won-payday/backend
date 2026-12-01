@@ -1,0 +1,214 @@
+{
+  "type": "object",
+  "properties": {
+    "turn_no": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9
+    },
+    "speaker": {
+      "type": "string",
+      "enum": [
+        "pudding",
+        "wibee",
+        "dooji"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "OPEN",
+        "CHALLENGE",
+        "REPLY"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "responds_to": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    }
+  },
+  "required": [
+    "turn_no",
+    "speaker",
+    "stage",
+    "text",
+    "responds_to",
+    "evidence_ids"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "OPEN"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turn_no": {
+            "minimum": 1,
+            "maximum": 3
+          },
+          "responds_to": {
+            "type": "null"
+          },
+          "text": {
+            "maxLength": 90
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "CHALLENGE"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turn_no": {
+            "enum": [
+              4,
+              6,
+              8
+            ]
+          },
+          "responds_to": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "text": {
+            "minLength": 60,
+            "maxLength": 120
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "REPLY"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turn_no": {
+            "enum": [
+              5,
+              7,
+              9
+            ]
+          },
+          "responds_to": {
+            "type": "integer",
+            "enum": [
+              4,
+              6,
+              8
+            ]
+          },
+          "text": {
+            "minLength": 60,
+            "maxLength": 120
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "turn_no": {
+            "const": 5
+          }
+        },
+        "required": [
+          "turn_no"
+        ]
+      },
+      "then": {
+        "properties": {
+          "responds_to": {
+            "const": 4
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "turn_no": {
+            "const": 7
+          }
+        },
+        "required": [
+          "turn_no"
+        ]
+      },
+      "then": {
+        "properties": {
+          "responds_to": {
+            "const": 6
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "turn_no": {
+            "const": 9
+          }
+        },
+        "required": [
+          "turn_no"
+        ]
+      },
+      "then": {
+        "properties": {
+          "responds_to": {
+            "const": 8
+          }
+        }
+      }
+    }
+  ]
+}

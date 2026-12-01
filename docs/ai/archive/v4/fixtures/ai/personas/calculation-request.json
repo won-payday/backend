@@ -1,0 +1,13 @@
+{
+  "request_id": "calc-demo",
+  "kind": "DEBT_QUOTE",
+  "target_ref": "loan-demo",
+  "option_id": null,
+  "scenario_id": null,
+  "amount_krw": 600000,
+  "execution_day": 7,
+  "comparison_end_day": null,
+  "evidence_refs": [
+    "ev-demo"
+  ]
+}

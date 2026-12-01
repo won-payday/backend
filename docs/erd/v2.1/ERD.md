@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 11:17 기획안 + 제공 AI 프롬프트 4개 기준. 리뷰용, 미승인, 실제 DB 미적용. 41개 테이블 · 677개 컬럼. v2.0은 이전 설계안.
+> 2026-12-01 최종 기획 및 #52 저장 경계 반영. 리뷰용·실제 DB 미적용. 37개 테이블 · 611개 컬럼. v2.0 및 이전 v2.1은 Git 이력으로 보존.
 
 ## 전체 관계
 
@@ -10,6 +10,7 @@ erDiagram
     finance_sync |o--o{ bank_account : "sync_id"
     users ||--o| payday_setting : "user_id"
     bank_account ||--o{ payday_setting : "salary_account_id"
+    bank_account |o--o{ payday_setting : "living_account_id"
     users ||--o{ finance_sync : "user_id"
     bank_account ||--o{ bank_transaction : "account_id"
     finance_sync ||--o{ bank_transaction : "sync_id"
@@ -31,8 +32,8 @@ erDiagram
     financial_product |o--o{ savings_contract : "product_id"
     product_terms ||--o{ savings_benefit : "terms_id"
     savings_contract ||--o{ savings_benefit_progress : "contract_id"
-    savings_benefit ||--o{ savings_benefit_progress : "benefit_id"
     product_terms ||--o{ savings_benefit_progress : "terms_id"
+    savings_benefit ||--o{ savings_benefit_progress : "benefit_id"
     savings_contract ||--o{ savings_deposit : "contract_id"
     finance_sync |o--o{ savings_deposit : "sync_id"
     bank_transaction |o--o{ savings_deposit : "bank_transaction_id"
@@ -91,24 +92,18 @@ erDiagram
     planned_cashflow |o--o{ transaction_match : "planned_cashflow_id"
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
-    analysis_run |o--o| allocation_plan : "confirmed_run_id"
-    allocation_candidate |o--o| allocation_plan : "selected_candidate_id"
-    allocation_plan ||--o{ analysis_run : "plan_id"
-    analysis_run |o--o{ analysis_run : "parent_run_id"
-    analysis_run ||--o{ ai_analysis : "run_id"
-    analysis_run ||--o{ ai_question : "run_id"
-    allocation_plan ||--o{ ai_question : "plan_id"
     allocation_plan ||--o{ allocation_item : "plan_id"
-    bank_account |o--o{ allocation_item : "payment_account_id"
+    bank_account ||--o{ allocation_item : "payment_account_id"
     planned_cashflow |o--o{ allocation_item : "planned_cashflow_id"
     loan |o--o{ allocation_item : "loan_id"
     savings_contract |o--o{ allocation_item : "savings_contract_id"
     securities_account |o--o{ allocation_item : "securities_account_id"
     loan_repayment_quote |o--o{ allocation_item : "quote_id"
     allocation_item ||--o{ allocation_execution : "item_id"
-    analysis_run |o--o{ allocation_execution : "recheck_run_id"
     loan_repayment_quote |o--o{ allocation_execution : "quote_id"
     bank_transaction |o--o{ allocation_execution : "mock_transaction_id"
+    allocation_plan ||--o{ allocation_execution : "plan_id"
+    allocation_approval |o--o{ allocation_execution : "approval_id"
     users ||--o{ finance_connection : "user_id"
     users ||--o{ payday_notification : "user_id"
     bank_transaction ||--o| payday_notification : "deposit_txn_id"
@@ -116,34 +111,29 @@ erDiagram
     users ||--o{ fund_reservation : "user_id"
     bank_account ||--o{ fund_reservation : "account_id"
     planned_cashflow |o--o{ fund_reservation : "planned_cashflow_id"
-    allocation_plan ||--o{ allocation_candidate : "plan_id"
-    analysis_run ||--o{ allocation_candidate : "run_id"
-    analysis_run ||--o{ ai_meeting_message : "run_id"
-    ai_meeting_message |o--o{ ai_meeting_message : "reply_to_message_id"
-    allocation_candidate |o--o{ ai_meeting_message : "candidate_id"
     allocation_item ||--o{ allocation_item_funding : "item_id"
     fund_reservation |o--o{ allocation_item_funding : "reservation_id"
     allocation_item |o--o{ allocation_item_funding : "source_item_id"
+    allocation_plan ||--o{ allocation_approval : "plan_id"
 ```
 
-## 신규 핵심 흐름
+## 분석 세션과 DB 경계
 
 ```mermaid
-flowchart TD
-  U[고객·급여 입금] --> P[allocation_plan]
-  P --> R[analysis_run: snapshot과 fact_pack]
-  R --> A[ai_analysis: 공통 분석·준비·검토·최종 정리]
-  R --> Q[ai_question: 공통/캐릭터별 답변]
-  R --> C[allocation_candidate: 본안·조정 후보]
-  R --> M[ai_meeting_message: 공개 회의 발언]
-  C --> M
-  C --> S[고객 최초 선택 원안 보존]
-  S --> E[수정안 비교·검증]
-  E --> I[allocation_item: 승인된 항목만]
-  F[fund_reservation / 이전 계획 미실행금] --> X[allocation_item_funding]
-  X --> I
-  I --> O[allocation_execution: 성공·부분·보류]
+flowchart LR
+    A[급여 거래 및 최신 금융정보] --> B[서버 분석 세션]
+    B --> C[공통 사실 및 세 후보 검산]
+    C --> D[세 후보 VALID 후 9턴 회의]
+    D --> E[고객 선택과 수정 미리보기]
+    E -->|최종 적용| F[allocation_plan + allocation_item]
+    F --> G[allocation_approval]
+    G --> H[allocation_execution]
+    R[fund_reservation] --> I[allocation_item_funding]
+    I --> F
+    H --> J[성공 거래와 잔액]
 ```
+
+세션에만 있는 공통 자료·질문·미선택 후보·회의·미리보기는 DB 테이블이 아니다. 승인 및 실행 증빙은 별도로 보존. 복합 FK·부분 유일 인덱스는 데이터 사전과 SQL 참조.
 
 ## 사용자·조회 상태
 
@@ -151,7 +141,7 @@ flowchart TD
 erDiagram
     users {
         BIGINT id PK
-        VARCHAR_10_ login_id UK
+        VARCHAR_10_ login_id
         VARCHAR_254_ email
         VARCHAR_255_ password_hash
         VARCHAR_100_ name
@@ -164,12 +154,9 @@ erDiagram
         VARCHAR_128_ company_match_token
         INTEGER payday_day_of_month
         VARCHAR_32_ payday_shift_rule
-        NUMERIC_12_8_ target_stable_ratio
-        NUMERIC_12_8_ target_risk_ratio
         TIMESTAMPTZ updated_at
-        NUMERIC_6_4_ target_asset_score
-        VARCHAR_128_ score_policy_version
         BOOLEAN salary_notification_enabled
+        BIGINT living_account_id FK
     }
     finance_sync {
         BIGINT id PK
@@ -225,6 +212,7 @@ erDiagram
     }
     users ||--o| payday_setting : "user_id"
     bank_account ||--o{ payday_setting : "salary_account_id"
+    bank_account |o--o{ payday_setting : "living_account_id"
     users ||--o{ finance_sync : "user_id"
     users ||--o{ expense_schedule : "user_id"
     bank_account |o--o{ expense_schedule : "payment_account_id"
@@ -253,7 +241,6 @@ erDiagram
         CHAR_3_ currency_code
         TIMESTAMPTZ balance_as_of
         BIGINT sync_id FK
-        BOOLEAN is_living_account
     }
     bank_transaction {
         BIGINT id PK
@@ -418,6 +405,7 @@ erDiagram
         BIGINT payment_account_id FK
         BIGINT sync_id FK
         BIGINT applied_terms_id FK
+        BIGINT product_id FK
         VARCHAR_64_ institution_code
         VARCHAR_128_ source_account_key
         VARCHAR_100_ product_name
@@ -446,11 +434,11 @@ erDiagram
         BIGINT maturity_payout_amount
         DATE maturity_payout_date
         VARCHAR_32_ maturity_payout_status
-        BIGINT product_id FK
     }
     savings_benefit_progress {
         BIGINT id PK
         BIGINT contract_id FK
+        BIGINT terms_id FK
         BIGINT benefit_id FK
         DATE recognition_start_date
         DATE recognition_end_date
@@ -462,7 +450,6 @@ erDiagram
         JSONB evidence_json
         TIMESTAMPTZ evaluated_at
         VARCHAR_32_ source_type
-        BIGINT terms_id FK
     }
     savings_deposit {
         BIGINT id PK
@@ -487,8 +474,8 @@ erDiagram
     product_terms |o--o{ savings_contract : "applied_terms_id"
     financial_product |o--o{ savings_contract : "product_id"
     savings_contract ||--o{ savings_benefit_progress : "contract_id"
-    savings_benefit ||--o{ savings_benefit_progress : "benefit_id"
     product_terms ||--o{ savings_benefit_progress : "terms_id"
+    savings_benefit ||--o{ savings_benefit_progress : "benefit_id"
     savings_contract ||--o{ savings_deposit : "contract_id"
     finance_sync |o--o{ savings_deposit : "sync_id"
     bank_transaction |o--o{ savings_deposit : "bank_transaction_id"
@@ -505,6 +492,7 @@ erDiagram
         BIGINT repay_account_id FK
         BIGINT sync_id FK
         BIGINT applied_terms_id FK
+        BIGINT product_id FK
         VARCHAR_64_ institution_code
         VARCHAR_128_ source_account_key
         VARCHAR_100_ product_name
@@ -545,7 +533,6 @@ erDiagram
         BIGINT overdue_interest
         BIGINT overdue_fee
         BOOLEAN overdue_in_scheduled_amount
-        BIGINT product_id FK
     }
     loan_schedule {
         BIGINT id PK
@@ -746,6 +733,7 @@ erDiagram
         BIGINT account_id FK
         BIGINT sync_id FK
         BIGINT applied_terms_id FK
+        BIGINT product_id FK
         VARCHAR_128_ source_holding_key
         VARCHAR_64_ product_code
         VARCHAR_100_ product_name
@@ -768,7 +756,6 @@ erDiagram
         BOOLEAN principal_guaranteed
         BIGINT score_evidence_id FK
         NUMERIC_16_8_ historical_return_ratio
-        BIGINT product_id FK
     }
     securities_transaction {
         BIGINT id PK
@@ -893,73 +880,17 @@ erDiagram
         DATE this_payday
         DATE next_payday
         VARCHAR_32_ status
-        BIGINT confirmed_run_id FK
-        JSONB initial_proposal_json
         TIMESTAMPTZ confirmed_at
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
         INTEGER lock_version
-        BIGINT selected_candidate_id FK
         TIMESTAMPTZ selected_at
-        JSONB current_edit_json
-    }
-    analysis_run {
-        BIGINT id PK
-        BIGINT plan_id FK
-        INTEGER revision
-        VARCHAR_32_ mode
-        BIGINT parent_run_id FK
-        TIMESTAMPTZ data_as_of
-        DATE comparison_end_date
-        JSONB input_snapshot_json
-        JSONB user_edit_json
-        VARCHAR_64_ prompt_version
-        VARCHAR_32_ architecture
-        VARCHAR_32_ status
-        VARCHAR_32_ validation_status
-        BOOLEAN is_current
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ completed_at
-        VARCHAR_128_ snapshot_key
-        INTEGER fact_pack_version
-        JSONB fact_pack_json
-        VARCHAR_32_ stage
-        VARCHAR_64_ calculation_policy_version
-        JSONB calculation_state_json
-        JSONB validation_summary_json
-    }
-    ai_analysis {
-        BIGINT id PK
-        BIGINT run_id FK
-        VARCHAR_32_ agent_type
-        INTEGER attempt_no
-        VARCHAR_100_ model_name
-        VARCHAR_32_ status
-        JSONB result_json
-        VARCHAR_64_ error_code
-        TEXT one_line_reason
-        TIMESTAMPTZ created_at
-        VARCHAR_32_ phase
-        INTEGER fact_pack_version
-        JSONB public_result_json
-    }
-    ai_question {
-        BIGINT id PK
-        BIGINT run_id FK
-        BIGINT plan_id FK
-        VARCHAR_32_ asked_by
-        VARCHAR_128_ question_key
-        TEXT question_text
-        JSONB answer_json
-        VARCHAR_32_ status
-        TIMESTAMPTZ asked_at
-        TIMESTAMPTZ answered_at
-        VARCHAR_32_ phase
-        VARCHAR_32_ answer_scope
-        VARCHAR_32_ owner_agent
-        JSONB options_json
-        JSONB affects_json
-        INTEGER applied_fact_version
+        BIGINT plan_version
+        VARCHAR_32_ selected_role
+        TIMESTAMPTZ applied_at
+        BIGINT applied_data_version
+        VARCHAR_128_ calculation_policy_version
+        VARCHAR_128_ score_policy_version
     }
     allocation_item {
         BIGINT id PK
@@ -982,12 +913,12 @@ erDiagram
         VARCHAR_32_ effect_status
         TIMESTAMPTZ created_at
         BIGINT execution_total_amount
+        BIGINT plan_version
     }
     allocation_execution {
         BIGINT id PK
         BIGINT item_id FK
         VARCHAR_32_ execution_kind
-        BIGINT recheck_run_id FK
         BIGINT quote_id FK
         VARCHAR_128_ idempotency_key
         VARCHAR_64_ request_fingerprint
@@ -1006,35 +937,11 @@ erDiagram
         TIMESTAMPTZ checked_at
         TIMESTAMPTZ executed_at
         VARCHAR_64_ failure_code
-    }
-    allocation_candidate {
-        BIGINT id PK
         BIGINT plan_id FK
-        BIGINT run_id FK
-        INTEGER fact_pack_version
-        VARCHAR_32_ agent_type
-        VARCHAR_128_ candidate_key
-        BIGINT total_amount
-        JSONB candidate_json
-        VARCHAR_32_ validation_status
-        JSONB validation_json
-        BOOLEAN is_preferred
-        BOOLEAN is_final
-        TEXT final_reason
-        TIMESTAMPTZ created_at
-    }
-    ai_meeting_message {
-        BIGINT id PK
-        BIGINT run_id FK
-        INTEGER fact_pack_version
-        VARCHAR_32_ agent_type
-        VARCHAR_32_ phase
-        INTEGER sequence_no
-        BIGINT reply_to_message_id FK
-        BIGINT candidate_id FK
-        TEXT message_text
-        JSONB evidence_refs_json
-        TIMESTAMPTZ created_at
+        BIGINT plan_version
+        BIGINT approval_id FK
+        VARCHAR_128_ check_ref
+        JSONB accepted_snapshot_json
     }
     allocation_item_funding {
         BIGINT id PK
@@ -1042,38 +949,36 @@ erDiagram
         BIGINT reservation_id FK
         BIGINT source_item_id FK
         BIGINT amount
-        TIMESTAMPTZ created_at
         BIGINT consumed_amount
         BIGINT released_amount
+        TIMESTAMPTZ created_at
+    }
+    allocation_approval {
+        BIGINT id PK
+        BIGINT plan_id FK
+        BIGINT plan_version
+        VARCHAR_128_ approval_ref
+        TIMESTAMPTZ approved_at
+        JSONB approved_snapshot_json
+        TIMESTAMPTZ revoked_at
+        VARCHAR_64_ revocation_reason
     }
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
-    analysis_run |o--o| allocation_plan : "confirmed_run_id"
-    allocation_candidate |o--o| allocation_plan : "selected_candidate_id"
-    allocation_plan ||--o{ analysis_run : "plan_id"
-    analysis_run |o--o{ analysis_run : "parent_run_id"
-    analysis_run ||--o{ ai_analysis : "run_id"
-    analysis_run ||--o{ ai_question : "run_id"
-    allocation_plan ||--o{ ai_question : "plan_id"
     allocation_plan ||--o{ allocation_item : "plan_id"
-    bank_account |o--o{ allocation_item : "payment_account_id"
+    bank_account ||--o{ allocation_item : "payment_account_id"
     planned_cashflow |o--o{ allocation_item : "planned_cashflow_id"
     loan |o--o{ allocation_item : "loan_id"
     savings_contract |o--o{ allocation_item : "savings_contract_id"
     securities_account |o--o{ allocation_item : "securities_account_id"
     loan_repayment_quote |o--o{ allocation_item : "quote_id"
     allocation_item ||--o{ allocation_execution : "item_id"
-    analysis_run |o--o{ allocation_execution : "recheck_run_id"
     loan_repayment_quote |o--o{ allocation_execution : "quote_id"
     bank_transaction |o--o{ allocation_execution : "mock_transaction_id"
-    allocation_plan ||--o{ allocation_candidate : "plan_id"
-    analysis_run ||--o{ allocation_candidate : "run_id"
-    analysis_run ||--o{ ai_meeting_message : "run_id"
-    ai_meeting_message |o--o{ ai_meeting_message : "reply_to_message_id"
-    allocation_candidate |o--o{ ai_meeting_message : "candidate_id"
+    allocation_plan ||--o{ allocation_execution : "plan_id"
+    allocation_approval |o--o{ allocation_execution : "approval_id"
     allocation_item ||--o{ allocation_item_funding : "item_id"
     fund_reservation |o--o{ allocation_item_funding : "reservation_id"
     allocation_item |o--o{ allocation_item_funding : "source_item_id"
+    allocation_plan ||--o{ allocation_approval : "plan_id"
 ```
-
-복합 외래키, NULL, CHECK, UNIQUE, 부분 인덱스는 [데이터 사전](DATA_DICTIONARY.md) 및 [참고 DDL](schema.sql) 참조. 동일 고객 소유권과 상태 전이는 서비스에서 검증. 상품/약정/점수 근거와 우대실적은 복합 FK로 일치 강제. 확정 분석·선택 후보는 같은 계획의 지연 복합 FK만 사용. 원천 사용 누계와 잠금 계약은 [INTEGRITY_RULES.md](INTEGRITY_RULES.md) 참조.

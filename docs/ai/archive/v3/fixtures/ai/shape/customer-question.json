@@ -1,0 +1,34 @@
+{
+  "questionId": "QUESTION-001",
+  "sourceAgent": "CASHFLOW",
+  "questionType": "LIVING_EXPENSE_FORECAST",
+  "questionText": "이번 달 생활비는 어느 정도로 예상하시나요?",
+  "answerType": "SINGLE_CHOICE",
+  "options": [
+    {
+      "value": "NORMAL_LEVEL",
+      "label": "평소 지출 수준으로 예상할게요."
+    },
+    {
+      "value": "LAST_CYCLE_LEVEL",
+      "label": "지난달과 비슷하게 예상할게요."
+    },
+    {
+      "value": "CUSTOM_AMOUNT",
+      "label": "직접 입력할게요."
+    },
+    {
+      "value": "UNKNOWN",
+      "label": "잘 모르겠어요."
+    }
+  ],
+  "relatedSourceIds": [],
+  "affectedAgents": [
+    "CASHFLOW",
+    "SUPERVISOR"
+  ],
+  "affectedDecision": "LIVING_EXPENSE_ALLOCATION",
+  "potentialAllocationImpact": null,
+  "skipHandling": "조건부 분석 또는 보류",
+  "blocking": false
+}

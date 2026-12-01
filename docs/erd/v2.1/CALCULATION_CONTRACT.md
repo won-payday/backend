@@ -1,6 +1,6 @@
 # 금융 계산 및 AI 역할 계약 (2026-12-01)
 
-근거: [최신 기획 11:17](https://app.notion.com/p/2026-12-01-11-17-4293c9cbb5a4801684a9d1a5f0994324), 공통분석·푸딩·위비·두지 프롬프트, 12/01 담당자 결정. 기존 LLM 계산 정책을 대체한다. 구현/승인 상태는 별개.
+근거: [최종 기획 12/01](https://app.notion.com/p/4293c9cbb5a480829c85ce07a0053841), [머지된 v5 계약 #52](https://github.com/won-payday/backend/pull/52), 공통분석·푸딩·위비·두지 프롬프트, 12/01 담당자 결정. 기존 LLM 계산 정책을 대체한다. 구현/승인 상태는 별개.
 
 | 계산 영역 | 백엔드 계산·검증 | 미확인 처리 |
 |---|---|---|
@@ -12,8 +12,8 @@
 
 ## 호출 계약
 - 백엔드는 계산 요청을 허용된 유형·고객 소유권·입력 금액/일자·snapshot/version으로 검증한다. 임의 코드 실행 금지. 계산값은 요청 ID·정책 버전·근거·확실성과 함께 반환. LLM 출력의 숫자를 독립 계산값으로 취급하지 않는다.
-- ANALYZE → PREPARE(3) → RESPOND(3) → FINALIZE(3). 질문/계산 필요 시 재호출. 공통 사실 변경 시 새 revision. 개인 답변 원문 격리. 검증된 후보 ID만 최종 선택 가능. 별도 총괄 없음.
-- USER_EDIT/EXECUTION_RECHECK는 같은 기준시점의 원안·수정안 비교 또는 최신 재확인. 승인된 실행만 처리.
+- Java 선계산 → ANALYZE(1) → PREPARE(3) → 세 후보 모두 VALID → OPEN(3) → CHALLENGE/REPLY(3쌍). 추가 질문/계산/재시도는 정상 13회와 별도. 공통 사실 변경 시 새 data_version; 개인 답변 원문 격리. 세 후보 검증 후만 선택 가능. 회의는 고정안 변경 권한 없음. 별도 총괄 없음.
+- common.compare는 세션의 선택 원안/수정안 및 서버 재검산 값을 비교한다. 실행 전 최신 재확인은 서버 검증 및 승인/실행 증빙으로 보존; 분석 이력 테이블 없음. [저장 경계](STORAGE_CONTRACT.md).
 - 독립 기대값은 운영 AI 입력 및 계산기 구현 결과로 생성하지 않는다. 기존 58건의 유효성 재검토, 점수·후보·질문 범위·중복 실행 추가 테스트 필요.
 
 ## 구현 순서 및 상태
@@ -29,3 +29,8 @@
 최종 금융 효과는 동일 비교 종료일·세후 기준으로 비교한다. 세전 이자·약정 원금 등 중간 계산값은 구분하고, 과세 정보를 확인하지 못한 효과를 확정 비교하지 않는다. 종료일 및 예측의 구체적 서비스 정책만 확인한다.
 
 - 승인·실행·기존 확보금 사용 및 상태 전이는 [INTEGRITY_RULES.md](INTEGRITY_RULES.md) 필수. 만기 유입과 상품·약정 확인, 원천 매칭·상한 일관성 검증 포함.
+
+## #52 입력 자료 매핑
+- applied_base_rate/loan.interest_rate/prepayment_fee_rate/savings_benefit.bonus_rate는 비율 단위 0~1. 상품 원천이 퍼센트이면 명시 변환 후 확인. NULL과 0 구분.
+- interest_calculation/early_termination은 고객 적용 product_terms.rules_json 및 savings_contract.tax_type/tax_rate와 실제 적용 약정에서 검증. 절사 S13 FLOOR_KRW_AFTER_SUM은 독립 기대값 그대로 유지. 약정 근거 미확인 시 null 또는 UNKNOWN. 자유 문장/LLM 계산으로 보완하지 않는다.
+- securities_holding.risk_grade, risk_grade_source, classification_policy_version, is_execution 및 product_score_evidence.policy_version/official_risk_grade/rating_status/credit_rating을 동일 종목 및 버전으로 매핑. 원화 평가액 가중치, 미분류 제외, 현재 구성만 계산. securities_transaction은 관측 거래. 확인된 주문 조회가 없는 현재 P0에서 securities_orders=null, 확인된 0건만 []. 거래만으로 주문 상태 추정하지 않는다. 별도 주문 테이블과 실제 매수는 범위 외.

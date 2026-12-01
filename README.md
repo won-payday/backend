@@ -2,8 +2,8 @@
 
 우리은행 급여 거래를 기준으로 다음 급여일까지 생활비·필수 납부를 확보하고 대출 추가 상환 및 저축·투자 배분안을 제안하는 모의 금융 서비스입니다.
 
-- MVP는 월급만 분석합니다. 최근 3개 급여 주기, 거래 분류·마스킹(백엔드), 전문 AI 3종 및 총괄 AI를 현재 기준으로 사용하며 최종 호출 구조는 팀 결정에 따릅니다. 대출 조회 성공 및 잔액 있는 대출 0건이면 대출 AI를 생략합니다.
-- 금융 계산과 전략은 LLM이 담당하며 백엔드는 데이터 조회·전처리·응답 형식/타입 및 기본 무결성 검사·고객 승인·모의 실행을 담당합니다. 독립 금융 계산 검증은 후속 개선입니다. 실제 금융거래는 하지 않습니다.
+- MVP는 월급만 분석합니다. 최근 3개 완료 급여 주기, 공통 분석 및 푸딩·위비·두지의 독립 배분안, 세 안 검증 뒤 9턴 회의를 사용합니다. 대출 미보유와 조회 실패를 구분합니다. [최신 AI 계약 검토안](docs/ai/personas-v5/README.md).
+- 금융 계산·검증은 Java 백엔드, AI는 검증된 사실에 기반한 전략 판단·설명 담당입니다. 승인 전 실제 거래를 하지 않으며 실행은 모의입니다. 중간 분석은 세션에만 유지하고 급여별 최종 선택·적용안과 승인·실행 결과만 DB에 저장합니다.
 - [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
 - 팀 컨벤션: [GitHub (조직 PR #4 병합 후)](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md)
@@ -245,7 +245,7 @@ gradlew.bat build
 - `docs/erd/`: 페이데이 ERD 버전 및 설계 문서
 - `docs/api/`: 페이데이 API 계약 (확정 후 등록)
 - `docs/archive/life-planning/`: 이전 기획 참고 자료
-- `src/main/resources/prompts/`: 공통·전문 AI 프롬프트
+- `src/main/resources/prompts/`: v5 성향별 AI 프롬프트 검토안
 - `src/main/resources/mock/mydata/`: 모의 고객 데이터
 - `src/test/resources/fixtures/`: 독립 검산 기대값
 
@@ -263,7 +263,7 @@ gradlew.bat build
 | 리뷰 시간 | 요청받으면 30분 안에 확인. 늦으면 Slack 호출 (호출에 짜증내지 않기) |
 | API | `/api/v1/...`, JSON camelCase, 공통 응답 `{ success, data, error }` |
 | DB 변경 | 엔티티 수정 + `docs/erd/` 함께 수정, PR 제목 타입 `db:`. 데이터 영향 변경은 사전 공유 및 [DB 관리 규칙](docs/erd/DB_RULES.md) 준수 |
-| 계산 | MVP 금융 계산·전략은 LLM. 백엔드는 형식·합계·잔액·중복 등 기본 무결성 검증 |
+| 계산 | Java 금융 계산·검증, AI 전략 판단·비교·설명. 기존 독립 검산 기준 유지 |
 | 비밀값 | 코드·`application.yml`에 직접 쓰지 않음. 환경 변수 사용 |
 | AI 도구 | 작업 전 `AGENTS.md`를 따릅니다 |
 
