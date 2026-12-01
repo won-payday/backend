@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 최종 기획 및 #52 저장 경계 반영. 리뷰용·실제 DB 미적용. 37개 테이블 · 611개 컬럼. v2.0 및 이전 v2.1은 Git 이력으로 보존.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션 반영. 리뷰용·실제 DB 미적용. 38개 테이블 · 628개 컬럼. 이전 설계는 Git 이력으로 보존.
 
 ## 전체 관계
 
@@ -9,8 +9,8 @@ erDiagram
     users ||--o{ bank_account : "user_id"
     finance_sync |o--o{ bank_account : "sync_id"
     users ||--o| payday_setting : "user_id"
-    bank_account ||--o{ payday_setting : "salary_account_id"
-    bank_account |o--o{ payday_setting : "living_account_id"
+    bank_account ||--o| payday_setting : "salary_account_id"
+    bank_account |o--o| payday_setting : "living_account_id"
     users ||--o{ finance_sync : "user_id"
     bank_account ||--o{ bank_transaction : "account_id"
     finance_sync ||--o{ bank_transaction : "sync_id"
@@ -115,17 +115,20 @@ erDiagram
     fund_reservation |o--o{ allocation_item_funding : "reservation_id"
     allocation_item |o--o{ allocation_item_funding : "source_item_id"
     allocation_plan ||--o{ allocation_approval : "plan_id"
+    users ||--o{ analysis_session : "user_id"
+    bank_transaction ||--o| analysis_session : "deposit_txn_id"
 ```
 
-## 분석 세션과 DB 경계
+## 임시 세션과 영구 저장 경계
 
 ```mermaid
 flowchart LR
-    A[급여 거래 및 최신 금융정보] --> B[서버 분석 세션]
+    A[급여 거래 및 최신 금융정보] --> B[PostgreSQL analysis_session]
     B --> C[공통 사실 및 세 후보 검산]
     C --> D[세 후보 VALID 후 9턴 회의]
     D --> E[고객 선택과 수정 미리보기]
-    E -->|최종 적용| F[allocation_plan + allocation_item]
+    E -->|최종 적용 및 세션 삭제 동일 트랜잭션| F[allocation_plan + allocation_item]
+    B -->|취소 또는 만료| X[세션 삭제]
     F --> G[allocation_approval]
     G --> H[allocation_execution]
     R[fund_reservation] --> I[allocation_item_funding]
@@ -133,7 +136,7 @@ flowchart LR
     H --> J[성공 거래와 잔액]
 ```
 
-세션에만 있는 공통 자료·질문·미선택 후보·회의·미리보기는 DB 테이블이 아니다. 승인 및 실행 증빙은 별도로 보존. 복합 FK·부분 유일 인덱스는 데이터 사전과 SQL 참조.
+analysis_session 한 행에 현재 분석 상태만 유지하며 적용·취소·만료 시 삭제. 승인/실행 증빙은 별도 보존. 복합 FK와 인덱스는 데이터 사전과 SQL 참조.
 
 ## 사용자·조회 상태
 
@@ -211,8 +214,8 @@ erDiagram
         TIMESTAMPTZ sent_at
     }
     users ||--o| payday_setting : "user_id"
-    bank_account ||--o{ payday_setting : "salary_account_id"
-    bank_account |o--o{ payday_setting : "living_account_id"
+    bank_account ||--o| payday_setting : "salary_account_id"
+    bank_account |o--o| payday_setting : "living_account_id"
     users ||--o{ finance_sync : "user_id"
     users ||--o{ expense_schedule : "user_id"
     bank_account |o--o{ expense_schedule : "payment_account_id"
@@ -891,6 +894,8 @@ erDiagram
         BIGINT applied_data_version
         VARCHAR_128_ calculation_policy_version
         VARCHAR_128_ score_policy_version
+        UUID applied_session_id
+        VARCHAR_64_ apply_request_fingerprint
     }
     allocation_item {
         BIGINT id PK
@@ -963,6 +968,23 @@ erDiagram
         TIMESTAMPTZ revoked_at
         VARCHAR_64_ revocation_reason
     }
+    analysis_session {
+        UUID id PK
+        BIGINT user_id FK
+        BIGINT deposit_txn_id FK
+        BIGINT principal_amount
+        BIGINT data_version
+        VARCHAR_32_ status
+        JSONB session_data
+        INTEGER schema_version
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ absolute_expires_at
+        BIGINT lock_version
+        UUID work_token
+        TIMESTAMPTZ work_expires_at
+    }
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
     allocation_plan ||--o{ allocation_item : "plan_id"
@@ -981,4 +1003,6 @@ erDiagram
     fund_reservation |o--o{ allocation_item_funding : "reservation_id"
     allocation_item |o--o{ allocation_item_funding : "source_item_id"
     allocation_plan ||--o{ allocation_approval : "plan_id"
+    users ||--o{ analysis_session : "user_id"
+    bank_transaction ||--o| analysis_session : "deposit_txn_id"
 ```

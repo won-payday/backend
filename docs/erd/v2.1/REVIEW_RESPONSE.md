@@ -1,5 +1,7 @@
 # PR #48 — ERD 리뷰 반영 결과
 
+> 이전 리뷰의 41/677 및 37/611은 당시 설계 수치입니다. 현재 승인 대상은 38개 테이블, 628개 컬럼. 최신 검증은 마지막 절 참조.
+
 > 2026.12.01 · ERD v2.1 설계 검토안  
 > [PR #48](https://github.com/won-payday/backend/pull/48)에서 받은 팀원 및 CodeRabbit 리뷰의 처리 결과입니다.  
 > **설계 문서와 검토용 SQL을 수정한 상태입니다. 실제 서비스 DB나 Java 코드에 적용한 것은 아닙니다.**
@@ -205,7 +207,7 @@ flowchart LR
 
 | 자료 | 현재 상태 |
 | --- | --- |
-| [ERD](ERD.md), [DB 명세서](DATA_DICTIONARY.md), [테이블 생성 SQL](schema.sql) | v2.1 리뷰 반영 완료(41개 테이블, 677개 컬럼) |
+| [ERD](ERD.md), [DB 명세서](DATA_DICTIONARY.md), [테이블 생성 SQL](schema.sql) | 이전 v2.1 리뷰 결과(41개 테이블, 677개 컬럼; 최신 아님) |
 | [금융 데이터 PR #60](https://github.com/won-payday/backend/pull/60) | 기존 데이터 16행에 상품·약정 참조 정보만 추가 완료 |
 | [API PR #50](https://github.com/won-payday/backend/pull/50), [AI 계약 PR #52](https://github.com/won-payday/backend/pull/52) | [API 실행 계약 수정 커밋](https://github.com/won-payday/backend/commit/c738083d91a26ea4400e05380c5d5d74bf6a98c9) 반영 완료. API-22/23/29 및 프론트 가이드 보완, 요청·응답 필드 구조 유지. 나머지 질문 상태·AI 계약은 후속 확인 필요 |
 | [백엔드 통합 PR #65](https://github.com/won-payday/backend/pull/65) | Entity·Repository 및 서비스 코드 반영 필요 |
@@ -223,7 +225,7 @@ flowchart LR
 | --- | --- |
 | 테이블·컬럼 수, 중복 컬럼, SQL 및 DB 명세서 구조 | 정적 검사 통과 |
 | 복합 외래 키의 참조 대상과 유일성 제약 생성 순서 | 정적 검사 통과 |
-| 로그인 ID 검사식, 트랜잭션 종료 구문, DB 명세서 41개 테이블 | 정적 검사 통과 |
+| 로그인 ID 검사식, 트랜잭션 종료 구문, 당시 DB 명세서 41개 테이블(이전 설계) | 정적 검사 통과 |
 | 기존 Seed의 예정 거래·매칭·조회 실패 상태·상품 약정 연결 | 데이터 대조 완료 |
 | 기존 금융 데이터 보존 여부 | 필드값 대조 완료, 512행 유지 |
 
@@ -266,3 +268,9 @@ flowchart LR
 - 미해결 실행 접수 리뷰: PENDING/UNKNOWN 및 성공 계획 재적용 금지; 접수 당시 계획/버전/항목/승인 FK와 확인 참조·계좌/금액/일정/견적/재원 스냅샷 보존. 금융 실행 잠금 후 대조, 불일치면 DEFERRED. 기존 성공/실패/복구 규칙 유지.
 - 카드 매핑 리뷰는 v2.0 MYDATA_MAPPING에 이미 추가된 고객·기관·가명키→card.id 조회, 누락/복수 시 보류 규칙을 유지. 실제 매퍼 연계는 #65.
 - 기존 Seed 512행과 독립 기대값 58건 불변. #60의 최신 적재용 투영은 후속. 실제 PostgreSQL 및 서비스 실행 검증은 별도 확인. 리뷰 스레드는 직접 resolve하지 않음.
+
+## 최신 PostgreSQL 임시 세션 및 CodeRabbit 반영
+
+- 현재 38개 테이블, 628개 컬럼, 111개 단일 FK + 10개 복합 FK, 14개 인덱스. 모델/SQL/사전 실제 수량 각각 대조. analysis_session 15컬럼 및 allocation_plan 적용 식별자/지문 2컬럼. 기존 금융 데이터·프롬프트 불변.
+- 계좌별 설정 역할 카디널리티 0..1 정정. 약정별/그룹별 우대 상한 집계 대조 및 미확인 분리. 현재 적용안만 총액 검사, 미확인 잔액의 활성 확보금 링크 별도 진단. EXPENSE 원천은 OUT 강제, SAVINGS_MATURITY IN 유지.
+- [저장 결정](SESSION_DECISION.md), [구현 계약](STORAGE_CONTRACT.md). TTL·lease·CAS·원자적 적용/삭제 및 재전송. 실제 PostgreSQL/서비스 통합 검증 미실행.

@@ -3734,7 +3734,8 @@
       "CHECK (savings_contract_id IS NULL OR source_kind IN ('SAVINGS','SAVINGS_MATURITY','AUTO_TRANSFER'))",
       "CHECK (source_kind NOT IN ('SAVINGS','SAVINGS_MATURITY') OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0)",
       "CHECK (source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0)",
-      "CHECK (direction <> 'IN' OR (certainty = 'CONFIRMED' AND amount IS NOT NULL))"
+      "CHECK (direction <> 'IN' OR (certainty = 'CONFIRMED' AND amount IS NOT NULL))",
+      "CHECK (source_kind <> 'EXPENSE' OR direction = 'OUT')"
     ],
     "indexes": [
       "CREATE INDEX ix_cashflow_due ON planned_cashflow (user_id, expected_processing_date, scheduled_date);"
@@ -3981,6 +3982,20 @@
         "required": true,
         "references": null,
         "meaning": "최종안 검산에 적용한 현재 자산 분류표 버전. 목표 점수 아님."
+      },
+      {
+        "name": "applied_session_id",
+        "sql": "UUID NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "마지막 적용의 세션 ID. 삭제된 세션에 대한 FK 없음; 중복 적용 식별에만 사용."
+      },
+      {
+        "name": "apply_request_fingerprint",
+        "sql": "VARCHAR(64) NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "동일 적용 요청 확인용 정규화 요청 SHA-256. 원문 비밀정보 미저장."
       }
     ],
     "constraints": [
@@ -3994,7 +4009,9 @@
       "CHECK (plan_version > 0 AND applied_data_version > 0)",
       "CHECK (selected_role IN ('pudding','wibee','dooji'))",
       "CHECK (applied_at >= selected_at)",
-      "CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at)"
+      "CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at)",
+      "UNIQUE (applied_session_id)",
+      "CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$')"
     ]
   },
   "allocation_item": {
@@ -4897,6 +4914,130 @@
     ],
     "indexes": [
       "CREATE UNIQUE INDEX ux_approval_active_plan ON allocation_approval (plan_id) WHERE revoked_at IS NULL;"
+    ]
+  },
+  "analysis_session": {
+    "group": "분석·확정·실행",
+    "priority": "P0",
+    "description": "PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 한 건. 적용·취소·만료 시 삭제; 영구 분석 이력 아님.",
+    "columns": [
+      {
+        "name": "id",
+        "sql": "UUID PRIMARY KEY",
+        "required": true,
+        "references": null,
+        "meaning": "서버 생성 난수 UUID; REST runId 및 AI run_id 매핑."
+      },
+      {
+        "name": "user_id",
+        "sql": "BIGINT NOT NULL",
+        "required": true,
+        "references": "users",
+        "meaning": "인증 고객. 소유권 검증 필수."
+      },
+      {
+        "name": "deposit_txn_id",
+        "sql": "BIGINT NOT NULL",
+        "required": true,
+        "references": "bank_transaction",
+        "meaning": "검증한 본인 급여 거래."
+      },
+      {
+        "name": "principal_amount",
+        "sql": "BIGINT NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "선택한 신규 배분 원금(원). 급여액 및 최신 가용액 이하."
+      },
+      {
+        "name": "data_version",
+        "sql": "BIGINT NOT NULL DEFAULT 1",
+        "required": true,
+        "references": null,
+        "meaning": "공통 사실/조건 변경 시 증가. 오래된 결과 무효."
+      },
+      {
+        "name": "status",
+        "sql": "VARCHAR(32) NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "RUNNING / NEEDS_INPUT / READY / BLOCKED / FAILED. 세부 phase 및 선택 상태는 JSON."
+      },
+      {
+        "name": "session_data",
+        "sql": "JSONB NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "서버 검증·마스킹한 현재 구조화 상태와 체크포인트. 공통 자료, 질문·답변, 검산 후보, 회의, 선택·미리보기. 원시 LLM 응답/인증정보/직접 식별정보/내부 추론 금지."
+      },
+      {
+        "name": "schema_version",
+        "sql": "INTEGER NOT NULL DEFAULT 1",
+        "required": true,
+        "references": null,
+        "meaning": "서버 JSON 형식 버전. 호환 불가 시 재분석."
+      },
+      {
+        "name": "created_at",
+        "sql": "TIMESTAMPTZ NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "생성 시각; 불변."
+      },
+      {
+        "name": "updated_at",
+        "sql": "TIMESTAMPTZ NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "성공한 상태 갱신 시각. 단순 조회로 만료 연장 금지."
+      },
+      {
+        "name": "expires_at",
+        "sql": "TIMESTAMPTZ NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "유휴 만료. 만료 후 읽기/쓰기/적용 금지."
+      },
+      {
+        "name": "absolute_expires_at",
+        "sql": "TIMESTAMPTZ NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "생성 시 정한 최대 보관 기한."
+      },
+      {
+        "name": "lock_version",
+        "sql": "BIGINT NOT NULL DEFAULT 0",
+        "required": true,
+        "references": null,
+        "meaning": "동시 변경 및 작업 소유권 갱신마다 증가하는 낙관적 락 버전."
+      },
+      {
+        "name": "work_token",
+        "sql": "UUID",
+        "required": false,
+        "references": null,
+        "meaning": "조정 작업 소유권 난수 표식; 인증 토큰 아님."
+      },
+      {
+        "name": "work_expires_at",
+        "sql": "TIMESTAMPTZ",
+        "required": false,
+        "references": null,
+        "meaning": "작업 소유권(lease) 만료. LLM 호출 중 DB 잠금 없음."
+      }
+    ],
+    "constraints": [
+      "UNIQUE (deposit_txn_id)",
+      "CHECK (principal_amount > 0)",
+      "CHECK (data_version > 0 AND schema_version > 0 AND lock_version >= 0)",
+      "CHECK (status IN ('RUNNING','NEEDS_INPUT','READY','BLOCKED','FAILED'))",
+      "CHECK (jsonb_typeof(session_data) = 'object')",
+      "CHECK (created_at <= updated_at AND updated_at < expires_at AND expires_at <= absolute_expires_at)",
+      "CHECK ((work_token IS NULL AND work_expires_at IS NULL) OR (work_token IS NOT NULL AND work_expires_at IS NOT NULL AND status = 'RUNNING' AND work_expires_at <= expires_at))"
+    ],
+    "indexes": [
+      "CREATE INDEX ix_analysis_session_expiry ON analysis_session (expires_at);"
     ]
   }
 }

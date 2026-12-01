@@ -1,8 +1,8 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-01 최종 기획 및 #52 저장 경계 정합화 · 리뷰용 설계안 · PostgreSQL 17 / JPA. 37개 테이블, 611개 컬럼. 실제 Entity 변경·DB 실행 전 승인 필요.
+> 2026-12-01 최종 기획·#52 및 PostgreSQL 공유 임시 세션 반영 · 리뷰용 · PostgreSQL 17 / JPA. 38개 테이블, 628개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
-원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 내부 BIGINT identity PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료와 승인/실행 증빙만; 분석 세션, 원시 모델 응답, 인증 토큰 및 내부 추론 전문 저장 금지.
+원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 세션만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
 ## 테이블 목록
 
@@ -45,6 +45,7 @@
 | 예정 지출·중복 매칭 | `fund_reservation` | P0 | 기존 목적성 확보금. 실제 계좌 재원 및 예정 납부와 연결. 이전 확정 배분 항목과 중복 등록하지 않음. |
 | 분석·확정·실행 | `allocation_item_funding` | P0 | 적용 항목에 연결된 기존 확보금의 사용·해제 누계. 이전 버전 증빙은 보존하되 현재 합계에 중복 반영 금지. |
 | 분석·확정·실행 | `allocation_approval` | P0 | 고객이 실제 승인한 적용 버전의 불변 승인 근거. 분석 이력이 아니라 승인 증빙만 보존. 재승인 시 기존 승인 무효화. |
+| 분석·확정·실행 | `analysis_session` | P0 | PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 한 건. 적용·취소·만료 시 삭제; 영구 분석 이력 아님. |
 
 ## 사용자·조회 상태
 
@@ -1031,6 +1032,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `CHECK (source_kind NOT IN ('SAVINGS','SAVINGS_MATURITY') OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0)`
 - `CHECK (source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0)`
 - `CHECK (direction <> 'IN' OR (certainty = 'CONFIRMED' AND amount IS NOT NULL))`
+- `CHECK (source_kind <> 'EXPENSE' OR direction = 'OUT')`
 
 **인덱스**
 - `CREATE INDEX ix_cashflow_due ON planned_cashflow (user_id, expected_processing_date, scheduled_date);`
@@ -1116,6 +1118,8 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `applied_data_version` | `BIGINT` | N | — | — | 최종 적용 시 검증한 세션 데이터 버전 값. 세션 또는 분석 이력 테이블 FK 아님. |
 | `calculation_policy_version` | `VARCHAR(128)` | N | — | — | 최종안 검산에 적용한 계산 정책 버전. |
 | `score_policy_version` | `VARCHAR(128)` | N | — | — | 최종안 검산에 적용한 현재 자산 분류표 버전. 목표 점수 아님. |
+| `applied_session_id` | `UUID` | N | — | — | 마지막 적용의 세션 ID. 삭제된 세션에 대한 FK 없음; 중복 적용 식별에만 사용. |
+| `apply_request_fingerprint` | `VARCHAR(64)` | N | — | — | 동일 적용 요청 확인용 정규화 요청 SHA-256. 원문 비밀정보 미저장. |
 
 **제약조건**
 - `UNIQUE (deposit_txn_id)`
@@ -1129,6 +1133,8 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `CHECK (selected_role IN ('pudding','wibee','dooji'))`
 - `CHECK (applied_at >= selected_at)`
 - `CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at)`
+- `UNIQUE (applied_session_id)`
+- `CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$')`
 
 ### `allocation_item` · P0
 
@@ -1297,3 +1303,37 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 
 **인덱스**
 - `CREATE UNIQUE INDEX ux_approval_active_plan ON allocation_approval (plan_id) WHERE revoked_at IS NULL;`
+
+### `analysis_session` · P0
+
+PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 한 건. 적용·취소·만료 시 삭제; 영구 분석 이력 아님.
+
+| 컬럼 | PostgreSQL 타입 | NULL 허용 | PK/FK | 기본값 | 업무 의미 |
+|---|---|---|---|---|---|
+| `id` | `UUID` | N | PK | — | 서버 생성 난수 UUID; REST runId 및 AI run_id 매핑. |
+| `user_id` | `BIGINT` | N | FK → users.id | — | 인증 고객. 소유권 검증 필수. |
+| `deposit_txn_id` | `BIGINT` | N | FK → bank_transaction.id | — | 검증한 본인 급여 거래. |
+| `principal_amount` | `BIGINT` | N | — | — | 선택한 신규 배분 원금(원). 급여액 및 최신 가용액 이하. |
+| `data_version` | `BIGINT` | N | — | 1 | 공통 사실/조건 변경 시 증가. 오래된 결과 무효. |
+| `status` | `VARCHAR(32)` | N | — | — | RUNNING / NEEDS_INPUT / READY / BLOCKED / FAILED. 세부 phase 및 선택 상태는 JSON. |
+| `session_data` | `JSONB` | N | — | — | 서버 검증·마스킹한 현재 구조화 상태와 체크포인트. 공통 자료, 질문·답변, 검산 후보, 회의, 선택·미리보기. 원시 LLM 응답/인증정보/직접 식별정보/내부 추론 금지. |
+| `schema_version` | `INTEGER` | N | — | 1 | 서버 JSON 형식 버전. 호환 불가 시 재분석. |
+| `created_at` | `TIMESTAMPTZ` | N | — | — | 생성 시각; 불변. |
+| `updated_at` | `TIMESTAMPTZ` | N | — | — | 성공한 상태 갱신 시각. 단순 조회로 만료 연장 금지. |
+| `expires_at` | `TIMESTAMPTZ` | N | — | — | 유휴 만료. 만료 후 읽기/쓰기/적용 금지. |
+| `absolute_expires_at` | `TIMESTAMPTZ` | N | — | — | 생성 시 정한 최대 보관 기한. |
+| `lock_version` | `BIGINT` | N | — | 0 | 동시 변경 및 작업 소유권 갱신마다 증가하는 낙관적 락 버전. |
+| `work_token` | `UUID` | Y | — | — | 조정 작업 소유권 난수 표식; 인증 토큰 아님. |
+| `work_expires_at` | `TIMESTAMPTZ` | Y | — | — | 작업 소유권(lease) 만료. LLM 호출 중 DB 잠금 없음. |
+
+**제약조건**
+- `UNIQUE (deposit_txn_id)`
+- `CHECK (principal_amount > 0)`
+- `CHECK (data_version > 0 AND schema_version > 0 AND lock_version >= 0)`
+- `CHECK (status IN ('RUNNING','NEEDS_INPUT','READY','BLOCKED','FAILED'))`
+- `CHECK (jsonb_typeof(session_data) = 'object')`
+- `CHECK (created_at <= updated_at AND updated_at < expires_at AND expires_at <= absolute_expires_at)`
+- `CHECK ((work_token IS NULL AND work_expires_at IS NULL) OR (work_token IS NOT NULL AND work_expires_at IS NOT NULL AND status = 'RUNNING' AND work_expires_at <= expires_at))`
+
+**인덱스**
+- `CREATE INDEX ix_analysis_session_expiry ON analysis_session (expires_at);`

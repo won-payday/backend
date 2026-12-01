@@ -40,13 +40,13 @@
 | 좌수·기준가격 | NUMERIC / BigDecimal |
 | 날짜·시각 | DATE / LocalDate, TIMESTAMPTZ / OffsetDateTime |
 | 상태 | EnumType.STRING, 미확인과 0/false 구분 |
-| JSONB | @JdbcTypeCode(SqlTypes.JSON), 필요한 원본/약정 및 최종 선택·승인·실행 근거만 저장; 분석 중간 결과는 세션 |
+| JSONB | @JdbcTypeCode(SqlTypes.JSON), 원본/약정 및 최종 적용·승인·실행 근거, 기한부 analysis_session 최소 상태만 저장; 영구 분석 이력 금지 |
 | 공통 컬럼 | 필요한 Entity는 BaseTimeEntity 상속, created_at/updated_at |
 | 제약 | @Table uniqueConstraints/indexes, @Check 등 사용; 실제 DB 제약 생성 확인 |
 
 ## 5. 데이터 무결성
 
-- 동일 급여 거래별 최종 선택·적용 계획 한 건 유지(고객/원본 거래 식별자 범위에 맞는 UNIQUE). 완료 거래가 있는 계획 단순 덮어쓰기 금지. 세션 중간 분석·질문·후보·회의·미리보기는 영구 DB에 저장하지 않는다. 실제 Entity·FK 및 변경 SQL은 #48 후속 리뷰·승인 후 적용한다.
+- 동일 급여 거래별 최종 선택·적용 계획 한 건 유지(고객/원본 거래 식별자 범위에 맞는 UNIQUE). 완료 거래가 있는 계획 단순 덮어쓰기 금지. 중간 분석·질문·후보·회의·미리보기는 PostgreSQL analysis_session 한 행에 임시 저장하고 적용·취소·만료 시 삭제한다. [저장 계약](v2.1/STORAGE_CONTRACT.md). 실제 Entity·FK 및 변경 SQL은 #48 후속 리뷰·승인 후 적용한다.
 - 동일 원본 금융 거래 중복 적재 금지(출처·계좌·원본 ID 기준; 원본 ID 미제공 시 별도 식별 정책 필요).
 - 거래 분류와 소비/현금흐름 반영 여부를 구분하며 카드 사용·카드대금 및 본인 계좌 이동의 중복 집계를 막는다.
 - 계획액, 기존 확보액, 실제 실행액, 미실행액을 구분하고 부분 실행을 기록한다. 고객의 승인 및 실제 실행 결과를 보존한다.
@@ -86,4 +86,4 @@
 - [ ] 기존 데이터 영향 및 필요한 변경 SQL 공유
 - [ ] 로컬/테스트 DB 검증 및 실제 결과 기록
 
-테이블명, 비율 단위 및 배포 validate 전환은 팀 확정 전 제안이다. 분석 중간 이력 세션 전용 정책은 최신 팀 결정이며 구현은 #48 후속 작업이다.
+테이블명, 비율 단위 및 배포 validate 전환은 팀 확정 전 제안이다. 영구 분석 이력 미저장 및 PostgreSQL 임시 세션은 최신 확정 결정이며 실제 구현은 #65 후속.

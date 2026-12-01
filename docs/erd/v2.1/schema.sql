@@ -1,4 +1,4 @@
--- Payday ERD v2.1 REVIEW CANDIDATE | 2026-12-01 v5 storage alignment | PostgreSQL 17
+-- Payday ERD v2.1 REVIEW CANDIDATE | PostgreSQL shared temporary analysis session | PostgreSQL 17
 -- Reference only: empty isolated DB. Not migration. DO NOT run on DEV/PRD.
 BEGIN;
 -- ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인정보 미사용.
@@ -620,7 +620,9 @@ CREATE TABLE allocation_plan (
     applied_at TIMESTAMPTZ NOT NULL,
     applied_data_version BIGINT NOT NULL,
     calculation_policy_version VARCHAR(128) NOT NULL,
-    score_policy_version VARCHAR(128) NOT NULL
+    score_policy_version VARCHAR(128) NOT NULL,
+    applied_session_id UUID NOT NULL,
+    apply_request_fingerprint VARCHAR(64) NOT NULL
 );
 
 -- 최종 적용 계획의 버전별 배분 항목. 현재 plan_version만 활성; 과거 실행/재원 증빙에 필요한 항목만 예외적으로 CANCELLED 보존.
@@ -758,6 +760,25 @@ CREATE TABLE allocation_approval (
     approved_snapshot_json JSONB NOT NULL,
     revoked_at TIMESTAMPTZ,
     revocation_reason VARCHAR(64)
+);
+
+-- PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 한 건. 적용·취소·만료 시 삭제; 영구 분석 이력 아님.
+CREATE TABLE analysis_session (
+    id UUID PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    deposit_txn_id BIGINT NOT NULL,
+    principal_amount BIGINT NOT NULL,
+    data_version BIGINT NOT NULL DEFAULT 1,
+    status VARCHAR(32) NOT NULL,
+    session_data JSONB NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    absolute_expires_at TIMESTAMPTZ NOT NULL,
+    lock_version BIGINT NOT NULL DEFAULT 0,
+    work_token UUID,
+    work_expires_at TIMESTAMPTZ
 );
 
 -- Keys and checks first: referenced UNIQUE keys must exist before composite FKs.
@@ -912,6 +933,7 @@ ALTER TABLE planned_cashflow ADD CHECK (savings_contract_id IS NULL OR source_ki
 ALTER TABLE planned_cashflow ADD CHECK (source_kind NOT IN ('SAVINGS','SAVINGS_MATURITY') OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id) = 0);
 ALTER TABLE planned_cashflow ADD CHECK (source_kind <> 'OTHER' OR num_nonnulls(expense_schedule_id, auto_transfer_id, loan_schedule_id, card_bill_id, savings_contract_id) = 0);
 ALTER TABLE planned_cashflow ADD CHECK (direction <> 'IN' OR (certainty = 'CONFIRMED' AND amount IS NOT NULL));
+ALTER TABLE planned_cashflow ADD CHECK (source_kind <> 'EXPENSE' OR direction = 'OUT');
 ALTER TABLE transaction_match ADD CHECK (num_nonnulls(other_bank_transaction_id,card_usage_id,card_bill_id,loan_repayment_id,savings_deposit_id,securities_transaction_id,planned_cashflow_id) = 1);
 ALTER TABLE transaction_match ADD CHECK (other_bank_transaction_id <> bank_transaction_id);
 ALTER TABLE transaction_match ADD CHECK (matched_amount >= 0);
@@ -927,6 +949,8 @@ ALTER TABLE allocation_plan ADD CHECK (plan_version > 0 AND applied_data_version
 ALTER TABLE allocation_plan ADD CHECK (selected_role IN ('pudding','wibee','dooji'));
 ALTER TABLE allocation_plan ADD CHECK (applied_at >= selected_at);
 ALTER TABLE allocation_plan ADD CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at);
+ALTER TABLE allocation_plan ADD UNIQUE (applied_session_id);
+ALTER TABLE allocation_plan ADD CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$');
 ALTER TABLE allocation_item ADD CHECK (reserved_amount >= 0);
 ALTER TABLE allocation_item ADD CHECK (released_amount >= 0);
 ALTER TABLE allocation_item ADD CHECK (reserved_amount + released_amount <= planned_amount);
@@ -1008,6 +1032,13 @@ ALTER TABLE allocation_approval ADD UNIQUE (plan_id, plan_version, id);
 ALTER TABLE allocation_approval ADD CHECK (plan_version > 0);
 ALTER TABLE allocation_approval ADD CHECK (jsonb_typeof(approved_snapshot_json) = 'object');
 ALTER TABLE allocation_approval ADD CHECK ((revoked_at IS NULL AND revocation_reason IS NULL) OR (revoked_at IS NOT NULL AND revocation_reason IS NOT NULL AND revoked_at >= approved_at));
+ALTER TABLE analysis_session ADD UNIQUE (deposit_txn_id);
+ALTER TABLE analysis_session ADD CHECK (principal_amount > 0);
+ALTER TABLE analysis_session ADD CHECK (data_version > 0 AND schema_version > 0 AND lock_version >= 0);
+ALTER TABLE analysis_session ADD CHECK (status IN ('RUNNING','NEEDS_INPUT','READY','BLOCKED','FAILED'));
+ALTER TABLE analysis_session ADD CHECK (jsonb_typeof(session_data) = 'object');
+ALTER TABLE analysis_session ADD CHECK (created_at <= updated_at AND updated_at < expires_at AND expires_at <= absolute_expires_at);
+ALTER TABLE analysis_session ADD CHECK ((work_token IS NULL AND work_expires_at IS NULL) OR (work_token IS NOT NULL AND work_expires_at IS NOT NULL AND status = 'RUNNING' AND work_expires_at <= expires_at));
 
 -- Foreign keys
 ALTER TABLE bank_account ADD FOREIGN KEY (user_id) REFERENCES users(id);
@@ -1119,6 +1150,8 @@ ALTER TABLE allocation_item_funding ADD FOREIGN KEY (item_id) REFERENCES allocat
 ALTER TABLE allocation_item_funding ADD FOREIGN KEY (reservation_id) REFERENCES fund_reservation(id);
 ALTER TABLE allocation_item_funding ADD FOREIGN KEY (source_item_id) REFERENCES allocation_item(id);
 ALTER TABLE allocation_approval ADD FOREIGN KEY (plan_id) REFERENCES allocation_plan(id);
+ALTER TABLE analysis_session ADD FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE analysis_session ADD FOREIGN KEY (deposit_txn_id) REFERENCES bank_transaction(id);
 ALTER TABLE payday_setting ADD FOREIGN KEY (user_id, salary_account_id) REFERENCES bank_account (user_id, id);
 ALTER TABLE payday_setting ADD FOREIGN KEY (user_id, living_account_id) REFERENCES bank_account (user_id, id);
 ALTER TABLE savings_contract ADD FOREIGN KEY (product_id, applied_terms_id) REFERENCES product_terms (product_id, id);
@@ -1144,4 +1177,5 @@ CREATE INDEX ix_execution_plan_status ON allocation_execution (plan_id, status);
 CREATE UNIQUE INDEX ux_funding_reservation ON allocation_item_funding (item_id, reservation_id) WHERE reservation_id IS NOT NULL;
 CREATE UNIQUE INDEX ux_funding_source_item ON allocation_item_funding (item_id, source_item_id) WHERE source_item_id IS NOT NULL;
 CREATE UNIQUE INDEX ux_approval_active_plan ON allocation_approval (plan_id) WHERE revoked_at IS NULL;
+CREATE INDEX ix_analysis_session_expiry ON analysis_session (expires_at);
 COMMIT;

@@ -1,21 +1,21 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-01 최종 기획 및 머지된 #52 기준 검토안. 37개 테이블 / 611개 컬럼. 실제 DB·Entity 적용 전 검토. 기존 41/677 설계는 [이전 커밋](https://github.com/won-payday/backend/tree/9d4a75e18372bd19096e2fccfd7fa1c482743605/docs/erd/v2.1)에서 확인.
+> 2026-12-01 최종 기획 및 머지된 #52 기준 검토안. 38개 테이블 / 628개 컬럼. 실제 DB·Entity 적용 전 검토. 기존 41/677 설계는 [이전 커밋](https://github.com/won-payday/backend/tree/9d4a75e18372bd19096e2fccfd7fa1c482743605/docs/erd/v2.1)에서 확인.
 
 ## 기준 및 파일
 
 - [최종 기획안](https://app.notion.com/p/4293c9cbb5a480829c85ce07a0053841) 최신 본문 및 담당자 결정, [AI 계약 #52](https://github.com/won-payday/backend/pull/52). 기존 HTML 미대조, 원본 프롬프트 ZIP/입력 MD는 #52의 제공본 기준.
 - [ERD](ERD.md) · [데이터 사전](DATA_DICTIONARY.md) · [참고 SQL](schema.sql) · [모델 원본](schema_model.json) · [개요 그림](ERD_OVERVIEW.svg).
-- [저장/적용 계약](STORAGE_CONTRACT.md) · [무결성 및 실행 규칙](INTEGRITY_RULES.md) · [계산 계약](CALCULATION_CONTRACT.md) · [리뷰 내역](REVIEW_RESPONSE.md) · [진단 SQL](INTEGRITY_AUDIT.sql).
+- [저장 방식 결정](SESSION_DECISION.md) · [저장/적용 계약](STORAGE_CONTRACT.md) · [무결성 및 실행 규칙](INTEGRITY_RULES.md) · [계산 계약](CALCULATION_CONTRACT.md) · [리뷰 내역](REVIEW_RESPONSE.md) · [진단 SQL](INTEGRITY_AUDIT.sql).
 - [참고 SQL/사전/ERD 생성기](render_reference.mjs): node docs/erd/v2.1/render_reference.mjs --check. --write는 파일 재생성만 하며 DB에 연결하지 않는다. [이전 금융 API 매핑](../v2.0/MYDATA_MAPPING.md), [ID 로그인](LOGIN_ID.md).
 
 ## 핵심 변경
 
 | 영역 | 변경 |
 |---|---|
-| 분석 중 데이터 | analysis_run / ai_analysis / ai_question / allocation_candidate / ai_meeting_message 영구 테이블 제외, 세션 전용. 공통 자료/질문/미선택안/9턴/원안·수정 미리보기는 세션 종료 후 조회 불가. |
+| 분석 중 데이터 | analysis_run / ai_analysis / ai_question / allocation_candidate / ai_meeting_message 영구 테이블 제외. PostgreSQL analysis_session 한 행에 기한부 임시 저장. 공통 자료/질문/미선택안/9턴/원안·수정 미리보기는 세션 종료 후 조회 불가. |
 | 사용자 설정 | target_stable_ratio, target_risk_ratio, target_asset_score 및 목표 분류표 버전 제거. living_account_id를 payday_setting의 단일 기준으로 사용, 기존 bank_account.is_living_account 제거. 급여/생활비 계좌 소유권 복합 FK. |
-| 계획 | 최종 적용 시에만 급여당 하나의 allocation_plan 생성/갱신. 최신 업무 버전, 선택 역할, 적용 데이터 및 정책 버전. 분석/후보 FK 및 과거 원안/수정 JSON 제거. |
+| 계획 | 최종 적용 시에만 급여당 하나의 allocation_plan 생성/갱신. 최신 업무 버전, 선택 역할, 적용 데이터 및 정책 버전. 분석/후보 FK 및 과거 원안/수정 JSON 제거. 최신 applied_session_id·apply_request_fingerprint만 적용 재전송 확인에 사용. |
 | 항목 | 현재 plan_version과 일치하는 적용 항목만 현재 배분으로 합산. 목적 7종, 출금계좌 및 실행일 계약. 이전 실패 실행/재원 증빙에 필요한 항목은 CANCELLED 보존. |
 | 승인 | allocation_approval: 실제 승인 버전과 불변 조건, 무효화 이력. 유효 승인 한 건. |
 | 실행 | PENDING/UNKNOWN/성공 계획 덮어쓰기 차단, 접수 시 승인·버전·확인 참조·스냅샷 보존. 계획/버전과 항목·승인 복합 FK, 실행 직전 잠금 후 일치 검증. 기존 3단계 트랜잭션과 실패 복구 유지. |
@@ -27,8 +27,10 @@
 - 상품 약정은 product_terms.rules_json 및 고객 적용 약정 ID를 통해 읽고 공식 출처·조항·버전과 확인 상태를 유지. 적용 금리·절사·중도해지·과세·한도 및 위험등급·거래 상태는 [계산 계약](CALCULATION_CONTRACT.md) 참조. 미확인 주문은 null, 확인된 0건만 [].
 - 실제 #65는 v2.0 기반 Entity/Repository와 이전 AI 조립기 상태이므로 최신 ERD 기준으로 개정해야 한다. #50 API/Mock/프론트 가이드도 DB 버전·승인·실행 규칙에 맞춰 개정. 문서용 SQL을 실행 리소스에 복사하지 않는다. Flyway 미사용, 공유 DB 초기화 및 자동 삭제 금지. 기존 DB에 적용하려면 백업·참조/기존 거래 확인·변경 SQL 및 복구 검증을 별도 준비한다.
 - P0에서는 완료/부분 완료/처리 중/결과 미확정 계획 전체 재적용 금지. 남은 항목 변경 별도 기능은 P1. 실패/보류와 실행 재확인·재승인은 계약대로 처리. 대시보드에서 EXTRA_CASH_RESERVE를 생활비와 별도로 계산하고 최신 기획의 대시보드에서는 표시/합산하지 않는다.
-- 공동 AGENTS/README/DB_RULES는 develop의 #52 기준 유지. #48은 ERD 하위 설계 변경만 담당.
+- 공통 AGENTS/README/DB_RULES는 #52 기준에서 이번 저장 결정만 개정.
 
 ## 검증
 
-모델·SQL·사전·ERD를 동일 생성기로 재생성. 37개 테이블, 611개 컬럼, 109개 단일 FK + 10개 복합 FK, 13개 인덱스. 제거된 영구 분석 테이블 FK 없음. 실제 PostgreSQL 적재 및 서비스의 동시성·승인·복구 검증은 별도 수행 후 기록. 실제 DB 변경·금융 계산·모델 호출은 이번 PR에서 하지 않는다.
+모델·SQL·사전·ERD를 동일 생성기로 재생성. 38개 테이블, 628개 컬럼, 111개 단일 FK + 10개 복합 FK, 14개 인덱스. 제거된 영구 분석 테이블 FK 없음. 실제 PostgreSQL 적재 및 서비스의 동시성·승인·복구 검증은 별도 수행 후 기록. 실제 DB 변경·금융 계산·모델 호출은 이번 PR에서 하지 않는다.
+
+- 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 문서](https://app.notion.com/p/4293c9cbb5a48093a29fd720b625214e).
