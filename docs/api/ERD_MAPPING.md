@@ -1,49 +1,56 @@
-# API-ERD 대응표 (검토안)
+# API-ERD 대응표 — v2.1 저장 계약 기준
 
-| ID | 호출 | ERD v2.1 참고 테이블 |
-|---|---|---|
-| API-01 | GET /api/v1/entry | `users`, `payday_setting`, `finance_connection` |
-| API-02 | POST /api/v1/consents | `finance_connection` |
-| API-03 | POST /api/v1/syncs | `finance_connection`, `finance_sync`, `bank_account`, `card`, `securities_account` |
-| API-04 | GET /api/v1/syncs/{syncId} | `finance_sync` |
-| API-05 | GET /api/v1/assets | `bank_account`, `savings_contract`, `securities_account`, `securities_holding`, `product_score_evidence`, `loan`, `payday_setting` |
-| API-06 | PUT /api/v1/settings/asset-goal | `payday_setting` |
-| API-07 | PUT /api/v1/settings/payroll | `payday_setting`, `bank_account` |
-| API-08 | GET /api/v1/expenses | `expense_schedule`, `auto_transfer`, `bank_transaction`, `card_usage`, `transaction_match` |
-| API-09 | PATCH /api/v1/expenses | `expense_schedule`, `auto_transfer` |
-| API-10 | PUT /api/v1/transactions/{transactionId}/classification | `bank_transaction`, `card_usage`, `transaction_match` |
-| API-11 | POST /api/v1/onboarding/complete | `payday_setting`, `bank_account`, `finance_connection`, `expense_schedule` |
-| API-12 | POST /api/v1/internal/payroll-events | `bank_transaction`, `payday_setting`, `payday_notification` |
-| API-13 | GET /api/v1/salaries/{salaryId} | `bank_transaction`, `bank_account`, `allocation_plan`, `fund_reservation` |
-| API-14 | POST /api/v1/plans | `allocation_plan`, `bank_transaction`, `bank_account` |
-| API-15 | POST /api/v1/plans/{planId}/runs | `analysis_run`, `allocation_plan`, `finance_sync`, `product_terms` |
-| API-16 | GET /api/v1/runs/{runId} | `analysis_run`, `ai_analysis`, `ai_question`, `ai_meeting_message` |
-| API-17 | POST /api/v1/runs/{runId}/questions/{questionId}/answers | `ai_question`, `analysis_run`, `ai_analysis` |
-| API-18 | GET /api/v1/runs/{runId}/candidates | `allocation_candidate`, `analysis_run` |
-| API-19 | PUT /api/v1/plans/{planId}/selection | `allocation_plan`, `allocation_candidate`, `analysis_run` |
-| API-20 | POST /api/v1/plans/{planId}/revisions | `allocation_plan`, `analysis_run`, `ai_analysis` |
-| API-21 | POST /api/v1/plans/{planId}/approvals | `allocation_plan`, `analysis_run`, `allocation_item`, `allocation_item_funding` |
-| API-22 | POST /api/v1/plans/{planId}/items/{itemId}/executions | `allocation_item`, `allocation_item_funding`, `allocation_execution`, `loan_repayment_quote` |
-| API-23 | GET /api/v1/executions/{executionId} | `allocation_execution`, `allocation_item` |
-| API-24 | GET /api/v1/dashboard | `allocation_plan`, `allocation_item`, `allocation_execution`, `planned_cashflow`, `bank_transaction`, `fund_reservation` |
-| API-25 | GET /api/v1/calendar | `bank_transaction`, `planned_cashflow`, `allocation_execution` |
-| API-26 | GET /api/v1/plans | `allocation_plan`, `analysis_run`, `allocation_execution` |
-| API-27 | GET /api/v1/plans/{planId} | `allocation_plan`, `allocation_item`, `analysis_run`, `allocation_execution` |
-| API-28 | POST /api/v1/auth/login | `users` |
-| API-29 | POST /api/v1/plans/{planId}/items/{itemId}/execution-check | `allocation_item`, `allocation_item_funding`, `analysis_run`, `loan_repayment_quote`, `bank_account`, `allocation_execution` |
+> [ERD v2.1 데이터 사전](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/DATA_DICTIONARY.md), [저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) 및 [무결성 규칙](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/INTEGRITY_RULES.md) 참고. 현재 병합된 ERD는 설계 검토안이며 실제 DB에 적용되었다는 의미가 아니다. 아래는 주로 참조하는 테이블이며 모든 조회·검증 테이블의 완전한 목록은 아니다.
 
-신규 저장 구조가 필요한 동의·sync·로그인·온보딩·승인/확인·멱등 키 등은 [DECISIONS.md](DECISIONS.md) 참고. 테이블을 실제 수정하지 않음.
+| API ID | 호출 | 주요 테이블/저장 범위 |
+| --- | --- | --- |
+| API-01 | GET `/api/v1/entry` | `users`, `payday_setting`, `finance_connection` |
+| API-02 | POST `/api/v1/consents` | `finance_connection` (동의 범위·약관·만료) |
+| API-03 | POST `/api/v1/syncs` | `finance_connection`, `finance_sync`, 기관별 계좌·거래 원천 |
+| API-04 | GET `/api/v1/syncs/{syncId}` | `finance_sync` (조회 그룹 식별·복원 저장 방식 추가 확인) |
+| API-05 | GET `/api/v1/assets` | `bank_account`, `savings_contract`, `securities_account`, `securities_holding`, `product_score_evidence`, `loan` |
+| API-06 | 폐기 | 없음 (고객 목표 점수 설정 제외) |
+| API-07 | PUT `/api/v1/settings/payroll` | `payday_setting`, `bank_account` |
+| API-08 | GET `/api/v1/expenses` | `expense_schedule`, `auto_transfer`, `bank_transaction`, `card_usage`, `transaction_match` |
+| API-09 | PATCH `/api/v1/expenses` | `expense_schedule`, `auto_transfer` |
+| API-10 | PUT `/api/v1/transactions/{transactionId}/classification` | `bank_transaction`, `card_usage`, `transaction_match` |
+| API-11 | POST `/api/v1/onboarding/complete` | `payday_setting`, `bank_account`, `finance_connection`, `finance_sync`, `expense_schedule` |
+| API-12 | POST `/api/v1/internal/payroll-events` | `bank_transaction`, `payday_setting`, `payday_notification` |
+| API-13 | GET `/api/v1/salaries/{salaryId}` | `bank_transaction`, `bank_account`, `allocation_plan`, `fund_reservation` |
+| API-14 | POST `/api/v1/plans` | `analysis_session`, `bank_transaction`, `bank_account`, `allocation_plan` (기존 계획 확인만) |
+| API-15 | POST `/api/v1/plans/{planId}/runs` | `analysis_session`, `finance_connection`, 금융 원천·`product_terms` |
+| API-16 | GET `/api/v1/runs/{runId}` | `analysis_session` 현재 JSONB (조회만) |
+| API-17 | POST `/api/v1/runs/{runId}/questions/{questionId}/answers` | `analysis_session` 질문·구조화 답변 및 버전 |
+| API-18 | GET `/api/v1/runs/{runId}/candidates` | `analysis_session` 검증된 세 후보 |
+| API-19 | PUT `/api/v1/plans/{planId}/selection` | `analysis_session` 선택 원안 |
+| API-20 | POST `/api/v1/plans/{planId}/revisions` | `analysis_session` 수정 미리보기 |
+| API-21 | POST `/api/v1/plans/{planId}/approvals` | `allocation_plan`, `allocation_item`, `allocation_approval`, `allocation_item_funding` |
+| API-22 | POST `/api/v1/plans/{planId}/items/{itemId}/executions` | `execution_check`, `allocation_execution`, `allocation_approval`, `allocation_item`, `allocation_item_funding`, `loan_repayment_quote` 및 관련 금융 원천 |
+| API-23 | GET `/api/v1/executions/{executionId}` | `allocation_execution`, `allocation_item` |
+| API-24 | GET `/api/v1/dashboard` | `allocation_plan`, `allocation_item`, `allocation_execution`, `planned_cashflow`, `bank_transaction`, `fund_reservation` |
+| API-25 | GET `/api/v1/calendar` | `bank_transaction`, `planned_cashflow`, `allocation_execution` |
+| API-26 | GET `/api/v1/plans` | `allocation_plan`, `allocation_execution` |
+| API-27 | GET `/api/v1/plans/{planId}` | `allocation_plan`, `allocation_item`, `allocation_approval`, `allocation_execution` |
+| API-28 | POST `/api/v1/auth/login` | `users` |
+| API-29 | POST `/api/v1/plans/{planId}/items/{itemId}/execution-check` | `execution_check`, `allocation_approval`, `allocation_item`, `allocation_item_funding`, `loan_repayment_quote`, `bank_account`, `allocation_execution` |
+| API-30 | POST `/api/v1/runs/{runId}/apply` | `analysis_session`, `allocation_plan`, `allocation_item`, `allocation_item_funding`, `allocation_approval`, `allocation_execution` (원자적 저장·삭제) |
+| API-31 | DELETE `/api/v1/runs/{runId}` | `analysis_session` (미적용 세션 삭제) |
 
-API-22/23은 allocation_execution의 접수 시각(accepted_at), 요청 해시(request_fingerprint), 상태 및 사유를 사용한다. API-29는 해당 항목의 처리 중 실행도 확인한다. [최신 실행 복구 규칙](https://github.com/won-payday/backend/blob/dc3c19a2613165631873a2a9aff285d9e721f646/docs/erd/v2.1/INTEGRITY_RULES.md#5-실행-실패와-중단-복구-p0-구현-계약). 내부 DB 필드는 REST 요청/응답에 직접 노출하지 않는다. 실제 서비스 및 Entity 반영은 후속.
+## 분석과 영구 저장의 경계
 
-## PR #50 리뷰 보완 계약 (2026-12-01)
+| 시점 | 저장 대상 |
+| --- | --- |
+| API-14~20 분석·선택·비교 | analysis_session 현재 상태만 갱신. 과거 분석 이력 및 영구 계획 생성 없음 |
+| API-30 최종 적용 (제안) | allocation_plan과 현재 allocation_item/재원 저장 + analysis_session 삭제를 한 트랜잭션으로 수행. 실패 시 둘 다 롤백 |
+| API-21 승인 | 현재 plan_version에 대한 allocation_approval 및 증빙. 승인으로 업무 버전 증가하지 않음 |
+| API-29 확인 / API-22 접수 | execution_check에 만료 있는 토큰 지문 및 조건. 토큰 소비·PENDING 접수 원자 처리 |
+| API-22 금융 실행 / API-23 조회 | 금융 변경과 성공 상태 함께 커밋, 실패 롤백 뒤 독립 트랜잭션 기록. GET은 조회만 |
+| API-31 취소 (제안) / TTL 만료 | analysis_session 삭제. 기존 적용·승인·실행 불변 |
 
-- API-03/04: 최초 조회는 `consentIds`, 부분 재조회는 이전 `retryOfSyncId` + 실패한 `retryScopes`를 함께 전달한다. 새 재조회에는 새 멱등 키, 동일 키/본문 재전송은 기존 접수 결과를 반환한다. 202는 접수이며 API-04로 완료를 확인한다.
-- API-13: `creditedDate`는 실제 입금 날짜, `creditedAt`은 실제 시각이 확인된 경우만 반환한다. P01의 시각은 미확인(null).
-- API-17: OPTION은 optionId만, DIRECT_AMOUNT는 amountKrw만, SKIP은 둘 다 생략. 잘못된 조합은 400.
-- API-20: 기존 201 Impact 대신 202 Run + 폴링은 **프론트 합의 전 제안**이다.
-- API-21/22/29: 승인 항목의 `lineId`가 URL의 `itemId`이다. 임시 후보 lineId는 실행할 수 없다. READY만 만료시각 있는 확인 토큰을 발급한다. 재승인 필요 또는 차단이면 토큰 null. 변경된 조건은 기존 성공 금액을 보존하고 미실행 잔여액에 대해서만 재승인한다.
-- API-22: 다른 키로 동일 항목을 실행하는 중이면 409 EXECUTION_IN_PROGRESS와 본인 `error.executionId`를 반환한다. API-23으로 상태를 확인하고 중복 실행하지 않는다.
-- API-28: 미등록 ID와 비밀번호 불일치의 응답은 동일 401 INVALID_CREDENTIALS; 동일 비용의 해시 검증 경로를 사용한다.
-- API-12: 모의 기관 서버 전용. 프론트에서 호출하지 않는다.
-- 합성 `contract-demo-*` 예시는 API 응답 구조와 상태 전이 확인용이다. P01 금융 검증 및 실제 시연 결과가 아니며 P01 미검증 예시와 혼용하지 않는다.
+- API-14/15/19/20의 임시 planId=runId 별칭은 영구 allocation_plan PK가 아니다. API-30이 반환하는 실제 planId로 승인·실행·상세 조회를 한다.
+- factPackVersion은 data_version, revision은 현재 요청/미리보기 세대, Plan.version/planVersion은 업무 plan_version. DB 낙관적 락 lock_version과 혼동하지 않는다.
+- 적용 응답 유실은 최신 applied_session_id/apply_request_fingerprint로 대조. 기존 완료 거래나 다른 계획의 재원 의존성이 있는 경우 전체 재적용 금지. 과거 승인·실행 증빙은 보존하되 현재 배분 합계에는 현재 버전 항목만 포함한다.
+- API-02는 consent_scopes, terms_version, consent_expires_at 등 현재 유효 동의를 검증한다. 기관별 세부 scope 코드와 약관 기간·감사 이력 및 syncId 그룹 저장 방식은 구현 전 확인한다.
+- API-29는 checkRef 원문을 영구 저장하지 않는다. DB에는 지문과 서버 내부 확인 참조를 저장하며 API-22 접수의 check_ref는 내부 증빙 참조다. API-22/23은 accepted_at, request_fingerprint, 상태 및 사유를 사용한다. 타 고객 실행 정보는 노출하지 않는다.
+
+실제 Entity/Repository, DDL, 서비스 트랜잭션은 #65 및 후속 작업 범위. 이번 PR은 API 대응 문서만 수정한다.
