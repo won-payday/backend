@@ -16,6 +16,7 @@ on:
       - 'src/main/java/**'
       - 'src/test/java/**'
       - 'docs/erd/v2.1/schema.sql'
+      - 'docs/erd/v2.1/verify_hibernate_constraints.sql'
       - 'docs/seed/**'
       - 'scripts/project_seed_v21.py'
       - 'scripts/dev_seed_v21.py'
@@ -174,6 +175,7 @@ jobs:
           fi
           python3 scripts/dev_seed_v21.py --mode review --action verify
           psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/verify_hibernate_constraints.sql
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: Hibernate 재시작 후 JPA 조회 및 소유권 검증
         env:
