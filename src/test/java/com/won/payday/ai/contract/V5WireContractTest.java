@@ -66,9 +66,15 @@ class V5WireContractTest {
         var meeting = schema.readObject("""
             {"run_id":"run","data_version":1,"request_id":"req","role":"pudding","stage":"open",
              "payload":{"speaker":"pudding","addressed_to":null,"turn_no":1,"referenced_speech":null,
-               "public_cards":[],"public_evidence":[],"public_history":[],"private_answers":[]}}
+               "public_cards":[],"public_evidence":[],"public_history":[]}}
             """);
+        var meetingPayload = obj(meeting.get("payload"));
+        meetingPayload.put("public_cards",validPublicCards());
+        guard.validateRequest("pudding.open",meeting,"run",1);
+        meetingPayload.put("private_answers",List.of());
         assertThrows(BusinessException.class, () -> guard.validateRequest("pudding.open",meeting,"run",1));
+        meetingPayload.remove("private_answers");
+        guard.validateRequest("pudding.open",meeting,"run",1);
     }
 
     @Test @DisplayName("FACT_PACK, BLOCKED, COMPARE의 원문 필드를 검증한다")
@@ -249,7 +255,100 @@ class V5WireContractTest {
             """);
         guard.validateCompare(response,Set.of("e1"),Set.of("item1"),Set.of("issue1"));
         assertThrows(BusinessException.class, () -> guard.validateCompare(response,Set.of("e1"),Set.of("item1"),Set.of("issue2")));
-        assertThrows(BusinessException.class, () -> guard.validateCompare(response,Set.of(),Set.of("item1"),Set.of("issue1")));
+        var nestedChange = objects(response.get("changes")).get(0);
+        nestedChange.put("evidence_ids",List.of("e2"));
+        // 루트 e1과 다른 항목은 정상; 중첩 근거 하나만 허용 목록을 벗어난다.
+        assertThrows(BusinessException.class, () -> guard.validateCompare(response,Set.of("e1"),Set.of("item1"),Set.of("issue1")));
+        nestedChange.put("evidence_ids",List.of("e1"));
+        guard.validateCompare(response,Set.of("e1"),Set.of("item1"),Set.of("issue1"));
+    }
+
+    private List<Map<String,Object>> validPublicCards() {
+        List<Map<String,Object>> cards = new ArrayList<>();
+        for (String role : List.of("pudding","wibee","dooji")) {
+            var card = schema.readObject("""
+                {"plan_ref":"plan","version":1,"role":"pudding","total_new_allocation_krw":1,
+                 "items":[{"label":"형식","amount_krw":1,"execution_day":null}],
+                 "advantages":[],"downsides":[],"conditions":[],"public_evidence_ids":[]}
+                """);
+            card.put("plan_ref",role+"-plan");
+            card.put("role",role);
+            cards.add(card);
+        }
+        return cards;
+    }
+
+    @Test @DisplayName("계약금리·수수료율·우대금리의 비율 범위 및 미확인 null")
+    void decimalRateBounds() throws Exception {
+        var input = fixture("analyze-input.json");
+        var debt = schema.readObject("""
+            {"loan_ref":"shape-test","product_ref":null,"terms_ref":null,"payment_account_ref":null,"remaining_principal_krw":null,"original_principal_krw":null,"contract_rate":null,"rate_type":null,"rate_from_day":null,"rate_to_day":null,"origination_day":null,"renewal_day":null,"maturity_day":null,"repayment_method":null,"contract_change_type":null,"overdue_principal_krw":null,"overdue_interest_krw":null,"overdue_fee_krw":null,"overdue_in_scheduled":null,"partial_allowed":null,"min_partial_krw":null,"max_partial_krw":null,"fee_rate":null,"fee_exemption_limit_krw":null,"fee_exemption_used_krw":null,"fee_exemption_remaining_krw":null,"next_exemption_day":null,"terms_evidence_refs":[],"scheduled_obligations":[]}
+            """);
+        var saving = objects(obj(input.get("saving_investment")).get("contracts")).get(0);
+        var bonus = schema.readObject("""
+            {"benefit_ref":"shape-test","criteria_summary":"shape-test","required_amount_krw":null,"recognized_amount_krw":null,"required_count":null,"recognized_count":null,"recognition_end_day":null,"bonus_rate":null,"conditions":[],"evidence_refs":[]}
+            """);
+        obj(input.get("debt")).put("contracts",List.of(debt));
+        saving.put("benefits",List.of(bonus));
+        var wireInput = new LinkedHashMap<>(input);
+        wireInput.put("server_fact_pack",null);
+        var request = Map.<String,Object>of("run_id","shape-run","data_version",1,"request_id","req",
+                "role","common","stage","analyze","payload",wireInput);
+        for (var entry : List.of(Map.entry(debt,"contract_rate"),Map.entry(debt,"fee_rate"),
+                Map.entry(saving,"contract_rate"),Map.entry(bonus,"bonus_rate"))) {
+            for (Object value : Arrays.asList(null,0,0.045,1)) {
+                entry.getKey().put(entry.getValue(),value);
+                schema.validate("internal/analyze-input",input);
+                guard.validateRequest("common.analyze",request,"shape-run",1);
+            }
+            for (Object value : List.of(-0.01,1.01,4.5)) {
+                entry.getKey().put(entry.getValue(),value);
+                assertThrows(BusinessException.class, () -> schema.validate("internal/analyze-input",input));
+                assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",1));
+            }
+            entry.getKey().put(entry.getValue(),0.045);
+        }
+    }
+
+    @Test @DisplayName("공통 자료의 실행일 36500 및 null 허용, 36501 거절")
+    void factExecutionDayBounds() throws Exception {
+        var response = fixture("wire-fact-pack-response.json");
+        var option = objects(obj(response.get("payload")).get("options")).get(0);
+        for (Object day : Arrays.asList(null,0,36500)) {
+            option.put("execution_day",day);
+            guard.validateResponse("analyze",response,null,Set.of("e1"));
+        }
+        option.put("execution_day",36501);
+        assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",response,null,Set.of("e1")));
+    }
+
+    @Test @DisplayName("준비 요청의 공통 자료 버전과 개인 옵션 범위 확인")
+    void prepareFactVersionAndRanges() throws Exception {
+        var request = fixture("prepare-request.json");
+        request.put("stage","prepare");
+        var payload = obj(request.get("payload"));
+        payload.remove("agent_type");
+        payload.put("common_answers",List.of());
+        payload.put("private_answers",List.of());
+        var factPack = obj(fixture("wire-fact-pack-response.json").get("payload"));
+        var factContext = new LinkedHashMap<>(obj(payload.get("context")));
+        factPack.put("context",factContext);
+        payload.put("fact_pack",factPack);
+        guard.validateRequest("pudding.prepare",request,"shape-run",1);
+        factContext.put("data_version",2);
+        assertThrows(BusinessException.class, () -> guard.validateRequest("pudding.prepare",request,"shape-run",1));
+        factContext.put("data_version",1);
+        factContext.put("run_id","other-run");
+        assertThrows(BusinessException.class, () -> guard.validateRequest("pudding.prepare",request,"shape-run",1));
+        factContext.put("run_id","shape-run");
+        guard.validateRequest("pudding.prepare",request,"shape-run",1);
+        var local = obj(payload.get("local_context"));
+        var localOption = new LinkedHashMap<>(objects(factPack.get("options")).get(0));
+        localOption.put("evidence_refs",localOption.remove("evidence_ids"));
+        local.put("options",List.of(localOption));
+        guard.validateRequest("pudding.prepare",request,"shape-run",1);
+        obj(localOption.get("amount_range")).put("max_krw",0);
+        assertThrows(BusinessException.class, () -> guard.validateRequest("pudding.prepare",request,"shape-run",1));
     }
 
     @SuppressWarnings("unchecked")

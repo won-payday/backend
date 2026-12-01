@@ -26,3 +26,8 @@
 ## 기본 호출 횟수/성능 검증 계획
 - 624ab4b 빌드·테스트 CI 성공(https://github.com/won-payday/backend/actions/runs/46646214024). 실제 LLM 통합 테스트 성공을 의미하지 않는다.
 - #65 정상 P01: 첫 ANALYZE 요청의 server_fact_pack 및 계산 결과가 서버에서 준비됨, FACT_PACK 1회 완료, 세 PREPARE 각 1회 완료, 정확한 선택액 서버 검산 및 세 후보 VALID, 회의 9회 → 총 13개 모델 요청. CALC/QUESTION/재시도 시 추가 요청 별도 집계. null/필수 부족 시 확정 및 회의 차단. 모델 호출별 입력/출력 토큰, 응답 지연, 서버 선계산 시간과 재시도 횟수 확인. 실제 실행 전까지 NOT_RUN.
+
+## CodeRabbit 후속
+- 내부/wire ANALYZE의 계약금리·수수료율·우대금리 DECIMAL_RATIO 0~1 및 null, 공통/내부 옵션 execution_day 최대 36500과 null, 중첩 $schema 제거. 출력 부록과 실제 스키마 동기화.
+- 준비 요청의 fact_pack.context는 서버가 생성하고 run_id/data_version을 대조한다. 모델 출력은 기존 그대로. 내부/wire PREPARE의 공통 및 개인 범위 교차 검증을 공유한다.
+- 등록 키에서 역할/단계를 유도해 요청/응답 Schema 경로를 검증. 정상 공개 요청에 private_answers만 추가하는 부정 테스트, 루트 근거를 유지하고 중첩 근거만 변경하는 부정 테스트 추가. 기존 내부 질문 ID 중복과 REPLY 직전 턴 관계는 기존 검사 유지.

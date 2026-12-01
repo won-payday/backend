@@ -35,7 +35,11 @@ public class V5WireGuard {
                 if (payload.get("server_fact_pack") != null) validateOptionRanges(object(payload.get("server_fact_pack")));
                 validateAnalysisPolicies(payload);
             }
-            if ("prepare".equals(parts[1])) validateOptionRanges(object(payload.get("fact_pack")));
+            if ("prepare".equals(parts[1])) {
+                var factPack = object(payload.get("fact_pack"));
+                checkVersion(object(factPack.get("context")),runId,dataVersion);
+                validateOptionRanges(factPack);
+            }
             if (parts[1].equals("prepare") && payload.get("local_context") != null) {
                 var local = object(payload.get("local_context"));
                 checkVersion(object(local.get("context")),runId,dataVersion);
@@ -169,7 +173,8 @@ public class V5WireGuard {
         return schema.readObject(schema.writeJson(serverFacts));
     }
 
-    private static void validateOptionRanges(Map<String,Object> facts) {
+    /** 공통·개인 옵션의 교차 필드 규칙. 두 계약 가드에서 동일하게 적용한다. */
+    static void validateOptionRanges(Map<String,Object> facts) {
         for (Object raw : (List<?>)facts.get("options")) {
             var option = object(raw);
             if (option.get("amount_range") == null) continue; // 선택 금지(미확인/불가)

@@ -702,7 +702,9 @@
               "contract_rate": {
                 "anyOf": [
                   {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
                   },
                   {
                     "type": "null"
@@ -875,7 +877,9 @@
               "fee_rate": {
                 "anyOf": [
                   {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
                   },
                   {
                     "type": "null"
@@ -1183,7 +1187,8 @@
                 ]
               },
               "execution_day": {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 36500
               },
               "as_of_day": {
                 "type": "integer"
@@ -1393,7 +1398,9 @@
               "contract_rate": {
                 "anyOf": [
                   {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
                   },
                   {
                     "type": "null"
@@ -1623,7 +1630,9 @@
                     "bonus_rate": {
                       "anyOf": [
                         {
-                          "type": "number"
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
                         },
                         {
                           "type": "null"

@@ -18,7 +18,11 @@ class V5PromptAppendixTest {
         Set<String> stages = new HashSet<>();
         for (var entry : entries.entrySet()) {
             var metadata = object(entry.getValue());
-            String stage = (String)metadata.get("stage");
+            String[] key = entry.getKey().split("\\.", -1);
+            assertEquals(2,key.length,entry.getKey());
+            assertEquals(key[0],metadata.get("role"),entry.getKey());
+            String stage = key[1];
+            assertEquals(stage,metadata.get("stage"),entry.getKey());
             stages.add(stage);
             List<?> paths = (List<?>) metadata.get("prompt_files");
             assertEquals(List.of("prompts/personas-v5/team-source/" + entry.getKey() + ".txt",
@@ -33,9 +37,24 @@ class V5PromptAppendixTest {
             var actual = schema.readObject(appendix.substring(offset+marker.length()));
             assertEquals(schema.expandedSchema("wire-"+stage+"-response"),actual,entry.getKey());
             assertFalse(schema.writeJson(actual).contains("\"$ref\""));
-            assertFalse(resource((String)metadata.get("request_schema")).isBlank());
+            String expectedRequest = "schemas/ai/v5/wire-" +
+                    (Set.of("open","challenge","reply").contains(stage) ? "meeting" : stage) + "-request.schema.json";
+            assertEquals(expectedRequest,metadata.get("request_schema"),entry.getKey());
+            assertFalse(resource(expectedRequest).isBlank());
         }
         assertEquals(Set.of("analyze","prepare","open","challenge","reply","compare"),stages);
+    }
+
+    @Test
+    void prepareFactPackAddsOnlyServerContext() throws Exception {
+        var response = schema.readObject(resource("schemas/ai/v5/wire-fact-pack.schema.json"));
+        var request = schema.readObject(resource("schemas/ai/v5/wire-prepare-fact-pack.schema.json"));
+        var fields = object(request.get("properties"));
+        assertEquals(Map.of("$ref","internal/context.schema.json"),fields.remove("context"));
+        var required = new ArrayList<>((List<?>)request.get("required"));
+        assertTrue(required.remove("context"));
+        request.put("required",required);
+        assertEquals(response,request);
     }
 
     private String resource(String path) throws Exception {

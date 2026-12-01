@@ -24,7 +24,7 @@
               "$ref": "internal/context.schema.json"
             },
             "fact_pack": {
-              "$ref": "wire-fact-pack.schema.json"
+              "$ref": "wire-prepare-fact-pack.schema.json"
             },
             "common_answers": {
               "type": "array",
@@ -388,7 +388,8 @@
                           "execution_day": {
                             "anyOf": [
                               {
-                                "type": "integer"
+                                "type": "integer",
+                                "maximum": 36500
                               },
                               {
                                 "type": "null"

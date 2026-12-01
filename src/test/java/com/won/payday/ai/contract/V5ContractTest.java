@@ -32,6 +32,28 @@ class V5ContractTest {
         assertThrows(BusinessException.class, () -> schema.validate("internal/prepare-request", request));
     }
 
+    @Test @DisplayName("내부 PREPARE도 개인 옵션의 역전 범위 및 금액 단위를 거절한다")
+    void internalOptionRanges() throws Exception {
+        var request = fixture("shape/prepare-request.json");
+        var local = obj(obj(request.get("payload")).get("local_context"));
+        var wireFact = obj(fixture("shape/wire-fact-pack-response.json").get("payload"));
+        var option = new LinkedHashMap<>(obj(((List<?>)wireFact.get("options")).get(0)));
+        option.put("evidence_refs",option.remove("evidence_ids"));
+        local.put("options",List.of(option));
+        guard.validatePrepare(request,"shape-run",1,"pudding");
+        var range = obj(option.get("amount_range"));
+        range.put("max_krw",1);
+        range.put("min_krw",2);
+        assertThrows(BusinessException.class, () -> guard.validatePrepare(request,"shape-run",1,"pudding"));
+        range.put("min_krw",1);
+        range.put("max_krw",500);
+        range.put("step_krw",2);
+        // 기준 금액 100원은 1 + n*2와 일치하지 않는다.
+        assertThrows(BusinessException.class, () -> guard.validatePrepare(request,"shape-run",1,"pudding"));
+        range.put("step_krw",1);
+        guard.validatePrepare(request,"shape-run",1,"pudding");
+    }
+
     @Test @DisplayName("직접 입력 0원은 허용하고 모름을 0원으로 처리하지 않는다")
     void answerCombinations() {
         var answer = schema.readObject("""

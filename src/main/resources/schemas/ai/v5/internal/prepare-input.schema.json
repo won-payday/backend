@@ -372,7 +372,8 @@
                   "execution_day": {
                     "anyOf": [
                       {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 36500
                       },
                       {
                         "type": "null"

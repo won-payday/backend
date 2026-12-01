@@ -68,7 +68,9 @@ public class V5ContractGuard {
         var payload = object(request.get("payload"));
         require(recipient.equals(payload.get("agent_type")), "준비 역할 불일치");
         checkVersion(object(payload.get("context")), runId, dataVersion);
-        checkVersion(object(object(payload.get("fact_pack")).get("context")), runId, dataVersion);
+        var factPack = object(payload.get("fact_pack"));
+        checkVersion(object(factPack.get("context")), runId, dataVersion);
+        V5WireGuard.validateOptionRanges(factPack);
         for (var result : objects(payload.get("calculation_results"))) {
             checkVersion(object(result.get("context")), runId, dataVersion);
         }
@@ -80,6 +82,7 @@ public class V5ContractGuard {
             var local = object(payload.get("local_context"));
             checkVersion(object(local.get("context")), runId, dataVersion);
             require(recipient.equals(local.get("owner_agent")), "개인 조건 소유자 불일치");
+            V5WireGuard.validateOptionRanges(local);
             for (var constraint : objects(local.get("constraints"))) {
                 require(recipient.equals(constraint.get("owner_agent")), "중첩 개인 조건 소유자 불일치");
             }
