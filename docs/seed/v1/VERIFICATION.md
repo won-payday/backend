@@ -1,9 +1,9 @@
 # Mock repayment quotes & independent verification (2026-12-01)
 
-Refs #53, #58, #3; ERD #48 / AI contract #52 review (unmerged). Existing public product master is retained. No real customer, bank quote, payment or API key. All dates replay 2026-11-25 KST.
+Refs #53, #58, #3; ERD #48 / AI contract #52의 이전 검토본 기준(당시 상태 보존). 현재 구현은 최신 v2.1 및 v5를 기준으로 한다. Existing public product master is retained. No real customer, bank quote, payment or API key. All dates replay 2026-11-25 KST.
 
 - `repayment_quotes.json`: 3 normal P01 MOCK_BANK quotes and 3 isolated exception quotes. Q001 11/25 KRW 1,000,000 + 4,909; Q002 12/1 KRW 1,000,000 fee 0; Q003 12/1 KRW 500,000 fee 0. Fee 4,909 and exemption renewal are demo assumptions, not confirmed bank results. Q004/L09 settlement 3,000; Q005/L11 expired; Q006 partial/null. Future-date quotes are indicative and must be rechecked on execution date. accruedInterestAmount is informational, never add twice. Quote with date/principal mismatch, missing, partial or expired cannot be used to execute.
-- `seed_repayment_quotes.sql`: normal quotes only, requires an already-created synthetic loan matching the scenario and explicit local user ID. Aborts on mismatch/existing quote keys. No DDL, no shared DEV/PRD execution. Edge variants are test-only; do not insert into P01 simultaneously. SQL has not run against PostgreSQL.
+- `seed_repayment_quotes.sql`: v1.1 단독 견적 재현용. v2.1 고객 SQL에 Q001~Q003이 포함되어 별도 실행 금지. normal quotes only, requires an already-created synthetic loan matching the scenario and explicit local user ID. Aborts on mismatch/existing quote keys. No DDL, no shared DEV/PRD execution. Edge variants are test-only; do not insert into P01 simultaneously. SQL has not run against PostgreSQL.
 - `src/test/resources/fixtures/verification/v1/debt-inputs.json`: 7 complete debt-input payload examples, stored as keyed objects; select one value per request. Loan contract mock appliedTermsId is a logical placeholder not the latest public master; backend must link a separately created mock contract version. Exact customer database and mapper not yet available. Scheduled due date and planned amount are mock additions; principal/interest breakdown unknown, not fabricated. Analysis budget comes from existing sheet P01; comparison end 1/5 is separate from next payday 12/24.
 - `case-inputs.json`: 58 scenario inputs including all 47 existing sheet tests and additional cases. Non-debt cases are scenario specs, not complete production DTOs. `expected-results.json`: independent expected values, never sent to LLM. `validation.json`: static checks only. 
 - Existing verification workbook P01 uses 1,250,000 living / 500,000 required debt; Notion original C05/C08/C11 uses 1,500,000 / 300,000. Preserve separate scenarios; both salary 3,200,000. C02 mandatory shortfall 100,000 vs preferred-plan shortage 150,000 including voluntary 50,000. I03 policy unresolved; no automatic pass. L02/L12 round nearest KRW tolerance 1; savings truncate after sum; ratios tolerance 0.0001. C08 components rounded separately. 
@@ -13,3 +13,10 @@ Refs #53, #58, #3; ERD #48 / AI contract #52 review (unmerged). Existing public 
 ## 2026-12-01 후속 확인
 
 작성자 로컬 test/build 및 개인 PostgreSQL 참고 DDL/상품/고객 SQL 실행 성공 로그 확인. PR #60 기존 CI 성공. 독립 검산 58건은 여전히 실제 LLM 결과 NOT_RUN. 8개 대출 입력 정적 검사 통과, 나머지 전문/총괄 입력 DTO는 구현 필요. [통합 계약 대조](review/INTEGRATION_CHECK_2026-12-01.md). 이전 NOT_RUN 기록은 최초 생성 당시의 상태.
+
+## #58 구현 시 주의 사항 (12/02)
+
+- 기존 독립 기대값 58건은 그대로 보존하고 모델 입력에는 넣지 않습니다. 원화 금액은 long/Long, 비율·금리는 BigDecimal로 JSON 숫자 원문에서 직접 역직렬화합니다. I01의 postRiskRatio 및 허용 오차 0.0001도 BigDecimal로 비교합니다. double/float 경유 또는 구현 결과를 기대값으로 복사하지 않습니다.
+- I01의 위험자산 비율과 I03의 기존 투자성향 정책은 최신 F04/F05의 평가액 가중 내부 점수와 동일한 지표가 아닙니다. 현재 정책 적용 여부를 대조하고 독립 근거로 새 검산 사례를 추가합니다. I03은 팀 확인 전 자동 PASS 금지입니다.
+- 최신 F04/F05: 공시 위험등급을 7에서 빼고 분류된 원화 평가액을 가중치로 사용. 생활비·대출·상환 대기금·등급 미확인 자산 제외, 분모 0이면 점수 미산출. 증권계좌 입금(미투자 예수금)과 매수 가정은 분리합니다. 공식 상품 등급과 서비스 내부 지표를 구분하고 화면에는 점수 숫자·목표 입력 대신 현재 위치를 표시합니다.
+- 실제 Java 금융 계산·AI/API/DB 통합 검증은 #58에서 실행합니다. 이 PR의 격리 Seed 적재 CI와 별개입니다.

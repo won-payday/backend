@@ -1,3 +1,4 @@
+-- v2.1에서는 실행 금지: Q001~Q003은 고객 Seed SQL에 이미 포함되어 있습니다. v1.1 단독 견적 재현 전용입니다.
 -- Review DB only. Requires an existing synthetic P01 loan; never creates or edits the loan.
 -- psql -v ON_ERROR_STOP=1 -v demo_user_id=<synthetic users.id> -f seed_repayment_quotes.sql
 \set ON_ERROR_STOP on

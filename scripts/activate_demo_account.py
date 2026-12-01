@@ -1,6 +1,6 @@
-"""Enable the F01 demo login on the same synthetic P01 customer in a dedicated DB.
-No default password/hash; no shared DB reset; no actual login/API implementation.
-Requires Python 3 and PostgreSQL psql; hash is sent via COPY stdin, not argv/SQL literal.
+"""전용 검토 DB에서 합성 P01의 동일 내부 ID로 F01 시연 계정을 활성화한다.
+기본 비밀번호/해시, 공유 DB 초기화 및 실제 로그인 API 구현은 포함하지 않는다.
+Python 3 및 psql이 필요하며 해시는 CLI 인자 대신 COPY 표준 입력으로 전달한다.
 """
 import os
 import re
@@ -10,15 +10,15 @@ import sys
 
 DB = "payday_seed_review"
 if os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != DB:
-    raise SystemExit("Explicit confirmation of the dedicated demo DB is required.")
+    raise SystemExit("전용 시연 검토 DB 사용 확인값이 필요합니다.")
 if os.environ.get("PGDATABASE") != DB or not os.environ.get("PGHOST") or not os.environ.get("PGUSER"):
-    raise SystemExit("Set PGDATABASE=payday_seed_review, PGHOST and PGUSER for the approved isolated instance.")
+    raise SystemExit("승인된 격리 인스턴스의 PGDATABASE=payday_seed_review, PGHOST, PGUSER를 설정하세요.")
 hash_value = os.environ.get("PAYDAY_DEMO_PASSWORD_HASH", "")
-# Raw BCrypt with cost 10-14 (proposed #15 encoder contract).
+# Raw BCrypt cost 10~14 (#15 인증 인코더 계약 제안).
 if not re.fullmatch(r"\$2[aby]\$(?:10|11|12|13|14)\$[./A-Za-z0-9]{53}", hash_value):
-    raise SystemExit("A valid-format raw BCrypt hash (cost 10-14) is required; no plaintext/default.")
+    raise SystemExit("유효한 형식의 raw BCrypt 해시(cost 10~14)가 필요합니다. 평문이나 기본값은 허용하지 않습니다.")
 if shutil.which("psql") is None:
-    raise SystemExit("Install the PostgreSQL psql client.")
+    raise SystemExit("PostgreSQL psql 클라이언트를 설치하세요.")
 sql = """BEGIN;
 SET LOCAL search_path TO public, pg_temp;
 SET LOCAL lock_timeout TO '5s';
@@ -64,7 +64,7 @@ END $activate$;
 COMMIT;
 """
 env = dict(os.environ)
-# Do not pass the credential to subprocess env; psql receives COPY data over stdin.
+# 하위 프로세스 환경에 인증값을 전달하지 않는다. psql에는 COPY 표준 입력으로 전달한다.
 env.pop("PAYDAY_DEMO_PASSWORD_HASH", None)
 env.pop("PAYDAY_DEMO_DB_CONFIRM", None)
 try:
@@ -74,8 +74,8 @@ try:
         check=False,
     )
 except (OSError, subprocess.TimeoutExpired):
-    raise SystemExit("Demo activation could not be confirmed; inspect the isolated DB without logging credentials.")
+    raise SystemExit("시연 계정 활성화를 확인하지 못했습니다. 인증값을 출력하지 말고 격리 DB 상태를 확인하세요.")
 if result.returncode:
-    # Database diagnostics could include COPY input; never print raw stdout/stderr.
-    raise SystemExit("Demo activation rejected or not confirmed; check dedicated DB, pristine seed, and permissions.")
-print("Demo account activated: P01 customer -> payday (same internal ID).")
+    # DB 오류 정보에 COPY 입력이 포함될 수 있으므로 원본 stdout/stderr는 출력하지 않는다.
+    raise SystemExit("시연 계정 활성화가 거부되었거나 확인되지 않았습니다. 전용 DB, 초기 Seed 상태와 권한을 확인하세요.")
+print("시연 계정 활성화 완료: P01 → payday (동일 내부 ID 유지).")

@@ -1,4 +1,4 @@
--- Latest v2.1 reference schema, isolated synthetic seed only. Preserves all existing nonzero expected counts.
+-- 최신 v2.1 참고 스키마 / 합성 검토 DB 전용. 금융 값은 유지하고 조회 근거 3건을 추가한다.
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 DO $guard$ BEGIN IF current_database() <> 'payday_seed_review' THEN RAISE EXCEPTION 'Use payday_seed_review only'; END IF; END $guard$;
@@ -35,7 +35,7 @@ SELECT 'expense_schedule' AS table_name, 15::bigint AS expected, COUNT(*) AS act
 UNION ALL
 SELECT 'finance_connection' AS table_name, 2::bigint AS expected, COUNT(*) AS actual FROM public.finance_connection
 UNION ALL
-SELECT 'finance_sync' AS table_name, 75::bigint AS expected, COUNT(*) AS actual FROM public.finance_sync
+SELECT 'finance_sync' AS table_name, 78::bigint AS expected, COUNT(*) AS actual FROM public.finance_sync
 UNION ALL
 SELECT 'financial_product' AS table_name, 5::bigint AS expected, COUNT(*) AS actual FROM public.financial_product
 UNION ALL
@@ -99,7 +99,7 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.execution_check) <> 0 THEN RAISE EXCEPTION 'execution_check: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.expense_schedule) <> 15 THEN RAISE EXCEPTION 'expense_schedule: expected 15 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.finance_connection) <> 2 THEN RAISE EXCEPTION 'finance_connection: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.finance_sync) <> 75 THEN RAISE EXCEPTION 'finance_sync: expected 75 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.finance_sync) <> 78 THEN RAISE EXCEPTION 'finance_sync: expected 78 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.financial_product) <> 5 THEN RAISE EXCEPTION 'financial_product: expected 5 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.fund_reservation) <> 2 THEN RAISE EXCEPTION 'fund_reservation: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.loan) <> 2 THEN RAISE EXCEPTION 'loan: expected 2 rows'; END IF;
@@ -133,6 +133,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM securities_holding c JOIN product_terms x ON c.applied_terms_id=x.id WHERE c.product_id IS DISTINCT FROM x.product_id) THEN RAISE EXCEPTION 'securities_holding.applied_terms_id product mismatch'; END IF;
   IF EXISTS (SELECT 1 FROM securities_holding c JOIN product_score_evidence x ON c.score_evidence_id=x.id WHERE c.product_id IS DISTINCT FROM x.product_id) THEN RAISE EXCEPTION 'securities_holding.score_evidence_id product mismatch'; END IF;
   IF EXISTS (SELECT 1 FROM savings_benefit_progress p JOIN savings_contract c ON c.id=p.contract_id JOIN savings_benefit b ON b.id=p.benefit_id WHERE p.terms_id IS DISTINCT FROM c.applied_terms_id OR p.terms_id IS DISTINCT FROM b.terms_id) THEN RAISE EXCEPTION 'benefit terms mismatch'; END IF;
+  IF EXISTS (SELECT 1 FROM savings_deposit d JOIN savings_contract c ON c.id=d.contract_id LEFT JOIN finance_sync s ON s.id=d.sync_id WHERE s.id IS NULL OR s.user_id IS DISTINCT FROM c.user_id OR s.range_start IS NULL OR s.range_end IS NULL OR d.transaction_date NOT BETWEEN s.range_start AND s.range_end) THEN RAISE EXCEPTION 'Savings deposit lookup range or owner mismatch'; END IF;
+  IF EXISTS (SELECT 1 FROM finance_sync s WHERE s.endpoint_code='BANK-004' AND s.lookup_status='SUCCESS' AND s.result_count IS DISTINCT FROM ((SELECT count(*) FROM bank_transaction b WHERE b.sync_id=s.id) + (SELECT count(*) FROM savings_deposit d WHERE d.sync_id=s.id))) THEN RAISE EXCEPTION 'BANK-004 lookup result count mismatch'; END IF;
+  IF (SELECT count(*) FROM finance_sync WHERE scope_key LIKE '%:MOCK_SAVINGS_HISTORY' AND source_system='MOCK_MYDATA' AND endpoint_code='BANK-004') <> 3 OR (SELECT count(*) FROM savings_deposit d JOIN finance_sync s ON s.id=d.sync_id WHERE s.scope_key LIKE '%:MOCK_SAVINGS_HISTORY') <> 24 THEN RAISE EXCEPTION 'Historical savings lookup coverage mismatch'; END IF;
 END $verify$;
 SELECT u.login_id,a.source_account_key,a.balance,a.withdrawable_amount FROM bank_account a JOIN users u ON u.id=a.user_id WHERE u.login_id='P01' ORDER BY a.source_account_key;
 SELECT u.login_id,r.reservation_key,r.reserved_amount,r.remaining_amount,f.occurrence_key,f.scheduled_date,f.expected_processing_date,f.amount FROM fund_reservation r JOIN users u ON u.id=r.user_id JOIN planned_cashflow f ON f.id=r.planned_cashflow_id ORDER BY u.login_id;

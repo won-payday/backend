@@ -8,7 +8,19 @@
 - mydata_projections.json: MYDATA_MAPPING.md 15개 영역 선별 필드 투영, 실제 API 응답/완전 provider schema 아님. 메타 mock wrapper, 코드표·필수값 미확인 null/생략, 가명 ID만. 실제 DTO/인증 검증 별도. BANK-004 투영은 적금 전체 납입을 포함해 공통 조회 메타 기간과 다를 수 있으며 실제 호출 단위별 완전한 응답을 뜻하지 않음.
 - customer_debt_input.json: P01 이전 debt-input에 상환·예정 지출 연결. 독립 기대값 미포함. 기존 테스트 fixture는 변경 없음. 미래 원리금 분해 null, 총 50만 plannedCashflows에서 확인, 중복 합산 금지.
 - seed_customers.sql: 별도 개인 PostgreSQL 17 DB 이름 payday_seed_review만 허용. PR #48 schema.sql, seed_products.sql 먼저. 기존 고객/모의 약정 중복은 오류/롤백. 기존 상품 code를 사용해 내부 PK 연결, RETURNING id. 본 SQL이 Q001~Q003 포함하므로 별도 seed_repayment_quotes.sql 중복 실행 금지. 로그인 테스트용 사용자 아님. 
-- 예시 (개인 DB): createdb payday_seed_review; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f schema.sql; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f ../seed_products.sql; psql -d payday_seed_review -v ON_ERROR_STOP=1 -f seed_customers.sql. DB 접속 설정은 팀 로컬 환경. 
+- 재현이 필요한 경우에만 아래 명령을 저장소 루트에서 실행합니다. 기존 데이터가 없는 별도 개인 검토 DB `payday_seed_review`가 준비되어 있어야 합니다. 현재 archive/v2.0 DDL은 당시 커밋과 동일하지 않으므로 원본 커밋을 고정합니다. v2.1 DDL과 혼용하지 않습니다.
+
+```bash
+git fetch origin 2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec &&
+ddl="$(mktemp)" &&
+git show 2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec:docs/erd/v2.0/schema.sql > "$ddl" &&
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f "$ddl" &&
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v1/seed_products.sql &&
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v1/customer/seed_customers.sql &&
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v1/verify_seed_counts.sql
+```
+
+실패하면 중단하고 원인을 확인합니다. 임시 DDL 파일은 확인 후 삭제하세요. 기존 DB를 삭제하거나 덮어쓰지 않습니다. 최신 v2.1에서는 이 고객 SQL을 실행하지 않습니다.
 - validation.json: 열·타입·필수·FK·단순 enum·unique·잔액/납입/청구/견적 합계 정적 검사. 모든 SQL CHECK나 실제 실행을 증명하지 않음. PostgreSQL/Repository/LLM/CI/실제 provider DTO NOT_RUN. 기대값은 별도 테스트 fixtures 및 검산 시트에서만 사용.
 
 - v1.1: 고객 Enum 167개 값 정규화, 약정 JSON에 기존 검증 상세 보존. 상품 Seed v1.1의 정규 코드와 연계. 공식 약정 및 금융 값 변경 없음. 실제 SQL 실행 NOT_RUN.
