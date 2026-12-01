@@ -1,6 +1,6 @@
 # 우리WON 페이데이 API 명세 v0.2.0-review
 
-> 2026-12-01 · **리뷰 초안 (미승인/미구현)**. 기획안 12/01 11:17, 산출물 3-2 및 3-3, ERD v2.1 #48, AI v4 #52 기준. 구글 산출물의 기존 API-01~27 식별자·경로를 우선 유지하고 API-28(로그인), API-29(실행 전 확인)를 보완했다. 11/30 v0.1.0은 [이전 커밋](https://github.com/won-payday/backend/blob/6a8d39a463d4975ba104789398aaedfe3ecb8687/docs/api/openapi.yaml)에서 확인한다. 아직 팀 승인된 REST 기준선은 없다.
+> 2026-12-01 · **리뷰 초안 (미승인/미구현)**. [최신 노션 기획안](https://app.notion.com/p/2026-12-01-11-17-4293c9cbb5a4801684a9d1a5f0994324)(12/01 11:17) 및 이후 팀 결정이 최우선. 이전 3-2 기능 명세와 API 가안은 식별자·경로 추적용이며 기획과 충돌하면 최신 기획 적용. ERD v2.1 #48, AI v4 #52와 정합화. 구글 산출물의 기존 API-01~27 식별자·경로를 우선 유지하고 API-28(로그인), API-29(실행 전 확인)를 보완했다. 11/30 v0.1.0은 [이전 커밋](https://github.com/won-payday/backend/blob/6a8d39a463d4975ba104789398aaedfe3ecb8687/docs/api/openapi.yaml)에서 확인한다. 아직 팀 승인된 REST 기준선은 없다.
 
 ## 확정된 로그인 방식 (12/01)
 
@@ -23,7 +23,7 @@ ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전�
 | API-03 | F03 | POST | `/api/v1/syncs` | 동의 범위 모의 조회 시작 | 202 Sync | P0 |
 | API-04 | F03 | GET | `/api/v1/syncs/{syncId}` | 조회 상태·실패 범위 확인 | 200 Sync | P0 |
 | API-05 | F04, F05 | GET | `/api/v1/assets` | 계좌·개별 보유 상품·현재 구성 점수 | 200 Assets | P0 |
-| API-06 | F05 (정책 확인) | PUT | `/api/v1/settings/asset-goal` | 장기 목표 구성 점수 저장 (리뷰) | 200 Goal | P1 |
+| API-06 | F05 (이전 ID 참고) | PUT | `/api/v1/settings/asset-goal` | 장기 목표 자산 구성 점수 설정·저장 | 200 Goal | P0 |
 | API-07 | F06 | PUT | `/api/v1/settings/payroll` | 급여·생활비 계좌와 급여일·알림 저장 | 200 Settings | P0 |
 | API-08 | F07, F08 | GET | `/api/v1/expenses` | 정기지출 및 분류 확인 후보 조회 | 200 Expenses | P0 |
 | API-09 | F07 | PATCH | `/api/v1/expenses` | 정기지출 일괄 반영 | 200 Expenses | P0 |
@@ -48,7 +48,7 @@ ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전�
 | API-28 | F01 | POST | `/api/v1/auth/login` | 모의 고객 ID·비밀번호 로그인 | 200 LoginData | P0 |
 | API-29 | F22 | POST | `/api/v1/plans/{planId}/items/{itemId}/execution-check` | 모의 실행 전 금액·견적·잔액 확인 | 200 ExecutionCheck | P0 |
 
-세부 요청·응답 필드 및 타입, 인증·헤더·오류는 OpenAPI를 기준으로 한다. 내부 모델의 snake_case와 외부 REST camelCase는 서버에서 변환. API는 검증 및 마스킹된 고객용 결과만 노출한다. API-06은 기획/기능 명세 불일치로 리뷰 필요. API-12는 프론트에서 호출하지 않는다.
+세부 요청·응답 필드 및 타입, 인증·헤더·오류는 OpenAPI를 기준으로 한다. 내부 모델의 snake_case와 외부 REST camelCase는 서버에서 변환. API는 검증 및 마스킹된 고객용 결과만 노출한다. API-06 목표 점수 설정은 최신 기획의 MVP 범위. 이전 F05 내용은 개정 대상. API-12는 프론트에서 호출하지 않는다.
 
 ## 검증
 정적 생성 검사: operationId 29개 유일, 모든 내부 ref 및 path parameter 대조, 56개 요청/응답·공통 오류 예시, 10개 별도 Mock 구조 검사. 세 후보·수정안 신규 합계 3,200,000원 산술 확인. 공식 OpenAPI validator/실제 Swagger·Gradle·CI·DEV/API 호출·금융 검산 미실행. 이 문서는 구현 및 금융 실행을 보장하지 않는다.
