@@ -207,7 +207,7 @@ flowchart LR
 | --- | --- |
 | [ERD](ERD.md), [DB 명세서](DATA_DICTIONARY.md), [테이블 생성 SQL](schema.sql) | v2.1 리뷰 반영 완료(41개 테이블, 677개 컬럼) |
 | [금융 데이터 PR #60](https://github.com/won-payday/backend/pull/60) | 기존 데이터 16행에 상품·약정 참조 정보만 추가 완료 |
-| [API PR #50](https://github.com/won-payday/backend/pull/50), [AI 계약 PR #52](https://github.com/won-payday/backend/pull/52) | 실행 실패·복구·재요청 규칙은 #50에서 함께 정합화 예정. 요청·응답 필드 구조 유지. 나머지 질문 상태·AI 계약은 후속 확인 필요 |
+| [API PR #50](https://github.com/won-payday/backend/pull/50), [AI 계약 PR #52](https://github.com/won-payday/backend/pull/52) | [API 실행 계약 수정 커밋](https://github.com/won-payday/backend/commit/c738083d91a26ea4400e05380c5d5d74bf6a98c9) 반영 완료. API-22/23/29 및 프론트 가이드 보완, 요청·응답 필드 구조 유지. 나머지 질문 상태·AI 계약은 후속 확인 필요 |
 | [백엔드 통합 PR #65](https://github.com/won-payday/backend/pull/65) | Entity·Repository 및 서비스 코드 반영 필요 |
 | [구글 산출물 DB 설계](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=7#gid=7) · [DB 명세서](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=8#gid=8) | 리뷰 승인 후 최신 컬럼·제약에 맞춰 갱신 필요 |
 
@@ -231,7 +231,7 @@ flowchart LR
 
 ### 추가 검증 및 개발 항목
 
-- [ ] PostgreSQL 17의 새로운 개인 검토 DB에서 테이블 생성 및 금융 데이터 512행 적재
+- [ ] PostgreSQL 17의 새로운 개인 검토 DB에서 최신 #48의 참고 SQL로 테이블 생성 및 기존 #60 금융 데이터 512행 적재. #60 가이드의 DDL 링크는 이전 리뷰 커밋이므로 검증 시 최신 #48의 schema.sql을 사용
 - [ ] [정상 데이터 및 비정상 입력 12건 검증](https://github.com/won-payday/backend/blob/6a460654e3d18fae5282e35cb4342a4247e50ebc/docs/seed/v2.1/README.md) 실행
 - [ ] 최신 ERD와 Java Entity·Repository 및 API·AI 계약 일치 확인
 - [ ] 자금 중복 사용, 중복 실행, 실패 시 전체 취소 등 실제 서비스 동시성·통합 테스트
