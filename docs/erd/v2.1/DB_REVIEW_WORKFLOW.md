@@ -14,7 +14,7 @@
 
 ### 카탈로그 대조
 
-- 39개 테이블, 641개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 8개), PK 39개, 단일 FK 114개, UNIQUE 46개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 38개를 확인한다. #66의 Hibernate 생성 테스트는 223개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구의 CHECK는 이름/유효 상태 검사이며 모든 의미가 검증되는 것은 아니다. 실제 DEV는 동일 승인 Entity 및 스키마를 대조하고 변경 이력이 다르면 중단한다.
+- 39개 테이블, 641개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 8개), PK 39개, 단일 FK 114개, UNIQUE 46개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 38개를 확인한다. #66의 Hibernate 생성 테스트는 223개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 223개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
 - 복합 FK 12개(계좌/고객·상품/약정·계획/버전 소유 관계), 부분 UNIQUE INDEX 4개(유효 승인/진행 중 실행/확보금 연결/이전 항목 연결)는 별도 보완 SQL을 사용한다. 정확히 존재하는 것은 생략한다. 잘못된 동일 이름/제약, 기존 데이터, 권한 불일치 시 실패·롤백한다. 참고 DDL 전체 재실행, 제약 임의 삭제 금지.
 - 일반 인덱스 11개 및 부분 인덱스 4개는 최신 참고 DDL의 15개 인덱스 기준이다. DB에서 실제로 생성된 것인지 검증한다. 새 확장/의존성은 설치하지 않는다.
 
@@ -23,14 +23,14 @@
 `JPA Seed 검증`은 PostgreSQL 17 격리 CI에서 다음을 수행한다.
 
 1. 참고 DDL 없이 빈 DB에서 `HibernateSchemaCreationTest` 실행 → 실제 Hibernate update로 테이블 생성 및 #66 카탈로그 대조.
-2. 보완 전 Seed 거부 → 복합 FK 12개와 부분 인덱스 4개 보완 → 동일 보완 재실행 → 카탈로그 검증.
+2. 보완 전 Seed 거부 → 복합 FK 12개와 부분 인덱스 4개 보완 → 동일 보완 재실행 → 카탈로그 검증. 합성 CI에서만 CHECK(true), 동일 키 CASCADE/지연 FK, 'PEN DING' 부분 인덱스를 의도적으로 구성하여 검사/보완 거부 및 기존 정의 보존을 재현한다. 접속 모드/TLS/식별값의 단위 테스트도 실행한다.
 3. 합성 P03 삽입을 의도적으로 실패시켜 상품/고객 전체 롤백 확인 → 오류 제거 → 상품/고객/검증을 한 트랜잭션으로 적재(515행). 이미 데이터가 있으면 재적재/초기 보완 거부.
 4. #60의 12개 부정 데이터 검증과 [추가 6개 제약 검증](verify_hibernate_constraints.sql)을 수행하고 테스트 행은 롤백.
 5. 별도 Spring 테스트 컨텍스트에서 Hibernate update 재기동 및 Repository 읽기/타 고객 접근 거부/금융 데이터 조회/기존 확보금·납입 조회 근거 검증. 재기동 후 카탈로그와 515행 재검증. #24 공통 금융 DTO 및 실제 AI 호출은 포함하지 않는다. 조회 기대값은 [고정 합성 Seed fixture](../../../src/test/resources/fixtures/verification/v2.1/seed-read-expected.json)에서 읽고 저장 값(잔액·확보금·위험등급 점수)을 계산으로 다시 만들지 않는다. 출처는 #60의 validation.json 및 customer_seed.json의 고정 커밋/Blob이며 독립 금융 계산 58건의 기대값과 구분한다.
 6. 격리 DB의 pg_dump/pg_restore로 별도 빈 복구 검증 DB에 복원한 뒤 [복원 검증 SQL](verify_backup_roundtrip.sql)로 모든 행의 비교용 해시, 컬럼, 제약, 인덱스, 시퀀스 정의 및 is_called를 대조한다. CHECK는 PostgreSQL 임시 테이블에서 동일한 파서로 다시 해석한 정의와 원래 제약의 상태를 비교한다. 실제 차이를 무시하지 않으며 불일치 시 합성 데이터 해시/카탈로그의 차이를 기록하고 실패한다. 실제 데이터나 비밀값을 출력·업로드하지 않는다.
 7. P01 내부 ID 보존 및 시연 계정 활성화, 다른 해시로 재실행 거부와 최초 저장 해시 보존을 확인한다. 실제 로그인 API는 #15에서 검증한다.
 
-개인 환경에서도 동일한 검증이 필요하면 반드시 별도의 빈 PostgreSQL 17 `payday_seed_review`를 준비한다. 참고 DDL을 먼저 실행하지 않는다. 검증용 환경변수 `PAYDAY_JPA_TEST_DB_URL`은 localhost 또는 127.0.0.1:5432의 payday_seed_review만 허용하고, 사용자/비밀번호는 개인 격리 DB 값만 사용한다. `PAYDAY_JPA_CREATE_TEST=true`로 생성 테스트를 실행하고, 검토 모드로 보완/적재/verify 후 `PAYDAY_JPA_INTEGRATION_TEST=true`로 조회 테스트를 실행한다.
+개인 환경에서 아래 기본 적재·조회 및 18개 부정 데이터 검증을 수행하려면 반드시 별도의 빈 PostgreSQL 17 `payday_seed_review`를 준비한다. 참고 DDL을 먼저 실행하지 않는다. 검증용 환경변수 `PAYDAY_JPA_TEST_DB_URL`은 localhost 또는 127.0.0.1:5432의 payday_seed_review만 허용하고, 사용자/비밀번호는 개인 격리 DB 값만 사용한다. `PAYDAY_JPA_CREATE_TEST=true`로 생성 테스트를 실행하고, 검토 모드로 보완/적재/verify 후 `PAYDAY_JPA_INTEGRATION_TEST=true`로 조회 테스트를 실행한다.
 
 ```bash
 ./gradlew test --tests '*HibernateSchemaCreationTest'
@@ -39,11 +39,14 @@ python scripts/dev_seed_v21.py --mode review --action constraints
 python scripts/dev_seed_v21.py --mode review --action check
 python scripts/dev_seed_v21.py --mode review --action seed
 python scripts/dev_seed_v21.py --mode review --action verify
+psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/verify_hibernate_constraints.sql
 ./gradlew test --tests '*SeedJpaReadIntegrationTest'
+python scripts/dev_seed_v21.py --mode review --action check
 python scripts/dev_seed_v21.py --mode review --action verify
 ```
 
-위 명령은 단계별 성공 확인 후 다음 단계로 진행한다. Windows에서는 `gradlew.bat` 사용. Python 3, psql 및 개인 격리 DB 접속 환경변수가 필요하다. 테스트 실행 조건이 충족되지 않아 skipped이면 통과가 아니다. 실제 #13 CI 결과는 PR에서 확인한다.
+위 명령은 단계별 성공 확인 후 다음 단계로 진행한다. Windows에서는 `gradlew.bat` 사용. Python 3, psql 및 개인 격리 DB 접속 환경변수가 필요하다. 테스트 실행 조건이 충족되지 않아 skipped이면 통과가 아니다. 12개 기존 부정 검증은 verify_integrity.sql, 추가 6개는 verify_hibernate_constraints.sql에서 실행한다. 위 로컬 명령은 잘못된 스키마 정의 유도, P03 적재 실패 유도 및 백업/복원 비교·계정 활성화/중복 거절을 포함하지 않는다. 이 추가 검증의 실행 절차는 [JPA Seed CI](../../../.github/workflows/jpa-review.yml)에 있으며, 기본 로컬 검증 성공을 전체 CI 성공으로 간주하지 않는다. 실제 #13 CI 결과는 PR에서 확인한다.
 
 ## 3. 기존 DEV 최초 적용 (운영자 절차, 미실행)
 
@@ -62,13 +65,15 @@ $env:PAYDAY_DEV_SEED_CONFIRM = "DEV:${env:PGHOST}:${env:PGPORT}/${env:PGDATABASE
 # 읽기 전용: 기존 DB의 테이블/컬럼/행 수 조사 (Hibernate 기동 전에 수행)
 python scripts/dev_seed_v21.py --mode dev --action inventory
 # 실제 빈 DB 확인 후 승인된 기존 WAS 배포/기동 경로로 JPA 스키마 생성.
-# 읽기 전용: Hibernate가 생성한 스키마 확인
-python scripts/dev_seed_v21.py --mode dev --action inspect
-# 인프라가 명시적 보완 SQL 적용 경로와 담당자를 승인한 경우에만 아래 설정/실행.
-# 직접 DDL 금지 정책이 유지되는 경우 실행하지 말고 승인된 실행 방식 확정.
+# 인프라가 독립적으로 확인한 클러스터 식별자/DB OID 및 TEMP/DDL 권한이 필요하다.
+# 원격 직접 접속이면 PGSSLMODE=verify-full 및 승인된 CA를 설정한다.
+# 직접 DDL 금지 정책의 승인 경로를 확인하기 전에는 inventory 이후 실행하지 않는다.
+$env:PAYDAY_DEV_SYSTEM_IDENTIFIER = "<infra-verified-system-identifier>"
+$env:PAYDAY_DEV_DATABASE_OID = "<infra-verified-database-oid>"
 $env:PAYDAY_DEV_DDL_CONFIRM = "APPROVED:$env:PAYDAY_DEV_SEED_CONFIRM"
+# public 읽기 + TEMP 파서 검증(ROLLBACK)
+python scripts/dev_seed_v21.py --mode dev --action inspect
 python scripts/dev_seed_v21.py --mode dev --action constraints
-Remove-Item Env:PAYDAY_DEV_DDL_CONFIRM -ErrorAction SilentlyContinue
 python scripts/dev_seed_v21.py --mode dev --action check
 python scripts/dev_seed_v21.py --mode dev --action seed
 python scripts/dev_seed_v21.py --mode dev --action verify
@@ -76,10 +81,13 @@ python scripts/dev_seed_v21.py --mode dev --action verify
 python scripts/activate_demo_account.py --dev
 Remove-Item Env:PAYDAY_DEMO_PASSWORD_HASH -ErrorAction SilentlyContinue
 Remove-Item Env:PAYDAY_DEV_SEED_CONFIRM -ErrorAction SilentlyContinue
+Remove-Item Env:PAYDAY_DEV_DDL_CONFIRM -ErrorAction SilentlyContinue
+Remove-Item Env:PAYDAY_DEV_SYSTEM_IDENTIFIER -ErrorAction SilentlyContinue
+Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 ```
 
-- `inventory`는 읽기 전용 테이블·컬럼·행 수 조회다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 39개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
-- 대상 확인값, 별도의 DDL 승인 확인값, PostgreSQL 17·Primary·DB명/role 검사는 오입력 방지용이지 실제 승인이나 서버 환경 인증을 대체하지 않는다. PRD에서 쓰지 않는다. 이름이 운영용인지 판별할 수 없는 호스트/DB는 담당자가 직접 확인한다. `review`는 로컬 전용 DB만 허용한다.
+- `inventory`는 `BEGIN READ ONLY`로 테이블·컬럼·행 수만 조회한다. `inspect`/`check`/`verify`는 public 업무 테이블을 조회하고 기대 제약 파싱용 세션 TEMP 테이블·인덱스만 생성/삭제하며 마지막에 ROLLBACK한다(엄밀한 READ ONLY 트랜잭션은 아님). TEMP 권한 및 인프라 승인 없이 DEV에서 실행하지 않는다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 39개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
+- 대상 확인값과 별도 TEMP/DDL 확인값에 더해 PostgreSQL 17·Primary·DB명/role 및 인프라가 독립 확인한 클러스터 system_identifier·DB OID를 대조한다(inventory 제외). pg_control_system() 실행 권한이 없거나 값이 다르면 중단하며 이 PR에서 권한을 자동 부여하지 않는다. 직접 원격 접속은 PGSSLMODE=verify-full 및 승인 CA가 필요하고 루프백/승인된 SSH 터널은 유지한다. 이 값들은 오입력 방지용이며 실제 승인이나 서버 권한 자체의 증명이 아니다. 식별값의 신뢰 가능한 제공/실행 주체 및 권한 확인은 #70의 실제 적용 선행 조건이다. PRD에서 쓰지 않는다. `review`는 로컬 전용 DB만 허용한다.
 - `verify`는 활성화 전 초기 Seed 전용이다. 활성화/시연 후에는 초기 행 수와 상태를 강제하지 않는다. 반복 시연의 고객 단위 복원은 #67, 실제 인증은 #15에서 별도 구현한다.
 
 ## 4. 기존 데이터가 있는 DB의 변경/복구

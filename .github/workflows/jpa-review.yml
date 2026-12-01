@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
+      - 'src/test/resources/fixtures/verification/v2.1/**'
+      - 'scripts/test_dev_seed_v21.py'
       - 'docs/erd/**'
       - 'docs/seed/**'
       - 'scripts/dev_seed_v21.py'
@@ -74,10 +76,63 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile scripts/dev_seed_v21.py scripts/activate_demo_account.py scripts/project_seed_v21.py
+          python3 -m unittest discover -s scripts -p 'test_dev_seed_v21.py'
+          # 격리 CI의 실제 PostgreSQL에서 식별값 일치/불일치 SQL을 검증한다.
+          # DEV 명령 경로 자체를 허용하는 것이 아니라 begin()의 DB 가드만 테스트한다.
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os
+          import subprocess
+          from dev_seed_v21 import begin, run_psql
+          conn = tuple(os.environ[key] for key in ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER"))
+          assert conn[0] == "127.0.0.1" and conn[2] == "payday_seed_review"
+          def scalar(query):
+              return subprocess.check_output(["psql", "-X", "-w", "-Atc", query], text=True).strip()
+          system_id = scalar("SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+          db_oid = scalar("SELECT oid::text FROM pg_catalog.pg_database WHERE datname=current_database()")
+          os.environ["PAYDAY_DEV_SYSTEM_IDENTIFIER"] = system_id
+          os.environ["PAYDAY_DEV_DATABASE_OID"] = db_oid
+          def verify_identity():
+              run_psql(conn, begin(conn, "check", read_only=True, mode="dev") + "ROLLBACK;", show_review_errors=True)
+          verify_identity()
+          for key, actual in (("PAYDAY_DEV_SYSTEM_IDENTIFIER", system_id), ("PAYDAY_DEV_DATABASE_OID", db_oid)):
+              os.environ[key] = "1" if actual != "1" else "2"
+              try:
+                  verify_identity()
+              except SystemExit:
+                  pass
+              else:
+                  raise AssertionError("불일치 식별값이 허용되었습니다: " + key)
+              finally:
+                  os.environ[key] = actual
+          verify_identity()
+          PY
           python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
           cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
           python3 scripts/dev_seed_v21.py --mode review --action inventory
           python3 scripts/dev_seed_v21.py --mode review --action inspect
+          # CI 합성 스키마만 의도적으로 변경하여 실제 카탈로그 비교의 거부 경로를 재현한다.
+          expect_rejected() {
+            local action="$1" expected="$2" output
+            if output="$(python3 scripts/dev_seed_v21.py --mode review --action "$action" 2>&1)"; then
+              echo "잘못된 스키마가 허용되었습니다: $action"; exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -Fq "$expected" <<< "$output"
+          }
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.loan RENAME CONSTRAINT ck_loan_erd_v21 TO ck_ci_original_loan;
+          ALTER TABLE public.loan ADD CONSTRAINT ck_loan_erd_v21 CHECK (true);
+          SQL
+          expect_rejected inspect 'Missing or invalid CHECK: loan'
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.loan DROP CONSTRAINT ck_loan_erd_v21;
+          ALTER TABLE public.loan RENAME CONSTRAINT ck_ci_original_loan TO ck_loan_erd_v21;
+          ALTER TABLE public.payday_setting ADD CONSTRAINT fk_ci_bad_salary FOREIGN KEY (user_id, salary_account_id) REFERENCES public.bank_account (user_id,id) ON DELETE CASCADE;
+          SQL
+          expect_rejected constraints 'Unexpected composite FK semantics: fk_v21_01_payday_setting'
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_constraint WHERE conname='fk_ci_bad_salary' AND confdeltype='c'")" = 1
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_constraint WHERE conname='fk_v21_01_payday_setting'")" = 0
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.payday_setting DROP CONSTRAINT fk_ci_bad_salary'
           if python3 scripts/dev_seed_v21.py --mode dev --action seed; then
             echo 'DEV 모드에서 검토 DB가 허용되었습니다'; exit 1
           fi
@@ -86,6 +141,24 @@ jobs:
           fi
           python3 scripts/dev_seed_v21.py --mode review --action constraints
           python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          # 정상 FK와 잘못된 FK가 같이 존재하거나, 인덱스 리터럴이 다르면 거부한다.
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.payday_setting ADD CONSTRAINT fk_ci_bad_salary FOREIGN KEY (user_id, salary_account_id) REFERENCES public.bank_account (user_id,id) ON UPDATE CASCADE DEFERRABLE;
+          SQL
+          expect_rejected check 'Missing composite FK: payday_setting user_id, salary_account_id'
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.payday_setting DROP CONSTRAINT fk_ci_bad_salary;
+          ALTER INDEX public.ux_execution_pending_item RENAME TO ux_ci_original_pending_item;
+          CREATE UNIQUE INDEX ux_execution_pending_item ON public.allocation_execution (item_id) WHERE execution_kind='MOCK_APPROVED' AND status='PEN DING';
+          SQL
+          expect_rejected check 'Missing or invalid partial unique index: ux_execution_pending_item'
+          expect_rejected constraints 'Unexpected partial unique index definition: ux_execution_pending_item'
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_index WHERE indexrelid='public.ux_execution_pending_item'::regclass AND pg_get_expr(indpred,indrelid) LIKE '%PEN DING%'")" = 1
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          DROP INDEX public.ux_execution_pending_item;
+          ALTER INDEX public.ux_ci_original_pending_item RENAME TO ux_execution_pending_item;
+          SQL
           python3 scripts/dev_seed_v21.py --mode review --action check
           # 격리 CI에서만 P03 삽입 실패를 유도하여 상품과 고객이 함께 롤백되는지 확인한다.
           psql -X -w -q -v ON_ERROR_STOP=1 -c "ALTER TABLE public.users ADD CONSTRAINT ck_ci_seed_rollback CHECK (login_id <> 'P03')"

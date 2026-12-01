@@ -72,7 +72,7 @@ if (sql.count("BEGIN;\n") != 1 or sql.count("\nCOMMIT;\n") != 1
 body = sql.removeprefix("BEGIN;\n").removesuffix("COMMIT;\n")
 body = body.replace("current_database() <> 'payday_seed_review'",
                     "current_database() <> " + literal(DB), 1)
-payload = (begin(connection, "activate") + lock_all()
+payload = (begin(connection, "activate", mode=mode) + lock_all()
            + (schema_checks(full=True) if full_schema else "")
            + verify_seed(connection) + body + "\nCOMMIT;\n")
 run_psql(connection, payload)
