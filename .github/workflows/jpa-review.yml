@@ -141,25 +141,18 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U wlp -d payday_seed_review -Fc --no-owner --no-privileges > "$tmp/seed.dump"
           docker exec "$PG_CONTAINER" createdb -U wlp payday_seed_recovery_review
           docker exec -i "$PG_CONTAINER" pg_restore -U wlp -d payday_seed_recovery_review --no-owner --no-privileges --exit-on-error --single-transaction < "$tmp/seed.dump"
-          cat > "$tmp/fingerprint.sql" <<'SQL'
-          SELECT format('SELECT %L, count(*), md5(COALESCE(string_agg(to_jsonb(t)::text, ''|'' ORDER BY t.id), '''')) FROM public.%I t;', tablename, tablename)
-          FROM pg_tables WHERE schemaname='public' ORDER BY tablename COLLATE "C"
-          \gexec
-          SELECT 'CONSTRAINT', t.relname, c.conname, pg_get_constraintdef(c.oid)
-          FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
-          JOIN pg_namespace n ON n.oid=t.relnamespace
-          WHERE n.nspname='public' ORDER BY t.relname, c.conname;
-          SELECT 'INDEX', tablename, indexname, indexdef
-          FROM pg_indexes WHERE schemaname='public' ORDER BY tablename, indexname;
-          SELECT 'SEQUENCE', sequencename, last_value
-          FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename;
-          SQL
           for db in payday_seed_review payday_seed_recovery_review; do
-            docker exec -i "$PG_CONTAINER" psql -U wlp -d "$db" -X -At -v ON_ERROR_STOP=1 < "$tmp/fingerprint.sql" > "$tmp/$db.txt"
+            docker exec -i "$PG_CONTAINER" psql -X -q -At -U wlp -d "$db" -v ON_ERROR_STOP=1 \
+              < docs/erd/v2.1/verify_backup_roundtrip.sql > "$tmp/$db.txt"
           done
-          cmp "$tmp/payday_seed_review.txt" "$tmp/payday_seed_recovery_review.txt"
+          # 불일치한 종류/테이블/제약 키를 출력한다. 차이를 무시하거나 통과 처리하지 않는다.
+          if ! cmp -s "$tmp/payday_seed_review.txt" "$tmp/payday_seed_recovery_review.txt"; then
+            diff -u "$tmp/payday_seed_review.txt" "$tmp/payday_seed_recovery_review.txt" || true
+            echo '백업 복원 후 원본과 복원본의 데이터 또는 카탈로그가 일치하지 않습니다.'
+            exit 1
+          fi
           test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 39
-          echo '격리 DB 백업/복구의 전체 행, 제약, 인덱스 및 시퀀스 대조 완료'
+          echo '격리 DB 백업/복구의 전체 행, 컬럼, 제약, 인덱스 및 시퀀스 대조 완료'
       - name: 신규 적재 경로의 시연 계정 활성화 확인
         run: |
           set -euo pipefail

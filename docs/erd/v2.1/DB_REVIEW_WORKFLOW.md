@@ -27,7 +27,7 @@
 3. 합성 P03 삽입을 의도적으로 실패시켜 상품/고객 전체 롤백 확인 → 오류 제거 → 상품/고객/검증을 한 트랜잭션으로 적재(515행). 이미 데이터가 있으면 재적재/초기 보완 거부.
 4. #60의 12개 부정 데이터 검증과 [추가 6개 제약 검증](verify_hibernate_constraints.sql)을 수행하고 테스트 행은 롤백.
 5. 별도 Spring 테스트 컨텍스트에서 Hibernate update 재기동 및 Repository 읽기/타 고객 접근 거부/금융 데이터 조회/기존 확보금·납입 조회 근거 검증. 재기동 후 카탈로그와 515행 재검증. #24 공통 금융 DTO 및 실제 AI 호출은 포함하지 않는다.
-6. 격리 DB의 pg_dump/pg_restore로 별도 빈 복구 검증 DB에 복원한 뒤 모든 행의 비교용 해시, 제약·인덱스·시퀀스를 대조한다. 실제 데이터나 비밀값을 출력·업로드하지 않는다.
+6. 격리 DB의 pg_dump/pg_restore로 별도 빈 복구 검증 DB에 복원한 뒤 [복원 검증 SQL](verify_backup_roundtrip.sql)로 모든 행의 비교용 해시, 컬럼, 제약, 인덱스, 시퀀스 정의 및 is_called를 대조한다. CHECK는 PostgreSQL 임시 테이블에서 동일한 파서로 다시 해석한 정의와 원래 제약의 상태를 비교한다. 실제 차이를 무시하지 않으며 불일치 시 합성 데이터 해시/카탈로그의 차이를 기록하고 실패한다. 실제 데이터나 비밀값을 출력·업로드하지 않는다.
 7. P01 내부 ID 보존 및 시연 계정 활성화, 다른 해시로 재실행 거부와 최초 저장 해시 보존을 확인한다. 실제 로그인 API는 #15에서 검증한다.
 
 개인 환경에서도 동일한 검증이 필요하면 반드시 별도의 빈 PostgreSQL 17 `payday_seed_review`를 준비한다. 참고 DDL을 먼저 실행하지 않는다. 검증용 환경변수 `PAYDAY_JPA_TEST_DB_URL`은 localhost 또는 127.0.0.1:5432의 payday_seed_review만 허용하고, 사용자/비밀번호는 개인 격리 DB 값만 사용한다. `PAYDAY_JPA_CREATE_TEST=true`로 생성 테스트를 실행하고, 검토 모드로 보완/적재/verify 후 `PAYDAY_JPA_INTEGRATION_TEST=true`로 조회 테스트를 실행한다.
