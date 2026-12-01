@@ -2,6 +2,7 @@ package com.won.payday.global.domain;
 
 import jakarta.persistence.Column;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Check;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Enumerated;
@@ -133,5 +134,31 @@ class ErdJpaMappingTest {
         assertEquals(39, tableCount);
         assertEquals(641, columnCount);
         assertEquals(8, defaultCount);
+        assertConstraintMappings(ddl, byTable);
+    }
+    // CHECK 개수만 세지 않고 AND로 묶인 223개 전체 조건을 비교한다.
+    private static void assertConstraintMappings(String ddl, Map<String, Class<?>> byTable) {
+        var checks = ErdConstraintContract.checks(ddl);
+        var uniques = ErdConstraintContract.uniques(ddl);
+        assertEquals(223, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(38, checks.size());
+        assertEquals(46, uniques.values().stream().mapToInt(Set::size).sum());
+        for (var entry : byTable.entrySet()) {
+            String table = entry.getKey();
+            var conditions = checks.getOrDefault(table, List.of());
+            Check check = entry.getValue().getAnnotation(Check.class);
+            if (conditions.isEmpty()) {
+                assertNull(check, table + " unexpected CHECK");
+            } else {
+                assertNotNull(check, table + " missing CHECK");
+                assertEquals("ck_" + table + "_erd_v21", check.name(), table);
+                assertEquals(String.join(" AND ", conditions), check.constraints(), table + " CHECK conditions");
+            }
+            Set<List<String>> actual = new HashSet<>();
+            for (var unique : entry.getValue().getAnnotation(Table.class).uniqueConstraints()) {
+                assertTrue(actual.add(List.of(unique.columnNames())), table + " duplicate UNIQUE");
+            }
+            assertEquals(uniques.getOrDefault(table, Set.of()), actual, table + " UNIQUE columns");
+        }
     }
 }

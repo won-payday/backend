@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 참고 DDL을 먼저 실행하지 않고 Hibernate가 직접 생성한 PostgreSQL을 확인한다. */
@@ -52,7 +53,8 @@ class HibernateSchemaCreationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("Hibernate update가 빈 PostgreSQL에 39개 테이블·641개 컬럼 및 DB 기본값을 생성한다")
+    @Transactional
+    @DisplayName("Hibernate update가 빈 PostgreSQL에 컬럼·기본값·PK/FK·CHECK·UNIQUE를 생성한다")
     void createsReferenceColumnsAndDefaults() throws Exception {
         String ddl = Files.readString(Path.of("docs/erd/v2.1/schema.sql"));
         Map<String, Map<String,Object>> actual = new HashMap<>();
@@ -126,5 +128,70 @@ class HibernateSchemaCreationTest {
             JOIN pg_namespace n ON n.oid=t.relnamespace
             WHERE n.nspname='public' AND c.contype='f' AND cardinality(c.conkey)=1 AND c.convalidated
             """, Long.class));
+        assertChecksAndUniques(ddl);
+    }
+
+    private void assertChecksAndUniques(String ddl) {
+        var checks = ErdConstraintContract.checks(ddl);
+        assertEquals(223, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(38, checks.size());
+
+        // PostgreSQL 자체 파서로 참고 조건을 정규화한다. public 테이블은 변경하지 않는다.
+        // 같은 컬럼 타입을 가진 빈 임시 테이블의 CHECK 표현식과 실제 Hibernate CHECK를 대조한다.
+        var actualChecks = jdbc.queryForList("""
+            SELECT t.relname AS table_name, c.conname AS constraint_name,
+                   pg_get_expr(c.conbin, c.conrelid) AS expression, c.convalidated AS validated
+            FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
+            JOIN pg_namespace n ON n.oid=t.relnamespace
+            WHERE n.nspname='public' AND c.contype='c'
+            """);
+        Map<String, Map<String, Object>> namedChecks = new HashMap<>();
+        for (var row : actualChecks) {
+            String table = (String) row.get("table_name");
+            if (("ck_" + table + "_erd_v21").equals(row.get("constraint_name"))) {
+                assertNull(namedChecks.put(table, row), table + " duplicate CHECK");
+            }
+        }
+        assertEquals(checks.keySet(), namedChecks.keySet(), "38개 ERD 통합 CHECK");
+        for (var entry : checks.entrySet()) {
+            String table = entry.getKey();
+            assertTrue(table.matches("[a-z_][a-z0-9_]*"));
+            assertEquals(true, namedChecks.get(table).get("validated"), table + " validated CHECK");
+            jdbc.execute("CREATE TEMP TABLE erd_check_reference (LIKE public." + table + ") ON COMMIT DROP");
+            jdbc.execute("ALTER TABLE pg_temp.erd_check_reference ADD CONSTRAINT erd_expected CHECK ("
+                    + String.join(" AND ", entry.getValue()) + ")");
+            String canonical = jdbc.queryForObject("""
+                SELECT pg_get_expr(c.conbin, c.conrelid)
+                FROM pg_constraint c
+                WHERE c.conrelid='pg_temp.erd_check_reference'::regclass AND c.conname='erd_expected'
+                """, String.class);
+            assertEquals(canonical, namedChecks.get(table).get("expression"), table + " CHECK expression");
+            jdbc.execute("DROP TABLE pg_temp.erd_check_reference");
+        }
+
+        var expectedUniques = ErdConstraintContract.uniques(ddl);
+        assertEquals(46, expectedUniques.values().stream().mapToInt(Set::size).sum());
+        var uniqueRows = jdbc.queryForList("""
+            SELECT t.relname AS table_name, c.conname AS constraint_name,
+                   string_agg(a.attname::text, ',' ORDER BY k.ord) AS column_names,
+                   c.convalidated AS validated
+            FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
+            JOIN pg_namespace n ON n.oid=t.relnamespace
+            CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(num,ord)
+            JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.num
+            WHERE n.nspname='public' AND c.contype='u'
+            GROUP BY t.relname,c.oid,c.conname,c.convalidated
+            """);
+        Map<String, Set<List<String>>> actualUniques = new TreeMap<>();
+        for (var row : uniqueRows) {
+            String table = (String) row.get("table_name");
+            assertEquals(true, row.get("validated"), table + " validated UNIQUE");
+            assertTrue(actualUniques.computeIfAbsent(table, ignored -> new HashSet<>())
+                    .add(List.of(((String) row.get("column_names")).split(","))), table + " duplicate UNIQUE");
+        }
+        assertEquals(46, uniqueRows.size(), "실제 UNIQUE 제약 개수");
+        assertEquals(expectedUniques, actualUniques, "실제 UNIQUE 대상 컬럼");
+        System.out.printf("ERD CHECK: %d conditions in %d named CHECK constraints (total PostgreSQL CHECK: %d); UNIQUE: %d%n",
+                223, namedChecks.size(), actualChecks.size(), uniqueRows.size());
     }
 }
