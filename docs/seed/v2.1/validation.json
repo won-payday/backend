@@ -1,7 +1,7 @@
 {
   "version": "2026-12-01-v2.1-review",
   "sourceCommit": "f9be292b266e2243033347cdcd5648b0e807b0bf",
-  "schemaCommit": "542a7228ce006be7b8021bf0d4610d3a2dd50ebd",
+  "schemaCommit": "4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e",
   "oldCustomerRows": 482,
   "newCustomerRows": 488,
   "productRows": 24,
@@ -113,5 +113,14 @@
     "v1 product SQL reused; actual load under v2.1 unverified",
     "existing v1 independent expected-results unchanged; do not provide to AI",
     "펀드 표준코드는 ISIN으로 단정하지 않고 score_evidence.isin=NULL; 원본 product_code 보존"
-  ]
+  ],
+  "reviewLinkUpdate": {
+    "priorSeedCommit": "86debdae2df12c187e3076b14fdf2c0dbbbd277e",
+    "rows": 16,
+    "originalFieldValuesCompared": 7334,
+    "financialValues": "UNCHANGED",
+    "rowCounts": "UNCHANGED",
+    "sqlInsertStatementsUpdated": 16,
+    "postgresql": "NOT_RUN"
+  }
 }

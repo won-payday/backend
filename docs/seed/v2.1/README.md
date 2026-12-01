@@ -12,6 +12,10 @@
 | 최신 설정 | 목표 자산 구성 점수, 생활비 계좌, 알림 동의는 원본에 없으므로 NULL. 기존 위험자산 비율을 목표 점수로 임의 변환하지 않음. |
 | 예정 현금흐름·만기 | 기존 예정 출금은 OUT, 만기 지급액/일자는 미확인, 만기 지급 상태 UNKNOWN. 새 수입·분석·후보·승인·실행 기록을 생성하지 않음. |
 
+## PR #48 리뷰 연동
+
+상품·약정/점수 근거 및 우대조건 연결을 강화한 ERD 리뷰 수정에 맞춰 기존 고객 행 16건에 참조 키만 추가했습니다. 적금 4건·대출 2건·증권 보유 2건의 product_id, 우대 실적 8건의 terms_id는 기존 적용 약정과 원천 연결에서 도출했습니다. 기존 금융 값, 행 수, P01~P05 및 독립 검산 값은 유지합니다. 실제 적재 후 [부정 데이터 검증 SQL](verify_integrity.sql)을 개인 검토 DB에서 실행하세요. 아직 실행한 테스트가 아닙니다.
+
 ## 데이터 규모
 - 원본 상품 24행, 고객 데이터 482행 → 고객 Seed 488행(기존 확보금 2 + 명시 미연결 2 + 상품 점수 근거 2).
 - 총 512행 / 데이터가 있는 31개 테이블. 전체 ERD 41개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
@@ -22,16 +26,17 @@
 ## 로컬 개인 검토 DB에서만 사용
 이 PR의 기존 v1.1 SQL을 이미 실행한 DB에 이 버전을 덧붙이지 마세요. 기존 데이터가 들어 있는 DB의 마이그레이션은 별도 변경 SQL·리뷰가 필요합니다. **공유 DEV/PRD에는 실행하지 않습니다.** 기존 개인 DB를 삭제하거나 덮어쓰지 말고 별도 PostgreSQL 인스턴스/새 빈 개인 DB를 준비하세요. SQL에는 DB 이름 payday_seed_review 및 중복 방지 가드가 있습니다.
 
-최신 [ERD v2.1 참고 DDL](https://github.com/won-payday/backend/blob/542a7228ce006be7b8021bf0d4610d3a2dd50ebd/docs/erd/v2.1/schema.sql)을 같은 커밋 기준으로 준비합니다. 아래 명령은 저장소 루트에서 실행하는 예시이며 실제 실행한 기록이 아닙니다.
+최신 [ERD v2.1 참고 DDL](https://github.com/won-payday/backend/blob/4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e/docs/erd/v2.1/schema.sql)을 같은 커밋 기준으로 준비합니다. 아래 명령은 저장소 루트에서 실행하는 예시이며 실제 실행한 기록이 아닙니다.
 
 ```bash
 git fetch origin 'docs/#47-erd-v2-review'
-git show 542a7228ce006be7b8021bf0d4610d3a2dd50ebd:docs/erd/v2.1/schema.sql > schema-v2.1-review.sql
+git show 4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e:docs/erd/v2.1/schema.sql > schema-v2.1-review.sql
 # 새 빈 개인 DB(payday_seed_review) 준비 후:
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f schema-v2.1-review.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/seed_products.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/customer/seed_customers.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_seed_counts.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
 ```
 
 Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하지 마세요. 기존 실제 거래·개인 데이터·비밀값 없음. 새 SQL 및 JPA/Repository/실제 LLM·금융 계산 검증은 미실행. 현재 정적 검사만 확인.

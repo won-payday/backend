@@ -1,7 +1,7 @@
 {
   "metadata": {
     "datasetVersion": "2026-12-01-customer-v2.1-review",
-    "schemaRef": "542a7228ce006be7b8021bf0d4610d3a2dd50ebd",
+    "schemaRef": "4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e",
     "source": "SYNTHETIC_MOCK",
     "currency": "KRW",
     "rateUnit": "DECIMAL_RATIO",
@@ -14,7 +14,13 @@
     "baseSourcePath": "docs/seed/v1/customer/customer_seed.json",
     "newPolicyVersion": "PAYDAY_SCORE_20261201_REVIEW",
     "validationStatus": "STATIC_REVIEW_ONLY",
-    "notes": "기존 원천의 고객·금융 수치 유지. 신규 ID 및 관계만 보완. 목표 점수·생활비 계좌·알림은 고객 설정 전 미확인."
+    "notes": "기존 원천의 고객·금융 수치 유지. 신규 ID 및 관계만 보완. 목표 점수·생활비 계좌·알림은 고객 설정 전 미확인.",
+    "reviewLinkUpdate": {
+      "pr": 48,
+      "priorSeedCommit": "86debdae2df12c187e3076b14fdf2c0dbbbd277e",
+      "derivedFields": 16,
+      "source": "existing applied terms/product and benefit references; no financial values changed"
+    }
   },
   "profiles": [
     {
@@ -2365,7 +2371,8 @@
         "status": "ACTIVE",
         "maturity_payout_amount": null,
         "maturity_payout_date": null,
-        "maturity_payout_status": "UNKNOWN"
+        "maturity_payout_status": "UNKNOWN",
+        "product_id": "PRODUCT:FREE"
       },
       {
         "_key": "P01-S-WON",
@@ -2400,7 +2407,8 @@
         "status": "ACTIVE",
         "maturity_payout_amount": null,
         "maturity_payout_date": null,
-        "maturity_payout_status": "UNKNOWN"
+        "maturity_payout_status": "UNKNOWN",
+        "product_id": "PRODUCT:WON"
       },
       {
         "_key": "P02-S-WON",
@@ -2435,7 +2443,8 @@
         "status": "ACTIVE",
         "maturity_payout_amount": null,
         "maturity_payout_date": null,
-        "maturity_payout_status": "UNKNOWN"
+        "maturity_payout_status": "UNKNOWN",
+        "product_id": "PRODUCT:WON"
       },
       {
         "_key": "P04-S-FREE",
@@ -2470,7 +2479,8 @@
         "status": "ACTIVE",
         "maturity_payout_amount": null,
         "maturity_payout_date": null,
-        "maturity_payout_status": "UNKNOWN"
+        "maturity_payout_status": "UNKNOWN",
+        "product_id": "PRODUCT:FREE"
       }
     ],
     "savings_benefit_progress": [
@@ -2501,7 +2511,8 @@
           "actual_bank_recognition_unverified": true
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "FREE:MOCK-CONTRACT-20260105"
       },
       {
         "_key": "P01-S-FREE:INTERNET_OR_HOUSING_SUBSCRIPTION",
@@ -2515,7 +2526,8 @@
           "source": "NOT_COLLECTED"
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "FREE:MOCK-CONTRACT-20260105"
       },
       {
         "_key": "P01-S-WON:LINKED_ACCOUNT_AT_JOIN",
@@ -2529,7 +2541,8 @@
           "source": "NOT_COLLECTED"
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "WON:MOCK-CONTRACT-20260511"
       },
       {
         "_key": "P01-S-WON:OPEN_BANKING_AT_MATURITY",
@@ -2543,7 +2556,8 @@
           "source": "NOT_COLLECTED"
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "WON:MOCK-CONTRACT-20260511"
       },
       {
         "_key": "P02-S-WON:LINKED_ACCOUNT_AT_JOIN",
@@ -2557,7 +2571,8 @@
           "source": "NOT_COLLECTED"
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "WON:MOCK-CONTRACT-20260511"
       },
       {
         "_key": "P02-S-WON:OPEN_BANKING_AT_MATURITY",
@@ -2571,7 +2586,8 @@
           "source": "NOT_COLLECTED"
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "WON:MOCK-CONTRACT-20260511"
       },
       {
         "_key": "P04-S-FREE:AUTO_TRANSFER_11",
@@ -2600,7 +2616,8 @@
           "actual_bank_recognition_unverified": true
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "FREE:MOCK-CONTRACT-20260105"
       },
       {
         "_key": "P04-S-FREE:INTERNET_OR_HOUSING_SUBSCRIPTION",
@@ -2614,7 +2631,8 @@
           "source": "NOT_COLLECTED"
         },
         "evaluated_at": "2026-11-25T12:00:00+09:00",
-        "source_type": "MOCK"
+        "source_type": "MOCK",
+        "terms_id": "FREE:MOCK-CONTRACT-20260105"
       }
     ],
     "auto_transfer": [
@@ -2687,7 +2705,8 @@
         "exemption_remaining_amount": 0,
         "next_exemption_date": "2026-12-01",
         "exemption_rule_status": "MOCK",
-        "status": "ACTIVE"
+        "status": "ACTIVE",
+        "product_id": "PRODUCT:HOME"
       },
       {
         "_key": "P03-L001",
@@ -2722,7 +2741,8 @@
         "exemption_remaining_amount": null,
         "next_exemption_date": null,
         "exemption_rule_status": "UNKNOWN",
-        "status": "ACTIVE"
+        "status": "ACTIVE",
+        "product_id": "PRODUCT:HOME"
       }
     ],
     "loan_schedule": [
@@ -2868,7 +2888,8 @@
         "risk_grade_source": "공식 투자설명서",
         "principal_guaranteed": false,
         "score_evidence_id": "SCORE:SAMSUNG:2026-06-17",
-        "historical_return_ratio": null
+        "historical_return_ratio": null,
+        "product_id": "PRODUCT:SAMSUNG"
       },
       {
         "_key": "P01-SEC001-NH",
@@ -2894,7 +2915,8 @@
         "risk_grade_source": "공식 투자설명서",
         "principal_guaranteed": false,
         "score_evidence_id": "SCORE:NH:2026-11-19",
-        "historical_return_ratio": null
+        "historical_return_ratio": null,
+        "product_id": "PRODUCT:NH"
       }
     ],
     "securities_transaction": [
