@@ -1,0 +1,46 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_01",
+    "planId": "pl_01",
+    "planVersion": 1,
+    "revision": 1,
+    "snapshotId": "snap_01",
+    "factPackVersion": null,
+    "phase": "ANALYZE",
+    "state": "NEEDS_INPUT",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "run_01",
+    "dataAsOf": "2026-11-25T09:05:00+09:00",
+    "currentQuestion": {
+      "questionId": "q_01",
+      "askedBy": "COMMON",
+      "scope": "GLOBAL_CONSTRAINT",
+      "text": "이번 달 쇼핑비를 평소 수준으로 줄일까요?",
+      "affects": [
+        "AMOUNT",
+        "CONDITION"
+      ],
+      "choices": [
+        {
+          "optionId": "normal",
+          "label": "150,000원으로 줄이기",
+          "amountKrw": 150000
+        },
+        {
+          "optionId": "keep",
+          "label": "지난달 수준 유지",
+          "amountKrw": 350000
+        }
+      ],
+      "allowDirectAmount": true,
+      "allowSkip": true,
+      "requiresGlobalConfirmation": true
+    },
+    "speeches": [],
+    "impact": null,
+    "issues": []
+  },
+  "error": null
+}

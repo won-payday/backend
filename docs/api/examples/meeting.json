@@ -1,0 +1,35 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_01",
+    "planId": "pl_01",
+    "planVersion": 1,
+    "revision": 1,
+    "snapshotId": "snap_01",
+    "factPackVersion": 1,
+    "phase": "RESPOND",
+    "state": "RUNNING",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "run_01",
+    "dataAsOf": "2026-11-25T09:05:00+09:00",
+    "currentQuestion": null,
+    "speeches": [
+      {
+        "messageId": "msg_01",
+        "seq": 1,
+        "role": "PUDDING",
+        "stage": "OPENING",
+        "message": "생활비와 추가 여유금을 확보하는 안을 검토해요.",
+        "replyToMessageIds": [],
+        "candidateId": "cand_pudding",
+        "evidenceSummaries": [
+          "기획 시연 가정"
+        ]
+      }
+    ],
+    "impact": null,
+    "issues": []
+  },
+  "error": null
+}

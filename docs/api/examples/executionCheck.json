@@ -1,0 +1,26 @@
+{
+  "success": true,
+  "data": {
+    "checkRef": null,
+    "status": "BLOCKED",
+    "lineId": "item_01",
+    "approvalId": "approval_mock",
+    "planVersion": 3,
+    "requestedKrw": 200000,
+    "remainingKrw": 200000,
+    "currentlyExecutableKrw": null,
+    "availableKrw": null,
+    "quote": null,
+    "checkedAt": "2026-11-25T09:05:00+09:00",
+    "expiresAt": null,
+    "requiresReapproval": true,
+    "issues": [
+      {
+        "code": "MOCK_UNVERIFIED",
+        "message": "화면 형태 예시: 실제 금융 검증 미실행",
+        "retryable": false
+      }
+    ]
+  },
+  "error": null
+}

@@ -1,54 +1,50 @@
-# 우리WON 페이데이 API 명세
+# 우리WON 페이데이 API 명세 v0.2.0-review
 
-> 2026-11-30 · v0.1.0 · **리뷰 초안, 미승인 / 미구현 계약**. 최신 승인된 REST API 기준선은 아직 없다. ERD v2.0 PR #48 및 AI 프롬프트 v3 참고. 기존 Life Planning 명세는 archive 참고용.
+> 2026-12-01 · **리뷰 초안 (미승인/미구현)**. 기획안 12/01 11:17, 산출물 3-2 및 3-3, ERD v2.1 #48, AI v4 #52 기준. 구글 산출물의 기존 API-01~27 식별자·경로를 우선 유지하고 API-28(로그인), API-29(실행 전 확인)를 보완했다. 11/30 v0.1.0은 [이전 커밋](https://github.com/won-payday/backend/blob/6a8d39a463d4975ba104789398aaedfe3ecb8687/docs/api/openapi.yaml)에서 확인한다. 아직 팀 승인된 REST 기준선은 없다.
 
-## 파일
-- [openapi.yaml](openapi.yaml): 단일 OpenAPI 3.1 설계 원본 (24 operations, 78 schemas), 요청/응답 예시, 인증/오류/상태 정의.
-- [API_RULES.md](API_RULES.md): 공통 계약, 상태 전이, 실행/멱등성, 검증.
-- [SWAGGER_GUIDE.md](SWAGGER_GUIDE.md): 설계 문서와 실제 Swagger의 차이, 로컬/DEV 접근 확인.
-- [CHANGELOG.md](CHANGELOG.md): 변경 이력.
+## 무엇을 먼저 보면 되나요?
+- [OpenAPI 원본](openapi.yaml): 29개 operation, 83개 schema. JSON 문법으로 직렬화한 YAML 1.2 호환 문서. 실제 Springdoc 결과가 아니다.
+- [공통 규칙 및 상태](API_RULES.md)
+- [프론트 연동 가이드](FRONTEND_GUIDE.md): 화면별 호출 순서, 상태 처리, 기존 경로와의 차이
+- [팀 확인/ERD 정합성](DECISIONS.md)
+- [Mock JSON](examples/README.md): 최신 기획의 시연 금액을 사용한 화면 형태 예시(검증 안 됨)
+- [Swagger 가이드](SWAGGER_GUIDE.md), [변경 이력](CHANGELOG.md)
 
-## API 목록 (모두 MVP 후보, 리뷰 필요)
-| ID | Method | 경로 | 기능 | 주 응답 | ERD 참고 테이블 |
-| --- | --- | --- | --- | --- | --- |
-| API-01 | POST | `/api/v1/auth/login` | 모의 고객 로그인 | 200 | users |
-| API-02 | GET | `/api/v1/members/me` | 현재 고객 및 초기 설정 여부 | 200 | users, payday_setting |
-| API-03 | GET | `/api/v1/mydata/status` | 금융정보 조회 상태 | 200 | finance_sync |
-| API-04 | POST | `/api/v1/mydata/sync` | 모의 금융정보 조회 및 선택 연결 | 200 | finance_sync, bank_account, bank_transaction, card, loan, savings_contract, securities_account |
-| API-05 | GET | `/api/v1/accounts` | 입출금 계좌 선택 목록 | 200 | bank_account, finance_sync |
-| API-06 | GET | `/api/v1/payday/settings` | 급여 설정 조회 | 200 | payday_setting |
-| API-07 | PUT | `/api/v1/payday/settings` | 급여 계좌 및 장기 목표 비중 저장 | 200 | payday_setting, bank_account |
-| API-08 | GET | `/api/v1/expenses` | 등록·탐지된 지출 일정 조회 | 200 | expense_schedule, auto_transfer, card_bill |
-| API-09 | POST | `/api/v1/expenses` | 정기·일회 지출 일정 등록 | 201 | expense_schedule |
-| API-10 | PUT | `/api/v1/expenses/{expenseId}` | 지출 일정 수정·비활성화 | 200 | expense_schedule |
-| API-11 | GET | `/api/v1/payday/deposits` | 급여 입금 후보 및 배분 가능 여부 조회 | 200 | bank_transaction, payday_setting, allocation_plan |
-| API-12 | POST | `/api/v1/payday/deposits/{transactionId}/classification` | 모호한 실제 입금 성격 고객 확인 | 200 | bank_transaction, allocation_plan |
-| API-13 | POST | `/api/v1/allocations` | 이번 월급 배분 분석 시작 | 202 | allocation_plan, analysis_run, bank_transaction |
-| API-14 | GET | `/api/v1/allocations/{allocationId}` | 배분 계획·진행 상태·질문·결과 조회 | 200 | allocation_plan, analysis_run, ai_analysis, ai_question, allocation_item, allocation_execution |
-| API-15 | POST | `/api/v1/allocations/{allocationId}/answers` | AI 질문 답변 또는 스킵 후 재분석 | 202 | ai_question, analysis_run, allocation_plan |
-| API-16 | PATCH | `/api/v1/allocations/{allocationId}` | 이번 배분안 수정 및 효과 재분석 | 202 | allocation_plan, analysis_run, ai_analysis |
-| API-17 | POST | `/api/v1/allocations/{allocationId}/retry` | 분석 실패·보류 후 재시도 | 202 | allocation_plan, analysis_run |
-| API-18 | POST | `/api/v1/allocations/{allocationId}/confirm` | 최신 배분안 고객 확정 | 200 | allocation_plan, analysis_run, allocation_item |
-| API-19 | GET | `/api/v1/allocations` | 확정 급여 배분 이력 | 200 | allocation_plan, allocation_item, allocation_execution |
-| API-20 | POST | `/api/v1/allocation-items/{itemId}/execution-check` | 모의 실행 전 금액·가용액·견적 재확인 | 200 | allocation_item, allocation_execution, loan_repayment_quote, analysis_run, bank_account |
-| API-21 | POST | `/api/v1/allocation-items/{itemId}/execute` | 고객 승인 후 모의 거래 실행 | 200 | allocation_item, allocation_execution, bank_account, loan_repayment, savings_deposit, bank_transaction |
-| API-22 | GET | `/api/v1/allocation-items/{itemId}/executions` | 항목별 실제 모의 실행·관측 기록 | 200 | allocation_execution, allocation_item |
-| API-23 | GET | `/api/v1/dashboard` | 생활비 전망·자산 비중·미실행 항목 요약 | 200 | allocation_plan, allocation_item, allocation_execution, planned_cashflow, finance_sync, securities_holding |
-| API-24 | GET | `/api/v1/calendar` | 금융 캘린더 조회 | 200 | planned_cashflow, allocation_plan, allocation_item, bank_transaction |
+## API 목록
 
-## 선행 개발 순서
-1. ERD #48과 계약 리뷰, 데이터 범위·비동기 분석·실행 정책 합의.
-2. FE는 승인된 YAML로 TypeScript DTO 및 MSW; BE는 인증/공통 오류, 금융정보 조회 및 설정.
-3. 배분 시작 → 조회 → 질문/수정 → 확정 → 실행 전 검토 → 승인/모의 실행 → 이력/대시보드.
-4. 실제 /v3/api-docs, MockMvc 및 FE 테스트, 합성 데이터 검산 fixture와 대조.
-5. DEV Gateway의 Swagger 경로는 Infra 담당과 확인.
+| ID | 기능 ID | Method | Path | 기능 | 주 응답 | 우선순위 |
+|---|---|---|---|---|---|---|
+| API-01 | F01, F08 | GET | `/api/v1/entry` | 서비스 진입·설정 진행 상태 | 200 Entry | P0 |
+| API-02 | F02 | POST | `/api/v1/consents` | 기관별 연결 동의 기록 | 201 GrantResult | P0 |
+| API-03 | F03 | POST | `/api/v1/syncs` | 동의 범위 모의 조회 시작 | 202 Sync | P0 |
+| API-04 | F03 | GET | `/api/v1/syncs/{syncId}` | 조회 상태·실패 범위 확인 | 200 Sync | P0 |
+| API-05 | F04, F05 | GET | `/api/v1/assets` | 계좌·개별 보유 상품·현재 구성 점수 | 200 Assets | P0 |
+| API-06 | F05 (정책 확인) | PUT | `/api/v1/settings/asset-goal` | 장기 목표 구성 점수 저장 (리뷰) | 200 Goal | P1 |
+| API-07 | F06 | PUT | `/api/v1/settings/payroll` | 급여·생활비 계좌와 급여일·알림 저장 | 200 Settings | P0 |
+| API-08 | F07, F08 | GET | `/api/v1/expenses` | 정기지출 및 분류 확인 후보 조회 | 200 Expenses | P0 |
+| API-09 | F07 | PATCH | `/api/v1/expenses` | 정기지출 일괄 반영 | 200 Expenses | P0 |
+| API-10 | F08 | PUT | `/api/v1/transactions/{transactionId}/classification` | 모호한 거래 용도 확정 | 200 Classification | P0 |
+| API-11 | F09 | POST | `/api/v1/onboarding/complete` | 최초 설정 완료 | 200 Entry | P0 |
+| API-12 | F10 | POST | `/api/v1/internal/payroll-events` | 모의 급여 입금 이벤트 수신 | 200 Matched | P0 |
+| API-13 | F10, F11 | GET | `/api/v1/salaries/{salaryId}` | 이번 급여 입금액·선택 가능액 조회 | 200 Salary | P0 |
+| API-14 | F11 | POST | `/api/v1/plans` | 이번 월급 배분 초안 생성 | 201 Plan | P0 |
+| API-15 | F12, F13, F14, F15 | POST | `/api/v1/plans/{planId}/runs` | 분석 시작 또는 실패·보류 후 재시도 | 202 Run | P0 |
+| API-16 | F12, F16, F17, F18 | GET | `/api/v1/runs/{runId}` | 분석·질문·회의 진행 조회 | 200 Run | P0 |
+| API-17 | F16, F17 | POST | `/api/v1/runs/{runId}/questions/{questionId}/answers` | 분석 질문 답변·건너뛰기 | 202 Run | P0 |
+| API-18 | F19 | GET | `/api/v1/runs/{runId}/candidates` | 세 캐릭터 최종 후보 비교 | 200 Candidates | P0 |
+| API-19 | F19 | PUT | `/api/v1/plans/{planId}/selection` | 검증된 후보 하나 선택 | 200 Plan | P0 |
+| API-20 | F20 | POST | `/api/v1/plans/{planId}/revisions` | 선택한 계획 수정 및 비동기 비교 | 202 Run | P0 |
+| API-21 | F21 | POST | `/api/v1/plans/{planId}/approvals` | 최신 선택·수정안 고객 승인 | 201 Approval | P0 |
+| API-22 | F22, F23 | POST | `/api/v1/plans/{planId}/items/{itemId}/executions` | 고객 확인 후 항목별 모의 실행 | 202 Receipt | P0 |
+| API-23 | F22, F23 | GET | `/api/v1/executions/{executionId}` | 모의 실행 결과 조회 | 200 Receipt | P0 |
+| API-24 | F09, F24 | GET | `/api/v1/dashboard` | 생활비·추가 여유금·모든 미실행 항목 | 200 Home | P0 |
+| API-25 | F25 | GET | `/api/v1/calendar` | 월간 금융 캘린더 | 200 Calendar | P0 |
+| API-26 | F26 | GET | `/api/v1/plans` | 확정 월급 배분 이력 | 200 History | P0 |
+| API-27 | F20, F26 | GET | `/api/v1/plans/{planId}` | 선택 원안·최신안·실행 상세 | 200 Detail | P0 |
+| API-28 | F01 | POST | `/api/v1/auth/login` | 모의 고객 ID·비밀번호 로그인 | 200 LoginData | P0 |
+| API-29 | F22 | POST | `/api/v1/plans/{planId}/items/{itemId}/execution-check` | 모의 실행 전 금액·견적·잔액 확인 | 200 ExecutionCheck | P0 |
 
-## 결정 필요
-- 비동기 202+폴링(서버 작업 복구 포함) vs 동기, AI 구조는 외부 계약과 독립.
-- 급여일 이후 이미 사용된 월급의 가용원금 정책, 세 주기 미완전 조회 처리, 자산 포함 범위와 비중 단위.
-- 선택 연결 상태의 지속 방식, 급여일 29~31일/휴일 이월 정책, 모의 푸시 범위.
-- 원금과 날짜 수정 범위, 신규 대상 추가/확정 후 취소·해제, 비거래 항목 완료 정책, 실제 모의 잔액/납입/상환 갱신 정책.
-- 투자 방향만 배분(개별 매매 제외 제안), 금융사 견적 미확인 시 보류, 도메인 오류 코드, JWT 만료/로그인 방식.
-- DB 컬럼이 없는 UI 요구 및 API 명세의 enum 정규화(예정 지출/출처/확실성/지출수단, 조회 scope의 BANK 등)는 DTO 매핑 제안; DB 스키마를 임의 변경하지 않는다.
+세부 요청·응답 필드 및 타입, 인증·헤더·오류는 OpenAPI를 기준으로 한다. 내부 모델의 snake_case와 외부 REST camelCase는 서버에서 변환. API는 검증 및 마스킹된 고객용 결과만 노출한다. API-06은 기획/기능 명세 불일치로 리뷰 필요. API-12는 프론트에서 호출하지 않는다.
 
-GitHub를 상세 명세의 원본으로, Notion을 목록·결정·링크로 관리한다. 신규 Notion URL은 Git에 넣지 않는다. 문서 검토/승인 이후 변경은 Issue/PR로 계약·코드·테스트·변경 이력과 함께 갱신한다.
+## 검증
+정적 생성 검사: operationId 29개 유일, 모든 내부 ref 및 path parameter 대조, 56개 요청/응답·공통 오류 예시, 10개 별도 Mock 구조 검사. 세 후보·수정안 신규 합계 3,200,000원 산술 확인. 공식 OpenAPI validator/실제 Swagger·Gradle·CI·DEV/API 호출·금융 검산 미실행. 이 문서는 구현 및 금융 실행을 보장하지 않는다.

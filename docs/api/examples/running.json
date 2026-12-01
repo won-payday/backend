@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_01",
+    "planId": "pl_01",
+    "planVersion": 1,
+    "revision": 1,
+    "snapshotId": "snap_01",
+    "factPackVersion": null,
+    "phase": "ANALYZE",
+    "state": "RUNNING",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "run_01",
+    "dataAsOf": "2026-11-25T09:05:00+09:00",
+    "currentQuestion": null,
+    "speeches": [],
+    "impact": null,
+    "issues": []
+  },
+  "error": null
+}

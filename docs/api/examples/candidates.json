@@ -1,0 +1,461 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_01",
+    "revision": 1,
+    "factPackVersion": 1,
+    "candidates": [
+      {
+        "candidateId": "cand_pudding",
+        "role": "PUDDING",
+        "totalNewAllocationKrw": 3200000,
+        "lines": [
+          {
+            "lineId": "line_0",
+            "category": "LIVING",
+            "purpose": "LIVING_RESERVE",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 1482000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "KEEP",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_1",
+            "category": "EXTRA_CASH",
+            "purpose": "EXTRA_CASH_RESERVE",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 200000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "KEEP",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_2",
+            "category": "REQUIRED_DEBT",
+            "purpose": "REQUIRED_PAYMENT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 180000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_3",
+            "category": "EXTRA_DEBT",
+            "purpose": "EXTRA_REPAYMENT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 470000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_4",
+            "category": "SAVING",
+            "purpose": "SAVING_DEPOSIT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 868000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_5",
+            "category": "INVESTMENT",
+            "purpose": "SECURITIES_DEPOSIT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 0,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          }
+        ],
+        "premises": [
+          "12/01 기획 시연 가정"
+        ],
+        "advantages": [
+          "UI 구조 예시"
+        ],
+        "drawbacks": [
+          "실제 상품·견적 검증 필요"
+        ],
+        "validationStatus": "CONDITIONAL",
+        "selectable": false,
+        "issues": [
+          {
+            "code": "MOCK_UNVERIFIED",
+            "message": "화면 형태 예시: 실제 금융 검증 미실행",
+            "retryable": false
+          }
+        ],
+        "targetScore": 2.5,
+        "postDepositScore": null,
+        "hypotheticalPurchaseScore": null,
+        "scoreGap": null,
+        "finalReason": null
+      },
+      {
+        "candidateId": "cand_wibi",
+        "role": "WIBI",
+        "totalNewAllocationKrw": 3200000,
+        "lines": [
+          {
+            "lineId": "line_0",
+            "category": "LIVING",
+            "purpose": "LIVING_RESERVE",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 1482000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "KEEP",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_1",
+            "category": "EXTRA_CASH",
+            "purpose": "EXTRA_CASH_RESERVE",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 0,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "KEEP",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_2",
+            "category": "REQUIRED_DEBT",
+            "purpose": "REQUIRED_PAYMENT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 180000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_3",
+            "category": "EXTRA_DEBT",
+            "purpose": "EXTRA_REPAYMENT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 600000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_4",
+            "category": "SAVING",
+            "purpose": "SAVING_DEPOSIT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 200000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_5",
+            "category": "INVESTMENT",
+            "purpose": "SECURITIES_DEPOSIT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 738000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          }
+        ],
+        "premises": [
+          "12/01 기획 시연 가정"
+        ],
+        "advantages": [
+          "UI 구조 예시"
+        ],
+        "drawbacks": [
+          "실제 상품·견적 검증 필요"
+        ],
+        "validationStatus": "CONDITIONAL",
+        "selectable": false,
+        "issues": [
+          {
+            "code": "MOCK_UNVERIFIED",
+            "message": "화면 형태 예시: 실제 금융 검증 미실행",
+            "retryable": false
+          }
+        ],
+        "targetScore": 2.5,
+        "postDepositScore": null,
+        "hypotheticalPurchaseScore": null,
+        "scoreGap": null,
+        "finalReason": null
+      },
+      {
+        "candidateId": "cand_duji",
+        "role": "DUJI",
+        "totalNewAllocationKrw": 3200000,
+        "lines": [
+          {
+            "lineId": "line_0",
+            "category": "LIVING",
+            "purpose": "LIVING_RESERVE",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 1482000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "KEEP",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_1",
+            "category": "EXTRA_CASH",
+            "purpose": "EXTRA_CASH_RESERVE",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 0,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "KEEP",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_2",
+            "category": "REQUIRED_DEBT",
+            "purpose": "REQUIRED_PAYMENT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 180000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_3",
+            "category": "EXTRA_DEBT",
+            "purpose": "EXTRA_REPAYMENT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 0,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_4",
+            "category": "SAVING",
+            "purpose": "SAVING_DEPOSIT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 200000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          },
+          {
+            "lineId": "line_5",
+            "category": "INVESTMENT",
+            "purpose": "SECURITIES_DEPOSIT",
+            "targetAccountRef": null,
+            "targetLabel": null,
+            "targetRef": null,
+            "amountKrw": 1338000,
+            "existingFundingKrw": null,
+            "executionTotalKrw": null,
+            "executionDate": null,
+            "deadline": null,
+            "timing": "WAIT",
+            "quoteRef": null,
+            "conditions": [
+              "형식 예시·실행 불가"
+            ],
+            "effects": [],
+            "certainty": "UNKNOWN"
+          }
+        ],
+        "premises": [
+          "12/01 기획 시연 가정"
+        ],
+        "advantages": [
+          "UI 구조 예시"
+        ],
+        "drawbacks": [
+          "실제 상품·견적 검증 필요"
+        ],
+        "validationStatus": "CONDITIONAL",
+        "selectable": false,
+        "issues": [
+          {
+            "code": "MOCK_UNVERIFIED",
+            "message": "화면 형태 예시: 실제 금융 검증 미실행",
+            "retryable": false
+          }
+        ],
+        "targetScore": 2.5,
+        "postDepositScore": null,
+        "hypotheticalPurchaseScore": null,
+        "scoreGap": null,
+        "finalReason": null
+      }
+    ]
+  },
+  "error": null
+}
