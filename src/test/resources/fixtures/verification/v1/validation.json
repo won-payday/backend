@@ -1,0 +1,39 @@
+{
+  "schemaRef": "367c08a59fffc608580add2bf31bf3a6c01c9527",
+  "validation": "STATIC_SUBSET_CHECK_ONLY",
+  "debtPayloads": 7,
+  "debtShapeErrors": [],
+  "quoteRows": 6,
+  "scenarioCases": 58,
+  "uniqueIds": true,
+  "financialArithmetic": {
+    "daySum": 2375,
+    "baseInt": 48801,
+    "bonusInt": 52705,
+    "waiting": 740,
+    "waitingCostDifference": 4169,
+    "effects": [
+      5034,
+      2517,
+      0
+    ],
+    "planTotals": [
+      3200000,
+      3200000,
+      3200000
+    ],
+    "ratios": [
+      0.3014705882352941,
+      0.3229665071770335,
+      0.34345794392523366
+    ],
+    "cashRatios": [
+      0.29411764705882354,
+      0.28708133971291866,
+      0.2803738317757009
+    ]
+  },
+  "actualLlm": "NOT_RUN",
+  "postgresql": "NOT_RUN",
+  "repository": "NOT_RUN"
+}

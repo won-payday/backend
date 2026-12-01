@@ -1,0 +1,964 @@
+{
+  "metadata": {
+    "dataset_version": "2026-12-01-v1",
+    "schema_ref": "https://github.com/won-payday/backend/blob/2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec/docs/erd/v2.0/schema.sql",
+    "schema_status": "REVIEW_NOT_MERGED",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "logical_keys": "seed_key, product_key, terms_key are staging-only; SQL resolves database-generated IDs",
+    "fetched_at_semantics": "Actual API request times unknown. Where present, fetched_at is the recorded evidence-upload timestamp (proxy), not provider query time. Source as-of fields are separately preserved.",
+    "scope": "P0 product master only; no customer or answer fixtures",
+    "enum_status": "source_system, code_kind, verification_status, sale_status, institution_code namespaces and rules_json keys are local seed conventions pending team approval.",
+    "normalizationVersion": "2026-12-01-v1.1"
+  },
+  "financial_product": [
+    {
+      "seed_key": "FREE",
+      "institution_code": "0010001",
+      "product_name": "우리자유적금",
+      "product_type": "SAVINGS",
+      "sale_status": "UNKNOWN",
+      "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010000301&withyou=PODEP0019",
+      "fetched_at": null,
+      "verification_status": "VERIFIED"
+    },
+    {
+      "seed_key": "WON",
+      "institution_code": "0010001",
+      "product_name": "WON 적금",
+      "product_type": "SAVINGS",
+      "sale_status": "UNKNOWN",
+      "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010002353&withyou=PODEP0019",
+      "fetched_at": "2026-11-30T15:16:44Z",
+      "verification_status": "VERIFIED"
+    },
+    {
+      "seed_key": "HOME",
+      "institution_code": "0010001",
+      "product_name": "우리 플랫폼WON주택대출",
+      "product_type": "LOAN",
+      "sale_status": "UNKNOWN",
+      "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P020006690&withyou=POLON0056",
+      "fetched_at": null,
+      "verification_status": "PARTIAL"
+    },
+    {
+      "seed_key": "SAMSUNG",
+      "institution_code": "LOCAL:SAMSUNG_ASSET_MANAGEMENT",
+      "product_name": "삼성코리아단기채권증권자투자신탁 제1호[채권]_S",
+      "product_type": "FUND",
+      "sale_status": "UNKNOWN",
+      "source_url": "https://m.samsungfund.com/upload/core/1M9600-Aa.pdf",
+      "fetched_at": "2026-11-30T15:09:04Z",
+      "verification_status": "VERIFIED"
+    },
+    {
+      "seed_key": "NH",
+      "institution_code": "LOCAL:NH_AMUNDI_ASSET_MANAGEMENT",
+      "product_name": "NH-Amundi 필승 코리아 증권투자신탁[주식] Class S",
+      "product_type": "FUND",
+      "sale_status": "UNKNOWN",
+      "source_url": "https://www.nh-amundi.com/_upload/public/fund-new/75F76B0562774CA1/6L7CGFMVPGTE10FB.pdf",
+      "fetched_at": "2026-11-30T15:09:05Z",
+      "verification_status": "VERIFIED"
+    }
+  ],
+  "product_code": [
+    {
+      "product_key": "FREE",
+      "source_system": "WOORI_PUBLIC",
+      "source_institution_code": "0010001",
+      "source_product_code": "P010000301",
+      "code_kind": "BANK_PRODUCT",
+      "verified_at": null
+    },
+    {
+      "product_key": "WON",
+      "source_system": "WOORI_PUBLIC",
+      "source_institution_code": "0010001",
+      "source_product_code": "P010002353",
+      "code_kind": "BANK_PRODUCT",
+      "verified_at": null
+    },
+    {
+      "product_key": "HOME",
+      "source_system": "WOORI_PUBLIC",
+      "source_institution_code": "0010001",
+      "source_product_code": "P020006690",
+      "code_kind": "BANK_PRODUCT",
+      "verified_at": null
+    },
+    {
+      "product_key": "WON",
+      "source_system": "FSS_FINLIFE",
+      "source_institution_code": "0010001",
+      "source_product_code": "WR0001L",
+      "code_kind": "FSS_PRODUCT",
+      "verified_at": "2026-11-30T15:16:44Z"
+    },
+    {
+      "product_key": "SAMSUNG",
+      "source_system": "FSC_FUND",
+      "source_institution_code": "NOT_PROVIDED",
+      "source_product_code": "BC914",
+      "code_kind": "FUND_CLASS",
+      "verified_at": "2026-11-30T15:09:04Z"
+    },
+    {
+      "product_key": "SAMSUNG",
+      "source_system": "FSC_FUND",
+      "source_institution_code": "NOT_PROVIDED",
+      "source_product_code": "K55105BC9141",
+      "code_kind": "STANDARD_FUND",
+      "verified_at": "2026-11-30T15:09:04Z"
+    },
+    {
+      "product_key": "NH",
+      "source_system": "FSC_FUND",
+      "source_institution_code": "NOT_PROVIDED",
+      "source_product_code": "C9959",
+      "code_kind": "FUND_CLASS",
+      "verified_at": "2026-11-30T15:09:05Z"
+    },
+    {
+      "product_key": "NH",
+      "source_system": "FSC_FUND",
+      "source_institution_code": "NOT_PROVIDED",
+      "source_product_code": "K55232C99592",
+      "code_kind": "STANDARD_FUND",
+      "verified_at": "2026-11-30T15:09:05Z"
+    }
+  ],
+  "product_terms": [
+    {
+      "seed_key": "FREE:SNAPSHOT-20261201",
+      "product_key": "FREE",
+      "terms_version": "SNAPSHOT-20261201",
+      "effective_from": null,
+      "effective_to": null,
+      "applies_to_existing": null,
+      "existing_customer_rule": "2014.01.24 자동이체 11회 조건 변경 확인; 고객 적용 버전은 가입일·개정 적용여부 확인 필요.",
+      "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010000301&withyou=PODEP0019",
+      "source_document": "우리 자유적금 특약·상품설명서 2026-6393",
+      "source_clause": "특약 제2~7조, 설명서 1~3p",
+      "verified_at": null,
+      "verification_status": "VERIFIED",
+      "rules_json": {
+        "interest": {
+          "free_installment": {
+            "method": "SIMPLE_PER_DEPOSIT",
+            "day_count_denominator": 365,
+            "start_inclusive": true,
+            "maturity_date_inclusive": false,
+            "rounding": "FLOOR_KRW_AFTER_SUM",
+            "rate": "CUSTOMER_APPLIED_RATE_PLUS_ELIGIBLE_BONUS"
+          },
+          "fixed_installment": null
+        },
+        "automatic_transfer_common": {
+          "non_business_day": "NEXT_BUSINESS_DAY",
+          "missing_designated_day": "MONTH_END_THEN_BUSINESS_DAY_RULE",
+          "insufficient_funds": "GENERAL_ACCOUNT_TRANSFER_RETRY_WHEN_FUNDS_SUFFICIENT",
+          "priority": "LOAN_AND_CARD_BEFORE_BANK_SAVINGS",
+          "change_deadline": "PREVIOUS_BUSINESS_DAY",
+          "recognition_after_retry": null,
+          "source_id": "AUTO-TERMS"
+        },
+        "customer_applied_rate": null,
+        "customer_tax_rate": null,
+        "source_ids": [
+          "FREE-TERMS",
+          "FREE-EXPL",
+          "FREE-PUBLIC",
+          "AUTO-TERMS",
+          "FSS-SAV"
+        ],
+        "api_lookup": {
+          "status": "NOT_RETURNED",
+          "as_of_month": "202611",
+          "fss_product_code": null
+        },
+        "accumulation_types": [
+          "FLEXIBLE"
+        ],
+        "term_months": {
+          "min": 6,
+          "max": 60
+        },
+        "monthly_deposit_limit": 100000000,
+        "max_deposit_count": 999,
+        "late_period_restriction": {
+          "contract_elapsed_fraction": {
+            "numerator": 2,
+            "denominator": 3
+          },
+          "max_fraction_of_previously_saved_amount": 0.5,
+          "exception": "우리 펀드＆적금 적립이체서비스 이체액",
+          "exact_aggregation_and_boundary_rule": null
+        },
+        "partial_withdrawal_allowed": true,
+        "partial_withdrawal_interest_rule": "EARLY_TERMINATION_RATE",
+        "public_rate_reference": {
+          "base_rate": 0.025,
+          "term_min_months": 12,
+          "term_max_months_exclusive": 24,
+          "as_of": "2026-09-25",
+          "source_id": "FREE-PUBLIC",
+          "not_customer_rate": true
+        },
+        "benefit_recognition": {
+          "minimum_contract_months": 12,
+          "automatic_transfer_count": 11,
+          "minimum_recognized_amount": null,
+          "recognition_cutoff": null,
+          "manual_deposit_counts": false,
+          "bonus_rate": 0.002,
+          "other_bonus_rate": 0.001
+        },
+        "early_termination_rate": null,
+        "maturity_after_rate": null,
+        "unverified": [
+          "정확한 후반부 한도 누적·경계 적용",
+          "자동이체 인정 최소금액·마감일·재처리 인정",
+          "고객별 적용약정·세율"
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "DOCUMENT_VERIFIED",
+          "terms_verification_detail": "DOCUMENT_VERIFIED",
+          "benefit_details": [
+            {
+              "condition_code": "AUTO_TRANSFER_11",
+              "original_condition_type": "AUTO_TRANSFER_COUNT",
+              "original_verification_status": "PARTIAL_DOCUMENT_VERIFIED"
+            },
+            {
+              "condition_code": "INTERNET_OR_HOUSING_SUBSCRIPTION",
+              "original_condition_type": "OR_CONDITION",
+              "original_verification_status": "PARTIAL_DOCUMENT_VERIFIED"
+            }
+          ],
+          "code_details": [
+            {
+              "source_system": "WOORI_PUBLIC",
+              "source_product_code": "P010000301",
+              "original_code_kind": "BANK_PRODUCT_CODE"
+            }
+          ],
+          "original_accumulation_types": [
+            "FREE"
+          ]
+        }
+      }
+    },
+    {
+      "seed_key": "WON:SNAPSHOT-20261201",
+      "product_key": "WON",
+      "terms_version": "SNAPSHOT-20261201",
+      "effective_from": null,
+      "effective_to": null,
+      "applies_to_existing": null,
+      "existing_customer_rule": "2020.06.08 가입채널 변경 및 2020.09.01 우대조항 추가는 특약 변경 이력상 기존 가입자 미적용; 고객 계약별 버전 확인.",
+      "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010002353&withyou=PODEP0019",
+      "source_document": "WON 적금 특약·상품설명서 2026-6378",
+      "source_clause": "특약 제2~3,6~8조 및 변경사항",
+      "verified_at": null,
+      "verification_status": "VERIFIED",
+      "rules_json": {
+        "interest": {
+          "free_installment": {
+            "method": "SIMPLE_PER_DEPOSIT",
+            "day_count_denominator": 365,
+            "start_inclusive": true,
+            "maturity_date_inclusive": false,
+            "rounding": "FLOOR_KRW_AFTER_SUM",
+            "rate": "CUSTOMER_APPLIED_RATE_PLUS_ELIGIBLE_BONUS"
+          },
+          "fixed_installment": null
+        },
+        "automatic_transfer_common": {
+          "non_business_day": "NEXT_BUSINESS_DAY",
+          "missing_designated_day": "MONTH_END_THEN_BUSINESS_DAY_RULE",
+          "insufficient_funds": "GENERAL_ACCOUNT_TRANSFER_RETRY_WHEN_FUNDS_SUFFICIENT",
+          "priority": "LOAN_AND_CARD_BEFORE_BANK_SAVINGS",
+          "change_deadline": "PREVIOUS_BUSINESS_DAY",
+          "recognition_after_retry": null,
+          "source_id": "AUTO-TERMS"
+        },
+        "customer_applied_rate": null,
+        "customer_tax_rate": null,
+        "source_ids": [
+          "WON-TERMS",
+          "WON-EXPL",
+          "WON-CHANGE",
+          "FSS-SAV",
+          "AUTO-TERMS"
+        ],
+        "api_lookup": {
+          "status": "MATCHED",
+          "as_of_month": "202611",
+          "fss_product_code": "WR0001L",
+          "disclosure_start_date": "2026-11-20"
+        },
+        "accumulation_types": [
+          "FIXED",
+          "FLEXIBLE"
+        ],
+        "term_months": 12,
+        "monthly_deposit_limit": 500000,
+        "max_limit_raw": null,
+        "monthly_limit_source_field": "etc_note",
+        "accounts_per_person": 1,
+        "additional_deposit_allowed": {
+          "FREE": true,
+          "FIXED": null
+        },
+        "public_rate_reference": {
+          "base_rate": 0.032,
+          "max_rate": 0.034,
+          "as_of_month": "202611",
+          "not_customer_rate": true
+        },
+        "bonus_cap": 0.002,
+        "additional_deposit_creates_bonus": false,
+        "early_termination_rate_rule": "가입일 당시 고시 중도해지이율",
+        "early_termination_rate": null,
+        "maturity_after_rate_rule": "만기일 당시 고시 만기후이율",
+        "fss_maturity_after_interest_text": "만기 후\n- 1개월이내 : 만기시점약정이율×50%\n- 1개월초과 6개월이내: 만기시점약정이율×30%\n- 6개월초과 : 만기시점약정이율×20%\n\n※ 만기시점 약정이율 : 일반정기적금 금리",
+        "unverified": [
+          "고객 계약 정액/자유 여부",
+          "계약별 적용금리 및 과세",
+          "정액식 추가납입 적용 세부조건"
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "benefit_details": [
+            {
+              "condition_code": "LINKED_ACCOUNT_AT_JOIN",
+              "original_condition_type": "LINKED_ACCOUNT",
+              "original_verification_status": "DOCUMENT_VERIFIED"
+            },
+            {
+              "condition_code": "OPEN_BANKING_AT_MATURITY",
+              "original_condition_type": "OPEN_BANKING",
+              "original_verification_status": "DOCUMENT_VERIFIED"
+            }
+          ],
+          "code_details": [
+            {
+              "source_system": "WOORI_PUBLIC",
+              "source_product_code": "P010002353",
+              "original_code_kind": "BANK_PRODUCT_CODE"
+            },
+            {
+              "source_system": "FSS_FINLIFE",
+              "source_product_code": "WR0001L",
+              "original_code_kind": "DISCLOSURE_PRODUCT_CODE"
+            }
+          ],
+          "original_accumulation_types": [
+            "FIXED",
+            "FREE"
+          ]
+        }
+      }
+    },
+    {
+      "seed_key": "HOME:SNAPSHOT-20261201",
+      "product_key": "HOME",
+      "terms_version": "SNAPSHOT-20261201",
+      "effective_from": null,
+      "effective_to": null,
+      "applies_to_existing": null,
+      "existing_customer_rule": "2025.10 공통 추가약정은 개별 고객 약정이 아님. 신규·증대·연장·재약정 시 적용 조건 확인.",
+      "source_url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P020006690&withyou=POLON0056",
+      "source_document": "플랫폼WON주택대출 상품공시 및 2025.10 공통 추가약정",
+      "source_clause": "공식 상품 상세; 공통 추가약정 제2~3조",
+      "verified_at": null,
+      "verification_status": "PARTIAL",
+      "rules_json": {
+        "source_ids": [
+          "HOME-PUBLIC",
+          "HOME-COMMON",
+          "HOME-EXPL",
+          "HOME-FEE-PUBLIC",
+          "FSS-MTG"
+        ],
+        "api_lookup": {
+          "status": "NOT_RETURNED",
+          "as_of_month": "202611",
+          "fss_product_code": null
+        },
+        "loan_term_months": {
+          "min": 120,
+          "max": 480,
+          "property_location_restrictions": true
+        },
+        "repayment_type": "INSTALLMENT",
+        "partial_repayment_allowed": true,
+        "min_partial_repayment_amount": null,
+        "max_partial_repayment_amount": null,
+        "annual_fee_exemption": {
+          "ratio": 0.1,
+          "principal_basis": "ORIGINAL_LOAN_PRINCIPAL",
+          "period_basis": "ORIGINAL_DISBURSEMENT_DATE_ANNUALLY",
+          "reset_date_rule": null,
+          "carryover_rule": null,
+          "excess_fee_rule": null,
+          "used_amount": null,
+          "remaining_amount": null
+        },
+        "common_early_repayment_fee": {
+          "formula": "principal * contractual_fee_rate * remaining_days / loan_days",
+          "fee_rate": null,
+          "period_cap_years": 3,
+          "installment_specific_calculation": true,
+          "installment_application_order": "EARLIEST_DUE_FIRST",
+          "general_exemption_after_years": 3,
+          "general_exemption_remaining_months_lt": 3,
+          "interaction_of_installment_and_exemptions": null
+        },
+        "current_public_rate": null,
+        "customer_rate": null,
+        "post_repayment_schedule_rule": null,
+        "quote_required": true,
+        "unverified": [
+          "개별 계약 요율",
+          "정확한 연간 면제 갱신일 및 초과분 차감",
+          "회차별 3개월 면제와 3년 제한 결합",
+          "최소 부분상환액",
+          "상환 후 회차·기간 재조정"
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "PARTIAL_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "PARTIAL_DOCUMENT_VERIFIED",
+          "benefit_details": [],
+          "code_details": [
+            {
+              "source_system": "WOORI_PUBLIC",
+              "source_product_code": "P020006690",
+              "original_code_kind": "BANK_PRODUCT_CODE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seed_key": "SAMSUNG:PROSPECTUS-2026-06-17",
+      "product_key": "SAMSUNG",
+      "terms_version": "PROSPECTUS-2026-06-17",
+      "effective_from": "2026-06-17",
+      "effective_to": null,
+      "applies_to_existing": null,
+      "existing_customer_rule": null,
+      "source_url": "https://m.samsungfund.com/upload/core/1M9600-Aa.pdf",
+      "source_document": "삼성 코리아단기채권 S 투자설명서·간이투자설명서·신탁계약서",
+      "source_clause": "제1부 클래스; 제2부 13; 간이투자설명서",
+      "verified_at": null,
+      "verification_status": "VERIFIED",
+      "rules_json": {
+        "source_ids": [
+          "FSC-BC914",
+          "SAMSUNG-DOC"
+        ],
+        "api_lookup": {
+          "status": "MATCHED",
+          "base_date": "2026-04-09",
+          "raw_fields": {
+            "basDt": "20260409",
+            "srtnCd": "BC914",
+            "fndNm": "삼성코리아단기채권증권자투자신탁 제1호[채권]_S",
+            "ctg": "자산운용",
+            "setpDt": "20180830",
+            "fndTp": "채권형",
+            "prdClsfCd": "11113D12001013122265",
+            "asoStdCd": "K55105BC9141"
+          }
+        },
+        "fund_class": "S",
+        "fund_type": "채권형",
+        "management_company": "삼성자산운용",
+        "fund_identity_source": "ACTUAL_API",
+        "risk_grade": {
+          "manager_grade": 5,
+          "scale": "1_HIGHEST_6_LOWEST",
+          "prospectus_effective_date": "2026-06-17",
+          "seller_grade": null,
+          "later_revision_verified": false
+        },
+        "principal_guaranteed": false,
+        "deposit_insured": false,
+        "fees": {
+          "annual_total_management_fee": 0.0014,
+          "annual_total_fee_and_expenses": 0.001752,
+          "separate_securities_transaction_cost_disclosed": 0.000224,
+          "front_end_sales_fee": 0,
+          "redemption_fee": 0,
+          "deferred_sales_fee_cap": 0.0015,
+          "deferred_sales_fee_holding_years_lt": 3,
+          "actual_seller_deferred_rate": null,
+          "seller_waiver_verified_for_customer": null
+        },
+        "business_day_schedule": {
+          "cutoff_time_kst": "17:00",
+          "offset_basis": "D=request day (business day)",
+          "before_or_at_cutoff_rule": "약정상 마감 이전; 정확한 경계·판매사 예외 확인",
+          "purchase_price_offsets": {
+            "before": 1,
+            "after": 2
+          },
+          "redemption_price_offsets": {
+            "before": 2,
+            "after": 3
+          },
+          "redemption_payment_offsets": {
+            "before": 2,
+            "after": 3
+          }
+        },
+        "asset_class_policy_proposal": "STABLE",
+        "asset_class_policy_approved": false,
+        "minimum_purchase_amount": null,
+        "current_sale_status": null,
+        "current_nav": null,
+        "customer_units": null,
+        "customer_valuation": null,
+        "unverified": [
+          "후속 개정 여부",
+          "실제 판매사 적용 위험등급 및 수수료",
+          "주문가능 상태·최소금액",
+          "고객별 보유 평가액"
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "benefit_details": [],
+          "code_details": [
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "BC914",
+              "original_code_kind": "FUND_SHORT_CODE"
+            },
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "K55105BC9141",
+              "original_code_kind": "FUND_STANDARD_CODE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seed_key": "NH:PROSPECTUS-2026-11-19",
+      "product_key": "NH",
+      "terms_version": "PROSPECTUS-2026-11-19",
+      "effective_from": "2026-11-19",
+      "effective_to": null,
+      "applies_to_existing": null,
+      "existing_customer_rule": null,
+      "source_url": "https://www.nh-amundi.com/_upload/public/fund-new/75F76B0562774CA1/6L7CGFMVPGTE10FB.pdf",
+      "source_document": "NH-Amundi 필승 코리아 S 투자설명서·간이투자설명서·신탁계약서",
+      "source_clause": "제1부 클래스; 제2부 13; 간이투자설명서",
+      "verified_at": null,
+      "verification_status": "VERIFIED",
+      "rules_json": {
+        "source_ids": [
+          "FSC-C9959",
+          "NH-DOC"
+        ],
+        "api_lookup": {
+          "status": "MATCHED",
+          "base_date": "2026-09-03",
+          "raw_fields": {
+            "basDt": "20260903",
+            "srtnCd": "C9959",
+            "fndNm": "NH-Amundi 필승 코리아 증권투자신탁[주식] Class S",
+            "ctg": "자산운용",
+            "setpDt": "20190827",
+            "fndTp": "주식형",
+            "prdClsfCd": "12111D12001011111ZZ1",
+            "asoStdCd": "K55232C99592"
+          }
+        },
+        "fund_class": "S",
+        "fund_type": "주식형",
+        "management_company": "NH-Amundi자산운용",
+        "fund_identity_source": "ACTUAL_API",
+        "risk_grade": {
+          "manager_grade": 1,
+          "scale": "1_HIGHEST_6_LOWEST",
+          "prospectus_effective_date": "2026-11-19",
+          "seller_grade": null,
+          "later_revision_verified": false
+        },
+        "principal_guaranteed": false,
+        "deposit_insured": false,
+        "fees": {
+          "annual_total_management_fee": 0.00747,
+          "annual_total_fee_and_expenses": 0.007477,
+          "separate_securities_transaction_cost_disclosed": 0.003319,
+          "front_end_sales_fee": 0,
+          "redemption_fee": 0,
+          "deferred_sales_fee_cap": 0.0015,
+          "deferred_sales_fee_holding_years_lt": 3,
+          "actual_seller_deferred_rate": null,
+          "seller_waiver_verified_for_customer": null
+        },
+        "business_day_schedule": {
+          "cutoff_time_kst": "15:30",
+          "offset_basis": "D=request day (business day)",
+          "before_or_at_cutoff_rule": "약정상 마감 이전; 정확한 경계·판매사 예외 확인",
+          "purchase_price_offsets": {
+            "before": 1,
+            "after": 2
+          },
+          "redemption_price_offsets": {
+            "before": 1,
+            "after": 2
+          },
+          "redemption_payment_offsets": {
+            "before": 3,
+            "after": 3
+          }
+        },
+        "asset_class_policy_proposal": "RISK",
+        "asset_class_policy_approved": false,
+        "minimum_purchase_amount": null,
+        "current_sale_status": null,
+        "current_nav": null,
+        "customer_units": null,
+        "customer_valuation": null,
+        "unverified": [
+          "후속 개정 여부",
+          "실제 판매사 적용 위험등급 및 수수료",
+          "주문가능 상태·최소금액",
+          "고객별 보유 평가액"
+        ],
+        "normalization_provenance": {
+          "product_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "terms_verification_detail": "API_AND_DOCUMENT_VERIFIED",
+          "benefit_details": [],
+          "code_details": [
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "C9959",
+              "original_code_kind": "FUND_SHORT_CODE"
+            },
+            {
+              "source_system": "FSC_FUND",
+              "source_product_code": "K55232C99592",
+              "original_code_kind": "FUND_STANDARD_CODE"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "product_rate_option": [
+    {
+      "product_key": "WON",
+      "source_system": "FSS_FINLIFE",
+      "source_option_key": "WR0001L:S:S:12",
+      "disclosure_month": "202611",
+      "term_months": 12,
+      "accumulation_type": "FIXED",
+      "rate_type": "SIMPLE",
+      "repayment_type": null,
+      "base_rate": 0.032,
+      "max_rate": 0.034,
+      "min_loan_rate": null,
+      "max_loan_rate": null,
+      "source_url": "https://finlife.fss.or.kr/finlifeapi/savingProductsSearch.json",
+      "fetched_at": "2026-11-30T15:16:44Z"
+    },
+    {
+      "product_key": "WON",
+      "source_system": "FSS_FINLIFE",
+      "source_option_key": "WR0001L:S:F:12",
+      "disclosure_month": "202611",
+      "term_months": 12,
+      "accumulation_type": "FLEXIBLE",
+      "rate_type": "SIMPLE",
+      "repayment_type": null,
+      "base_rate": 0.032,
+      "max_rate": 0.034,
+      "min_loan_rate": null,
+      "max_loan_rate": null,
+      "source_url": "https://finlife.fss.or.kr/finlifeapi/savingProductsSearch.json",
+      "fetched_at": "2026-11-30T15:16:44Z"
+    }
+  ],
+  "savings_benefit": [
+    {
+      "terms_key": "FREE:SNAPSHOT-20261201",
+      "condition_code": "AUTO_TRANSFER_11",
+      "condition_name": "자동이체 인정 11회 이상",
+      "condition_type": "COUNT",
+      "threshold_amount": null,
+      "threshold_count": 11,
+      "minimum_eligible_amount": null,
+      "bonus_rate": 0.002,
+      "bonus_group_code": null,
+      "group_bonus_cap": null,
+      "total_bonus_cap": null,
+      "performance_period_rule": "계약기간 12개월 이상; 인정기간 및 마감 세부 미확인",
+      "assessment_date_rule": null,
+      "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
+      "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
+      "maturity_required": null,
+      "verification_status": "PARTIAL",
+      "source_clause": "우리 자유적금 특약 제6조 제2항; 2014.01.24 개정"
+    },
+    {
+      "terms_key": "FREE:SNAPSHOT-20261201",
+      "condition_code": "INTERNET_OR_HOUSING_SUBSCRIPTION",
+      "condition_name": "기존 입출금 고객 인터넷 신규 또는 주택청약종합저축 가입",
+      "condition_type": "OTHER",
+      "threshold_amount": null,
+      "threshold_count": null,
+      "minimum_eligible_amount": null,
+      "bonus_rate": 0.001,
+      "bonus_group_code": null,
+      "group_bonus_cap": null,
+      "total_bonus_cap": null,
+      "performance_period_rule": "특약 문언 기준; 스마트뱅킹 포함 및 적용 세부 확인 필요",
+      "assessment_date_rule": null,
+      "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
+      "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
+      "maturity_required": null,
+      "verification_status": "PARTIAL",
+      "source_clause": "우리 자유적금 특약 제6조 제1항"
+    },
+    {
+      "terms_key": "WON:SNAPSHOT-20261201",
+      "condition_code": "LINKED_ACCOUNT_AT_JOIN",
+      "condition_name": "WON통장 또는 우리꿈통장 연결 가입",
+      "condition_type": "OTHER",
+      "threshold_amount": null,
+      "threshold_count": null,
+      "minimum_eligible_amount": null,
+      "bonus_rate": 0.001,
+      "bonus_group_code": null,
+      "group_bonus_cap": null,
+      "total_bonus_cap": 0.002,
+      "performance_period_rule": "가입 시",
+      "assessment_date_rule": "가입 시",
+      "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
+      "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
+      "maturity_required": null,
+      "verification_status": "VERIFIED",
+      "source_clause": "WON 적금 특약 제8조 제1호"
+    },
+    {
+      "terms_key": "WON:SNAPSHOT-20261201",
+      "condition_code": "OPEN_BANKING_AT_MATURITY",
+      "condition_name": "만기해지 시 타행계좌 오픈뱅킹 등록",
+      "condition_type": "OTHER",
+      "threshold_amount": null,
+      "threshold_count": null,
+      "minimum_eligible_amount": null,
+      "bonus_rate": 0.001,
+      "bonus_group_code": null,
+      "group_bonus_cap": null,
+      "total_bonus_cap": 0.002,
+      "performance_period_rule": "만기해지 시 등록",
+      "assessment_date_rule": "만기해지 시",
+      "bonus_principal_scope": "각 입금 원금(자유적립식 기준)",
+      "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
+      "maturity_required": true,
+      "verification_status": "VERIFIED",
+      "source_clause": "WON 적금 특약 제8조 제2호"
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "FSS-SAV",
+      "kind": "ACTUAL_API_RESPONSE",
+      "original_filename": "적금 상품_우리은행_응답(1).txt",
+      "raw_path": "raw/FSS-SAV.json",
+      "sha256": "64194210483ab95cc72e2b337186e1469daa03a41c080813c1fffa5df6fbe011",
+      "url": "https://finlife.fss.or.kr/finlifeapi/savingProductsSearch.json",
+      "received_at": "2026-11-30T15:16:44Z",
+      "request_params": {
+        "topFinGrpNo": "020000",
+        "pageNo": "1",
+        "financeCd": "0010001"
+      },
+      "credential_omitted": true,
+      "scope": "202611"
+    },
+    {
+      "source_id": "FSS-MTG",
+      "kind": "ACTUAL_API_RESPONSE",
+      "original_filename": "주택담보대출 상품_우리은행_응답.txt",
+      "raw_path": "raw/FSS-MTG.json",
+      "sha256": "e3d5a9b0efcd250089fd2217a7db1e40f8de41e49714058860ad6b9250566bff",
+      "url": "https://finlife.fss.or.kr/finlifeapi/mortgageLoanProductsSearch.json",
+      "received_at": null,
+      "request_params": {
+        "topFinGrpNo": "020000",
+        "pageNo": "1",
+        "financeCd": "0010001"
+      },
+      "credential_omitted": true,
+      "scope": "202611"
+    },
+    {
+      "source_id": "FSC-BC914",
+      "kind": "ACTUAL_API_RESPONSE",
+      "original_filename": "펀드상품기본정보 API_BC914_기준일자제외_응답.txt",
+      "raw_path": "raw/FSC-BC914.json",
+      "sha256": "3a400ed3c8820028cf1417a85d927245ca316ee04b13239be18c32baf1a87845",
+      "url": "https://apis.data.go.kr/1160100/service/GetFundProductInfoService/getStandardCodeInfo",
+      "received_at": "2026-11-30T15:09:04Z",
+      "request_params": {
+        "resultType": "json",
+        "pageNo": "1",
+        "numOfRows": "100",
+        "srtnCd": "BC914",
+        "basDt": "OMITTED"
+      },
+      "credential_omitted": true,
+      "scope": "20260409"
+    },
+    {
+      "source_id": "FSC-C9959",
+      "kind": "ACTUAL_API_RESPONSE",
+      "original_filename": "펀드상품기본정보 API_C9959_기준일자제외_응답.txt",
+      "raw_path": "raw/FSC-C9959.json",
+      "sha256": "8a644d0e884dcf43966a81d67189ad247f10dfdd837cb98709f262b2e5e58449",
+      "url": "https://apis.data.go.kr/1160100/service/GetFundProductInfoService/getStandardCodeInfo",
+      "received_at": "2026-11-30T15:09:05Z",
+      "request_params": {
+        "resultType": "json",
+        "pageNo": "1",
+        "numOfRows": "100",
+        "srtnCd": "C9959",
+        "basDt": "OMITTED"
+      },
+      "credential_omitted": true,
+      "scope": "20260903"
+    },
+    {
+      "source_id": "FREE-TERMS",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "우리 자유적금 특약",
+      "clause": "제2~7조 및 2014.01.24 부칙",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010000301&withyou=PODEP0019",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "FREE-EXPL",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "상품설명서 우리 자유적금 (2026-6393)",
+      "clause": "1~3p, 입금별 이자 산식",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010000301&withyou=PODEP0019",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "FREE-PUBLIC",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "우리은행 우리자유적금 상품 상세",
+      "clause": "리서치 금리 조회기준 2026.09.25",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010000301&withyou=PODEP0019",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "WON-TERMS",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "WON 적금 특약",
+      "clause": "제2~3,6~8조 및 변경사항",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010002353&withyou=PODEP0019",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "WON-EXPL",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "상품설명서 WON 적금 (2026-6378)",
+      "clause": "자유적립식 이자 산식",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010002353&withyou=PODEP0019",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "WON-CHANGE",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "WON 적금 약관 개정 전후 대비표",
+      "clause": "2020.06.08 시행 가입채널 변경",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P010002353&withyou=PODEP0019",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "HOME-PUBLIC",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "우리 플랫폼WON주택대출 상품 상세",
+      "clause": "10~40년, 분할상환, 연간 10% 면제",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P020006690&withyou=POLON0056",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "HOME-COMMON",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "15-2 대출금 중도상환해약금 추가약정서(가계용) 2025.10 개정",
+      "clause": "제2~3조",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P020006690&withyou=POLON0056",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "HOME-EXPL",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "주택담보대출상품설명서 2026년판",
+      "clause": "공통 해약금 조건",
+      "url": "https://spot.wooribank.com/pot/Dream?PRD_CD=P020006690&withyou=POLON0056",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "SAMSUNG-DOC",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "삼성 코리아단기채권 S 투자설명서·간이투자설명서·신탁계약서",
+      "clause": "2026.06.17 효력, 제1부 및 제2부 13",
+      "url": "https://m.samsungfund.com/upload/core/1M9600-Aa.pdf",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "NH-DOC",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "NH-Amundi 필승 코리아 S 투자설명서·간이투자설명서·신탁계약서",
+      "clause": "2026.11.19 효력, 제1부 및 제2부 13",
+      "url": "https://www.nh-amundi.com/_upload/public/fund-new/75F76B0562774CA1/6L7CGFMVPGTE10FB.pdf",
+      "research_url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2",
+      "notes": "기존 확보 원문과 Notion 리서치에 근거. 신규 판매 및 후속 개정 실시간 검증 아님."
+    },
+    {
+      "source_id": "AUTO-TERMS",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "계좌간 자동이체 약관(개정 후)",
+      "clause": "제1~3,5,7조",
+      "url": "Internal research: 우리은행 적금·대출 상품별 실제 약정 추가 리서치 v2"
+    },
+    {
+      "source_id": "FSS-COMPANY",
+      "kind": "ACTUAL_API_RESPONSE",
+      "original_filename": "금융회사 정보_응답.txt",
+      "url": "https://finlife.fss.or.kr/finlifeapi/companySearch.json",
+      "scope": "202611",
+      "notes": "우리은행 fin_co_no=0010001"
+    },
+    {
+      "source_id": "HOME-FEE-PUBLIC",
+      "kind": "OFFICIAL_DOCUMENT_VIA_RESEARCH",
+      "document": "우리은행 대출관련수수료",
+      "url": "https://spib.wooribank.com/pib/Dream?withyou=CMCOM0245",
+      "notes": "일반 요율과 개별 상품 적용 요율 구분"
+    }
+  ]
+}

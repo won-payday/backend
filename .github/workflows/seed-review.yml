@@ -1,0 +1,95 @@
+name: Seed v2.1 검증
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'docs/seed/**'
+      - 'docs/erd/v2.1/schema.sql'
+      - 'scripts/project_seed_v21.py'
+      - 'scripts/activate_demo_account.py'
+      - '.github/workflows/seed-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  seed-review:
+    name: PostgreSQL 17 합성 Seed 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: 최신 참고 DDL 및 상품·고객 Seed 적재
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.1/schema.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/seed_products.sql
+          python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+          cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/customer/seed_customers.sql
+      - name: 39개 테이블·515행 및 부정 데이터 검증
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/verify_seed_counts.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/verify_integrity.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/verify_seed_counts.sql
+
+      - name: 합성 시연 계정 활성화 및 중복 방지 검증
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: payday_seed_review
+          PGUSER: wlp
+          PGPASSWORD: payday-review-ci-only
+          PAYDAY_DEMO_DB_CONFIRM: payday_seed_review
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null
+          # 검증 시에만 생성한 임시 합성 해시를 사용한다. 실제 시연 비밀번호나 비밀값은 사용하지 않는다.
+          p01_id="$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='P01'")"
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
+          export PAYDAY_DEMO_PASSWORD_HASH="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          if PAYDAY_DEMO_PASSWORD_HASH=invalid python3 scripts/activate_demo_account.py; then
+            echo 'Invalid hash was accepted'; exit 1
+          fi
+          if PAYDAY_DEMO_DB_CONFIRM=other python3 scripts/activate_demo_account.py; then
+            echo 'Wrong database confirmation was accepted'; exit 1
+          fi
+          python3 scripts/activate_demo_account.py
+          # 입력값과 저장값의 일치 여부만 확인하고 해시는 출력하지 않는다.
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          test "$retry_hash" != "$PAYDAY_DEMO_PASSWORD_HASH"
+          if PAYDAY_DEMO_PASSWORD_HASH="$retry_hash" python3 scripts/activate_demo_account.py; then
+            echo '중복 활성화가 허용되었습니다'; exit 1
+          fi
+          # 다른 합성 해시로 재시도해도 최초 값이 그대로 유지되어야 한다.
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          unset retry_hash PAYDAY_DEMO_PASSWORD_HASH
+          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='payday' AND email='p01@example.invalid'")" = "$p01_id"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users")" = 5
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id IN ('P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 4
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id='payday' AND password_hash <> '!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 1
+          test "$(psql -X -w -Atc "SELECT count(*) FROM finance_connection WHERE status='CONNECTED'")" = 0
+          test "$(psql -X -w -Atc "SELECT count(*) FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL")" = 0
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'

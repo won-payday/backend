@@ -1,0 +1,315 @@
+{
+  "datasetVersion": "2026-12-01-v1",
+  "source": "MOCK_BANK",
+  "currency": "KRW",
+  "rateUnit": "DECIMAL_RATIO",
+  "analysisReplayDate": "2026-11-25",
+  "scenarios": {
+    "P01": [
+      {
+        "quoteId": "Q001",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-11-25",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": 4909,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 1004909,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "Q001"
+        ]
+      },
+      {
+        "quoteId": "Q002",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-12-01",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": 0,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 1000000,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "Q002"
+        ]
+      },
+      {
+        "quoteId": "Q003",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-12-01",
+        "principalAmount": 500000,
+        "prepaymentFeeAmount": 0,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 500000,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-SCENARIO-C",
+          "Q003"
+        ]
+      }
+    ],
+    "L09": [
+      {
+        "quoteId": "Q004-L09",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-11-25",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": 0,
+        "accruedInterestAmount": 3000,
+        "settlementInterestAmount": 3000,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 1003000,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-L09",
+          "Q004-L09"
+        ]
+      }
+    ],
+    "L11": [
+      {
+        "quoteId": "Q005-L11",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-11-25",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": 4909,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": 0,
+        "otherSettlementAmount": 0,
+        "totalDebitAmount": 1004909,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-24T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-24T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "MOCK_CONFIRMED",
+        "sourceIds": [
+          "MOCK-L11",
+          "Q005-L11"
+        ]
+      }
+    ],
+    "PARTIAL": [
+      {
+        "quoteId": "Q006-PARTIAL",
+        "loanAccountId": "P01-L001",
+        "executionDate": "2026-11-25",
+        "principalAmount": 1000000,
+        "prepaymentFeeAmount": null,
+        "accruedInterestAmount": null,
+        "settlementInterestAmount": null,
+        "otherSettlementAmount": null,
+        "totalDebitAmount": null,
+        "comparisonEndDate": null,
+        "comparisonInterestAmount": null,
+        "quoteAsOf": "2026-11-25T12:00:00+09:00",
+        "quoteValidUntil": "2026-11-25T23:59:59+09:00",
+        "quoteSource": "MOCK_BANK",
+        "verificationStatus": "PARTIAL",
+        "sourceIds": [
+          "MOCK-PARTIAL",
+          "Q006-PARTIAL"
+        ]
+      }
+    ]
+  },
+  "dbRows": [
+    {
+      "scenario": "P01",
+      "loan_source_key": "P01-L001",
+      "quote_key": "Q001",
+      "execution_date": "2026-11-25",
+      "principal_amount": 1000000,
+      "prepayment_fee_amount": 4909,
+      "accrued_interest_amount": null,
+      "settlement_interest_amount": 0,
+      "other_settlement_amount": 0,
+      "total_debit_amount": 1004909,
+      "comparison_end_date": null,
+      "comparison_interest_amount": null,
+      "quote_as_of": "2026-11-25T12:00:00+09:00",
+      "quote_valid_until": "2026-11-25T23:59:59+09:00",
+      "quote_source": "MOCK_BANK",
+      "verification_status": "MOCK_CONFIRMED",
+      "assumptions_json": {
+        "description": "기존 연구의 4,909원 설명용 근사치를 모의은행 견적 입력값으로 고정; 실제 회차별 은행 견적 아님",
+        "test_only": false,
+        "execution_recheck_required": true,
+        "source_ids": [
+          "MOCK-SCENARIO-C",
+          "Q001"
+        ]
+      }
+    },
+    {
+      "scenario": "P01",
+      "loan_source_key": "P01-L001",
+      "quote_key": "Q002",
+      "execution_date": "2026-12-01",
+      "principal_amount": 1000000,
+      "prepayment_fee_amount": 0,
+      "accrued_interest_amount": null,
+      "settlement_interest_amount": 0,
+      "other_settlement_amount": 0,
+      "total_debit_amount": 1000000,
+      "comparison_end_date": null,
+      "comparison_interest_amount": null,
+      "quote_as_of": "2026-11-25T12:00:00+09:00",
+      "quote_valid_until": "2026-11-25T23:59:59+09:00",
+      "quote_source": "MOCK_BANK",
+      "verification_status": "MOCK_CONFIRMED",
+      "assumptions_json": {
+        "description": "12/1 면제 한도 1천만원 갱신 성공 및 별도 정산 0원 가정; 실행일 재조회 필요",
+        "test_only": false,
+        "execution_recheck_required": true,
+        "source_ids": [
+          "MOCK-SCENARIO-C",
+          "Q002"
+        ]
+      }
+    },
+    {
+      "scenario": "P01",
+      "loan_source_key": "P01-L001",
+      "quote_key": "Q003",
+      "execution_date": "2026-12-01",
+      "principal_amount": 500000,
+      "prepayment_fee_amount": 0,
+      "accrued_interest_amount": null,
+      "settlement_interest_amount": 0,
+      "other_settlement_amount": 0,
+      "total_debit_amount": 500000,
+      "comparison_end_date": null,
+      "comparison_interest_amount": null,
+      "quote_as_of": "2026-11-25T12:00:00+09:00",
+      "quote_valid_until": "2026-11-25T23:59:59+09:00",
+      "quote_source": "MOCK_BANK",
+      "verification_status": "MOCK_CONFIRMED",
+      "assumptions_json": {
+        "description": "통합 시연 B의 50만원 상환, 동일 갱신·정산 가정",
+        "test_only": false,
+        "execution_recheck_required": true,
+        "source_ids": [
+          "MOCK-SCENARIO-C",
+          "Q003"
+        ]
+      }
+    },
+    {
+      "scenario": "L09",
+      "loan_source_key": "P01-L001",
+      "quote_key": "Q004-L09",
+      "execution_date": "2026-11-25",
+      "principal_amount": 1000000,
+      "prepayment_fee_amount": 0,
+      "accrued_interest_amount": 3000,
+      "settlement_interest_amount": 3000,
+      "other_settlement_amount": 0,
+      "total_debit_amount": 1003000,
+      "comparison_end_date": null,
+      "comparison_interest_amount": null,
+      "quote_as_of": "2026-11-25T12:00:00+09:00",
+      "quote_valid_until": "2026-11-25T23:59:59+09:00",
+      "quote_source": "MOCK_BANK",
+      "verification_status": "MOCK_CONFIRMED",
+      "assumptions_json": {
+        "description": "독립 예외 스냅샷: 수수료 0, 별도 정산이자 3000; accruedInterest는 참고만",
+        "test_only": true,
+        "execution_recheck_required": true,
+        "source_ids": [
+          "MOCK-L09",
+          "Q004-L09"
+        ]
+      }
+    },
+    {
+      "scenario": "L11",
+      "loan_source_key": "P01-L001",
+      "quote_key": "Q005-L11",
+      "execution_date": "2026-11-25",
+      "principal_amount": 1000000,
+      "prepayment_fee_amount": 4909,
+      "accrued_interest_amount": null,
+      "settlement_interest_amount": 0,
+      "other_settlement_amount": 0,
+      "total_debit_amount": 1004909,
+      "comparison_end_date": null,
+      "comparison_interest_amount": null,
+      "quote_as_of": "2026-11-24T12:00:00+09:00",
+      "quote_valid_until": "2026-11-24T23:59:59+09:00",
+      "quote_source": "MOCK_BANK",
+      "verification_status": "MOCK_CONFIRMED",
+      "assumptions_json": {
+        "description": "독립 예외: 견적 유효기간 종료",
+        "test_only": true,
+        "execution_recheck_required": true,
+        "source_ids": [
+          "MOCK-L11",
+          "Q005-L11"
+        ]
+      }
+    },
+    {
+      "scenario": "PARTIAL",
+      "loan_source_key": "P01-L001",
+      "quote_key": "Q006-PARTIAL",
+      "execution_date": "2026-11-25",
+      "principal_amount": 1000000,
+      "prepayment_fee_amount": null,
+      "accrued_interest_amount": null,
+      "settlement_interest_amount": null,
+      "other_settlement_amount": null,
+      "total_debit_amount": null,
+      "comparison_end_date": null,
+      "comparison_interest_amount": null,
+      "quote_as_of": "2026-11-25T12:00:00+09:00",
+      "quote_valid_until": "2026-11-25T23:59:59+09:00",
+      "quote_source": "MOCK_BANK",
+      "verification_status": "PARTIAL",
+      "assumptions_json": {
+        "description": "독립 예외: 미확인 비용 null; 총출금 확정 및 실행 금지",
+        "test_only": true,
+        "execution_recheck_required": true,
+        "source_ids": [
+          "MOCK-PARTIAL",
+          "Q006-PARTIAL"
+        ]
+      }
+    }
+  ],
+  "assumptions": {
+    "Q001": "기존 연구의 4,909원 설명용 근사치를 모의은행 견적 입력값으로 고정; 실제 회차별 은행 견적 아님",
+    "Q002": "12/1 면제 한도 1천만원 갱신 성공 및 별도 정산 0원 가정; 실행일 재조회 필요",
+    "Q003": "통합 시연 B의 50만원 상환, 동일 갱신·정산 가정",
+    "Q004-L09": "독립 예외 스냅샷: 수수료 0, 별도 정산이자 3000; accruedInterest는 참고만",
+    "Q005-L11": "독립 예외: 견적 유효기간 종료",
+    "Q006-PARTIAL": "독립 예외: 미확인 비용 null; 총출금 확정 및 실행 금지"
+  }
+}
