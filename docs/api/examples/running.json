@@ -2,8 +2,8 @@
   "success": true,
   "data": {
     "runId": "run_P01_mock",
-    "planId": "plan_P01_mock",
-    "planVersion": 1,
+    "planId": "run_P01_mock",
+    "planVersion": 0,
     "revision": 1,
     "snapshotId": "P01-20261125",
     "factPackVersion": null,
@@ -16,7 +16,8 @@
     "currentQuestion": null,
     "speeches": [],
     "impact": null,
-    "issues": []
+    "issues": [],
+    "expiresAt": "2026-12-01T09:30:00+09:00"
   },
   "error": null
 }

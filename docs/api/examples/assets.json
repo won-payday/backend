@@ -101,7 +101,6 @@
     "debtKrw": 85000000,
     "netAssetsKrw": -61800000,
     "currentScore": null,
-    "targetScore": null,
     "classifiedKrw": null,
     "unclassifiedKrw": null,
     "excludedKrw": null,

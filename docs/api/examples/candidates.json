@@ -150,10 +150,8 @@
             "retryable": false
           }
         ],
-        "targetScore": null,
         "postDepositScore": null,
         "hypotheticalPurchaseScore": null,
-        "scoreGap": null,
         "finalReason": null
       },
       {
@@ -302,10 +300,8 @@
             "retryable": false
           }
         ],
-        "targetScore": null,
         "postDepositScore": null,
         "hypotheticalPurchaseScore": null,
-        "scoreGap": null,
         "finalReason": null
       },
       {
@@ -453,10 +449,8 @@
             "retryable": false
           }
         ],
-        "targetScore": null,
         "postDepositScore": null,
         "hypotheticalPurchaseScore": null,
-        "scoreGap": null,
         "finalReason": null
       }
     ]
