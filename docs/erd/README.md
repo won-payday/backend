@@ -4,14 +4,15 @@
 
 - 현재 Git에 등록된 승인된 페이데이 ERD 버전: **없음**.
 - v0.1 (2026-11-30, 기존 18개 테이블)은 최초 원본 기준선으로 보존할 예정입니다. 아직 원본 파일 및 SQL/JPA 원본은 등록되지 않았습니다.
-- v2.0은 기존 설계와 최신 기획·리서치의 통합 설계 후보입니다. 버전 번호 및 내용은 팀 리뷰 후 확정합니다. 초안은 구현 기준이 아닙니다.
+- [v2.1 최신 기획 반영 검토안](v2.1/README.md) — 39개 테이블, 641개 컬럼. 2026-12-01 최종 기획 + 머지된 AI v5 #52. PostgreSQL 기한부 분석 세션과 최종 적용/승인/실행 저장 분리. 미승인, DB 미적용. [PR 리뷰 처리 내역](v2.1/REVIEW_RESPONSE.md).
+- [v2.0 이전 통합 설계 검토안](archive/v2.0/README.md) — 34개 테이블, 554개 컬럼. 이전 설계이며 최신 구현 기준이 아닙니다. 관련 [Issue #47](https://github.com/won-payday/backend/issues/47).
 - 기존 Life Planning 자료는 [archive](../archive/life-planning/README.md)에 보존하며 현행 설계로 사용하지 않습니다.
 
 > **TODO:** 기존 ERD v0.1 및 이후 승인된 최신 ERD의 Notion 원본 링크를 버전·기준일·접근 권한 확인 후 추가합니다. 현재 URL 미등록. 전체 원본 자료 등록 목록은 [개발 기준](../README.md#원본-링크-등록-체크리스트-후속-작업)을 참조합니다.
 
 ## 파일 구성
 
-아래는 등록 예정 구조입니다. 실제 설계 파일이 존재하거나 승인됐다는 뜻이 아닙니다.
+아래는 관리 구조입니다. v2.0은 archive/v2.0에 보관했으며, v0.1 원본 및 changes는 등록 예정입니다.
 
 ```text
 docs/erd/
@@ -21,12 +22,16 @@ docs/erd/
 ├── v0.1/                  # 최초 원본 기준선 (등록 예정)
 │   ├── ERD.md
 │   └── DATA_DICTIONARY.md
-├── v2.0/                  # 통합 설계 후보 (등록 예정)
+├── archive/v2.0/          # 이전 통합 설계 (보관)
 │   ├── ERD.md
 │   ├── DATA_DICTIONARY.md
-│   ├── schema.sql         # 참고용 DDL (권장)
-│   ├── seed.sql           # 모의 데이터 (필요 시)
-│   └── ERD.png            # 시각 자료 (선택)
+│   ├── schema.sql         # 참고용 DDL
+│   ├── MYDATA_MAPPING.md / .csv
+│   ├── schema_model.json
+│   ├── IMPLEMENTATION.md
+│   ├── SOURCES.md / VALIDATION.md / CHANGELOG.md
+│   ├── README.md
+│   └── ERD_OVERVIEW.svg
 └── changes/               # 승인된 변경 SQL (필요 시)
     └── YYYYMMDD_description.sql
 ```
