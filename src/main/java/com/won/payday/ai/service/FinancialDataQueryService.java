@@ -454,6 +454,7 @@ public class FinancialDataQueryService {
                 e.getCardBillId(),
                 e.getSavingsContractId(),
                 enumName(e.getSourceKind()),
+                e.getOccurrenceKey(),
                 e.getScheduledDate(),
                 e.getExpectedProcessingDate(),
                 e.getProcessedAt(),
@@ -558,6 +559,7 @@ public class FinancialDataQueryService {
                 e.getRemainingAmount(),
                 enumName(e.getStatus()),
                 enumName(e.getSourceType()),
+                e.getEvidenceJson(),
                 e.getAsOf()
         )).toList();
         var allocationItemFundings = allocationItemFundingRepository.findAllOwnedByUserId(userId).stream().map(e -> new AllocationItemFundingRow(

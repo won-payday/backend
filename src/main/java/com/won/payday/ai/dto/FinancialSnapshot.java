@@ -298,6 +298,7 @@ public record FinancialSnapshot(
             Long otherDue,
             String status,
             String sourceType,
+            String evidenceJson,
             OffsetDateTime asOf
     ) {}
 
@@ -478,6 +479,7 @@ public record FinancialSnapshot(
             Long cardBillId,
             Long savingsContractId,
             String sourceKind,
+            String occurrenceKey,
             LocalDate scheduledDate,
             LocalDate expectedProcessingDate,
             OffsetDateTime processedAt,
