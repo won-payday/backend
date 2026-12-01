@@ -3168,7 +3168,7 @@
         ],
         "operationId": "executeItem",
         "summary": "고객 확인 후 항목별 모의 실행",
-        "description": "API-29의 유효 checkRef와 승인 ID·금액·버전 대조, 실행 직전 재검증. 요청액은 총 출금액. 견적/조건 변경 시 재승인 필요. 실행 성공 금액만 반영. 동일 키 기존 결과, 다른 키의 중복 성공도 차단. 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+        "description": "API-29의 유효 checkRef와 승인 ID·금액·버전을 대조하고 실행 직전 조건을 다시 검증한다. 요청액은 총 출금액. 신규 접수는 PENDING 기록을 별도 트랜잭션에서 커밋한 뒤 202로 반환한다. 금융 실행 성공은 금융 변경 및 성공 상태를 함께 커밋하고 실패 시 롤백 완료 후 독립 트랜잭션에서 FAILED/DEFERRED와 사유를 기록한다. 소유권 확인 후 기존 멱등 키를 먼저 조회하여 같은 경로·본문이면 현재 실행 ID와 상태를 200으로 반환(PENDING 포함, 재실행 없음). 기존 결과 조회에는 신규 요청용 견적 만료·버전 재검사를 적용하지 않는다. 동일 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT(타 고객 정보 미노출). 다른 키라도 동일 항목의 처리 중 실행은 409 EXECUTION_IN_PROGRESS(본인 기존 executionId 안내). 결과 확인 불가는 UNKNOWN/503, 신규 실행 금지. 실패·보류·부분 성공 후 고객의 새 실행은 API-29 최신 잔여액·조건 확인 및 고객 확인/필요 시 재승인 후 새 키 사용. 성공 금액만 반영하며 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-22",
         "x-feature-id": "F22, F23",
         "x-priority": "P0",
@@ -3182,7 +3182,9 @@
           "QUOTE_CHANGED",
           "ALREADY_EXECUTED",
           "INSUFFICIENT_FUNDS",
-          "CHECK_EXPIRED"
+          "CHECK_EXPIRED",
+          "IDEMPOTENCY_CONFLICT",
+          "EXECUTION_IN_PROGRESS"
         ],
         "parameters": [
           {
@@ -3236,7 +3238,7 @@
         },
         "responses": {
           "200": {
-            "description": "동일 요청의 기존 결과",
+            "description": "같은 멱등 키·동일 요청의 기존 실행 ID 및 현재 결과(PENDING/성공/부분 성공/실패/보류/결과 확인 필요). 조회 성공이지 금융 성공 아님.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3261,7 +3263,7 @@
             }
           },
           "202": {
-            "description": "접수 (작업 완료 아님)",
+            "description": "신규 요청 접수 기록(PENDING) 커밋 완료. 금융 작업 완료 아님.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3319,7 +3321,7 @@
         ],
         "operationId": "getExecution",
         "summary": "모의 실행 결과 조회",
-        "description": "PENDING/UNKNOWN은 결과부터 확인. PARTIALLY_SUCCEEDED는 실행 요청 일부 성공, 잔여액만 재검토 가능. 증권입금 성공 후 후속 안내 가능. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+        "description": "인증 고객의 기존 실행 상태 조회(부작용 없는 GET). DB 성공/부분 성공 상태는 SUCCEEDED/PARTIALLY_SUCCEEDED로 변환. FAILED/DEFERRED는 확정된 실패/보류 및 사유, 정상 처리 중 PENDING. 오래된 PENDING의 복구 또는 커밋 결과 확인이 끝나지 않아 현재 결과가 불명확하면 알려진 실행 ID의 UNKNOWN(실행/잔여액 미확인 null)으로 안내할 수 있다. DB 조회 자체 불가 시 503. 상태 복구는 서버에서 별도 수행하며 GET은 실행·재실행·상태 변경을 하지 않는다. PENDING/UNKNOWN에서는 기존 실행 결과를 확인하고 새 실행 금지. 부분 성공 후에는 실제 잔여액만 다시 확인. 증권입금 성공 후 후속 안내 가능. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-23",
         "x-feature-id": "F22, F23",
         "x-priority": "P0",
@@ -3820,7 +3822,7 @@
         ],
         "operationId": "checkExecution",
         "summary": "모의 실행 전 금액·견적·잔액 확인",
-        "description": "승인 항목만. KEEP 제외. 당일 잔액·미실행액·약정·견적 및 실제 완료 대조. READY만 checkRef 발행, 변경 시 NEEDS_REVIEW 또는 BLOCKED, 실행 없음. checkRef 저장/서명·유효시간 정책 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+        "description": "승인 항목만. KEEP 제외. 동일 항목에 처리 중인 실행 또는 미확정 실행 결과가 있으면 BLOCKED, checkRef=null, issues에 EXECUTION_IN_PROGRESS 사유를 표시하고 기존 실행 결과 확인을 안내한다. 결과 확인 전 새 실행 토큰 발급 금지. 당일 잔액·미실행액·약정·견적 및 실제 완료 대조. READY만 checkRef 발행, 변경 시 NEEDS_REVIEW 또는 BLOCKED, 실행 없음. checkRef 저장/서명·유효시간 정책 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
         "x-api-id": "API-29",
         "x-feature-id": "F22",
         "x-priority": "P0",
@@ -3829,7 +3831,8 @@
           "allocation_item_funding",
           "analysis_run",
           "loan_repayment_quote",
-          "bank_account"
+          "bank_account",
+          "allocation_execution"
         ],
         "x-business-errors": [
           "STALE_VERSION",

@@ -30,6 +30,8 @@
 | API-26 | GET /api/v1/plans | `allocation_plan`, `analysis_run`, `allocation_execution` |
 | API-27 | GET /api/v1/plans/{planId} | `allocation_plan`, `allocation_item`, `analysis_run`, `allocation_execution` |
 | API-28 | POST /api/v1/auth/login | `users` |
-| API-29 | POST /api/v1/plans/{planId}/items/{itemId}/execution-check | `allocation_item`, `allocation_item_funding`, `analysis_run`, `loan_repayment_quote`, `bank_account` |
+| API-29 | POST /api/v1/plans/{planId}/items/{itemId}/execution-check | `allocation_item`, `allocation_item_funding`, `analysis_run`, `loan_repayment_quote`, `bank_account`, `allocation_execution` |
 
 신규 저장 구조가 필요한 동의·sync·로그인·온보딩·승인/확인·멱등 키 등은 [DECISIONS.md](DECISIONS.md) 참고. 테이블을 실제 수정하지 않음.
+
+API-22/23은 allocation_execution의 접수 시각(accepted_at), 요청 해시(request_fingerprint), 상태 및 사유를 사용한다. API-29는 해당 항목의 처리 중 실행도 확인한다. [최신 실행 복구 규칙](https://github.com/won-payday/backend/blob/dc3c19a2613165631873a2a9aff285d9e721f646/docs/erd/v2.1/INTEGRITY_RULES.md#5-실행-실패와-중단-복구-p0-구현-계약). 내부 DB 필드는 REST 요청/응답에 직접 노출하지 않는다. 실제 서비스 및 Entity 반영은 후속.

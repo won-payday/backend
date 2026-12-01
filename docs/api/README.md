@@ -6,6 +6,10 @@
 
 ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전송한다. DB 내부 고객 번호(`users.id`)는 기존과 동일하다. 실제 인증 구현은 통합 PR #65에서 진행한다.
 
+## 실행 결과 확인 규칙 (PR #48 추가 리뷰)
+
+실행 중 실패와 서버 중단을 구분하고, 이미 접수한 같은 요청은 새로운 금융 실행 없이 기존 상태를 반환합니다. [공통 API 규칙](API_RULES.md#실행-실패중단재요청-처리-api-22--api-23--api-29)과 프론트 연동 가이드 STEP 9를 참고하세요. DB·서비스 구현은 아직 완료되지 않았습니다.
+
 ## 무엇을 먼저 보면 되나요?
 - [OpenAPI 원본](openapi.yaml): 29개 operation, 83개 schema. JSON 문법으로 직렬화한 YAML 1.2 호환 문서. 실제 Springdoc 결과가 아니다.
 - [공통 규칙 및 상태](API_RULES.md)
@@ -39,7 +43,7 @@ ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전�
 | API-19 | F19 | PUT | `/api/v1/plans/{planId}/selection` | 검증된 후보 하나 선택 | 200 Plan | P0 |
 | API-20 | F20 | POST | `/api/v1/plans/{planId}/revisions` | 선택한 계획 수정 및 비동기 비교 | 202 Run | P0 |
 | API-21 | F21 | POST | `/api/v1/plans/{planId}/approvals` | 최신 선택·수정안 고객 승인 | 201 Approval | P0 |
-| API-22 | F22, F23 | POST | `/api/v1/plans/{planId}/items/{itemId}/executions` | 고객 확인 후 항목별 모의 실행 | 202 Receipt | P0 |
+| API-22 | F22, F23 | POST | `/api/v1/plans/{planId}/items/{itemId}/executions` | 고객 확인 후 항목별 모의 실행 | 202 신규 접수 / 200 동일 요청 Receipt | P0 |
 | API-23 | F22, F23 | GET | `/api/v1/executions/{executionId}` | 모의 실행 결과 조회 | 200 Receipt | P0 |
 | API-24 | F09, F24 | GET | `/api/v1/dashboard` | 생활비·추가 여유금·모든 미실행 항목 | 200 Home | P0 |
 | API-25 | F25 | GET | `/api/v1/calendar` | 월간 금융 캘린더 | 200 Calendar | P0 |
