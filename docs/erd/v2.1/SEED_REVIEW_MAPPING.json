@@ -1,0 +1,87 @@
+{
+  "sourceCommit": "86debdae2df12c187e3076b14fdf2c0dbbbd277e",
+  "sourcePath": "docs/seed/v2.1/customer/customer_seed.json",
+  "purpose": "derive only new FK links; preserve original financial values; not yet applied",
+  "rows": [
+    {
+      "table": "savings_contract",
+      "key": "P01-S-FREE",
+      "product_id": "PRODUCT:FREE"
+    },
+    {
+      "table": "savings_contract",
+      "key": "P01-S-WON",
+      "product_id": "PRODUCT:WON"
+    },
+    {
+      "table": "savings_contract",
+      "key": "P02-S-WON",
+      "product_id": "PRODUCT:WON"
+    },
+    {
+      "table": "savings_contract",
+      "key": "P04-S-FREE",
+      "product_id": "PRODUCT:FREE"
+    },
+    {
+      "table": "loan",
+      "key": "P01-L001",
+      "product_id": "PRODUCT:HOME"
+    },
+    {
+      "table": "loan",
+      "key": "P03-L001",
+      "product_id": "PRODUCT:HOME"
+    },
+    {
+      "table": "securities_holding",
+      "key": "P01-SEC001-SAMSUNG",
+      "product_id": "PRODUCT:SAMSUNG"
+    },
+    {
+      "table": "securities_holding",
+      "key": "P01-SEC001-NH",
+      "product_id": "PRODUCT:NH"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P01-S-FREE:AUTO_TRANSFER_11",
+      "terms_id": "FREE:MOCK-CONTRACT-20260105"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P01-S-FREE:INTERNET_OR_HOUSING_SUBSCRIPTION",
+      "terms_id": "FREE:MOCK-CONTRACT-20260105"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P01-S-WON:LINKED_ACCOUNT_AT_JOIN",
+      "terms_id": "WON:MOCK-CONTRACT-20260511"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P01-S-WON:OPEN_BANKING_AT_MATURITY",
+      "terms_id": "WON:MOCK-CONTRACT-20260511"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P02-S-WON:LINKED_ACCOUNT_AT_JOIN",
+      "terms_id": "WON:MOCK-CONTRACT-20260511"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P02-S-WON:OPEN_BANKING_AT_MATURITY",
+      "terms_id": "WON:MOCK-CONTRACT-20260511"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P04-S-FREE:AUTO_TRANSFER_11",
+      "terms_id": "FREE:MOCK-CONTRACT-20260105"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "key": "P04-S-FREE:INTERNET_OR_HOUSING_SUBSCRIPTION",
+      "terms_id": "FREE:MOCK-CONTRACT-20260105"
+    }
+  ]
+}

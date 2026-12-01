@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/reanalysis-request.schema.json",
+  "title": "Payday v3 reanalysis-request",
+  "description": "총괄 요청. 대출 외에는 원금/계좌가 해당되지 않을 수 있음. 서버가 허용 역할과 ID 검증.",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "targetAgent": {
+      "type": "string",
+      "enum": [
+        "CASHFLOW",
+        "LOAN",
+        "SAVING_INVESTMENT"
+      ]
+    },
+    "targetAccountId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sourceCandidateId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requestedPrincipalAmount": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "assignedBudget": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requestedExecutionDate": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requiredEffects": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "requestId",
+    "targetAgent",
+    "targetAccountId",
+    "sourceCandidateId",
+    "requestedPrincipalAmount",
+    "assignedBudget",
+    "requestedExecutionDate",
+    "requiredEffects",
+    "reason"
+  ],
+  "additionalProperties": false
+}

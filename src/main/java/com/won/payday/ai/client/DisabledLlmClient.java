@@ -1,5 +1,7 @@
 package com.won.payday.ai.client;
 
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -7,7 +9,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "spring.ai.model.chat", havingValue = "none", matchIfMissing = true)
 public class DisabledLlmClient implements LlmClient {
     @Override
-    public String generate(String systemPrompt, String userPrompt) {
-        throw new LlmCallException("AI 모델이 비활성화되어 있습니다.");
+    public LlmResult generate(String systemPrompt, String userPrompt) {
+        throw new BusinessException(ErrorCode.AI_DISABLED);
     }
 }

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-edit-input.schema.json",
+  "title": "Payday personas edit-input (review)",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "const": "USER_EDIT"
+    },
+    "context": {
+      "$ref": "persona-context.schema.json"
+    },
+    "selected_original": {
+      "$ref": "persona-candidate.schema.json"
+    },
+    "edited": {
+      "$ref": "persona-candidate.schema.json"
+    },
+    "fact_pack": {
+      "$ref": "persona-fact-pack.schema.json"
+    },
+    "calculation_results": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-calculation-result.schema.json"
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "context",
+    "selected_original",
+    "edited",
+    "fact_pack",
+    "calculation_results"
+  ],
+  "additionalProperties": false
+}

@@ -1,7 +1,17 @@
 # AGENTS.md · backend
 
 이 파일은 이 레포에서 일하는 AI 코딩 도구(Claude Code, Cursor, Copilot, Codex 등)가 따를 규칙입니다.
-사람용 설명은 README.md, 팀 규칙 전체는 노션 '팀 컨벤션'에 있습니다.
+사람용 설명은 README.md, 공통 규칙은 조직 CONTRIBUTING.md에 있습니다.
+
+공통 기준: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [공통 AGENTS.md](https://github.com/won-payday/.github/blob/main/AGENTS.md). 조직 PR #4 병합 전에는 기존 Notion 합의와 최신 팀 결정 및 [개정 PR](https://github.com/won-payday/.github/pull/4)을 참조한다.
+
+## 작업 시작 전 필수 확인 (모든 AI 도구 및 GitHub API 작업)
+
+- 반드시 현재 저장소의 AGENTS.md, 적용 경로의 추가 지침, [팀 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), 최신 develop 및 기존 Issue/PR을 조회한다. 접근 불가 시 확인하지 못한 항목을 보고하고 임의의 양식으로 대체하지 않는다.
+- Issue 생성·수정 전 [조직 Issue 템플릿](https://github.com/won-payday/.github/tree/main/.github/ISSUE_TEMPLATE)의 해당 YAML을 실제로 읽고 제목 말머리, 필수 항목, WBS 옵션, 라벨, 담당자를 반영한다. 마일스톤·Projects·Development 연결은 실제 설정을 확인하고 미지원 사항을 보고한다.
+- PR 생성·수정 전 [조직 PR 템플릿](https://github.com/won-payday/.github/blob/main/pull_request_template.md)을 실제로 읽고 모든 공통 섹션과 해당 조건부 체크리스트를 채운다. 검증하지 않은 항목을 체크하지 않는다. 제목·브랜치·관련 Issue 번호를 대조한다. 다른 사람의 Issue/PR을 임의 수정하지 않는다.
+- 기존 승인 범위, 브랜치/커밋/PR 컨벤션, 리뷰·CI 통과 후 병합 규칙을 그대로 적용한다. 최종 보고에 사용한 템플릿과 확인하지 못한 검증을 명시한다.
+- 파일 지침 자동 로딩 여부와 무관하게 위 절차를 수행한다. GitHub API/CLI에서 자동으로 템플릿이 채워진다고 가정하지 않는다.
 
 ## 프로젝트
 
@@ -12,7 +22,7 @@
 
 ## MVP 범위
 
-월급만 배분, 최근 3개 급여 주기 분석, 별도 비상금 및 소비 코칭 제외. 대출 조회 성공·잔액 0건이면 대출 AI 생략; 조회 실패와 구분. 저축·투자 AI는 하나로 유지하고 전체 보유자산 목표 비중을 사용. 고객 수정은 이번 계획에만 적용. 확정 계획·부분 실행·미실행 기록 유지. 분석 중간 버전 보존 정책은 팀 확정 필요. 이전 Life Planning 문서는 archive 참고용이며 구현 근거가 아닙니다.
+월급만 배분, 최근 3개 완료 급여 주기 분석. 생활비와 추가 여유금 구분, 장기 비상금 목표는 범위 밖. 공통 분석 AI 1개 + 푸딩·위비·두지 성향별 AI, 별도 총괄 없음. 증권계좌 입금까지만 모의 실행하며 매수하지 않음. 대출 미보유와 조회 실패 구분, 세 분야 공통 분석 유지. 목표 점수 설정 없음, 현재 구성 지표 유지. 세 후보 전부 VALID 후 고정, 9턴 읽기 전용 회의. 중간 분석·후보·질문·대화·비교는 PostgreSQL analysis_session 한 행에 임시 저장하고 적용·취소·만료 시 삭제. 급여별 마지막 적용안과 승인·실행 증빙만 영구 보관. [저장 계약](docs/erd/v2.1/STORAGE_CONTRACT.md). 완료 거래가 있는 계획 단순 덮어쓰기 금지. 기존 P0/P01 시연 데이터 및 독립 기대값 유지. 이전 Life Planning 문서는 archive 참고용.
 
 ## 명령
 
@@ -26,14 +36,34 @@
 
 ## 반드시 지킬 것
 
-1. **MVP 금융 계산과 전략은 LLM이 담당합니다.** 별도 금융 계산 엔진은 후속 개선입니다. 백엔드는 거래 분류·마스킹, 역할별 DTO, AI 호출·JSON 형식/타입 검증, 배분 합계·음수·잔액·중복·ID 검증, 승인 및 모의 실행을 담당합니다. 미확인 값은 null/UNKNOWN, 모의 견적은 실제 견적과 구분합니다. 실제 금융거래를 실행하지 않습니다.
-2. **원화 금액은 `long`/`Long`(원 단위), 금리·비율 및 정밀한 중간값은 `BigDecimal`** 을 씁니다. 금리·비중 단위는 DB 관리 규칙의 제안을 팀 합의 후 적용합니다. `double`/`float`로 금액을 다루지 않습니다.
+1. **2026-12-01 최신 기획에 따라 금융 계산·검증은 Java 백엔드 담당, AI는 검증값 기반 전략 판단·비교·설명 담당입니다.** CALC 요청은 백엔드에서 검증·계산하고 미확인 값 확정 금지. 백엔드는 거래 분류·마스킹, 역할별 DTO, AI 호출·JSON 형식/타입 검증, 배분 합계·음수·잔액·중복·ID 검증, 승인 및 모의 실행을 담당합니다. 미확인 값은 null/UNKNOWN, 모의 견적은 실제 견적과 구분합니다. 실제 금융거래를 실행하지 않습니다.
+2. **원화 금액은 `long`/`Long`(원 단위), 금리·비율 및 정밀한 중간값은 `BigDecimal`** 을 씁니다. 금리·비중은 DB 관리 규칙과 백엔드 개발 계약을 따릅니다. v5의 contract_rate/fee_rate/bonus_rate는 DECIMAL_RATIO(0 이상 1 이하, 미확인 null)입니다. 외부 API의 퍼센트 단위를 입력 조립 시 명시적으로 변환하고, 원천 단위와 금액을 대조합니다. `double`/`float`로 금액을 다루지 않습니다.
 3. **테스트 기대값은 `src/test/resources/fixtures/`의 페르소나 기대값 표**에서 가져옵니다. 기대값을 직접 계산해 만들거나 구현 결과를 그대로 기대값으로 쓰지 않습니다. 표에 없는 경우는 테스트에 `// TODO: 기대값 팀 확인 필요`를 남기고 보고합니다.
-4. **DB 스키마는 엔티티로 관리합니다.** Flyway는 쓰지 않고 JPA `ddl-auto: update`를 사용합니다. [DB 관리 규칙](docs/erd/DB_RULES.md)을 따르며 참고용 DDL은 자동 실행하지 않습니다. RAG/pgvector 및 독립 금융 계산 엔진은 후속 개선입니다. 엔티티의 테이블·컬럼을 바꾸면 `docs/erd/`도 같은 작업에서 함께 고치고, 결과 보고에 "DB 변경"으로 적습니다. 컬럼명 변경·삭제·데이터 변환 등은 자동 갱신만으로 안전하게 처리되지 않으므로 사전 공유와 필요한 변경 SQL·검증을 진행합니다. 공유 DEV/배포 DB 전체 초기화는 금지합니다.
+4. **DB 스키마는 엔티티로 관리합니다.** Flyway는 쓰지 않고 JPA `ddl-auto: update`를 사용합니다. [DB 관리 규칙](docs/erd/DB_RULES.md)을 따르며 참고용 DDL은 자동 실행하지 않습니다. RAG/pgvector는 후속 개선입니다. 금융 계산 기능은 MVP에 포함하고 독립 검산으로 검증합니다. 엔티티의 테이블·컬럼을 바꾸면 `docs/erd/`도 같은 작업에서 함께 고치고, 결과 보고에 "DB 변경"으로 적습니다. 컬럼명 변경·삭제·데이터 변환 등은 자동 갱신만으로 안전하게 처리되지 않으므로 사전 공유와 필요한 변경 SQL·검증을 진행합니다. 공유 DEV/배포 DB 전체 초기화는 금지합니다.
 5. **의존성을 추가하지 않습니다.** `build.gradle`에 라이브러리가 필요하다고 판단되면 코드를 쓰지 말고 이유와 함께 제안만 합니다.
 6. **비밀값을 코드에 쓰지 않습니다.** DB 비밀번호, JWT 시크릿, API 키는 환경 변수(`${DB_PASSWORD}` 등)로만 참조합니다. `.env`, `application-local.yml`을 읽거나 내용을 출력하지 않습니다.
 7. **API 형식을 지킵니다.** 경로는 `/api/v1/...`, JSON은 camelCase, 응답은 공통 형식 `{ success, data, error }`. 기존 API의 요청·응답을 바꾸면 결과 보고에 "API 변경"으로 따로 적습니다(프론트와 공유해야 함).
 8. **요청받은 범위만 수정합니다.** 관련 없는 파일의 포맷팅, 이름 변경, 리팩터링을 하지 않습니다.
+
+## DB 설계 참조 규칙
+
+- DB, Entity, Repository, 데이터 관련 DTO/API 및 AI 입력·출력 계약 작업 전 [ERD 관리 README](docs/erd/README.md)에서 최신 승인 버전을 확인하고 해당 ERD.md, DATA_DICTIONARY.md 및 [DB_RULES.md](docs/erd/DB_RULES.md)를 읽습니다. 참고 DDL이 있으면 대조합니다.
+- 승인된 기준선이 없거나 문서가 누락되거나 서로 불일치하면 담당자에게 미확인 사항과 영향 범위를 보고합니다. 미확정 테이블·컬럼·제약조건을 임의로 확정하지 않습니다. 이전 설계/아카이브를 현행 구현 기준으로 사용하지 않습니다.
+- 초기 설계 확정은 문서 PR로 분리할 수 있습니다. 실제 스키마 변경 이후에는 ERD·데이터 사전·Entity와 관련 코드, 참고 DDL(있는 경우), 변경 이력을 함께 수정합니다. 버전·승인 상태를 임의로 변경하지 않습니다.
+- docs/erd의 SQL을 자동 실행 경로에 넣거나 공유 DB를 초기화하지 않습니다.
+
+## AI 내부 계약 참조 규칙
+
+- AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. [v5 성향별 계약](docs/ai/personas-v5/README.md)은 최신 최종 기획 검토안이며 사용자가 제공한 팀 ZIP 15개 파일 및 입력 MD의 원본 해시 대조 완료, 상세 계약 정의 완료. 최신 Notion 첨부본과 HTML의 별도 대조는 미완료이며 원본 제공본 확인과 구분합니다. 실제 호출 서비스·금융 검산·세션 연결과 통합 테스트 전 호출 금지입니다. 내부 AI snake_case, REST camelCase. v3/v4는 이전 이력입니다.
+- 미승인 계약 제안은 프롬프트·JSON Schema·형식 테스트와 미확정 사항을 함께 리뷰합니다. 승인 후 실제 호출 구현에서 Java DTO·검증·독립 검산 fixture까지 정합화합니다. 형식 예시는 금융 정답이 아닙니다. AI 원본 응답을 바로 API로 전달하거나 실행 승인으로 간주하지 않습니다. 새 의존성/실제 모델 호출은 별도 승인 범위에서 수행합니다.
+
+## 인프라 연동
+
+- DEV는 대표 Gateway의 동일 출처 /api/v1 라우팅을 통해 WAS:8080에 접근한다. 로컬 개발용 설정을 DEV/PRD에 임의 적용하지 않는다.
+- GitHub Actions는 PR 빌드·테스트, 관리자 관리 Jenkins Pipeline은 develop 이미지 빌드·Push·digest 배포를 담당한다. 실제 자동 트리거 및 Pipeline 실행 계약은 인프라 담당자와 확인한다.
+- 기존 DB명·계정, 운영 WLP 식별자, Dockerfile/Jenkinsfile 및 배포 스크립트는 호환성을 위해 임의 변경하지 않는다. 변경 필요 시 인프라 담당자와 협의한다.
+- 비밀값은 기존 인프라의 승인된 런타임 주입 경로로 WAS에 전달한다. 이미지, 빌드 인자, GitHub 코드, 프론트엔드, 로그에 API 키를 포함하지 않는다. Spring AI 활성화 변수는 PR #38의 계약을 따른다.
+- 헬스체크 및 메트릭은 기존 내부 운영 계약을 유지한다. 실제 모델 호출을 헬스체크로 사용하지 않는다.
 
 ## 코드 스타일
 

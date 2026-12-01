@@ -1,0 +1,8 @@
+{
+  "evidence_id": "ev-demo",
+  "source_type": "SERVICE_ASSUMPTION",
+  "source_ref": null,
+  "as_of_day": 0,
+  "certainty": "estimated",
+  "summary": "기획안의 시연 가정(독립 검산값 아님)"
+}

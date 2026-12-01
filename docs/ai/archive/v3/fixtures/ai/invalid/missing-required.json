@@ -1,0 +1,30 @@
+{
+  "analysisId": "ANALYSIS-001",
+  "snapshotId": "SNAPSHOT-001",
+  "requestRevision": 1,
+  "dataAsOf": "2026-11-25T09:00:00+09:00",
+  "agentType": "SUPERVISOR",
+  "analysisStatus": "BLOCKED",
+  "effectStatus": "UNKNOWN",
+  "sourceIds": [],
+  "unknownConditions": [
+    "형식 검증용 합성 사례: 실제 데이터 미제공"
+  ],
+  "assumptions": [],
+  "calculationDetails": [],
+  "questions": [],
+  "reasonSummary": "형식 검증용 보류 응답",
+  "validationStatus": "NOT_INDEPENDENTLY_VERIFIED",
+  "analysisMode": "INITIAL",
+  "planStatus": "BLOCKED",
+  "salaryAmount": 3200000,
+  "allocationBudget": 3200000,
+  "availableAllocationAmount": 3200000,
+  "totalRequiredAmount": null,
+  "shortageAmount": null,
+  "recommendedCandidateId": null,
+  "allocationCandidates": [],
+  "modificationComparison": null,
+  "reanalysisRequests": [],
+  "nextQuestion": null
+}

@@ -1,5 +1,7 @@
 # AI 프롬프트 관리
 
-최종 팀 프롬프트를 확정 후 등록한다. 경로 제안: common/financial-rules.md, cashflow/system.md, debt/system.md, saving-investment/system.md, supervisor/system.md. LLM은 금융 계산·전략 담당, 백엔드는 입력 전처리 및 기본 무결성 검사. 공통 JSON 계약과 테스트 fixture를 함께 갱신한다. 원본 개인정보와 검산 정답을 프롬프트에 넣지 않는다.
+현재 개발 검토 기준은 [v5 성향별 계약](../../../../docs/ai/personas-v5/README.md)과 [등록표](personas-v5/registry.json)입니다. 이전 v3/v4 프롬프트와 Schema 및 형식 예시는 [문서 보관소](../../../../docs/ai/archive/README.md)로 이동했습니다. 구버전 `loadWithCommon` 및 RESPOND/FINALIZE 호출을 사용하지 않습니다.
 
-PromptLoader는 서버 내부에서 정한 상대 .md 경로만 허용한다. smoke/system.md는 연결 확인용이며 금융 분석 프롬프트가 아니다. 최종 프롬프트와 JSON 계약은 별도 작업에서 등록한다.
+v5도 첨부 원문 대조 및 팀 승인 전 실제 호출하지 않습니다(`activation_allowed: false`). #65의 기존 로더·입력 조립·테스트를 최신 계약에 맞춰 전환해야 합니다. 실제 모델 호출, 고객 정보 및 검산 정답 로그 노출 금지.
+
+`PromptLoader.load`는 서버가 정한 상대 `.md`·`.txt` 경로 또는 등록표의 `prompts/` 접두어가 포함된 경로를 읽습니다. `smoke/system.md`는 연결 확인 전용입니다. 등록표에 따른 결합 및 활성화 검사·호출은 #65의 범위이며 이 로더 자체는 실제 호출을 수행하지 않습니다.

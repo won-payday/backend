@@ -1,0 +1,1159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/cashflow-input.schema.json",
+  "title": "Payday v3 cashflow-input",
+  "description": "입출금 v3 입력 설명과 ERD v2.0에서 도출한 필드 제안. 3개 완료 급여 주기 미확보 시 조회 상태와 제한 명시.",
+  "type": "object",
+  "properties": {
+    "analysisId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "requestRevision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "analysisMode": {
+      "type": "string",
+      "enum": [
+        "INITIAL",
+        "REANALYSIS",
+        "USER_EDIT",
+        "EXECUTION_RECHECK"
+      ]
+    },
+    "dataAsOf": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "analysisDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "salaryTransactionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "salaryDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "salaryAmount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "allocationBudget": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "availableAllocationAmount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "assignedBudget": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nextPayday": {
+      "type": "string",
+      "format": "date"
+    },
+    "comparisonEndDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "currency": {
+      "const": "KRW"
+    },
+    "rateUnit": {
+      "const": "DECIMAL_RATIO"
+    },
+    "taxBasis": {
+      "type": "string",
+      "enum": [
+        "PRE_TAX",
+        "AFTER_TAX",
+        "UNKNOWN"
+      ]
+    },
+    "timezone": {
+      "const": "Asia/Seoul"
+    },
+    "dataLookupStatus": {
+      "type": "object",
+      "properties": {
+        "bank": {
+          "type": "string",
+          "enum": [
+            "SUCCESS",
+            "PARTIAL",
+            "FAILED",
+            "NOT_CONNECTED"
+          ]
+        },
+        "card": {
+          "type": "string",
+          "enum": [
+            "SUCCESS",
+            "PARTIAL",
+            "FAILED",
+            "NOT_CONNECTED"
+          ]
+        },
+        "loan": {
+          "type": "string",
+          "enum": [
+            "SUCCESS",
+            "PARTIAL",
+            "FAILED",
+            "NOT_CONNECTED"
+          ]
+        },
+        "securities": {
+          "type": "string",
+          "enum": [
+            "SUCCESS",
+            "PARTIAL",
+            "FAILED",
+            "NOT_CONNECTED"
+          ]
+        }
+      },
+      "required": [
+        "bank",
+        "card",
+        "loan",
+        "securities"
+      ],
+      "additionalProperties": false
+    },
+    "customerAnswers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ANSWER",
+              "SKIP",
+              "UNKNOWN"
+            ]
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "optionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                      }
+                    },
+                    "required": [
+                      "optionId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "questionId",
+          "action",
+          "answer"
+        ],
+        "additionalProperties": false,
+        "description": "서버 정규화 제안; ANSWER만 값 존재, SKIP/UNKNOWN은 null. API의 숫자 ID와 가명 문자열 ID 매핑."
+      }
+    },
+    "skippedQuestionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "automaticReanalysisLimit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "automaticReanalysisCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "accounts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withdrawableAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "balanceAsOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookupStatus": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "PARTIAL",
+              "FAILED",
+              "NOT_CONNECTED"
+            ]
+          },
+          "isMinus": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accountId",
+          "balance",
+          "withdrawableAmount",
+          "balanceAsOf",
+          "lookupStatus",
+          "isMinus"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "existingReservations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reservedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unexecutedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduledDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "reservationId",
+          "accountId",
+          "purpose",
+          "reservedAmount",
+          "unexecutedAmount",
+          "scheduledDate",
+          "sourceIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "plannedCashflows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scheduledTransactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceKind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scheduledDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedProcessingDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "UNKNOWN"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "scheduledTransactionId",
+          "accountId",
+          "sourceKind",
+          "scheduledDate",
+          "expectedProcessingDate",
+          "amount",
+          "completedAmount",
+          "certainty",
+          "status",
+          "sourceIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "customerPreferences": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "salaryAccountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "livingAccountIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "previousPayday": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "thisPayday": {
+      "type": "string",
+      "format": "date"
+    },
+    "historyCycles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "toExclusive": {
+            "type": "string",
+            "format": "date"
+          },
+          "lookupStatus": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "PARTIAL",
+              "FAILED",
+              "NOT_CONNECTED"
+            ]
+          },
+          "transactionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "toExclusive",
+          "lookupStatus",
+          "transactionIds"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 3
+    },
+    "bankTransactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "accountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "transactionAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT",
+              "UNKNOWN"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "SALARY",
+              "OTHER_INCOME",
+              "FIXED_LIVING",
+              "FIXED_SAVING",
+              "FIXED_DEBT",
+              "VARIABLE_INCLUDED",
+              "VARIABLE_EXCLUDED",
+              "TRANSFER_DUPLICATE",
+              "NEEDS_CONFIRMATION",
+              "UNKNOWN"
+            ]
+          },
+          "classificationStatus": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "CANDIDATE",
+              "NEEDS_CONFIRMATION",
+              "UNKNOWN"
+            ]
+          },
+          "dedupStatus": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "AMBIGUOUS",
+              "DUPLICATE"
+            ]
+          },
+          "consumptionIncluded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cashflowIncluded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reversalOfId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicateGroupId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "transactionId",
+          "accountId",
+          "transactionDate",
+          "transactionAt",
+          "direction",
+          "amount",
+          "category",
+          "classificationStatus",
+          "dedupStatus",
+          "consumptionIncluded",
+          "cashflowIncluded",
+          "reversalOfId",
+          "duplicateGroupId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cardBills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "billId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "paymentAccountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unpaidAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unbilledAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimatedUnbilledDueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookupStatus": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "PARTIAL",
+              "FAILED",
+              "NOT_CONNECTED"
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "billId",
+          "paymentAccountId",
+          "dueDate",
+          "confirmedAmount",
+          "unpaidAmount",
+          "unbilledAmount",
+          "estimatedUnbilledDueDate",
+          "lookupStatus",
+          "sourceIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cardTransactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "cardId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "billId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paymentType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "SALARY",
+                  "OTHER_INCOME",
+                  "FIXED_LIVING",
+                  "FIXED_SAVING",
+                  "FIXED_DEBT",
+                  "VARIABLE_INCLUDED",
+                  "VARIABLE_EXCLUDED",
+                  "TRANSFER_DUPLICATE",
+                  "NEEDS_CONFIRMATION",
+                  "UNKNOWN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reversalOfId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matchedBankTransactionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "consumptionIncluded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cashflowIncluded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "transactionId",
+          "cardId",
+          "transactionDate",
+          "amount",
+          "billId",
+          "paymentType",
+          "category",
+          "reversalOfId",
+          "matchedBankTransactionId",
+          "consumptionIncluded",
+          "cashflowIncluded"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "availableMaturityFunds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scheduledTransactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceKind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scheduledDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedProcessingDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "UNKNOWN"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "scheduledTransactionId",
+          "accountId",
+          "sourceKind",
+          "scheduledDate",
+          "expectedProcessingDate",
+          "amount",
+          "completedAmount",
+          "certainty",
+          "status",
+          "sourceIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "customerExpenseChanges": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "forecastPolicy": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "analysisId",
+    "snapshotId",
+    "requestRevision",
+    "analysisMode",
+    "dataAsOf",
+    "analysisDate",
+    "salaryTransactionId",
+    "salaryDate",
+    "salaryAmount",
+    "allocationBudget",
+    "availableAllocationAmount",
+    "assignedBudget",
+    "nextPayday",
+    "comparisonEndDate",
+    "currency",
+    "rateUnit",
+    "taxBasis",
+    "timezone",
+    "dataLookupStatus",
+    "customerAnswers",
+    "skippedQuestionIds",
+    "automaticReanalysisLimit",
+    "automaticReanalysisCount",
+    "accounts",
+    "existingReservations",
+    "plannedCashflows",
+    "customerPreferences",
+    "salaryAccountId",
+    "livingAccountIds",
+    "previousPayday",
+    "thisPayday",
+    "historyCycles",
+    "bankTransactions",
+    "cardBills",
+    "cardTransactions",
+    "availableMaturityFunds",
+    "customerExpenseChanges",
+    "forecastPolicy"
+  ],
+  "additionalProperties": false
+}

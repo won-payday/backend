@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/customer-question.schema.json",
+  "title": "Payday v3 customer-question",
+  "description": "원문 필드 유지. answerType의 추가 유형은 UI 계약에 맞춘 제안.",
+  "type": "object",
+  "properties": {
+    "questionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "sourceAgent": {
+      "type": "string",
+      "enum": [
+        "CASHFLOW",
+        "LOAN",
+        "SAVING_INVESTMENT",
+        "SUPERVISOR"
+      ]
+    },
+    "questionType": {
+      "type": "string",
+      "minLength": 1
+    },
+    "questionText": {
+      "type": "string",
+      "minLength": 1
+    },
+    "answerType": {
+      "type": "string",
+      "enum": [
+        "SINGLE_CHOICE",
+        "AMOUNT",
+        "TEXT",
+        "BOOLEAN"
+      ]
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "relatedSourceIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "affectedAgents": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "CASHFLOW",
+          "LOAN",
+          "SAVING_INVESTMENT",
+          "SUPERVISOR"
+        ]
+      }
+    },
+    "affectedDecision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "potentialAllocationImpact": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "skipHandling": {
+      "type": "string",
+      "minLength": 1
+    },
+    "blocking": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "questionId",
+    "sourceAgent",
+    "questionType",
+    "questionText",
+    "answerType",
+    "options",
+    "relatedSourceIds",
+    "affectedAgents",
+    "affectedDecision",
+    "potentialAllocationImpact",
+    "skipHandling",
+    "blocking"
+  ],
+  "additionalProperties": false
+}

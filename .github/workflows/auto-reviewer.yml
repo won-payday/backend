@@ -1,10 +1,7 @@
 name: 리뷰어 자동 지정
 
-# 팀 컨벤션 4번: PR 작성자에 따라 리뷰어를 정합니다.
-#   cheiwonlee(이채원) → quipu1(성루비)
-#   eunbii0(박은비)·그 외 팀원 → cheiwonlee(이채원)
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, ready_for_review]
 
 permissions:
@@ -14,26 +11,28 @@ jobs:
   assign:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
       - name: 작성자에 맞는 리뷰어 지정
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+        shell: bash
         run: |
+          set -euo pipefail
           case "$AUTHOR" in
             cheiwonlee) REVIEWER="quipu1" ;;
-            *)          REVIEWER="cheiwonlee" ;;
+            *) REVIEWER="cheiwonlee" ;;
           esac
-
-          if [ "$AUTHOR" = "$REVIEWER" ]; then
-            echo "작성자와 리뷰어가 같아 건너뜁니다."
-            exit 0
+          # PR 코드를 체크아웃하거나 실행하지 않는다. 메타데이터만 변경한다.
+          if ! gh api --method POST "repos/$REPO/pulls/$PR_NUMBER/requested_reviewers" -f "reviewers[]=$REVIEWER" >/dev/null; then
+            echo "::error::리뷰어 $REVIEWER 지정 실패. 접근 권한과 Actions 설정을 확인하세요."
+            exit 1
           fi
-
-          if gh pr edit "$PR_NUMBER" --repo "$REPO" --add-reviewer "$REVIEWER"; then
-            echo "### 리뷰어 지정: @$REVIEWER (30분 안에 확인)" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::리뷰어 $REVIEWER 지정에 실패했습니다. 레포 접근 권한을 확인하고 PR 화면에서 직접 지정해 주세요."
-          fi
+          gh api "repos/$REPO/pulls/$PR_NUMBER/requested_reviewers" --jq '.users[].login' | grep -Fx "$REVIEWER" >/dev/null || {
+            echo "::error::리뷰 요청 결과를 확인하지 못했습니다."
+            exit 1
+          }
+          echo "### 리뷰어 지정: @$REVIEWER" >> "$GITHUB_STEP_SUMMARY"
