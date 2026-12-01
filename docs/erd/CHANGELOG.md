@@ -7,9 +7,9 @@
 | 버전 | 상태 | 설명 |
 | --- | --- | --- |
 | v0.1 | 원본 등록 대기 | 2026-11-30 최초 설계 기준선. 실제 원본 확보 후 보존 |
-| [v2.0 (제안)](v2.0/README.md) | 리뷰 중 (미승인) | 기존 ERD 18개 기반 34개 테이블 통합, 252개 API 필드 매핑. [변경 상세](v2.0/CHANGELOG.md), [검증 한계](v2.0/VALIDATION.md), [Issue #47](https://github.com/won-payday/backend/issues/47) |
+| [v2.0 (제안)](archive/v2.0/README.md) | 리뷰 중 (미승인) | 기존 ERD 18개 기반 34개 테이블 통합, 252개 API 필드 매핑. [변경 상세](archive/v2.0/CHANGELOG.md), [검증 한계](archive/v2.0/VALIDATION.md), [Issue #47](https://github.com/won-payday/backend/issues/47) |
 
-| [v2.1 (제안)](v2.1/README.md) | 리뷰 중 (미승인) | 12/01 최종 기획 및 #52 v5 계약 정합화. 38개 테이블/628개 컬럼, PostgreSQL 임시 분석 세션 및 최종 적용안·승인·실행 분리. 관련 #47/#48/#65. |
+| [v2.1 (제안)](v2.1/README.md) | 리뷰 중 (미승인) | 12/01 최종 기획 및 #52 v5 계약 정합화. 39개 테이블/641개 컬럼, PostgreSQL 임시 분석 세션 및 최종 적용안·승인·실행 분리. 관련 #47/#48/#65. |
 
 12/01 후속 변경: ID 로그인 확정. users.login_id 1컬럼 추가, 고유/형식/필수 조건 적용, 기존 email 선택 정보로 변경. 고객 내부 ID 및 FK 유지. 실제 DB·Seed 변경은 통합 개발에서 진행.
 
@@ -32,4 +32,6 @@
 
 12/01 이전 v5 정합화: 기존 41/677 → 37/611. 영구 분석 테이블 5개 및 분석 FK/목표 설정 제거, living_account_id, 최신 적용 업무 버전, allocation_approval 및 실행 접수 스냅샷·복합 FK. 이전 검토안은 Git 이력 보존. #48 설계 전용, #60/#50/#65 실제 연결 후속. [저장 계약](v2.1/STORAGE_CONTRACT.md).
 
-12/01 최신 저장 결정: 37/611 → 38/628. analysis_session + 최신 적용 식별자/지문. 영구 분석 이력 미저장 유지. [결정](v2.1/SESSION_DECISION.md). 실제 DB 미적용.
+12/01 이전 임시 저장 결정: 37/611 → 38/628. analysis_session + 최신 적용 식별자/지문. 영구 분석 이력 미저장 유지. [결정](v2.1/SESSION_DECISION.md). 실제 DB 미적용.
+
+12/01 추가 정합화: 38/628 → 39/641. 동의 3컬럼, execution_check 10컬럼, PK/FK 그림 및 v2.0 보관. 실제 DB 미적용.

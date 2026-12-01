@@ -34,3 +34,7 @@
 - applied_base_rate/loan.interest_rate/prepayment_fee_rate/savings_benefit.bonus_rate는 비율 단위 0~1. 상품 원천이 퍼센트이면 명시 변환 후 확인. NULL과 0 구분.
 - interest_calculation/early_termination은 고객 적용 product_terms.rules_json 및 savings_contract.tax_type/tax_rate와 실제 적용 약정에서 검증. 절사 S13 FLOOR_KRW_AFTER_SUM은 독립 기대값 그대로 유지. 약정 근거 미확인 시 null 또는 UNKNOWN. 자유 문장/LLM 계산으로 보완하지 않는다.
 - securities_holding.risk_grade, risk_grade_source, classification_policy_version, is_execution 및 product_score_evidence.policy_version/official_risk_grade/rating_status/credit_rating을 동일 종목 및 버전으로 매핑. 원화 평가액 가중치, 미분류 제외, 현재 구성만 계산. securities_transaction은 관측 거래. 확인된 주문 조회가 없는 현재 P0에서 securities_orders=null, 확인된 0건만 []. 거래만으로 주문 상태 추정하지 않는다. 별도 주문 테이블과 실제 매수는 범위 외.
+
+## 적용 약정 버전 선택 검증 (P0)
+- 확인된 고객 applied_terms_id와 같은 product_id, 가입/재약정 시점 및 실제 적용 근거를 우선 확인. 최신 공시를 과거 계약에 자동 대입 금지. 효력일·기존 고객 적용 여부·예외·갱신 근거를 대조. 적용 ID가 없을 경우 단일 후보를 근거로 확정할 때만 연결; 겹치거나 근거 미확인이면 NULL/UNKNOWN 및 조건부/보류. 단순 최신순/첫 행 선택 금지.
+- #53/#58/#65 검증: 가입일·종료일 경계, 갱신/재약정, 기존 고객 포함/제외, 겹치는 공개 공시와 기존 약정, 복수 모호 후보·무근거 ID·상품 불일치. 기존 고객 계약·기대값 불변.

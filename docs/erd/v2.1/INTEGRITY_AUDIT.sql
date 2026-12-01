@@ -50,3 +50,9 @@ SELECT id,expires_at FROM analysis_session WHERE expires_at<=CURRENT_TIMESTAMP;
 -- Session ownership and confirmed salary must match.
 SELECT s.id FROM analysis_session s JOIN bank_transaction t ON t.id=s.deposit_txn_id JOIN bank_account a ON a.id=t.account_id
 WHERE a.user_id<>s.user_id OR t.direction<>'IN' OR t.category<>'SALARY' OR t.classification_status<>'CONFIRMED' OR t.dedup_status<>'CONFIRMED' OR s.principal_amount>t.amount;
+
+-- Diagnostic only: expired effective consent / checks awaiting cleanup.
+SELECT id FROM finance_connection WHERE status='CONNECTED' AND consent_expires_at<=CURRENT_TIMESTAMP;
+SELECT id FROM execution_check WHERE expires_at<=CURRENT_TIMESTAMP;
+-- Zero rows: confirmation must match latest plan and approval.
+SELECT x.id FROM execution_check x JOIN allocation_plan p ON p.id=x.plan_id JOIN allocation_approval a ON a.id=x.approval_id WHERE x.plan_version<>p.plan_version OR a.revoked_at IS NOT NULL;

@@ -1,6 +1,8 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 최종 기획·#52 및 공유 임시 세션 반영. 리뷰용·실제 DB 미적용. 38개 테이블 · 628개 컬럼. 이전 설계는 Git 이력으로 보존.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 39개 테이블 · 641개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+
+[실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
 ## 전체 관계
 
@@ -117,6 +119,9 @@ erDiagram
     allocation_plan ||--o{ allocation_approval : "plan_id"
     users ||--o{ analysis_session : "user_id"
     bank_transaction ||--o| analysis_session : "deposit_txn_id"
+    allocation_plan ||--o{ execution_check : "plan_id"
+    allocation_item ||--o| execution_check : "item_id"
+    allocation_approval ||--o{ execution_check : "approval_id"
 ```
 
 ## 임시 세션과 영구 저장 경계
@@ -130,13 +135,14 @@ flowchart LR
     E -->|최종 적용 및 세션 삭제 동일 트랜잭션| F[allocation_plan + allocation_item]
     B -->|취소 또는 만료| X[세션 삭제]
     F --> G[allocation_approval]
-    G --> H[allocation_execution]
+    G --> K[execution_check]
+    K -->|접수 및 1회 사용 삭제| H[allocation_execution]
     R[fund_reservation] --> I[allocation_item_funding]
     I --> F
     H --> J[성공 거래와 잔액]
 ```
 
-analysis_session 한 행에 현재 분석 상태만 유지하며 적용·취소·만료 시 삭제. 승인/실행 증빙은 별도 보존. 복합 FK와 인덱스는 데이터 사전과 SQL 참조.
+analysis_session 및 execution_check는 기한부 일반 DB 테이블. 각각 최종 적용/접수·취소·만료 시 삭제. 승인/실행 증빙은 별도 보존. 복합 FK 및 인덱스는 사전과 SQL 참조.
 
 ## 사용자·조회 상태
 
@@ -204,6 +210,9 @@ erDiagram
         TIMESTAMPTZ consented_at
         TIMESTAMPTZ revoked_at
         TIMESTAMPTZ updated_at
+        JSONB consent_scopes
+        VARCHAR_128_ terms_version
+        TIMESTAMPTZ consent_expires_at
     }
     payday_notification {
         BIGINT id PK
@@ -985,6 +994,18 @@ erDiagram
         UUID work_token
         TIMESTAMPTZ work_expires_at
     }
+    execution_check {
+        UUID id PK
+        BIGINT plan_id FK
+        BIGINT plan_version
+        BIGINT item_id FK
+        BIGINT approval_id FK
+        VARCHAR_64_ token_hash
+        BIGINT requested_amount
+        JSONB checked_snapshot_json
+        TIMESTAMPTZ issued_at
+        TIMESTAMPTZ expires_at
+    }
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
     allocation_plan ||--o{ allocation_item : "plan_id"
@@ -1005,4 +1026,7 @@ erDiagram
     allocation_plan ||--o{ allocation_approval : "plan_id"
     users ||--o{ analysis_session : "user_id"
     bank_transaction ||--o| analysis_session : "deposit_txn_id"
+    allocation_plan ||--o{ execution_check : "plan_id"
+    allocation_item ||--o| execution_check : "item_id"
+    allocation_approval ||--o{ execution_check : "approval_id"
 ```

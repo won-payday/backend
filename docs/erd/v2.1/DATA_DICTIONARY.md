@@ -1,8 +1,8 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-01 최종 기획·#52 및 PostgreSQL 공유 임시 세션 반영 · 리뷰용 · PostgreSQL 17 / JPA. 38개 테이블, 628개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 39개 테이블, 641개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
-원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 세션만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
+원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
 ## 테이블 목록
 
@@ -39,13 +39,14 @@
 | 분석·확정·실행 | `allocation_plan` | P0 | 확인된 급여 거래당 최종 적용된 최신 계획 한 건. 분석·질문·미선택 후보·회의·수정 미리보기는 세션 전용. |
 | 분석·확정·실행 | `allocation_item` | P0 | 최종 적용 계획의 버전별 배분 항목. 현재 plan_version만 활성; 과거 실행/재원 증빙에 필요한 항목만 예외적으로 CANCELLED 보존. |
 | 분석·확정·실행 | `allocation_execution` | P0 | 모의 실행 및 관측 거래 증빙. 접수 시 승인한 계획·항목·출금계좌·금액·조건을 보존하고 성공액만 합산. |
-| 사용자·조회 상태 | `finance_connection` | P0 | 고객의 기관 연결 동의 및 철회 상태. finance_sync 조회 성공/실패와 구분. |
+| 사용자·조회 상태 | `finance_connection` | P0 | 고객·기관별 최신 동의 및 연결 상태. 승인 범위/약관 버전/만료·동의·철회 시각 보존. |
 | 사용자·조회 상태 | `payday_notification` | P0 | 등록 회사·급여일 대조 후 급여로 확인된 입금 거래의 모의 알림. 출장비·성과급·일반송금 제외. |
 | 공개 상품·약정 | `product_score_evidence` | P0 | 종목별 공식 등급·시연 분류 가정 및 내부점수의 버전별 근거. 고객 보유 평가액과 분리. |
 | 예정 지출·중복 매칭 | `fund_reservation` | P0 | 기존 목적성 확보금. 실제 계좌 재원 및 예정 납부와 연결. 이전 확정 배분 항목과 중복 등록하지 않음. |
 | 분석·확정·실행 | `allocation_item_funding` | P0 | 적용 항목에 연결된 기존 확보금의 사용·해제 누계. 이전 버전 증빙은 보존하되 현재 합계에 중복 반영 금지. |
 | 분석·확정·실행 | `allocation_approval` | P0 | 고객이 실제 승인한 적용 버전의 불변 승인 근거. 분석 이력이 아니라 승인 증빙만 보존. 재승인 시 기존 승인 무효화. |
 | 분석·확정·실행 | `analysis_session` | P0 | PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 한 건. 적용·취소·만료 시 삭제; 영구 분석 이력 아님. |
+| 분석·확정·실행 | `execution_check` | P0 | 실행 직전 1회용 확인값의 공유 임시 저장소. 원문 토큰 대신 SHA-256 지문 및 승인 조건 보존; 접수·취소·만료 시 삭제. |
 
 ## 사용자·조회 상태
 
@@ -153,7 +154,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 
 ### `finance_connection` · P0
 
-고객의 기관 연결 동의 및 철회 상태. finance_sync 조회 성공/실패와 구분.
+고객·기관별 최신 동의 및 연결 상태. 승인 범위/약관 버전/만료·동의·철회 시각 보존.
 
 | 컬럼 | PostgreSQL 타입 | NULL 허용 | PK/FK | 기본값 | 업무 의미 |
 |---|---|---|---|---|---|
@@ -164,12 +165,20 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `consented_at` | `TIMESTAMPTZ` | Y | — | — | 동의 시각 |
 | `revoked_at` | `TIMESTAMPTZ` | Y | — | — | 철회 시각 |
 | `updated_at` | `TIMESTAMPTZ` | N | — | — | 갱신 시각 |
+| `consent_scopes` | `JSONB` | Y | — | — | 동의 당시 승인한 기관별 조회 범위 코드 배열. 미확인 NULL, 빈 배열은 유효 동의 아님. |
+| `terms_version` | `VARCHAR(128)` | Y | — | — | 실제 고객 확인 약관 버전. 미확인 NULL. |
+| `consent_expires_at` | `TIMESTAMPTZ` | Y | — | — | 동의 효력 만료 시각. 임의 추정 금지. |
 
 **제약조건**
 - `UNIQUE (user_id, institution_code)`
 - `CHECK (status IN ('CONNECTED','NOT_CONNECTED','REVOKED','UNKNOWN'))`
 - `CHECK (status <> 'CONNECTED' OR consented_at IS NOT NULL)`
 - `CHECK (status <> 'REVOKED' OR revoked_at IS NOT NULL)`
+- `CHECK (consent_scopes IS NULL OR jsonb_typeof(consent_scopes) = 'array')`
+- `CHECK (terms_version IS NULL OR btrim(terms_version) <> '')`
+- `CHECK (consent_expires_at IS NULL OR (consented_at IS NOT NULL AND consent_expires_at > consented_at))`
+- `CHECK (status <> 'CONNECTED' OR (consent_scopes IS NOT NULL AND consent_scopes <> '[]'::jsonb AND terms_version IS NOT NULL AND consent_expires_at IS NOT NULL AND revoked_at IS NULL))`
+- `CHECK (revoked_at IS NULL OR consented_at IS NULL OR revoked_at >= consented_at)`
 
 ### `payday_notification` · P0
 
@@ -1248,6 +1257,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `FOREIGN KEY (plan_id, plan_version, approval_id) REFERENCES allocation_approval (plan_id, plan_version, id)`
 - `CHECK (execution_kind <> 'MOCK_APPROVED' OR (approval_id IS NOT NULL AND check_ref IS NOT NULL AND accepted_snapshot_json IS NOT NULL AND jsonb_typeof(accepted_snapshot_json) = 'object'))`
 - `CHECK (execution_kind <> 'OBSERVED_SETTLEMENT' OR (approval_id IS NULL AND check_ref IS NULL AND accepted_snapshot_json IS NULL))`
+- `UNIQUE (check_ref)`
 
 **인덱스**
 - `CREATE INDEX ix_execution_item ON allocation_execution (item_id, status);`
@@ -1337,3 +1347,33 @@ PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 �
 
 **인덱스**
 - `CREATE INDEX ix_analysis_session_expiry ON analysis_session (expires_at);`
+
+### `execution_check` · P0
+
+실행 직전 1회용 확인값의 공유 임시 저장소. 원문 토큰 대신 SHA-256 지문 및 승인 조건 보존; 접수·취소·만료 시 삭제.
+
+| 컬럼 | PostgreSQL 타입 | NULL 허용 | PK/FK | 기본값 | 업무 의미 |
+|---|---|---|---|---|---|
+| `id` | `UUID` | N | PK | — | 서버 발급 확인 참조 UUID. 실행 check_ref에 문자열로 보존(FK 없음). |
+| `plan_id` | `BIGINT` | N | FK → allocation_plan.id | — | 고객 소유 계획. |
+| `plan_version` | `BIGINT` | N | — | — | 확인한 현재 업무 계획 버전. |
+| `item_id` | `BIGINT` | N | FK → allocation_item.id | — | 실행 대상 항목. |
+| `approval_id` | `BIGINT` | N | FK → allocation_approval.id | — | 유효 승인 증빙. |
+| `token_hash` | `VARCHAR(64)` | N | — | — | 서버 난수 토큰 SHA-256 hex. 원문 저장·로그 금지. |
+| `requested_amount` | `BIGINT` | N | — | — | 확인한 요청 금액(원). |
+| `checked_snapshot_json` | `JSONB` | N | — | — | 서버 검증 출금/대상·금액·일자·잔액·견적·재원·승인/버전. 비밀정보 금지. |
+| `issued_at` | `TIMESTAMPTZ` | N | — | — | 확인값 발급 시각. |
+| `expires_at` | `TIMESTAMPTZ` | N | — | — | 확인값 만료 시각. |
+
+**제약조건**
+- `UNIQUE (item_id)`
+- `UNIQUE (token_hash)`
+- `CHECK (token_hash ~ '^[0-9a-f]{64}$')`
+- `CHECK (plan_version > 0 AND requested_amount > 0)`
+- `CHECK (expires_at > issued_at)`
+- `CHECK (jsonb_typeof(checked_snapshot_json) = 'object')`
+- `FOREIGN KEY (plan_id, plan_version, item_id) REFERENCES allocation_item (plan_id, plan_version, id)`
+- `FOREIGN KEY (plan_id, plan_version, approval_id) REFERENCES allocation_approval (plan_id, plan_version, id)`
+
+**인덱스**
+- `CREATE INDEX ix_execution_check_expiry ON execution_check (expires_at);`
