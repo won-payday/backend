@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_P01_mock",
+    "planVersion": 0,
+    "revision": 1,
+    "snapshotId": "P01-20261125",
+    "factPackVersion": null,
+    "phase": "ANALYZE",
+    "state": "RUNNING",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "run_P01_mock",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
+    "currentQuestion": null,
+    "speeches": [],
+    "impact": null,
+    "issues": [],
+    "expiresAt": "2026-12-01T09:30:00+09:00"
+  },
+  "error": null
+}

@@ -1,0 +1,762 @@
+{
+  "note": "합성 상태 전이 테스트 전용. POST /runs 생성→/runs/{runId}/start·selection·revisions·apply; 적용 후 /plans/{planId}만 사용.",
+  "salary": {
+    "success": true,
+    "data": {
+      "salaryId": "contract-demo-salary",
+      "employerLabel": "합성 테스트 급여",
+      "creditedDate": "2026-12-01",
+      "creditedAt": "2026-12-01T09:00:00+09:00",
+      "amountKrw": 100000,
+      "selectableMaxKrw": 100000,
+      "currency": "KRW",
+      "existingPlanId": null,
+      "eligibility": "ELIGIBLE"
+    },
+    "error": null
+  },
+  "draft": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "salaryId": "contract-demo-salary",
+      "principalKrw": 100000,
+      "unallocatedKrw": 0,
+      "planVersion": 0,
+      "status": "DRAFT",
+      "selectedCandidateId": null,
+      "expiresAt": "2026-12-01T09:30:00+09:00"
+    },
+    "error": null
+  },
+  "run": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "planVersion": 0,
+      "revision": 1,
+      "snapshotId": "contract-demo-snapshot",
+      "factPackVersion": null,
+      "phase": "ANALYZE",
+      "state": "RUNNING",
+      "mode": "INITIAL",
+      "isCurrent": true,
+      "currentRunId": "contract-demo-run",
+      "dataAsOf": "2026-12-01T09:00:00+09:00",
+      "currentQuestion": null,
+      "speeches": [],
+      "impact": null,
+      "issues": [],
+      "expiresAt": "2026-12-01T09:30:00+09:00"
+    },
+    "error": null
+  },
+  "meeting": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "planVersion": 0,
+      "revision": 1,
+      "snapshotId": "contract-demo-snapshot",
+      "factPackVersion": 1,
+      "phase": "COMPLETE",
+      "state": "READY",
+      "mode": "INITIAL",
+      "isCurrent": true,
+      "currentRunId": "contract-demo-run",
+      "dataAsOf": "2026-12-01T09:00:00+09:00",
+      "currentQuestion": null,
+      "speeches": [
+        {
+          "messageId": "contract-demo-speech-1",
+          "seq": 1,
+          "role": "PUDDING",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 1번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-pudding",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-2",
+          "seq": 2,
+          "role": "WIBEE",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 2번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-3",
+          "seq": 3,
+          "role": "DOOJI",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 3번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-4",
+          "seq": 4,
+          "role": "WIBEE",
+          "stage": "CHALLENGE",
+          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+          "replyToMessageIds": [
+            "contract-demo-speech-3"
+          ],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-5",
+          "seq": 5,
+          "role": "DOOJI",
+          "stage": "REPLY",
+          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+          "replyToMessageIds": [
+            "contract-demo-speech-4"
+          ],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-6",
+          "seq": 6,
+          "role": "PUDDING",
+          "stage": "CHALLENGE",
+          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+          "replyToMessageIds": [
+            "contract-demo-speech-2"
+          ],
+          "candidateId": "contract-demo-pudding",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-7",
+          "seq": 7,
+          "role": "WIBEE",
+          "stage": "REPLY",
+          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+          "replyToMessageIds": [
+            "contract-demo-speech-6"
+          ],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-8",
+          "seq": 8,
+          "role": "DOOJI",
+          "stage": "CHALLENGE",
+          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+          "replyToMessageIds": [
+            "contract-demo-speech-1"
+          ],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-9",
+          "seq": 9,
+          "role": "PUDDING",
+          "stage": "REPLY",
+          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+          "replyToMessageIds": [
+            "contract-demo-speech-8"
+          ],
+          "candidateId": "contract-demo-pudding",
+          "evidenceSummaries": []
+        }
+      ],
+      "impact": null,
+      "issues": [],
+      "expiresAt": "2026-12-01T09:30:00+09:00"
+    },
+    "error": null
+  },
+  "candidates": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "revision": 1,
+      "factPackVersion": 1,
+      "candidates": [
+        {
+          "candidateId": "contract-demo-pudding",
+          "role": "PUDDING",
+          "totalNewAllocationKrw": 100000,
+          "lines": [
+            {
+              "lineId": "draft-pudding-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 100000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 100000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "premises": [
+            "합성 계약 테스트 전용"
+          ],
+          "advantages": [],
+          "drawbacks": [],
+          "validationStatus": "VALID",
+          "selectable": true,
+          "issues": [],
+          "postDepositScore": null,
+          "hypotheticalPurchaseScore": null,
+          "finalReason": null
+        },
+        {
+          "candidateId": "contract-demo-wibi",
+          "role": "WIBEE",
+          "totalNewAllocationKrw": 100000,
+          "lines": [
+            {
+              "lineId": "draft-wibi-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 100000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 100000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "premises": [
+            "합성 계약 테스트 전용"
+          ],
+          "advantages": [],
+          "drawbacks": [],
+          "validationStatus": "VALID",
+          "selectable": true,
+          "issues": [],
+          "postDepositScore": null,
+          "hypotheticalPurchaseScore": null,
+          "finalReason": null
+        },
+        {
+          "candidateId": "contract-demo-duji",
+          "role": "DOOJI",
+          "totalNewAllocationKrw": 100000,
+          "lines": [
+            {
+              "lineId": "draft-duji-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 100000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 100000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "premises": [
+            "합성 계약 테스트 전용"
+          ],
+          "advantages": [],
+          "drawbacks": [],
+          "validationStatus": "VALID",
+          "selectable": true,
+          "issues": [],
+          "postDepositScore": null,
+          "hypotheticalPurchaseScore": null,
+          "finalReason": null
+        }
+      ]
+    },
+    "error": null
+  },
+  "selection": {
+    "request": {
+      "candidateId": "contract-demo-wibi",
+      "revision": 1,
+      "factPackVersion": 1,
+      "planVersion": 0
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "salaryId": "contract-demo-salary",
+        "principalKrw": 100000,
+        "unallocatedKrw": 0,
+        "planVersion": 0,
+        "status": "SELECTED",
+        "selectedCandidateId": "contract-demo-wibi",
+        "expiresAt": "2026-12-01T09:30:00+09:00"
+      },
+      "error": null
+    }
+  },
+  "edit": {
+    "request": {
+      "planVersion": 0,
+      "revision": 1,
+      "factPackVersion": 1,
+      "items": [
+        {
+          "lineId": "draft-wibi-1",
+          "amountKrw": 100000,
+          "executionDate": "2026-12-01"
+        }
+      ]
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 2,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "USER_EDIT",
+        "state": "RUNNING",
+        "mode": "USER_EDIT",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-4",
+            "seq": 4,
+            "role": "WIBEE",
+            "stage": "CHALLENGE",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-3"
+            ],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-5",
+            "seq": 5,
+            "role": "DOOJI",
+            "stage": "REPLY",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-4"
+            ],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-6",
+            "seq": 6,
+            "role": "PUDDING",
+            "stage": "CHALLENGE",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-2"
+            ],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-7",
+            "seq": 7,
+            "role": "WIBEE",
+            "stage": "REPLY",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-6"
+            ],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-8",
+            "seq": 8,
+            "role": "DOOJI",
+            "stage": "CHALLENGE",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-1"
+            ],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-9",
+            "seq": 9,
+            "role": "PUDDING",
+            "stage": "REPLY",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-8"
+            ],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": null,
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00"
+      },
+      "error": null
+    },
+    "result": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 2,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "COMPLETE",
+        "state": "READY",
+        "mode": "USER_EDIT",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-4",
+            "seq": 4,
+            "role": "WIBEE",
+            "stage": "CHALLENGE",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-3"
+            ],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-5",
+            "seq": 5,
+            "role": "DOOJI",
+            "stage": "REPLY",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-4"
+            ],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-6",
+            "seq": 6,
+            "role": "PUDDING",
+            "stage": "CHALLENGE",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-2"
+            ],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-7",
+            "seq": 7,
+            "role": "WIBEE",
+            "stage": "REPLY",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-6"
+            ],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-8",
+            "seq": 8,
+            "role": "DOOJI",
+            "stage": "CHALLENGE",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-1"
+            ],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-9",
+            "seq": 9,
+            "role": "PUDDING",
+            "stage": "REPLY",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
+            "replyToMessageIds": [
+              "contract-demo-speech-8"
+            ],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": {
+          "planVersion": 0,
+          "previewId": "contract-demo-preview",
+          "original": [
+            {
+              "lineId": "draft-wibi-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 100000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 100000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "edited": [
+            {
+              "lineId": "draft-wibi-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 100000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 100000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "changes": [],
+          "executable": true,
+          "benefits": [],
+          "tradeoffs": [],
+          "issues": [],
+          "originalPostDepositScore": null,
+          "editedPostDepositScore": null,
+          "comparisonAsOf": "2026-12-01T09:00:00+09:00"
+        },
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00"
+      },
+      "error": null
+    }
+  },
+  "apply": {
+    "request": {
+      "salaryId": "contract-demo-salary",
+      "revision": 2,
+      "factPackVersion": 1,
+      "expectedPlanVersion": 0,
+      "candidateId": "contract-demo-wibi",
+      "source": "PREVIEW",
+      "previewId": "contract-demo-preview"
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "planId": "contract-demo-plan",
+        "salaryId": "contract-demo-salary",
+        "principalKrw": 100000,
+        "unallocatedKrw": 0,
+        "version": 1,
+        "status": "READY_FOR_CONFIRMATION",
+        "approvalId": null
+      },
+      "error": null
+    }
+  },
+  "approval": {
+    "request": {
+      "planVersion": 1,
+      "confirmed": true,
+      "confirmedQuotes": []
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "planId": "contract-demo-plan",
+        "planVersion": 1,
+        "approvalId": "contract-demo-approval",
+        "items": [
+          {
+            "lineId": "contract-item-1",
+            "category": "SAVING",
+            "purpose": "SAVING_DEPOSIT",
+            "targetAccountRef": "contract-demo-bank",
+            "targetLabel": "합성 계약 테스트용 적금",
+            "targetRef": "contract-demo-saving",
+            "amountKrw": 100000,
+            "existingFundingKrw": 0,
+            "executionTotalKrw": 100000,
+            "executionDate": "2026-12-01",
+            "deadline": null,
+            "timing": "NOW",
+            "quoteRef": null,
+            "conditions": [],
+            "effects": [],
+            "certainty": "CONFIRMED"
+          }
+        ]
+      },
+      "error": null
+    }
+  },
+  "check": {
+    "request": {
+      "approvalId": "contract-demo-approval",
+      "planVersion": 1,
+      "requestedKrw": 100000
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "checkRef": "DEMO_NOT_A_REAL_CHECK_TOKEN",
+        "status": "READY",
+        "lineId": "contract-item-1",
+        "approvalId": "contract-demo-approval",
+        "planVersion": 1,
+        "requestedKrw": 100000,
+        "remainingKrw": 100000,
+        "currentlyExecutableKrw": 100000,
+        "availableKrw": 100000,
+        "quote": null,
+        "checkedAt": "2026-12-01T09:00:00+09:00",
+        "expiresAt": "2026-12-01T09:05:00+09:00",
+        "requiresReapproval": false,
+        "issues": [],
+        "existingExecutionId": null
+      },
+      "error": null
+    }
+  },
+  "execute": {
+    "request": {
+      "approvalId": "contract-demo-approval",
+      "planVersion": 1,
+      "checkRef": "DEMO_NOT_A_REAL_CHECK_TOKEN",
+      "requestedKrw": 100000,
+      "confirmed": true
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "executionId": "contract-demo-execution",
+        "lineId": "contract-item-1",
+        "status": "PENDING",
+        "requestedKrw": 100000,
+        "executedKrw": null,
+        "remainingKrw": 100000,
+        "asOf": "2026-12-01T09:01:00+09:00",
+        "reason": null,
+        "investmentFollowupAvailable": false
+      },
+      "error": null
+    }
+  },
+  "receipt": {
+    "success": true,
+    "data": {
+      "executionId": "contract-demo-execution",
+      "lineId": "contract-item-1",
+      "status": "SUCCEEDED",
+      "requestedKrw": 100000,
+      "executedKrw": 100000,
+      "remainingKrw": 0,
+      "asOf": "2026-12-01T09:02:00+09:00",
+      "reason": null,
+      "investmentFollowupAvailable": false
+    },
+    "error": null
+  }
+}

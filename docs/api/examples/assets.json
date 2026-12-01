@@ -1,0 +1,234 @@
+{
+  "success": true,
+  "data": {
+    "accounts": [
+      {
+        "accountRef": "P01-B001",
+        "label": "모의 급여 입출금 계좌",
+        "maskedNumber": null,
+        "institution": "BANK",
+        "kind": "BANK",
+        "balanceKrw": 3450000,
+        "withdrawableKrw": 3450000,
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "isSalaryAccount": true,
+        "isLivingAccount": false,
+        "certainty": "CONFIRMED"
+      },
+      {
+        "accountRef": "P01-B002",
+        "label": "모의 기타 입출금 계좌",
+        "maskedNumber": null,
+        "institution": "BANK",
+        "kind": "BANK",
+        "balanceKrw": 5350000,
+        "withdrawableKrw": 5350000,
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "isSalaryAccount": false,
+        "isLivingAccount": false,
+        "certainty": "CONFIRMED"
+      },
+      {
+        "accountRef": "P01-S-FREE",
+        "label": "우리자유적금",
+        "maskedNumber": null,
+        "institution": "BANK",
+        "kind": "SAVING",
+        "balanceKrw": 3300000,
+        "withdrawableKrw": null,
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "isSalaryAccount": false,
+        "isLivingAccount": false,
+        "certainty": "CONFIRMED"
+      },
+      {
+        "accountRef": "P01-S-WON",
+        "label": "WON 적금",
+        "maskedNumber": null,
+        "institution": "BANK",
+        "kind": "SAVING",
+        "balanceKrw": 2100000,
+        "withdrawableKrw": null,
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "isSalaryAccount": false,
+        "isLivingAccount": false,
+        "certainty": "CONFIRMED"
+      },
+      {
+        "accountRef": "P01-SEC001",
+        "label": "모의 증권계좌 (예수금)",
+        "maskedNumber": null,
+        "institution": "SECURITIES",
+        "kind": "SECURITIES",
+        "balanceKrw": 1000000,
+        "withdrawableKrw": 1000000,
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "isSalaryAccount": false,
+        "isLivingAccount": false,
+        "certainty": "CONFIRMED"
+      }
+    ],
+    "holdings": [
+      {
+        "holdingRef": "P01-SEC001-SAMSUNG",
+        "accountRef": "P01-SEC001",
+        "label": "삼성코리아단기채권증권자투자신탁 제1호[채권]_S",
+        "currency": "KRW",
+        "valuationKrw": 2000000,
+        "internalScore": null,
+        "officialRiskGrade": 5,
+        "gradeSource": "공식 투자설명서",
+        "classification": "UNCLASSIFIED",
+        "pastReturn": null,
+        "asOf": "2026-11-25T12:00:00+09:00"
+      },
+      {
+        "holdingRef": "P01-SEC001-NH",
+        "accountRef": "P01-SEC001",
+        "label": "NH-Amundi 필승 코리아 증권투자신탁[주식] Class S",
+        "currency": "KRW",
+        "valuationKrw": 6000000,
+        "internalScore": null,
+        "officialRiskGrade": 1,
+        "gradeSource": "공식 투자설명서",
+        "classification": "UNCLASSIFIED",
+        "pastReturn": null,
+        "asOf": "2026-11-25T12:00:00+09:00"
+      }
+    ],
+    "groups": [],
+    "financialAssetsKrw": 23200000,
+    "debtKrw": 85000000,
+    "netAssetsKrw": -61800000,
+    "currentScore": null,
+    "classifiedKrw": null,
+    "unclassifiedKrw": null,
+    "excludedKrw": null,
+    "scoreDistribution": [],
+    "scorePolicyVersion": null,
+    "scopes": [
+      {
+        "scope": "BANK-001",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 5,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-002",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 2,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-003",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 4,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-004",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 51,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-008",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 1,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-009",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 1,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-010",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 3,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "BANK-014",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 1,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "CARD-004",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 4,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "CARD-005",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 12,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "WOORICARD",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 17,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "SEC-001",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 1,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "SEC-002",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 1,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "SEC-003",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 1,
+        "allPagesFetched": true,
+        "warning": null
+      },
+      {
+        "scope": "SEC-004",
+        "status": "SUCCESS",
+        "asOf": "2026-11-25T12:00:00+09:00",
+        "itemCount": 2,
+        "allPagesFetched": true,
+        "warning": null
+      }
+    ],
+    "asOf": "2026-11-25T12:00:00+09:00"
+  },
+  "error": null
+}

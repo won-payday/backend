@@ -1,0 +1,641 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "wire-request.schema.json"
+    },
+    {
+      "properties": {
+        "stage": {
+          "const": "prepare"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "pudding",
+            "wibee",
+            "dooji"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "context": {
+              "$ref": "internal/context.schema.json"
+            },
+            "fact_pack": {
+              "$ref": "wire-prepare-fact-pack.schema.json"
+            },
+            "common_answers": {
+              "type": "array",
+              "items": {
+                "$ref": "wire-answer.schema.json"
+              }
+            },
+            "private_answers": {
+              "type": "array",
+              "items": {
+                "$ref": "wire-answer.schema.json"
+              }
+            },
+            "calculation_results": {
+              "type": "array",
+              "items": {
+                "$ref": "internal/calculation-result.schema.json"
+              }
+            },
+            "local_context": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "owner_agent": {
+                      "type": "string",
+                      "enum": [
+                        "pudding",
+                        "wibee",
+                        "dooji"
+                      ]
+                    },
+                    "context": {
+                      "$ref": "internal/context.schema.json"
+                    },
+                    "constraints": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "constraint_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                          },
+                          "scope": {
+                            "const": "LOCAL"
+                          },
+                          "owner_agent": {
+                            "type": "string",
+                            "enum": [
+                              "pudding",
+                              "wibee",
+                              "dooji"
+                            ]
+                          },
+                          "scenario_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "evidence_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128,
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                            }
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "constraint_id",
+                          "description",
+                          "scope",
+                          "owner_agent",
+                          "scenario_id",
+                          "evidence_refs"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "forecast_scenarios": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "scenario_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                          },
+                          "certainty": {
+                            "type": "string",
+                            "enum": [
+                              "confirmed",
+                              "estimated",
+                              "conditional",
+                              "unknown"
+                            ]
+                          },
+                          "new_living_need_krw": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "first_shortfall_day": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "max_shortfall_krw": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "daily_balances": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "account_ref": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128,
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                                },
+                                "day": {
+                                  "type": "integer"
+                                },
+                                "balance_krw": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "certainty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confirmed",
+                                    "estimated",
+                                    "conditional",
+                                    "unknown"
+                                  ]
+                                },
+                                "evidence_refs": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "account_ref",
+                                "day",
+                                "balance_krw",
+                                "certainty",
+                                "evidence_refs"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "evidence_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128,
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                            }
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "scenario_id",
+                          "certainty",
+                          "description",
+                          "new_living_need_krw",
+                          "first_shortfall_day",
+                          "max_shortfall_krw",
+                          "daily_balances",
+                          "evidence_refs"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "option_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                          },
+                          "alternative_group": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "scenario_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "purpose": {
+                            "type": "string",
+                            "enum": [
+                              "LIVING_RESERVE",
+                              "REQUIRED_PAYMENT",
+                              "EXTRA_REPAYMENT",
+                              "SAVING_DEPOSIT",
+                              "EXTRA_CASH_RESERVE",
+                              "SECURITIES_DEPOSIT",
+                              "CASH_HOLD"
+                            ]
+                          },
+                          "target_ref": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "account_ref": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "obligation_ref": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "new_allocation_krw": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "existing_funding": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "earmark_ref": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128,
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                                },
+                                "amount_krw": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "earmark_ref",
+                                "amount_krw"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "execution_total_krw": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "execution_day": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "maximum": 36500
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "available_from_day": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "deadline_day": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "quote_ref": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "conditions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "effects": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "metric": {
+                                  "type": "string",
+                                  "enum": [
+                                    "GENERAL_INTEREST",
+                                    "BONUS_INTEREST",
+                                    "NET_SAVING_EFFECT",
+                                    "NET_DEBT_EFFECT",
+                                    "WAIT_COST_ADVANTAGE",
+                                    "FEE",
+                                    "LIQUIDITY",
+                                    "POST_DEPOSIT_SCORE",
+                                    "HYPOTHETICAL_PURCHASE_SCORE",
+                                    "OTHER"
+                                  ]
+                                },
+                                "amount_krw": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "score": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 6
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "comparison_end_day": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tax_basis": {
+                                  "type": "string",
+                                  "enum": [
+                                    "PRE_TAX",
+                                    "AFTER_TAX",
+                                    "UNKNOWN"
+                                  ]
+                                },
+                                "certainty": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confirmed",
+                                    "estimated",
+                                    "conditional",
+                                    "unknown"
+                                  ]
+                                },
+                                "evidence_refs": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "metric",
+                                "amount_krw",
+                                "score",
+                                "comparison_end_day",
+                                "tax_basis",
+                                "certainty",
+                                "evidence_refs"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "calculation_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128,
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                            }
+                          },
+                          "evidence_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128,
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                            }
+                          },
+                          "certainty": {
+                            "type": "string",
+                            "enum": [
+                              "confirmed",
+                              "estimated",
+                              "conditional",
+                              "unknown"
+                            ]
+                          },
+                          "validation_status": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "VALID",
+                              "INVALID",
+                              "CONDITIONAL"
+                            ]
+                          },
+                          "amount_range": {
+                            "anyOf": [
+                              {
+                                "$ref": "internal/amount-range.schema.json"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "option_id",
+                          "alternative_group",
+                          "scenario_id",
+                          "purpose",
+                          "target_ref",
+                          "account_ref",
+                          "obligation_ref",
+                          "new_allocation_krw",
+                          "existing_funding",
+                          "execution_total_krw",
+                          "execution_day",
+                          "available_from_day",
+                          "deadline_day",
+                          "quote_ref",
+                          "conditions",
+                          "effects",
+                          "calculation_refs",
+                          "evidence_refs",
+                          "certainty",
+                          "validation_status",
+                          "amount_range"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "internal/evidence.schema.json"
+                      }
+                    }
+                  },
+                  "required": [
+                    "owner_agent",
+                    "context",
+                    "constraints",
+                    "forecast_scenarios",
+                    "options",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "context",
+            "fact_pack",
+            "common_answers",
+            "private_answers",
+            "calculation_results",
+            "local_context"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "final_candidate_id": null,
+  "decision": "NO_VALID_CANDIDATE",
+  "reason": "검증 필요",
+  "reply_to_message_ids": [],
+  "public_message": "아직 최종안을 확정할 수 없어요.",
+  "evidence_refs": [
+    "ev-demo"
+  ],
+  "open_issues": [
+    {
+      "code": "NOT_VERIFIED",
+      "message": "형식·화면 예시일 뿐, 백엔드 금융 검증 미실행",
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    }
+  ]
+}

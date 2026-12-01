@@ -1,15 +1,9 @@
--- Read-only checks for a clean v2.1 review DB; all 41 table counts, fail on mismatch.
+-- Latest v2.1 reference schema, isolated synthetic seed only. Preserves all existing nonzero expected counts.
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 DO $guard$ BEGIN IF current_database() <> 'payday_seed_review' THEN RAISE EXCEPTION 'Use payday_seed_review only'; END IF; END $guard$;
 WITH counts AS (
-SELECT 'ai_analysis' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.ai_analysis
-UNION ALL
-SELECT 'ai_meeting_message' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.ai_meeting_message
-UNION ALL
-SELECT 'ai_question' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.ai_question
-UNION ALL
-SELECT 'allocation_candidate' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_candidate
+SELECT 'allocation_approval' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_approval
 UNION ALL
 SELECT 'allocation_execution' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_execution
 UNION ALL
@@ -19,7 +13,7 @@ SELECT 'allocation_item_funding' AS table_name, 0::bigint AS expected, COUNT(*) 
 UNION ALL
 SELECT 'allocation_plan' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_plan
 UNION ALL
-SELECT 'analysis_run' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.analysis_run
+SELECT 'analysis_session' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.analysis_session
 UNION ALL
 SELECT 'auto_transfer' AS table_name, 2::bigint AS expected, COUNT(*) AS actual FROM public.auto_transfer
 UNION ALL
@@ -34,6 +28,8 @@ UNION ALL
 SELECT 'card_bill_line' AS table_name, 48::bigint AS expected, COUNT(*) AS actual FROM public.card_bill_line
 UNION ALL
 SELECT 'card_usage' AS table_name, 64::bigint AS expected, COUNT(*) AS actual FROM public.card_usage
+UNION ALL
+SELECT 'execution_check' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.execution_check
 UNION ALL
 SELECT 'expense_schedule' AS table_name, 15::bigint AS expected, COUNT(*) AS actual FROM public.expense_schedule
 UNION ALL
@@ -87,50 +83,48 @@ SELECT 'users' AS table_name, 5::bigint AS expected, COUNT(*) AS actual FROM pub
 ) SELECT table_name, expected, actual, CASE WHEN expected=actual THEN 'PASS' ELSE 'FAIL' END AS result FROM counts ORDER BY table_name;
 DO $verify$
 BEGIN
-  IF (SELECT COUNT(*) FROM public.users) <> 5 THEN RAISE EXCEPTION 'users: expected 5 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.bank_account) <> 6 THEN RAISE EXCEPTION 'bank_account: expected 6 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.payday_setting) <> 5 THEN RAISE EXCEPTION 'payday_setting: expected 5 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.finance_sync) <> 75 THEN RAISE EXCEPTION 'finance_sync: expected 75 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.bank_transaction) <> 106 THEN RAISE EXCEPTION 'bank_transaction: expected 106 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.expense_schedule) <> 15 THEN RAISE EXCEPTION 'expense_schedule: expected 15 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.allocation_approval) <> 0 THEN RAISE EXCEPTION 'allocation_approval: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.allocation_execution) <> 0 THEN RAISE EXCEPTION 'allocation_execution: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.allocation_item) <> 0 THEN RAISE EXCEPTION 'allocation_item: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.allocation_item_funding) <> 0 THEN RAISE EXCEPTION 'allocation_item_funding: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.allocation_plan) <> 0 THEN RAISE EXCEPTION 'allocation_plan: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.analysis_session) <> 0 THEN RAISE EXCEPTION 'analysis_session: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.auto_transfer) <> 2 THEN RAISE EXCEPTION 'auto_transfer: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.financial_product) <> 5 THEN RAISE EXCEPTION 'financial_product: expected 5 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.product_code) <> 8 THEN RAISE EXCEPTION 'product_code: expected 8 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.product_terms) <> 9 THEN RAISE EXCEPTION 'product_terms: expected 9 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.product_rate_option) <> 2 THEN RAISE EXCEPTION 'product_rate_option: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.savings_contract) <> 4 THEN RAISE EXCEPTION 'savings_contract: expected 4 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.savings_benefit) <> 8 THEN RAISE EXCEPTION 'savings_benefit: expected 8 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.savings_benefit_progress) <> 8 THEN RAISE EXCEPTION 'savings_benefit_progress: expected 8 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.savings_deposit) <> 36 THEN RAISE EXCEPTION 'savings_deposit: expected 36 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.loan) <> 2 THEN RAISE EXCEPTION 'loan: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.loan_schedule) <> 8 THEN RAISE EXCEPTION 'loan_schedule: expected 8 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.loan_repayment) <> 6 THEN RAISE EXCEPTION 'loan_repayment: expected 6 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.loan_repayment_quote) <> 3 THEN RAISE EXCEPTION 'loan_repayment_quote: expected 3 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.bank_account) <> 6 THEN RAISE EXCEPTION 'bank_account: expected 6 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.bank_transaction) <> 106 THEN RAISE EXCEPTION 'bank_transaction: expected 106 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.card) <> 5 THEN RAISE EXCEPTION 'card: expected 5 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.card_bill) <> 16 THEN RAISE EXCEPTION 'card_bill: expected 16 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.card_usage) <> 64 THEN RAISE EXCEPTION 'card_usage: expected 64 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.card_bill_line) <> 48 THEN RAISE EXCEPTION 'card_bill_line: expected 48 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.card_usage) <> 64 THEN RAISE EXCEPTION 'card_usage: expected 64 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.execution_check) <> 0 THEN RAISE EXCEPTION 'execution_check: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.expense_schedule) <> 15 THEN RAISE EXCEPTION 'expense_schedule: expected 15 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.finance_connection) <> 2 THEN RAISE EXCEPTION 'finance_connection: expected 2 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.finance_sync) <> 75 THEN RAISE EXCEPTION 'finance_sync: expected 75 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.financial_product) <> 5 THEN RAISE EXCEPTION 'financial_product: expected 5 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.fund_reservation) <> 2 THEN RAISE EXCEPTION 'fund_reservation: expected 2 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.loan) <> 2 THEN RAISE EXCEPTION 'loan: expected 2 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.loan_repayment) <> 6 THEN RAISE EXCEPTION 'loan_repayment: expected 6 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.loan_repayment_quote) <> 3 THEN RAISE EXCEPTION 'loan_repayment_quote: expected 3 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.loan_schedule) <> 8 THEN RAISE EXCEPTION 'loan_schedule: expected 8 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.payday_notification) <> 0 THEN RAISE EXCEPTION 'payday_notification: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.payday_setting) <> 5 THEN RAISE EXCEPTION 'payday_setting: expected 5 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.planned_cashflow) <> 23 THEN RAISE EXCEPTION 'planned_cashflow: expected 23 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.product_code) <> 8 THEN RAISE EXCEPTION 'product_code: expected 8 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.product_rate_option) <> 2 THEN RAISE EXCEPTION 'product_rate_option: expected 2 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.product_score_evidence) <> 2 THEN RAISE EXCEPTION 'product_score_evidence: expected 2 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.product_terms) <> 9 THEN RAISE EXCEPTION 'product_terms: expected 9 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.savings_benefit) <> 8 THEN RAISE EXCEPTION 'savings_benefit: expected 8 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.savings_benefit_progress) <> 8 THEN RAISE EXCEPTION 'savings_benefit_progress: expected 8 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.savings_contract) <> 4 THEN RAISE EXCEPTION 'savings_contract: expected 4 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.savings_deposit) <> 36 THEN RAISE EXCEPTION 'savings_deposit: expected 36 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.securities_account) <> 1 THEN RAISE EXCEPTION 'securities_account: expected 1 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.securities_holding) <> 2 THEN RAISE EXCEPTION 'securities_holding: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.securities_transaction) <> 1 THEN RAISE EXCEPTION 'securities_transaction: expected 1 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.planned_cashflow) <> 23 THEN RAISE EXCEPTION 'planned_cashflow: expected 23 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.transaction_match) <> 33 THEN RAISE EXCEPTION 'transaction_match: expected 33 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.allocation_plan) <> 0 THEN RAISE EXCEPTION 'allocation_plan: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.analysis_run) <> 0 THEN RAISE EXCEPTION 'analysis_run: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.ai_analysis) <> 0 THEN RAISE EXCEPTION 'ai_analysis: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.ai_question) <> 0 THEN RAISE EXCEPTION 'ai_question: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.allocation_item) <> 0 THEN RAISE EXCEPTION 'allocation_item: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.allocation_execution) <> 0 THEN RAISE EXCEPTION 'allocation_execution: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.finance_connection) <> 2 THEN RAISE EXCEPTION 'finance_connection: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.payday_notification) <> 0 THEN RAISE EXCEPTION 'payday_notification: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.product_score_evidence) <> 2 THEN RAISE EXCEPTION 'product_score_evidence: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.fund_reservation) <> 2 THEN RAISE EXCEPTION 'fund_reservation: expected 2 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.allocation_candidate) <> 0 THEN RAISE EXCEPTION 'allocation_candidate: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.ai_meeting_message) <> 0 THEN RAISE EXCEPTION 'ai_meeting_message: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.allocation_item_funding) <> 0 THEN RAISE EXCEPTION 'allocation_item_funding: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.users) <> 5 THEN RAISE EXCEPTION 'users: expected 5 rows'; END IF;
   IF (SELECT count(*) FROM users WHERE login_id IN ('P01','P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!') <> 5 THEN RAISE EXCEPTION 'Fixture login ids mismatch'; END IF;
-  IF EXISTS (SELECT 1 FROM payday_setting WHERE target_asset_score IS NOT NULL OR salary_notification_enabled IS NOT NULL) THEN RAISE EXCEPTION 'Unconfirmed customer settings invented'; END IF;
-  IF EXISTS (SELECT 1 FROM bank_account WHERE is_living_account IS NOT NULL) THEN RAISE EXCEPTION 'Unconfirmed living account invented'; END IF;
+  IF EXISTS (SELECT 1 FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL) THEN RAISE EXCEPTION 'Unconfirmed customer settings invented'; END IF;
+  IF EXISTS (SELECT 1 FROM finance_connection WHERE status='CONNECTED' OR consent_scopes IS NOT NULL OR consent_expires_at IS NOT NULL OR terms_version IS NOT NULL) THEN RAISE EXCEPTION 'Unconfirmed consent invented'; END IF;
   IF (SELECT count(*) FROM fund_reservation r JOIN users u ON u.id=r.user_id JOIN bank_account a ON a.id=r.account_id JOIN planned_cashflow f ON f.id=r.planned_cashflow_id WHERE u.login_id IN ('P01','P04') AND a.user_id=u.id AND f.user_id=u.id AND f.payment_account_id=a.id AND r.reserved_amount=250000 AND r.remaining_amount=250000 AND f.amount=300000 AND f.expected_processing_date='2026-12-07' AND f.direction='OUT') <> 2 THEN RAISE EXCEPTION 'Existing fund links mismatch'; END IF;
   IF (SELECT count(*) FROM securities_holding h JOIN product_score_evidence e ON h.score_evidence_id=e.id WHERE e.internal_score=7-e.official_risk_grade AND h.risk_grade=e.official_risk_grade AND e.policy_version='PAYDAY_SCORE_20261201_REVIEW') <> 2 THEN RAISE EXCEPTION 'Fund score evidence mismatch'; END IF;
   IF (SELECT count(*) FROM finance_connection c JOIN users u ON u.id=c.user_id WHERE u.login_id IN ('P04','P05') AND c.institution_code='MOCK:SECURITIES' AND c.status='NOT_CONNECTED' AND c.consented_at IS NULL) <> 2 THEN RAISE EXCEPTION 'Explicit not connected mismatch'; END IF;

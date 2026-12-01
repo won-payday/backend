@@ -1,0 +1,145 @@
+{
+  "context": {
+    "run_id": "shape-run",
+    "snapshot_id": "shape-test",
+    "revision": 1,
+    "data_version": 1,
+    "contract_version": "5.0.0-review",
+    "calculation_policy_version": "shape-test",
+    "score_policy_version": "shape-test",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "AFTER_TAX",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 0
+  },
+  "salary_transaction_ref": "shape-test",
+  "salary_amount_krw": 0,
+  "allocation_budget_krw": 0,
+  "available_allocation_krw": null,
+  "salary_day": 0,
+  "previous_salary_day": null,
+  "salary_account_ref": "shape-test",
+  "living_account_ref": null,
+  "lookup_status": {
+    "bank": "SUCCESS",
+    "card": "SUCCESS",
+    "loan": "SUCCESS",
+    "savings": "SUCCESS",
+    "securities": "SUCCESS"
+  },
+  "cashflow": {
+    "accounts": [
+      {
+        "account_ref": "shape-test",
+        "kind": "SALARY",
+        "balance_krw": -1,
+        "withdrawable_krw": 0,
+        "as_of_day": null,
+        "certainty": "confirmed",
+        "evidence_refs": []
+      }
+    ],
+    "completed_salary_cycles": [],
+    "planned_flows": [],
+    "card_bills": [],
+    "earmarks": [],
+    "prior_unexecuted": [],
+    "forecast_policy_ref": null
+  },
+  "debt": {
+    "contracts": [],
+    "quotes": [],
+    "completed_repayments": []
+  },
+  "saving_investment": {
+    "contracts": [
+      {
+        "contract_ref": "shape-test",
+        "product_ref": null,
+        "terms_ref": null,
+        "payment_account_ref": null,
+        "start_day": null,
+        "maturity_day": null,
+        "saving_type": null,
+        "balance_krw": null,
+        "contract_rate": null,
+        "monthly_limit_krw": null,
+        "completed_this_month_krw": null,
+        "required_installment_krw": null,
+        "maintained_plan_krw": null,
+        "min_deposit_krw": null,
+        "additional_deposit_allowed": null,
+        "maturity_payout_krw": null,
+        "maturity_available_day": null,
+        "maturity_status": "CONFIRMED",
+        "terms_evidence_refs": [],
+        "deposit_history": [],
+        "benefits": [],
+        "interest_calculation": {
+          "day_count_basis": 365,
+          "rounding_rule": "FLOOR_KRW_AFTER_SUM",
+          "tax_rate": null,
+          "tax_type": null,
+          "evidence_refs": []
+        },
+        "early_termination": {
+          "rate_rule": "형식 검증용 약정",
+          "conditions": [],
+          "certainty": "confirmed",
+          "evidence_refs": []
+        }
+      }
+    ],
+    "holdings": [
+      {
+        "holding_ref": "shape-test",
+        "product_ref": null,
+        "account_ref": "shape-test",
+        "valuation_krw": null,
+        "valuation_day": null,
+        "internal_score": 1,
+        "score_evidence_ref": null,
+        "classification_reason": null,
+        "past_return": null,
+        "evidence_refs": [],
+        "risk_grade": 6,
+        "risk_grade_source_ref": "shape-test",
+        "classification_policy_version": "shape-test",
+        "credit_rating": null,
+        "rating_status": null,
+        "is_execution": true
+      }
+    ],
+    "securities_accounts": [],
+    "salary_already_in_assets": null,
+    "securities_transactions": [
+      {
+        "transaction_ref": "shape-tx",
+        "account_ref": "shape-test",
+        "product_ref": null,
+        "kind": "DEPOSIT",
+        "status": "COMPLETED",
+        "day": 0,
+        "amount_krw": 1,
+        "evidence_refs": []
+      }
+    ],
+    "securities_orders": [
+      {
+        "order_ref": "shape-order",
+        "account_ref": "shape-test",
+        "product_ref": null,
+        "status": "PENDING",
+        "day": 0,
+        "ordered_amount_krw": 1,
+        "filled_amount_krw": 0,
+        "evidence_refs": []
+      }
+    ]
+  },
+  "common_answers": [],
+  "calculation_results": [],
+  "evidence": []
+}

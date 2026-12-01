@@ -9,7 +9,7 @@
 | 기존 확보금 | P01·P04 각 250,000원을 fund_reservation에 저장하고 각자의 300,000원 적금 예정 건에 연결. 예정일 12/05, 처리일 12/07은 기존 원천과 일치. 신규 월급으로 250,000원을 다시 확보하지 않도록 재원 구분. |
 | 금융상품 점수 근거 | 기존 공식 투자설명서 위험등급 5(삼성), 1(NH)을 최신 설계의 7-등급 규칙으로 2점, 6점으로 변환하여 근거 테이블 및 보유 종목에 연결. 정책 버전은 리뷰용 식별자. 설명서 기준일의 값이며 현재 판매사 적용 등급/전체 포트폴리오 점수/미래 수익이 아님. 공시 표준펀드코드는 기존 product_code에 보존하고 별도 ISIN 확인은 하지 않았으므로 ISIN은 NULL. 예·적금/미투자 원화 예수금 1점은 최신 기획의 백엔드 서비스 분류 규칙으로 적용하며, 고객의 생활비·대출 대기금 제외 후 전체 점수를 계산합니다. |
 | 연결 상태 | 기존 P04/P05의 증권 미연결 2건만 저장. 조회 성공·실패를 고객 동의/철회 사실로 바꾸지 않음. 동의 미확인 기관은 새 연결 정보 없음. |
-| 최신 설정 | 목표 자산 구성 점수, 생활비 계좌, 알림 동의는 원본에 없으므로 NULL. 기존 위험자산 비율을 목표 점수로 임의 변환하지 않음. |
+| 최신 설정 | 목표 점수/비중 필드는 최신 ERD에서 제거. 생활비 계좌 및 알림 동의는 미확인 NULL 유지. 원본 비중 데이터는 보존하고 적재 시 폐기된 두 컬럼만 제외. |
 | 예정 현금흐름·만기 | 기존 예정 출금은 OUT, 만기 지급액/일자는 미확인, 만기 지급 상태 UNKNOWN. 새 수입·분석·후보·승인·실행 기록을 생성하지 않음. |
 
 ## PR #48 리뷰 연동
@@ -18,25 +18,24 @@
 
 ## 데이터 규모
 - 원본 상품 24행, 고객 데이터 482행 → 고객 Seed 488행(기존 확보금 2 + 명시 미연결 2 + 상품 점수 근거 2).
-- 총 512행 / 데이터가 있는 31개 테이블. 전체 ERD 41개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
-- [최신 고객 JSON](customer/customer_seed.json), [최신 고객 적재 SQL](customer/seed_customers.sql), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json).
+- 총 512행 / 데이터가 있는 31개 테이블. 전체 최신 ERD 39개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
+- [최신 고객 JSON](customer/customer_seed.json), [고객 적재 SQL 원본](customer/seed_customers.sql) + [최신 스키마 투영 스크립트](../../../scripts/project_seed_v21.py), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json).
 - 기존 마이데이터 필드 투영 및 대출 입력 원천은 v1/customer에 보존합니다. 최신 AI 공통 입력 구조는 PR #52에서 별도로 투영합니다.
 - 기존 [독립 검산 자료](../v1/VERIFICATION.md) 58건과 기대값은 그대로 보존. 최신 백엔드 계산 정책에 대한 검증은 실제 계산기 구현 후 수행.
 
 ## 로컬 개인 검토 DB에서만 사용
 이 PR의 기존 v1.1 SQL을 이미 실행한 DB에 이 버전을 덧붙이지 마세요. 기존 데이터가 들어 있는 DB의 마이그레이션은 별도 변경 SQL·리뷰가 필요합니다. **공유 DEV/PRD에는 실행하지 않습니다.** 기존 개인 DB를 삭제하거나 덮어쓰지 말고 별도 PostgreSQL 인스턴스/새 빈 개인 DB를 준비하세요. SQL에는 DB 이름 payday_seed_review 및 중복 방지 가드가 있습니다.
 
-최신 [ERD v2.1 참고 DDL](https://github.com/won-payday/backend/blob/4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e/docs/erd/v2.1/schema.sql)을 같은 커밋 기준으로 준비합니다. 아래 명령은 저장소 루트에서 실행하는 예시이며 실제 실행한 기록이 아닙니다.
+최신 [ERD v2.1 참고 DDL](../../erd/v2.1/schema.sql)을 사용합니다. #65의 `589920f` 통합 커밋에서 검증한 5개 설정 행의 폐기된 목표 비중 컬럼 두 개만 적재 시 제외합니다. JSON/금융 원천 SQL/58건 독립 기대값은 수정하지 않습니다. 원본 SQL을 직접 실행하지 말고 투영 결과를 사용하세요.
 
 ```bash
-git fetch origin 'docs/#47-erd-v2-review'
-git show 4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e:docs/erd/v2.1/schema.sql > schema-v2.1-review.sql
-# 새 빈 개인 DB(payday_seed_review) 준비 후:
-psql -d payday_seed_review -v ON_ERROR_STOP=1 -f schema-v2.1-review.sql
-psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/seed_products.sql
-psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/customer/seed_customers.sql
+# 저장소 루트; 별도 빈 개인 검토 DB(payday_seed_review)만 사용
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/erd/v2.1/schema.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v1/seed_products.sql
+python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+psql -d payday_seed_review -v ON_ERROR_STOP=1 -f /tmp/payday-v21-customers.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_seed_counts.sql
 psql -d payday_seed_review -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
 ```
 
-Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하지 마세요. 기존 실제 거래·개인 데이터·비밀값 없음. 새 SQL 및 JPA/Repository/실제 LLM·금융 계산 검증은 미실행. 현재 정적 검사만 확인.
+Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하지 마세요. 기존 실제 거래·개인 데이터·비밀값 없음. #60 분리 커밋의 독립 Seed 검증 CI 결과를 확인하세요. 실제 LLM·금융 계산 검산은 별도 #58, JPA 매핑은 #14, 격리 통합 조회는 #13/#24에서 검증합니다.

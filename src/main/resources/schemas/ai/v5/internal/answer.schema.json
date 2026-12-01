@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "question_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "FACT",
+        "GLOBAL_CONSTRAINT",
+        "LOCAL_PREFERENCE",
+        "LOCAL_CONDITION"
+      ]
+    },
+    "owner_agent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "pudding",
+            "wibee",
+            "dooji"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "answer_type": {
+      "type": "string",
+      "enum": [
+        "OPTION",
+        "DIRECT_AMOUNT",
+        "SKIP"
+      ]
+    },
+    "option_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "amount_krw": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "global_application_confirmed": {
+      "type": "boolean"
+    },
+    "scenario_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "question_id",
+    "scope",
+    "owner_agent",
+    "answer_type",
+    "option_id",
+    "amount_krw",
+    "global_application_confirmed",
+    "scenario_id"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "answer_type": {
+            "const": "DIRECT_AMOUNT"
+          }
+        },
+        "required": [
+          "answer_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "option_id": {
+            "type": "null"
+          },
+          "amount_krw": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_type": {
+            "const": "SKIP"
+          }
+        },
+        "required": [
+          "answer_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "option_id": {
+            "type": "null"
+          },
+          "amount_krw": {
+            "type": "null"
+          },
+          "global_application_confirmed": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_type": {
+            "const": "OPTION"
+          }
+        },
+        "required": [
+          "answer_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "option_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "FACT"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "GLOBAL_CONSTRAINT"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "LOCAL_PREFERENCE"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "string",
+            "enum": [
+              "pudding",
+              "wibee",
+              "dooji"
+            ]
+          },
+          "global_application_confirmed": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "LOCAL_CONDITION"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "string",
+            "enum": [
+              "pudding",
+              "wibee",
+              "dooji"
+            ]
+          },
+          "global_application_confirmed": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
+}
