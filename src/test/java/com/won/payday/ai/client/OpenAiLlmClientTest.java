@@ -79,7 +79,9 @@ class OpenAiLlmClientTest {
     @Test
     @DisplayName("빈 응답은 공통 오류 코드로 처리한다")
     void rejectsBlankResponse() {
-        when(call.chatResponse()).thenReturn(responseWith(" "));
+        // 응답 목 객체를 먼저 만들어 Mockito 스텁 설정이 중첩되지 않게 한다.
+        ChatResponse blankResponse = responseWith(" ");
+        when(call.chatResponse()).thenReturn(blankResponse);
         assertFailure(ErrorCode.AI_EMPTY_RESPONSE, () -> llm.generate("system", "input"));
         when(call.chatResponse()).thenReturn(null);
         assertFailure(ErrorCode.AI_EMPTY_RESPONSE, () -> llm.generate("system", "input"));
