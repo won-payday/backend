@@ -16,7 +16,7 @@
 |---|---|---|
 | 언어 | Java | 21 (LTS) |
 | 프레임워크 | Spring Boot | 4.1.2 |
-| AI | Spring AI (OpenAI) | 2.0.x (AI 기능 이슈에서 추가 예정) |
+| AI | Spring AI (OpenAI) | 2.0.0 |
 | 보안 | Spring Security + JWT | Boot 관리 버전 |
 | 데이터 | Spring Data JPA, PostgreSQL | DB 17 |
 | 스키마 관리 | JPA `ddl-auto: update` + ERD 문서 (`docs/erd/`) | Flyway 미사용 |
@@ -161,7 +161,7 @@ for /f %i in ('powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[
 - set으로 설정한 변수는 현재 CMD와 자식 프로세스에만 적용되므로 새 CMD에서는 다시 설정합니다.
 - .env.example은 예시 파일입니다. Spring Boot가 .env 파일을 자동 로드하지 않습니다. IDE에서 실행한다면 Run Configuration의 Environment variables에 동일한 값을 설정합니다.
 - 개인 로컬 DB 예시 비밀번호와 JWT 키는 공유 DEV/PRD에서 사용하지 않습니다. 실제 키와 비밀번호는 Git, 채팅, 로그에 기록하지 않습니다.
-- Spring AI는 PR #38의 별도 작업입니다. 해당 PR 병합 후에는 기본 비활성화 상태에서 일반 기능 개발을 하고, 실제 모델 호출이 필요한 담당자만 승인된 키를 설정합니다.
+- Spring AI는 기본 비활성화 상태에서 API 키 없이 일반 기능을 개발할 수 있습니다. 승인된 키를 사용하는 연결 확인 및 런타임 설정은 [AI 개발 가이드](docs/ai/README.md)를 참고하세요. v5 금융 분석의 실제 호출은 별도 통합 및 승인 전 금지합니다.
 
 ### 6. Backend 실행
 

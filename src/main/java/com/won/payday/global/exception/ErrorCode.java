@@ -16,7 +16,12 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "COMMON_401", "로그인이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "COMMON_403", "접근 권한이 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "COMMON_404", "요청한 대상을 찾을 수 없습니다."),
-    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다.");
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
+
+    // AI 호출
+    AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "AI 모델이 비활성화되어 있습니다."),
+    AI_CALL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI_CALL_FAILED", "AI 모델 호출에 실패했습니다."),
+    AI_EMPTY_RESPONSE(HttpStatus.BAD_GATEWAY, "AI_EMPTY_RESPONSE", "AI 응답이 비어 있습니다.");
 
     private final HttpStatus status;
     private final String code;

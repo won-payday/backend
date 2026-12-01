@@ -1,0 +1,138 @@
+package com.won.payday.ai.client;
+
+import com.openai.errors.OpenAIServiceException;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import java.net.SocketTimeoutException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.EmptyUsage;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.template.NoOpTemplateRenderer;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(OutputCaptureExtension.class)
+class OpenAiLlmClientTest {
+    private ChatClient client;
+    private ChatClient.ChatClientRequestSpec request;
+    private ChatClient.CallResponseSpec call;
+    private OpenAiLlmClient llm;
+
+    @BeforeEach
+    void setUp() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        client = mock(ChatClient.class);
+        request = mock(ChatClient.ChatClientRequestSpec.class);
+        call = mock(ChatClient.CallResponseSpec.class);
+        when(builder.build()).thenReturn(client);
+        when(client.prompt()).thenReturn(request);
+        when(request.templateRenderer(any(NoOpTemplateRenderer.class))).thenReturn(request);
+        when(request.system(anyString())).thenReturn(request);
+        when(request.user(anyString())).thenReturn(request);
+        when(request.call()).thenReturn(call);
+        llm = new OpenAiLlmClient(builder);
+    }
+
+    @Test
+    @DisplayName("시스템 원문과 JSON을 그대로 전달하고 응답과 사용량을 반환한다")
+    void generates() {
+        ChatResponse response = responseWith("OK");
+        Usage usage = mock(Usage.class);
+        when(usage.getPromptTokens()).thenReturn(12);
+        when(usage.getCompletionTokens()).thenReturn(3);
+        when(usage.getTotalTokens()).thenReturn(15);
+        when(response.getMetadata().getUsage()).thenReturn(usage);
+        when(call.chatResponse()).thenReturn(response);
+
+        LlmResult result = llm.generate("system {example}", "{\"input\":1}");
+        assertEquals("OK", result.content());
+        assertEquals(12, result.promptTokens());
+        assertEquals(3, result.completionTokens());
+        assertEquals(15, result.totalTokens());
+        assertTrue(result.elapsedMillis() >= 0);
+        assertFalse(result.toString().contains("OK"));
+        verify(request).templateRenderer(any(NoOpTemplateRenderer.class));
+        verify(request).system("system {example}");
+        verify(request).user("{\"input\":1}");
+        verify(call, times(1)).chatResponse();
+    }
+
+    @Test
+    @DisplayName("사용량 미제공은 0이 아니라 null로 반환한다")
+    void unknownUsage() {
+        ChatResponse response = responseWith("OK");
+        when(response.getMetadata().getUsage()).thenReturn(new EmptyUsage());
+        when(call.chatResponse()).thenReturn(response);
+        LlmResult result = llm.generate("system", "input");
+        assertNull(result.promptTokens());
+        assertNull(result.completionTokens());
+        assertNull(result.totalTokens());
+    }
+
+    @Test
+    @DisplayName("빈 응답은 공통 오류 코드로 처리한다")
+    void rejectsBlankResponse() {
+        // 응답 목 객체를 먼저 만들어 Mockito 스텁 설정이 중첩되지 않게 한다.
+        ChatResponse blankResponse = responseWith(" ");
+        when(call.chatResponse()).thenReturn(blankResponse);
+        assertFailure(ErrorCode.AI_EMPTY_RESPONSE, () -> llm.generate("system", "input"));
+        when(call.chatResponse()).thenReturn(null);
+        assertFailure(ErrorCode.AI_EMPTY_RESPONSE, () -> llm.generate("system", "input"));
+    }
+
+    @Test
+    @DisplayName("비활성화 상태에서 가짜 성공을 반환하지 않는다")
+    void disabledClientFails() {
+        assertFailure(ErrorCode.AI_DISABLED, () -> new DisabledLlmClient().generate("system", "input"));
+    }
+
+    @Test
+    @DisplayName("빈 입력은 모델에 보내지 않는다")
+    void rejectsBlankInput() {
+        assertFailure(ErrorCode.INVALID_INPUT, () -> llm.generate(" ", "input"));
+        assertFailure(ErrorCode.INVALID_INPUT, () -> llm.generate("system", null));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    @DisplayName("공급자 오류의 상태 코드만 기록하며 민감한 원문과 원인을 반환하지 않는다")
+    void sanitizesFailure(CapturedOutput output) {
+        OpenAIServiceException provider = mock(OpenAIServiceException.class);
+        when(provider.statusCode()).thenReturn(429);
+        when(call.chatResponse()).thenThrow(new RuntimeException("synthetic-secret-body", provider));
+        BusinessException error = assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input"));
+        assertEquals(ErrorCode.AI_CALL_FAILED.getMessage(), error.getMessage());
+        assertNull(error.getCause());
+        assertTrue(output.toString().contains("httpStatus=429"));
+        assertFalse(output.toString().contains("synthetic-secret-body"));
+    }
+
+    @Test
+    @DisplayName("타임아웃은 원인 클래스명만 기록한다")
+    void logsTimeoutType(CapturedOutput output) {
+        when(call.chatResponse()).thenThrow(new RuntimeException("synthetic-private-request",
+                new SocketTimeoutException("synthetic-private-request")));
+        assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input"));
+        assertTrue(output.toString().contains("SocketTimeoutException"));
+        assertFalse(output.toString().contains("synthetic-private-request"));
+    }
+
+    private ChatResponse responseWith(String content) {
+        ChatResponse response = mock(ChatResponse.class, RETURNS_DEEP_STUBS);
+        when(response.getResult().getOutput().getText()).thenReturn(content);
+        return response;
+    }
+
+    private BusinessException assertFailure(ErrorCode expected, Runnable action) {
+        BusinessException error = assertThrows(BusinessException.class, action::run);
+        assertEquals(expected, error.getErrorCode());
+        return error;
+    }
+}
