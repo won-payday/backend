@@ -16,3 +16,6 @@
 - 계약의 요청 봉투: run_id, data_version, stage, role, request_id, payload. role은 common/pudding/wibee/dooji로 통일. 상세 금융 payload는 기존 v4 스키마에서 목표 점수 제거, 동일 run_id/data_version으로 이름 정리. candidate_id는 계획의 plan_id(세션용 가명 참조)로 변경. REST camelCase 매핑은 #50에서 정의하고 프론트와 공유하며 DB PK와 혼용 금지.
 - 모델 응답은 wire-* 스키마, 기존 v5는 서버 내부 정규화 제안. 모델이 plan_id·점수·검증 상태를 발급하지 않는다.
 - JSON Schema는 형식 검증이다. 동일 버전, role/요청 매칭, 범위·권한, 문장 숫자 근거, 날짜·금액 합계·조건·중복·저장 잠금은 백엔드 검증 필수. 실제 계산 기대값을 모델에 전달하지 않는다.
+
+## 최신 리뷰 반영 기준
+모델 계약은 wire-*; 내부 계약은 schemas/ai/v5/internal/. 등록표는 팀 원문 + 공통 부록 + 단계별 출력 부록 순서로 결합한다. 상세 출력 규칙, 범위형 배분 및 실제 호출 전 조건은 [WIRE_CONTRACT.md](WIRE_CONTRACT.md). 원본을 변경하지 않았다. 실제 금융 검산·로더 연결 및 통합 테스트 전 활성화 금지.

@@ -533,6 +533,16 @@
               "INVALID",
               "CONDITIONAL"
             ]
+          },
+          "amount_range": {
+            "anyOf": [
+              {
+                "$ref": "amount-range.schema.json"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -555,7 +565,8 @@
           "calculation_refs",
           "evidence_refs",
           "certainty",
-          "validation_status"
+          "validation_status",
+          "amount_range"
         ],
         "additionalProperties": false
       }

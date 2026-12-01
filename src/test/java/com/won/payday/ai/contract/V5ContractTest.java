@@ -14,7 +14,7 @@ class V5ContractTest {
     @Test @DisplayName("전역·개인 제약과 전망이 비어 있지 않은 정상 객체 및 음수 잔액을 허용한다")
     void populatedFixtures() throws Exception {
         for (String name : List.of("fact-pack", "calculation-result", "prepare-request", "analyze-input", "candidate")) {
-            schema.validate(name, fixture("shape/" + name + ".json"));
+            schema.validate("internal/" + name, fixture("shape/" + name + ".json"));
         }
         guard.validatePrepare(fixture("shape/prepare-request.json"), "shape-run", 1, "pudding");
     }
@@ -29,7 +29,7 @@ class V5ContractTest {
         assertThrows(BusinessException.class, () -> guard.validatePrepare(request, "shape-run", 1, "pudding"));
         constraint.put("owner_agent", "pudding");
         constraint.remove("description");
-        assertThrows(BusinessException.class, () -> schema.validate("prepare-request", request));
+        assertThrows(BusinessException.class, () -> schema.validate("internal/prepare-request", request));
     }
 
     @Test @DisplayName("직접 입력 0원은 허용하고 모름을 0원으로 처리하지 않는다")
@@ -39,15 +39,15 @@ class V5ContractTest {
              "answer_type":"DIRECT_AMOUNT","option_id":null,"amount_krw":0,
              "global_application_confirmed":false,"scenario_id":null}
             """);
-        schema.validate("answer", answer);
+        schema.validate("internal/answer", answer);
         answer.put("amount_krw", null);
-        assertThrows(BusinessException.class, () -> schema.validate("answer", answer));
+        assertThrows(BusinessException.class, () -> schema.validate("internal/answer", answer));
         answer.put("answer_type", "SKIP");
-        schema.validate("answer", answer);
+        schema.validate("internal/answer", answer);
         answer.put("amount_krw", 0);
-        assertThrows(BusinessException.class, () -> schema.validate("answer", answer));
+        assertThrows(BusinessException.class, () -> schema.validate("internal/answer", answer));
         answer.put("answer_type", "OPTION");
-        assertThrows(BusinessException.class, () -> schema.validate("answer", answer));
+        assertThrows(BusinessException.class, () -> schema.validate("internal/answer", answer));
     }
 
     @Test @DisplayName("동일 선택지 ID 및 저장된 선택지와 다른 금액을 거절한다")
@@ -115,12 +115,12 @@ class V5ContractTest {
     void speechAndActivation() throws Exception {
         for (int n = 1; n <= 9; n++) {
             String stage = n <= 3 ? "open" : n % 2 == 0 ? "challenge" : "reply";
-            schema.validate(stage + "-response", fixture("turn-" + n + "-" + stage + ".json"));
+            schema.validate("internal/" + stage + "-response", fixture("turn-" + n + "-" + stage + ".json"));
         }
         for (var e : Map.of("challenge-wrong-reference-range", "challenge", "open-reference", "open",
                 "plan-change", "reply", "reply-too-long", "reply").entrySet()) {
             var invalid = fixture("invalid/" + e.getKey() + ".json");
-            assertThrows(BusinessException.class, () -> schema.validate(e.getValue() + "-response", invalid));
+            assertThrows(BusinessException.class, () -> schema.validate("internal/" + e.getValue() + "-response", invalid));
         }
         assertThrows(BusinessException.class, guard::requireActivation);
         assertThrows(BusinessException.class, () -> schema.readObject("{\"x\":1,\"x\":2}"));

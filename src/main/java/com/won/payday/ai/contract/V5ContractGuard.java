@@ -34,7 +34,7 @@ public class V5ContractGuard {
 
     /** 이전 내부 정규화 계약 전용. 팀 원문 모델 응답에 직접 사용하지 않는다. */
     public void validateQuestion(Map<String, Object> question) {
-        schema.validate("question", question);
+        schema.validate("internal/question", question);
         Set<Object> ids = new HashSet<>();
         for (var choice : objects(question.get("choices"))) {
             require(ids.add(choice.get("option_id")), "중복 선택지 ID");
@@ -43,7 +43,7 @@ public class V5ContractGuard {
 
     public void validateAnswer(Map<String, Object> question, Map<String, Object> answer, String expectedOwner) {
         validateQuestion(question);
-        schema.validate("answer", answer);
+        schema.validate("internal/answer", answer);
         require(Objects.equals(question.get("question_id"), answer.get("question_id")), "질문 ID 불일치");
         require(Objects.equals(question.get("scope"), answer.get("scope")), "질문 범위 불일치");
         require(Objects.equals(expectedOwner, answer.get("owner_agent")), "답변 소유자 불일치");
@@ -62,7 +62,7 @@ public class V5ContractGuard {
     }
 
     public void validatePrepare(Map<String, Object> request, String runId, long dataVersion, String recipient) {
-        schema.validate("prepare-request", request);
+        schema.validate("internal/prepare-request", request);
         require(ROLES.contains(recipient) && recipient.equals(request.get("role")), "수신 역할 불일치");
         checkVersion(request, runId, dataVersion);
         var payload = object(request.get("payload"));
@@ -91,7 +91,7 @@ public class V5ContractGuard {
         require(candidates.size() == 3, "후보 수 오류");
         Set<Object> roles = new HashSet<>(), planIds = new HashSet<>();
         for (var result : candidates) {
-            schema.validate("validated-candidate", result);
+            schema.validate("internal/validated-candidate", result);
             require("VALID".equals(result.get("validation_status")), "금융 검증 미완료");
             var candidate = object(result.get("candidate"));
             checkVersion(object(candidate.get("context")), runId, dataVersion);
@@ -103,7 +103,7 @@ public class V5ContractGuard {
 
     // 서버의 실제 좌석 배열과 확정된 회의 상태를 비교하는 데 사용한다.
     public void validateMeetingState(Map<String, Object> state) {
-        schema.validate("meeting-state", state);
+        schema.validate("internal/meeting-state", state);
         List<?> seats = (List<?>) state.get("seat_order");
         var cards = objects(state.get("cards"));
         Set<Object> roles = new HashSet<>(), ids = new HashSet<>();
@@ -144,7 +144,7 @@ public class V5ContractGuard {
     public void validateSpeechResponse(String stage, Map<String, Object> response, Integer expectedReference,
                                        Set<String> allowedEvidence) {
         require(Set.of("OPEN", "CHALLENGE", "REPLY").contains(stage), "발언 단계 오류");
-        schema.validate(stage.toLowerCase(Locale.ROOT) + "-response", response);
+        schema.validate("internal/" + stage.toLowerCase(Locale.ROOT) + "-response", response);
         V5WireGuard.validateSpeechText(stage, (String) response.get("text"));
         require(sameNumber(expectedReference, response.get("responds_to")), "참조 발언 불일치");
         require(allowedEvidence.containsAll((List<?>) response.get("evidence_ids")), "미공개 근거 참조");

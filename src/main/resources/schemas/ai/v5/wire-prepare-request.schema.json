@@ -21,7 +21,7 @@
           "type": "object",
           "properties": {
             "context": {
-              "$ref": "context.schema.json"
+              "$ref": "internal/context.schema.json"
             },
             "fact_pack": {
               "$ref": "wire-fact-pack.schema.json"
@@ -41,7 +41,7 @@
             "calculation_results": {
               "type": "array",
               "items": {
-                "$ref": "calculation-result.schema.json"
+                "$ref": "internal/calculation-result.schema.json"
               }
             },
             "local_context": {
@@ -58,7 +58,7 @@
                       ]
                     },
                     "context": {
-                      "$ref": "context.schema.json"
+                      "$ref": "internal/context.schema.json"
                     },
                     "constraints": {
                       "type": "array",
@@ -563,6 +563,16 @@
                               "INVALID",
                               "CONDITIONAL"
                             ]
+                          },
+                          "amount_range": {
+                            "anyOf": [
+                              {
+                                "$ref": "internal/amount-range.schema.json"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -585,7 +595,8 @@
                           "calculation_refs",
                           "evidence_refs",
                           "certainty",
-                          "validation_status"
+                          "validation_status",
+                          "amount_range"
                         ],
                         "additionalProperties": false
                       }
@@ -593,7 +604,7 @@
                     "evidence": {
                       "type": "array",
                       "items": {
-                        "$ref": "evidence.schema.json"
+                        "$ref": "internal/evidence.schema.json"
                       }
                     }
                   },

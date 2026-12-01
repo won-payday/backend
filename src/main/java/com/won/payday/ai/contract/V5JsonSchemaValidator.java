@@ -24,7 +24,7 @@ public class V5JsonSchemaValidator {
             "$schema", "$id", "$ref", "title", "description", "type", "properties",
             "required", "additionalProperties", "minLength", "maxLength", "pattern",
             "minimum", "maximum", "enum", "format", "anyOf", "oneOf", "allOf", "if", "then", "else", "const", "items", "minItems", "maxItems", "uniqueItems");
-    private static final Pattern NAME = Pattern.compile("[a-z][a-z-]*");
+    private static final Pattern NAME = Pattern.compile("(?:internal/)?[a-z][a-z-]*");
     private final JsonMapper mapper = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -54,7 +54,7 @@ public class V5JsonSchemaValidator {
 
     public void validate(String name, Map<String, Object> value) {
         try {
-            check(schema(name), value, "$", 0);
+            check(schema(name), value, "$", 0, name);
         } catch (Violation e) {
             // 입력 값 자체는 오류에 포함하지 않는다.
             throw new BusinessException(ErrorCode.INVALID_INPUT, "AI JSON 계약 위반: " + e.getMessage());
@@ -77,7 +77,7 @@ public class V5JsonSchemaValidator {
     }
 
     @SuppressWarnings("unchecked")
-    private void check(Map<String, Object> rule, Object value, String path, int depth) {
+    private void check(Map<String, Object> rule, Object value, String path, int depth, String currentName) {
         if (depth > 80 || !KEYWORDS.containsAll(rule.keySet())) {
             throw new IllegalStateException("지원하지 않는 AI 스키마 구조입니다.");
         }
@@ -85,24 +85,24 @@ public class V5JsonSchemaValidator {
             throw new IllegalStateException("지원하지 않는 additionalProperties 스키마입니다.");
         }
         if (rule.get("$ref") instanceof String ref) {
-            if (!ref.endsWith(".schema.json")) throw new IllegalStateException("외부 스키마 참조 금지");
-            check(schema(ref.substring(0, ref.length() - ".schema.json".length())), value, path, depth + 1);
+            String resolved = resolveRef(currentName, ref);
+            check(schema(resolved), value, path, depth + 1, resolved);
         }
         if (rule.get("allOf") instanceof List<?> conjuncts) {
             for (Object conjunct : conjuncts) {
-                check((Map<String, Object>) conjunct, value, path, depth + 1);
+                check((Map<String, Object>) conjunct, value, path, depth + 1, currentName);
             }
         }
         if (rule.get("if") instanceof Map<?, ?> condition) {
             boolean matched;
             try {
-                check((Map<String, Object>) condition, value, path, depth + 1);
+                check((Map<String, Object>) condition, value, path, depth + 1, currentName);
                 matched = true;
             } catch (Violation ignored) {
                 matched = false;
             }
             if (rule.get(matched ? "then" : "else") instanceof Map<?, ?> branch) {
-                check((Map<String, Object>) branch, value, path, depth + 1);
+                check((Map<String, Object>) branch, value, path, depth + 1, currentName);
             }
         }
         for (String union : List.of("anyOf", "oneOf")) {
@@ -110,7 +110,7 @@ public class V5JsonSchemaValidator {
                 int count = 0;
                 for (Object variant : variants) {
                     try {
-                        check((Map<String, Object>) variant, value, path, depth + 1);
+                        check((Map<String, Object>) variant, value, path, depth + 1, currentName);
                         count++;
                     } catch (Violation ignored) {
                         // 다른 대안 형식을 검사한다.
@@ -146,7 +146,7 @@ public class V5JsonSchemaValidator {
             for (var entry : props.entrySet()) {
                 if (obj.containsKey(entry.getKey())) {
                     check((Map<String, Object>) entry.getValue(), obj.get(entry.getKey()),
-                            path + "." + entry.getKey(), depth + 1);
+                            path + "." + entry.getKey(), depth + 1, currentName);
                 }
             }
         }
@@ -162,7 +162,7 @@ public class V5JsonSchemaValidator {
             if (rule.get("maxItems") instanceof Number n && arr.size() > n.intValue()) fail(path, "maxItems");
             if (rule.get("items") instanceof Map<?, ?> itemRule) {
                 for (int i = 0; i < arr.size(); i++) {
-                    check((Map<String, Object>) itemRule, arr.get(i), path + "[" + i + "]", depth + 1);
+                    check((Map<String, Object>) itemRule, arr.get(i), path + "[" + i + "]", depth + 1, currentName);
                 }
             }
         }
@@ -187,6 +187,44 @@ public class V5JsonSchemaValidator {
                 }
             }
         }
+    }
+
+    private static String resolveRef(String currentName, String ref) {
+        String suffix = ".schema.json";
+        if (!ref.endsWith(suffix)) throw new IllegalStateException("외부 스키마 참조 금지");
+        String resolved = ref.substring(0, ref.length() - suffix.length());
+        if (!NAME.matcher(resolved).matches()) throw new IllegalStateException("허용되지 않는 스키마 참조");
+        if (currentName.startsWith("internal/") && !resolved.contains("/")) resolved = "internal/" + resolved;
+        return resolved;
+    }
+
+    /** 부록에 첨부하는 응답 스키마가 실제 검증 파일과 일치하는지 검사하는 용도. */
+    Map<String,Object> expandedSchema(String name) {
+        return expandObject(schema(name),name,Set.of(name));
+    }
+
+    private Map<String,Object> expandObject(Map<String,Object> node,String currentName,Set<String> ancestors) {
+        if (node.get("$ref") instanceof String ref) {
+            String resolved = resolveRef(currentName,ref);
+            if (ancestors.contains(resolved)) throw new IllegalStateException("순환 스키마 참조");
+            Set<String> next = new HashSet<>(ancestors);
+            next.add(resolved);
+            Map<String,Object> expanded = expandObject(schema(resolved),resolved,next);
+            Map<String,Object> siblings = new LinkedHashMap<>(node);
+            siblings.remove("$ref");
+            return siblings.isEmpty() ? expanded : Map.of("allOf",List.of(expanded,expandObject(siblings,currentName,ancestors)));
+        }
+        Map<String,Object> result = new LinkedHashMap<>();
+        node.forEach((k,value) -> {
+            if (!Set.of("$schema","$id").contains(k)) result.put(k,expandNode(value,currentName,ancestors));
+        });
+        return result;
+    }
+    @SuppressWarnings("unchecked")
+    private Object expandNode(Object node,String currentName,Set<String> ancestors) {
+        if (node instanceof Map<?,?> m) return expandObject((Map<String,Object>)m,currentName,ancestors);
+        if (node instanceof List<?> list) return list.stream().map(x -> expandNode(x,currentName,ancestors)).toList();
+        return node;
     }
 
     private static boolean equal(Object a, Object b) {

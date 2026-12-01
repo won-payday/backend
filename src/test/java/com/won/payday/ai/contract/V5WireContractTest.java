@@ -55,7 +55,9 @@ class V5WireContractTest {
         var request = schema.readObject("""
             {"run_id":"shape-run","data_version":1,"request_id":"req","role":"common","stage":"analyze","payload":{}}
             """);
-        request.put("payload",fixture("analyze-input.json"));
+        var input = fixture("analyze-input.json");
+        input.put("server_fact_pack",null);
+        request.put("payload",input);
         guard.validateRequest("common.analyze",request,"shape-run",1);
         assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",2));
         assertThrows(BusinessException.class, () -> guard.validateRequest("common.compare",request,"shape-run",1));
@@ -71,7 +73,7 @@ class V5WireContractTest {
 
     @Test @DisplayName("FACT_PACK, BLOCKED, COMPARE의 원문 필드를 검증한다")
     void remainingResponses() throws Exception {
-        guard.validateResponse("analyze",fixture("wire-fact-pack-response.json"),null,Set.of());
+        guard.validateResponse("analyze",fixture("wire-fact-pack-response.json"),null,Set.of("e1"));
         guard.validateResponse("prepare",schema.readObject("""
             {"type":"BLOCKED","payload":{"reason":"형식 예시","missing_refs":[]}}
             """),null,Set.of());
@@ -85,39 +87,159 @@ class V5WireContractTest {
             {"type":"CALC","payload":{"operation":"DEBT_EFFECT","inputs":{"target_ref":"loan1","amount_krw":100,"execution_day":1,"comparison_end_day":30},"evidence_ids":["e1"]}}
             """);
         var targets = Map.of("DEBT_EFFECT",Set.of("loan1"));
-        guard.validateCalculation(calc,Set.of("e1"),targets,Set.of(),30,29,Set.of());
-        assertThrows(BusinessException.class, () -> guard.validateCalculation(calc,Set.of("e1"),targets,Set.of(),31,29,Set.of()));
-        assertThrows(BusinessException.class, () -> guard.validateCalculation(calc,Set.of("e1"),Map.of("DEBT_EFFECT",Set.of("loan2")),Set.of(),30,29,Set.of()));
+        guard.validateCalculation("prepare",calc,Set.of("e1"),targets,Set.of(),30,29,Set.of());
+        guard.validateCalculation("analyze",calc,Set.of("e1"),targets,Set.of(),30,29,Set.of());
+        assertThrows(BusinessException.class, () -> guard.validateCalculation("compare",calc,Set.of("e1"),targets,Set.of(),30,29,Set.of()));
+        assertThrows(BusinessException.class, () -> guard.validateCalculation("prepare",calc,Set.of("e1"),targets,Set.of(),31,29,Set.of()));
+        assertThrows(BusinessException.class, () -> guard.validateCalculation("prepare",calc,Set.of("e1"),Map.of("DEBT_EFFECT",Set.of("loan2")),Set.of(),30,29,Set.of()));
         var p = obj(calc.get("payload")); p.put("operation","CANDIDATE_VALIDATION");
         assertThrows(BusinessException.class, () -> guard.validateResponse("prepare",calc,null,Set.of("e1")));
         p.put("operation","DEBT_EFFECT"); obj(p.get("inputs")).put("amount_krw",1.5);
         assertThrows(BusinessException.class, () -> guard.validateResponse("prepare",calc,null,Set.of("e1")));
     }
 
-    @Test @DisplayName("새 배분 원금 전체와 유일한 서버 옵션만 매칭")
+    @Test @DisplayName("캐릭터가 범위 안의 금액을 결정하고 고정 의무·원금·증분·상호배타를 검사한다")
     void matchPlan() {
         var response = schema.readObject("""
-            {"type":"PLAN","payload":{"items":[{"category":"LIVING_RESERVE","amount_krw":100,"account_ref":"a1","execution_day":null,"evidence_ids":["e1"]}],
+            {"type":"PLAN","payload":{"items":[{"category":"EXTRA_CASH_RESERVE","amount_krw":101,"account_ref":"a1","execution_day":null,"evidence_ids":["e1"]}],
              "premises":[],"benefit":"형식 예시","tradeoff":"형식 예시","evidence_ids":["e1"]}}
             """);
-        var option = new V5WireGuard.VerifiedOption("option1","LIVING_RESERVE","a1",100,null,Set.of("e1"));
-        assertEquals(List.of("option1"),guard.matchPlan(response,100,List.of(option),Set.of("e1")));
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(option),Set.of("e1")));
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,100,List.of(option,option),Set.of("e1")));
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,100,List.of(),Set.of("e1")));
+        var option = new V5WireGuard.AllowedOptionRange("option1",null,"EXTRA_CASH_RESERVE","a1",null,null,
+                1,500,5,null,Set.of("e1"));
+        var matched = guard.matchPlan(response,101,List.of(option),Set.of("e1"));
+        assertEquals(101L,matched.get(0).amountKrw());
+        assertEquals("option1",matched.get(0).optionId());
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,102,List.of(option),Set.of("e1")));
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(),Set.of("e1")));
+        var ambiguous = new V5WireGuard.AllowedOptionRange("option2",null,"EXTRA_CASH_RESERVE","a1",null,null,
+                1,500,5,null,Set.of("e1"));
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(option,ambiguous),Set.of("e1")));
+        var item = obj(((List<?>)obj(response.get("payload")).get("items")).get(0));
+        item.put("amount_krw",102);
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,102,List.of(option),Set.of("e1")));
+        item.put("amount_krw",501);
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,501,List.of(option),Set.of("e1")));
+        item.put("amount_krw",0);
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,1,List.of(option),Set.of("e1")));
+        assertThrows(BusinessException.class, () -> new V5WireGuard.AllowedOptionRange(
+                "fixed",null,"REQUIRED_PAYMENT","a1",null,"loan1",1,500,1,1L,Set.of("e1")));
+        // 두 계좌의 선택지가 같은 alternative_group이면 둘 다 쓰지 못한다.
+        item.put("amount_krw",101);
+        var second = new LinkedHashMap<String,Object>(item); second.put("account_ref","a2");
+        obj(response.get("payload")).put("items",List.of(item,second));
+        var firstRange = new V5WireGuard.AllowedOptionRange("o1","g","EXTRA_CASH_RESERVE","a1",null,null,1,500,1,null,Set.of("e1"));
+        var secondRange = new V5WireGuard.AllowedOptionRange("o2","g","EXTRA_CASH_RESERVE","a2",null,null,1,500,1,null,Set.of("e1"));
+        assertThrows(BusinessException.class, () -> guard.matchPlan(response,202,List.of(firstRange,secondRange),Set.of("e1")));
     }
 
-    @Test @DisplayName("공통 사실의 중첩 타입과 서버 검산값 위조 거절")
+    @Test @DisplayName("범위 검사 통과와 실제 선택 금액의 서버 재검산은 별개")
+    void recalculatedPlan() throws Exception {
+        var candidate = fixture("candidate.json");
+        candidate.put("total_new_allocation_krw",101);
+        var item = obj(((List<?>)candidate.get("items")).get(0));
+        item.put("option_id","option1"); item.put("purpose","EXTRA_CASH_RESERVE"); item.put("account_ref","a1");
+        item.put("new_allocation_krw",101); item.put("calculation_refs",List.of("calc1"));
+        var result = new LinkedHashMap<String,Object>(Map.of("candidate",candidate,"validation_status","VALID",
+                "validation_id","validation1","blockers",List.of(),"calculation_refs",List.of("calc1")));
+        var match = new V5WireGuard.PlanMatch("option1","EXTRA_CASH_RESERVE","a1",null,null,101,null);
+        guard.validateRecalculatedPlan(List.of(match),result,"shape-run",1,"pudding");
+        result.put("validation_status","CONDITIONAL");
+        assertThrows(BusinessException.class, () -> guard.validateRecalculatedPlan(List.of(match),result,"shape-run",1,"pudding"));
+        result.put("validation_status","VALID");
+        item.put("new_allocation_krw",100);
+        assertThrows(BusinessException.class, () -> guard.validateRecalculatedPlan(List.of(match),result,"shape-run",1,"pudding"));
+    }
+
+    @Test @DisplayName("공통 자료 설명·배열 순서 차이는 허용하고 서버 구조화 사실 및 ID는 보존")
     void factIntegrity() throws Exception {
         var response = fixture("wire-fact-pack-response.json");
         var expected = obj(fixture("wire-fact-pack-response.json").get("payload"));
-        guard.validateFactPack(response,expected,Set.of());
         var payload = obj(response.get("payload"));
+        var forecasts = objects(payload.get("forecasts"));
+        Collections.reverse(forecasts);
+        forecasts.get(0).put("description","다른 한국어 설명");
+        objects(payload.get("global_constraints")).get(0).put("description","다른 제약 설명");
+        objects(payload.get("options")).get(0).put("conditions",List.of("모델이 작성한 다른 설명"));
+        objects(payload.get("unknowns")).get(0).put("reason","다른 미확인 설명");
+        var trusted = guard.validateFactPack(response,expected,Set.of("e1"));
+        assertEquals(expected,trusted);
+        assertNotSame(expected,trusted);
+        assertNotEquals(payload,trusted);
         obj(payload.get("facts")).put("allocation_budget_krw",100);
-        assertThrows(BusinessException.class, () -> guard.validateFactPack(response,expected,Set.of()));
+        assertThrows(BusinessException.class, () -> guard.validateFactPack(response,expected,Set.of("e1")));
+        payload.put("facts",obj(fixture("wire-fact-pack-response.json").get("payload")).get("facts"));
+        obj(objects(payload.get("options")).get(0).get("amount_range")).put("max_krw",501);
+        assertThrows(BusinessException.class, () -> guard.validateFactPack(response,expected,Set.of("e1")));
+        payload.put("options",obj(fixture("wire-fact-pack-response.json").get("payload")).get("options"));
+        forecasts.get(0).put("scenario_id",forecasts.get(1).get("scenario_id"));
+        assertThrows(BusinessException.class, () -> guard.validateFactPack(response,expected,Set.of("e1")));
         payload.put("forecasts","not-array");
-        assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",response,null,Set.of()));
+        assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",response,null,Set.of("e1")));
     }
+
+    @Test @DisplayName("절사·중도해지·위험등급·주문 상태 입력과 분류표 버전")
+    void inputPolicies() throws Exception {
+        var input = fixture("analyze-input.json"); input.put("server_fact_pack",null);
+        var request = new LinkedHashMap<String,Object>(Map.of("run_id","shape-run","data_version",1,"request_id","req",
+                "role","common","stage","analyze","payload",input));
+        guard.validateRequest("common.analyze",request,"shape-run",1);
+        var saving = obj(input.get("saving_investment"));
+        var contract = objects(saving.get("contracts")).get(0);
+        var interest = obj(contract.get("interest_calculation"));
+        assertEquals("FLOOR_KRW_AFTER_SUM",interest.get("rounding_rule"));
+        interest.put("rounding_rule","UNKNOWN_RULE");
+        assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",1));
+        interest.put("rounding_rule","FLOOR_KRW_AFTER_SUM");
+        var holding = objects(saving.get("holdings")).get(0);
+        holding.put("classification_policy_version","wrong-policy");
+        assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",1));
+        holding.put("classification_policy_version","shape-test");
+        saving.remove("securities_orders");
+        assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",1));
+    }
+
+    @Test @DisplayName("태클은 상대 첫 소개, 즉답은 직전 태클만 참조")
+    void meetingReference() {
+        var request = schema.readObject("""
+            {"run_id":"shape-run","data_version":1,"request_id":"req","role":"wibee","stage":"challenge",
+             "payload":{"speaker":"wibee","addressed_to":"dooji","turn_no":4,
+             "referenced_speech":null,"public_cards":[],"public_evidence":[],"public_history":[]}}
+            """);
+        var payload = obj(request.get("payload"));
+        var roles = List.of("pudding","wibee","dooji");
+        List<Map<String,Object>> cards = new ArrayList<>(), history = new ArrayList<>();
+        for (int i=0;i<3;i++) {
+            String role = roles.get(i);
+            var card = schema.readObject("""
+                {"plan_ref":"plan","version":1,"role":"pudding","total_new_allocation_krw":1,
+                 "items":[{"label":"형식","amount_krw":1,"execution_day":null}],
+                 "advantages":[],"downsides":[],"conditions":[],"public_evidence_ids":[]}
+                """);
+            card.put("plan_ref",role); card.put("role",role); cards.add(card);
+            var speech = schema.readObject("""
+                {"speech_id":"speech","turn_no":1,"speaker":"pudding","stage":"open",
+                 "text":"첫 소개","responds_to":null,"evidence_ids":[]}
+                """);
+            speech.put("speech_id","speech-"+(i+1)); speech.put("turn_no",i+1); speech.put("speaker",role); history.add(speech);
+        }
+        payload.put("public_cards",cards); payload.put("public_history",history); payload.put("referenced_speech",history.get(2));
+        guard.validateRequest("wibee.challenge",request,"shape-run",1);
+        payload.put("referenced_speech",history.get(0));
+        assertThrows(BusinessException.class, () -> guard.validateRequest("wibee.challenge",request,"shape-run",1));
+        payload.put("referenced_speech",history.get(2)); payload.put("addressed_to","pudding");
+        assertThrows(BusinessException.class, () -> guard.validateRequest("wibee.challenge",request,"shape-run",1));
+        payload.put("addressed_to","dooji");
+        var speech = new LinkedHashMap<String,Object>(Map.of("speech_id","speech-4","turn_no",4,"speaker","wibee",
+                "stage","challenge","text","가".repeat(20)+"\n"+"나".repeat(20)+"\n"+"다".repeat(20),"responds_to","speech-3","evidence_ids",List.of()));
+        history.add(speech); request.put("role","dooji"); request.put("stage","reply"); payload.put("speaker","dooji");
+        payload.put("turn_no",5); payload.put("addressed_to","wibee"); payload.put("referenced_speech",speech);
+        guard.validateRequest("dooji.reply",request,"shape-run",1);
+        speech.put("responds_to","speech-1");
+        assertThrows(BusinessException.class, () -> guard.validateRequest("dooji.reply",request,"shape-run",1));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String,Object>> objects(Object value) { return (List<Map<String,Object>>)value; }
 
     @Test @DisplayName("서버 수정 항목과 실행 불가 사유를 누락하지 않는다")
     void compareIntegrity() {

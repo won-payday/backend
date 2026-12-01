@@ -1,3 +1,3 @@
-# 팀 원문 프롬프트
+# 팀 원문과 서버 출력 부록
 
-team-source/는 제공 ZIP의 15개 파일과 byte-identical. AI_상황별_프롬프트.zip는 동일 파일이라고 사용자 확인. 상위 registry.json은 서버용 비활성 등록표로 원문 txt만 참조한다. 이전 자체 작성 프롬프트는 docs/ai/archive/v5-draft/에 보관한다. [백엔드 상세 계약](../../../../../docs/ai/personas-v5/WIRE_CONTRACT.md)에 요청·응답 스키마를 정의했다. 실제 금융 데이터 투영 및 호출 서비스 연결은 #65 후속이다. activation_allowed=false. [계약](../../../../../docs/ai/personas-v5/TEAM_SOURCE_CONTRACT.md).
+team-source/는 원본 ZIP 15개 파일 그대로 유지한다. 상위 registry.json은 원문 txt, server-contract/common.txt, 단계별 출력 부록을 순서대로 등록한다. 부록 OUTPUT_SCHEMA_JSON은 실제 응답 스키마의 참조를 확장한 값이다. 원문 캐릭터 판단·질문·말투를 변경하지 않는다. 상세 계약은 [WIRE_CONTRACT.md](../../../../../docs/ai/personas-v5/WIRE_CONTRACT.md). #65 로더/계산/정규화 어댑터·통합 검증 및 부록 공유 전 activation_allowed=false.

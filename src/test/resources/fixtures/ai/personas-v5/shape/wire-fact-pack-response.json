@@ -3,7 +3,7 @@
   "payload": {
     "as_of": 0,
     "facts": {
-      "allocation_budget_krw": 0,
+      "allocation_budget_krw": 1000,
       "available_allocation_krw": null,
       "baseline_cash_need_krw": null,
       "mandatory_need_krw": null,
@@ -22,6 +22,24 @@
         "scenario_id": "shape-test",
         "certainty": "confirmed",
         "description": "형식 검증용 전망",
+        "new_living_need_krw": null,
+        "first_shortfall_day": null,
+        "max_shortfall_krw": null,
+        "daily_balances": [
+          {
+            "account_ref": "shape-test",
+            "day": 0,
+            "balance_krw": -1,
+            "certainty": "confirmed",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_ids": []
+      },
+      {
+        "scenario_id": "shape-2",
+        "certainty": "confirmed",
+        "description": "두 번째 전망",
         "new_living_need_krw": null,
         "first_shortfall_day": null,
         "max_shortfall_krw": null,
@@ -59,9 +77,49 @@
         "evidence_ids": []
       }
     ],
-    "discretionary_krw": 0,
-    "options": [],
-    "unknowns": [],
-    "evidence_ids": []
+    "discretionary_krw": 500,
+    "options": [
+      {
+        "option_id": "option1",
+        "alternative_group": null,
+        "scenario_id": null,
+        "purpose": "EXTRA_CASH_RESERVE",
+        "target_ref": null,
+        "account_ref": "a1",
+        "obligation_ref": null,
+        "new_allocation_krw": 100,
+        "existing_funding": [],
+        "execution_total_krw": null,
+        "execution_day": null,
+        "available_from_day": null,
+        "deadline_day": null,
+        "quote_ref": null,
+        "conditions": [
+          "서버 조건"
+        ],
+        "effects": [],
+        "calculation_refs": [],
+        "evidence_ids": [
+          "e1"
+        ],
+        "certainty": "confirmed",
+        "validation_status": "VALID",
+        "amount_range": {
+          "min_krw": 1,
+          "max_krw": 500,
+          "step_krw": 1
+        }
+      }
+    ],
+    "unknowns": [
+      {
+        "ref": "unknown-1",
+        "reason": "미확인 근거",
+        "evidence_ids": []
+      }
+    ],
+    "evidence_ids": [
+      "e1"
+    ]
   }
 }

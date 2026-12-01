@@ -17,3 +17,5 @@
 - OPEN 90자 이하; CHALLENGE/REPLY 60~120자, 3~4개 비어 있지 않은 줄. responds_to는 서버 발언 ID 그대로(턴 번호와 동일하다고 가정하지 않는다). 원문 회의 입력은 speaker/addressed_to/turn_no/referenced_speech/public_cards/public_evidence/public_history. 프론트는 좌석 배열 다음 칸을 오른쪽, 이전 칸을 왼쪽으로 그린다.
 - wire-*의 상세 자료형과 허용 작업은 [WIRE_CONTRACT.md](WIRE_CONTRACT.md)가 현재 개발 기준이다. 팀 원문의 필드명·질문·말투는 변경하지 않는다.
 - 원본 AI별 입력 데이터 MD를 확보했다. [입력 매핑](INPUT_MAPPING.md) 및 [상세 계약](WIRE_CONTRACT.md) 참조. ANALYZE/PREPARE/COMPARE의 요청과 응답 스키마가 등록되어 있다. 서버 정규화 어댑터, 금융 검산, 소유권·근거·질문 필요성·세 후보 검증 연결 전 activation_allowed=false 유지. P0/P01 및 58 기대값 유지.
+
+서버는 원문 뒤 server-contract/common.txt와 단계별 부록을 연결한다. 원문에 없는 JSON 상세 형식만 보충한다. 모델의 구조화 값은 서버 기준과 대조하고 PLAN은 범위 매칭 후 실제 선택액으로 금융 검산해야 한다. 세 역할 모두 VALID 전 회의 금지. [상세 계약](WIRE_CONTRACT.md).
