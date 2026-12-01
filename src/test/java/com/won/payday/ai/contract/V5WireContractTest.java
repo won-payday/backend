@@ -343,12 +343,26 @@ class V5WireContractTest {
         factContext.put("run_id","shape-run");
         guard.validateRequest("pudding.prepare",request,"shape-run",1);
         var local = obj(payload.get("local_context"));
-        var localOption = new LinkedHashMap<>(objects(factPack.get("options")).get(0));
+        var commonOption = objects(factPack.get("options")).get(0);
+        var commonRange = obj(commonOption.get("amount_range"));
+        var originalRange = new LinkedHashMap<>(commonRange);
+        var localOption = new LinkedHashMap<>(commonOption);
+        var localRange = new LinkedHashMap<>(commonRange);
+        localOption.put("amount_range",localRange);
         localOption.put("evidence_refs",localOption.remove("evidence_ids"));
         local.put("options",List.of(localOption));
         guard.validateRequest("pudding.prepare",request,"shape-run",1);
-        obj(localOption.get("amount_range")).put("max_krw",0);
+
+        assertNotSame(commonRange,localRange);
+        // 기준 금액 100원보다 낮지만 스키마상 유효한 양의 정수:
+        // JSON Schema가 아니라 개인 옵션의 교차 필드 검사에서 거절되어야 한다.
+        localRange.put("max_krw",99);
+        assertEquals(originalRange,obj(commonOption.get("amount_range")));
+        assertDoesNotThrow(() -> schema.validate("wire-prepare-request",request));
         assertThrows(BusinessException.class, () -> guard.validateRequest("pudding.prepare",request,"shape-run",1));
+
+        localRange.put("max_krw",originalRange.get("max_krw"));
+        assertDoesNotThrow(() -> guard.validateRequest("pudding.prepare",request,"shape-run",1));
     }
 
     @SuppressWarnings("unchecked")
