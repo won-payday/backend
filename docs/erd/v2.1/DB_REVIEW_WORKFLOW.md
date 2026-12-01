@@ -60,13 +60,18 @@ $env:PGPORT = "<approved-dev-port>"
 $env:PGDATABASE = "<actual-dev-db>"
 $env:PGUSER = "<approved-db-user>"
 # 기존 승인된 libpq 인증/접속 경로 사용. 실제 비밀값은 출력하지 않는다.
+# 원격 직접 연결은 inventory부터 TLS 서버 인증을 강제한다.
+# 승인된 SSH 터널/루프백은 이 원격 TLS 설정을 적용하지 않는다.
+if ($env:PGHOST -notin @("127.0.0.1", "localhost", "::1")) {
+    $env:PGSSLMODE = "verify-full"
+    $env:PGSSLROOTCERT = "<approved-ca-file-path>"
+}
 $env:PAYDAY_DEV_SEED_CONFIRM = "DEV:${env:PGHOST}:${env:PGPORT}/${env:PGDATABASE}"
 
 # 읽기 전용: 기존 DB의 테이블/컬럼/행 수 조사 (Hibernate 기동 전에 수행)
 python scripts/dev_seed_v21.py --mode dev --action inventory
 # 실제 빈 DB 확인 후 승인된 기존 WAS 배포/기동 경로로 JPA 스키마 생성.
 # 인프라가 독립적으로 확인한 클러스터 식별자/DB OID 및 TEMP/DDL 권한이 필요하다.
-# 원격 직접 접속이면 PGSSLMODE=verify-full 및 승인된 CA를 설정한다.
 # 직접 DDL 금지 정책의 승인 경로를 확인하기 전에는 inventory 이후 실행하지 않는다.
 $env:PAYDAY_DEV_SYSTEM_IDENTIFIER = "<infra-verified-system-identifier>"
 $env:PAYDAY_DEV_DATABASE_OID = "<infra-verified-database-oid>"
@@ -77,7 +82,8 @@ python scripts/dev_seed_v21.py --mode dev --action constraints
 python scripts/dev_seed_v21.py --mode dev --action check
 python scripts/dev_seed_v21.py --mode dev --action seed
 python scripts/dev_seed_v21.py --mode dev --action verify
-# #15 인코더 규격 확정 및 승인된 임시 해시 주입 후에만 실행
+# #15 인코더/폐기된 계정·토큰 거절 검증 및 #70 활성화 승인·종료 절차 확정 후에만 실행.
+# 승인된 시연용 해시 임시 주입 필요. 최초 적재와 활성화는 별개.
 python scripts/activate_demo_account.py --dev
 Remove-Item Env:PAYDAY_DEMO_PASSWORD_HASH -ErrorAction SilentlyContinue
 Remove-Item Env:PAYDAY_DEV_SEED_CONFIRM -ErrorAction SilentlyContinue
@@ -89,6 +95,8 @@ Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 - `inventory`는 `BEGIN READ ONLY`로 테이블·컬럼·행 수만 조회한다. `inspect`/`check`/`verify`는 public 업무 테이블을 조회하고 기대 제약 파싱용 세션 TEMP 테이블·인덱스만 생성/삭제하며 마지막에 ROLLBACK한다(엄밀한 READ ONLY 트랜잭션은 아님). TEMP 권한 및 인프라 승인 없이 DEV에서 실행하지 않는다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 39개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
 - 대상 확인값과 별도 TEMP/DDL 확인값에 더해 PostgreSQL 17·Primary·DB명/role 및 인프라가 독립 확인한 클러스터 system_identifier·DB OID를 대조한다(inventory 제외). pg_control_system() 실행 권한이 없거나 값이 다르면 중단하며 이 PR에서 권한을 자동 부여하지 않는다. 직접 원격 접속은 PGSSLMODE=verify-full 및 승인 CA가 필요하고 루프백/승인된 SSH 터널은 유지한다. 이 값들은 오입력 방지용이며 실제 승인이나 서버 권한 자체의 증명이 아니다. 식별값의 신뢰 가능한 제공/실행 주체 및 권한 확인은 #70의 실제 적용 선행 조건이다. PRD에서 쓰지 않는다. `review`는 로컬 전용 DB만 허용한다.
 - `verify`는 활성화 전 초기 Seed 전용이다. 활성화/시연 후에는 초기 행 수와 상태를 강제하지 않는다. 반복 시연의 고객 단위 복원은 #67, 실제 인증은 #15에서 별도 구현한다.
+- 승인된 원격 접속에서는 첫 inventory 이전에 verify-full과 승인 CA 파일의 실제 경로를 설정한다. 위 PowerShell 예시는 새 전용 터미널에서 사용하고 작업 종료 시 임시 접속/인증 설정을 제거하거나 터미널을 닫는다.
+- **시연 계정 수명 관리:** 해시 입력 환경변수를 지워도 DB에 저장된 해시는 남는다. `activate_demo_account.py`는 초기 P01 1회 활성화용이며 회전/폐기 도구가 아니다. DEV 활성화 전에 [시연 운영안의 계정 종료 절차](../../seed/v2.1/DEMO_SETUP.md#3-f01-시연-계정)와 #15·#67·#70의 승인된 담당자, 종료 시점, 기존 인증 토큰 무효화 및 확인 절차를 확정·검증한다. 미확정이면 초기 Seed 검증까지만 수행하고 계정 활성화를 보류한다.
 
 ## 4. 기존 데이터가 있는 DB의 변경/복구
 
