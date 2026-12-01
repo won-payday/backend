@@ -1,0 +1,67 @@
+{
+  "type": "FACT_PACK",
+  "payload": {
+    "as_of": 0,
+    "facts": {
+      "allocation_budget_krw": 0,
+      "available_allocation_krw": null,
+      "baseline_cash_need_krw": null,
+      "mandatory_need_krw": null,
+      "shortfall_krw": null,
+      "first_shortfall_day": null,
+      "current_asset_score": {
+        "score": null,
+        "classified_amount_krw": 0,
+        "unclassified_amount_krw": null,
+        "distribution": [],
+        "evidence_ids": []
+      }
+    },
+    "forecasts": [
+      {
+        "scenario_id": "shape-test",
+        "certainty": "confirmed",
+        "description": "형식 검증용 전망",
+        "new_living_need_krw": null,
+        "first_shortfall_day": null,
+        "max_shortfall_krw": null,
+        "daily_balances": [
+          {
+            "account_ref": "shape-test",
+            "day": 0,
+            "balance_krw": -1,
+            "certainty": "confirmed",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_ids": []
+      }
+    ],
+    "global_constraints": [
+      {
+        "constraint_id": "shape-test",
+        "description": "형식 검증용 전역 제약",
+        "scope": "GLOBAL",
+        "owner_agent": null,
+        "scenario_id": null,
+        "evidence_ids": []
+      }
+    ],
+    "obligations": [],
+    "existing_funds": [
+      {
+        "earmark_ref": "shape-test",
+        "account_ref": "shape-test",
+        "obligation_ref": null,
+        "purpose": "LIVING",
+        "remaining_krw": null,
+        "certainty": "confirmed",
+        "evidence_ids": []
+      }
+    ],
+    "discretionary_krw": 0,
+    "options": [],
+    "unknowns": [],
+    "evidence_ids": []
+  }
+}

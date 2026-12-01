@@ -12,16 +12,33 @@ public class V5WireGuard {
     private final V5JsonSchemaValidator schema;
     public V5WireGuard(V5JsonSchemaValidator schema) { this.schema = schema; }
 
-    /** 원문 요청 봉투 및 공개 회의 투영 검증. 금융 payload 상세 매핑은 승인 전이다. */
+    /** 원문 요청 봉투 및 공개 회의 투영 검증. 금융 payload 구조 및 공개 회의 투영 검증. 원천 소유권과 금융 검산은 별도다. */
     public void validateRequest(String key, Map<String,Object> request, String runId, long dataVersion) {
         require(key != null && key.matches("(common|pudding|wibee|dooji)\\.(analyze|prepare|open|challenge|reply|compare)"), "등록 키 오류");
         String[] parts = key.split("\\.");
         boolean meeting = Set.of("open","challenge","reply").contains(parts[1]);
-        schema.validate(meeting ? "wire-meeting-request" : "wire-request", request);
+        schema.validate(meeting ? "wire-meeting-request" : "wire-" + parts[1] + "-request", request);
         require(parts[0].equals(request.get("role")) && parts[1].equals(request.get("stage")), "등록 키 불일치");
         require(Objects.equals(runId,request.get("run_id")) && equal(dataVersion,request.get("data_version")), "분석 버전 불일치");
+        var payload = object(request.get("payload"));
+        if (!meeting) {
+            if (parts[1].equals("compare")) {
+                checkVersion(object(object(payload.get("selected_original")).get("context")),runId,dataVersion);
+                checkVersion(object(object(payload.get("edited")).get("context")),runId,dataVersion);
+            } else {
+                checkVersion(object(payload.get("context")),runId,dataVersion);
+            }
+            for (Object result : (List<?>) payload.get("calculation_results")) {
+                checkVersion(object(object(result).get("context")),runId,dataVersion);
+            }
+            if (parts[1].equals("prepare") && payload.get("local_context") != null) {
+                var local = object(payload.get("local_context"));
+                checkVersion(object(local.get("context")),runId,dataVersion);
+                require(parts[0].equals(local.get("owner_agent")), "개인 조건 소유자 불일치");
+                for (Object c : (List<?>) local.get("constraints")) require(parts[0].equals(object(c).get("owner_agent")), "개인 조건 소유자 불일치");
+            }
+        }
         if (meeting) {
-            var payload = object(request.get("payload"));
             require(parts[0].equals(payload.get("speaker")), "화자 불일치");
             Set<Object> cardRoles = new HashSet<>(), planIds = new HashSet<>();
             for (Object card : (List<?>) payload.get("public_cards")) {
@@ -59,10 +76,10 @@ public class V5WireGuard {
             validateSpeechText(stage, (String) response.get("text"));
             checkEvidence(response, allowedEvidence);
         } else if (stage.equals("compare")) {
-            checkEvidence(response, allowedEvidence);
+            checkEvidenceTree(response, allowedEvidence);
         } else {
             var payload = object(response.get("payload"));
-            if (!"BLOCKED".equals(response.get("type"))) checkEvidence(payload, allowedEvidence);
+            if (!"BLOCKED".equals(response.get("type"))) checkEvidenceTree(payload, allowedEvidence);
             if ("QUESTION".equals(response.get("type"))) {
                 List<?> choices = (List<?>) payload.get("choices");
                 List<Object> seen = new ArrayList<>();
@@ -74,11 +91,130 @@ public class V5WireGuard {
                 require(seen.stream().filter(Objects::nonNull).count() >= 2, "실행 가능한 선택 두 개 필요");
                 if (stage.equals("analyze")) require(!"local_preference".equals(payload.get("scope")), "공통 분석 개인 질문 금지");
             }
-            if ("PLAN".equals(response.get("type"))) {
-                for (Object item : (List<?>) payload.get("items")) checkEvidence(object(item),allowedEvidence);
+            if ("CALC".equals(response.get("type"))) {
+                var inputs = object(payload.get("inputs"));
+                if (inputs.containsKey("comparison_end_day")) require(number(inputs.get("comparison_end_day")) >= number(inputs.get("execution_day")), "비교 종료일 오류");
             }
         }
     }
+    /** expectedPayload는 브라우저/모델 값이 아닌 서버가 조립한 불변 세션 투영이어야 한다. */
+    public void validateRequestAgainstSession(String key, Map<String,Object> request, String runId, long dataVersion,
+                                               Map<String,Object> expectedPayload) {
+        validateRequest(key,request,runId,dataVersion);
+        require(deepEqual(expectedPayload,request.get("payload")), "서버 투영과 요청 불일치");
+    }
+
+    /** 실제 데이터/계산 결과로 구성한 공통 사실만 다음 단계로 전달한다. */
+    public void validateFactPack(Map<String,Object> response, Map<String,Object> serverFacts, Set<String> allowedEvidence) {
+        validateResponse("analyze",response,null,allowedEvidence);
+        require("FACT_PACK".equals(response.get("type")), "공통 사실 응답 아님");
+        require(deepEqual(serverFacts,response.get("payload")), "서버 검증 사실 불일치");
+    }
+
+    /** 계산 대상은 서버가 현재 고객·버전·근거·연산에 대해 허용한 참조 집합이다. */
+    public void validateCalculation(Map<String,Object> response, Set<String> evidence,
+                                    Map<String,Set<String>> targetsByOperation, Set<String> scenarioIds,
+                                    long comparisonEndDay, long maxExecutionDay, Set<String> accountRefs) {
+        validateResponse("prepare",response,null,evidence);
+        require("CALC".equals(response.get("type")), "계산 요청 아님");
+        var payload = object(response.get("payload"));
+        String operation = (String) payload.get("operation");
+        var inputs = object(payload.get("inputs"));
+        require(targetsByOperation.containsKey(operation), "허용되지 않은 계산");
+        if (inputs.containsKey("target_ref")) {
+            require(targetsByOperation.get(operation).contains(inputs.get("target_ref")), "계산 대상 불일치");
+        }
+        if (inputs.get("scenario_id") != null) require(scenarioIds.contains(inputs.get("scenario_id")), "시나리오 불일치");
+        if (inputs.containsKey("execution_day")) require(number(inputs.get("execution_day")) <= maxExecutionDay, "실행일 범위 오류");
+        if (inputs.containsKey("comparison_end_day")) require(number(inputs.get("comparison_end_day")) == comparisonEndDay, "비교 종료일 불일치");
+        if ("ASSET_SCORE".equals(operation)) {
+            for (Object raw : (List<?>) inputs.get("items")) {
+                var item = object(raw);
+                require(accountRefs.contains(item.get("account_ref")), "계좌 소유권 불일치");
+                if (item.get("execution_day") != null) require(number(item.get("execution_day")) <= maxExecutionDay, "실행일 범위 오류");
+            }
+        }
+        // 계산 서비스가 계약 종류, 금액, 잔액, 옵션 및 조건을 최종 검증한다.
+    }
+
+    /** 서버의 검산된 옵션에서 모델 초안을 유일하게 매칭한다. 모델은 ID를 발급할 수 없다. */
+    public record VerifiedOption(String optionId, String category, String accountRef, long amountKrw,
+                                 Long executionDay, Set<String> evidenceIds) {
+        public VerifiedOption { evidenceIds = Set.copyOf(evidenceIds); }
+    }
+
+    public List<String> matchPlan(Map<String,Object> response, long allocationBudget,
+                                  List<VerifiedOption> options, Set<String> allowedEvidence) {
+        validateResponse("prepare",response,null,allowedEvidence);
+        require("PLAN".equals(response.get("type")) && allocationBudget > 0, "배분 원금 오류");
+        var payload = object(response.get("payload"));
+        Set<String> selected = new LinkedHashSet<>();
+        long remaining = allocationBudget;
+        for (Object raw : (List<?>) payload.get("items")) {
+            var item = object(raw);
+            long amount = number(item.get("amount_krw"));
+            require(amount > 0 && amount <= remaining, "신규 원금 초과 또는 0원 항목");
+            remaining -= amount;
+            List<?> evidenceIds = (List<?>) item.get("evidence_ids");
+            var matches = options.stream().filter(o -> Objects.equals(o.category(),item.get("category"))
+                    && Objects.equals(o.accountRef(),item.get("account_ref"))
+                    && o.amountKrw() == amount && equal(o.executionDay(),item.get("execution_day"))
+                    && o.evidenceIds().containsAll(evidenceIds)).toList();
+            require(matches.size() == 1, "검산 옵션이 없거나 모호함");
+            require(selected.add(matches.get(0).optionId()), "동일 옵션 중복 사용");
+        }
+        require(remaining == 0, "배분 원금 미충족");
+        return List.copyOf(selected);
+    }
+
+    public void validateCompare(Map<String,Object> response, Set<String> evidence,
+                                Set<String> changedItemRefs, Set<String> issueRefs) {
+        validateResponse("compare",response,null,evidence);
+        Set<Object> changes = new HashSet<>(), issues = new HashSet<>();
+        for (Object raw : (List<?>) response.get("changes")) require(changes.add(object(raw).get("item_ref")), "변경 항목 중복");
+        for (Object raw : (List<?>) response.get("execution_issues")) require(issues.add(object(raw).get("issue_ref")), "실행 문제 중복");
+        require(changes.equals(changedItemRefs), "서버 변경 항목 누락 또는 위조");
+        require(issues.equals(issueRefs), "서버 실행 문제 누락 또는 위조");
+    }
+
+    /** 질문의 네 조건은 실제 서버 검산/이미 받은 답을 통해 확인하고, 조건별 판단을 호출자가 전달한다. */
+    public void validateQuestionGate(Map<String,Object> response, String stage, Set<String> evidence,
+                                     boolean onlyCustomerKnows, boolean alternativesVerified,
+                                     boolean materialDifference, boolean notResolvableFromKnownFacts) {
+        validateResponse(stage,response,null,evidence);
+        require("QUESTION".equals(response.get("type")), "질문 응답 아님");
+        require(onlyCustomerKnows && alternativesVerified && materialDifference && notResolvableFromKnownFacts, "질문 필요 조건 미충족");
+    }
+
+    private static void checkVersion(Map<String,Object> context, String runId,long version) {
+        require(Objects.equals(runId,context.get("run_id")) && equal(version,context.get("data_version")), "내부 분석 버전 불일치");
+    }
+    private static long number(Object v) {
+        try { return new BigDecimal(((Number)v).toString()).longValueExact(); }
+        catch (ArithmeticException | NumberFormatException | ClassCastException | NullPointerException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,"정수 범위 오류");
+        }
+    }
+    private static void checkEvidenceTree(Object value, Set<String> allowed) {
+        if (value instanceof Map<?,?> map) {
+            if (map.containsKey("evidence_ids")) require(allowed.containsAll((List<?>) map.get("evidence_ids")), "허용되지 않은 근거");
+            for (Object child : map.values()) checkEvidenceTree(child,allowed);
+        } else if (value instanceof List<?> list) {
+            for (Object child : list) checkEvidenceTree(child,allowed);
+        }
+    }
+    private static boolean deepEqual(Object a,Object b) {
+        if (a instanceof Map<?,?> x && b instanceof Map<?,?> y) {
+            return x.keySet().equals(y.keySet()) && x.keySet().stream().allMatch(k -> deepEqual(x.get(k),y.get(k)));
+        }
+        if (a instanceof List<?> x && b instanceof List<?> y) {
+            if (x.size() != y.size()) return false;
+            for (int i=0;i<x.size();i++) if (!deepEqual(x.get(i),y.get(i))) return false;
+            return true;
+        }
+        return equal(a,b);
+    }
+
     static void validateSpeechText(String stage, String text) {
         require(text != null && !text.isBlank(), "빈 발언");
         int length = text.codePointCount(0,text.length());

@@ -1,0 +1,29 @@
+# 백엔드 확정 개발 계약 (2026-12-01)
+
+팀 원본 14개 txt와 원본 registry 및 AI 입력 MD는 변경하지 않는다. 원문에 없는 상세 필드·타입은 백엔드 담당자가 정하는 구현 계약으로 아래에 확정한다. 실제 호출은 #65에서 연결·검증할 때까지 비활성. 본 계약의 검증기와 데이터 투영/실제 금융 계산 구현 완료는 별개다.
+
+## 경계 및 공통 규칙
+- 모델 I/O는 wire-*; 기존 v5 내부 스키마는 정규화/검산/세션용. 원문 봉투 run_id/data_version/request_id/role/stage/payload, stage·role 소문자. 금액 정수 KRW, 0과 null 구분, 상대일 0=기준일(일정은 해당 급여 주기와 비교 기간 내에서 추가 검사), 가명 ID만. evidence_ids는 모델이 새로 만들지 않는다.
+- 호출 시 원문 프롬프트와 등록된 상세 JSON Schema를 함께 적용한다. 구조 검증 통과만으로 금융 승인하지 않는다. 사용 가능한 ID/값은 서버 세션에서 검증한다.
+- ANALYZE 입력은 기존 공통 금융 조회 구조, common_answers는 {question_id,answer}. PREPARE는 context/fact_pack/common_answers/private_answers/calculation_results/local_context. local_context는 해당 역할에만 투영하고 private_answers는 서버 기록으로 필터링. 각 context 및 계산 결과의 run/data_version 검사. COMPARE는 서버 원안, 수정안, 계산 결과, validation, changes. 공개 회의는 원문 7개 payload 필드만. 실제 입력 생성기는 #65에서 구현한다.
+- FACT_PACK 출력 as_of=0, facts 객체(신규 원금·가용액·생활비/필수액·부족액·현재 구성), forecasts/global_constraints/obligations/existing_funds/options/unknowns/evidence_ids. 배열 상세 구조는 wire-fact-pack 및 wire-earmark. 서버가 계산한 값·원천 ID로 만든 정규 사실 투영을 대조한다. 모델이 facts/금액/일정을 변경하거나 선택지를 임의 확정할 수 없다. UNKNOWN은 별도 unknowns에 {ref,reason,evidence_ids}. 필수 정보·예산 미확인 시 BLOCKED, discretionary_krw는 확인된 선택 예산. 결과를 그대로 DB 저장하지 않는다.
+- QUESTION은 질문 4조건 모두 충족 시만, scope 3종. value는 원화 정수(0 허용), 상대일을 표현하는 서버 발급 문자열 토큰, 기타 짧은 서버 확인 문자열/boolean, null(모름). 실제 입력은 서버가 기존 선택지 값과 대응시키며 임의 금액은 재계산·확인. 로컬 scope는 역할 하나에만 반영. 모델의 effect 문장을 서버 계산 근거로 쓰지 않는다.
+- PLAN category는 LIVING_RESERVE, REQUIRED_PAYMENT, EXTRA_REPAYMENT, SAVING_DEPOSIT, EXTRA_CASH_RESERVE, SECURITIES_DEPOSIT, CASH_HOLD. amount_krw=이번 선택 원금에서 새로 배정한 금액, 기존 확보금을 합산하지 않는다. account_ref는 서버 제공 가명 계좌, execution_day는 기준일 이후 상대일 또는 KEEP/유보 등 실행 없음에 한해 null. premises 문자열 배열, benefit/tradeoff 문자열. 각 행은 category/account/date/금액 및 근거로 유일한 검증 옵션·의무·대상과 매칭한다. 모호하거나 근거 부족이면 재요청/BLOCKED, 임의 target/quote 생성 금지. 원금 전액·잔액·필수 의무·한도·견적은 서버 검산. 내부 plan_id/score/validation_status는 서버 발급·계산. 중복 성공 거래 덮어쓰기 금지.
+- COMPARE changes={item_ref,explanation,evidence_ids}[], benefits/tradeoffs={text,evidence_ids}[], execution_issues={issue_ref,explanation,evidence_ids}[]. 항목 ID/issue ID는 서버가 제공한다. 원금과 날짜 및 금융 차이는 서버 값으로 표시하며 모델 설명은 실행 여부를 결정하지 않는다.
+- 발언 ID는 서버 발급 문자열 또는 양의 정수(턴 번호와 독립). OPEN 최대 90자, 태클·즉답 60~120자/3~4줄. 세 역할 각각 VALID 전 회의 금지, 오른쪽은 좌석 배열 다음 칸.
+
+## CALC 연산 whitelist
+| operation | inputs | 검증 결과 |
+|---|---|---|
+| CASHFLOW | scenario_id (null=기준) | 검증된 일별 잔액/생활비 전망 |
+| REQUIRED_PAYMENT | target_ref | 의무 납부·기존 재원·신규 필요액 |
+| DEBT_QUOTE | target_ref, amount_krw, execution_day | 계약별 견적·유효기간·총 출금액 |
+| DEBT_EFFECT | 위 3개 + comparison_end_day | 같은 종료일·세후 비용 효과 |
+| SAVING_CAPACITY | target_ref, execution_day | 계약/납입 한도 |
+| SAVING_EFFECT | target_ref, amount_krw, execution_day, comparison_end_day | 약정 조건·세후 효과 |
+| ASSET_SCORE | items (wire-plan-item 배열) | 검증된 이체 직후/매수 가정 점수 |
+
+서버만 request_id/calculation_id 발급. CANDIDATE_VALIDATION은 서버 내부 전용이며 모델 CALC로 실행할 수 없다. 모든 참조는 현재 고객·run·data_version·허용 근거 범위 안에서 확인하고 비교 종료일 >= 실행일. 실제 계산은 서버의 calculation-result(VERIFIED/CONDITIONAL/UNKNOWN/REJECTED)로 반환한다. 미등록 연산·잘못된 필드·소수·허용되지 않은 ID는 실행 전 거절. 허용 operation별 서비스 구현 및 P0 독립 기대값 대조는 #65 후속.
+
+## 유지 조건
+원본 P0/P01 및 58개 독립 기대값 보존, 진행 세션만 중간 저장, 최종 선택/적용안 및 승인·실행 결과만 DB 저장, 세 안 전부 VALID 후 회의. #48/#50/#65 연계 필요. 실제 모델 호출은 activation_allowed=false 상태 유지. 별도의 프론트 API 변경은 담당자에게 공유해야 한다.

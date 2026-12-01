@@ -27,10 +27,14 @@
           "value": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               {
-                "type": "integer"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               },
               {
                 "type": "boolean"
@@ -52,7 +56,8 @@
         ],
         "additionalProperties": false
       },
-      "minItems": 2
+      "minItems": 2,
+      "maxItems": 10
     },
     "scope": {
       "enum": [
@@ -66,8 +71,11 @@
       "items": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 128
-      }
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      },
+      "uniqueItems": true,
+      "minItems": 1
     }
   },
   "required": [

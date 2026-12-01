@@ -1,6 +1,6 @@
 {
   "contract_version": "5.0.0-review",
-  "source_status": "TEAM_ZIP_AND_LOGICAL_INPUT_VERIFIED_WIRE_DETAILS_PENDING_APPROVAL",
+  "source_status": "TEAM_SOURCE_VERIFIED_BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING",
   "activation_allowed": false,
   "entries": {
     "common.analyze": {
@@ -10,8 +10,8 @@
         "prompts/personas-v5/team-source/common.analyze.txt"
       ],
       "response_schema": "schemas/ai/v5/wire-analyze-response.schema.json",
-      "request_schema": "schemas/ai/v5/wire-request.schema.json",
-      "request_payload_status": "ENVELOPE_ONLY_LOGICAL_MAPPING_PENDING"
+      "request_schema": "schemas/ai/v5/wire-analyze-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "common.compare": {
       "role": "common",
@@ -20,8 +20,8 @@
         "prompts/personas-v5/team-source/common.compare.txt"
       ],
       "response_schema": "schemas/ai/v5/wire-compare-response.schema.json",
-      "request_schema": "schemas/ai/v5/wire-request.schema.json",
-      "request_payload_status": "ENVELOPE_ONLY_LOGICAL_MAPPING_PENDING"
+      "request_schema": "schemas/ai/v5/wire-compare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "pudding.prepare": {
       "role": "pudding",
@@ -30,8 +30,8 @@
         "prompts/personas-v5/team-source/pudding.prepare.txt"
       ],
       "response_schema": "schemas/ai/v5/wire-prepare-response.schema.json",
-      "request_schema": "schemas/ai/v5/wire-request.schema.json",
-      "request_payload_status": "ENVELOPE_ONLY_LOGICAL_MAPPING_PENDING"
+      "request_schema": "schemas/ai/v5/wire-prepare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "pudding.open": {
       "role": "pudding",
@@ -41,7 +41,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-open-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "pudding.challenge": {
       "role": "pudding",
@@ -51,7 +51,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-challenge-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "pudding.reply": {
       "role": "pudding",
@@ -61,7 +61,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-reply-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "wibee.prepare": {
       "role": "wibee",
@@ -70,8 +70,8 @@
         "prompts/personas-v5/team-source/wibee.prepare.txt"
       ],
       "response_schema": "schemas/ai/v5/wire-prepare-response.schema.json",
-      "request_schema": "schemas/ai/v5/wire-request.schema.json",
-      "request_payload_status": "ENVELOPE_ONLY_LOGICAL_MAPPING_PENDING"
+      "request_schema": "schemas/ai/v5/wire-prepare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "wibee.open": {
       "role": "wibee",
@@ -81,7 +81,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-open-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "wibee.challenge": {
       "role": "wibee",
@@ -91,7 +91,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-challenge-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "wibee.reply": {
       "role": "wibee",
@@ -101,7 +101,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-reply-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "dooji.prepare": {
       "role": "dooji",
@@ -110,8 +110,8 @@
         "prompts/personas-v5/team-source/dooji.prepare.txt"
       ],
       "response_schema": "schemas/ai/v5/wire-prepare-response.schema.json",
-      "request_schema": "schemas/ai/v5/wire-request.schema.json",
-      "request_payload_status": "ENVELOPE_ONLY_LOGICAL_MAPPING_PENDING"
+      "request_schema": "schemas/ai/v5/wire-prepare-request.schema.json",
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "dooji.open": {
       "role": "dooji",
@@ -121,7 +121,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-open-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "dooji.challenge": {
       "role": "dooji",
@@ -131,7 +131,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-challenge-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     },
     "dooji.reply": {
       "role": "dooji",
@@ -141,7 +141,7 @@
       ],
       "response_schema": "schemas/ai/v5/wire-reply-response.schema.json",
       "request_schema": "schemas/ai/v5/wire-meeting-request.schema.json",
-      "request_payload_status": "PUBLIC_PROJECTION_PROPOSAL"
+      "request_payload_status": "BACKEND_CONTRACT_DEFINED_INTEGRATION_PENDING"
     }
   }
 }

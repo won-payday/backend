@@ -5,64 +5,40 @@
     "items": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "category": {
-            "type": "string",
-            "minLength": 1
-          },
-          "amount_krw": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "account_ref": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "execution_day": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "evidence_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          }
-        },
-        "required": [
-          "category",
-          "amount_krw",
-          "account_ref",
-          "execution_day",
-          "evidence_ids"
-        ],
-        "additionalProperties": false
+        "$ref": "wire-plan-item.schema.json"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 50
     },
-    "premises": {},
-    "benefit": {},
-    "tradeoff": {},
+    "premises": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "maxItems": 20
+    },
+    "benefit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "tradeoff": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
     "evidence_ids": {
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 128
-      }
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      },
+      "uniqueItems": true,
+      "minItems": 1
     }
   },
   "required": [

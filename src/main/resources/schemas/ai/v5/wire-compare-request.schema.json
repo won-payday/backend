@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "wire-request.schema.json"
+    },
+    {
+      "properties": {
+        "stage": {
+          "const": "compare"
+        },
+        "role": {
+          "const": "common"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "selected_original": {
+              "$ref": "candidate.schema.json"
+            },
+            "edited": {
+              "$ref": "candidate.schema.json"
+            },
+            "calculation_results": {
+              "type": "array",
+              "items": {
+                "$ref": "calculation-result.schema.json"
+              }
+            },
+            "validation": {
+              "type": "object",
+              "properties": {
+                "executable": {
+                  "type": "boolean"
+                },
+                "blockers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "issue_ref": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                      },
+                      "message": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "evidence_ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                        },
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "issue_ref",
+                      "code",
+                      "message",
+                      "evidence_ids"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "executable",
+                "blockers"
+              ],
+              "additionalProperties": false
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "item_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                  },
+                  "change_krw": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "evidence_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                    }
+                  }
+                },
+                "required": [
+                  "item_ref",
+                  "change_krw",
+                  "evidence_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "selected_original",
+            "edited",
+            "calculation_results",
+            "validation",
+            "changes"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}
