@@ -8,6 +8,8 @@ import com.won.payday.member.dto.LoginInput;
 import com.won.payday.member.service.AuthService;
 import com.won.payday.member.service.EntryService;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,11 +25,14 @@ public class AuthController {
     private final AuthService auth;
     private final EntryService entry;
 
+    @Operation(summary = "모의 고객 ID 로그인")
     @PostMapping("/auth/login")
     public ApiResponse<LoginData> login(@Valid @RequestBody LoginInput input) {
         return ApiResponse.ok(auth.login(input));
     }
 
+    @Operation(summary = "서비스 진입 상태")
+    @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/entry")
     public ApiResponse<EntryData> getEntry(@AuthenticationPrincipal CustomerPrincipal customer) {
         return ApiResponse.ok(entry.getEntry(customer.userId()));

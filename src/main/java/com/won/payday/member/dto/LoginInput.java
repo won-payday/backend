@@ -1,6 +1,8 @@
 package com.won.payday.member.dto;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -10,7 +12,9 @@ import java.util.Set;
 /** OpenAPI LoginInput: 이메일/추가 고객 ID를 받지 않는다. */
 public record LoginInput(
         @NotNull @Pattern(regexp = "^[A-Za-z0-9]{1,10}$") String loginId,
-        @NotNull @Size(min = 1, max = 128) String password) {
+        @NotNull @Size(min = 1, max = 128)
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        @Schema(accessMode = Schema.AccessMode.WRITE_ONLY) String password) {
 
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static LoginInput fromJson(Map<String, Object> fields) {

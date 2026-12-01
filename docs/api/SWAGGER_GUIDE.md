@@ -1,7 +1,7 @@
 # Swagger 및 OpenAPI 확인 가이드
 
 ## 이미 구성된 것
-Backend develop의 build.gradle에는 springdoc-openapi-starter-webmvc-ui:3.1.1, application.yml에는 /swagger-ui.html, /v3/api-docs가 설정되어 있다. SecurityConfig는 /swagger-ui.html, /swagger-ui/**, /v3/api-docs/**를 허용한다. JWT 필터 및 업무 API 인증 계약은 별도 구현 필요. 실제 서버 검증은 하지 않았다.
+Backend develop의 build.gradle에는 springdoc-openapi-starter-webmvc-ui:3.1.1, application.yml에는 /swagger-ui.html, /v3/api-docs가 설정되어 있다. SecurityConfig는 /swagger-ui.html, /swagger-ui/**, /v3/api-docs/**를 허용한다. #15에서 고객 JWT 필터와 실행 OpenAPI의 bearerAuth를 구현한다. 실제 DEV 서버 검증은 #70에서 수행한다.
 
 ## 설계용 vs 실행용
 | 대상 | 방법 |
@@ -20,7 +20,7 @@ gradlew.bat bootRun --args="--spring.profiles.active=local"
 - http://localhost:8080/actuator/health : UP 확인.
 - http://localhost:8080/swagger-ui.html : UI 및 리다이렉트 확인.
 - http://localhost:8080/v3/api-docs : JSON 확인. 현재 Controller가 없으면 paths가 비어 있을 수 있다.
-- 로그인 구현 후 Swagger Authorize에서 합성 고객 JWT 입력. 키/비밀값을 문서/채팅에 남기지 않는다.
+- #15 로그인 API에서 발급받은 합성 고객 accessToken을 Swagger Authorize의 bearerAuth에 입력한다. Bearer 접두어는 Swagger UI가 붙인다. 키/비밀값을 문서/채팅에 남기지 않는다.
 
 ## DEV 연결 (인프라 담당자 확인 필요)
 Backend AGENTS/조직 컨벤션에 대표 Gateway가 /api/v1를 WAS:8080으로 전달한다고 적혀 있다. 실제 DEV 주소 및 Gateway 설정 파일은 확인되지 않았으므로 아래는 요청할 경로이며 이미 배포됐다는 의미가 아니다.

@@ -141,6 +141,12 @@ class AuthPostgresIntegrationTest {
                         .content("{\"loginId\":\"payday\",\"password\":\"x\",\"userId\":2}"))
                 .andExpect(status().isBadRequest());
 
+        // 실행 Swagger의 인증 방식도 정적 OpenAPI 계약과 맞는지 확인한다.
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/v1/entry'].get.security[0].bearerAuth").isArray());
+
         mvc.perform(get("/api/v1/entry"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("COMMON_401"));

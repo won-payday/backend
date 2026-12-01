@@ -6,8 +6,8 @@
 
 - POST /api/v1/auth/login: ID 영문·숫자 1~10자, 비밀번호 1~128자 입력 형식. 미등록 ID, 비활성 sentinel, 불일치, 지원하지 않는 해시/BCrypt 72 UTF-8 바이트 초과는 동일 401 INVALID_CREDENTIALS. raw BCrypt cost 12 고정, 미등록/비활성에도 cost 12 더미 해시 검증. 이메일·가입·갱신 API는 제외.
 - 성공 응답은 기존 LoginData(accessToken, tokenType=Bearer, expiresIn=3600, user.id=문자열, user.name). user.id는 user_ 접두어의 문자열로 프론트는 파싱하거나 권한 판단에 사용하지 않는다. 고객의 실제 내부 ID는 서명된 JWT sub로만 인증 주체에 전달한다.
-- 기존 환경변수 JWT_SECRET(승인된 무작위 32바이트 이상, 비밀관리 경로)만 사용한다. 설정 없음/짧음은 로그인 503, 보호 API 인증 실패. 기존 의존성 범위에서 JDK HMAC-SHA256 및 Jackson 엄격 파싱으로 서비스 자체가 발행한 고정 HS256 JWT만 허용한다. issuer/audience, 양수 sub, iat/exp, jti 및 서명 검증, 1시간 만료, 보호 요청마다 현재 raw BCrypt 해시의 키 기반 인증 지문 비교로 해시 교체/비활성화 이전 토큰을 거절한다. 해시/토큰/비밀번호 로그 금지. 비밀번호를 환경변수 기본값으로 두지 않는다.
-- 기관 전용 API-12는 별도 기관 인증 구현 전 denyAll. Swagger 및 기존 health/prometheus 공개 경로 유지, 고객 보호 API는 검증된 CustomerPrincipal.userId만 사용한다. 401/403도 공통 JSON 응답, WWW-Authenticate: Bearer(401).
+- 기존 환경변수 JWT_SECRET(승인된 무작위 32바이트 이상, 비밀관리 경로)만 사용한다. 설정 없음/짧음은 기본 빈 설정이 허용되는 로컬/DEV에서 로그인 503, 보호 API 인증 실패. prod 프로필은 JWT_SECRET 자체가 필수 설정이며 미주입 시 기동 실패할 수 있다. 기존 의존성 범위에서 JDK HMAC-SHA256 및 Jackson 엄격 파싱으로 서비스 자체가 발행한 고정 HS256 JWT만 허용한다. issuer/audience, 양수 sub, iat/exp, jti 및 서명 검증, 1시간 만료, 보호 요청마다 현재 raw BCrypt 해시의 키 기반 인증 지문 비교로 해시 교체/비활성화 이전 토큰을 거절한다. 해시/토큰/비밀번호 로그 금지. 비밀번호를 환경변수 기본값으로 두지 않는다.
+- 기관 전용 API-12는 별도 기관 인증 구현 전 denyAll. Swagger 및 기존 health/prometheus 공개 경로 유지, 고객 보호 API는 검증된 CustomerPrincipal.userId만 사용한다. 실행 Swagger에는 bearerAuth를 등록하고 entry에 인증 요구를 표시한다. 401/403도 공통 JSON 응답, WWW-Authenticate: Bearer(401).
 - GET /api/v1/entry: 유효 동의/연결 세 기관 미충족 → CONNECT, 모두 유효 → SETTINGS, completed=false. #60 원천 코드 0010001/MOCK:WOORI_CARD/MOCK:SECURITIES 사용. 약관/범위 실제 코드 및 최신 조회 그룹 완료 증빙은 #16, 급여·생활비/정기지출 완료 증빙은 #18/#16/API-11에서 연결한다. INTRO/DASHBOARD는 확인 가능한 상태 기준이 아직 없으므로 #15에서 추정하지 않는다. 분석 가능 여부 또한 entry 응답만으로 허용하지 않는다.
 
 ## 로컬/CI
