@@ -1,0 +1,867 @@
+{
+  "version": "2026-12-01-v1",
+  "cases": [
+    {
+      "id": "S01",
+      "area": "SAVINGS",
+      "scenario": "P01",
+      "inputs": {
+        "recognizedCount": 10,
+        "completedRecognizedTransfers": 1,
+        "requiredCount": 11,
+        "bonusRate": 0.002,
+        "maturityRequired": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "S03",
+      "area": "SAVINGS",
+      "scenario": "P01",
+      "inputs": {
+        "scheduledAmount": 300000,
+        "existingReserved": 250000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "S07",
+      "area": "SAVINGS",
+      "scenario": "P01",
+      "inputs": {
+        "recognizedCount": 10,
+        "plannedRecognizedTransfers": 1,
+        "completed": false
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "S13",
+      "area": "SAVINGS",
+      "scenario": "P01",
+      "inputs": {
+        "deposits": [
+          {
+            "date": "2026-01-05",
+            "amount": 300000,
+            "status": "INITIAL"
+          },
+          {
+            "date": "2026-02-05",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-03-05",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-04-06",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-05-06",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-06-05",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-07-06",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-08-05",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-09-07",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-10-05",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-11-05",
+            "amount": 300000,
+            "status": "RECOGNIZED"
+          },
+          {
+            "date": "2026-12-07",
+            "amount": 300000,
+            "status": "PLANNED"
+          }
+        ],
+        "maturityDate": "2027-01-05",
+        "baseRate": 0.025,
+        "bonusRate": 0.002,
+        "dayCountBasis": 365,
+        "assumePlannedDepositCompletes": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "S04",
+      "area": "SAVINGS",
+      "scenario": "P01",
+      "inputs": {
+        "monthlyLimit": 500000,
+        "paidThisMonth": 300000,
+        "accumulationType": "FREE"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "S05",
+      "area": "SAVINGS",
+      "scenario": "STANDALONE_180D",
+      "inputs": {
+        "principal": 200000,
+        "baseRate": 0.032,
+        "days": 180
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "L02",
+      "area": "DEBT",
+      "scenario": "debt:P01",
+      "inputs": {
+        "principal": 1000000,
+        "interestRate": 0.045,
+        "from": "2026-11-25",
+        "to": "2026-12-01",
+        "quoteIds": [
+          "Q001",
+          "Q002"
+        ]
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "L04",
+      "area": "DEBT",
+      "scenario": "debt:P01",
+      "inputs": {
+        "assignedBudget": 1000000,
+        "quoteId": "Q001"
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "L06",
+      "area": "DEBT",
+      "scenario": "debt:P01",
+      "inputs": {
+        "oldDate": "2026-11-25",
+        "newDate": "2026-12-01",
+        "oldQuoteId": "Q001",
+        "newQuoteId": "Q002"
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "L09",
+      "area": "DEBT",
+      "scenario": "debt:L09",
+      "inputs": {
+        "assignedBudget": 1000000,
+        "quoteId": "Q004-L09"
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "I01",
+      "area": "INVESTMENT",
+      "scenario": "STANDALONE_PRE_SALARY",
+      "inputs": {
+        "stable": 14000000,
+        "risk": 6000000,
+        "newBudget": 1500000,
+        "alreadyIncluded": false,
+        "targetRisk": 0.4
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "I03",
+      "area": "INVESTMENT",
+      "scenario": "POLICY_REVIEW",
+      "inputs": {
+        "suitabilityStatus": "UNKNOWN",
+        "latestMvpIndividualPurchase": false
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "I04",
+      "area": "INVESTMENT",
+      "scenario": "UNKNOWN_RISK",
+      "inputs": {
+        "productType": "BOND_FUND",
+        "riskGrade": null
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C01",
+      "area": "SUPERVISOR",
+      "scenario": "DUPLICATE",
+      "inputs": {
+        "allocations": [
+          {
+            "sourceId": "AT-001",
+            "amount": 300000,
+            "agent": "CASHFLOW"
+          },
+          {
+            "sourceId": "AT-001",
+            "amount": 300000,
+            "agent": "SAVINGS"
+          }
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C02",
+      "area": "SUPERVISOR",
+      "scenario": "P03",
+      "inputs": {
+        "salary": 2000000,
+        "mandatoryLiving": 1400000,
+        "mandatoryDebt": 700000,
+        "optionalSaving": 50000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C03",
+      "area": "SUPERVISOR",
+      "scenario": "USER_EDIT",
+      "inputs": {
+        "oldPrincipal": 1000000,
+        "newPrincipal": 500000,
+        "oldDate": "2026-11-25",
+        "newDate": "2026-12-01",
+        "oldQuoteId": "Q001",
+        "newQuoteId": "Q003"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C05",
+      "area": "SUPERVISOR",
+      "scenario": "NOTION_ORIGINAL_ABC",
+      "inputs": {
+        "salary": 3200000,
+        "existingReserved": 250000,
+        "plans": [
+          {
+            "id": "A",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 200000,
+            "extraDebit": 1000000,
+            "investOrCash": 150000
+          },
+          {
+            "id": "B",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 100000,
+            "extraDebit": 500000,
+            "investOrCash": 750000
+          },
+          {
+            "id": "C",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 0,
+            "extraDebit": 0,
+            "investOrCash": 1350000
+          }
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C08",
+      "area": "SUPERVISOR",
+      "scenario": "NOTION_ORIGINAL_ABC",
+      "inputs": {
+        "plans": [
+          {
+            "id": "A",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 200000,
+            "extraDebit": 1000000,
+            "investOrCash": 150000
+          },
+          {
+            "id": "B",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 100000,
+            "extraDebit": 500000,
+            "investOrCash": 750000
+          },
+          {
+            "id": "C",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 0,
+            "extraDebit": 0,
+            "investOrCash": 1350000
+          }
+        ],
+        "loanRate": 0.045,
+        "savingsRate": 0.032,
+        "loanDays": 35,
+        "savingsDays": 41,
+        "commonBonusExcluded": true,
+        "quoteIds": [
+          "Q002",
+          "Q003"
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C09",
+      "area": "DEBT",
+      "scenario": "debt:C09_SUCCESS_EMPTY+C09_FAILED",
+      "inputs": {
+        "successEmpty": "C09_SUCCESS_EMPTY",
+        "failed": "C09_FAILED"
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "C11",
+      "area": "INVESTMENT",
+      "scenario": "NOTION_ORIGINAL_ABC",
+      "inputs": {
+        "plans": [
+          {
+            "id": "A",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 200000,
+            "extraDebit": 1000000,
+            "investOrCash": 150000
+          },
+          {
+            "id": "B",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 100000,
+            "extraDebit": 500000,
+            "investOrCash": 750000
+          },
+          {
+            "id": "C",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 0,
+            "extraDebit": 0,
+            "investOrCash": 1350000
+          }
+        ],
+        "stable": 14000000,
+        "risk": 6000000,
+        "remainingFullyRiskAllocated": true,
+        "baseIncludesSalary": false
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D01",
+      "area": "DATA",
+      "scenario": "VERSION_MISMATCH",
+      "inputs": {
+        "latestTermsId": "T-V2",
+        "appliedTermsId": "T-V1",
+        "latestRate": 0.032,
+        "appliedRate": 0.025
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D05",
+      "area": "DATA",
+      "scenario": "COLLECTED_FUND_API",
+      "inputs": {
+        "records": [
+          {
+            "srtnCd": "BC914",
+            "asoStdCd": "K55105BC9141",
+            "fndNm": "삼성코리아단기채권증권자투자신탁 제1호[채권]_S",
+            "basDt": "20260409"
+          },
+          {
+            "srtnCd": "C9959",
+            "asoStdCd": "K55232C99592",
+            "fndNm": "NH-Amundi 필승 코리아 증권투자신탁[주식] Class S",
+            "basDt": "20260903"
+          }
+        ],
+        "requestWithoutBasDt": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D06",
+      "area": "DATA",
+      "scenario": "API_STATUS",
+      "inputs": {
+        "responses": [
+          {
+            "err_cd": "000",
+            "total_count": 0
+          },
+          {
+            "err_cd": "401",
+            "total_count": null
+          }
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D09",
+      "area": "DATA",
+      "scenario": "CODE_MISMATCH",
+      "inputs": {
+        "expectedShortCode": "BC914",
+        "expectedStandardCode": "K55105BC9141",
+        "returnedStandardCode": "K55232C99592"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "L12",
+      "area": "DEBT",
+      "scenario": "debt:P01",
+      "inputs": {
+        "quoteIds": [
+          "Q001",
+          "Q002"
+        ],
+        "principal": 1000000,
+        "rate": 0.045,
+        "days": 6
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "S21",
+      "area": "SAVINGS",
+      "scenario": "LIMIT",
+      "inputs": {
+        "monthlyLimit": 500000,
+        "paid": 450000,
+        "requested": 100000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "P01-RATIO",
+      "area": "INVESTMENT",
+      "scenario": "SHEET_P01",
+      "inputs": {
+        "existingStable": 14000000,
+        "existingRisk": 6000000,
+        "salary": 3200000,
+        "salaryAlreadyInBalance": true,
+        "totalCurrent": 23200000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "P01-EXEC",
+      "area": "EXECUTION",
+      "scenario": "PARTIAL_EXECUTION",
+      "inputs": {
+        "planned": 600000,
+        "successful": 400000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "P01-CASH",
+      "area": "CASHFLOW",
+      "scenario": "SHEET_P01",
+      "inputs": {
+        "fixedRent": 650000,
+        "telecom": 100000,
+        "variableCash": [
+          200000,
+          200000,
+          200000
+        ],
+        "confirmedCardBill": 300000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A01",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "rawResponse": "{invalid json"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A02",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "rawResponse": "{}",
+        "requiredFieldMissing": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A03",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "budget": 1000000,
+        "allocationAmounts": [
+          800000,
+          400000
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A04",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "validQuoteIds": [
+          "Q001",
+          "Q002"
+        ],
+        "returnedQuoteId": "Q999"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A05",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "interestRate": null,
+        "modelClaimsRate": 0.045
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A06",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "assignedBudget": 1000000,
+        "agentRequests": [
+          700000,
+          700000
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A07",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "agentStatus": "FAILED"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A08",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "sameInputId": "P01",
+        "repeatCount": 3
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A09",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "snapshotId": "P01-20261125",
+        "responseSnapshotId": "OLD"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "A10",
+      "area": "AI",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "revision": 2,
+        "responseRevision": 1
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "T01",
+      "area": "TRANSACTION",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "cardUsage": 300000,
+        "cardSettlement": 300000,
+        "matched": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "T02",
+      "area": "TRANSACTION",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "direction": "OUT",
+        "amount": 850000,
+        "selfTransfer": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "T03",
+      "area": "TRANSACTION",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "savings": 300000,
+        "loan": 500000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "T04",
+      "area": "TRANSACTION",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "memo": "unknown transfer",
+        "amount": 100000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "T05",
+      "area": "TRANSACTION",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "sourceRowKeys": [
+          "R1",
+          "R1"
+        ],
+        "amount": 100000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "M01",
+      "area": "PRIVACY",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "syntheticIdentifierPresent": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "M02",
+      "area": "PRIVACY",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "role": "DEBT",
+        "unrelatedField": "cardMerchantDetail"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "M03",
+      "area": "PRIVACY",
+      "scenario": "NEGATIVE_TEST_SPEC",
+      "inputs": {
+        "errorContainsSyntheticSensitiveMarker": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "L11",
+      "area": "DEBT",
+      "scenario": "debt:L11",
+      "inputs": {
+        "quoteId": "Q005-L11",
+        "analysisTime": "2026-11-25T12:00:00+09:00"
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "L13",
+      "area": "DEBT",
+      "scenario": "debt:L13",
+      "inputs": {
+        "requestedDate": "2026-11-25",
+        "requestedPrincipal": 750000,
+        "quotes": []
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "L-PARTIAL",
+      "area": "DEBT",
+      "scenario": "debt:PARTIAL",
+      "inputs": {
+        "quoteId": "Q006-PARTIAL"
+      },
+      "inputKind": "DEBT_SCHEMA_FIXTURE_REFERENCE"
+    },
+    {
+      "id": "L01",
+      "area": "DEBT",
+      "scenario": "LIMIT_EXAMPLE",
+      "inputs": {
+        "originalPrincipal": 100000000,
+        "annualLimitRate": 0.1,
+        "used": 9700000
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C12",
+      "area": "INVESTMENT",
+      "scenario": "NOTION_ORIGINAL_ABC",
+      "inputs": {
+        "plans": [
+          {
+            "id": "A",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 200000,
+            "extraDebit": 1000000,
+            "investOrCash": 150000
+          },
+          {
+            "id": "B",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 100000,
+            "extraDebit": 500000,
+            "investOrCash": 750000
+          },
+          {
+            "id": "C",
+            "living": 1500000,
+            "requiredDebt": 300000,
+            "freeSaving": 50000,
+            "wonSaving": 0,
+            "extraDebit": 0,
+            "investOrCash": 1350000
+          }
+        ],
+        "stable": 14000000,
+        "risk": 6000000,
+        "remainingFullyCash": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "C13",
+      "area": "SUPERVISOR",
+      "scenario": "NOTION_ORIGINAL_ABC",
+      "inputs": {
+        "commonBonus": 3904,
+        "appliesEqually": true
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D12",
+      "area": "DATA",
+      "scenario": "FSS_CODE",
+      "inputs": {
+        "fin_co_no": "0010001"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D13",
+      "area": "DATA",
+      "scenario": "FSS_WON",
+      "inputs": {
+        "product": "WR0001L",
+        "options": [
+          {
+            "type": "S",
+            "term": 12
+          },
+          {
+            "type": "F",
+            "term": 12
+          }
+        ]
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D14",
+      "area": "DATA",
+      "scenario": "FSS_WON",
+      "inputs": {
+        "intr_rate": 3.2,
+        "intr_rate2": 3.4
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D15",
+      "area": "DATA",
+      "scenario": "FSS_WON",
+      "inputs": {
+        "max_limit": null,
+        "etc_note": "월 50만원 이내"
+      },
+      "inputKind": "SCENARIO_SPEC"
+    },
+    {
+      "id": "D16",
+      "area": "DATA",
+      "scenario": "SERVICE_ANALYSIS",
+      "inputs": {
+        "productSource": "PRELOADED_DB",
+        "runtimeExternalApiRequired": false
+      },
+      "inputKind": "SCENARIO_SPEC"
+    }
+  ]
+}

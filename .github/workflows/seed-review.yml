@@ -1,0 +1,50 @@
+name: Seed v2.1 검증
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'docs/seed/**'
+      - 'docs/erd/v2.1/schema.sql'
+      - 'scripts/project_seed_v21.py'
+      - '.github/workflows/seed-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  seed-review:
+    name: PostgreSQL 17 합성 Seed 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: 최신 참고 DDL 및 상품·고객 Seed 적재
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.1/schema.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/seed_products.sql
+          python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < /tmp/payday-v21-customers.sql
+      - name: 39개 테이블·512행 및 부정 데이터 검증
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/verify_seed_counts.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/verify_integrity.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/verify_seed_counts.sql

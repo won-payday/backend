@@ -1,0 +1,368 @@
+{
+  "status": "REVIEW_REQUIRED",
+  "sourceRefs": {
+    "erd": "2197b624f7ae956f2a2bf4eaedd4e4fe1c9fb0ec",
+    "seed": "595f1c9534957ea6ff9dba5f44ebd2b291703f17",
+    "ai": "367c08a59fffc608580add2bf31bf3a6c01c9527",
+    "api": "6a8d39a463d4975ba104789398aaedfe3ecb8687",
+    "develop": "18801ab5f99347767a0987444d21382f2c90367c"
+  },
+  "scope": {
+    "inputRows": 506,
+    "distinctColumns": 17,
+    "affectedFieldValues": 193,
+    "affectedRows": 168,
+    "unmapped": 0
+  },
+  "policy": "Only exact field-specific values; retain original provenance; no production use or automatic global string replacement. Existing seed not changed.",
+  "mappings": {
+    "financial_product.verification_status": {
+      "map": {
+        "DOCUMENT_VERIFIED": "VERIFIED",
+        "API_AND_DOCUMENT_VERIFIED": "VERIFIED",
+        "PARTIAL_DOCUMENT_VERIFIED": "PARTIAL",
+        "MOCK_ASSUMPTION": "UNKNOWN"
+      },
+      "preserve": "원래 검증 출처·공식 문서·API 대조 여부를 상품 출처 메타데이터와 연결. VERIFIED는 확보 자료 범위의 확인일 뿐 판매/고객 적용 검증 아님.",
+      "allowed": [
+        "VERIFIED",
+        "PARTIAL",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "DOCUMENT_VERIFIED": 1,
+        "API_AND_DOCUMENT_VERIFIED": 3,
+        "PARTIAL_DOCUMENT_VERIFIED": 1
+      },
+      "affectedFieldCount": 5
+    },
+    "product_code.code_kind": {
+      "map": {
+        "BANK_PRODUCT_CODE": "BANK_PRODUCT",
+        "DISCLOSURE_PRODUCT_CODE": "FSS_PRODUCT",
+        "FUND_SHORT_CODE": "FUND_CLASS",
+        "FUND_STANDARD_CODE": "STANDARD_FUND"
+      },
+      "preserve": "source_system, source_institution_code, source_product_code, 원래 코드 종류 유지. SQL 조회 조건과 UNIQUE 충돌 검사 동시 수정.",
+      "allowed": [
+        "FSS_PRODUCT",
+        "BANK_PRODUCT",
+        "FUND_CLASS",
+        "STANDARD_FUND",
+        "OTHER"
+      ],
+      "observedCounts": {
+        "BANK_PRODUCT_CODE": 3,
+        "DISCLOSURE_PRODUCT_CODE": 1,
+        "FUND_SHORT_CODE": 2,
+        "FUND_STANDARD_CODE": 2
+      },
+      "affectedFieldCount": 8
+    },
+    "product_terms.verification_status": {
+      "map": {
+        "DOCUMENT_VERIFIED": "VERIFIED",
+        "API_AND_DOCUMENT_VERIFIED": "VERIFIED",
+        "PARTIAL_DOCUMENT_VERIFIED": "PARTIAL",
+        "MOCK_ASSUMPTION": "UNKNOWN"
+      },
+      "preserve": "rules_json에 기존 상세 검증 상태 및 source/source_ids 유지. MOCK_CONTRACT는 공식 약정 검증 불가이므로 UNKNOWN과 합성 출처를 조합.",
+      "allowed": [
+        "VERIFIED",
+        "PARTIAL",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "DOCUMENT_VERIFIED": 1,
+        "API_AND_DOCUMENT_VERIFIED": 3,
+        "PARTIAL_DOCUMENT_VERIFIED": 1,
+        "MOCK_ASSUMPTION": 4
+      },
+      "affectedFieldCount": 9
+    },
+    "savings_benefit.condition_type": {
+      "map": {
+        "AUTO_TRANSFER_COUNT": "COUNT",
+        "OR_CONDITION": "OTHER",
+        "LINKED_ACCOUNT": "OTHER",
+        "OPEN_BANKING": "OTHER"
+      },
+      "preserve": "condition_code, threshold_count, performance_period_rule, source_clause 보존. OTHER는 일반 자동 승인 조건이 아님; 세부 조건에 따라 판단.",
+      "allowed": [
+        "AMOUNT",
+        "COUNT",
+        "SALARY",
+        "CARD",
+        "TRANSFER",
+        "NEW_CUSTOMER",
+        "OTHER"
+      ],
+      "observedCounts": {
+        "AUTO_TRANSFER_COUNT": 2,
+        "OR_CONDITION": 2,
+        "LINKED_ACCOUNT": 2,
+        "OPEN_BANKING": 2
+      },
+      "affectedFieldCount": 8
+    },
+    "savings_benefit.verification_status": {
+      "map": {
+        "DOCUMENT_VERIFIED": "VERIFIED",
+        "API_AND_DOCUMENT_VERIFIED": "VERIFIED",
+        "PARTIAL_DOCUMENT_VERIFIED": "PARTIAL",
+        "MOCK_ASSUMPTION": "UNKNOWN"
+      },
+      "preserve": "약정 출처 및 source_clause, 별도 provenance 기록 유지; 합성 적용 약정은 공식 검증값으로 표시 금지.",
+      "allowed": [
+        "VERIFIED",
+        "PARTIAL",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "PARTIAL_DOCUMENT_VERIFIED": 2,
+        "DOCUMENT_VERIFIED": 2,
+        "MOCK_ASSUMPTION": 4
+      },
+      "affectedFieldCount": 8
+    },
+    "expense_schedule.payment_method": {
+      "map": {
+        "BANK_TRANSFER": "BANK"
+      },
+      "preserve": "송금 수단 상세가 필요한 경우 원래 source metadata에서 유지.",
+      "allowed": [
+        "BANK",
+        "CARD",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "BANK_TRANSFER": 15
+      },
+      "affectedFieldCount": 15
+    },
+    "expense_schedule.source_type": {
+      "map": {
+        "MOCK_CUSTOMER_CONFIRMED": "MOCK",
+        "MOCK_FORECAST": "MOCK"
+      },
+      "preserve": "confirmation_status CONFIRMED/ESTIMATED와 원래 출처 상세를 함께 유지.",
+      "allowed": [
+        "USER_INPUT",
+        "HISTORY_INFERRED",
+        "MOCK"
+      ],
+      "observedCounts": {
+        "MOCK_CUSTOMER_CONFIRMED": 10,
+        "MOCK_FORECAST": 5
+      },
+      "affectedFieldCount": 15
+    },
+    "savings_contract.accumulation_type": {
+      "map": {
+        "FREE": "FLEXIBLE"
+      },
+      "preserve": "공시 원본 rsrv_type F 및 약정 원본 표현 보존. product_rate_option의 정규화된 값도 FLEXIBLE 권장(사전에 제한 목록 없음, 추가 제안).",
+      "allowed": [
+        "FIXED",
+        "FLEXIBLE",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "FREE": 4
+      },
+      "affectedFieldCount": 4
+    },
+    "auto_transfer.rule_status": {
+      "map": {
+        "MOCK_PRESET": "MOCK"
+      },
+      "preserve": "자동이체 등록은 실제 인정/완료가 아님.",
+      "allowed": [
+        "VERIFIED",
+        "MOCK",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "MOCK_PRESET": 2
+      },
+      "affectedFieldCount": 2
+    },
+    "loan.exemption_rule_status": {
+      "map": {
+        "MOCK_ASSUMPTION": "MOCK"
+      },
+      "preserve": "면제 한도 및 갱신 가정은 실은행 확인 아님.",
+      "allowed": [
+        "VERIFIED",
+        "MOCK",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "MOCK_ASSUMPTION": 1
+      },
+      "affectedFieldCount": 1
+    },
+    "loan_schedule.status": {
+      "map": {
+        "PLANNED": "SCHEDULED"
+      },
+      "preserve": "예정 상환 총액과 원금/이자 미확인 null 구분.",
+      "allowed": [
+        "SCHEDULED",
+        "PARTIALLY_PAID",
+        "PAID",
+        "OVERDUE",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "PLANNED": 2
+      },
+      "affectedFieldCount": 2
+    },
+    "loan_schedule.source_type": {
+      "map": {
+        "MOCK_CONTRACT": "MOCK"
+      },
+      "preserve": "applied_terms_id와 모의 계약 출처 유지.",
+      "allowed": [
+        "MOCK",
+        "CUSTOMER_CONFIRMED",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "MOCK_CONTRACT": 8
+      },
+      "affectedFieldCount": 8
+    },
+    "transaction_match.match_type": {
+      "map": {
+        "OWN_TRANSFER": "INTERNAL_TRANSFER",
+        "SAVINGS_DEPOSIT": "SAVING_PAYMENT"
+      },
+      "preserve": "매칭 상대 FK 및 금액 유지. 소유권 검증 유지.",
+      "allowed": [
+        "INTERNAL_TRANSFER",
+        "CARD_SETTLEMENT",
+        "DEBIT_CARD",
+        "LOAN_PAYMENT",
+        "SAVING_PAYMENT",
+        "SECURITIES_TRANSFER",
+        "SCHEDULE_PAYMENT"
+      ],
+      "observedCounts": {
+        "OWN_TRANSFER": 3,
+        "SAVINGS_DEPOSIT": 12
+      },
+      "affectedFieldCount": 15
+    },
+    "loan_repayment.transaction_type": {
+      "map": {
+        "SCHEDULED_REPAYMENT": "REPAYMENT"
+      },
+      "preserve": "schedule_id로 정기 상환 연결; 임의 추가 상환과 혼동 금지.",
+      "allowed": [
+        "DISBURSEMENT",
+        "REPAYMENT",
+        "CORRECTION",
+        "OTHER"
+      ],
+      "observedCounts": {
+        "SCHEDULED_REPAYMENT": 6
+      },
+      "affectedFieldCount": 6
+    },
+    "card_usage.status": {
+      "map": {
+        "CANCELED": "CANCELLED"
+      },
+      "preserve": "canceled_date는 기존 컬럼 철자 그대로; Enum 문자열만 변경.",
+      "allowed": [
+        "APPROVED",
+        "CANCELLED",
+        "CORRECTED",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "CANCELED": 16
+      },
+      "affectedFieldCount": 16
+    },
+    "card_bill_line.match_status": {
+      "map": {
+        "CONFIRMED": "MATCHED"
+      },
+      "preserve": "card_usage_id 확인된 매칭만 MATCHED. transaction_match.match_status CONFIRMED는 변경하지 않음.",
+      "allowed": [
+        "MATCHED",
+        "UNMATCHED",
+        "AMBIGUOUS"
+      ],
+      "observedCounts": {
+        "CONFIRMED": 48
+      },
+      "affectedFieldCount": 48
+    },
+    "planned_cashflow.status": {
+      "map": {
+        "PLANNED": "SCHEDULED"
+      },
+      "preserve": "certainty는 독립 값. REST·AI 변환 별도.",
+      "allowed": [
+        "SCHEDULED",
+        "PARTIALLY_PAID",
+        "PAID",
+        "CANCELLED",
+        "FAILED",
+        "UNKNOWN"
+      ],
+      "observedCounts": {
+        "PLANNED": 23
+      },
+      "affectedFieldCount": 23
+    }
+  },
+  "auditColumnPolicy": {
+    "both": [
+      "allocation_plan"
+    ],
+    "createdOnly": [
+      "users",
+      "analysis_run",
+      "ai_analysis",
+      "allocation_item"
+    ],
+    "updatedOnly": [
+      "payday_setting"
+    ],
+    "neither": [
+      "bank_account",
+      "finance_sync",
+      "bank_transaction",
+      "expense_schedule",
+      "auto_transfer",
+      "financial_product",
+      "product_code",
+      "product_terms",
+      "product_rate_option",
+      "savings_contract",
+      "savings_benefit",
+      "savings_benefit_progress",
+      "savings_deposit",
+      "loan",
+      "loan_schedule",
+      "loan_repayment",
+      "loan_repayment_quote",
+      "card",
+      "card_bill",
+      "card_usage",
+      "card_bill_line",
+      "securities_account",
+      "securities_holding",
+      "securities_transaction",
+      "planned_cashflow",
+      "transaction_match",
+      "ai_question",
+      "allocation_execution"
+    ]
+  }
+}

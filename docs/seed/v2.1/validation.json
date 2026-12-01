@@ -1,0 +1,126 @@
+{
+  "version": "2026-12-01-v2.1-review",
+  "sourceCommit": "f9be292b266e2243033347cdcd5648b0e807b0bf",
+  "schemaCommit": "4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e",
+  "oldCustomerRows": 482,
+  "newCustomerRows": 488,
+  "productRows": 24,
+  "totalRows": 512,
+  "populatedTables": 31,
+  "totalTables": 41,
+  "counts": {
+    "users": 5,
+    "bank_account": 6,
+    "payday_setting": 5,
+    "finance_sync": 75,
+    "bank_transaction": 106,
+    "expense_schedule": 15,
+    "auto_transfer": 2,
+    "financial_product": 5,
+    "product_code": 8,
+    "product_terms": 9,
+    "product_rate_option": 2,
+    "savings_contract": 4,
+    "savings_benefit": 8,
+    "savings_benefit_progress": 8,
+    "savings_deposit": 36,
+    "loan": 2,
+    "loan_schedule": 8,
+    "loan_repayment": 6,
+    "loan_repayment_quote": 3,
+    "card": 5,
+    "card_bill": 16,
+    "card_usage": 64,
+    "card_bill_line": 48,
+    "securities_account": 1,
+    "securities_holding": 2,
+    "securities_transaction": 1,
+    "planned_cashflow": 23,
+    "transaction_match": 33,
+    "allocation_plan": 0,
+    "analysis_run": 0,
+    "ai_analysis": 0,
+    "ai_question": 0,
+    "allocation_item": 0,
+    "allocation_execution": 0,
+    "finance_connection": 2,
+    "payday_notification": 0,
+    "product_score_evidence": 2,
+    "fund_reservation": 2,
+    "allocation_candidate": 0,
+    "ai_meeting_message": 0,
+    "allocation_item_funding": 0
+  },
+  "originalFieldValuesCompared": 7197,
+  "originalProfilesAndOpeningBalancesAndExternalRefs": "UNCHANGED",
+  "checks": {
+    "required": 3637,
+    "columns": 6846,
+    "foreignKeys": 1034,
+    "enum": 596,
+    "types": 5109
+  },
+  "loginIds": [
+    "P01",
+    "P02",
+    "P03",
+    "P04",
+    "P05"
+  ],
+  "fundReservations": [
+    {
+      "key": "P01-RES-SAVE",
+      "amount": 250000,
+      "plannedCashflow": "P01-PCF-SAVE-DEC"
+    },
+    {
+      "key": "P04-RES-SAVE",
+      "amount": 250000,
+      "plannedCashflow": "P04-PCF-SAVE-DEC"
+    }
+  ],
+  "scoreEvidence": [
+    {
+      "key": "SCORE:SAMSUNG:2026-06-17",
+      "grade": 5,
+      "internalScore": 2,
+      "asOf": "2026-06-17"
+    },
+    {
+      "key": "SCORE:NH:2026-11-19",
+      "grade": 1,
+      "internalScore": 6,
+      "asOf": "2026-11-19"
+    }
+  ],
+  "financeConnections": [
+    {
+      "key": "P04-CONN-SEC",
+      "status": "NOT_CONNECTED"
+    },
+    {
+      "key": "P05-CONN-SEC",
+      "status": "NOT_CONNECTED"
+    }
+  ],
+  "postgresql": "NOT_RUN",
+  "jpa": "NOT_RUN",
+  "calculation": "NOT_RUN",
+  "llm": "NOT_RUN",
+  "independentVerification": "NOT_RUN",
+  "limitations": [
+    "static required/type/FK/simple IN and original fields only; not all SQL CHECK/composite/unique or real execution",
+    "v1 product SQL reused; actual load under v2.1 unverified",
+    "existing v1 independent expected-results unchanged; do not provide to AI",
+    "펀드 표준코드는 ISIN으로 단정하지 않고 score_evidence.isin=NULL; 원본 product_code 보존"
+  ],
+  "reviewLinkUpdate": {
+    "priorSeedCommit": "86debdae2df12c187e3076b14fdf2c0dbbbd277e",
+    "rows": 16,
+    "originalFieldValuesCompared": 7334,
+    "financialValues": "UNCHANGED",
+    "rowCounts": "UNCHANGED",
+    "sqlInsertStatementsUpdated": 16,
+    "postgresql": "NOT_RUN"
+  }
+}
