@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 리뷰용 설계안 · 2026-12-01 11:17 · PostgreSQL 17 / JPA. 41개 테이블, 675개 컬럼. 실제 Entity 변경·DB 실행 전 팀 승인 필요.
+> 리뷰용 설계안 · 2026-12-01 11:17 · PostgreSQL 17 / JPA. 41개 테이블, 677개 컬럼. 실제 Entity 변경·DB 실행 전 팀 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(기존 비율 단위), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 내부 BIGINT identity PK, FK 기본 NO ACTION. JSONB는 마스킹된 구조화 데이터만; 원본 식별정보·내부 추론 전문 금지. 새 필드는 기존 데이터 보존을 위해 대부분 nullable. 구버전 필드는 호환용이며 새 분석에서 사용 금지.
 
@@ -1298,6 +1298,8 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `recheck_run_id` | `BIGINT` | Y | FK → analysis_run.id | — | 실행 직전 재분석 |
 | `quote_id` | `BIGINT` | Y | FK → loan_repayment_quote.id | — | 실행 시 실제 모의 견적 (초기 견적과 다를 수 있음) |
 | `idempotency_key` | `VARCHAR(128)` | N | — | — | 중복 요청 방지 키 |
+| `request_fingerprint` | `VARCHAR(64)` | Y | — | — | 승인 모의 실행의 인증 고객·경로·정규화 요청 본문 SHA-256 해시(소문자 64자리). 같은 멱등 키의 요청 일치 확인에 필요; 관측 거래는 NULL 허용. |
+| `accepted_at` | `TIMESTAMPTZ` | N | — | CURRENT_TIMESTAMP | 서버가 실행 요청을 처음 접수한 시각. 고객 승인 시각과 구분하며 변경하지 않음. 장시간 PENDING 복구 기준. |
 | `requested_amount` | `BIGINT` | N | — | — | 고객 승인 요청 총액 |
 | `available_amount_at_check` | `BIGINT` | Y | — | — | 실행 전 실제 출금 가능 재원 |
 | `executed_amount` | `BIGINT` | Y | — | — | 실제로 성공한 모의 총 출금액(신규 및 연결된 기존 재원); 실패는 NULL. 증권 입금은 매수 완료 아님. |
@@ -1333,8 +1335,14 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `CHECK (execution_kind <> 'OBSERVED_SETTLEMENT' OR mock_transaction_id IS NOT NULL)`
 - `UNIQUE (item_id, mock_transaction_id)`
 
+- `CHECK (execution_kind <> 'MOCK_APPROVED' OR (request_fingerprint IS NOT NULL AND request_fingerprint ~ '^[0-9a-f]{64}$'))`
+- `CHECK (execution_kind <> 'MOCK_APPROVED' OR status IN ('EXECUTED','PARTIALLY_EXECUTED') OR (mock_transaction_id IS NULL AND mock_result_key IS NULL AND executed_at IS NULL))`
+- `CHECK (execution_kind <> 'MOCK_APPROVED' OR status NOT IN ('FAILED','DEFERRED') OR failure_code IS NOT NULL)`
+- `CHECK (execution_kind <> 'MOCK_APPROVED' OR status <> 'PENDING' OR failure_code IS NULL)`
+
 **인덱스**
 - `CREATE INDEX ix_execution_item ON allocation_execution (item_id, status);`
+- `CREATE UNIQUE INDEX ux_execution_pending_item ON allocation_execution (item_id) WHERE execution_kind = 'MOCK_APPROVED' AND status = 'PENDING';`
 
 ### `allocation_candidate` · P0
 
@@ -1439,6 +1447,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `CREATE INDEX ix_loan_schedule_due ON loan_schedule (loan_id, due_date);`
 - `CREATE INDEX ix_quote_candidates ON loan_repayment_quote (loan_id, execution_date, principal_amount, quote_as_of DESC);`
 - `CREATE INDEX ix_execution_item ON allocation_execution (item_id, status);`
+- `CREATE UNIQUE INDEX ux_execution_pending_item ON allocation_execution (item_id) WHERE execution_kind = 'MOCK_APPROVED' AND status = 'PENDING';`
 - `CREATE UNIQUE INDEX ux_candidate_preferred ON allocation_candidate (run_id, agent_type) WHERE is_preferred;`
 - `CREATE UNIQUE INDEX ux_candidate_final ON allocation_candidate (run_id, agent_type) WHERE is_final;`
 - `CREATE UNIQUE INDEX ux_funding_reservation ON allocation_item_funding (item_id, reservation_id) WHERE reservation_id IS NOT NULL;`

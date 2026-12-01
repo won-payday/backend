@@ -721,6 +721,8 @@ CREATE TABLE allocation_execution (
     recheck_run_id BIGINT,
     quote_id BIGINT,
     idempotency_key VARCHAR(128) NOT NULL,
+    request_fingerprint VARCHAR(64),
+    accepted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     requested_amount BIGINT NOT NULL,
     available_amount_at_check BIGINT,
     executed_amount BIGINT,
@@ -1058,6 +1060,10 @@ ALTER TABLE allocation_execution ADD CHECK (execution_kind IN ('MOCK_APPROVED', 
 ALTER TABLE allocation_execution ADD CHECK (execution_kind <> 'MOCK_APPROVED' OR approved_at IS NOT NULL);
 ALTER TABLE allocation_execution ADD CHECK (execution_kind <> 'OBSERVED_SETTLEMENT' OR mock_transaction_id IS NOT NULL);
 ALTER TABLE allocation_execution ADD UNIQUE (item_id, mock_transaction_id);
+ALTER TABLE allocation_execution ADD CHECK (execution_kind <> 'MOCK_APPROVED' OR (request_fingerprint IS NOT NULL AND request_fingerprint ~ '^[0-9a-f]{64}$'));
+ALTER TABLE allocation_execution ADD CHECK (execution_kind <> 'MOCK_APPROVED' OR status IN ('EXECUTED','PARTIALLY_EXECUTED') OR (mock_transaction_id IS NULL AND mock_result_key IS NULL AND executed_at IS NULL));
+ALTER TABLE allocation_execution ADD CHECK (execution_kind <> 'MOCK_APPROVED' OR status NOT IN ('FAILED','DEFERRED') OR failure_code IS NOT NULL);
+ALTER TABLE allocation_execution ADD CHECK (execution_kind <> 'MOCK_APPROVED' OR status <> 'PENDING' OR failure_code IS NULL);
 ALTER TABLE finance_connection ADD UNIQUE (user_id, institution_code);
 ALTER TABLE finance_connection ADD CHECK (status IN ('CONNECTED','NOT_CONNECTED','REVOKED','UNKNOWN'));
 ALTER TABLE finance_connection ADD CHECK (status <> 'CONNECTED' OR consented_at IS NOT NULL);
@@ -1249,6 +1255,7 @@ CREATE UNIQUE INDEX ux_analysis_current ON analysis_run (plan_id) WHERE is_curre
 CREATE UNIQUE INDEX ux_question_shared ON ai_question (plan_id, question_key) WHERE answer_scope IS NULL OR answer_scope IN ('FACT','GLOBAL_CONSTRAINT');
 CREATE UNIQUE INDEX ux_question_local ON ai_question (plan_id, answer_scope, owner_agent, question_key) WHERE answer_scope IN ('LOCAL_PREFERENCE','LOCAL_CONDITION');
 CREATE INDEX ix_execution_item ON allocation_execution (item_id, status);
+CREATE UNIQUE INDEX ux_execution_pending_item ON allocation_execution (item_id) WHERE execution_kind = 'MOCK_APPROVED' AND status = 'PENDING';
 CREATE UNIQUE INDEX ux_candidate_preferred ON allocation_candidate (run_id, agent_type) WHERE is_preferred;
 CREATE UNIQUE INDEX ux_candidate_final ON allocation_candidate (run_id, agent_type) WHERE is_final;
 CREATE UNIQUE INDEX ux_funding_reservation ON allocation_item_funding (item_id, reservation_id) WHERE reservation_id IS NOT NULL;

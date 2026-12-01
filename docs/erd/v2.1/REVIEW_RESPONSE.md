@@ -13,7 +13,7 @@ DB 생성 자체가 실패할 수 있는 오류와 금융 데이터의 정확성
 | 구분 | 변경 전 | 변경 후 |
 | --- | ---: | ---: |
 | 테이블 수 | 41개 | 41개 |
-| 컬럼 수 | 669개 | 675개 (+6개) |
+| 컬럼 수 | 669개 | 677개 (+8개) |
 | 기존 금융 데이터(Seed) | 512행 | 512행 |
 
 **기존 P01~P05 고객의 금융 데이터와 독립 검산 기대값은 그대로 유지합니다.** 새로운 금융 값을 만들거나 잔액·거래·상품 조건을 바꾸지 않았습니다.
@@ -130,6 +130,22 @@ flowchart LR
 
 자세한 내용: [마이데이터 매핑](../v2.0/MYDATA_MAPPING.md), [이전 구현 계약](../v2.0/IMPLEMENTATION.md).
 
+### 2-9. 실행이 실패했는데 계속 처리 중으로 표시되는 문제 (CodeRabbit 추가 리뷰)
+
+**기존 문제:** 금융 실행에 실패했을 때 잔액과 함께 실패 상태까지 롤백되면, 고객의 실행 요청이 PENDING(처리 중)에 남을 수 있습니다.
+
+**수정 내용**
+
+1. 접수는 별도 트랜잭션에서 PENDING으로 저장합니다.
+2. 금융 실행에 성공하면 잔액·거래·성공 상태를 함께 저장합니다. 실패하면 금융 변경을 모두 취소합니다.
+3. 금융 변경이 취소된 것을 확인한 후 별도 트랜잭션에서 FAILED 또는 DEFERRED와 사유를 기록합니다.
+4. 서버 중단으로 오래된 PENDING이 남으면 서버의 복구 작업이 잠금을 확인하고 실패가 확정된 건만 정리합니다. 결과 확인이 어려우면 고객에게 확인 필요 상태를 보여 줍니다.
+5. 같은 멱등 키의 재요청에는 기존 실행 ID와 상태를 반환합니다. 새 키여도 같은 항목이 처리 중이면 중복 실행을 막습니다.
+
+요청 접수 시각과 요청 내용을 비교할 해시를 저장하는 컬럼 2개, 한 항목의 처리 중 요청을 하나로 제한하는 인덱스를 추가했습니다. 기존 금융 데이터는 변경하지 않습니다. 처리 제한시간·복구 주기는 초기 설정값 제안으로, 실제 소요시간에 따라 검증합니다.
+
+자세한 내용: [추가 리뷰 원문](https://github.com/won-payday/backend/pull/48#discussion_r4749851235), [실행 실패와 중단 복구](INTEGRITY_RULES.md#5-실행-실패와-중단-복구-p0-구현-계약). 아직 Java 트랜잭션 및 복구 작업을 구현하거나 실행 테스트를 수행한 상태는 아닙니다.
+
 ---
 
 ## 3. 기존 구조를 유지하거나 보류한 사항
@@ -172,7 +188,7 @@ flowchart LR
 
 ## 4. 다른 개발 자료에 미치는 영향
 
-### 추가한 컬럼 6개
+### 추가한 컬럼 8개
 
 | 테이블 | 추가 컬럼 | 용도 |
 | --- | --- | --- |
@@ -182,14 +198,16 @@ flowchart LR
 | `savings_benefit_progress` | `terms_id` | 우대 실적의 적용 약정 확인 |
 | `allocation_item_funding` | `consumed_amount` | 기존 재원의 실제 사용 누계 |
 | `allocation_item_funding` | `released_amount` | 사용하지 않고 해제한 재원 누계 |
+| `allocation_execution` | `accepted_at` | 오래된 처리 중 요청을 확인할 최초 접수 시각 |
+| `allocation_execution` | `request_fingerprint` | 같은 중복 방지 키에 다른 요청을 사용했는지 비교 |
 
 ### 자료별 반영 상태
 
 | 자료 | 현재 상태 |
 | --- | --- |
-| [ERD](ERD.md), [DB 명세서](DATA_DICTIONARY.md), [테이블 생성 SQL](schema.sql) | v2.1 리뷰 반영 완료(41개 테이블, 675개 컬럼) |
+| [ERD](ERD.md), [DB 명세서](DATA_DICTIONARY.md), [테이블 생성 SQL](schema.sql) | v2.1 리뷰 반영 완료(41개 테이블, 677개 컬럼) |
 | [금융 데이터 PR #60](https://github.com/won-payday/backend/pull/60) | 기존 데이터 16행에 상품·약정 참조 정보만 추가 완료 |
-| [API PR #50](https://github.com/won-payday/backend/pull/50), [AI 계약 PR #52](https://github.com/won-payday/backend/pull/52) | 실행·질문 상태 및 재시도 규칙 후속 확인 필요. 이번 수정에서 API 필드 자체는 변경하지 않음 |
+| [API PR #50](https://github.com/won-payday/backend/pull/50), [AI 계약 PR #52](https://github.com/won-payday/backend/pull/52) | 실행 실패·복구·재요청 규칙은 #50에서 함께 정합화 예정. 요청·응답 필드 구조 유지. 나머지 질문 상태·AI 계약은 후속 확인 필요 |
 | [백엔드 통합 PR #65](https://github.com/won-payday/backend/pull/65) | Entity·Repository 및 서비스 코드 반영 필요 |
 | [구글 산출물 DB 설계](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=7#gid=7) · [DB 명세서](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=8#gid=8) | 리뷰 승인 후 최신 컬럼·제약에 맞춰 갱신 필요 |
 
@@ -217,6 +235,7 @@ flowchart LR
 - [ ] [정상 데이터 및 비정상 입력 12건 검증](https://github.com/won-payday/backend/blob/6a460654e3d18fae5282e35cb4342a4247e50ebc/docs/seed/v2.1/README.md) 실행
 - [ ] 최신 ERD와 Java Entity·Repository 및 API·AI 계약 일치 확인
 - [ ] 자금 중복 사용, 중복 실행, 실패 시 전체 취소 등 실제 서비스 동시성·통합 테스트
+- [ ] 실행 실패 상태의 독립 저장, 서버 중단 복구, 같은 키 재요청 등 [추가 실행 검증 11건](INTEGRITY_RULES.md#5-5-구현-후-반드시-검증할-사례)
 - [ ] 최신 커밋의 Gradle 테스트·CI 결과 및 팀원 재리뷰 확인
 - [ ] 승인된 설계 기준으로 구글 산출물 동기화
 
@@ -236,6 +255,6 @@ flowchart LR
 - [팀원 리뷰(A, B-1~B-8)](https://github.com/won-payday/backend/pull/48#pullrequestreview-6125584652)
 - [팀원 정정 사항](https://github.com/won-payday/backend/pull/48#issuecomment-7301692613)
 
-검토 대상 기준 커밋: `542a722`. 이번 문서는 리뷰 처리 결과를 읽기 쉽게 정리한 것이며 별도의 설계 승인이나 실행 검증을 추가한 것이 아닙니다.
+검토 대상 기준 커밋: `542a722`. 추가 리뷰의 설계 보완을 포함하며, 별도의 설계 승인이나 실제 실행 검증 결과는 아닙니다.
 
 </details>
