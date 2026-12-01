@@ -26,7 +26,7 @@ public class TransactionClassificationPolicy {
     public record Ref(Source source, long id) {
         public Ref {
             Objects.requireNonNull(source);
-            if (id <= 0) throw new BusinessException(ErrorCode.INTERNAL_ERROR, "거래 ID 오류");
+            if (id <= 0) throw new IllegalStateException("거래 ID 오류");
         }
     }
     public record Row(Ref ref, long scopeId, String sourceRowKey, LocalDate day, long amount,
@@ -42,10 +42,10 @@ public class TransactionClassificationPolicy {
             Objects.requireNonNull(classificationStatus);
             Objects.requireNonNull(dedupStatus);
             if (scopeId <= 0 || sourceRowKey == null || sourceRowKey.isBlank() || amount < 0) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "정규화 거래 오류");
+                throw new IllegalStateException("정규화 거래 오류");
             }
             if ((ref.source() == Source.CARD) != (cardStatus != null)) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "거래 원천 오류");
+                throw new IllegalStateException("거래 원천 오류");
             }
         }
     }
@@ -69,18 +69,18 @@ public class TransactionClassificationPolicy {
             var key = new SourceKey(row.ref().source(), row.scopeId(), row.sourceRowKey());
             var previous = unique.putIfAbsent(key, row);
             if (previous != null && !previous.equals(row)) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "동일 원천 키의 거래 내용 충돌");
+                throw new IllegalStateException("동일 원천 키의 거래 내용 충돌");
             }
             var previousRef = byRef.putIfAbsent(row.ref(), row);
             if (previousRef != null && !previousRef.equals(row)) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "동일 거래 ID의 내용 충돌");
+                throw new IllegalStateException("동일 거래 ID의 내용 충돌");
             }
         }
         Map<Long, Bill> billIndex = new HashMap<>();
         for (Bill bill : bills) {
             var previous = billIndex.putIfAbsent(bill.id(), bill);
             if (previous != null && !previous.equals(bill)) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "동일 청구 ID의 내용 충돌");
+                throw new IllegalStateException("동일 청구 ID의 내용 충돌");
             }
         }
         var confirmed = links.stream().filter(l -> l.status() == TransactionMatchStatus.CONFIRMED)
@@ -323,7 +323,7 @@ public class TransactionClassificationPolicy {
         Map<Ref, String> refs = new LinkedHashMap<>();
         List<MaskedRow> masked = new ArrayList<>();
         for (Decision d : decisions) {
-            if (refs.containsKey(d.ref())) throw new BusinessException(ErrorCode.INTERNAL_ERROR, "중복 거래 투영");
+            if (refs.containsKey(d.ref())) throw new IllegalStateException("중복 거래 투영");
             String ref = "txn_" + (refs.size() + 1);
             refs.put(d.ref(), ref);
             String scope = scopes.computeIfAbsent(new Scope(d.ref().source(), d.scopeId()),

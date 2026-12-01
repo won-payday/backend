@@ -35,7 +35,7 @@
 
 ## 고객 확인과 공통 예외
 
-- 잘못된 고객 분류 선택 또는 입출금 방향과 맞지 않는 답은 `BusinessException(INVALID_INPUT)`(400), 확정·취소 등 현재 상태에서 변경이 불가능한 거래는 API-10 계약의 `CLASSIFICATION_CONFLICT`(409)로 처리한다. 내부 원천의 식별키 충돌 및 정규화 불변식 위반은 고객 입력 오류로 둔갑시키지 않고 공통 INTERNAL_ERROR로 차단한다.
+- 잘못된 고객 분류 선택 또는 입출금 방향과 맞지 않는 답은 `BusinessException(INVALID_INPUT)`(400), 확정·취소 등 현재 상태에서 변경이 불가능한 거래는 API-10 계약의 `CLASSIFICATION_CONFLICT`(409)로 처리한다. 내부 원천의 식별키 충돌 및 정규화 불변식 위반 7곳은 고객 입력 오류로 둔갑시키지 않고 `IllegalStateException`으로 차단한다. 기존 `GlobalExceptionHandler.handleUnexpected()`가 ERROR 로그를 남기고 고객에게 HTTP 500 / COMMON_500 및 일반 문구("서버 오류가 발생했습니다.")만 반환한다. 내부 오류 상세는 예외 메시지에만 남기며 원천 거래 ID·고객 정보·토큰을 메시지에 포함하지 않는다. 회귀 테스트에서 7개 내부 오류의 예외 유형과 공통 500 응답, 기존 400/409 업무 오류 응답을 구분해 확인한다.
 - 현재 confirm()은 모호한 거래의 용도 확정과 동일 답변 재전송만 지원한다. 이미 확정된 거래를 고객이 재분류할 수 있는지는 #17에서 PM/FE와 합의한다. 합의 전에는 원래 분류를 보존하며, 허용 시 소유권/수정 이력/매칭 보호와 버전 무효화 조건을 함께 검증한다.
 
 T01~T05는 기존 verification/v1/case-inputs.json 및 expected-results.json을 직접 읽는 단위 테스트로 연결했다. 기존 기대값은 변경하지 않았다. 추가 경계 테스트는 독립 기대값 팀 확인이 필요하며, 전체 Gradle/DB/API/LLM 연동 검증은 별도다.

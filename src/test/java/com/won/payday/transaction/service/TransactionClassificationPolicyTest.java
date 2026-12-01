@@ -9,6 +9,7 @@ import com.won.payday.global.domain.FinanceEnums.TransactionMatchStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionMatchType;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.exception.GlobalExceptionHandler;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Bill;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Decision;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Link;
@@ -115,6 +116,9 @@ class TransactionClassificationPolicyTest {
         assertFalse(policy.confirm(skipped.updated(), TransactionCategory.UNKNOWN).invalidateFactPack());
         var invalid = assertThrows(BusinessException.class, () -> policy.confirm(row, TransactionCategory.SALARY));
         assertEquals(ErrorCode.INVALID_INPUT, invalid.getErrorCode());
+        var response = new GlobalExceptionHandler().handleBusiness(invalid);
+        assertEquals(400, response.getStatusCode().value());
+        assertEquals(ErrorCode.INVALID_INPUT.getCode(), response.getBody().error().code());
     }
 
     @Test @DisplayName("T05 같은 계좌 원천 키 중복은 한 번만 반영")
@@ -127,9 +131,45 @@ class TransactionClassificationPolicyTest {
         assertEquals(expected("T05").get("uniqueCount").asInt(), result.size());
         assertEquals(expected("T05").get("uniqueAmount").asLong(), consumption(result));
         var conflict = bank(2, 1, row.sourceRowKey(), row.amount() + 1, row.direction(), row.category(), row.classificationStatus());
-        var duplicate = assertThrows(BusinessException.class,
+        var duplicate = assertThrows(IllegalStateException.class,
             () -> policy.classify(List.of(row, conflict), List.of(), List.of()));
-        assertEquals(ErrorCode.INTERNAL_ERROR, duplicate.getErrorCode());
+        assertEquals("동일 원천 키의 거래 내용 충돌", duplicate.getMessage());
+        assertInternalErrorResponse(duplicate);
+    }
+
+    @Test @DisplayName("내부 데이터 불변식 오류는 업무 예외와 구분하며 공통 500 응답에서 상세 문구를 숨김")
+    void internalInvariantErrors() {
+        assertInternalErrorResponse(assertThrows(IllegalStateException.class, () -> new Ref(Source.BANK, 0)));
+        var row = bank(1, 1, "B1", 100, TransactionDirection.OUT,
+            TransactionCategory.VARIABLE_INCLUDED, ClassificationStatus.CONFIRMED);
+        assertInternalErrorResponse(assertThrows(IllegalStateException.class,
+            () -> bank(2, 0, "B2", 100, row.direction(), row.category(), row.classificationStatus())));
+        assertInternalErrorResponse(assertThrows(IllegalStateException.class,
+            () -> new Row(row.ref(), row.scopeId(), row.sourceRowKey(), row.day(), row.amount(),
+                row.direction(), row.category(), row.classificationStatus(), row.dedupStatus(),
+                row.sourceConsumption(), row.reversalOfId(), row.rawType(), CardUsageStatus.APPROVED)));
+        var sameId = bank(1, 1, "B2", row.amount(), row.direction(), row.category(), row.classificationStatus());
+        assertInternalErrorResponse(assertThrows(IllegalStateException.class,
+            () -> policy.classify(List.of(row, sameId), List.of(), List.of())));
+        assertInternalErrorResponse(assertThrows(IllegalStateException.class,
+            () -> policy.classify(List.of(row), List.of(), List.of(new Bill(11, 1L, 100L), new Bill(11, 1L, 200L)))));
+        var decision = policy.classify(List.of(row), List.of(), List.of()).getFirst();
+        assertInternalErrorResponse(assertThrows(IllegalStateException.class,
+            () -> policy.mask(List.of(decision, decision), DAY)));
+    }
+
+    private static void assertInternalErrorResponse(IllegalStateException exception) {
+        // 기존 공통 처리기는 내부 예외를 ERROR 로그에 기록하고 일반 오류 문구만 반환한다.
+        var response = new GlobalExceptionHandler().handleUnexpected(exception);
+        assertEquals(500, response.getStatusCode().value());
+        var body = response.getBody();
+        assertNotNull(body);
+        assertFalse(body.success());
+        assertNull(body.data());
+        assertNotNull(body.error());
+        assertEquals(ErrorCode.INTERNAL_ERROR.getCode(), body.error().code());
+        assertEquals(ErrorCode.INTERNAL_ERROR.getMessage(), body.error().message());
+        assertNotEquals(exception.getMessage(), body.error().message());
     }
 
     // TODO: 아래 추가 경계 사례의 독립 기대값은 팀 확인 필요. 원천 보존·부정 조건에 대한 구조 테스트.
@@ -142,6 +182,9 @@ class TransactionClassificationPolicyTest {
             () -> policy.confirm(row, TransactionCategory.VARIABLE_EXCLUDED));
         assertEquals(ErrorCode.CLASSIFICATION_CONFLICT, conflict.getErrorCode());
         assertEquals(409, conflict.getErrorCode().getStatus().value());
+        var response = new GlobalExceptionHandler().handleBusiness(conflict);
+        assertEquals(409, response.getStatusCode().value());
+        assertEquals(ErrorCode.CLASSIFICATION_CONFLICT.getCode(), response.getBody().error().code());
     }
 
     @Test @DisplayName("소비에서 이미 제외된 취소 카드는 중복·취소 분류이며 다시 차감하지 않음")
