@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "data": {
+    "executionId": "contract-demo-execution",
+    "lineId": "contract-item-1",
+    "status": "PENDING",
+    "requestedKrw": 100000,
+    "executedKrw": null,
+    "remainingKrw": 100000,
+    "asOf": "2026-12-01T09:01:00+09:00",
+    "reason": null,
+    "investmentFollowupAvailable": false
+  },
+  "error": null
+}

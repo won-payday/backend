@@ -1,0 +1,41 @@
+{
+  "success": true,
+  "data": {
+    "runId": "run_P01_mock",
+    "planVersion": 0,
+    "revision": 1,
+    "snapshotId": "P01-20261125",
+    "factPackVersion": null,
+    "phase": "ANALYZE",
+    "state": "NEEDS_INPUT",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "run_P01_mock",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
+    "currentQuestion": {
+      "questionId": "P01-q-savings",
+      "askedBy": "COMMON",
+      "scope": "GLOBAL_CONSTRAINT",
+      "text": "기존 P01의 이번 적금 납입 계획 300,000원을 유지할까요? (기존 확보금 250,000원)",
+      "affects": [
+        "AMOUNT",
+        "CONDITION"
+      ],
+      "choices": [
+        {
+          "optionId": "maintain",
+          "label": "기존 납입 계획 유지",
+          "amountKrw": 300000
+        }
+      ],
+      "allowDirectAmount": false,
+      "allowSkip": true,
+      "requiresGlobalConfirmation": true
+    },
+    "speeches": [],
+    "impact": null,
+    "issues": [],
+    "expiresAt": "2026-12-01T09:30:00+09:00"
+  },
+  "error": null
+}
