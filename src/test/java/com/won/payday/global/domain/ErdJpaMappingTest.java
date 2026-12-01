@@ -1,6 +1,7 @@
 package com.won.payday.global.domain;
 
 import jakarta.persistence.Column;
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Enumerated;
@@ -68,7 +69,7 @@ class ErdJpaMappingTest {
             assertNull(byTable.put(entity.getAnnotation(Table.class).name(), entity));
         }
         Matcher tables = Pattern.compile("CREATE TABLE (\\w+) \\(([\\s\\S]*?)\\n\\);").matcher(ddl);
-        int tableCount = 0, columnCount = 0;
+        int tableCount = 0, columnCount = 0, defaultCount = 0;
         while (tables.find()) {
             tableCount++;
             String table = tables.group(1);
@@ -98,6 +99,12 @@ class ErdJpaMappingTest {
                 Column col = f.getAnnotation(Column.class);
                 boolean required = definition.contains("NOT NULL") || definition.contains("PRIMARY KEY");
                 assertEquals(!required, col.nullable(), table + "." + name);
+                if (definition.contains(" DEFAULT ") && !definition.contains("IDENTITY")) {
+                    ColumnDefault defaultValue = f.getAnnotation(ColumnDefault.class);
+                    assertNotNull(defaultValue, table + "." + name + " DB DEFAULT");
+                    assertEquals(definition.substring(definition.indexOf(" DEFAULT ") + 9), defaultValue.value());
+                    defaultCount++;
+                }
                 Class<?> type = f.getType();
                 if (definition.startsWith("BIGINT")) assertEquals(Long.class, type);
                 if (definition.startsWith("INTEGER")) assertEquals(Integer.class, type);
@@ -125,5 +132,6 @@ class ErdJpaMappingTest {
         }
         assertEquals(39, tableCount);
         assertEquals(641, columnCount);
+        assertEquals(8, defaultCount);
     }
 }

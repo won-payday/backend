@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -119,6 +120,7 @@ public class PlannedCashflow {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'OUT'")
     @Column(name = "direction", nullable = false, length = 8)
     private PlannedCashflowDirection direction = PlannedCashflowDirection.OUT;
 

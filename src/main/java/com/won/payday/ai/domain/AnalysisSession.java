@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -45,6 +46,7 @@ public class AnalysisSession {
     @Column(name = "principal_amount", nullable = false)
     private Long principalAmount;
 
+    @ColumnDefault("1")
     @Column(name = "data_version", nullable = false)
     private Long dataVersion = 1L;
 
@@ -57,6 +59,7 @@ public class AnalysisSession {
     @Column(name = "session_data", nullable = false, columnDefinition = "JSONB")
     private String sessionData;
 
+    @ColumnDefault("1")
     @Column(name = "schema_version", nullable = false)
     private Integer schemaVersion = 1;
 
@@ -74,6 +77,7 @@ public class AnalysisSession {
 
     @Version
     @Setter(AccessLevel.NONE)
+    @ColumnDefault("0")
     @Column(name = "lock_version", nullable = false)
     private Long lockVersion;
 
