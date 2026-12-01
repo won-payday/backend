@@ -153,7 +153,9 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | ID·비밀번호 입력 후 로그인 | API-28 · `POST /auth/login` | `accessToken`, `user` |
 | 로그인 후 서비스 진입 | API-01 · `GET /entry` | `next`, `completed` |
 
-이메일 입력란은 필요 없습니다. 로그인 ID(`loginId`)는 현재 명세에서 영문·숫자 1~10자입니다. 미등록 ID와 틀린 비밀번호 모두 동일한 401 INVALID_CREDENTIALS로 안내합니다. 로그인 성공 후 인증 토큰을 사용합니다. 서버의 `next`에 따라 INTRO(서비스 소개), CONNECT(기관 연결), SETTINGS(최초 설정), DASHBOARD(대시보드)로 이동합니다.
+이메일 입력란은 필요 없습니다. 로그인 ID(`loginId`)는 현재 명세에서 영문·숫자 1~10자입니다. 미등록 ID·잘못된 비밀번호·비활성 계정 모두 동일한 401 INVALID_CREDENTIALS로 안내합니다. 비밀번호는 API에서 1~128자 형식 검증을 하며 raw BCrypt의 72 UTF-8 바이트를 넘으면 절사하지 않고 인증 실패 처리합니다. 로그인 성공 후 `Authorization: Bearer <accessToken>`으로 요청합니다(토큰 유효기간 3600초, 갱신 API 미구현). 보호 API의 401이면 인증 상태를 정리하고 로그인으로 이동합니다. 서버의 `next`에 따라 INTRO(서비스 소개), CONNECT(기관 연결), SETTINGS(최초 설정), DASHBOARD(대시보드)로 이동합니다.
+
+**#15 구현 범위:** 초기 API-01은 유효한 세 기관 연결이 확인되지 않으면 CONNECT, 세 연결이 확인되면 SETTINGS/completed=false입니다. 최초 소개 완료 여부를 저장하는 기준과 API-11의 조회·필수 설정 완료 증빙은 아직 미구현이므로 INTRO/DASHBOARD를 임의 반환하지 않습니다. #16/#18에서 조회 범위 및 완료 계약을 연결합니다. P01 활성화는 #70의 승인 절차가 필요하며, 초기 Seed 그대로는 로그인할 수 없습니다. API 경로·응답 필드는 기존 명세 그대로입니다.
 
 ### STEP 2. 금융정보 연결
 

@@ -17,9 +17,9 @@ full_schema = bool(sys.argv[1:])
 if mode == "review" and os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != "payday_seed_review":
     raise SystemExit("전용 시연 검토 DB 사용 확인값이 필요합니다.")
 hash_value = os.environ.get("PAYDAY_DEMO_PASSWORD_HASH", "")
-# Raw BCrypt cost 10~14 (#15 인증 인코더 계약 제안).
-if not re.fullmatch(r"\$2[aby]\$(?:10|11|12|13|14)\$[./A-Za-z0-9]{53}", hash_value):
-    raise SystemExit("유효한 형식의 raw BCrypt 해시(cost 10~14)가 필요합니다. 평문이나 기본값은 허용하지 않습니다.")
+# #15 고정 raw BCrypt cost 12: 활성 계정/더미 해시의 검증 비용을 맞춘다.
+if not re.fullmatch(r"\$2[aby]\$12\$[./A-Za-z0-9]{53}", hash_value):
+    raise SystemExit("유효한 형식의 raw BCrypt 해시(cost 12)가 필요합니다. 평문이나 기본값은 허용하지 않습니다.")
 sql = """BEGIN;
 SET LOCAL search_path TO public, pg_temp;
 SET LOCAL lock_timeout TO '5s';

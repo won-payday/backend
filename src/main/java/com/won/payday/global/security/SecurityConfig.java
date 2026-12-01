@@ -1,38 +1,62 @@
 package com.won.payday.global.security;
 
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.repository.PaydayUserRepository;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-/**
- * 기본 보안 설정입니다.
- * JWT 인증 필터는 별도 이슈(공통 JWT 로그인)에서 추가합니다.
- * 그 전까지 Swagger·헬스 체크 외의 요청은 인증이 필요합니다.
- */
+/** 고객 JWT와 기관 전용 인증 경계를 분리한다. */
 @Configuration
 public class SecurityConfig {
-
     private static final String[] PUBLIC_PATHS = {
-            "/swagger-ui.html",
-            "/swagger-ui/**",
-            "/v3/api-docs/**",
-            "/actuator/health",
-            "/actuator/prometheus"
+            "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
+            "/actuator/health", "/actuator/prometheus"
     };
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public Clock authenticationClock() {
+        return Clock.systemUTC();
+    }
+
+    // Boot가 별도 기본 사용자/자동 생성 비밀번호를 만들지 않도록 명시한다.
+    // 실제 인증은 AuthService와 JWT 필터에서만 수행한다.
+    @Bean
+    public AuthenticationManager authenticationManager() {
+        return authentication -> { throw new BadCredentialsException("고객 Bearer 인증 필요"); };
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
+            PaydayUserRepository users) throws Exception {
+        SecurityErrorWriter errors = new SecurityErrorWriter();
+        // 서블릿 필터로 중복 등록되지 않도록 SecurityFilterChain 안에서만 생성한다.
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))
+                        .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .anyRequest().authenticated());
+                        // API-12 기관 전용 인증 구현 전에는 고객 토큰으로 접근할 수 없다.
+                        .requestMatchers("/api/v1/internal/**").denyAll()
+                        .anyRequest().hasRole("CUSTOMER"))
+                .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 }

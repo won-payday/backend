@@ -203,6 +203,21 @@ jobs:
           PY
           python3 scripts/dev_seed_v21.py --mode review --action check
           python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 실제 합성 고객 로그인·JWT·계정 폐기 검증
+        env:
+          PAYDAY_AUTH_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*AuthPostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*AuthPostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -231,13 +246,13 @@ jobs:
           set -euo pipefail
           p01_id="$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='P01'")"
           psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
-          export PAYDAY_DEMO_PASSWORD_HASH="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          export PAYDAY_DEMO_PASSWORD_HASH="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
           if PAYDAY_DEMO_PASSWORD_HASH=invalid python3 scripts/activate_demo_account.py --review; then
             echo '잘못된 해시가 허용되었습니다'; exit 1
           fi
           python3 scripts/activate_demo_account.py --review
           test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
-          retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
           test "$retry_hash" != "$PAYDAY_DEMO_PASSWORD_HASH"
           if PAYDAY_DEMO_PASSWORD_HASH="$retry_hash" python3 scripts/activate_demo_account.py --review; then
             echo '중복 계정 활성화가 허용되었습니다'; exit 1

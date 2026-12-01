@@ -1,0 +1,27 @@
+package com.won.payday.member.dto;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.util.Map;
+import java.util.Set;
+
+/** OpenAPI LoginInput: 이메일/추가 고객 ID를 받지 않는다. */
+public record LoginInput(
+        @NotNull @Pattern(regexp = "^[A-Za-z0-9]{1,10}$") String loginId,
+        @NotNull @Size(min = 1, max = 128) String password) {
+
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    public static LoginInput fromJson(Map<String, Object> fields) {
+        // 숫자/boolean을 문자열로 자동 변환하거나 미지의 필드를 묵인하지 않는다.
+        if (fields == null || !fields.keySet().equals(Set.of("loginId", "password"))
+                || !(fields.get("loginId") instanceof String id)
+                || !(fields.get("password") instanceof String raw)) {
+            throw new IllegalArgumentException("로그인 입력 형식 오류");
+        }
+        return new LoginInput(id, raw);
+    }
+
+    @Override public String toString() { return "LoginInput[REDACTED]"; }
+}
