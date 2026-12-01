@@ -1,0 +1,93 @@
+name: JPA Seed 검증
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'src/main/java/**'
+      - 'src/test/java/**'
+      - 'docs/erd/v2.1/schema.sql'
+      - 'docs/seed/**'
+      - 'scripts/project_seed_v21.py'
+      - '.github/workflows/jpa-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jpa-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jpa-review:
+    name: PostgreSQL 17 격리 DB 조회 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PAYDAY_JPA_INTEGRATION_TEST: 'true'
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: wlp
+      PAYDAY_JPA_TEST_DB_PASSWORD: payday-review-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: JDK 21 설치
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Gradle 설정
+        uses: gradle/actions/setup-gradle@v4
+      - name: 격리된 참고 DDL 및 합성 Seed 적용
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.1/schema.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v1/seed_products.sql
+          python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+          docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < /tmp/payday-v21-customers.sql
+      - name: JPA 스키마 및 고객 금융 조회·v5 등록표 테스트
+        run: ./gradlew test --no-daemon --tests '*ErdJpaMappingTest' --tests '*SeedJpaReadIntegrationTest' --tests '*FinancialLookupStatusTest' --tests '*FinanceEnumMapperTest' --tests '*V5PromptRegistryTest'
+      - name: 테스트 실제 실행 여부 확인
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          expected = {
+              'ErdJpaMappingTest': {'columnsMatchReferenceDdl'},
+              'SeedJpaReadIntegrationTest': {'seededTableCounts', 'readByOwner', 'readsV21Snapshots', 'readsExistingFundsAndScoreEvidence'},
+              'FinanceEnumMapperTest': {'v5RoleRoundTrip', 'executionAndApprovalStatesAreMappedWithoutChangingMeaning', 'providerCodes'},
+              'V5PromptRegistryTest': {'loadsAllFourteenEntriesInRegisteredOrder', 'activationRemainsDisabled'},
+              'FinancialLookupStatusTest': {'distinguishesStatus', 'usesLatest'},
+          }
+          seen = set()
+          for file in glob.glob('build/test-results/test/TEST-*.xml'):
+              root = ET.parse(file).getroot()
+              name = root.attrib['name'].split('.')[-1]
+              if name not in expected:
+                  continue
+              methods = set()
+              for test in root.findall('testcase'):
+                  method = test.attrib['name'].split('(')[0]
+                  assert all(test.find(x) is None for x in ('failure','error','skipped')), f'{name}.{method} not passed'
+                  methods.add(method)
+              assert len(methods) == len(expected[name]), f'{name}: expected {len(expected[name])} tests, got {len(methods)}'
+              seen.add(name)
+              print(f'{name}: {len(methods)} PASS, 0 skipped')
+          assert seen == set(expected), f'Missing suites: {set(expected) - seen}'
+          print('All required tests executed successfully.')
+          PY
