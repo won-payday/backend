@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 11:17 기획안 + 제공 AI 프롬프트 4개 기준. 리뷰용, 미승인, 실제 DB 미적용. 41개 테이블 · 669개 컬럼. v2.0은 이전 설계안.
+> 2026-12-01 11:17 기획안 + 제공 AI 프롬프트 4개 기준. 리뷰용, 미승인, 실제 DB 미적용. 41개 테이블 · 675개 컬럼. v2.0은 이전 설계안.
 
 ## 전체 관계
 
@@ -28,9 +28,11 @@ erDiagram
     bank_account |o--o{ savings_contract : "payment_account_id"
     finance_sync |o--o{ savings_contract : "sync_id"
     product_terms |o--o{ savings_contract : "applied_terms_id"
+    financial_product |o--o{ savings_contract : "product_id"
     product_terms ||--o{ savings_benefit : "terms_id"
     savings_contract ||--o{ savings_benefit_progress : "contract_id"
     savings_benefit ||--o{ savings_benefit_progress : "benefit_id"
+    product_terms ||--o{ savings_benefit_progress : "terms_id"
     savings_contract ||--o{ savings_deposit : "contract_id"
     finance_sync |o--o{ savings_deposit : "sync_id"
     bank_transaction |o--o{ savings_deposit : "bank_transaction_id"
@@ -39,6 +41,7 @@ erDiagram
     bank_account |o--o{ loan : "repay_account_id"
     finance_sync |o--o{ loan : "sync_id"
     product_terms |o--o{ loan : "applied_terms_id"
+    financial_product |o--o{ loan : "product_id"
     loan ||--o{ loan_schedule : "loan_id"
     loan ||--o{ loan_repayment : "loan_id"
     loan_schedule |o--o{ loan_repayment : "schedule_id"
@@ -65,6 +68,7 @@ erDiagram
     securities_account ||--o{ securities_holding : "account_id"
     finance_sync ||--o{ securities_holding : "sync_id"
     product_terms |o--o{ securities_holding : "applied_terms_id"
+    financial_product |o--o{ securities_holding : "product_id"
     product_score_evidence |o--o{ securities_holding : "score_evidence_id"
     securities_account ||--o{ securities_transaction : "account_id"
     finance_sync ||--o{ securities_transaction : "sync_id"
@@ -87,8 +91,8 @@ erDiagram
     planned_cashflow |o--o{ transaction_match : "planned_cashflow_id"
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
-    analysis_run |o--o{ allocation_plan : "confirmed_run_id"
-    allocation_candidate |o--o{ allocation_plan : "selected_candidate_id"
+    analysis_run |o--o| allocation_plan : "confirmed_run_id"
+    allocation_candidate |o--o| allocation_plan : "selected_candidate_id"
     allocation_plan ||--o{ analysis_run : "plan_id"
     analysis_run |o--o{ analysis_run : "parent_run_id"
     analysis_run ||--o{ ai_analysis : "run_id"
@@ -442,6 +446,7 @@ erDiagram
         BIGINT maturity_payout_amount
         DATE maturity_payout_date
         VARCHAR_32_ maturity_payout_status
+        BIGINT product_id FK
     }
     savings_benefit_progress {
         BIGINT id PK
@@ -457,6 +462,7 @@ erDiagram
         JSONB evidence_json
         TIMESTAMPTZ evaluated_at
         VARCHAR_32_ source_type
+        BIGINT terms_id FK
     }
     savings_deposit {
         BIGINT id PK
@@ -479,8 +485,10 @@ erDiagram
     bank_account |o--o{ savings_contract : "payment_account_id"
     finance_sync |o--o{ savings_contract : "sync_id"
     product_terms |o--o{ savings_contract : "applied_terms_id"
+    financial_product |o--o{ savings_contract : "product_id"
     savings_contract ||--o{ savings_benefit_progress : "contract_id"
     savings_benefit ||--o{ savings_benefit_progress : "benefit_id"
+    product_terms ||--o{ savings_benefit_progress : "terms_id"
     savings_contract ||--o{ savings_deposit : "contract_id"
     finance_sync |o--o{ savings_deposit : "sync_id"
     bank_transaction |o--o{ savings_deposit : "bank_transaction_id"
@@ -537,6 +545,7 @@ erDiagram
         BIGINT overdue_interest
         BIGINT overdue_fee
         BOOLEAN overdue_in_scheduled_amount
+        BIGINT product_id FK
     }
     loan_schedule {
         BIGINT id PK
@@ -595,6 +604,7 @@ erDiagram
     bank_account |o--o{ loan : "repay_account_id"
     finance_sync |o--o{ loan : "sync_id"
     product_terms |o--o{ loan : "applied_terms_id"
+    financial_product |o--o{ loan : "product_id"
     loan ||--o{ loan_schedule : "loan_id"
     loan ||--o{ loan_repayment : "loan_id"
     loan_schedule |o--o{ loan_repayment : "schedule_id"
@@ -758,6 +768,7 @@ erDiagram
         BOOLEAN principal_guaranteed
         BIGINT score_evidence_id FK
         NUMERIC_16_8_ historical_return_ratio
+        BIGINT product_id FK
     }
     securities_transaction {
         BIGINT id PK
@@ -785,6 +796,7 @@ erDiagram
     securities_account ||--o{ securities_holding : "account_id"
     finance_sync ||--o{ securities_holding : "sync_id"
     product_terms |o--o{ securities_holding : "applied_terms_id"
+    financial_product |o--o{ securities_holding : "product_id"
     product_score_evidence |o--o{ securities_holding : "score_evidence_id"
     securities_account ||--o{ securities_transaction : "account_id"
     finance_sync ||--o{ securities_transaction : "sync_id"
@@ -1029,11 +1041,13 @@ erDiagram
         BIGINT source_item_id FK
         BIGINT amount
         TIMESTAMPTZ created_at
+        BIGINT consumed_amount
+        BIGINT released_amount
     }
     users ||--o{ allocation_plan : "user_id"
     bank_transaction ||--o| allocation_plan : "deposit_txn_id"
-    analysis_run |o--o{ allocation_plan : "confirmed_run_id"
-    allocation_candidate |o--o{ allocation_plan : "selected_candidate_id"
+    analysis_run |o--o| allocation_plan : "confirmed_run_id"
+    allocation_candidate |o--o| allocation_plan : "selected_candidate_id"
     allocation_plan ||--o{ analysis_run : "plan_id"
     analysis_run |o--o{ analysis_run : "parent_run_id"
     analysis_run ||--o{ ai_analysis : "run_id"
@@ -1060,4 +1074,4 @@ erDiagram
     allocation_item |o--o{ allocation_item_funding : "source_item_id"
 ```
 
-복합 외래키, NULL, CHECK, UNIQUE, 부분 인덱스는 [데이터 사전](DATA_DICTIONARY.md) 및 [참고 DDL](schema.sql) 참조. 동일 고객 소유권과 상태 전이는 서비스에서 검증.
+복합 외래키, NULL, CHECK, UNIQUE, 부분 인덱스는 [데이터 사전](DATA_DICTIONARY.md) 및 [참고 DDL](schema.sql) 참조. 동일 고객 소유권과 상태 전이는 서비스에서 검증. 상품/약정/점수 근거와 우대실적은 복합 FK로 일치 강제. 확정 분석·선택 후보는 같은 계획의 지연 복합 FK만 사용. 원천 사용 누계와 잠금 계약은 [INTEGRITY_RULES.md](INTEGRITY_RULES.md) 참조.
