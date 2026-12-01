@@ -1,4 +1,8 @@
-# AI v3 프롬프트·JSON 계약 (리뷰 중)
+# AI 프롬프트·JSON 계약
+
+**최신 설계 검토안: [성향별 v4.0.0-review](personas/README.md)** (2026-12-01 11:17 기획, 미승인·미구현). 백엔드 계산·검증, AI 전략 판단. 실제 호출 전 00/05·원본 전달규약 확보와 검증 필요. 이전 v3 문서·리소스는 이력 및 기존 통합 PR 호환용으로만 유지한다.
+
+## 기존 v3 리뷰 기준선 (이전 설계)
 
 - [AI_CONTRACT.md](AI_CONTRACT.md): 계약 범위·원문/제안 구분·검증.
 - [DATA_MAPPING.md](DATA_MAPPING.md): ERD와 API 필드 매핑.

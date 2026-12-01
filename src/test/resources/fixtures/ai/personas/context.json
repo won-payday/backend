@@ -1,0 +1,15 @@
+{
+  "analysis_id": "analysis-demo",
+  "snapshot_id": "snapshot-demo",
+  "revision": 1,
+  "fact_pack_version": 1,
+  "contract_version": "4.0.0-review",
+  "calculation_policy_version": "demo-policy",
+  "score_policy_version": "demo-score-policy",
+  "currency": "KRW",
+  "rate_unit": "DECIMAL_RATIO",
+  "tax_basis": "UNKNOWN",
+  "timezone": "Asia/Seoul",
+  "comparison_end_day": null,
+  "next_payday": 29
+}

@@ -1,0 +1,32 @@
+{
+  "context": {
+    "analysis_id": "analysis-demo",
+    "snapshot_id": "snapshot-demo",
+    "revision": 1,
+    "fact_pack_version": 1,
+    "contract_version": "4.0.0-review",
+    "calculation_policy_version": "demo-policy",
+    "score_policy_version": "demo-score-policy",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "UNKNOWN",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 29
+  },
+  "mode": "FINALIZE",
+  "agent_type": "PUDDING",
+  "status": "BLOCKED",
+  "questions": [],
+  "calculation_requests": [],
+  "result": null,
+  "issues": [
+    {
+      "code": "NOT_VERIFIED",
+      "message": "형식·화면 예시일 뿐, 백엔드 금융 검증 미실행",
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    }
+  ]
+}

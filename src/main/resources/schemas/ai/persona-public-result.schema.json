@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-public-result.schema.json",
+  "title": "Payday personas public-result (review)",
+  "type": "object",
+  "properties": {
+    "context": {
+      "$ref": "persona-context.schema.json"
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "ANALYZE",
+        "PREPARE",
+        "RESPOND",
+        "FINALIZE",
+        "COMPARE",
+        "USER_EDIT",
+        "EXECUTION_RECHECK",
+        "COMPLETE"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "RUNNING",
+        "NEEDS_INPUT",
+        "NEEDS_CALCULATION",
+        "NEEDS_REANALYSIS",
+        "READY",
+        "BLOCKED",
+        "FAILED"
+      ]
+    },
+    "allocation_budget_krw": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "current_question": {
+      "anyOf": [
+        {
+          "$ref": "persona-question.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-meeting-message.schema.json"
+      }
+    },
+    "final_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "$ref": "persona-candidate.schema.json"
+          },
+          "selectable": {
+            "type": "boolean"
+          },
+          "validation_status": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "INVALID",
+              "CONDITIONAL"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "evidence_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "evidence_refs"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "candidate",
+          "selectable",
+          "validation_status",
+          "blockers"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 3
+    },
+    "selected_candidate_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "edit_comparison": {
+      "anyOf": [
+        {
+          "$ref": "persona-edit-result.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "evidence_refs"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "context",
+    "stage",
+    "status",
+    "allocation_budget_krw",
+    "current_question",
+    "messages",
+    "final_candidates",
+    "selected_candidate_id",
+    "edit_comparison",
+    "issues"
+  ],
+  "additionalProperties": false
+}

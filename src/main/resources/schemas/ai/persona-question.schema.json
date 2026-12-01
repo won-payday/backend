@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-question.schema.json",
+  "title": "Payday personas question (review)",
+  "type": "object",
+  "properties": {
+    "question_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "asked_by": {
+      "type": "string",
+      "enum": [
+        "COMMON",
+        "PUDDING",
+        "WIBI",
+        "DUJI"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "FACT",
+        "GLOBAL_CONSTRAINT",
+        "LOCAL_PREFERENCE",
+        "LOCAL_CONDITION"
+      ]
+    },
+    "owner_agent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "PUDDING",
+            "WIBI",
+            "DUJI"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "affects": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "AMOUNT",
+          "DATE",
+          "CONDITION"
+        ]
+      },
+      "maxItems": 3
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "option_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount_krw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "option_id",
+          "label",
+          "amount_krw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "allow_direct_amount": {
+      "type": "boolean"
+    },
+    "allow_skip": {
+      "type": "boolean"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    }
+  },
+  "required": [
+    "question_id",
+    "asked_by",
+    "scope",
+    "owner_agent",
+    "text",
+    "affects",
+    "options",
+    "allow_direct_amount",
+    "allow_skip",
+    "evidence_refs"
+  ],
+  "additionalProperties": false
+}

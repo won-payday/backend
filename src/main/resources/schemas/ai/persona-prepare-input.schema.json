@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-prepare-input.schema.json",
+  "title": "Payday personas prepare-input (review)",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "const": "PREPARE"
+    },
+    "agent_type": {
+      "type": "string",
+      "enum": [
+        "PUDDING",
+        "WIBI",
+        "DUJI"
+      ]
+    },
+    "context": {
+      "$ref": "persona-context.schema.json"
+    },
+    "fact_pack": {
+      "$ref": "persona-fact-pack.schema.json"
+    },
+    "private_answers": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-answer.schema.json"
+      }
+    },
+    "calculation_results": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-calculation-result.schema.json"
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "agent_type",
+    "context",
+    "fact_pack",
+    "private_answers",
+    "calculation_results"
+  ],
+  "additionalProperties": false
+}

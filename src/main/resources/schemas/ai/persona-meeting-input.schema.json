@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-meeting-input.schema.json",
+  "title": "Payday personas meeting-input (review)",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "RESPOND",
+        "FINALIZE"
+      ]
+    },
+    "context": {
+      "$ref": "persona-context.schema.json"
+    },
+    "agent_type": {
+      "type": "string",
+      "enum": [
+        "PUDDING",
+        "WIBI",
+        "DUJI"
+      ]
+    },
+    "fact_pack": {
+      "$ref": "persona-fact-pack.schema.json"
+    },
+    "private_answers": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-answer.schema.json"
+      }
+    },
+    "permitted_candidate_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "own_candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-validated-candidate.schema.json"
+      },
+      "maxItems": 3
+    },
+    "public_messages": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-meeting-message.schema.json"
+      }
+    },
+    "public_candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-validated-candidate.schema.json"
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "context",
+    "agent_type",
+    "fact_pack",
+    "private_answers",
+    "permitted_candidate_ids",
+    "own_candidates",
+    "public_messages",
+    "public_candidates"
+  ],
+  "additionalProperties": false
+}
