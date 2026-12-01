@@ -17,7 +17,7 @@
       "response": "200 Entry (data)",
       "responseModel": "Entry",
       "errors": "공통 오류",
-      "description": "인증 고객의 최초 설정 진행 상태에 따라 다음 화면 결정. 설정 완료의 판정·저장 기준 확인 필요.",
+      "description": "인증 고객의 최초 설정 진행 상태에 따라 다음 화면 결정. 설정 완료의 판정·저장 기준 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -33,7 +33,7 @@
       "response": "201 GrantResult (data)",
       "responseModel": "GrantResult",
       "errors": "INVALID_SCOPE",
-      "description": "기관별 허용 scope·약관 버전·동의/거절 기록. 거절한 선택 기관 조회 금지. 동의 이력/범위/약관 버전 저장은 ERD 보완 필요.",
+      "description": "기관별 허용 scope·약관 버전·동의/거절 기록. 거절한 선택 기관 조회 금지. 동의 이력/범위/약관 버전 저장은 ERD 보완 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -45,11 +45,11 @@
       "path": "/api/v1/syncs",
       "auth": "본인 JWT Bearer + Idempotency-Key",
       "request": "SyncInput",
-      "requestFields": "consentIds:array",
+      "requestFields": "consentIds:array<string>, retryOfSyncId:string? (retryScopes와 동시), retryScopes:array<string>? (실패 scope)",
       "response": "202 Sync (data)",
       "responseModel": "Sync",
       "errors": "CONSENT_REQUIRED",
-      "description": "동의된 기관만 조회. 실패 범위만 다시 조회 가능. syncId 그룹 식별/복원 저장 방식 확인 필요.",
+      "description": "동의된 기관만 조회. 실패 범위만 다시 조회 가능. syncId 그룹 식별/복원 저장 방식 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n최초 조회는 consentIds만, 부분 재조회는 retryOfSyncId와 retryScopes를 함께 전송한다. 이전 조회의 본인 소유권, 같은 동의 ID 집합, 현재 유효 동의 및 실패 범위를 서버가 검증한다. SUCCESS/EMPTY 범위를 다시 실행하지 않는다. 새 부분 재조회에는 새 Idempotency-Key, 동일 키·동일 본문 재전송은 기존 syncId 반환, 다른 본문은 409. 202는 QUEUED/RUNNING 접수 상태이며 완료는 API-04에서 확인한다. 조회 그룹 영속화 방식은 별도 검토.",
       "priority": "P0",
       "review": null
     },
@@ -65,7 +65,7 @@
       "response": "200 Sync (data)",
       "responseModel": "Sync",
       "errors": "공통 오류",
-      "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님.",
+      "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nscope 식별자는 기관:조회종류 형식으로 동일 그룹 내 유일하다. 재조회할 FAILED/PARTIAL/UNKNOWN 범위는 해당 문자열을 API-03 retryScopes로 전송한다.",
       "priority": "P0",
       "review": null
     },
@@ -81,7 +81,7 @@
       "response": "200 Assets (data)",
       "responseModel": "Assets",
       "errors": "공통 오류",
-      "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리.",
+      "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -97,7 +97,7 @@
       "response": "200 Goal (data)",
       "responseModel": "Goal",
       "errors": "SCORE_RANGE",
-      "description": "최신 기획의 첫 이용 단계에서 고객이 직접 목표 자산 구성 점수(1~6점)를 설정·저장한다. 현재 구성 점수와 구분하며 이번 월급 배분안 선택·수정으로 장기 목표를 자동 변경하지 않는다. 이전 기능 ID F05는 추적용 참고이며 개정 대상.",
+      "description": "최신 기획의 첫 이용 단계에서 고객이 직접 목표 자산 구성 점수(1~6점)를 설정·저장한다. 현재 구성 점수와 구분하며 이번 월급 배분안 선택·수정으로 장기 목표를 자동 변경하지 않는다. 이전 기능 ID F05는 추적용 참고이며 개정 대상. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -113,7 +113,7 @@
       "response": "200 Settings (data)",
       "responseModel": "Settings",
       "errors": "ACCOUNT_INELIGIBLE",
-      "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN.",
+      "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천의 생활비 계좌·알림 동의는 미설정이다. 예시에서 급여계좌를 생활비 계좌로 선택/알림 미동의를 가정하며 기존 데이터에 저장된 값이 아니다.",
       "priority": "P0",
       "review": null
     },
@@ -129,7 +129,7 @@
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
       "errors": "공통 오류",
-      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거.",
+      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -145,7 +145,7 @@
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
       "errors": "INVALID_SCHEDULE",
-      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외.",
+      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -161,7 +161,7 @@
       "response": "200 Classification (data)",
       "responseModel": "Classification",
       "errors": "CLASSIFICATION_CONFLICT",
-      "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음.",
+      "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -177,7 +177,7 @@
       "response": "200 Entry (data)",
       "responseModel": "Entry",
       "errors": "SETUP_INCOMPLETE",
-      "description": "필수 계좌·급여 설정·정기지출 확인 및 목표 구성 점수 설정을 첫 이용 흐름에 포함한다. 선택 기관 거절을 오류로 보지 않는다. 목표 미설정 고객은 임의 점수 대신 설정 화면으로 안내한다(건너뛰기 허용 여부는 UI 세부 확인). 같은 키 재요청은 기존 결과.",
+      "description": "필수 계좌·급여 설정·정기지출 확인 및 목표 구성 점수 설정을 첫 이용 흐름에 포함한다. 선택 기관 거절을 오류로 보지 않는다. 목표 미설정 고객은 임의 점수 대신 설정 화면으로 안내한다(건너뛰기 허용 여부는 UI 세부 확인). 같은 키 재요청은 기존 결과. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -193,7 +193,7 @@
       "response": "200 Matched (data)",
       "responseModel": "Matched",
       "errors": "EVENT_CONFLICT",
-      "description": "모의 은행 서버 전용; 고객 토큰 사용 금지. 회사·급여일·거래 분류·알림 동의 확인. 성과급·출장비·일반 송금 제외. eventId 중복 기존 결과, 본문 다르면 충돌. 이벤트 ID 보존 방식 확인.",
+      "description": "모의 은행 서버 전용; 고객 토큰 사용 금지. 회사·급여일·거래 분류·알림 동의 확인. 성과급·출장비·일반 송금 제외. eventId 중복 기존 결과, 본문 다르면 충돌. 이벤트 ID 보존 방식 확인. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 postedAt은 형식 테스트용 snapshot 시각이며 실제 급여 이벤트 시각이 아니다.\n\n기관 서버 전용 내부 API. 프론트엔드 호출 대상이 아니며 사용자 인증 토큰으로 호출할 수 없다.",
       "priority": "P0",
       "review": null
     },
@@ -205,11 +205,11 @@
       "path": "/api/v1/salaries/{salaryId}",
       "auth": "본인 JWT Bearer",
       "request": "본문 없음",
-      "requestFields": "본문 없음",
+      "requestFields": "없음 (응답 creditedDate 필수, creditedAt nullable)",
       "response": "200 Salary (data)",
       "responseModel": "Salary",
       "errors": "공통 오류",
-      "description": "실제 확인된 급여, 최신 자기 자금과 기존 확보금 대조. 동일 급여에 계획 존재 시 existingPlanId로 복귀. 미확인 한도 null.",
+      "description": "실제 확인된 급여, 최신 자기 자금과 기존 확보금 대조. 동일 급여에 계획 존재 시 existingPlanId로 복귀. 미확인 한도 null. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천에는 급여 날짜만 있고 trans_at은 null이다. 예시 creditedAt은 화면 형식 테스트에 한해 자료 기준시각을 넣었으며 실제 입금 시각이 아니다. 구현 시 날짜만 있는 원천의 처리 계약 확인 필요.\n\n입금 날짜는 creditedDate로 제공한다. 원천에서 실제 입금 시각을 알 수 없으면 creditedAt=null이며 기준시각을 입금시각으로 대체하지 않는다.",
       "priority": "P0",
       "review": null
     },
@@ -222,10 +222,10 @@
       "auth": "본인 JWT Bearer + Idempotency-Key",
       "request": "PlanInput",
       "requestFields": "salaryId:string, principalKrw:integer",
-      "response": "201 Plan (data)",
+      "response": "201 Plan (새 초안), 200 Plan (동일 요청)",
       "responseModel": "Plan",
       "errors": "EXCEEDS_AVAILABLE, DUPLICATE_PLAN",
-      "description": "선택 원금 >0, 급여 입금액·가용금액 이하. 미배분 월급은 생활비 재원에 한 번만 반영. 동일 급여 계획 유니크; 같은 요청 기존 결과(200), 다른 원금 충돌(409).",
+      "description": "선택 원금 >0, 급여 입금액·가용금액 이하. 미배분 월급은 생활비 재원에 한 번만 반영. 동일 급여 계획 유니크; 같은 요청 기존 결과(200), 다른 원금 충돌(409). 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -241,7 +241,7 @@
       "response": "202 Run (data)",
       "responseModel": "Run",
       "errors": "STALE_VERSION, RUN_ALREADY_RUNNING",
-      "description": "서버에서 계산·마스킹한 자료로 공통 분석→PREPARE→RESPOND→FINALIZE→COMPARE. 기본 10회 모델 호출은 내부. RUNNING 중 중복 실행 금지; 원인 해소 후 retryOfRunId로 재시도. 새 run ID 반환.",
+      "description": "서버에서 계산·마스킹한 자료로 공통 분석→PREPARE→RESPOND→FINALIZE→COMPARE. 기본 10회 모델 호출은 내부. RUNNING 중 중복 실행 금지; 원인 해소 후 retryOfRunId로 재시도. 새 run ID 반환. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -257,7 +257,7 @@
       "response": "200 Run (data)",
       "responseModel": "Run",
       "errors": "공통 오류",
-      "description": "현재 질문 최대 1개; phase/state 구분. 공개 발언만 seq로 표시하고 발언 수 고정 금지. 응답의 currentRunId가 변경되면 그 ID로 폴링. GET은 AI 추가 호출 없음.",
+      "description": "현재 질문 최대 1개; phase/state 구분. 공개 발언만 seq로 표시하고 발언 수 고정 금지. 응답의 currentRunId가 변경되면 그 ID로 폴링. GET은 AI 추가 호출 없음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -269,11 +269,11 @@
       "path": "/api/v1/runs/{runId}/questions/{questionId}/answers",
       "auth": "본인 JWT Bearer + Idempotency-Key",
       "request": "Answer",
-      "requestFields": "revision:integer, factPackVersion:nullable, answerType:string, optionId?:nullable, amountKrw?:nullable, globalApplicationConfirmed:boolean",
+      "requestFields": "revision, factPackVersion, answerType, globalApplicationConfirmed; OPTION이면 optionId만, DIRECT_AMOUNT이면 amountKrw만, SKIP이면 둘 다 없음",
       "response": "202 Run (data)",
       "responseModel": "Run",
       "errors": "STALE_VERSION, INVALID_ANSWER",
-      "description": "현재 OPEN 질문·revision·factPackVersion 검사. OPTION은 optionId, DIRECT_AMOUNT는 amountKrw, SKIP은 둘 다 없음. scope는 서버 결정. FACT/GLOBAL 변경 시 새 run/버전, LOCAL은 해당 캐릭터만; 응답 ID로 폴링.",
+      "description": "현재 OPEN 질문·revision·factPackVersion 검사. OPTION은 optionId, DIRECT_AMOUNT는 amountKrw, SKIP은 둘 다 없음. scope는 서버 결정. FACT/GLOBAL 변경 시 새 run/버전, LOCAL은 해당 캐릭터만; 응답 ID로 폴링. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nOPTION은 optionId만, DIRECT_AMOUNT는 amountKrw만, SKIP은 두 필드 모두 생략한다. null은 대체값으로 사용하지 않는다.",
       "priority": "P0",
       "review": null
     },
@@ -289,7 +289,7 @@
       "response": "200 Candidates (data)",
       "responseModel": "Candidates",
       "errors": "RUN_NOT_READY, STALE_VERSION",
-      "description": "COMPARE 완료 및 현재 run에서 조회. 세 안은 독립 전체 원금. 검증 통과한 안만 selectable=true. 실패한 안 표시/부분 선택 정책 미확정. 준비 중이면 409.",
+      "description": "COMPARE 완료 및 현재 run에서 조회. 세 안은 독립 전체 원금. 검증 통과한 안만 selectable=true. 실패한 안 표시/부분 선택 정책 미확정. 준비 중이면 409. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -305,7 +305,7 @@
       "response": "200 Plan (data)",
       "responseModel": "Plan",
       "errors": "STALE_VERSION, INVALID_CANDIDATE, SELECTION_LOCKED",
-      "description": "현재 동일 plan/run/revision/factPackVersion의 VALID 최종 후보만 선택. 최초 원안 불변, 승인 전 거래 항목 생성 금지. 동일 선택은 기존 결과; 다른 후보로 재선택 정책은 팀 확인(현재 보류).",
+      "description": "현재 동일 plan/run/revision/factPackVersion의 VALID 최종 후보만 선택. 최초 원안 불변, 승인 전 거래 항목 생성 금지. 동일 선택은 기존 결과; 다른 후보로 재선택 정책은 팀 확인(현재 보류). 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -321,7 +321,7 @@
       "response": "202 Run (data)",
       "responseModel": "Run",
       "errors": "STALE_VERSION, INVALID_EDIT",
-      "description": "기존 시트 201 Impact 대신 202 Run으로 접수, GET /runs/{runId}의 impact에서 결과 확인. 최초 원안 불변, 수정안 전체 신규 합계/일정/계약/견적/점수 서버 재계산. 위반 시 executable=false, 승인 불가. 새 금액·대상 임의 추가는 범위 협의.",
+      "description": "기존 시트 201 Impact 대신 202 Run으로 접수, GET /runs/{runId}의 impact에서 결과 확인. 최초 원안 불변, 수정안 전체 신규 합계/일정/계약/견적/점수 서버 재계산. 위반 시 executable=false, 승인 불가. 새 금액·대상 임의 추가는 범위 협의. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n기존 시트의 201 Impact 즉시 응답은 미확정 구안이다. 이 문서의 202 Run 접수·API-16 폴링 방식은 FE와 합의할 변경 제안이며 합의 후 적용한다. 접수 시 impact=null, 비교 완료 후 조회에서 impact를 반환한다.",
       "priority": "P0",
       "review": null
     },
@@ -334,10 +334,10 @@
       "auth": "본인 JWT Bearer + Idempotency-Key",
       "request": "Approve",
       "requestFields": "planVersion:integer, runId:string, revision:integer, confirmed:true",
-      "response": "201 Approval (data)",
+      "response": "201 Approval (신규 승인), 200 Approval (동일 요청)",
       "responseModel": "Approval",
       "errors": "STALE_VERSION, PLAN_NOT_EXECUTABLE",
-      "description": "현재 planVersion/run/revision 및 검증 완료, 고객 확인. 승인된 항목만 생성. KEEP은 송금 작업 아님. 동일 승인 반복은 200 기존 결과. approvalId 서버 발행 핸들 저장/유효성 확인 필요.",
+      "description": "현재 planVersion/run/revision 및 검증 완료, 고객 확인. 승인된 항목만 생성. KEEP은 송금 작업 아님. 동일 승인 반복은 200 기존 결과. approvalId 서버 발행 핸들 저장/유효성 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n동일 요청은 200 기존 결과. 재승인이 필요한 경우 기존 승인 효력을 종료하고 새로운 승인 요청·멱등 키로 동일 적용 계획의 미실행 잔여액에 대한 새 approvalId를 발급한다. 이미 성공한 실행은 보존한다. 세부 동시성 및 원자성은 ERD v2.1 STORAGE_CONTRACT를 따른다.",
       "priority": "P0",
       "review": null
     },
@@ -352,8 +352,8 @@
       "requestFields": "approvalId:string, planVersion:integer, checkRef:string, requestedKrw:integer, confirmed:true",
       "response": "202 Receipt (신규 접수), 200 Receipt (동일 요청 기존 상태)",
       "responseModel": "Receipt",
-      "errors": "QUOTE_CHANGED, ALREADY_EXECUTED, INSUFFICIENT_FUNDS, CHECK_EXPIRED, IDEMPOTENCY_CONFLICT, EXECUTION_IN_PROGRESS",
-      "description": "API-29의 유효 checkRef와 승인 ID·금액·버전을 대조하고 실행 직전 조건을 다시 검증한다. 요청액은 총 출금액. 신규 접수는 PENDING 기록을 별도 트랜잭션에서 커밋한 뒤 202로 반환한다. 금융 실행 성공은 금융 변경 및 성공 상태를 함께 커밋하고 실패 시 롤백 완료 후 독립 트랜잭션에서 FAILED/DEFERRED와 사유를 기록한다. 소유권 확인 후 기존 멱등 키를 먼저 조회하여 같은 경로·본문이면 현재 실행 ID와 상태를 200으로 반환(PENDING 포함, 재실행 없음). 기존 결과 조회에는 신규 요청용 견적 만료·버전 재검사를 적용하지 않는다. 동일 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT(타 고객 정보 미노출). 다른 키라도 동일 항목의 처리 중 실행은 409 EXECUTION_IN_PROGRESS(본인 기존 executionId 안내). 결과 확인 불가는 UNKNOWN/503, 신규 실행 금지. 실패·보류·부분 성공 후 고객의 새 실행은 API-29 최신 잔여액·조건 확인 및 고객 확인/필요 시 재승인 후 새 키 사용. 성공 금액만 반영하며 증권 입금은 매수 아님.",
+      "errors": "QUOTE_CHANGED, ALREADY_EXECUTED, INSUFFICIENT_FUNDS, CHECK_EXPIRED, IDEMPOTENCY_CONFLICT, EXECUTION_IN_PROGRESS (error.executionId 필수)",
+      "description": "API-29의 유효 checkRef와 승인 ID·금액·버전을 대조하고 실행 직전 조건을 다시 검증한다. 요청액은 총 출금액. 신규 접수는 PENDING 기록을 별도 트랜잭션에서 커밋한 뒤 202로 반환한다. 금융 실행 성공은 금융 변경 및 성공 상태를 함께 커밋하고 실패 시 롤백 완료 후 독립 트랜잭션에서 FAILED/DEFERRED와 사유를 기록한다. 소유권 확인 후 기존 멱등 키를 먼저 조회하여 같은 경로·본문이면 현재 실행 ID와 상태를 200으로 반환(PENDING 포함, 재실행 없음). 기존 결과 조회에는 신규 요청용 견적 만료·버전 재검사를 적용하지 않는다. 동일 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT(타 고객 정보 미노출). 다른 키라도 동일 항목의 처리 중 실행은 409 EXECUTION_IN_PROGRESS(본인 기존 executionId 안내). 결과 확인 불가는 UNKNOWN/503, 신규 실행 금지. 실패·보류·부분 성공 후 고객의 새 실행은 API-29 최신 잔여액·조건 확인 및 고객 확인/필요 시 재승인 후 새 키 사용. 성공 금액만 반영하며 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nitemId는 승인 이후 영구 저장된 항목의 lineId와 같다. 후보 카드의 임시 lineId를 사용하지 않는다.\n\n409 EXECUTION_IN_PROGRESS의 error.executionId는 본인 기존 실행 ID로 반드시 반환한다. 해당 ID를 API-23으로 조회하며 새 실행을 보내지 않는다.",
       "priority": "P0",
       "review": null
     },
@@ -369,7 +369,7 @@
       "response": "200 Receipt (data)",
       "responseModel": "Receipt",
       "errors": "공통 오류",
-      "description": "인증 고객의 기존 실행 상태 조회(부작용 없는 GET). DB 성공/부분 성공 상태는 SUCCEEDED/PARTIALLY_SUCCEEDED로 변환. FAILED/DEFERRED는 확정된 실패/보류 및 사유, 정상 처리 중 PENDING. 오래된 PENDING의 복구 또는 커밋 결과 확인이 끝나지 않아 현재 결과가 불명확하면 알려진 실행 ID의 UNKNOWN(실행/잔여액 미확인 null)으로 안내할 수 있다. DB 조회 자체 불가 시 503. 상태 복구는 서버에서 별도 수행하며 GET은 실행·재실행·상태 변경을 하지 않는다. PENDING/UNKNOWN에서는 기존 실행 결과를 확인하고 새 실행 금지. 부분 성공 후에는 실제 잔여액만 다시 확인. 증권입금 성공 후 후속 안내 가능.",
+      "description": "인증 고객의 기존 실행 상태 조회(부작용 없는 GET). DB 성공/부분 성공 상태는 SUCCEEDED/PARTIALLY_SUCCEEDED로 변환. FAILED/DEFERRED는 확정된 실패/보류 및 사유, 정상 처리 중 PENDING. 오래된 PENDING의 복구 또는 커밋 결과 확인이 끝나지 않아 현재 결과가 불명확하면 알려진 실행 ID의 UNKNOWN(실행/잔여액 미확인 null)으로 안내할 수 있다. DB 조회 자체 불가 시 503. 상태 복구는 서버에서 별도 수행하며 GET은 실행·재실행·상태 변경을 하지 않는다. PENDING/UNKNOWN에서는 기존 실행 결과를 확인하고 새 실행 금지. 부분 성공 후에는 실제 잔여액만 다시 확인. 증권입금 성공 후 후속 안내 가능. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -385,7 +385,7 @@
       "response": "200 Home (data)",
       "responseModel": "Home",
       "errors": "공통 오류",
-      "description": "승인·실제 성공 계획만 반영. 예정 지출·남은 생활비·사용액·별도 여유금. KEEP 항목은 pending 제외. 계획 없으면 금액 null.",
+      "description": "승인·실제 성공 계획만 반영. 예정 지출·남은 생활비·사용액·별도 여유금. KEEP 항목은 pending 제외. 계획 없으면 금액 null. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -401,9 +401,16 @@
       "response": "200 Calendar (data)",
       "responseModel": "Calendar",
       "errors": "INVALID_MONTH",
-      "description": "month=YYYY-MM KST, 예정·실제·추정 구분. 미선택 후보 제외. 원천/실행 중복 제거, 같은 날 입출금 시 파란 마커(IN), 상세 모두.",
+      "description": "month=YYYY-MM KST, 예정·실제·추정 구분. 미선택 후보 제외. 원천/실행 중복 제거, 같은 날 입출금 시 파란 마커(IN), 상세 모두. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
-      "review": null
+      "review": null,
+      "queryParams": [
+        {
+          "name": "month",
+          "required": true,
+          "format": "YYYY-MM"
+        }
+      ]
     },
     {
       "id": "API-26",
@@ -417,9 +424,25 @@
       "response": "200 History (data)",
       "responseModel": "History",
       "errors": "INVALID_CURSOR",
-      "description": "확정된 계획 최근순, 커서 페이지. 실제 성공한 금액만 actualExecutedKrw에 산입. 미선택/중간 분석 전체 이력 미노출.",
+      "description": "확정된 계획 최근순, 커서 페이지. 실제 성공한 금액만 actualExecutedKrw에 산입. 미선택/중간 분석 전체 이력 미노출. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
-      "review": null
+      "review": null,
+      "queryParams": [
+        {
+          "name": "cursor",
+          "required": false,
+          "type": "string",
+          "description": "직전 nextCursor"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      ]
     },
     {
       "id": "API-27",
@@ -433,7 +456,7 @@
       "response": "200 Detail (data)",
       "responseModel": "Detail",
       "errors": "공통 오류",
-      "description": "최초 선택 원안, 최신 수정안 및 실행 영수증 분리. 승인 전에는 실제 실행 항목이 없음. 다른 두 후보는 저장된 실제 자산/캘린더에 반영하지 않음.",
+      "description": "최초 선택 원안, 최신 수정안 및 실행 영수증 분리. 승인 전에는 실제 실행 항목이 없음. 다른 두 후보는 저장된 실제 자산/캘린더에 반영하지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
       "priority": "P0",
       "review": null
     },
@@ -448,8 +471,8 @@
       "requestFields": "loginId:string, password:string",
       "response": "200 LoginData (data)",
       "responseModel": "LoginData",
-      "errors": "INVALID_CREDENTIALS",
-      "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발.",
+      "errors": "INVALID_CREDENTIALS (401; 미등록/비밀번호 오류 동일)",
+      "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
       "priority": "P0",
       "review": null
     },
@@ -465,7 +488,7 @@
       "response": "200 ExecutionCheck (data)",
       "responseModel": "ExecutionCheck",
       "errors": "STALE_VERSION, PLAN_NOT_EXECUTABLE",
-      "description": "승인 항목만. KEEP 제외. 동일 항목에 처리 중인 실행 또는 미확정 실행 결과가 있으면 BLOCKED, checkRef=null, issues에 EXECUTION_IN_PROGRESS 사유를 표시하고 기존 실행 결과 확인을 안내한다. 결과 확인 전 새 실행 토큰 발급 금지. 당일 잔액·미실행액·약정·견적 및 실제 완료 대조. READY만 checkRef 발행, 변경 시 NEEDS_REVIEW 또는 BLOCKED, 실행 없음. checkRef 저장/서명·유효시간 정책 확인 필요.",
+      "description": "승인 항목만. KEEP 제외. 동일 항목에 처리 중인 실행 또는 미확정 실행 결과가 있으면 BLOCKED, checkRef=null, issues에 EXECUTION_IN_PROGRESS 사유를 표시하고 기존 실행 결과 확인을 안내한다. 결과 확인 전 새 실행 토큰 발급 금지. 당일 잔액·미실행액·약정·견적 및 실제 완료 대조. READY만 checkRef 발행, 변경 시 NEEDS_REVIEW 또는 BLOCKED, 실행 없음. checkRef 저장/서명·유효시간 정책 확인 필요. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 목표 설정값·인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nitemId는 승인 이후 영구 저장된 항목의 lineId와 같다. 후보 카드의 임시 lineId를 사용하지 않는다.\n\nREADY에서만 checkRef를 발급하며 requiresReapproval=false 및 expiresAt 필수. NEEDS_REVIEW/BLOCKED는 checkRef와 expiresAt 모두 null. 조건 변경으로 재승인이 필요하면 기존 승인을 무효화하고 같은 적용 계획의 미실행 잔여액에 대해 새 승인을 받아야 한다. 이후 API-29를 재호출한다. 완료 거래는 변경·재실행 금지. 토큰은 일회성이고 만료 및 발급 조건을 서버가 검증한다.",
       "priority": "P0",
       "review": null
     }
@@ -521,7 +544,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "EXECUTION_IN_PROGRESS이면 본인 기존 실행 ID 필수. 타 고객 ID는 반환 금지."
           },
           "affectedItemId": {
             "anyOf": [
@@ -552,7 +576,33 @@
           "code",
           "message"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "EXECUTION_IN_PROGRESS"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "required": [
+                "executionId"
+              ],
+              "properties": {
+                "executionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -758,12 +808,36 @@
             },
             "minItems": 1,
             "uniqueItems": true
+          },
+          "retryOfSyncId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "부분 재조회 대상인 이전 syncId. 기존 조회와 동일 고객 및 동일 동의 범위."
+          },
+          "retryScopes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "이전 API-04 응답의 FAILED/PARTIAL/UNKNOWN scope 식별자만 지정."
           }
         },
         "required": [
           "consentIds"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "dependentRequired": {
+          "retryOfSyncId": [
+            "retryScopes"
+          ],
+          "retryScopes": [
+            "retryOfSyncId"
+          ]
+        }
       }
     },
     {
@@ -773,7 +847,8 @@
         "properties": {
           "scope": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "기관과 조회 종류를 조합한 고유 식별자(예: BANK:ACCOUNT). 동일 syncId 내 유일하며 retryScopes에 그대로 사용."
           },
           "status": {
             "type": "string",
@@ -858,7 +933,7 @@
           "scopes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ScopeResult"
+              "$ref": "openapi.yaml#/components/schemas/ScopeResult"
             }
           }
         },
@@ -1178,19 +1253,19 @@
           "accounts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Account"
+              "$ref": "openapi.yaml#/components/schemas/Account"
             }
           },
           "holdings": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Holding"
+              "$ref": "openapi.yaml#/components/schemas/Holding"
             }
           },
           "groups": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AssetGroup"
+              "$ref": "openapi.yaml#/components/schemas/AssetGroup"
             }
           },
           "financialAssetsKrw": {
@@ -1292,7 +1367,7 @@
           "scoreDistribution": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AssetDistribution"
+              "$ref": "openapi.yaml#/components/schemas/AssetDistribution"
             },
             "maxItems": 6
           },
@@ -1310,7 +1385,7 @@
           "scopes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ScopeResult"
+              "$ref": "openapi.yaml#/components/schemas/ScopeResult"
             }
           },
           "asOf": {
@@ -1659,13 +1734,13 @@
           "schedules": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Expense"
+              "$ref": "openapi.yaml#/components/schemas/Expense"
             }
           },
           "needsClassification": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Unclear"
+              "$ref": "openapi.yaml#/components/schemas/Unclear"
             }
           }
         },
@@ -1684,7 +1759,7 @@
           "changes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ExpenseEdit"
+              "$ref": "openapi.yaml#/components/schemas/ExpenseEdit"
             },
             "minItems": 1
           }
@@ -1863,8 +1938,16 @@
             "minLength": 1
           },
           "creditedAt": {
-            "type": "string",
-            "format": "date-time"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실제 확인된 입금 시각. 날짜만 확인되면 null. 임의 시각을 만들지 않는다."
           },
           "amountKrw": {
             "type": "integer",
@@ -1906,6 +1989,11 @@
               "UNAVAILABLE",
               "ALREADY_PLANNED"
             ]
+          },
+          "creditedDate": {
+            "type": "string",
+            "format": "date",
+            "description": "실제 입금 날짜(KST)."
           }
         },
         "required": [
@@ -1916,7 +2004,8 @@
           "selectableMaxKrw",
           "currency",
           "existingPlanId",
-          "eligibility"
+          "eligibility",
+          "creditedDate"
         ],
         "additionalProperties": false
       }
@@ -2166,7 +2255,7 @@
           "choices": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/QuestionOption"
+              "$ref": "openapi.yaml#/components/schemas/QuestionOption"
             }
           },
           "allowDirectAmount": {
@@ -2334,7 +2423,95 @@
           "answerType",
           "globalApplicationConfirmed"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "answerType": {
+                  "const": "OPTION"
+                }
+              },
+              "required": [
+                "answerType"
+              ]
+            },
+            "then": {
+              "required": [
+                "optionId"
+              ],
+              "properties": {
+                "optionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "not": {
+                "required": [
+                  "amountKrw"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answerType": {
+                  "const": "DIRECT_AMOUNT"
+                }
+              },
+              "required": [
+                "answerType"
+              ]
+            },
+            "then": {
+              "required": [
+                "amountKrw"
+              ],
+              "properties": {
+                "amountKrw": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "not": {
+                "required": [
+                  "optionId"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answerType": {
+                  "const": "SKIP"
+                }
+              },
+              "required": [
+                "answerType"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "optionId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "amountKrw"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -2579,7 +2756,7 @@
           "effects": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FinancialEffect"
+              "$ref": "openapi.yaml#/components/schemas/FinancialEffect"
             }
           },
           "certainty": {
@@ -2639,7 +2816,7 @@
           "lines": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Line"
+              "$ref": "openapi.yaml#/components/schemas/Line"
             }
           },
           "premises": {
@@ -2678,7 +2855,7 @@
           "issues": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Issue"
+              "$ref": "openapi.yaml#/components/schemas/Issue"
             }
           },
           "targetScore": {
@@ -2784,7 +2961,7 @@
           "candidates": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Candidate"
+              "$ref": "openapi.yaml#/components/schemas/Candidate"
             },
             "maxItems": 3
           }
@@ -2887,7 +3064,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/EditLine"
+              "$ref": "openapi.yaml#/components/schemas/EditLine"
             },
             "minItems": 1
           }
@@ -2940,19 +3117,19 @@
           "original": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Line"
+              "$ref": "openapi.yaml#/components/schemas/Line"
             }
           },
           "edited": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Line"
+              "$ref": "openapi.yaml#/components/schemas/Line"
             }
           },
           "changes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Change"
+              "$ref": "openapi.yaml#/components/schemas/Change"
             }
           },
           "executable": {
@@ -2982,7 +3159,7 @@
           "issues": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Issue"
+              "$ref": "openapi.yaml#/components/schemas/Issue"
             }
           },
           "originalPostDepositScore": {
@@ -3135,7 +3312,7 @@
           "currentQuestion": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Question"
+                "$ref": "openapi.yaml#/components/schemas/Question"
               },
               {
                 "type": "null"
@@ -3145,13 +3322,13 @@
           "speeches": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Speech"
+              "$ref": "openapi.yaml#/components/schemas/Speech"
             }
           },
           "impact": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Impact"
+                "$ref": "openapi.yaml#/components/schemas/Impact"
               },
               {
                 "type": "null"
@@ -3161,7 +3338,7 @@
           "issues": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Issue"
+              "$ref": "openapi.yaml#/components/schemas/Issue"
             }
           }
         },
@@ -3242,7 +3419,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Line"
+              "$ref": "openapi.yaml#/components/schemas/Line"
             }
           }
         },
@@ -3410,7 +3587,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "READY에서만 발급되는 일회성 불투명 확인 토큰. 다른 상태에서는 null."
           },
           "status": {
             "type": "string",
@@ -3472,7 +3650,7 @@
           "quote": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/QuoteView"
+                "$ref": "openapi.yaml#/components/schemas/QuoteView"
               },
               {
                 "type": "null"
@@ -3500,7 +3678,7 @@
           "issues": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Issue"
+              "$ref": "openapi.yaml#/components/schemas/Issue"
             }
           }
         },
@@ -3520,7 +3698,62 @@
           "requiresReapproval",
           "issues"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "READY"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "checkRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "requiresReapproval": {
+                  "const": false
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "NEEDS_REVIEW",
+                    "BLOCKED"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "checkRef": {
+                  "type": "null"
+                },
+                "expiresAt": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -3771,7 +4004,7 @@
           "pending": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Action"
+              "$ref": "openapi.yaml#/components/schemas/Action"
             }
           },
           "currentSalaryId": {
@@ -3898,7 +4131,7 @@
           "entries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CalendarEntry"
+              "$ref": "openapi.yaml#/components/schemas/CalendarEntry"
             }
           }
         },
@@ -3922,13 +4155,13 @@
           "entries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CalendarEntry"
+              "$ref": "openapi.yaml#/components/schemas/CalendarEntry"
             }
           },
           "days": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CalendarDay"
+              "$ref": "openapi.yaml#/components/schemas/CalendarDay"
             }
           }
         },
@@ -4017,7 +4250,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/HistoryRow"
+              "$ref": "openapi.yaml#/components/schemas/HistoryRow"
             }
           },
           "nextCursor": {
@@ -4045,18 +4278,18 @@
         "type": "object",
         "properties": {
           "plan": {
-            "$ref": "#/components/schemas/Plan"
+            "$ref": "openapi.yaml#/components/schemas/Plan"
           },
           "original": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Line"
+              "$ref": "openapi.yaml#/components/schemas/Line"
             }
           },
           "latest": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Line"
+              "$ref": "openapi.yaml#/components/schemas/Line"
             }
           },
           "selectedRole": {
@@ -4077,7 +4310,7 @@
           "impact": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Impact"
+                "$ref": "openapi.yaml#/components/schemas/Impact"
               },
               {
                 "type": "null"
@@ -4087,7 +4320,7 @@
           "executions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Receipt"
+              "$ref": "openapi.yaml#/components/schemas/Receipt"
             }
           }
         },

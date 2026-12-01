@@ -16,3 +16,7 @@
 - [conflict](conflict.json)
 
 구조 검사: 48개 operation 요청/응답 예시 및 10개 기존 화면 예시의 제한적 Schema 검증, P01 원천 단순 합계와 후보 원금 합계 검사. 공식 OpenAPI 검증기·실제 계산·LLM·DB/API 실행 미수행.
+
+### 성공 계약 예시 구분
+
+OpenAPI의 `contract-demo-*`는 별도의 합성 계약 테스트로, 검증된 후보 선택 → 승인 → READY 실행 확인 → PENDING 실행 → 결과 조회를 연결한다. `executionPending.json`도 합성 계약용으로 변경했다. P01 원천·독립 검산 결과와 무관하며 P01의 미검증 후보는 선택·승인·실행할 수 없다.
