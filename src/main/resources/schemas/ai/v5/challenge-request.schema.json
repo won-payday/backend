@@ -57,7 +57,8 @@
             ]
           },
           "minItems": 3,
-          "maxItems": 3
+          "maxItems": 3,
+          "uniqueItems": true
         },
         "own_card": {
           "$ref": "public-card.schema.json"
@@ -85,7 +86,18 @@
           "maximum": 3
         },
         "referenced_speech": {
-          "$ref": "speech.schema.json"
+          "allOf": [
+            {
+              "$ref": "speech.schema.json"
+            },
+            {
+              "properties": {
+                "stage": {
+                  "const": "OPEN"
+                }
+              }
+            }
+          ]
         },
         "public_history": {
           "type": "array",

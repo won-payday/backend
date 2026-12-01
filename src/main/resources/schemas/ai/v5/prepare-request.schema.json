@@ -42,5 +42,196 @@
     "payload"
   ],
   "additionalProperties": false,
-  "$schema": "https://json-schema.org/draft/2020-12/schema"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "role": {
+            "const": "pudding"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "agent_type": {
+                "const": "pudding"
+              },
+              "private_answers": {
+                "items": {
+                  "properties": {
+                    "owner_agent": {
+                      "const": "pudding"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "LOCAL_PREFERENCE",
+                        "LOCAL_CONDITION"
+                      ]
+                    }
+                  }
+                }
+              },
+              "local_context": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "owner_agent": {
+                        "const": "pudding"
+                      },
+                      "constraints": {
+                        "items": {
+                          "properties": {
+                            "owner_agent": {
+                              "const": "pudding"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "role": {
+            "const": "wibee"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "agent_type": {
+                "const": "wibee"
+              },
+              "private_answers": {
+                "items": {
+                  "properties": {
+                    "owner_agent": {
+                      "const": "wibee"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "LOCAL_PREFERENCE",
+                        "LOCAL_CONDITION"
+                      ]
+                    }
+                  }
+                }
+              },
+              "local_context": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "owner_agent": {
+                        "const": "wibee"
+                      },
+                      "constraints": {
+                        "items": {
+                          "properties": {
+                            "owner_agent": {
+                              "const": "wibee"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "role": {
+            "const": "dooji"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "agent_type": {
+                "const": "dooji"
+              },
+              "private_answers": {
+                "items": {
+                  "properties": {
+                    "owner_agent": {
+                      "const": "dooji"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "LOCAL_PREFERENCE",
+                        "LOCAL_CONDITION"
+                      ]
+                    }
+                  }
+                }
+              },
+              "local_context": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "owner_agent": {
+                        "const": "dooji"
+                      },
+                      "constraints": {
+                        "items": {
+                          "properties": {
+                            "owner_agent": {
+                              "const": "dooji"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

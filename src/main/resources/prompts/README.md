@@ -1,17 +1,5 @@
 # AI 프롬프트 관리
 
-> **최신 기준은 [v5 최종 기획 검토안](personas-v5/README.md)입니다.** 아래 내용은 이전 계약의 보존본입니다. 기존 10회/RESPOND/FINALIZE·목표 점수·분석 이력 저장 규칙은 신규 구현에 사용하지 않습니다. 첨부 원문 대조 전 실제 호출 금지.
+현재 개발 검토 기준은 [v5 성향별 계약](../../../../docs/ai/personas-v5/README.md)과 [등록표](personas-v5/registry.json)입니다. 이전 v3/v4 프롬프트와 Schema 및 형식 예시는 [문서 보관소](../../../../docs/ai/archive/README.md)로 이동했습니다. 구버전 `loadWithCommon` 및 RESPOND/FINALIZE 호출을 사용하지 않습니다.
 
-## 기존 v3.0.0 리뷰 기준선 (이전 설계)
-
-Notion의 최신 v3 원문 5개를 그대로 등록(끝 개행만 추가). 기본 실행 후보는 분야별 전문 AI 3개 + 총괄 AI. 아직 팀 승인 및 실제 연결 전이다. v1/v2는 Notion에 보존. 성향별 3개는 docs/ai/alternatives/strategy/에 참고용 보존, 기본 classpath 호출 제외.
-
-| 역할 | 경로 |
-|---|---|
-| common | [common/financial-rules.md](common/financial-rules.md) |
-| cashflow | [cashflow/system.md](cashflow/system.md) |
-| debt | [debt/system.md](debt/system.md) |
-| saving-investment | [saving-investment/system.md](saving-investment/system.md) |
-| supervisor | [supervisor/system.md](supervisor/system.md) |
-
-PR #38의 PromptLoader.loadWithCommon(rolePath)로 공통 규칙+역할 프롬프트를 조합하고, 서버가 선택한 출력 schema와 역할별 입력 JSON을 별도로 전달한다. 현재 LlmClient는 문자열 호출만 제공하므로 JSON 파싱/검증/DTO/호출 순서는 후속 구현이다. [계약 문서](../../../../docs/ai/AI_CONTRACT.md) 참고. 키/개인정보/검산 정답을 프롬프트 또는 로그에 넣지 않는다. 변경 시 프롬프트·schema·DTO·fixture·변경 이력 동시 검토.
+v5도 첨부 원문 대조 및 팀 승인 전 실제 호출하지 않습니다(`activation_allowed: false`). #65의 기존 로더·입력 조립·테스트를 최신 계약에 맞춰 전환해야 합니다. 실제 모델 호출, 고객 정보 및 검산 정답 로그 노출 금지.

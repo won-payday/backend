@@ -57,7 +57,8 @@
             ]
           },
           "minItems": 3,
-          "maxItems": 3
+          "maxItems": 3,
+          "uniqueItems": true
         },
         "own_card": {
           "$ref": "public-card.schema.json"
@@ -91,7 +92,18 @@
           "$ref": "speech.schema.json"
         },
         "own_opening": {
-          "$ref": "speech.schema.json"
+          "allOf": [
+            {
+              "$ref": "speech.schema.json"
+            },
+            {
+              "properties": {
+                "stage": {
+                  "const": "OPEN"
+                }
+              }
+            }
+          ]
         },
         "max_chars": {
           "const": 80
@@ -110,7 +122,96 @@
         "own_opening",
         "max_chars"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "turn_no": {
+                "const": 5
+              }
+            },
+            "required": [
+              "turn_no"
+            ]
+          },
+          "then": {
+            "properties": {
+              "responds_to": {
+                "const": 4
+              },
+              "referenced_speech": {
+                "properties": {
+                  "turn_no": {
+                    "const": 4
+                  },
+                  "stage": {
+                    "const": "CHALLENGE"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "turn_no": {
+                "const": 7
+              }
+            },
+            "required": [
+              "turn_no"
+            ]
+          },
+          "then": {
+            "properties": {
+              "responds_to": {
+                "const": 6
+              },
+              "referenced_speech": {
+                "properties": {
+                  "turn_no": {
+                    "const": 6
+                  },
+                  "stage": {
+                    "const": "CHALLENGE"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "turn_no": {
+                "const": 9
+              }
+            },
+            "required": [
+              "turn_no"
+            ]
+          },
+          "then": {
+            "properties": {
+              "responds_to": {
+                "const": 8
+              },
+              "referenced_speech": {
+                "properties": {
+                  "turn_no": {
+                    "const": 8
+                  },
+                  "stage": {
+                    "const": "CHALLENGE"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "required": [

@@ -54,7 +54,8 @@
             ]
           },
           "minItems": 3,
-          "maxItems": 3
+          "maxItems": 3,
+          "uniqueItems": true
         },
         "own_card": {
           "$ref": "public-card.schema.json"

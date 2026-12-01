@@ -223,84 +223,7 @@
     "earmarks": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "earmark_ref": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
-          },
-          "account_ref": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
-          },
-          "obligation_ref": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purpose": {
-            "type": "string",
-            "enum": [
-              "LIVING",
-              "EXTRA_CASH",
-              "DEBT",
-              "SAVING",
-              "OTHER"
-            ]
-          },
-          "remaining_krw": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "certainty": {
-            "type": "string",
-            "enum": [
-              "confirmed",
-              "estimated",
-              "conditional",
-              "unknown"
-            ]
-          },
-          "evidence_refs": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
-            }
-          }
-        },
-        "required": [
-          "earmark_ref",
-          "account_ref",
-          "obligation_ref",
-          "purpose",
-          "remaining_krw",
-          "certainty",
-          "evidence_refs"
-        ],
-        "additionalProperties": false
+        "$ref": "earmark.schema.json"
       }
     },
     "options": {
@@ -665,6 +588,10 @@
               "maxLength": 128,
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
             }
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -870,6 +797,10 @@
               "maxLength": 128,
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
             }
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [

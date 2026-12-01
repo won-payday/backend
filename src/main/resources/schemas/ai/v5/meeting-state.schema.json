@@ -29,7 +29,8 @@
         ]
       },
       "minItems": 3,
-      "maxItems": 3
+      "maxItems": 3,
+      "uniqueItems": true
     },
     "cards": {
       "type": "array",
@@ -66,5 +67,66 @@
     "state"
   ],
   "additionalProperties": false,
-  "$schema": "https://json-schema.org/draft/2020-12/schema"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "READY"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turns": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "IN_PROGRESS"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turns": {
+            "minItems": 1,
+            "maxItems": 8
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "COMPLETE"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turns": {
+            "minItems": 9,
+            "maxItems": 9
+          }
+        }
+      }
+    }
+  ]
 }

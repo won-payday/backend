@@ -92,5 +92,166 @@
     "global_application_confirmed",
     "scenario_id"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "answer_type": {
+            "const": "DIRECT_AMOUNT"
+          }
+        },
+        "required": [
+          "answer_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "option_id": {
+            "type": "null"
+          },
+          "amount_krw": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_type": {
+            "const": "SKIP"
+          }
+        },
+        "required": [
+          "answer_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "option_id": {
+            "type": "null"
+          },
+          "amount_krw": {
+            "type": "null"
+          },
+          "global_application_confirmed": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_type": {
+            "const": "OPTION"
+          }
+        },
+        "required": [
+          "answer_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "option_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "FACT"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "GLOBAL_CONSTRAINT"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "LOCAL_PREFERENCE"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "string",
+            "enum": [
+              "pudding",
+              "wibee",
+              "dooji"
+            ]
+          },
+          "global_application_confirmed": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "LOCAL_CONDITION"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "owner_agent": {
+            "type": "string",
+            "enum": [
+              "pudding",
+              "wibee",
+              "dooji"
+            ]
+          },
+          "global_application_confirmed": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
 }

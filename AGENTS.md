@@ -55,7 +55,7 @@
 ## AI 내부 계약 참조 규칙
 
 - AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. [v5 성향별 계약](docs/ai/personas-v5/README.md)은 최신 최종 기획 검토안이며 첨부 원문 대조·팀 리뷰 전 실제 호출 금지입니다. 내부 AI snake_case, REST camelCase. v3/v4는 이전 이력입니다.
-- 역할별 프롬프트와 JSON Schema, Java DTO, 관련 검증 및 독립 기대값 fixture를 함께 변경합니다. AI 원본 응답을 바로 API로 전달하거나 실행 승인으로 간주하지 않습니다. 새 의존성/실제 모델 호출은 별도 승인 범위에서 수행합니다.
+- 미승인 계약 제안은 프롬프트·JSON Schema·형식 테스트와 미확정 사항을 함께 리뷰합니다. 승인 후 실제 호출 구현에서 Java DTO·검증·독립 검산 fixture까지 정합화합니다. 형식 예시는 금융 정답이 아닙니다. AI 원본 응답을 바로 API로 전달하거나 실행 승인으로 간주하지 않습니다. 새 의존성/실제 모델 호출은 별도 승인 범위에서 수행합니다.
 
 ## 인프라 연동
 

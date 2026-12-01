@@ -87,6 +87,10 @@
                       "maxLength": 128,
                       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
                     }
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [
@@ -217,6 +221,10 @@
                       "maxLength": 128,
                       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
                     }
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [
