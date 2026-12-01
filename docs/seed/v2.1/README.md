@@ -69,4 +69,4 @@ Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하
 
 ## 시연 로그인 활성화
 
-기본 적재·검증은 P01~P05 비활성 상태에서 수행합니다. 검토 DB에서는 [활성화 스크립트](../../../scripts/activate_demo_account.py)를 사용합니다. 현재 이 스크립트와 Seed 검증 SQL은 payday_seed_review 전용입니다. DEV용 실행 가드를 임의로 제거하지 말고 #13에서 실제 접속 대상 및 빈 스키마·무결성 확인과 최초 적재 절차를 마련합니다. F01 실제 로그인은 #15에서 검증합니다. [DEV 운영안](DEMO_SETUP.md) 참고.
+기본 적재·검증은 P01~P05 비활성 상태에서 수행합니다. 검토 DB에서는 [활성화 스크립트](../../../scripts/activate_demo_account.py)를 사용합니다. 원본 검토 SQL 및 활성화 스크립트의 기본 실행은 payday_seed_review 전용입니다. 실제 빈 DEV에는 #13의 [명시적 최초 적재 및 복구 절차](../../erd/v2.1/DB_REVIEW_WORKFLOW.md)를 따른 후 승인된 `--dev` 계정 활성화 경로만 사용합니다. 실제 환경 변경 승인 없이 실행 가드를 제거하지 않습니다. F01 실제 로그인은 #15에서 검증합니다. [DEV 운영안](DEMO_SETUP.md) 참고.

@@ -69,6 +69,7 @@
 
 - 생성자 주입(`@RequiredArgsConstructor`)을 씁니다. 필드 주입(`@Autowired` 필드)은 쓰지 않습니다.
 - Controller에는 비즈니스 로직을 두지 않습니다. 검증은 DTO의 Bean Validation으로 합니다.
+- 고객 소유 금융정보·설정·분석·계획·승인·실행의 서비스 조회/변경은 검증된 인증 주체의 내부 고객 ID를 사용하고 `findOwnedById`, `findAllOwnedByUserId` 또는 동등한 소유권 조건 조회를 거칩니다. 요청의 고객 ID나 ID만으로 호출하는 기본 `findById`, `findAll`, `deleteById` 등으로 권한을 우회하지 않습니다. 로그인 ID 조회, 공개 상품 마스터, 승인된 내부 배치 등 고객 소유 데이터가 아닌 경로는 용도에 맞게 구분합니다. 타 고객 ID 교체 및 목록 노출·변경 거절을 서비스/API에서 검증합니다.
 - Entity를 API 응답으로 바로 반환하지 않고 DTO로 변환합니다.
 - 예외는 `global/exception`의 공통 예외와 에러 코드를 사용합니다.
 - 주석과 테스트 이름(`@DisplayName`)은 한국어로 씁니다.

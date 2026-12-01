@@ -4,21 +4,22 @@ Python 3 및 psql이 필요하며 해시는 CLI 인자 대신 COPY 표준 입력
 """
 import os
 import re
-import shutil
-import subprocess
 import sys
 
-DB = "payday_seed_review"
-if os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != DB:
+# 기본 실행은 #60의 검토 DB 전용이다. DEV는 #13의 명시적 확인 경로만 사용한다.
+if sys.argv[1:] not in ([], ["--review"], ["--dev"]):
+    raise SystemExit("사용법: activate_demo_account.py [--review | --dev]")
+mode = "dev" if sys.argv[1:] == ["--dev"] else "review"
+from dev_seed_v21 import target, begin, lock_all, schema_checks, verify_seed, literal, run_psql
+connection = target(mode, "activate")
+DB = connection[2]
+full_schema = bool(sys.argv[1:])
+if mode == "review" and os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != "payday_seed_review":
     raise SystemExit("전용 시연 검토 DB 사용 확인값이 필요합니다.")
-if os.environ.get("PGDATABASE") != DB or not os.environ.get("PGHOST") or not os.environ.get("PGUSER"):
-    raise SystemExit("승인된 격리 인스턴스의 PGDATABASE=payday_seed_review, PGHOST, PGUSER를 설정하세요.")
 hash_value = os.environ.get("PAYDAY_DEMO_PASSWORD_HASH", "")
 # Raw BCrypt cost 10~14 (#15 인증 인코더 계약 제안).
 if not re.fullmatch(r"\$2[aby]\$(?:10|11|12|13|14)\$[./A-Za-z0-9]{53}", hash_value):
     raise SystemExit("유효한 형식의 raw BCrypt 해시(cost 10~14)가 필요합니다. 평문이나 기본값은 허용하지 않습니다.")
-if shutil.which("psql") is None:
-    raise SystemExit("PostgreSQL psql 클라이언트를 설치하세요.")
 sql = """BEGIN;
 SET LOCAL search_path TO public, pg_temp;
 SET LOCAL lock_timeout TO '5s';
@@ -63,19 +64,16 @@ BEGIN
 END $activate$;
 COMMIT;
 """
-env = dict(os.environ)
-# 하위 프로세스 환경에 인증값을 전달하지 않는다. psql에는 COPY 표준 입력으로 전달한다.
-env.pop("PAYDAY_DEMO_PASSWORD_HASH", None)
-env.pop("PAYDAY_DEMO_DB_CONFIRM", None)
-try:
-    result = subprocess.run(
-        ["psql", "-X", "-w", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB, "-f", "-"],
-        input=sql, text=True, encoding="utf-8", env=env, capture_output=True, timeout=30,
-        check=False,
-    )
-except (OSError, subprocess.TimeoutExpired):
-    raise SystemExit("시연 계정 활성화를 확인하지 못했습니다. 인증값을 출력하지 말고 격리 DB 상태를 확인하세요.")
-if result.returncode:
-    # DB 오류 정보에 COPY 입력이 포함될 수 있으므로 원본 stdout/stderr는 출력하지 않는다.
-    raise SystemExit("시연 계정 활성화가 거부되었거나 확인되지 않았습니다. 전용 DB, 초기 Seed 상태와 권한을 확인하세요.")
+# 원본 검토용 계정 변경 본문은 보존한다. 명시적으로 확인한 DB의 전체 초기 상태를
+# 같은 트랜잭션에서 검사한 뒤 변경한다. 해시/원본 오류 로그는 출력하지 않는다.
+if (sql.count("BEGIN;\n") != 1 or sql.count("\nCOMMIT;\n") != 1
+        or sql.count("current_database() <> 'payday_seed_review'") != 1):
+    raise SystemExit("활성화 SQL의 외부 트랜잭션 또는 DB 가드가 변경되었습니다.")
+body = sql.removeprefix("BEGIN;\n").removesuffix("COMMIT;\n")
+body = body.replace("current_database() <> 'payday_seed_review'",
+                    "current_database() <> " + literal(DB), 1)
+payload = (begin(connection, "activate", mode=mode) + lock_all()
+           + (schema_checks(full=True) if full_schema else "")
+           + verify_seed(connection) + body + "\nCOMMIT;\n")
+run_psql(connection, payload)
 print("시연 계정 활성화 완료: P01 → payday (동일 내부 ID 유지).")

@@ -1,0 +1,252 @@
+name: JPA Seed 검증
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'src/main/java/**'
+      - 'src/test/java/**'
+      - 'src/test/resources/fixtures/verification/v2.1/**'
+      - 'scripts/test_dev_seed_v21.py'
+      - 'docs/erd/**'
+      - 'docs/seed/**'
+      - 'scripts/dev_seed_v21.py'
+      - 'scripts/project_seed_v21.py'
+      - 'scripts/activate_demo_account.py'
+      - '.github/workflows/jpa-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jpa-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hibernate-generated-seed:
+    name: 실제 Hibernate 스키마 보완 및 최초 적재 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payday_seed_review
+          POSTGRES_USER: wlp
+          POSTGRES_PASSWORD: payday-review-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlp -d payday_seed_review"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: wlp
+      PAYDAY_JPA_TEST_DB_PASSWORD: payday-review-ci-only
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: payday_seed_review
+      PGUSER: wlp
+      PGPASSWORD: payday-review-ci-only
+      PAYDAY_DEMO_DB_CONFIRM: payday_seed_review
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 참고 DDL 없이 Hibernate로 실제 스키마 생성
+        env:
+          PAYDAY_JPA_CREATE_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY
+      - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/dev_seed_v21.py scripts/activate_demo_account.py scripts/project_seed_v21.py
+          python3 -m unittest discover -s scripts -p 'test_dev_seed_v21.py'
+          # 격리 CI의 실제 PostgreSQL에서 식별값 일치/불일치 SQL을 검증한다.
+          # DEV 명령 경로 자체를 허용하는 것이 아니라 begin()의 DB 가드만 테스트한다.
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os
+          import subprocess
+          from dev_seed_v21 import begin, run_psql
+          conn = tuple(os.environ[key] for key in ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER"))
+          assert conn[0] == "127.0.0.1" and conn[2] == "payday_seed_review"
+          def scalar(query):
+              return subprocess.check_output(["psql", "-X", "-w", "-Atc", query], text=True).strip()
+          system_id = scalar("SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+          db_oid = scalar("SELECT oid::text FROM pg_catalog.pg_database WHERE datname=current_database()")
+          os.environ["PAYDAY_DEV_SYSTEM_IDENTIFIER"] = system_id
+          os.environ["PAYDAY_DEV_DATABASE_OID"] = db_oid
+          def verify_identity():
+              run_psql(conn, begin(conn, "check", read_only=True, mode="dev") + "ROLLBACK;", show_review_errors=True)
+          verify_identity()
+          for key, actual in (("PAYDAY_DEV_SYSTEM_IDENTIFIER", system_id), ("PAYDAY_DEV_DATABASE_OID", db_oid)):
+              os.environ[key] = "1" if actual != "1" else "2"
+              try:
+                  verify_identity()
+              except SystemExit:
+                  pass
+              else:
+                  raise AssertionError("불일치 식별값이 허용되었습니다: " + key)
+              finally:
+                  os.environ[key] = actual
+          verify_identity()
+          PY
+          python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
+          cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
+          python3 scripts/dev_seed_v21.py --mode review --action inventory
+          python3 scripts/dev_seed_v21.py --mode review --action inspect
+          # CI 합성 스키마만 의도적으로 변경하여 실제 카탈로그 비교의 거부 경로를 재현한다.
+          expect_rejected() {
+            local action="$1" expected="$2" output
+            if output="$(python3 scripts/dev_seed_v21.py --mode review --action "$action" 2>&1)"; then
+              echo "잘못된 스키마가 허용되었습니다: $action"; exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -Fq "$expected" <<< "$output"
+          }
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.loan RENAME CONSTRAINT ck_loan_erd_v21 TO ck_ci_original_loan;
+          ALTER TABLE public.loan ADD CONSTRAINT ck_loan_erd_v21 CHECK (true);
+          SQL
+          expect_rejected inspect 'Missing or invalid CHECK: loan'
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.loan DROP CONSTRAINT ck_loan_erd_v21;
+          ALTER TABLE public.loan RENAME CONSTRAINT ck_ci_original_loan TO ck_loan_erd_v21;
+          ALTER TABLE public.payday_setting ADD CONSTRAINT fk_ci_bad_salary FOREIGN KEY (user_id, salary_account_id) REFERENCES public.bank_account (user_id,id) ON DELETE CASCADE;
+          SQL
+          expect_rejected constraints 'Unexpected composite FK semantics: fk_v21_01_payday_setting'
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_constraint WHERE conname='fk_ci_bad_salary' AND confdeltype='c'")" = 1
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_constraint WHERE conname='fk_v21_01_payday_setting'")" = 0
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.payday_setting DROP CONSTRAINT fk_ci_bad_salary'
+          if python3 scripts/dev_seed_v21.py --mode dev --action seed; then
+            echo 'DEV 모드에서 검토 DB가 허용되었습니다'; exit 1
+          fi
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo '필수 제약 보완 전 적재가 허용되었습니다'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          # 정상 FK와 잘못된 FK가 같이 존재하거나, 인덱스 리터럴이 다르면 거부한다.
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.payday_setting ADD CONSTRAINT fk_ci_bad_salary FOREIGN KEY (user_id, salary_account_id) REFERENCES public.bank_account (user_id,id) ON UPDATE CASCADE DEFERRABLE;
+          SQL
+          expect_rejected check 'Missing composite FK: payday_setting user_id, salary_account_id'
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.payday_setting DROP CONSTRAINT fk_ci_bad_salary;
+          ALTER INDEX public.ux_execution_pending_item RENAME TO ux_ci_original_pending_item;
+          CREATE UNIQUE INDEX ux_execution_pending_item ON public.allocation_execution (item_id) WHERE execution_kind='MOCK_APPROVED' AND status='PEN DING';
+          SQL
+          expect_rejected check 'Missing or invalid partial unique index: ux_execution_pending_item'
+          expect_rejected constraints 'Unexpected partial unique index definition: ux_execution_pending_item'
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_index WHERE indexrelid='public.ux_execution_pending_item'::regclass AND pg_get_expr(indpred,indrelid) LIKE '%PEN DING%'")" = 1
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          DROP INDEX public.ux_execution_pending_item;
+          ALTER INDEX public.ux_ci_original_pending_item RENAME TO ux_execution_pending_item;
+          SQL
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          # 격리 CI에서만 P03 삽입 실패를 유도하여 상품과 고객이 함께 롤백되는지 확인한다.
+          psql -X -w -q -v ON_ERROR_STOP=1 -c "ALTER TABLE public.users ADD CONSTRAINT ck_ci_seed_rollback CHECK (login_id <> 'P03')"
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo '롤백 유도 테스트에서 적재가 성공했습니다'; exit 1
+          fi
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          DO $verify$
+          DECLARE t record; n bigint;
+          BEGIN
+            FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
+              EXECUTE format('SELECT count(*) FROM public.%I', t.tablename) INTO n;
+              IF n <> 0 THEN RAISE EXCEPTION '부분 적재 발생: %', t.tablename; END IF;
+            END LOOP;
+          END $verify$;
+          ALTER TABLE public.users DROP CONSTRAINT ck_ci_seed_rollback;
+          SQL
+          python3 scripts/dev_seed_v21.py --mode review --action seed
+          if python3 scripts/dev_seed_v21.py --mode review --action seed; then
+            echo '중복 최초 적재가 허용되었습니다'; exit 1
+          fi
+          if python3 scripts/dev_seed_v21.py --mode review --action constraints; then
+            echo '데이터가 존재하는 DB의 초기 보완이 허용되었습니다'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/verify_hibernate_constraints.sql
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: Hibernate 재시작 후 JPA 조회 및 소유권 검증
+        env:
+          PAYDAY_JPA_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*SeedJpaReadIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*SeedJpaReadIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 4 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 격리 백업 및 복원 검증
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          # 합성 CI DB에서만 덤프를 생성하고 별도 빈 복구 검증 DB에 복원한다.
+          docker exec "$PG_CONTAINER" pg_dump -U wlp -d payday_seed_review -Fc --no-owner --no-privileges > "$tmp/seed.dump"
+          docker exec "$PG_CONTAINER" createdb -U wlp payday_seed_recovery_review
+          docker exec -i "$PG_CONTAINER" pg_restore -U wlp -d payday_seed_recovery_review --no-owner --no-privileges --exit-on-error --single-transaction < "$tmp/seed.dump"
+          for db in payday_seed_review payday_seed_recovery_review; do
+            docker exec -i "$PG_CONTAINER" psql -X -q -At -U wlp -d "$db" -v ON_ERROR_STOP=1 \
+              < docs/erd/v2.1/verify_backup_roundtrip.sql > "$tmp/$db.txt"
+          done
+          # 불일치한 종류/테이블/제약 키를 출력한다. 차이를 무시하거나 통과 처리하지 않는다.
+          if ! cmp -s "$tmp/payday_seed_review.txt" "$tmp/payday_seed_recovery_review.txt"; then
+            diff -u "$tmp/payday_seed_review.txt" "$tmp/payday_seed_recovery_review.txt" || true
+            echo '백업 복원 후 원본과 복원본의 데이터 또는 카탈로그가 일치하지 않습니다.'
+            exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 39
+          echo '격리 DB 백업/복구의 전체 행, 컬럼, 제약, 인덱스 및 시퀀스 대조 완료'
+      - name: 신규 적재 경로의 시연 계정 활성화 확인
+        run: |
+          set -euo pipefail
+          p01_id="$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='P01'")"
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
+          export PAYDAY_DEMO_PASSWORD_HASH="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          if PAYDAY_DEMO_PASSWORD_HASH=invalid python3 scripts/activate_demo_account.py --review; then
+            echo '잘못된 해시가 허용되었습니다'; exit 1
+          fi
+          python3 scripts/activate_demo_account.py --review
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 10))")"
+          test "$retry_hash" != "$PAYDAY_DEMO_PASSWORD_HASH"
+          if PAYDAY_DEMO_PASSWORD_HASH="$retry_hash" python3 scripts/activate_demo_account.py --review; then
+            echo '중복 계정 활성화가 허용되었습니다'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          unset retry_hash PAYDAY_DEMO_PASSWORD_HASH
+          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='payday' AND email='p01@example.invalid'")" = "$p01_id"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users")" = 5
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id IN ('P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 4
+          test "$(psql -X -w -Atc "SELECT count(*) FROM finance_connection WHERE status='CONNECTED'")" = 0
+          test "$(psql -X -w -Atc "SELECT count(*) FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL")" = 0
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'
