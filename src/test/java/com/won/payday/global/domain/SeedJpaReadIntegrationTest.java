@@ -2,6 +2,8 @@ package com.won.payday.global.domain;
 
 import com.won.payday.member.repository.PaydayUserRepository;
 import java.util.List;
+import java.util.Map;
+import tools.jackson.databind.json.JsonMapper;
 import com.won.payday.account.repository.SavingsDepositRepository;
 import com.won.payday.allocation.repository.FundReservationRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
@@ -36,6 +38,36 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "PAYDAY_JPA_INTEGRATION_TEST", matches = "true")
 @Transactional(readOnly = true)
 class SeedJpaReadIntegrationTest {
+    // #60의 승인·병합된 합성 원천과 정적 검증 값의 고정본을 읽는다.
+    // 이 테스트는 DB 적재/조회 보존 검증이며 금융 계산 자체의 독립 검산이 아니다.
+    private static final SeedExpectations EXPECTED = loadExpectations();
+
+    private record SeedExpectations(
+        Map<String, String> provenance,
+        long totalTables, long totalRows, Map<String, Long> tableCounts,
+        List<String> loginIds, Map<String, OwnerCounts> ownerCounts,
+        AccountExpectation salaryAccount,
+        Map<String, ReservationExpectation> reservations,
+        Map<String, ScoreExpectation> scoreEvidence,
+        Map<String, String> holdingEvidence
+    ) {}
+    private record OwnerCounts(int bankAccounts, int bankTransactions, int loans, int quotes, int holdings) {}
+    private record AccountExpectation(String key, long balance, long withdrawableAmount) {}
+    private record ReservationExpectation(String key, long remainingAmount, String sourceType) {}
+    private record ScoreExpectation(int grade, int internalScore) {}
+
+    private static SeedExpectations loadExpectations() {
+        try (var input = SeedJpaReadIntegrationTest.class.getResourceAsStream(
+                "/fixtures/verification/v2.1/seed-read-expected.json")) {
+            if (input == null) {
+                throw new IllegalStateException("Seed 조회 기대값 fixture 누락");
+            }
+            return JsonMapper.builder().build().readValue(input, SeedExpectations.class);
+        } catch (Exception e) {
+            throw new IllegalStateException("Seed 조회 기대값 fixture 읽기 실패", e);
+        }
+    }
+
     @DynamicPropertySource
     static void localDatabase(DynamicPropertyRegistry registry) {
         String url = System.getenv("PAYDAY_JPA_TEST_DB_URL");
@@ -72,46 +104,20 @@ class SeedJpaReadIntegrationTest {
     @DisplayName("Hibernate 재기동 후 v2.1 Seed의 39개 테이블 및 총 515행 검증")
     void seededTableCounts() {
         assertEquals("payday_seed_review", jdbc.queryForObject("SELECT current_database()", String.class));
-        assertEquals(39L, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'", Long.class));
-        assertEquals(5L, jdbc.queryForObject("SELECT COUNT(*) FROM public.users", Long.class), "users");
-        assertEquals(6L, jdbc.queryForObject("SELECT COUNT(*) FROM public.bank_account", Long.class), "bank_account");
-        assertEquals(5L, jdbc.queryForObject("SELECT COUNT(*) FROM public.payday_setting", Long.class), "payday_setting");
-        assertEquals(78L, jdbc.queryForObject("SELECT COUNT(*) FROM public.finance_sync", Long.class), "finance_sync");
-        assertEquals(106L, jdbc.queryForObject("SELECT COUNT(*) FROM public.bank_transaction", Long.class), "bank_transaction");
-        assertEquals(15L, jdbc.queryForObject("SELECT COUNT(*) FROM public.expense_schedule", Long.class), "expense_schedule");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.auto_transfer", Long.class), "auto_transfer");
-        assertEquals(5L, jdbc.queryForObject("SELECT COUNT(*) FROM public.financial_product", Long.class), "financial_product");
-        assertEquals(8L, jdbc.queryForObject("SELECT COUNT(*) FROM public.product_code", Long.class), "product_code");
-        assertEquals(9L, jdbc.queryForObject("SELECT COUNT(*) FROM public.product_terms", Long.class), "product_terms");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.product_rate_option", Long.class), "product_rate_option");
-        assertEquals(4L, jdbc.queryForObject("SELECT COUNT(*) FROM public.savings_contract", Long.class), "savings_contract");
-        assertEquals(8L, jdbc.queryForObject("SELECT COUNT(*) FROM public.savings_benefit", Long.class), "savings_benefit");
-        assertEquals(8L, jdbc.queryForObject("SELECT COUNT(*) FROM public.savings_benefit_progress", Long.class), "savings_benefit_progress");
-        assertEquals(36L, jdbc.queryForObject("SELECT COUNT(*) FROM public.savings_deposit", Long.class), "savings_deposit");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.loan", Long.class), "loan");
-        assertEquals(8L, jdbc.queryForObject("SELECT COUNT(*) FROM public.loan_schedule", Long.class), "loan_schedule");
-        assertEquals(6L, jdbc.queryForObject("SELECT COUNT(*) FROM public.loan_repayment", Long.class), "loan_repayment");
-        assertEquals(3L, jdbc.queryForObject("SELECT COUNT(*) FROM public.loan_repayment_quote", Long.class), "loan_repayment_quote");
-        assertEquals(5L, jdbc.queryForObject("SELECT COUNT(*) FROM public.card", Long.class), "card");
-        assertEquals(16L, jdbc.queryForObject("SELECT COUNT(*) FROM public.card_bill", Long.class), "card_bill");
-        assertEquals(64L, jdbc.queryForObject("SELECT COUNT(*) FROM public.card_usage", Long.class), "card_usage");
-        assertEquals(48L, jdbc.queryForObject("SELECT COUNT(*) FROM public.card_bill_line", Long.class), "card_bill_line");
-        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM public.securities_account", Long.class), "securities_account");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.securities_holding", Long.class), "securities_holding");
-        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM public.securities_transaction", Long.class), "securities_transaction");
-        assertEquals(23L, jdbc.queryForObject("SELECT COUNT(*) FROM public.planned_cashflow", Long.class), "planned_cashflow");
-        assertEquals(33L, jdbc.queryForObject("SELECT COUNT(*) FROM public.transaction_match", Long.class), "transaction_match");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.allocation_plan", Long.class), "allocation_plan");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.allocation_item", Long.class), "allocation_item");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.allocation_execution", Long.class), "allocation_execution");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.finance_connection", Long.class), "finance_connection");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.payday_notification", Long.class), "payday_notification");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.product_score_evidence", Long.class), "product_score_evidence");
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM public.fund_reservation", Long.class), "fund_reservation");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.allocation_item_funding", Long.class), "allocation_item_funding");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.allocation_approval", Long.class), "allocation_approval");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.analysis_session", Long.class), "analysis_session");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM public.execution_check", Long.class), "execution_check");
+        var tables = jdbc.queryForList(
+            "SELECT table_name::text FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'",
+            String.class);
+        assertEquals(EXPECTED.totalTables(), tables.size());
+        assertEquals(EXPECTED.tableCounts().keySet(), new java.util.HashSet<>(tables));
+        long totalRows = 0;
+        for (var entry : EXPECTED.tableCounts().entrySet()) {
+            String table = entry.getKey();
+            assertTrue(table.matches("[a-z][a-z0-9_]*"), "검증용 테이블 이름");
+            long actual = jdbc.queryForObject("SELECT COUNT(*) FROM public." + table, Long.class);
+            assertEquals(entry.getValue().longValue(), actual, table);
+            totalRows += actual;
+        }
+        assertEquals(EXPECTED.totalRows(), totalRows);
     }
 
     @Test
@@ -121,17 +127,20 @@ class SeedJpaReadIntegrationTest {
         Long p02 = users.findByLoginId("P02").orElseThrow().getId();
         assertNotEquals(p01, p02);
         var owned = accounts.findAllOwnedByUserId(p01);
-        assertEquals(2, owned.size());
-        var salary = owned.stream().filter(a -> "P01-B001".equals(a.getSourceAccountKey())).findFirst().orElseThrow();
-        assertEquals(3450000L, salary.getBalance());
-        assertEquals(3450000L, salary.getWithdrawableAmount());
+        var p01Expected = EXPECTED.ownerCounts().get("P01");
+        var p02Expected = EXPECTED.ownerCounts().get("P02");
+        assertEquals(p01Expected.bankAccounts(), owned.size());
+        var salary = owned.stream().filter(a -> EXPECTED.salaryAccount().key().equals(a.getSourceAccountKey()))
+            .findFirst().orElseThrow();
+        assertEquals(EXPECTED.salaryAccount().balance(), salary.getBalance().longValue());
+        assertEquals(EXPECTED.salaryAccount().withdrawableAmount(), salary.getWithdrawableAmount().longValue());
         assertTrue(accounts.findOwnedById(salary.getId(), p02).isEmpty());
-        assertEquals(33, transactions.findAllOwnedByUserId(p01).size());
-        assertTrue(loans.findAllOwnedByUserId(p02).isEmpty());
-        assertEquals(1, loans.findAllOwnedByUserId(p01).size());
-        assertEquals(3, quotes.findAllOwnedByUserId(p01).size());
-        assertEquals(2, holdings.findAllOwnedByUserId(p01).size());
-        assertTrue(quotes.findAllOwnedByUserId(p02).isEmpty());
+        assertEquals(p01Expected.bankTransactions(), transactions.findAllOwnedByUserId(p01).size());
+        assertEquals(p02Expected.loans(), loans.findAllOwnedByUserId(p02).size());
+        assertEquals(p01Expected.loans(), loans.findAllOwnedByUserId(p01).size());
+        assertEquals(p01Expected.quotes(), quotes.findAllOwnedByUserId(p01).size());
+        assertEquals(p01Expected.holdings(), holdings.findAllOwnedByUserId(p01).size());
+        assertEquals(p02Expected.quotes(), quotes.findAllOwnedByUserId(p02).size());
         assertTrue(terms.findAll().stream().allMatch(t -> t.getRulesJson() != null
             && t.getRulesJson().stripLeading().startsWith("{")));
     }
@@ -139,7 +148,7 @@ class SeedJpaReadIntegrationTest {
     @Test
     @DisplayName("다섯 고객의 미확인 설정과 적금 납입 조회 근거를 Repository에서 확인한다")
     void readsV21FinancialRows() {
-        for (String persona : List.of("P01", "P02", "P03", "P04", "P05")) {
+        for (String persona : EXPECTED.loginIds()) {
             long user = users.findByLoginId(persona).orElseThrow().getId();
             assertFalse(accounts.findAllOwnedByUserId(user).isEmpty(), persona);
             var setting = settings.findAllOwnedByUserId(user);
@@ -153,7 +162,7 @@ class SeedJpaReadIntegrationTest {
                 assertFalse(deposit.getTransactionDate().isAfter(sync.getRangeEnd()));
             }
         }
-        assertEquals(36L, deposits.count());
+        assertEquals(EXPECTED.tableCounts().get("savings_deposit").longValue(), deposits.count());
     }
 
     @Test
@@ -161,21 +170,35 @@ class SeedJpaReadIntegrationTest {
     void readsExistingFundsAndScoreEvidence() {
         long p01 = users.findByLoginId("P01").orElseThrow().getId();
         long p04 = users.findByLoginId("P04").orElseThrow().getId();
-        for (long user : List.of(p01, p04)) {
+        for (String persona : EXPECTED.reservations().keySet()) {
+            long user = users.findByLoginId(persona).orElseThrow().getId();
+            var expected = EXPECTED.reservations().get(persona);
             var funds = reservations.findAllOwnedByUserId(user);
             assertEquals(1, funds.size());
-            assertEquals(250000L, funds.getFirst().getRemainingAmount());
-            assertEquals("UNKNOWN", funds.getFirst().getSourceType().name());
+            var fund = funds.getFirst();
+            assertEquals(expected.key(), fund.getReservationKey());
+            assertEquals(expected.remainingAmount(), fund.getRemainingAmount().longValue());
+            assertEquals(expected.sourceType(), fund.getSourceType().name());
             long other = user == p01 ? p04 : p01;
-            assertTrue(reservations.findOwnedById(funds.getFirst().getId(), other).isEmpty());
+            assertTrue(reservations.findOwnedById(fund.getId(), other).isEmpty());
         }
-        assertEquals(2L, scoreEvidence.count());
-        for (var holding : holdings.findAllOwnedByUserId(p01)) {
+        assertEquals(EXPECTED.scoreEvidence().size(), scoreEvidence.count());
+        var ownedHoldings = holdings.findAllOwnedByUserId(p01);
+        assertEquals(EXPECTED.holdingEvidence().keySet(),
+            ownedHoldings.stream().map(h -> h.getSourceHoldingKey()).collect(java.util.stream.Collectors.toSet()));
+        for (var holding : ownedHoldings) {
+            // 점수 근거는 공개 상품 마스터다. 고객 보유 항목 자체는 위에서 소유권 조회로 확인했다.
             var evidence = scoreEvidence.findById(holding.getScoreEvidenceId()).orElseThrow();
+            String expectedKey = EXPECTED.holdingEvidence().get(holding.getSourceHoldingKey());
+            assertEquals(expectedKey, evidence.getEvidenceKey());
+            var expected = EXPECTED.scoreEvidence().get(expectedKey);
             assertEquals(holding.getProductId(), evidence.getProductId());
-            assertEquals(holding.getRiskGrade(), evidence.getOfficialRiskGrade());
-            assertEquals(7 - evidence.getOfficialRiskGrade(), evidence.getInternalScore().intValue());
+            assertEquals(expected.grade(), holding.getRiskGrade().intValue());
+            assertEquals(expected.grade(), evidence.getOfficialRiskGrade().intValue());
+            assertEquals(expected.internalScore(), evidence.getInternalScore().intValue());
         }
+        // TODO: 기대값 팀 확인 필요 — 신규 점수 계산 정책의 독립 검산은 #56/#58에서 수행.
+        // 현재는 validation.json에 명시된 상품별 저장 점수만 대조한다.
         assertTrue(connections.findAllOwnedByUserId(p04).stream().anyMatch(c -> "NOT_CONNECTED".equals(c.getStatus().name())));
     }
 }
