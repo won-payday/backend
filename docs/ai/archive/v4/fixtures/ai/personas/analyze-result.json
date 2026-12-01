@@ -1,0 +1,85 @@
+{
+  "cashflow": {
+    "status": "NEEDS_CALCULATION",
+    "summary": "자료 확인 필요",
+    "new_living_need": {
+      "amount_krw": null,
+      "certainty": "unknown",
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    },
+    "forecast_scenarios": [],
+    "cycle_summaries": []
+  },
+  "debt": {
+    "status": "UNKNOWN",
+    "summary": "조회 미확인",
+    "mandatory_obligations": [],
+    "options": []
+  },
+  "saving_investment": {
+    "status": "UNKNOWN",
+    "summary": "조회 미확인",
+    "mandatory_obligations": [],
+    "options": [],
+    "asset_score": {
+      "score": null,
+      "classified_amount_krw": 0,
+      "unclassified_amount_krw": null,
+      "distribution": [],
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    }
+  },
+  "fact_pack": {
+    "context": {
+      "analysis_id": "analysis-demo",
+      "snapshot_id": "snapshot-demo",
+      "revision": 1,
+      "fact_pack_version": 1,
+      "contract_version": "4.0.0-review",
+      "calculation_policy_version": "demo-policy",
+      "score_policy_version": "demo-score-policy",
+      "currency": "KRW",
+      "rate_unit": "DECIMAL_RATIO",
+      "tax_basis": "UNKNOWN",
+      "timezone": "Asia/Seoul",
+      "comparison_end_day": null,
+      "next_payday": 29
+    },
+    "allocation_budget_krw": 3200000,
+    "available_allocation_krw": null,
+    "optional_budget_krw": null,
+    "baseline_cash_need_krw": null,
+    "mandatory_need_krw": null,
+    "shortfall_krw": null,
+    "first_shortfall_day": null,
+    "mandatory_obligations": [],
+    "earmarks": [],
+    "options": [],
+    "constraints": [],
+    "target_score": 2.5,
+    "current_asset_score": {
+      "score": null,
+      "classified_amount_krw": 0,
+      "unclassified_amount_krw": null,
+      "distribution": [],
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    },
+    "forecast_scenarios": [],
+    "evidence": [
+      {
+        "evidence_id": "ev-demo",
+        "source_type": "SERVICE_ASSUMPTION",
+        "source_ref": null,
+        "as_of_day": 0,
+        "certainty": "estimated",
+        "summary": "기획안의 시연 가정(독립 검산값 아님)"
+      }
+    ]
+  }
+}

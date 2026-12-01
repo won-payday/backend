@@ -1,0 +1,14 @@
+{
+  "requestId": "REANALYSIS-001",
+  "targetAgent": "LOAN",
+  "targetAccountId": "L-001",
+  "sourceCandidateId": "LOAN-CAND-001",
+  "requestedPrincipalAmount": 500000,
+  "assignedBudget": 500000,
+  "requestedExecutionDate": "2026-12-01",
+  "requiredEffects": [
+    "TOTAL_DEBIT_AMOUNT",
+    "NET_FINANCIAL_EFFECT"
+  ],
+  "reason": "고객의 생활비 변경에 따라 추가 상환 가능 금액이 감소함"
+}

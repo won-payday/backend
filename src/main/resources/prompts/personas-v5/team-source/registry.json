@@ -1,0 +1,72 @@
+{
+  "common.analyze": {
+    "role": "common",
+    "stage": "analyze",
+    "system_file": "common.analyze.txt"
+  },
+  "pudding.prepare": {
+    "role": "pudding",
+    "stage": "prepare",
+    "system_file": "pudding.prepare.txt"
+  },
+  "pudding.open": {
+    "role": "pudding",
+    "stage": "open",
+    "system_file": "pudding.open.txt"
+  },
+  "pudding.challenge": {
+    "role": "pudding",
+    "stage": "challenge",
+    "system_file": "pudding.challenge.txt"
+  },
+  "pudding.reply": {
+    "role": "pudding",
+    "stage": "reply",
+    "system_file": "pudding.reply.txt"
+  },
+  "wibee.prepare": {
+    "role": "wibee",
+    "stage": "prepare",
+    "system_file": "wibee.prepare.txt"
+  },
+  "wibee.open": {
+    "role": "wibee",
+    "stage": "open",
+    "system_file": "wibee.open.txt"
+  },
+  "wibee.challenge": {
+    "role": "wibee",
+    "stage": "challenge",
+    "system_file": "wibee.challenge.txt"
+  },
+  "wibee.reply": {
+    "role": "wibee",
+    "stage": "reply",
+    "system_file": "wibee.reply.txt"
+  },
+  "dooji.prepare": {
+    "role": "dooji",
+    "stage": "prepare",
+    "system_file": "dooji.prepare.txt"
+  },
+  "dooji.open": {
+    "role": "dooji",
+    "stage": "open",
+    "system_file": "dooji.open.txt"
+  },
+  "dooji.challenge": {
+    "role": "dooji",
+    "stage": "challenge",
+    "system_file": "dooji.challenge.txt"
+  },
+  "dooji.reply": {
+    "role": "dooji",
+    "stage": "reply",
+    "system_file": "dooji.reply.txt"
+  },
+  "common.compare": {
+    "role": "common",
+    "stage": "compare",
+    "system_file": "common.compare.txt"
+  }
+}

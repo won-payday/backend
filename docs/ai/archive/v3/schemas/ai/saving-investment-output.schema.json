@@ -1,0 +1,1014 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/saving-investment-output.schema.json",
+  "title": "Payday v3 saving-investment-output",
+  "description": "원문 유지. 투자성향 검사 MVP 제외: investmentProfile=null 및 suitabilityStatus=NOT_APPLICABLE 제안; 실제 투자 거래를 승인하지 않음.",
+  "type": "object",
+  "properties": {
+    "analysisId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "requestRevision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "dataAsOf": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "agentType": {
+      "const": "SAVING_INVESTMENT"
+    },
+    "analysisStatus": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "NOT_APPLICABLE",
+        "NEEDS_INPUT",
+        "NEEDS_REANALYSIS",
+        "BLOCKED",
+        "FAILED"
+      ]
+    },
+    "effectStatus": {
+      "type": "string",
+      "enum": [
+        "CONFIRMED",
+        "ESTIMATED",
+        "CONDITIONAL",
+        "UNKNOWN"
+      ]
+    },
+    "sourceIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "unknownConditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "calculationDetails": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "KRW",
+              "DECIMAL_RATIO",
+              "DAYS",
+              "COUNT",
+              "OTHER"
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "formula",
+          "result",
+          "unit",
+          "sourceIds"
+        ],
+        "additionalProperties": false,
+        "description": "빈 배열만 제공된 원문을 보완한 제안. 계산 근거 요약이며 독립 검산 아님."
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "customer-question.schema.json"
+      }
+    },
+    "reasonSummary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validationStatus": {
+      "const": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    "requiredSavingsItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scheduledTransactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paymentAccountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existingReservedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredNewAllocation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "scheduledTransactionId",
+          "accountId",
+          "paymentAccountId",
+          "dueDate",
+          "requiredAmount",
+          "existingReservedAmount",
+          "requiredNewAllocation",
+          "sourceIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "savingsCandidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "candidateGroupId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "selectionMode": {
+            "type": "string",
+            "enum": [
+              "SELECT_ONE",
+              "INDEPENDENT"
+            ]
+          },
+          "customerAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "productId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appliedTermsId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "monthlyDepositLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedDepositAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduledDepositAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remainingDepositCapacity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "additionalCapacityAfterScheduledDeposits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existingReservedAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredNewAllocation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plannedDepositAmount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredAction": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plannedExecutionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actionDeadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maturityDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "incrementalRegularInterest": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regularInterestComparisonEndDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "incrementalBonusInterestAtMaturity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparableFinancialEffect": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "longTermFinancialEffect": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bonusEffectStatus": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "ESTIMATED",
+              "CONDITIONAL",
+              "UNKNOWN"
+            ]
+          },
+          "feasibilityStatus": {
+            "type": "string",
+            "enum": [
+              "FEASIBLE",
+              "CONDITIONAL",
+              "INFEASIBLE"
+            ]
+          },
+          "unknownConditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "calculationDetails": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "formula": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "result": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "KRW",
+                    "DECIMAL_RATIO",
+                    "DAYS",
+                    "COUNT",
+                    "OTHER"
+                  ]
+                },
+                "sourceIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                  }
+                }
+              },
+              "required": [
+                "label",
+                "formula",
+                "result",
+                "unit",
+                "sourceIds"
+              ],
+              "additionalProperties": false,
+              "description": "빈 배열만 제공된 원문을 보완한 제안. 계산 근거 요약이며 독립 검산 아님."
+            }
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          },
+          "reasonSummary": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidateId",
+          "candidateGroupId",
+          "selectionMode",
+          "customerAccountId",
+          "productId",
+          "appliedTermsId",
+          "monthlyDepositLimit",
+          "completedDepositAmount",
+          "scheduledDepositAmount",
+          "remainingDepositCapacity",
+          "additionalCapacityAfterScheduledDeposits",
+          "existingReservedAmount",
+          "requiredNewAllocation",
+          "plannedDepositAmount",
+          "requiredAction",
+          "plannedExecutionDate",
+          "actionDeadline",
+          "maturityDate",
+          "incrementalRegularInterest",
+          "regularInterestComparisonEndDate",
+          "incrementalBonusInterestAtMaturity",
+          "comparableFinancialEffect",
+          "longTermFinancialEffect",
+          "bonusEffectStatus",
+          "feasibilityStatus",
+          "unknownConditions",
+          "calculationDetails",
+          "sourceIds",
+          "reasonSummary"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "investmentAnalysis": {
+      "type": "object",
+      "properties": {
+        "assetValuationAsOf": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assetSnapshotBasis": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "salaryIncludedInTotalAssets": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assetCoverage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lookupStatus": {
+                "type": "string",
+                "enum": [
+                  "SUCCESS",
+                  "PARTIAL",
+                  "FAILED",
+                  "NOT_CONNECTED"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "scope",
+              "lookupStatus",
+              "description"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "currentTotalAsset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currentStableAsset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currentRiskAsset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unclassifiedAsset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currentCashBalance": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currentRiskRatio": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targetRiskRatio": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "investmentProfile": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suitabilityStatus": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "UNKNOWN",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "proposedStableAllocation": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposedRiskAllocation": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposedCashHold": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectedTotalAsset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectedRiskRatioIfInvested": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectedRiskRatioIfHeldInCash": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "feasibilityStatus": {
+          "type": "string",
+          "enum": [
+            "FEASIBLE",
+            "CONDITIONAL",
+            "INFEASIBLE"
+          ]
+        },
+        "unknownConditions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "calculationDetails": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "formula": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "result": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "KRW",
+                  "DECIMAL_RATIO",
+                  "DAYS",
+                  "COUNT",
+                  "OTHER"
+                ]
+              },
+              "sourceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                }
+              }
+            },
+            "required": [
+              "label",
+              "formula",
+              "result",
+              "unit",
+              "sourceIds"
+            ],
+            "additionalProperties": false,
+            "description": "빈 배열만 제공된 원문을 보완한 제안. 계산 근거 요약이며 독립 검산 아님."
+          }
+        },
+        "sourceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          }
+        },
+        "reasonSummary": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "assetValuationAsOf",
+        "assetSnapshotBasis",
+        "salaryIncludedInTotalAssets",
+        "assetCoverage",
+        "currentTotalAsset",
+        "currentStableAsset",
+        "currentRiskAsset",
+        "unclassifiedAsset",
+        "currentCashBalance",
+        "currentRiskRatio",
+        "targetRiskRatio",
+        "investmentProfile",
+        "suitabilityStatus",
+        "proposedStableAllocation",
+        "proposedRiskAllocation",
+        "proposedCashHold",
+        "projectedTotalAsset",
+        "projectedRiskRatioIfInvested",
+        "projectedRiskRatioIfHeldInCash",
+        "feasibilityStatus",
+        "unknownConditions",
+        "calculationDetails",
+        "sourceIds",
+        "reasonSummary"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "analysisId",
+    "snapshotId",
+    "requestRevision",
+    "dataAsOf",
+    "agentType",
+    "analysisStatus",
+    "effectStatus",
+    "sourceIds",
+    "unknownConditions",
+    "assumptions",
+    "calculationDetails",
+    "questions",
+    "reasonSummary",
+    "validationStatus",
+    "requiredSavingsItems",
+    "savingsCandidates",
+    "investmentAnalysis"
+  ],
+  "additionalProperties": false
+}

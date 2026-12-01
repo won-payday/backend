@@ -1,0 +1,22 @@
+{
+  "question_id": "q-pudding",
+  "asked_by": "PUDDING",
+  "scope": "LOCAL_PREFERENCE",
+  "owner_agent": "PUDDING",
+  "text": "추가 여유금을 얼마 더 남길까요?",
+  "affects": [
+    "AMOUNT"
+  ],
+  "options": [
+    {
+      "option_id": "choice-200",
+      "label": "200,000원",
+      "amount_krw": 200000
+    }
+  ],
+  "allow_direct_amount": true,
+  "allow_skip": true,
+  "evidence_refs": [
+    "ev-demo"
+  ]
+}

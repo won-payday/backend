@@ -1,0 +1,132 @@
+{
+  "type": "object",
+  "properties": {
+    "meeting_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "data_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "seat_order": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "pudding",
+          "wibee",
+          "dooji"
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true
+    },
+    "cards": {
+      "type": "array",
+      "items": {
+        "$ref": "public-card.schema.json"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "$ref": "speech.schema.json"
+      },
+      "maxItems": 9
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "IN_PROGRESS",
+        "COMPLETE",
+        "INVALIDATED"
+      ]
+    }
+  },
+  "required": [
+    "meeting_id",
+    "run_id",
+    "data_version",
+    "seat_order",
+    "cards",
+    "turns",
+    "state"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "READY"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turns": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "IN_PROGRESS"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turns": {
+            "minItems": 1,
+            "maxItems": 8
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "COMPLETE"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "turns": {
+            "minItems": 9,
+            "maxItems": 9
+          }
+        }
+      }
+    }
+  ]
+}
