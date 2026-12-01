@@ -1238,19 +1238,19 @@ ALTER TABLE ai_meeting_message ADD FOREIGN KEY (run_id, reply_to_message_id) REF
 ALTER TABLE ai_meeting_message ADD FOREIGN KEY (run_id, agent_type, candidate_id) REFERENCES allocation_candidate (run_id, agent_type, id);
 
 -- Indexes
-CREATE UNIQUE INDEX ux_analysis_current ON analysis_run (plan_id) WHERE is_current;
-CREATE INDEX ix_bank_txn_date ON bank_transaction (account_id, trans_date);
 CREATE INDEX ix_sync_scope ON finance_sync (user_id, scope, scope_key, requested_at DESC);
-CREATE INDEX ix_card_bill_due ON card_bill (user_id, payment_due_date);
-CREATE INDEX ix_cashflow_due ON planned_cashflow (user_id, expected_processing_date, scheduled_date);
+CREATE INDEX ix_bank_txn_date ON bank_transaction (account_id, trans_date);
 CREATE INDEX ix_saving_deposit_date ON savings_deposit (contract_id, transaction_date);
 CREATE INDEX ix_loan_schedule_due ON loan_schedule (loan_id, due_date);
 CREATE INDEX ix_quote_candidates ON loan_repayment_quote (loan_id, execution_date, principal_amount, quote_as_of DESC);
+CREATE INDEX ix_card_bill_due ON card_bill (user_id, payment_due_date);
+CREATE INDEX ix_cashflow_due ON planned_cashflow (user_id, expected_processing_date, scheduled_date);
+CREATE UNIQUE INDEX ux_analysis_current ON analysis_run (plan_id) WHERE is_current;
+CREATE UNIQUE INDEX ux_question_shared ON ai_question (plan_id, question_key) WHERE answer_scope IS NULL OR answer_scope IN ('FACT','GLOBAL_CONSTRAINT');
+CREATE UNIQUE INDEX ux_question_local ON ai_question (plan_id, answer_scope, owner_agent, question_key) WHERE answer_scope IN ('LOCAL_PREFERENCE','LOCAL_CONDITION');
 CREATE INDEX ix_execution_item ON allocation_execution (item_id, status);
 CREATE UNIQUE INDEX ux_candidate_preferred ON allocation_candidate (run_id, agent_type) WHERE is_preferred;
 CREATE UNIQUE INDEX ux_candidate_final ON allocation_candidate (run_id, agent_type) WHERE is_final;
 CREATE UNIQUE INDEX ux_funding_reservation ON allocation_item_funding (item_id, reservation_id) WHERE reservation_id IS NOT NULL;
 CREATE UNIQUE INDEX ux_funding_source_item ON allocation_item_funding (item_id, source_item_id) WHERE source_item_id IS NOT NULL;
-CREATE UNIQUE INDEX ux_question_shared ON ai_question (plan_id, question_key) WHERE answer_scope IS NULL OR answer_scope IN ('FACT','GLOBAL_CONSTRAINT');
-CREATE UNIQUE INDEX ux_question_local ON ai_question (plan_id, answer_scope, owner_agent, question_key) WHERE answer_scope IN ('LOCAL_PREFERENCE','LOCAL_CONDITION');
 COMMIT;
