@@ -273,5 +273,6 @@
     }
   ],
   "public_candidates": [],
-  "private_reasoning": "hidden"
+  "private_reasoning": "hidden",
+  "local_context": null
 }

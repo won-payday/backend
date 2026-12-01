@@ -77,5 +77,6 @@
       "scenario_id": null
     }
   ],
-  "calculation_results": []
+  "calculation_results": [],
+  "local_context": null
 }

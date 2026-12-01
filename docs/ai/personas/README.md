@@ -23,13 +23,13 @@
 - [검증 기록](VALIDATION.md)
 - [프롬프트 README](../../../src/main/resources/prompts/README.md)
 - [JSON Schema](../../../src/main/resources/schemas/ai) : persona-*.schema.json 총 28개(공통 타입 포함)
-- [형식 예시](../../../src/test/resources/fixtures/ai/personas) : 28 정상 구조 / 6 오류 구조. 시연 예시와 독립 검산 구분.
+- [형식 예시](../../../src/test/resources/fixtures/ai/personas) : 28 정상 구조 / 8 오류 구조. 시연 예시와 독립 검산 구분.
 
 ## 공통 명명 및 상태
 - 모델 경계는 프롬프트의 snake_case 유지(fact_pack, preferred_candidate_id 등); REST는 기존 팀 camelCase 및 {success,data,error}. Java 서버가 명시적 변환. 프론트에 모델 출력 JSON 직접 전달 금지.
 - 원화 정수 KRW, 금리 DECIMAL_RATIO, BigDecimal, 자산 점수 1~6/미분류 null. 모델에 상대일(day=분석기준일+N)과 가명 토큰 전달; 서버 KST 날짜 변환. 비교기간·과세기준·근거·확실성 명시. 숫자 출력은 고객 화면에서 쉼표 처리.
 - context = analysis_id + snapshot_id + revision + fact_pack_version + 정책 버전. 각 후보·계산·발언의 run 소유권 및 동일 버전 서버 확인. 요청/응답 context 일치 필수.
-- 상태 READY/NEEDS_INPUT/NEEDS_CALCULATION/NEEDS_REANALYSIS/BLOCKED/FAILED. READY는 구조적 준비 완료, 금융 실행 승인 아님. 서버 분석 RUNNING 및 DB SUCCESS 등 매핑은 구현 계약 참조.
+- 상태 READY/NEEDS_INPUT/NEEDS_CALCULATION/NEEDS_REANALYSIS/BLOCKED/FAILED. 원문 프롬프트의 ready/needs_calculation 등과 의미는 동일하며 계약 스키마의 대문자 표기 사용을 모델 호출 시 명시한다. 원본 전달규약 확보 후 표기 최종 대조. READY는 구조적 준비 완료, 금융 실행 승인 아님. 서버 분석 RUNNING 및 DB SUCCESS 등 매핑은 구현 계약 참조.
 - 확실성 confirmed/estimated/conditional/unknown과 validation_status PENDING/VALID/INVALID/CONDITIONAL는 별개. 미확인 금액 null, 0은 확인된 0. 계산 결과의 VERIFIED는 백엔드만 부여.
 
 ## 인터페이스 목록
@@ -44,6 +44,8 @@
 | EXECUTION_RECHECK | persona-execution-input | persona-execution-output | 최신 조건 확인 및 설명, 완료는 서버 거래 결과 |
 | 계산 | persona-calculation-request | persona-calculation-result | AI 요청 → 백엔드 검증·계산; LLM 호출 아님 |
 | 화면 데이터(서버 내부 DTO 초안) | - | persona-public-result | 공개 발언·질문·세 최종안·선택 및 수정 비교; REST 별도 변환 |
+
+공통 fact_pack에는 GLOBAL 사실·조건만 포함한다. 캐릭터별 질문에서 파생된 시나리오·계산·옵션·근거는 자기 private_answers 및 local_context에 별도 전달한다. 상대 캐릭터에게는 원본 후보가 아닌 public_candidates의 공개 조건·금액·장단점·점수·근거 요약만 전달한다. owner_agent·scenario_id·계산결과 접근 권한은 서버 검증 필수.
 
 공통 입력에는 급여·계좌·3개 완료주기 거래·계좌별 예정 흐름·청구 및 미청구·대출 계약/견적/의무/완료·적금 계약/실적/혜택·보유 평가액/점수 근거·질문 답변·계산 결과가 포함된다. 정확한 공식 약정(이자 일수/절사/면제 기준 원금·갱신·그룹별 상한 등)은 백엔드가 원천 DB로 계산하고 terms_evidence_refs 및 검증된 결과로 전달한다. 원본 기관 DTO/고객 이름/회사명/계좌번호/자유 메모는 포함하지 않는다. 상세 원천 필드와 JSON 구조는 원본 전달 규약 확보 뒤 최종 확정.
 

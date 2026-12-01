@@ -272,5 +272,41 @@
       ]
     }
   ],
-  "public_candidates": []
+  "public_candidates": [
+    {
+      "candidate_id": "candidate-wibi",
+      "agent_type": "WIBI",
+      "total_new_allocation_krw": 3200000,
+      "amounts": [],
+      "public_conditions": [],
+      "advantages": [],
+      "downsides": [],
+      "post_deposit_score": null,
+      "hypothetical_purchase_score": null,
+      "validation_status": "CONDITIONAL",
+      "public_evidence_summaries": []
+    }
+  ],
+  "local_context": {
+    "owner_agent": "PUDDING",
+    "context": {
+      "analysis_id": "analysis-demo",
+      "snapshot_id": "snapshot-demo",
+      "revision": 1,
+      "fact_pack_version": 1,
+      "contract_version": "4.0.0-review",
+      "calculation_policy_version": "demo-policy",
+      "score_policy_version": "demo-score-policy",
+      "currency": "KRW",
+      "rate_unit": "DECIMAL_RATIO",
+      "tax_basis": "UNKNOWN",
+      "timezone": "Asia/Seoul",
+      "comparison_end_day": null,
+      "next_payday": 29
+    },
+    "constraints": [],
+    "forecast_scenarios": [],
+    "options": [],
+    "evidence": []
+  }
 }

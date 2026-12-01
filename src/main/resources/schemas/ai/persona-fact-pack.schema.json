@@ -655,39 +655,13 @@
             "minLength": 1
           },
           "scope": {
-            "type": "string",
-            "enum": [
-              "GLOBAL",
-              "LOCAL"
-            ]
+            "const": "GLOBAL"
           },
           "owner_agent": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "PUDDING",
-                  "WIBI",
-                  "DUJI"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "null"
           },
           "scenario_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "null"
           },
           "evidence_refs": {
             "type": "array",
