@@ -29,7 +29,7 @@ import org.hibernate.type.SqlTypes;
     "(jsonb_typeof(checked_snapshot_json) = 'object')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExecutionCheck {
     @Id
     @Column(name = "id", nullable = false)

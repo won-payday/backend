@@ -28,7 +28,7 @@ import org.hibernate.annotations.Check;
     "(instrument_kind <> 'DOMESTIC_BOND' OR score_status <> 'CLASSIFIED' OR (isin IS NOT NULL AND bond_issue_no IS NOT NULL AND source_as_of IS NOT NULL AND source_url IS NOT NULL AND ((rating_status = 'RATED' AND rating_agency IS NOT NULL) OR rating_status = 'OFFICIALLY_UNRATED')))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductScoreEvidence extends CreatedTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

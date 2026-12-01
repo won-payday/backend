@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
     "(currency_code = 'KRW')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BankAccount {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

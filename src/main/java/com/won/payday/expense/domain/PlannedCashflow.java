@@ -45,7 +45,7 @@ import org.hibernate.type.SqlTypes;
     "(source_kind <> 'EXPENSE' OR direction = 'OUT')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PlannedCashflow {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

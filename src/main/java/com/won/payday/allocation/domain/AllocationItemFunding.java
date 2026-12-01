@@ -19,7 +19,7 @@ import org.hibernate.annotations.ColumnDefault;
     "(consumed_amount >= 0 AND released_amount >= 0 AND consumed_amount + released_amount <= amount)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AllocationItemFunding extends CreatedTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

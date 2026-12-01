@@ -23,7 +23,7 @@ import org.hibernate.type.SqlTypes;
     "(amount >= 0)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AutoTransfer {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
     "((revoked_at IS NULL AND revocation_reason IS NULL) OR (revoked_at IS NOT NULL AND revocation_reason IS NOT NULL AND revoked_at >= approved_at))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AllocationApproval {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

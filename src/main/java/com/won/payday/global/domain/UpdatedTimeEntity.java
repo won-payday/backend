@@ -8,7 +8,7 @@ import lombok.Getter;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.springframework.data.annotation.LastModifiedDate;
 
-/** Only for ERD tables with updated_at. */
+/** ERD의 updated_at을 Auditing으로 관리하는 테이블에 사용한다. */
 @Getter
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)

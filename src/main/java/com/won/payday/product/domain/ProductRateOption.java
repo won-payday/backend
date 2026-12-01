@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
     "(disclosure_month ~ '^[0-9]{4}(0[1-9]|1[0-2])$')")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductRateOption {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

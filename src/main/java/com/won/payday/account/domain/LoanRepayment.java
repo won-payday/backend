@@ -28,7 +28,7 @@ import org.hibernate.type.SqlTypes;
     "(exempt_principal_amount >= 0)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LoanRepayment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

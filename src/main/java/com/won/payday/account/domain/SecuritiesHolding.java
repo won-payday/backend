@@ -29,7 +29,7 @@ import org.hibernate.type.SqlTypes;
     "(risk_grade BETWEEN 1 AND 6)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SecuritiesHolding {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

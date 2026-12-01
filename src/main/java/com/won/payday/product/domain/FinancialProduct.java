@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
     "(sale_status IN ('ON_SALE','CLOSED','UNKNOWN'))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FinancialProduct {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

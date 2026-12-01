@@ -28,7 +28,7 @@ import org.hibernate.type.SqlTypes;
     "((match_type = 'INTERNAL_TRANSFER' AND other_bank_transaction_id IS NOT NULL) OR (match_type = 'CARD_SETTLEMENT' AND card_bill_id IS NOT NULL) OR (match_type = 'DEBIT_CARD' AND card_usage_id IS NOT NULL) OR (match_type = 'LOAN_PAYMENT' AND loan_repayment_id IS NOT NULL) OR (match_type = 'SAVING_PAYMENT' AND savings_deposit_id IS NOT NULL) OR (match_type = 'SECURITIES_TRANSFER' AND securities_transaction_id IS NOT NULL) OR (match_type = 'SCHEDULE_PAYMENT' AND planned_cashflow_id IS NOT NULL))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TransactionMatch {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -46,7 +46,7 @@ import org.hibernate.type.SqlTypes;
     "(prepayment_fee_rate BETWEEN 0 AND 1)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Loan {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

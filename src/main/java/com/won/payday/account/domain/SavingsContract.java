@@ -42,7 +42,7 @@ import org.hibernate.type.SqlTypes;
     "(tax_rate BETWEEN 0 AND 1)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SavingsContract {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

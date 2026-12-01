@@ -28,7 +28,7 @@ import org.hibernate.type.SqlTypes;
     "(unpaid_amount >= 0)")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CardBill {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

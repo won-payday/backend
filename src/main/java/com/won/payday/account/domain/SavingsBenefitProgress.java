@@ -27,7 +27,7 @@ import org.hibernate.type.SqlTypes;
     "(status IN ('MET', 'NOT_MET', 'CONDITIONAL', 'UNKNOWN'))")
 @Getter
 @Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SavingsBenefitProgress {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
