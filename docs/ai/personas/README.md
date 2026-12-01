@@ -27,7 +27,7 @@
 
 ## 공통 명명 및 상태
 - 모델 경계는 프롬프트의 snake_case 유지(fact_pack, preferred_candidate_id 등); REST는 기존 팀 camelCase 및 {success,data,error}. Java 서버가 명시적 변환. 프론트에 모델 출력 JSON 직접 전달 금지.
-- 원화 정수 KRW, 금리 DECIMAL_RATIO, BigDecimal, 자산 점수 1~6/미분류 null. 모델에 상대일(day=분석기준일+N)과 가명 토큰 전달; 서버 KST 날짜 변환. 비교기간·과세기준·근거·확실성 명시. 숫자 출력은 고객 화면에서 쉼표 처리.
+- 원화 정수 KRW, 금리 DECIMAL_RATIO, BigDecimal, 자산 점수 1~6/미분류 null. 모델에 상대일(day=분석기준일+N)과 가명 토큰 전달; 서버 KST 날짜 변환. 비교기간·과세기준·근거·확실성 명시. 최종 금융 효과는 동일 기간·세후 기준으로 비교하며 미확인·세전 값은 확정 비교에 혼용하지 않는다. 숫자 출력은 고객 화면에서 쉼표 처리.
 - context = analysis_id + snapshot_id + revision + fact_pack_version + 정책 버전. 각 후보·계산·발언의 run 소유권 및 동일 버전 서버 확인. 요청/응답 context 일치 필수.
 - 상태 READY/NEEDS_INPUT/NEEDS_CALCULATION/NEEDS_REANALYSIS/BLOCKED/FAILED. 원문 프롬프트의 ready/needs_calculation 등과 의미는 동일하며 계약 스키마의 대문자 표기 사용을 모델 호출 시 명시한다. 원본 전달규약 확보 후 표기 최종 대조. READY는 구조적 준비 완료, 금융 실행 승인 아님. 서버 분석 RUNNING 및 DB SUCCESS 등 매핑은 구현 계약 참조.
 - 확실성 confirmed/estimated/conditional/unknown과 validation_status PENDING/VALID/INVALID/CONDITIONAL는 별개. 미확인 금액 null, 0은 확인된 0. 계산 결과의 VERIFIED는 백엔드만 부여.
@@ -58,3 +58,7 @@ USER_EDIT result: original/edited/changes/advantages/downsides/executable/blocke
 
 ## 검증 경계
 JSON Schema는 모양만 검사한다. 필수 3분야, 조건부 필수값, 같은 ID/버전/소유권, 질문의 scope 및 답변 타입, 후보 합계/기존 확보금·의무 중복/일정/한도/견적/점수/근거/계산 검증, 개인정보 차단, 원안 불변성, 실행 멱등성은 Java 서비스에서 검사한다. 기존 자체 validator 호환 키워드만 사용, 공급자 structured output에 그대로 전송 가능하다고 가정하지 않는다. 공식 validator와 Java 테스트는 후속. 예시는 구조·시연 가정이며 검산 정답 또는 실제 실행 가능한 안이 아님.
+
+
+## 기준 문서 우선순위
+최신 노션 기획안(12/01 11:17) 및 이후 명시적 팀 결정이 최우선이다. 아직 개정되지 않은 단계별 기능 명세는 참고 자료다. 고객 목표 점수 직접 설정과 세후 비교는 확정된 기획이며 재논의하지 않는다.
