@@ -1,5 +1,7 @@
 # API 변경 이력
 
+- 12/02 추가 리뷰: 부분 재조회 누적 완료 판정, 수정 성공 previewId, RUN_NOT_READY, 수정 요청 멱등 선조회, 후보 ID 유일성, 최종 적용 전 금융 재검증 명시.
+
 ## 2026-12-02 — #50 추가 피드백 반영 (현재 검토안)
 
 - 임시 세션 API-14 POST /runs, API-15 /runs/{runId}/start, API-19 /runs/{runId}/selection, API-20 /runs/{runId}/revisions로 분리. Session.runId와 Plan.planId를 별도 모델로 정의. API-30 적용 및 API-31 취소 번호 유지. /plans는 영구 계획만 다룬다.

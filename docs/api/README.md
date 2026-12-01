@@ -66,6 +66,13 @@ API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다
 
 캐릭터 enum은 PUDDING / WIBEE / DOOJI(#52 철자 통일). OPENING은 90자 이하, CHALLENGE/REPLY는 줄바꿈 포함 60~120자 및 비어 있지 않은 3~4줄. 대시보드에는 추가 여유금을 노출하거나 생활비 합계에 합산하지 않는다. API-13의 creditedAt은 필수 키이고 실제 시각 미확인 시 null이다. API-06을 다른 용도로 재사용하지 않는다.
 
+## 추가 계약 보완
+
+- 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.
+- API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.
+- 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.
+- API-16 수정 성공 previewId 필수, API-18 미완료는 RUN_NOT_READY. 최신 금융 조건 검증 후 적용한다.
+
 ## 검증 및 적용 범위
 
 명세 커밋(`36438b7`)에서 제한적 정적 검사로 요청·응답 및 공통 오류 예시 96개, 개별 Mock 13개(P01 미검증 후보는 선택 불가 별도 검사), 추가 상태·형식 검사 20개를 확인했다. 공식 OpenAPI validator, 실제 Swagger/Gradle/CI/DEV 연동·금융 검산 및 다중 WAS 테스트는 아직 확인하지 않았다.

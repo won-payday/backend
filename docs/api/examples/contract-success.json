@@ -576,7 +576,7 @@
         ],
         "impact": {
           "planVersion": 0,
-          "previewId": null,
+          "previewId": "contract-demo-preview",
           "original": [
             {
               "lineId": "draft-wibi-1",

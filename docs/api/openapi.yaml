@@ -258,7 +258,7 @@
         ],
         "operationId": "startSync",
         "summary": "동의 범위 모의 조회 시작",
-        "description": "세 기관의 유효 연결·동의 및 소유권·허용 범위 확인. 최초 조회는 consentIds, 부분 재조회는 retryOfSyncId와 retryScopes 함께 전송. 이전 조회와 동일 고객·동의 집합·FAILED/PARTIAL/UNKNOWN scope 확인, SUCCESS/EMPTY 재실행 금지. 새 재조회는 새 키, 동일 키/본문은 200 기존 상태. 최초 접수는 202 QUEUED/RUNNING, 완료는 API-04. scope 실제 코드와 syncId 저장 방식은 팀 확인.",
+        "description": "세 기관의 유효 연결·동의 및 소유권·허용 범위 확인. 최초 조회는 consentIds, 부분 재조회는 retryOfSyncId와 retryScopes 함께 전송. 이전 조회와 동일 고객·동의 집합·FAILED/PARTIAL/UNKNOWN scope 확인, SUCCESS/EMPTY 재실행 금지. 새 재조회는 새 키, 동일 키/본문은 200 기존 상태. 최초 접수는 202 QUEUED/RUNNING, 완료는 API-04. scope 실제 코드와 syncId 저장 방식은 팀 확인. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
         "x-api-id": "API-03",
         "x-feature-id": "F03",
         "x-priority": "P0",
@@ -394,7 +394,7 @@
         ],
         "operationId": "getSync",
         "summary": "조회 상태·실패 범위 확인",
-        "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nscope 식별자는 기관:조회종류 형식으로 동일 그룹 내 유일하다. 재조회할 FAILED/PARTIAL/UNKNOWN 범위는 해당 문자열을 API-03 retryScopes로 전송한다. API-03 retryScopes는 이 API-04의 실패/부분/미확인 범위 식별자만 사용한다. API-05 자산 scope는 사용하지 않는다.",
+        "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nscope 식별자는 기관:조회종류 형식으로 동일 그룹 내 유일하다. 재조회할 FAILED/PARTIAL/UNKNOWN 범위는 해당 문자열을 API-03 retryScopes로 전송한다. API-03 retryScopes는 이 API-04의 실패/부분/미확인 범위 식별자만 사용한다. API-05 자산 scope는 사용하지 않는다. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
         "x-api-id": "API-04",
         "x-feature-id": "F03",
         "x-priority": "P0",
@@ -1240,7 +1240,7 @@
         ],
         "operationId": "completeOnboarding",
         "summary": "최초 설정 완료",
-        "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과.",
+        "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
         "x-api-id": "API-11",
         "x-feature-id": "F09",
         "x-priority": "P0",
@@ -1947,7 +1947,7 @@
                         ],
                         "impact": {
                           "planVersion": 0,
-                          "previewId": null,
+                          "previewId": "contract-demo-preview",
                           "original": [
                             {
                               "lineId": "draft-wibi-1",
@@ -2589,7 +2589,7 @@
         ],
         "operationId": "listCandidates",
         "summary": "세 캐릭터 최종 후보 비교",
-        "description": "동일 data_version의 세 성향 후보 전부 VALID + 고정 9턴 완료 후만 200. 각 안은 동일 원금 전체를 독립 배분. 회의 중 금액·조건 불변. 하나라도 검증 실패·회의 미완료면 409, 부분 후보 선택 금지. P01 미검증 후보 파일은 비활성 UI 전용.",
+        "description": "동일 data_version의 세 성향 후보 전부 VALID + 고정 9턴 완료 후만 200. 각 안은 동일 원금 전체를 독립 배분. 회의 중 금액·조건 불변. 하나라도 검증 실패·회의 미완료면 409, 부분 후보 선택 금지. P01 미검증 후보 파일은 비활성 UI 전용. 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.",
         "x-api-id": "API-18",
         "x-feature-id": "F19",
         "x-priority": "P0",
@@ -2783,7 +2783,7 @@
                       "success": false,
                       "data": null,
                       "error": {
-                        "code": "PLAN_NOT_EXECUTABLE",
+                        "code": "RUN_NOT_READY",
                         "message": "세 후보의 검증과 9턴 회의가 모두 끝나야 합니다."
                       }
                     }
@@ -4500,7 +4500,7 @@
         ],
         "operationId": "selectCandidate",
         "summary": "검증된 후보 하나 선택",
-        "description": "경로의 runId는 유효 임시 세션 ID. revision/factPackVersion/기존 적용 planVersion 및 세 VALID 후보·9턴 완료 확인. 선택은 세션만 갱신, 실제 계획·항목 생성 없음. 동일 선택 멱등; 다른 후보 재선택 UX는 팀 확인.",
+        "description": "경로의 runId는 유효 임시 세션 ID. revision/factPackVersion/기존 적용 planVersion 및 세 VALID 후보·9턴 완료 확인. 선택은 세션만 갱신, 실제 계획·항목 생성 없음. 동일 선택 멱등; 다른 후보 재선택 UX는 팀 확인. 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.",
         "x-api-id": "API-19",
         "x-feature-id": "F19",
         "x-priority": "P0",
@@ -4646,7 +4646,7 @@
         ],
         "operationId": "revisePlan",
         "summary": "선택한 계획 수정 및 비동기 비교",
-        "description": "기존 201 Impact 대신 202+API-16 폴링은 FE 합의 전 제안. 경로 runId는 임시 세션 UUID. revision/factPackVersion/planVersion 검증 후 같은 runId에서 새 미리보기 revision을 만든다. 접수는 RUNNING/impact=null. Java 재검증과 공통 AI 비교 후 previewId 반환, 차단은 executable=false/previewId=null. 원안과 미리보기는 세션 내 임시 보존; 실제 계획 변경 없음. 최종 적용 API-30.",
+        "description": "기존 201 Impact 대신 202+API-16 폴링은 FE 합의 전 제안. 경로 runId는 임시 세션 UUID. revision/factPackVersion/planVersion 검증 후 같은 runId에서 새 미리보기 revision을 만든다. 접수는 RUNNING/impact=null. Java 재검증과 공통 AI 비교 후 previewId 반환, 차단은 executable=false/previewId=null. 원안과 미리보기는 세션 내 임시 보존; 실제 계획 변경 없음. 최종 적용 API-30. API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.",
         "x-api-id": "API-20",
         "x-feature-id": "F20",
         "x-priority": "P0",
@@ -7292,7 +7292,8 @@
           "factPackVersion",
           "candidates"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다."
       },
       "Select": {
         "type": "object",
@@ -7536,7 +7537,37 @@
           "comparisonAsOf",
           "previewId"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "executable": {
+                  "const": true
+                }
+              },
+              "required": [
+                "executable"
+              ]
+            },
+            "then": {
+              "properties": {
+                "previewId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "previewId": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
       },
       "Run": {
         "type": "object",

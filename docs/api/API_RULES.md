@@ -17,6 +17,8 @@
 - API-03 최초 조회는 consentIds. 부분 재조회는 retryOfSyncId와 이전 실패 범위 retryScopes를 함께 제출한다. 같은 고객·동의 집합·허용 범위인지 검증한다. SUCCESS/EMPTY 범위를 중복 실행하지 않는다. 신규 접수는 202 QUEUED/RUNNING, 동일 키/본문 재전송은 200 기존 상태. API-04로 완료·실패 범위를 조회한다. retryScopes는 API-04의 실패 범위에 한정하며 API-05 자산 조회의 원천 scope 값은 사용할 수 없다. 최초/재조회 모두 세 기관 consentIds 3개를 전달한다. 기관별 실제 scope 코드, 유효 기간 및 조회 그룹 저장 방식은 확인 필요.
 - API-13 creditedDate는 실제 입금 날짜, creditedAt은 필수 키이며 실제 시각 미확인 시 null을 반환한다(P01은 null). 기존 적용 계획이 있으면 existingPlanId로 안내하되, 임시 분석 세션은 API-14로 재사용한다. 미확인 selectableMaxKrw는 null이며 임의로 급여액 전체를 선택 가능액으로 표시하지 않는다.
 
+- 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.
+
 ## 3. 임시 분석과 최종 적용
 
 | 구분 | 의미 |
@@ -33,10 +35,14 @@
 - Java 검산 공통 자료 → 공통 AI → 세 PREPARE → 세 후보 검증(COMPARE) → 읽기 전용 MEETING(9턴) → COMPLETE/READY. 기본 13회 호출은 추가 질문·계산·재시도가 없는 경우다. 세 후보 전부 동일 버전 VALID 및 9턴 완료 전 API-18/19 차단. 일부 후보만 선택하는 방식은 허용하지 않는다. 회의에서는 금액·조건을 변경하지 않는다.
 - 질문은 현재 질문 한 개만 공개한다. OPTION은 optionId만, DIRECT_AMOUNT는 amountKrw만, SKIP은 둘 다 생략한다(null 대체 불가). API-17은 최신 revision/factPackVersion·질문 ID를 확인한다. FACT/GLOBAL 변경은 같은 세션 data_version 증가 및 후보·회의 무효화; LOCAL은 해당 성향 입력만 변경.
 - API-19(PUT /runs/{runId}/selection) 선택은 세션만 갱신하고 Session을 반환한다. Select 본문에는 runId를 중복 전송하지 않는다. API-20(POST /runs/{runId}/revisions)은 같은 세션을 사용한다. API-20은 202 RUNNING/impact=null → API-16 폴링으로 비교를 확인하는 제안(프론트 합의 전). 검증된 수정 미리보기는 impact.previewId, 차단이면 executable=false/previewId=null. 최초 선택 원안·미리보기는 세션 안에서만 보존한다.
-- API-30(제안)은 salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source와 PREVIEW일 경우 previewId를 검증한다. 최신 금융 조건 및 유효 작업 lease가 없는 상태에서 최종 계획/항목 저장과 세션 DELETE를 같은 DB 트랜잭션으로 처리한다. 응답은 실제 영구 planId, version 및 READY_FOR_CONFIRMATION. 적용 후 임시 후보 ID·원안·질문·대화·수정 비교는 조회할 수 없다.
+- API-30(제안)은 salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source와 PREVIEW일 경우 previewId를 검증한다. 최신 금융 조건을 검증하고 유효 작업 lease가 없는 상태에서 최종 계획/항목 저장과 세션 DELETE를 같은 DB 트랜잭션으로 처리한다. 응답은 실제 영구 planId, version 및 READY_FOR_CONFIRMATION. 적용 후 임시 후보 ID·원안·질문·대화·수정 비교는 조회할 수 없다.
 - API-30 응답 유실 시 같은 runId와 원래 요청으로 재전송한다. 최신 계획의 applied_session_id 및 정규화 요청 지문 일치 시 이미 적용된 현재 결과 200을 반환한다. 같은 세션의 다른 요청·버전 변경은 409 APPLY_CONFLICT, 후속 적용으로 대체된 과거 세션은 복원 불가. 만료된 미적용 세션은 404 RUN_NOT_AVAILABLE.
 - API-31(제안) 또는 TTL 만료로 미적용 세션을 삭제하고 작업 토큰을 무효화한다. 기존 영구 계획은 그대로 유지한다. 삭제·만료·타 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 유휴 TTL 30분/최대 2시간/청소 60초/작업 lease 180초는 ERD 초기 설정 제안. GET은 AI를 새로 호출하지 않고 만료를 연장하지 않는다. 늦은 응답은 버전·작업 토큰 대조 후 폐기한다. 재시작·다중 WAS 검증은 #65.
 - 성공·부분 성공(관측 완료 포함), PENDING, UNKNOWN, 사용 재원 또는 다른 계획의 활성 재원 의존성이 있는 영구 계획은 전체 재적용/삭제 금지. 기존 성공이 없고 안전한 경우에만 승인 무효화·미사용 재원 해제·새 업무 버전 저장. 실패·보류·승인·실행 증빙을 보존한다. 남은 금액에 대한 조건 재확인·재승인은 가능하나 완료액을 유지한 채 구조를 바꾸는 별도 API는 P1이다.
+
+- API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.
+- 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.
+- 수정 검증 성공(executable=true)에는 유효 previewId 필수, false/null에는 previewId=null.
 
 ## 4. 상태의 의미
 

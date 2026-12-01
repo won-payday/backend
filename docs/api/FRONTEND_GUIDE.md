@@ -163,7 +163,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 동의한 기관의 데이터 불러오기 | API-03 · `POST /syncs` | `syncId` |
 | 조회 완료 여부 확인 | API-04 · `GET /syncs/{syncId}` | `state`, `scopes` |
 
-은행·카드·증권 세 기관 모두 유효한 동의와 연결이 필요합니다. 만료·철회·미연결 기관이 있으면 다시 연결하도록 안내합니다. 미연결·조회 실패를 보유 자산 0원으로 표시하지 않습니다. API-03 최초 조회는 consentIds를 전달하고, 실패 범위만 재조회할 때는 이전 retryOfSyncId와 retryScopes를 함께 보냅니다. 신규 접수 202, 동일 키/본문 재전송 200은 기존 접수 결과이며 조회 완료는 API-04로 확인합니다. 새 재조회에는 새 멱등 키를 사용합니다. retryScopes는 API-04의 실패 식별자만 사용하며 API-05의 자산 scope는 사용할 수 없습니다. consentIds는 세 기관의 유효 ID 3개입니다.
+은행·카드·증권 세 기관 모두 유효한 동의와 연결이 필요합니다. 만료·철회·미연결 기관이 있으면 다시 연결하도록 안내합니다. 미연결·조회 실패를 보유 자산 0원으로 표시하지 않습니다. API-03 최초 조회는 consentIds를 전달하고, 실패 범위만 재조회할 때는 이전 retryOfSyncId와 retryScopes를 함께 보냅니다. 신규 접수 202, 동일 키/본문 재전송 200은 기존 접수 결과이며 조회 완료는 API-04로 확인합니다. 새 재조회에는 새 멱등 키를 사용합니다. retryScopes는 API-04의 실패 식별자만 사용하며 API-05의 자산 scope는 사용할 수 없습니다. consentIds는 세 기관의 유효 ID 3개입니다. 같은 재조회 체인의 유효한 성공 범위는 유지되므로 API-04 누적 상태를 확인하고 세 기관 필수 범위 완료 후 API-11을 호출합니다.
 
 ### STEP 3. 자산 조회 및 최초 설정
 
@@ -292,6 +292,8 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 | 원안·수정 미리보기 다시 보기 | API-16 · `GET /runs/{runId}` | `impact.original`, `impact.edited`, `impact.previewId` |
 
 API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방식의 제안(합의 전)입니다. 임시 runId 경로에 planVersion, revision, factPackVersion, items[]를 보냅니다. 같은 runId에 새 revision의 미리보기를 생성하고 `impact.original`과 `impact.edited`, changes, benefits, tradeoffs를 비교합니다. executable=true이고 previewId가 있을 때만 수정안 적용 버튼을 활성화합니다. 최초 원안·비교는 임시 세션에서만 유지하며 적용 후에는 조회할 수 없습니다.
+
+응답 유실 시 같은 runId·멱등 키·본문으로 API-20 재전송합니다. 기존 접수 반환 후 API-16을 조회하며 새 revision을 만들지 않습니다. 검증 성공 시 previewId가 반드시 있어야 합니다.
 
 **화면 테스트 자료:** [editComparison.json](examples/editComparison.json)
 
