@@ -41,8 +41,10 @@
 | 날짜·시각 | DATE / LocalDate, TIMESTAMPTZ / OffsetDateTime |
 | 상태 | EnumType.STRING, 미확인과 0/false 구분 |
 | JSONB | @JdbcTypeCode(SqlTypes.JSON), 원본/약정 및 최종 적용·승인·실행 근거, 기한부 analysis_session 최소 상태만 저장; 영구 분석 이력 금지 |
-| 공통 컬럼 | 필요한 Entity는 BaseTimeEntity 상속, created_at/updated_at |
+| 공통 컬럼 | 두 컬럼이 모두 있으면 BaseTimeEntity, 생성만 CreatedTimeEntity, 수정만 UpdatedTimeEntity, 없으면 미상속 |
 | 제약 | @Table uniqueConstraints/indexes, @Check 등 사용; 실제 DB 제약 생성 확인 |
+
+공통 시간 매핑은 최신 ERD v2.1의 각 테이블에 존재하는 컬럼에 맞춘다. Auditing은 UTC 시각을 사용하고 KST 업무일과 분리한다. 업무 버전과 JPA 낙관적 잠금 버전은 분리한다. 상태값은 EnumType.STRING으로 저장하며 REST/AI 변환은 FinanceEnumMapper 경계에서 수행한다. [JPA 매핑 명세](v2.1/JPA_IMPLEMENTATION.md).
 
 ## 5. 데이터 무결성
 

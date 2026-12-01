@@ -1,0 +1,68 @@
+package com.won.payday.global.domain;
+
+/** Domain enums; persist using EnumType.STRING. Provider codes remain separate. */
+public final class FinanceEnums {
+    private FinanceEnums() {}
+    public enum VerificationStatus { VERIFIED, PARTIAL, UNKNOWN }
+    public enum ProductCodeKind { FSS_PRODUCT, BANK_PRODUCT, FUND_CLASS, STANDARD_FUND, OTHER }
+    public enum SavingsConditionType { AMOUNT, COUNT, SALARY, CARD, TRANSFER, NEW_CUSTOMER, OTHER }
+    public enum PaymentMethod { BANK, CARD, UNKNOWN }
+    public enum ExpenseSourceType { USER_INPUT, HISTORY_INFERRED, MOCK }
+    public enum ExpenseConfirmationStatus { CONFIRMED, ESTIMATED, UNKNOWN }
+    public enum AccumulationType { FIXED, FLEXIBLE, UNKNOWN }
+    public enum AutoTransferRuleStatus { VERIFIED, MOCK, UNKNOWN }
+    public enum LoanExemptionRuleStatus { VERIFIED, MOCK, UNKNOWN }
+    public enum LoanScheduleStatus { SCHEDULED, PARTIALLY_PAID, PAID, OVERDUE, UNKNOWN }
+    public enum LoanScheduleSourceType { MOCK, CUSTOMER_CONFIRMED, UNKNOWN }
+    public enum TransactionMatchType { INTERNAL_TRANSFER, CARD_SETTLEMENT, DEBIT_CARD, LOAN_PAYMENT, SAVING_PAYMENT, SECURITIES_TRANSFER, SCHEDULE_PAYMENT }
+    public enum LoanRepaymentType { DISBURSEMENT, REPAYMENT, CORRECTION, OTHER }
+    public enum CardUsageStatus { APPROVED, CANCELLED, CORRECTED, UNKNOWN }
+    public enum CardBillLineMatchStatus { MATCHED, UNMATCHED, AMBIGUOUS }
+    public enum PlannedCashflowStatus { SCHEDULED, PARTIALLY_PAID, PAID, CANCELLED, FAILED, UNKNOWN }
+    public enum LookupStatus { SUCCESS, PARTIAL, FAILED, NOT_CONNECTED }
+    public enum ProductType { DEPOSIT, SAVINGS, LOAN, FUND, ETF, STOCK, BOND, OTHER }
+    public enum SavingsBenefitProgressStatus { MET, NOT_MET, CONDITIONAL, UNKNOWN }
+    public enum QuoteVerificationStatus { MOCK_CONFIRMED, PARTIAL, UNKNOWN }
+    public enum AssetClass { STABLE, RISK, UNKNOWN }
+    public enum CashflowSourceKind { EXPENSE, AUTO_TRANSFER, LOAN, CARD, SAVINGS, SAVINGS_MATURITY, OTHER }
+    public enum PlanStatus { READY_FOR_CONFIRMATION, CONFIRMED, PARTIALLY_EXECUTED, COMPLETED, CANCELLED }
+    public enum AnalysisMode { INITIAL, REANALYSIS, USER_EDIT, EXECUTION_RECHECK }
+    public enum AllocationCategory { LIVING, DEBT, SAVING, INVESTMENT, CASH_HOLD, CASH_BUFFER }
+    public enum AllocationPurpose { LIVING_RESERVE, REQUIRED_PAYMENT, EXTRA_REPAYMENT, SAVING_DEPOSIT, EXTRA_CASH_RESERVE, SECURITIES_DEPOSIT, CASH_HOLD }
+    public enum ExecutionTiming { KEEP, WAIT, NOW }
+    public enum ItemStatus { PENDING, PARTIALLY_EXECUTED, EXECUTED, DEFERRED, FAILED, CANCELLED }
+    public enum ExecutionStatus { PENDING, EXECUTED, PARTIALLY_EXECUTED, DEFERRED, FAILED }
+    public enum Certainty { CONFIRMED, ESTIMATED, UNKNOWN }
+    public enum EffectStatus { CONFIRMED, ESTIMATED, CONDITIONAL, UNKNOWN }
+    public enum FeasibilityStatus { FEASIBLE, CONDITIONAL, INFEASIBLE }
+    public enum PaydayShiftRule { PREVIOUS_BUSINESS_DAY, NEXT_BUSINESS_DAY, CALENDAR_DAY, UNKNOWN }
+    public enum DedupStatus { CONFIRMED, AMBIGUOUS, DUPLICATE }
+    public enum TransactionDirection { IN, OUT, UNKNOWN }
+    public enum TransactionCategory { SALARY, OTHER_INCOME, FIXED_LIVING, FIXED_SAVING, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, NEEDS_CONFIRMATION, UNKNOWN }
+    public enum ClassificationStatus { CONFIRMED, CANDIDATE, NEEDS_CONFIRMATION, UNKNOWN }
+    public enum ExpenseScheduleType { RECURRING, ONE_TIME }
+    public enum AutoTransferStatus { ACTIVE, INACTIVE, UNKNOWN }
+    public enum ProductSaleStatus { ON_SALE, CLOSED, UNKNOWN }
+    public enum SavingsProductType { DEPOSIT, SAVINGS }
+    public enum MaturityHandling { AUTO_CLOSE, RENEW, MANUAL, UNKNOWN }
+    public enum ContractStatus { ACTIVE, CLOSED, UNKNOWN }
+    public enum SavingsBenefitProgressSourceType { MOCK, CUSTOMER_CONFIRMED, DERIVED, UNKNOWN }
+    public enum SavingsTransactionType { DEPOSIT, WITHDRAWAL, REVERSAL, OTHER }
+    public enum SavingsTransferMethod { AUTO_TRANSFER, MANUAL, UNKNOWN }
+    public enum FinancialTransactionStatus { COMPLETED, CANCELLED, UNKNOWN }
+    public enum LoanContractEventType { NEW, INCREASE, RENEWAL, EXTENSION, UNKNOWN }
+    public enum LoanInterestRateType { FIXED, VARIABLE, UNKNOWN }
+    public enum CardType { CREDIT, DEBIT, UNKNOWN }
+    public enum CardBillStatus { ESTIMATED, CONFIRMED, PARTIALLY_PAID, PAID, UNKNOWN }
+    public enum PlannedCashflowSourceType { USER_INPUT, MOCK, DERIVED }
+    public enum TransactionMatchStatus { CONFIRMED, CANDIDATE, REJECTED, AMBIGUOUS }
+    public enum ExecutionKind { MOCK_APPROVED, OBSERVED_SETTLEMENT }
+    public enum PlannedCashflowDirection { IN, OUT }
+    public enum FinanceConnectionStatus { CONNECTED, NOT_CONNECTED, REVOKED, UNKNOWN }
+    public enum AnalysisSessionStatus { RUNNING, NEEDS_INPUT, READY, BLOCKED, FAILED }
+    public enum NotificationStatus { PENDING, SENT, FAILED, SUPPRESSED }
+    public enum ReservationStatus { ACTIVE, RELEASED, USED, UNKNOWN }
+    public enum ReservationPurpose { LIVING, EXTRA_CASH, DEBT, SAVING, OTHER }
+    public enum ReservationSource { CUSTOMER_CONFIRMED, MOCK_BANK, UNKNOWN }
+    public enum PersonaRole { PUDDING, WIBEE, DOOJI }
+}
