@@ -2,6 +2,10 @@
 
 > 2026-12-01 · **리뷰 초안 (미승인/미구현)**. 기획안 12/01 11:17, 산출물 3-2 및 3-3, ERD v2.1 #48, AI v4 #52 기준. 구글 산출물의 기존 API-01~27 식별자·경로를 우선 유지하고 API-28(로그인), API-29(실행 전 확인)를 보완했다. 11/30 v0.1.0은 [이전 커밋](https://github.com/won-payday/backend/blob/6a8d39a463d4975ba104789398aaedfe3ecb8687/docs/api/openapi.yaml)에서 확인한다. 아직 팀 승인된 REST 기준선은 없다.
 
+## 확정된 로그인 방식 (12/01)
+
+ID + 비밀번호로 로그인한다. 이메일 입력 없이 `loginId`를 전송한다. DB 내부 고객 번호(`users.id`)는 기존과 동일하다. 실제 인증 구현은 통합 PR #65에서 진행한다.
+
 ## 무엇을 먼저 보면 되나요?
 - [OpenAPI 원본](openapi.yaml): 29개 operation, 83개 schema. JSON 문법으로 직렬화한 YAML 1.2 호환 문서. 실제 Springdoc 결과가 아니다.
 - [공통 규칙 및 상태](API_RULES.md)

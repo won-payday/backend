@@ -3130,7 +3130,7 @@
         ],
         "operationId": "login",
         "summary": "모의 고객 ID·비밀번호 로그인",
-        "description": "기존 시트 누락 API를 추가. 영문·숫자 ID 최대 10자. 합성 계정 및 비밀번호 해시 검증. users.email과 별도 loginId 매핑/스키마 변경은 팀 확인. 현재 실제 JWT 구현 아님. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
+        "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발. 모든 예시는 합성 UI/형식 예시로 실제 호출·금융 검산·실행 성공이 아님.",
         "x-api-id": "API-28",
         "x-feature-id": "F01",
         "x-priority": "P0",
@@ -3451,7 +3451,8 @@
         "properties": {
           "loginId": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9]{1,10}$"
+            "pattern": "^[A-Za-z0-9]{1,10}$",
+            "description": "고객이 입력하는 로그인 ID. 영문·숫자 1~10자, 이메일 아님."
           },
           "password": {
             "type": "string",
