@@ -2,7 +2,6 @@
   "success": true,
   "data": {
     "runId": "run_P01_mock",
-    "planId": "run_P01_mock",
     "planVersion": 0,
     "revision": 2,
     "snapshotId": "P01-20261125",

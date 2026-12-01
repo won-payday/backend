@@ -156,7 +156,7 @@
       },
       {
         "candidateId": "P01-draft-wibi",
-        "role": "WIBI",
+        "role": "WIBEE",
         "totalNewAllocationKrw": 3200000,
         "lines": [
           {
@@ -306,7 +306,7 @@
       },
       {
         "candidateId": "P01-draft-duji",
-        "role": "DUJI",
+        "role": "DOOJI",
         "totalNewAllocationKrw": 3200000,
         "lines": [
           {

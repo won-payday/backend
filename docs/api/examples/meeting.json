@@ -2,7 +2,6 @@
   "success": true,
   "data": {
     "runId": "contract-demo-run",
-    "planId": "contract-demo-run",
     "planVersion": 0,
     "revision": 1,
     "snapshotId": "contract-demo-snapshot",

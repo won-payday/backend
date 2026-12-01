@@ -20,7 +20,8 @@
         "message": "P01 원천 기반 화면 초안. 최신 금융 계산 및 AI 검증 미실행; 선택·승인·실행 불가.",
         "retryable": false
       }
-    ]
+    ],
+    "existingExecutionId": null
   },
   "error": null
 }

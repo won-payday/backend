@@ -1,5 +1,5 @@
 {
-  "note": "합성 상태 전이 테스트 전용, P01 금융 검산 아님",
+  "note": "합성 상태 전이 테스트 전용. POST /runs 생성→/runs/{runId}/start·selection·revisions·apply; 적용 후 /plans/{planId}만 사용.",
   "salary": {
     "success": true,
     "data": {
@@ -18,15 +18,14 @@
   "draft": {
     "success": true,
     "data": {
-      "planId": "contract-demo-run",
+      "runId": "contract-demo-run",
       "salaryId": "contract-demo-salary",
       "principalKrw": 100000,
       "unallocatedKrw": 0,
-      "version": 0,
+      "planVersion": 0,
       "status": "DRAFT",
       "selectedCandidateId": null,
-      "currentRunId": null,
-      "approvalId": null
+      "expiresAt": "2026-12-01T09:30:00+09:00"
     },
     "error": null
   },
@@ -34,7 +33,6 @@
     "success": true,
     "data": {
       "runId": "contract-demo-run",
-      "planId": "contract-demo-run",
       "planVersion": 0,
       "revision": 1,
       "snapshotId": "contract-demo-snapshot",
@@ -57,7 +55,6 @@
     "success": true,
     "data": {
       "runId": "contract-demo-run",
-      "planId": "contract-demo-run",
       "planVersion": 0,
       "revision": 1,
       "snapshotId": "contract-demo-snapshot",
@@ -83,7 +80,7 @@
         {
           "messageId": "contract-demo-speech-2",
           "seq": 2,
-          "role": "WIBI",
+          "role": "WIBEE",
           "stage": "OPENING",
           "message": "합성 계약 테스트 2번 발언",
           "replyToMessageIds": [],
@@ -93,7 +90,7 @@
         {
           "messageId": "contract-demo-speech-3",
           "seq": 3,
-          "role": "DUJI",
+          "role": "DOOJI",
           "stage": "OPENING",
           "message": "합성 계약 테스트 3번 발언",
           "replyToMessageIds": [],
@@ -103,9 +100,9 @@
         {
           "messageId": "contract-demo-speech-4",
           "seq": 4,
-          "role": "WIBI",
+          "role": "WIBEE",
           "stage": "CHALLENGE",
-          "message": "합성 계약 테스트 4번 발언",
+          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
           "replyToMessageIds": [
             "contract-demo-speech-3"
           ],
@@ -115,9 +112,9 @@
         {
           "messageId": "contract-demo-speech-5",
           "seq": 5,
-          "role": "DUJI",
+          "role": "DOOJI",
           "stage": "REPLY",
-          "message": "합성 계약 테스트 5번 발언",
+          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
           "replyToMessageIds": [
             "contract-demo-speech-4"
           ],
@@ -129,7 +126,7 @@
           "seq": 6,
           "role": "PUDDING",
           "stage": "CHALLENGE",
-          "message": "합성 계약 테스트 6번 발언",
+          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
           "replyToMessageIds": [
             "contract-demo-speech-2"
           ],
@@ -139,9 +136,9 @@
         {
           "messageId": "contract-demo-speech-7",
           "seq": 7,
-          "role": "WIBI",
+          "role": "WIBEE",
           "stage": "REPLY",
-          "message": "합성 계약 테스트 7번 발언",
+          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
           "replyToMessageIds": [
             "contract-demo-speech-6"
           ],
@@ -151,9 +148,9 @@
         {
           "messageId": "contract-demo-speech-8",
           "seq": 8,
-          "role": "DUJI",
+          "role": "DOOJI",
           "stage": "CHALLENGE",
-          "message": "합성 계약 테스트 8번 발언",
+          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
           "replyToMessageIds": [
             "contract-demo-speech-1"
           ],
@@ -165,7 +162,7 @@
           "seq": 9,
           "role": "PUDDING",
           "stage": "REPLY",
-          "message": "합성 계약 테스트 9번 발언",
+          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
           "replyToMessageIds": [
             "contract-demo-speech-8"
           ],
@@ -224,7 +221,7 @@
         },
         {
           "candidateId": "contract-demo-wibi",
-          "role": "WIBI",
+          "role": "WIBEE",
           "totalNewAllocationKrw": 100000,
           "lines": [
             {
@@ -260,7 +257,7 @@
         },
         {
           "candidateId": "contract-demo-duji",
-          "role": "DUJI",
+          "role": "DOOJI",
           "totalNewAllocationKrw": 100000,
           "lines": [
             {
@@ -301,7 +298,6 @@
   "selection": {
     "request": {
       "candidateId": "contract-demo-wibi",
-      "runId": "contract-demo-run",
       "revision": 1,
       "factPackVersion": 1,
       "planVersion": 0
@@ -309,15 +305,14 @@
     "response": {
       "success": true,
       "data": {
-        "planId": "contract-demo-run",
+        "runId": "contract-demo-run",
         "salaryId": "contract-demo-salary",
         "principalKrw": 100000,
         "unallocatedKrw": 0,
-        "version": 0,
+        "planVersion": 0,
         "status": "SELECTED",
         "selectedCandidateId": "contract-demo-wibi",
-        "currentRunId": "contract-demo-run",
-        "approvalId": null
+        "expiresAt": "2026-12-01T09:30:00+09:00"
       },
       "error": null
     }
@@ -339,7 +334,6 @@
       "success": true,
       "data": {
         "runId": "contract-demo-run",
-        "planId": "contract-demo-run",
         "planVersion": 0,
         "revision": 2,
         "snapshotId": "contract-demo-snapshot",
@@ -365,7 +359,7 @@
           {
             "messageId": "contract-demo-speech-2",
             "seq": 2,
-            "role": "WIBI",
+            "role": "WIBEE",
             "stage": "OPENING",
             "message": "합성 계약 테스트 2번 발언",
             "replyToMessageIds": [],
@@ -375,7 +369,7 @@
           {
             "messageId": "contract-demo-speech-3",
             "seq": 3,
-            "role": "DUJI",
+            "role": "DOOJI",
             "stage": "OPENING",
             "message": "합성 계약 테스트 3번 발언",
             "replyToMessageIds": [],
@@ -385,9 +379,9 @@
           {
             "messageId": "contract-demo-speech-4",
             "seq": 4,
-            "role": "WIBI",
+            "role": "WIBEE",
             "stage": "CHALLENGE",
-            "message": "합성 계약 테스트 4번 발언",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-3"
             ],
@@ -397,9 +391,9 @@
           {
             "messageId": "contract-demo-speech-5",
             "seq": 5,
-            "role": "DUJI",
+            "role": "DOOJI",
             "stage": "REPLY",
-            "message": "합성 계약 테스트 5번 발언",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-4"
             ],
@@ -411,7 +405,7 @@
             "seq": 6,
             "role": "PUDDING",
             "stage": "CHALLENGE",
-            "message": "합성 계약 테스트 6번 발언",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-2"
             ],
@@ -421,9 +415,9 @@
           {
             "messageId": "contract-demo-speech-7",
             "seq": 7,
-            "role": "WIBI",
+            "role": "WIBEE",
             "stage": "REPLY",
-            "message": "합성 계약 테스트 7번 발언",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-6"
             ],
@@ -433,9 +427,9 @@
           {
             "messageId": "contract-demo-speech-8",
             "seq": 8,
-            "role": "DUJI",
+            "role": "DOOJI",
             "stage": "CHALLENGE",
-            "message": "합성 계약 테스트 8번 발언",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-1"
             ],
@@ -447,7 +441,7 @@
             "seq": 9,
             "role": "PUDDING",
             "stage": "REPLY",
-            "message": "합성 계약 테스트 9번 발언",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-8"
             ],
@@ -465,7 +459,6 @@
       "success": true,
       "data": {
         "runId": "contract-demo-run",
-        "planId": "contract-demo-run",
         "planVersion": 0,
         "revision": 2,
         "snapshotId": "contract-demo-snapshot",
@@ -491,7 +484,7 @@
           {
             "messageId": "contract-demo-speech-2",
             "seq": 2,
-            "role": "WIBI",
+            "role": "WIBEE",
             "stage": "OPENING",
             "message": "합성 계약 테스트 2번 발언",
             "replyToMessageIds": [],
@@ -501,7 +494,7 @@
           {
             "messageId": "contract-demo-speech-3",
             "seq": 3,
-            "role": "DUJI",
+            "role": "DOOJI",
             "stage": "OPENING",
             "message": "합성 계약 테스트 3번 발언",
             "replyToMessageIds": [],
@@ -511,9 +504,9 @@
           {
             "messageId": "contract-demo-speech-4",
             "seq": 4,
-            "role": "WIBI",
+            "role": "WIBEE",
             "stage": "CHALLENGE",
-            "message": "합성 계약 테스트 4번 발언",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-3"
             ],
@@ -523,9 +516,9 @@
           {
             "messageId": "contract-demo-speech-5",
             "seq": 5,
-            "role": "DUJI",
+            "role": "DOOJI",
             "stage": "REPLY",
-            "message": "합성 계약 테스트 5번 발언",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-4"
             ],
@@ -537,7 +530,7 @@
             "seq": 6,
             "role": "PUDDING",
             "stage": "CHALLENGE",
-            "message": "합성 계약 테스트 6번 발언",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-2"
             ],
@@ -547,9 +540,9 @@
           {
             "messageId": "contract-demo-speech-7",
             "seq": 7,
-            "role": "WIBI",
+            "role": "WIBEE",
             "stage": "REPLY",
-            "message": "합성 계약 테스트 7번 발언",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-6"
             ],
@@ -559,9 +552,9 @@
           {
             "messageId": "contract-demo-speech-8",
             "seq": 8,
-            "role": "DUJI",
+            "role": "DOOJI",
             "stage": "CHALLENGE",
-            "message": "합성 계약 테스트 8번 발언",
+            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-1"
             ],
@@ -573,7 +566,7 @@
             "seq": 9,
             "role": "PUDDING",
             "stage": "REPLY",
-            "message": "합성 계약 테스트 9번 발언",
+            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
             "replyToMessageIds": [
               "contract-demo-speech-8"
             ],
@@ -583,7 +576,7 @@
         ],
         "impact": {
           "planVersion": 0,
-          "previewId": "contract-demo-preview",
+          "previewId": null,
           "original": [
             {
               "lineId": "draft-wibi-1",
@@ -658,8 +651,6 @@
         "unallocatedKrw": 0,
         "version": 1,
         "status": "READY_FOR_CONFIRMATION",
-        "selectedCandidateId": null,
-        "currentRunId": null,
         "approvalId": null
       },
       "error": null
@@ -668,7 +659,8 @@
   "approval": {
     "request": {
       "planVersion": 1,
-      "confirmed": true
+      "confirmed": true,
+      "confirmedQuotes": []
     },
     "response": {
       "success": true,
@@ -722,7 +714,8 @@
         "checkedAt": "2026-12-01T09:00:00+09:00",
         "expiresAt": "2026-12-01T09:05:00+09:00",
         "requiresReapproval": false,
-        "issues": []
+        "issues": [],
+        "existingExecutionId": null
       },
       "error": null
     }
