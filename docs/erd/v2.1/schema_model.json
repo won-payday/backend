@@ -537,7 +537,7 @@
   "expense_schedule": {
     "group": "사용자·조회 상태",
     "priority": "P0",
-    "description": "고객 확인 정기·일회성 생활비. 카드대금·대출·적금의 원천 일정과 중복 생성 금지.",
+    "description": "고객 확인 정기·일회성 지출 계획. 목적별 등록 및 금융기관 예정 지급의 고객 수정안을 원천과 분리한다.",
     "columns": [
       {
         "name": "id",
@@ -638,6 +638,20 @@
         "meaning": "CONFIRMED ESTIMATED UNKNOWN"
       },
       {
+        "name": "purpose",
+        "sql": "VARCHAR(32) NOT NULL DEFAULT 'LIVING'",
+        "required": true,
+        "references": null,
+        "meaning": "LIVING / SAVING_INVESTMENT / DEBT / CARD / OTHER. 기존 생활비는 LIVING; 직접 입력은 약정이나 청구 원본 아님."
+      },
+      {
+        "name": "origin_cashflow_id",
+        "sql": "BIGINT",
+        "required": false,
+        "references": "planned_cashflow",
+        "meaning": "금융기관 원천 예정 출금에 대한 고객 수정안의 단일 연결. 동일 고객 검증. 신규 독립 등록은 NULL."
+      },
+      {
         "name": "active",
         "sql": "BOOLEAN NOT NULL",
         "required": true,
@@ -649,7 +663,10 @@
       "CHECK (amount >= 0)",
       "CHECK (schedule_type IN ('RECURRING', 'ONE_TIME'))",
       "CHECK ((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL))",
-      "CHECK (end_date >= start_date)"
+      "CHECK (end_date >= start_date)",
+      "CHECK (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER'))",
+      "CHECK (origin_cashflow_id IS NULL OR schedule_type = 'RECURRING')",
+      "UNIQUE (origin_cashflow_id)"
     ]
   },
   "auto_transfer": {

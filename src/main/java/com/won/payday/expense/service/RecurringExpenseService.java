@@ -105,7 +105,7 @@ public class RecurringExpenseService {
             }
             // 명시적인 새 고객 등록은 동일 이름/금액/납부일이어도 허용한다.
             // 네트워크 재전송만 기존 Idempotency-Key로 중복 방지한다.
-            if(origin!=null && (!sourceCandidate(origin) || !editable(origin))) throw conflict();
+            if(origin!=null && !sourceCandidate(origin)) throw conflict(); // 원천 확보금은 그대로 보존; 수정안만 저장한다.
             if(schedule.getPaymentCardId()!=null) throw conflict(); // 카드 사용 자체와 결제계좌 출금은 구분한다.
             if(origin!=null && purpose!=sourcePurpose(origin)) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "조회된 금융 일정의 종류는 유지해 주세요. 다른 목적은 새 지출로 등록할 수 있습니다.");

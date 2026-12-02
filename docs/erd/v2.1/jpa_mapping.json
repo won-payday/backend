@@ -3,9 +3,9 @@
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
     "tables": 40,
-    "columns": 650,
-    "singleForeignKeys": 115,
-    "checks": 228,
+    "columns": 652,
+    "singleForeignKeys": 116,
+    "checks": 230,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 4
   },
@@ -131,10 +131,10 @@
       "table": "expense_schedule",
       "class": "com.won.payday.expense.domain.ExpenseSchedule",
       "repository": "com.won.payday.expense.repository.ExpenseScheduleRepository",
-      "columns": 15,
+      "columns": 17,
       "owner": "userId",
       "audit": null,
-      "foreignKeys": 3,
+      "foreignKeys": 4,
       "enums": [
         {
           "column": "schedule_type",
@@ -169,6 +169,17 @@
             "CONFIRMED",
             "ESTIMATED",
             "UNKNOWN"
+          ]
+        },
+        {
+          "column": "purpose",
+          "enum": "ExpensePurpose",
+          "values": [
+            "LIVING",
+            "SAVING_INVESTMENT",
+            "DEBT",
+            "CARD",
+            "OTHER"
           ]
         }
       ]

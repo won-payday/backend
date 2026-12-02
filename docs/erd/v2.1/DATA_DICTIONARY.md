@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 40개 테이블, 650개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 40개 테이블, 652개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -13,7 +13,7 @@
 | 사용자·조회 상태 | `payday_setting` | P0 | 급여계좌·생활비계좌·회사 식별·알림 설정. 목표 자산 비중/점수 입력은 없음. |
 | 사용자·조회 상태 | `finance_sync` | P0 | 기관·영역·조회 범위 단위 최신 조회 결과. 고객 미보유와 오류 구분. |
 | 입출금·자동이체 | `bank_transaction` | P0 | 입출금 거래 원본 정규화 + 백엔드 분류. 거래 후 잔액은 계좌 현재 잔액이 아님. |
-| 사용자·조회 상태 | `expense_schedule` | P0 | 고객 확인 정기·일회성 생활비. 카드대금·대출·적금의 원천 일정과 중복 생성 금지. |
+| 사용자·조회 상태 | `expense_schedule` | P0 | 고객 확인 정기·일회성 지출 계획. 목적별 등록 및 금융기관 예정 지급의 고객 수정안을 원천과 분리한다. |
 | 입출금·자동이체 | `auto_transfer` | P0 | 은행-014 자동이체 등록 규칙. 다음 처리일은 원본 명세에 없음. |
 | 공개 상품·약정 | `financial_product` | P0 | 실제 공개 상품 기본정보. 고객 계좌와 분리. |
 | 공개 상품·약정 | `product_code` | P0 | 외부 제공기관별 상품 ID 매핑. 앞자리 0 보존. |
@@ -127,7 +127,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 
 ### `expense_schedule` · P0
 
-고객 확인 정기·일회성 생활비. 카드대금·대출·적금의 원천 일정과 중복 생성 금지.
+고객 확인 정기·일회성 지출 계획. 목적별 등록 및 금융기관 예정 지급의 고객 수정안을 원천과 분리한다.
 
 | 컬럼 | PostgreSQL 타입 | NULL 허용 | PK/FK | 기본값 | 업무 의미 |
 |---|---|---|---|---|---|
@@ -145,6 +145,8 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `payment_method` | `VARCHAR(32)` | N | — | — | BANK CARD UNKNOWN |
 | `source_type` | `VARCHAR(32)` | N | — | — | USER_INPUT HISTORY_INFERRED MOCK |
 | `confirmation_status` | `VARCHAR(32)` | N | — | — | CONFIRMED ESTIMATED UNKNOWN |
+| `purpose` | `VARCHAR(32)` | N | — | 'LIVING' | LIVING / SAVING_INVESTMENT / DEBT / CARD / OTHER. 기존 생활비는 LIVING; 직접 입력은 약정이나 청구 원본 아님. |
+| `origin_cashflow_id` | `BIGINT` | Y | FK → planned_cashflow.id | — | 금융기관 원천 예정 출금에 대한 고객 수정안의 단일 연결. 동일 고객 검증. 신규 독립 등록은 NULL. |
 | `active` | `BOOLEAN` | N | — | — | 사용 여부 |
 
 **제약조건**
@@ -152,6 +154,9 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `CHECK (schedule_type IN ('RECURRING', 'ONE_TIME'))`
 - `CHECK ((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL))`
 - `CHECK (end_date >= start_date)`
+- `CHECK (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER'))`
+- `CHECK (origin_cashflow_id IS NULL OR schedule_type = 'RECURRING')`
+- `UNIQUE (origin_cashflow_id)`
 
 ### `finance_connection` · P0
 

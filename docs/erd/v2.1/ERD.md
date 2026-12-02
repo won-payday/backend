@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 40개 테이블 · 650개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 40개 테이블 · 652개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
 
 [실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
@@ -21,6 +21,7 @@ erDiagram
     users ||--o{ expense_schedule : "user_id"
     bank_account |o--o{ expense_schedule : "payment_account_id"
     card |o--o{ expense_schedule : "payment_card_id"
+    planned_cashflow |o--o| expense_schedule : "origin_cashflow_id"
     bank_account ||--o{ auto_transfer : "source_account_id"
     finance_sync ||--o{ auto_transfer : "sync_id"
     bank_account |o--o{ auto_transfer : "destination_bank_account_id"
@@ -201,6 +202,8 @@ erDiagram
         VARCHAR_32_ payment_method
         VARCHAR_32_ source_type
         VARCHAR_32_ confirmation_status
+        VARCHAR_32_ purpose
+        BIGINT origin_cashflow_id FK
         BOOLEAN active
     }
     finance_connection {
@@ -241,6 +244,7 @@ erDiagram
     users ||--o{ expense_schedule : "user_id"
     bank_account |o--o{ expense_schedule : "payment_account_id"
     card |o--o{ expense_schedule : "payment_card_id"
+    planned_cashflow |o--o| expense_schedule : "origin_cashflow_id"
     users ||--o{ finance_connection : "user_id"
     users ||--o{ payday_notification : "user_id"
     bank_transaction ||--o| payday_notification : "deposit_txn_id"
@@ -1045,4 +1049,4 @@ erDiagram
 ```
 
 ### #17/#18 최초 설정 증빙 (검토안)
-기존 `finance_access_request`의 operation CHECK에 EXPENSE/ONBOARDING을 추가한다. 신규 테이블/컬럼은 없다. [데이터 사전](DATA_DICTIONARY.md)·[저장 계약](STORAGE_CONTRACT.md) 참조. 이미 생성된 DB는 CHECK 변경의 승인 및 검증이 필요하다.
+기존 `finance_access_request`의 operation CHECK를 확장하고, 정기지출 목적 및 기존 원천 일정 연결을 추가한다. 고객 입력은 원천 약정/청구를 수정하지 않는다. [데이터 사전](DATA_DICTIONARY.md)·[저장 계약](STORAGE_CONTRACT.md) 참조. 이미 생성된 DB는 승인된 변경 SQL 적용 및 검증이 필요하다.
