@@ -107,7 +107,8 @@ class HibernateSchemaCreationTest {
                 else if (definition.contains(" DEFAULT ")) {
                     String expected = definition.substring(definition.indexOf(" DEFAULT ") + 9);
                     String value = Objects.toString(row.get("column_default"), "");
-                    if ("'OUT'".equals(expected)) assertTrue(value.startsWith("'OUT'::") || value.equals("'OUT'"), key);
+                    if ("'OUT'".equals(expected) || "'LIVING'".equals(expected))
+                        assertTrue(value.startsWith(expected+"::") || value.equals(expected), key);
                     else if ("CURRENT_TIMESTAMP".equals(expected)) assertTrue(value.equalsIgnoreCase(expected) || value.equalsIgnoreCase("now()"), key);
                     else assertEquals(expected, value.replaceAll("::(?:bigint|integer|smallint)", ""), key);
                     defaults++;
@@ -115,15 +116,15 @@ class HibernateSchemaCreationTest {
             }
         }
         assertEquals(40, tableNames.size());
-        assertEquals(650, keys.size());
+        assertEquals(652, keys.size());
         assertEquals(keys, actual.keySet());
-        assertEquals(8, defaults);
+        assertEquals(9, defaults);
         // PK와 단일 FK 매핑은 실제 생성 결과로도 점검한다.
         assertEquals(40L, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
             JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='p'
             """, Long.class));
-        assertEquals(115L, jdbc.queryForObject("""
+        assertEquals(116L, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
             JOIN pg_namespace n ON n.oid=t.relnamespace
             WHERE n.nspname='public' AND c.contype='f' AND cardinality(c.conkey)=1 AND c.convalidated
@@ -133,7 +134,7 @@ class HibernateSchemaCreationTest {
 
     private void assertChecksAndUniques(String ddl) {
         var checks = ErdConstraintContract.checks(ddl);
-        assertEquals(228, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(230, checks.values().stream().mapToInt(List::size).sum());
         assertEquals(39, checks.size());
 
         // PostgreSQL 자체 파서로 참고 조건을 정규화한다. public 테이블은 변경하지 않는다.
@@ -170,7 +171,7 @@ class HibernateSchemaCreationTest {
         }
 
         var expectedUniques = ErdConstraintContract.uniques(ddl);
-        assertEquals(48, expectedUniques.values().stream().mapToInt(Set::size).sum());
+        assertEquals(49, expectedUniques.values().stream().mapToInt(Set::size).sum());
         var uniqueRows = jdbc.queryForList("""
             SELECT t.relname AS table_name, c.conname AS constraint_name,
                    string_agg(a.attname::text, ',' ORDER BY k.ord) AS column_names,
@@ -189,9 +190,9 @@ class HibernateSchemaCreationTest {
             assertTrue(actualUniques.computeIfAbsent(table, ignored -> new HashSet<>())
                     .add(List.of(((String) row.get("column_names")).split(","))), table + " duplicate UNIQUE");
         }
-        assertEquals(48, uniqueRows.size(), "실제 UNIQUE 제약 개수");
+        assertEquals(49, uniqueRows.size(), "실제 UNIQUE 제약 개수");
         assertEquals(expectedUniques, actualUniques, "실제 UNIQUE 대상 컬럼");
         System.out.printf("ERD CHECK: %d conditions in %d named CHECK constraints (total PostgreSQL CHECK: %d); UNIQUE: %d%n",
-                228, namedChecks.size(), actualChecks.size(), uniqueRows.size());
+                230, namedChecks.size(), actualChecks.size(), uniqueRows.size());
     }
 }

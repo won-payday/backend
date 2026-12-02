@@ -8,9 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.won.payday.global.security.JwtTokenService;
+import com.won.payday.expense.service.SetupReferences;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
@@ -102,6 +105,19 @@ class MockMydataPostgresIntegrationTest {
         String response=mvc.perform(request).andExpect(status().is(expected)).andReturn()
                 .getResponse().getContentAsString(StandardCharsets.UTF_8);
         return JSON.readValue(response,Map.class);
+    }
+    Map<?,?> write(Customer c,String path,String key,Map<String,?> body,int expected,boolean isPatch) throws Exception {
+        var request=(isPatch?patch("/api/v1"+path):put("/api/v1"+path))
+                .header("Authorization",c.token()).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(body));
+        if(key!=null) request.header("Idempotency-Key",key);
+        String response=mvc.perform(request).andExpect(status().is(expected)).andReturn()
+            .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return JSON.readValue(response,Map.class);
+    }
+    Map<String,Object> payroll(boolean notifications) {
+        return Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","MOCK_EMPLOYER_P01",
+            "payday",25,"notifications",notifications,"paydayShiftRule","PREVIOUS_BUSINESS_DAY");
     }
     Map<?,?> data(Map<?,?> response) { assertEquals(true,response.get("success")); return (Map<?,?>)response.get("data"); }
     Map<?,?> read(Customer c,String path,int expected) throws Exception {
@@ -324,6 +340,348 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
     }
 
+    @Test
+    @DisplayName("급여와 생활비 계좌는 본인 조회 계좌만 지정하고 같은 계좌 및 알림 미동의를 허용한다")
+    void savesOwnedPayroll() throws Exception {
+        Customer p01=customer("P01");
+        assertEquals("CONSENT_REQUIRED",error(write(p01,"/settings/payroll",null,payroll(false),409,false)));
+        start(p01,all(p01),"initial");
+        var foreign=new java.util.HashMap<>(payroll(false));
+        foreign.put("livingAccountRef","P02-B001");
+        assertEquals("COMMON_404",error(write(p01,"/settings/payroll",null,foreign,404,false)));
+        var settings=data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals("P01-B001",settings.get("salaryAccountRef"));
+        assertEquals(settings.get("salaryAccountRef"),settings.get("livingAccountRef"));
+        assertEquals(false,settings.get("notifications"));
+        assertEquals("MOCK_EMPLOYER_P01",jdbc.queryForObject("SELECT company_match_token FROM payday_setting WHERE user_id=?",String.class,p01.id()));
+        assertEquals(true,jdbc.queryForObject("SELECT living_account_id=salary_account_id AND salary_notification_enabled=false FROM payday_setting WHERE user_id=?",Boolean.class,p01.id()));
+        var unknownShift=new java.util.HashMap<>(payroll(false));
+        unknownShift.remove("paydayShiftRule");
+        assertEquals("UNKNOWN",data(write(p01,"/settings/payroll",null,unknownShift,200,false)).get("paydayShiftRule"));
+        var invalid=new java.util.HashMap<>(payroll(false));
+        invalid.put("payday",32);
+        write(p01,"/settings/payroll",null,invalid,400,false);
+        var retired=new java.util.HashMap<>(payroll(false));
+        retired.put("targetScore",3);
+        write(p01,"/settings/payroll",null,retired,400,false);
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+    }
+
+    @Test
+    @DisplayName("정기지출 수정·신규 요청의 멱등성·비활성화와 단일 예정 출금을 확인한다")
+    void updatesRecurringWithoutDuplicate() throws Exception {
+        Customer p01=customer("P01"),p02=customer("P02");
+        start(p01,all(p01),"initial");
+        start(p02,all(p02),"initial");
+        var original=data(read(p01,"/expenses",200));
+        var rows=(List<?>)original.get("schedules");
+        assertFalse(rows.isEmpty());
+        Map<?,?> rent=rows.stream().map(x->(Map<?,?>)x).filter(x->"월세".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
+        Map<String,Object> edit=new java.util.HashMap<>();
+        for(String name:List.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
+            edit.put(name,rent.get(name));
+        // P02의 적격 본인 계좌를 사용하고 일정 ID만 P01의 값으로 남겨 일정 소유권 검사를 직접 검증한다.
+        var foreignSchedule = new java.util.HashMap<>(edit);
+        foreignSchedule.put("paymentAccountRef", "P02-B001");
+        assertEquals("COMMON_404",error(write(p02,"/expenses","foreign",Map.of("changes",List.of(foreignSchedule)),404,true)));
+        var before=jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id());
+        var flowBefore=jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id());
+        // 기존 확정 일정의 이름 수정은 동일 예정 지급을 유지한다.
+        edit.put("counterpartyLabel","월세 확인");
+        var renamed = data(write(p01,"/expenses","edit-rent",Map.of("changes",List.of(edit)),200,true));
+        var renamedRent = ((List<?>) renamed.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> rent.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("CONFIRMED", renamedRent.get("certainty"));
+        assertEquals(rent.get("expectedProcessingDate"), renamedRent.get("expectedProcessingDate"));
+        assertEquals(rent.get("amountKrw"), renamedRent.get("amountKrw"));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id()));
+        assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 테스트 전용 고객 금액 변경. 독립 금융 기대값은 변경하지 않는다.
+        long changedAmount = ((Number) rent.get("amountKrw")).longValue() + 1L;
+        edit.put("amountKrw", changedAmount);
+        var changedRentResponse = data(write(p01,"/expenses","edit-rent-amount",Map.of("changes",List.of(edit)),200,true));
+        var changedRent = ((List<?>) changedRentResponse.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> rent.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("ESTIMATED", changedRent.get("certainty"));
+        assertEquals(changedAmount, ((Number) changedRent.get("amountKrw")).longValue());
+        assertEquals(rent.get("expectedProcessingDate"), changedRent.get("expectedProcessingDate"));
+        assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        edit.remove("scheduleId");
+        edit.put("counterpartyLabel","테스트용 정기 생활비");
+        var body=Map.of("changes",List.of(edit));
+        var created=data(write(p01,"/expenses","new-expense",body,200,true));
+        var again=data(write(p01,"/expenses","new-expense",body,200,true));
+        assertEquals(created,again);
+        assertEquals(before+1,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id()));
+        assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        var row=((List<?>)created.get("schedules")).stream().map(x->(Map<?,?>)x)
+            .filter(x->"테스트용 정기 생활비".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
+        edit.put("scheduleId",row.get("scheduleId"));
+        edit.put("active",false);
+        assertEquals("IDEMPOTENCY_CONFLICT",error(write(p01,"/expenses","new-expense",Map.of("changes",List.of(edit)),409,true)));
+        data(write(p01,"/expenses","disable-expense",Map.of("changes",List.of(edit)),200,true));
+        assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.name='테스트용 정기 생활비' AND e.active=false AND f.status='CANCELLED'
+                """,Long.class,p01.id()));
+        assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 팀 합의: 고객이 별도 키로 명시적으로 등록한 같은 지출은 각각 저장한다.
+        edit.remove("scheduleId"); edit.put("active",true); edit.put("purpose","DEBT");
+        var debtBody=Map.of("changes",List.of(edit));
+        data(write(p01,"/expenses","debt-copy",debtBody,200,true));
+        data(write(p01,"/expenses","debt-copy",debtBody,200,true));
+        data(write(p01,"/expenses","debt-copy-again",debtBody,200,true));
+        assertEquals(2L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND purpose='DEBT' AND name='테스트용 정기 생활비'",Long.class,p01.id()));
+        assertEquals(flowBefore+3,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 5일 신규 → 10일 변경 → 비활성 → 5일 재활성 → 취소된 10일 회차 재사용.
+        edit.remove("scheduleId");
+        edit.put("counterpartyLabel","발생 키 회귀 검증");
+        edit.put("purpose","LIVING");
+        edit.put("dueDay",5);
+        var first=data(write(p01,"/expenses","key-day5",Map.of("changes",List.of(edit)),200,true));
+        var item=((List<?>)first.get("schedules")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"발생 키 회귀 검증".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
+        edit.put("scheduleId",item.get("scheduleId"));
+        edit.put("dueDay",10);
+        data(write(p01,"/expenses","key-day10",Map.of("changes",List.of(edit)),200,true));
+        edit.put("active",false);
+        data(write(p01,"/expenses","key-disable",Map.of("changes",List.of(edit)),200,true));
+        edit.put("active",true); edit.put("dueDay",5);
+        data(write(p01,"/expenses","key-reactivate5",Map.of("changes",List.of(edit)),200,true));
+        edit.put("dueDay",10);
+        data(write(p01,"/expenses","key-reuse10",Map.of("changes",List.of(edit)),200,true));
+        assertEquals(2L,jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.name='발생 키 회귀 검증'
+                """,Long.class,p01.id()));
+        assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.name='발생 키 회귀 검증' AND f.status='SCHEDULED'
+                AND f.scheduled_date='2026-12-10' AND f.occurrence_key='expense:'||e.id||':2026-12-10'
+                """,Long.class,p01.id()));
+    }
+
+    @Test
+    @DisplayName("모든 정기지출 목적 및 금융 원천 수정안을 저장하고 원래 의무와 확보금을 보존한다")
+    void editsAllExpensePurposesAndSourceForecasts() throws Exception {
+        Customer p01=customer("P01"),p02=customer("P02");
+        start(p01,all(p01),"initial");
+        start(p02,all(p02),"initial");
+        var before=data(read(p01,"/expenses",200));
+        var rows=((List<?>)before.get("schedules")).stream().map(x->(Map<?,?>)x).toList();
+        assertEquals(5,rows.size());
+        var sourceCard=rows.stream().filter(x->"CARD".equals(x.get("purpose"))).findFirst().orElseThrow();
+        var sourceDebt=rows.stream().filter(x->"DEBT".equals(x.get("purpose"))).findFirst().orElseThrow();
+        var sourceSaving=rows.stream().filter(x->"SAVING_INVESTMENT".equals(x.get("purpose"))).findFirst().orElseThrow();
+        var sourceDigestSql="""
+                SELECT md5(jsonb_agg(to_jsonb(p) ORDER BY p.id)::text) FROM planned_cashflow p
+                WHERE p.user_id=? AND p.source_kind IN ('LOAN','CARD','SAVINGS','AUTO_TRANSFER')
+                """;
+        var digest=jdbc.queryForObject(sourceDigestSql,String.class,p01.id());
+        var fundDigest=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id());
+        assertEquals(sourceCard.get("sourceExpectedProcessingDate"),sourceCard.get("expectedProcessingDate"));
+        var edits=new ArrayList<Map<String,Object>>();
+        for(var row:List.of(sourceCard,sourceDebt,sourceSaving)) {
+            var edit=expenseEdit(row);
+            // 테스트 전용 고객 입력. 시연 독립 금융 기대값을 바꾸지 않는다.
+            edit.put("amountKrw",((Number)row.get("amountKrw")).longValue()+1L);
+            edit.put("dueDay",Math.max(1,((Number)row.get("dueDay")).intValue()-1));
+            edits.add(edit);
+        }
+        var foreign=new java.util.HashMap<>(edits.getFirst());
+        foreign.put("paymentAccountRef","P02-B001");
+        assertEquals("COMMON_404",error(write(p02,"/expenses","foreign-source",Map.of("changes",List.of(foreign)),404,true)));
+        var changed=data(write(p01,"/expenses","source-edits",Map.of("changes",edits),200,true));
+        var after=((List<?>)changed.get("schedules")).stream().map(x->(Map<?,?>)x).toList();
+        assertEquals(rows.size(),after.size());
+        for(var original:List.of(sourceCard,sourceDebt,sourceSaving)) {
+            var override=after.stream().filter(x->original.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+            assertEquals("CUSTOMER_OVERRIDE",override.get("sourceType"));
+            assertEquals("ESTIMATED",override.get("certainty"));
+            assertEquals(original.get("amountKrw"),override.get("sourceAmountKrw"));
+            assertEquals(original.get("expectedProcessingDate"),override.get("sourceExpectedProcessingDate"));
+            assertEquals(((Number)original.get("amountKrw")).longValue()+1L,((Number)override.get("amountKrw")).longValue());
+        }
+        assertEquals(digest,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
+        assertEquals(fundDigest,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id()));
+        assertEquals(3L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND origin_cashflow_id IS NOT NULL",Long.class,p01.id()));
+        var manual=new ArrayList<Map<String,Object>>();
+        for(String purpose:List.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER")) {
+            manual.add(Map.of("counterpartyLabel","테스트 고객 "+purpose,"amountKrw",1000L,"dueDay",31,
+                    "paymentMethod",purpose.equals("CARD")?"CARD":"BANK","paymentAccountRef","P01-B001","purpose",purpose,"active",true));
+        }
+        var added=data(write(p01,"/expenses","all-purposes",Map.of("changes",manual),200,true));
+        var addedRows=((List<?>)added.get("schedules")).stream().map(x->(Map<?,?>)x).filter(x->"CUSTOMER_INPUT".equals(x.get("sourceType"))).toList();
+        assertEquals(5,addedRows.size());
+        assertEquals(Set.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER"),addedRows.stream().map(x->x.get("purpose")).collect(java.util.stream.Collectors.toSet()));
+        for(var row:addedRows) {
+            assertEquals("2026-11-30",row.get("expectedProcessingDate"));
+            assertEquals("ESTIMATED",row.get("certainty"));
+        }
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals("DASHBOARD",data(send(p01,"/onboarding/complete","complete-all",Map.of(),200)).get("next"));
+        var disable=expenseEdit(after.stream().filter(x->"CARD".equals(x.get("purpose"))).findFirst().orElseThrow());
+        disable.put("active",false);
+        data(write(p01,"/expenses","disable-card-estimate",Map.of("changes",List.of(disable)),200,true));
+        assertEquals(digest,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+        // 원천 지급 완료/취소 후에도 활성 수정안 때문에 최초 설정이 막히지 않아야 한다.
+        for(var statusValue:List.of("PAID","CANCELLED")) {
+            String purpose=statusValue.equals("PAID")?"DEBT":"SAVING_INVESTMENT";
+            var original=after.stream().filter(x->purpose.equals(x.get("purpose"))).findFirst().orElseThrow();
+            assertEquals(1,jdbc.update("""
+                    UPDATE planned_cashflow p SET status=?
+                    FROM expense_schedule e WHERE e.origin_cashflow_id=p.id AND e.user_id=? AND e.purpose=?
+                    """,statusValue,p01.id(),purpose));
+            em.clear();
+            // 아직 DB에서 수정안이 활성인 상태에서 완료해야 ready()의 종료 원천 제외를 검증할 수 있다.
+            assertEquals(1L, jdbc.queryForObject("""
+                    SELECT count(*) FROM expense_schedule e
+                    JOIN planned_cashflow p ON p.id=e.origin_cashflow_id
+                    WHERE e.user_id=? AND e.purpose=? AND e.active=true AND p.status=?
+                    """, Long.class, p01.id(), purpose, statusValue));
+            assertEquals("DASHBOARD", data(send(p01,"/onboarding/complete","complete-active-"+purpose,Map.of(),200)).get("next"));
+            var retired=((List<?>)data(read(p01,"/expenses",200)).get("schedules")).stream().map(x->(Map<?,?>)x)
+                    .filter(x->original.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+            assertEquals(false,retired.get("active"));
+            assertNull(retired.get("expectedProcessingDate"));
+            var edit=expenseEdit(retired);
+            edit.put("active",true);
+            assertEquals("EXPENSE_CONFLICT",error(write(p01,"/expenses","retired-activate-"+purpose,Map.of("changes",List.of(edit)),409,true)));
+            // DB의 실제 원천/확보금은 변경하지 않는 비활성화만 허용한다.
+            var beforeDisable=jdbc.queryForObject(sourceDigestSql,String.class,p01.id());
+            edit.put("active",false);
+            data(write(p01,"/expenses","retired-disable-"+purpose,Map.of("changes",List.of(edit)),200,true));
+            assertEquals(beforeDisable,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
+            assertEquals(fundDigest,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id()));
+        }
+        assertEquals("DASHBOARD",data(send(p01,"/onboarding/complete","complete-retired",Map.of(),200)).get("next"));
+
+        // 격리 트랜잭션에서만 원천의 미래 회차를 재현한다. 기존 Seed는 변경하지 않는다.
+        assertEquals(1, jdbc.update("""
+                UPDATE planned_cashflow SET scheduled_date='2026-12-25', expected_processing_date='2026-12-28'
+                WHERE user_id=? AND occurrence_key='P01-CARD-DEC'
+                """, p01.id()));
+        em.clear();
+        var accountChange = expenseEdit(sourceCard);
+        accountChange.put("dueDay", 25);
+        accountChange.put("paymentAccountRef", "P01-B002");
+        var alternateAccount = data(write(p01,"/expenses","override-other-account",Map.of("changes",List.of(accountChange)),200,true));
+        var november = ((List<?>) alternateAccount.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> sourceCard.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("2026-11-25", november.get("expectedProcessingDate"));
+        assertEquals("2026-12-28", november.get("sourceExpectedProcessingDate"));
+        var movedSourceDigest = jdbc.queryForObject(sourceDigestSql, String.class, p01.id());
+        accountChange.put("paymentAccountRef", sourceCard.get("paymentAccountRef"));
+        var originalAccount = data(write(p01,"/expenses","override-return-account",Map.of("changes",List.of(accountChange)),200,true));
+        var returned = ((List<?>) originalAccount.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> sourceCard.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("2026-11-25", returned.get("expectedProcessingDate"));
+        assertEquals("2026-12-28", returned.get("sourceExpectedProcessingDate"));
+        assertEquals("ESTIMATED", returned.get("certainty"));
+        assertEquals(1L, jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.purpose='CARD' AND e.origin_cashflow_id IS NOT NULL
+                  AND f.status='SCHEDULED' AND f.scheduled_date='2026-11-25'
+                  AND f.expected_processing_date='2026-11-25'
+                """, Long.class, p01.id()));
+        assertEquals(movedSourceDigest, jdbc.queryForObject(sourceDigestSql, String.class, p01.id()));
+    }
+
+    private static Map<String,Object> expenseEdit(Map<?,?> row) {
+        var edit=new java.util.HashMap<String,Object>();
+        for(String name:List.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
+            edit.put(name,row.get(name));
+        return edit;
+    }
+
+    @Test
+    @DisplayName("모호한 거래의 모름 응답은 원거래 금액과 날짜를 보존하고 예측에서만 제외한다")
+    void confirmsUnknownWithoutChangingMoney() throws Exception {
+        Customer p01=customer("P01"),p02=customer("P02");
+        start(p01,all(p01),"initial");
+        start(p02,all(p02),"initial");
+        Long tx=jdbc.queryForObject("""
+                SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                WHERE a.user_id=? AND t.direction='OUT' AND t.category='VARIABLE_INCLUDED'
+                  AND t.classification_status='CONFIRMED' AND t.reversal_of_id IS NULL AND t.expense_schedule_id IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM transaction_match m WHERE m.bank_transaction_id=t.id OR m.other_bank_transaction_id=t.id)
+                ORDER BY t.id LIMIT 1
+                """,Long.class,p01.id());
+        Long originalAmount=jdbc.queryForObject("SELECT amount FROM bank_transaction WHERE id=?",Long.class,tx);
+        var originalDate=jdbc.queryForObject("SELECT trans_date FROM bank_transaction WHERE id=?",java.time.LocalDate.class,tx);
+        assertEquals(1,jdbc.update("UPDATE bank_transaction SET category='NEEDS_CONFIRMATION',classification_status='NEEDS_CONFIRMATION',consumption_included=NULL WHERE id=?",tx));
+        em.clear();
+        String ref=SetupReferences.ref(p01.id(),"bank-txn",tx);
+        var unclear=(List<?>)data(read(p01,"/expenses",200)).get("needsClassification");
+        assertTrue(unclear.stream().map(x->(Map<?,?>)x).anyMatch(x->ref.equals(x.get("transactionId"))));
+        assertEquals("COMMON_404",error(write(p02,"/transactions/"+ref+"/classification",null,Map.of("category","UNKNOWN"),404,false)));
+        assertEquals("UNKNOWN",data(write(p01,"/transactions/"+ref+"/classification",null,Map.of("category","UNKNOWN"),200,false)).get("category"));
+        assertEquals(originalAmount,jdbc.queryForObject("SELECT amount FROM bank_transaction WHERE id=?",Long.class,tx));
+        assertEquals(originalDate,jdbc.queryForObject("SELECT trans_date FROM bank_transaction WHERE id=?",java.time.LocalDate.class,tx));
+        var d=verifiedTransactions.read(p01.id()).decisions().stream().filter(x->x.ref().source()==Source.BANK && x.ref().id()==tx).findFirst().orElseThrow();
+        assertEquals(TransactionCategory.UNKNOWN,d.category());
+        assertEquals(0L,d.forecastConsumptionKrw());
+        assertEquals(-originalAmount,d.accountMovementKrw());
+        assertFalse(d.reviewRequired());
+        assertFalse(((List<?>)data(read(p01,"/expenses",200)).get("needsClassification")).stream().map(x->(Map<?,?>)x).anyMatch(x->ref.equals(x.get("transactionId"))));
+        data(write(p01,"/transactions/"+ref+"/classification",null,Map.of("category","FIXED_SAVING_INVESTMENT"),200,false));
+        assertEquals("FIXED_SAVING",jdbc.queryForObject("SELECT category FROM bank_transaction WHERE id=?",String.class,tx));
+        assertEquals("CLASSIFICATION_CONFLICT",error(write(p01,"/transactions/"+ref+"/classification",null,Map.of("category","VARIABLE_INCLUDED"),409,false)));
+    }
+
+    @Test
+    @DisplayName("현재 설정을 명시 확인해야 대시보드로 이동하고 변경은 이전 후보 및 완료 증빙을 무효화한다")
+    void completesOnboardingAndInvalidatesOldAnalysis() throws Exception {
+        Customer p01=customer("P01");
+        String id=start(p01,all(p01),"initial");
+        assertEquals("SETUP_INCOMPLETE",error(send(p01,"/onboarding/complete","early",Map.of(),409)));
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        var reviewed=data(read(p01,"/expenses",200));
+        assertTrue(((List<?>)reviewed.get("needsClassification")).isEmpty());
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+        var done=data(send(p01,"/onboarding/complete","complete",Map.of(),200));
+        assertEquals(Map.of("next","DASHBOARD","completed",true),done);
+        assertEquals(done,data(send(p01,"/onboarding/complete","complete",Map.of(),200)));
+        assertEquals(done,data(read(p01,"/entry",200)));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request WHERE user_id=? AND operation='ONBOARDING'",Long.class,p01.id()));
+        Long salary=jdbc.queryForObject("""
+                SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                WHERE a.user_id=? AND t.category='SALARY' ORDER BY t.trans_date DESC LIMIT 1
+                """,Long.class,p01.id());
+        UUID session=UUID.randomUUID(),worker=UUID.randomUUID();
+        assertEquals(1,jdbc.update("""
+                INSERT INTO analysis_session(id,user_id,deposit_txn_id,principal_amount,data_version,status,session_data,
+                  schema_version,created_at,updated_at,expires_at,absolute_expires_at,lock_version,work_token,work_expires_at)
+                SELECT ?,?,id,amount,1,'RUNNING','{"candidate":"test-only"}'::jsonb,1,
+                  clock_timestamp()-interval '1 minute',clock_timestamp(),clock_timestamp()+interval '30 minutes',
+                  clock_timestamp()+interval '2 hours',0,?,clock_timestamp()+interval '3 minutes'
+                FROM bank_transaction WHERE id=?
+                """,session,p01.id(),worker,salary));
+        // 동일 설정 재전송은 현재 완료 상태 및 분석 버전을 유지한다.
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals(1L,jdbc.queryForObject("SELECT data_version FROM analysis_session WHERE id=?",Long.class,session));
+        data(write(p01,"/settings/payroll",null,payroll(true),200,false));
+        assertEquals(2L,jdbc.queryForObject("SELECT data_version FROM analysis_session WHERE id=?",Long.class,session));
+        assertEquals(1L,jdbc.queryForObject("SELECT lock_version FROM analysis_session WHERE id=?",Long.class,session));
+        assertEquals("BLOCKED",jdbc.queryForObject("SELECT status FROM analysis_session WHERE id=?",String.class,session));
+        assertEquals(true,jdbc.queryForObject("SELECT work_token IS NULL AND work_expires_at IS NULL AND session_data='{\"setupInvalidated\":true}'::jsonb FROM analysis_session WHERE id=?",Boolean.class,session));
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
+        // A→B→A: 저장 내용이 원래 값과 동일해도 이전 확인 증빙은 부활하지 않는다.
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals(3L,jdbc.queryForObject("SELECT data_version FROM analysis_session WHERE id=?",Long.class,session));
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
+        assertEquals(2L,jdbc.queryForObject("""
+                SELECT count(*) FROM finance_access_request
+                WHERE user_id=? AND operation='ONBOARDING' AND payload_json->>'event'='SETUP_INVALIDATED'
+                """,Long.class,p01.id()));
+        assertEquals(done,data(send(p01,"/onboarding/complete","complete-new",Map.of(),200)));
+        assertEquals("COMPLETED",data(read(p01,"/syncs/"+id,200)).get("state"));
+        send(p01,"/consents","revoke",consent("BANK",bank(),false),201);
+        assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
+    }
     @Test
     @DisplayName("실제 보유와 가정 매수·미확인 위험등급을 API-05에서 구분한다")
     void assetScoreExcludesHypotheticalHoldingsAndUnknownGrades() throws Exception {

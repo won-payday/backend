@@ -73,3 +73,5 @@ Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하
 기본 적재·검증은 P01~P05 비활성 상태에서 수행합니다. 검토 DB에서는 [활성화 스크립트](../../../scripts/activate_demo_account.py)를 사용합니다. 원본 검토 SQL 및 활성화 스크립트의 기본 실행은 payday_seed_review 전용입니다. 실제 빈 DEV에는 #13의 [명시적 최초 적재 및 복구 절차](../../erd/v2.1/DB_REVIEW_WORKFLOW.md)를 따른 후 승인된 `--dev` 계정 활성화 경로만 사용합니다. 실제 환경 변경 승인 없이 실행 가드를 제거하지 않습니다. F01 실제 로그인은 #15에서 검증합니다. [DEV 운영안](DEMO_SETUP.md) 참고.
 
 #16 추가 검토안의 finance_access_request는 빈 상태로 시작한다. 기존 고객/상품 원본 및 독립 기대값은 수정하지 않는다. 실제 공유 DB 변경은 승인 후 별도 검증한다.
+
+#81 정기지출 컬럼 확장: 기존 expense_schedule 15행의 목적은 기존 설계의 생활비(LIVING) 기본값으로 유지한다. 원천 지급 연결은 모두 NULL. 총 515행 및 기존 시드 SQL/JSON의 실제 금융값과 독립 기대값은 그대로다.

@@ -8,6 +8,10 @@ on:
       - 'src/test/java/**'
       - 'src/test/resources/fixtures/verification/v2.1/**'
       - 'scripts/test_dev_seed_v21.py'
+      - 'scripts/expand_finance_access_request_operation.py'
+      - 'scripts/test_finance_access_request_upgrade.py'
+      - 'scripts/expand_expense_schedule.py'
+      - 'scripts/test_expense_schedule_upgrade.py'
       - 'docs/erd/**'
       - 'docs/seed/**'
       - 'scripts/dev_seed_v21.py'
@@ -187,6 +191,15 @@ jobs:
           psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
           psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/verify_hibernate_constraints.sql
           python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 기존 #78 CHECK에서 #81 변경 SQL 업그레이드 검증
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/expand_finance_access_request_operation.py scripts/test_finance_access_request_upgrade.py
+          python3 scripts/test_finance_access_request_upgrade.py
+          python3 -m py_compile scripts/expand_expense_schedule.py scripts/test_expense_schedule_upgrade.py
+          python3 scripts/test_expense_schedule_upgrade.py
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: Hibernate 재시작 후 JPA 조회 및 소유권 검증
         env:
           PAYDAY_JPA_INTEGRATION_TEST: 'true'
@@ -199,7 +212,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*SeedJpaReadIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          # 기존 조회 5건 + 대출 조회·금융 계산 연결 1건. 누락/skip도 실패 처리한다.
+          # 기존 조회 5건 + 대출/저축투자 조회 및 계산 연결 2건. 누락/skip도 실패 처리한다.
           assert len(cases) == 7 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action check
@@ -231,7 +244,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*MockMydataPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 8 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          assert len(cases) == 13 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증

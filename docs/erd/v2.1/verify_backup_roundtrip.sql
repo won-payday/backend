@@ -23,7 +23,7 @@ FROM pg_tables WHERE schemaname='public' ORDER BY tablename COLLATE "C"
 \gexec
 
 SELECT 'COLUMN:' || table_name || '.' || column_name,
-       ordinal_position, data_type, udt_name, is_nullable,
+       row_number() OVER (PARTITION BY table_name ORDER BY ordinal_position), data_type, udt_name, is_nullable,
        character_maximum_length, numeric_precision, numeric_scale,
        datetime_precision, is_identity, identity_generation, column_default
 FROM information_schema.columns WHERE table_schema='public'

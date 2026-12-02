@@ -19,7 +19,7 @@ class EntryServiceTest {
     private static final long OWNER = 1L;
     private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-12-01T12:00:00Z");
     private final FinanceConnectionRepository repo = mock(FinanceConnectionRepository.class);
-    private final EntryService service = new EntryService(repo, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), mock(MockMydataService.class));
+    private final EntryService service = new EntryService(repo, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), mock(MockMydataService.class), mock(OnboardingService.class));
 
     private FinanceConnection connection(String code) {
         var c = mock(FinanceConnection.class);

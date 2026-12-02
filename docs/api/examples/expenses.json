@@ -11,7 +11,11 @@
         "paymentAccountRef": "P01-B001",
         "purpose": "LIVING",
         "active": true,
-        "certainty": "CONFIRMED"
+        "certainty": "CONFIRMED",
+        "expectedProcessingDate": "2026-11-26",
+        "sourceType": "MOCK_SOURCE",
+        "sourceAmountKrw": null,
+        "sourceExpectedProcessingDate": null
       },
       {
         "scheduleId": "P01-EXP-TEL",
@@ -22,7 +26,56 @@
         "paymentAccountRef": "P01-B001",
         "purpose": "LIVING",
         "active": true,
-        "certainty": "CONFIRMED"
+        "certainty": "CONFIRMED",
+        "expectedProcessingDate": "2026-11-27",
+        "sourceType": "MOCK_SOURCE",
+        "sourceAmountKrw": null,
+        "sourceExpectedProcessingDate": null
+      },
+      {
+        "scheduleId": "example-card-source",
+        "counterpartyLabel": "카드대금",
+        "amountKrw": 300000,
+        "dueDay": 20,
+        "paymentMethod": "CARD",
+        "paymentAccountRef": "P01-B001",
+        "purpose": "CARD",
+        "active": true,
+        "certainty": "CONFIRMED",
+        "expectedProcessingDate": "2026-12-21",
+        "sourceType": "MOCK_SOURCE",
+        "sourceAmountKrw": 300000,
+        "sourceExpectedProcessingDate": "2026-12-21"
+      },
+      {
+        "scheduleId": "example-loan-source",
+        "counterpartyLabel": "대출 상환금",
+        "amountKrw": 500000,
+        "dueDay": 15,
+        "paymentMethod": "BANK",
+        "paymentAccountRef": "P01-B001",
+        "purpose": "DEBT",
+        "active": true,
+        "certainty": "ESTIMATED",
+        "expectedProcessingDate": "2026-12-15",
+        "sourceType": "MOCK_SOURCE",
+        "sourceAmountKrw": 500000,
+        "sourceExpectedProcessingDate": "2026-12-15"
+      },
+      {
+        "scheduleId": "example-saving-source",
+        "counterpartyLabel": "저축·투자 납입금",
+        "amountKrw": 300000,
+        "dueDay": 5,
+        "paymentMethod": "BANK",
+        "paymentAccountRef": "P01-B001",
+        "purpose": "SAVING_INVESTMENT",
+        "active": true,
+        "certainty": "ESTIMATED",
+        "expectedProcessingDate": "2026-12-07",
+        "sourceType": "MOCK_SOURCE",
+        "sourceAmountKrw": 300000,
+        "sourceExpectedProcessingDate": "2026-12-07"
       }
     ],
     "needsClassification": []

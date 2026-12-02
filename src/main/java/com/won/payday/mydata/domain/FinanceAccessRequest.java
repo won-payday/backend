@@ -27,8 +27,8 @@ import org.hibernate.type.SqlTypes;
     @UniqueConstraint(columnNames = {"request_ref"})
 })
 @Check(name = "ck_finance_access_request_erd_v21", constraints =
-    "(operation IN ('CONSENT','SYNC')) AND " +
-    "((operation='CONSENT' AND institution_code IS NOT NULL) OR (operation='SYNC' AND institution_code IS NULL)) AND " +
+    "(operation IN ('CONSENT','SYNC','EXPENSE','ONBOARDING')) AND " +
+    "((operation='CONSENT' AND institution_code IS NOT NULL) OR (operation IN ('SYNC','EXPENSE','ONBOARDING') AND institution_code IS NULL)) AND " +
     "(request_key_hash ~ '^[0-9a-f]{64}$') AND " +
     "(request_fingerprint ~ '^[0-9a-f]{64}$') AND " +
     "(jsonb_typeof(payload_json) = 'object')")

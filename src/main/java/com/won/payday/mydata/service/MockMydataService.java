@@ -225,14 +225,6 @@ public class MockMydataService {
         return new VerifiedSync(owner,snap.syncId(),policy.sourceAsOf(),valid);
     }
 
-    @Transactional
-    public EntryData complete(long owner,String key) {
-        verifyComplete(owner,begin(owner,key));
-        // #18/#17: 계좌·급여/알림 설정, 정기지출 확인 완료를 영속 증명하는 계약이 아직 없다.
-        // 미완료로 유지하고 API-11 성공 기록/분석 허용은 절대 만들지 않는다.
-        throw bad(ErrorCode.SETUP_INCOMPLETE);
-    }
-
     private OffsetDateTime begin(long owner,String key) {
         if(key!=null) keyHash(key);
         users.lockAuthenticatedCustomer(owner).orElseThrow(()->bad(ErrorCode.UNAUTHORIZED));

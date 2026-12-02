@@ -27,6 +27,11 @@ public enum ErrorCode {
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "동일 요청 키를 다른 내용에 사용할 수 없습니다."),
     SETUP_INCOMPLETE(HttpStatus.CONFLICT, "SETUP_INCOMPLETE", "필수 금융정보 조회와 최초 설정을 완료해 주세요."),
 
+    // 최초 설정·정기지출 (API-07~11)
+    ACCOUNT_INELIGIBLE(HttpStatus.UNPROCESSABLE_ENTITY, "ACCOUNT_INELIGIBLE", "선택할 수 없는 우리은행 입출금 계좌입니다."),
+    INVALID_SCHEDULE(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_SCHEDULE", "정기지출 일정 및 결제 정보를 확인해 주세요."),
+    EXPENSE_CONFLICT(HttpStatus.CONFLICT, "EXPENSE_CONFLICT", "기존 금융 일정 또는 실제 납부 증빙을 확인해 주세요."),
+
     // 거래 분류 (API-10)
     CLASSIFICATION_CONFLICT(HttpStatus.CONFLICT, "CLASSIFICATION_CONFLICT", "현재 거래 상태에서는 분류를 변경할 수 없습니다."),
 

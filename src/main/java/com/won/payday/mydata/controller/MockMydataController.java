@@ -5,6 +5,7 @@ import com.won.payday.global.security.CustomerPrincipal;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.dto.EntryData;
+import com.won.payday.member.service.OnboardingService;
 import com.won.payday.mydata.dto.MydataDtos.Assets;
 import com.won.payday.mydata.dto.MydataDtos.Grant;
 import com.won.payday.mydata.dto.MydataDtos.GrantResult;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MockMydataController {
     private final MockMydataService service;
+    private final OnboardingService onboarding;
 
     @PostMapping("/consents")
     public ResponseEntity<ApiResponse<GrantResult>> consent(@AuthenticationPrincipal CustomerPrincipal customer,
@@ -63,7 +65,7 @@ public class MockMydataController {
     public ApiResponse<EntryData> complete(@AuthenticationPrincipal CustomerPrincipal customer,
             @RequestHeader(value="Idempotency-Key",required=false) String key) {
         requireKey(key);
-        return ApiResponse.ok(service.complete(customer.userId(),key));
+        return ApiResponse.ok(onboarding.complete(customer.userId(),key));
     }
 
     private static void requireKey(String key) {
