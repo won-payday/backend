@@ -86,4 +86,19 @@ class SavingInvestmentCalculatorTest {
         assertTrue(scores.hypotheticalTransfer(current,100000L,6,true).score().compareTo(current.score())>0);
         assertNull(scores.aggregate(List.of(new AssetCompositionCalculator.Position("stale",null,1,false)),true).score());
     }
+
+    @Test @DisplayName("C11 구 원문 비중 검산은 가정 매수이며 현재 구성 점수가 아니다")
+    void originalCandidates() throws Exception {
+        var i=input("C11");var e=expected("C11");var ratios=(List<?>)e.get("riskRatios");
+        var plans=(List<?>)i.get("plans");
+        for(int index=0;index<plans.size();index++){
+            var plan=(Map<?,?>)plans.get(index);
+            long invest=n(plan,"investOrCash");
+            long assigned=n(plan,"freeSaving")+n(plan,"wonSaving")+invest;
+            var actual=calculator.hypotheticalRiskRatio(n(i,"stable"),n(i,"risk"),assigned,invest,(Boolean)i.get("baseIncludesSalary"));
+            assertTrue(actual.subtract(new BigDecimal(ratios.get(index).toString())).abs().compareTo(new BigDecimal("0.0001"))<0);
+        }
+        assertEquals(true,e.get("cashNotAlsoAllocated"));
+        assertEquals(true,expected("I03").get("noIndividualPurchase"));
+    }
 }

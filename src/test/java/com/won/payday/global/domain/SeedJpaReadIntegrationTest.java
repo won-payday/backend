@@ -119,6 +119,8 @@ class SeedJpaReadIntegrationTest {
     @Autowired FinancialDataQueryService financialData;
     @Autowired V5CashflowProjection cashflowProjection;
     @Autowired V5DebtProjection debtProjection;
+    @Autowired V5RequestAssembler assembler;
+    @Autowired com.won.payday.ai.service.V5SavingInvestmentAnalysis savingAnalysis;
     @Autowired V5JsonSchemaValidator schema;
 
     @Test
@@ -301,6 +303,92 @@ class SeedJpaReadIntegrationTest {
                 assertEquals(((Number)l04.get("totalDebit")).longValue(),assessment.totalDebit());
                 assertEquals(l04.get("feasible"),assessment.feasible());
             }
+        }
+    }
+
+    @Test
+    @DisplayName("P01/P04 적금 실제 원천·합성 확보금·우대 검산과 CALC 입력을 연결한다")
+    void readsAndProjectsSavingInvestment() throws Exception {
+        var at=OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
+        var today=at.toLocalDate();
+        var next=LocalDate.parse("2026-12-24");
+        Map<String,Object> expected;
+        try(var in=getClass().getResourceAsStream("/fixtures/verification/v1/expected-results.json")){
+            expected=schema.readObject(new String(java.util.Objects.requireNonNull(in).readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var cases=(List<?>)expected.get("cases");
+        java.util.function.Function<String,Map<?,?>> expectation=id->(Map<?,?>)cases.stream().map(x->(Map<?,?>)x)
+                .filter(x->id.equals(x.get("id"))).findFirst().orElseThrow().get("expected");
+        long expectedNew=((Number)expectation.apply("S03").get("newAllocation")).longValue();
+        long expectedBonus=((Number)expectation.apply("S13").get("bonusDifference")).longValue();
+        for(String persona:List.of("P01","P04")){
+            long owner=users.findByLoginId(persona).orElseThrow().getId();
+            var data=financialData.read(owner,at);
+            var salary=data.bankTransactions().stream().filter(t->"SALARY".equals(t.category())
+                    &&"CONFIRMED".equals(t.classificationStatus())&&"CONFIRMED".equals(t.dedupStatus())
+                    &&"IN".equals(t.direction())&&today.equals(t.transDate())).findFirst().orElseThrow();
+            var flow=data.plannedCashflows().stream().filter(f->f.savingsContractId()!=null&&"SCHEDULED".equals(f.status())).findFirst().orElseThrow();
+            var run=UUID.randomUUID();
+            var scope=new V5RequestAssembler.Scope(owner,run,1L,at);
+            var refs=new V5References(owner,run,1L,at);
+            var synthetic=Optional.of(new com.won.payday.ai.service.V5ReservationProjection.SyntheticScope(owner,persona+"-20261125",at));
+            var funds=assembler.existingFunds(scope,data,salary.id(),refs,synthetic);
+            assertFalse(funds.unresolved(),persona);
+            var fund=funds.existingFunds().getFirst();
+            long reserved=((Number)fund.get("remaining_krw")).longValue();
+            var accountRef=refs.ref("bank",salary.accountId());
+            var flowRef=refs.ref("flow",flow.id());
+            var ev=refs.evidence(flowRef,"MOCK_BANK",refs.day(flow.expectedProcessingDate()),"conditional","테스트용 예정 적금 유지");
+            // #20의 완전한 온보딩/현금흐름 검산은 별도 테스트에서 검증한다.
+            // 여기서는 실제 DB 원천 및 #24의 승인된 합성 재원과 독립 S03/S13을 연결하기 위해
+            // 알려진 선택 예산과 일별 잔액의 테스트 전용 projection을 구성한다. DB 데이터는 변경하지 않는다.
+            long budget=salary.amount(), mandatory=budget-expectedNew;
+            var daily=today.datesUntil(next).map(day->new com.won.payday.ai.service.LivingCashflowCalculator.DailyBalance(accountRef,day,0L,ev)).toList();
+            var baseline=new com.won.payday.ai.service.LivingCashflowCalculator.Scenario("baseline","conditional",0L,mandatory,
+                    mandatory,0L,null,null,0L,daily,ev);
+            var cashflow=new V5CashflowProjection.Projection(new com.won.payday.ai.service.LivingCashflowCalculator.Result(baseline,baseline,List.of()),
+                    Map.of("allocation_budget_krw",budget),List.of(),funds.existingFunds(),List.of(),
+                    List.of(Map.of("obligation_ref",flowRef,"target_ref",refs.ref("saving",flow.savingsContractId()),
+                            "account_ref",accountRef,"required_krw",flow.amount(),"paid_krw",0L,"existing_funded_krw",reserved,
+                            "new_required_krw",expectedNew,"certainty","conditional","evidence_ids",ev)),List.of(),"cashflow-mean-max-v1");
+            var context=new java.util.LinkedHashMap<String,Object>();
+            context.put("run_id",run.toString());context.put("snapshot_id","snapshot-test");context.put("revision",1);
+            context.put("data_version",1);context.put("contract_version","5.0.0-review");context.put("calculation_policy_version","saving-installment-v1");
+            context.put("score_policy_version","PAYDAY_SCORE_20261201_REVIEW");context.put("currency","KRW");
+            context.put("rate_unit","DECIMAL_RATIO");context.put("tax_basis","UNKNOWN");context.put("timezone","Asia/Seoul");
+            context.put("next_payday",refs.day(next));context.put("comparison_end_day",refs.day(LocalDate.parse("2027-01-05")));
+            var result=savingAnalysis.prepare(scope,data,refs,context,cashflow,salary.id());
+            var keep=result.options().stream().filter(o->flowRef.equals(o.get("obligation_ref"))).findFirst().orElseThrow();
+            assertEquals(expectedNew,((Number)keep.get("new_allocation_krw")).longValue());
+            assertEquals(flow.amount(),((Number)keep.get("execution_total_krw")).longValue());
+            var effect=((List<?>)keep.get("effects")).stream().map(x->(Map<?,?>)x).filter(x->"BONUS_INTEREST".equals(x.get("metric"))).findFirst().orElseThrow();
+            assertEquals(expectedBonus,((Number)effect.get("amount_krw")).longValue());
+            assertEquals("CONDITIONAL",keep.get("validation_status"));
+            assertEquals("PRE_TAX",effect.get("tax_basis"));
+            var calculation=savingAnalysis.calculate(scope,data,refs,result,"req-saving",
+                    Map.of("operation","SAVING_EFFECT","inputs",Map.of("target_ref",keep.get("target_ref"),"amount_krw",expectedNew,
+                            "execution_day",keep.get("execution_day"),"comparison_end_day",context.get("comparison_end_day")),
+                            "evidence_ids",keep.get("evidence_ids")));
+            assertEquals("CONDITIONAL",calculation.get("status"));
+            var rejected=savingAnalysis.calculate(scope,data,refs,result,"req-reject",
+                    Map.of("operation","SAVING_CAPACITY","inputs",Map.of("target_ref","foreign-ref","execution_day",0),
+                            "evidence_ids",keep.get("evidence_ids")));
+            assertEquals("REJECTED",rejected.get("status"));
+            if("P04".equals(persona))assertNull(result.currentAssetScore().get("score"));
+            assertFalse(schema.writeJson(result.savingInvestment()).contains(persona+"-"));
+            var sections=new V5RequestAssembler.Sections(List.of(),List.of(),List.of(),List.of(),"cashflow-mean-max-v1",
+                    Map.of("contracts",List.of(),"quotes",List.of(),"completed_repayments",List.of()),
+                    result.savingInvestment(),null,null,result.calculationResults());
+            assembler.analyze(scope,data,salary.id(),budget,context,refs,sections,List.of(),synthetic);
+            var rawRefs=new V5References(owner,run,1L,at);
+            var raw=assembler.existingFunds(scope,data,salary.id(),rawRefs,Optional.empty());
+            assertTrue(raw.unresolved(),persona);
+            assertNull(raw.existingFunds().getFirst().get("remaining_krw"));
+            var unresolved=new com.won.payday.ai.service.LivingCashflowCalculator.Scenario("baseline","unknown",null,null,null,null,null,null,null,List.of(),List.of());
+            var blocked=new V5CashflowProjection.Projection(new com.won.payday.ai.service.LivingCashflowCalculator.Result(unresolved,unresolved,List.of("테스트 미확인 확보금")),
+                    Map.of("allocation_budget_krw",budget),List.of(),raw.existingFunds(),List.of(),List.of(),List.of(),"cashflow-mean-max-v1");
+            var noOption=savingAnalysis.prepare(scope,data,rawRefs,context,blocked,salary.id());
+            assertTrue(noOption.options().isEmpty());
         }
     }
 }

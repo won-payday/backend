@@ -123,7 +123,13 @@ public class V5SavingInvestmentAnalysis {
         var current=scores.snapshot(data,scope.asOf(),bank,sec);
         Set<String> assetEvidence=new LinkedHashSet<>();
         if(bank) {
-            for(var a:data.bankAccounts()) assetEvidence.addAll(evidence(refs,refs.ref("bank",a.id()),"MOCK_BANK",refs.day(a.balanceAsOf()),"confirmed","원화 계좌 잔액"));
+            for(var a:data.bankAccounts()) {
+                boolean known="KRW".equals(a.currencyCode())&&"ACTIVE".equals(a.accountStatus())
+                        &&a.balanceAsOf()!=null&&!a.balanceAsOf().isAfter(scope.asOf())
+                        &&"SUCCESS".equals(data.lookupStatus("BANK").name());
+                assetEvidence.addAll(refs.evidence(refs.ref("bank",a.id()),known?"MOCK_BANK":"UNKNOWN",
+                        refs.day(a.balanceAsOf()),known?"confirmed":"unknown","입출금 계좌 조회"));
+            }
             for(var c:contracts) assetEvidence.addAll(c.evidence());
         }
         if(sec) {
@@ -183,12 +189,14 @@ public class V5SavingInvestmentAnalysis {
                 "securities_transactions",txKnown?transactions:null,"securities_orders",null);
         Long budget=number(cashflow.factFields().get("allocation_budget_krw"));
         Long mandatory=cashflow.calculation().baseline().mandatoryNeedKrw();
-        Long optional=!cashflow.calculation().unresolved()&&money(budget)&&money(mandatory)&&mandatory<=budget?budget-mandatory:null;
+        Long optional=!cashflow.calculation().unresolved()&&money(budget)&&budget<=salary.amount()
+                &&money(mandatory)&&mandatory<=budget?budget-mandatory:null;
         // 현재 설정의 급여 출금계좌와 실제 선택 급여가 일치하는 경우에만 후보 예산을 인정한다.
         if(data.paydaySettings().size()!=1||!Objects.equals(data.paydaySettings().getFirst().salaryAccountId(),salary.accountId())) optional=null;
         List<Map<String,Object>> calculations=new ArrayList<>(),options=new ArrayList<>();
         for(var c:contracts) {
-            Long available=optionalBudget(data,c,salary.accountId(),optional,scope.asOf(),cashflow);
+            Long available=Objects.equals(c.source().paymentAccountId(),salary.accountId())
+                    ? optionalBudget(data,salary.accountId(),optional,scope.asOf(),today,next,refs,cashflow):null;
             for(var flow:cashflow.optionalSavings()) {
                 if(!Objects.equals(c.ref(),flow.get("target_ref")))continue;
                 var keep=keepOption(data,refs,context,c,flow,cashflow.existingFunds(),today,next,available);
@@ -207,17 +215,18 @@ public class V5SavingInvestmentAnalysis {
         }
         // 증권 이체 후보는 실제 보유 증권계좌에 입금하는 방향만 허용한다.
         // 주문/매수 및 이체 이후 위험상품 수익은 여기서 계산·승인하지 않는다.
-        if(sec&&positive(optional)&&Boolean.TRUE.equals(investment.get("salary_already_in_assets"))) {
+        if(sec&&bank&&positive(optional)&&Boolean.TRUE.equals(investment.get("salary_already_in_assets"))) {
             var bankAccount=data.bankAccounts().stream().filter(a->Objects.equals(a.id(),salary.accountId())).findFirst().orElse(null);
             if(bankAccount!=null&&money(bankAccount.balance())&&money(bankAccount.withdrawableAmount())
                     &&Boolean.FALSE.equals(bankAccount.isMinus())&&"ACTIVE".equals(bankAccount.accountStatus())) {
-                long amount=Math.min(optional,Math.min(bankAccount.balance(),bankAccount.withdrawableAmount()));
+                Long accountCap=optionalBudget(data,salary.accountId(),optional,scope.asOf(),today,next,refs,cashflow);
+                long amount=accountCap==null?0L:accountCap;
                 for(var a:data.securitiesAccounts()) {
                     if(amount<=0||!"KRW".equals(a.currencyCode())||!Boolean.FALSE.equals(a.isAccountLink())
                             || !money(a.cashBalance())||a.valuationAt()==null||!a.valuationAt().isEqual(scope.asOf()))continue;
                     String target=refs.ref("securities",a.id()),account=refs.ref("bank",bankAccount.id()),id="calc-"+UUID.randomUUID();
                     List<String> ev=new ArrayList<>(evidence(refs,target,"MOCK_SECURITIES",refs.day(a.valuationAt()),"confirmed","증권 원화 예수금"));
-                    ev.addAll(evidence(refs,account,"MOCK_BANK",0,"confirmed","원화 계좌 잔액"));
+                    ev.addAll(refs.evidence(account,"MOCK_BANK",refs.day(bankAccount.balanceAsOf()),"confirmed","입출금 계좌 조회"));
                     var op=row("option_id","opt-"+target,"alternative_group","securities-transfer","scenario_id",null,
                             "purpose","SECURITIES_DEPOSIT","target_ref",target,"account_ref",account,"obligation_ref",null,
                             "new_allocation_krw",amount,"existing_funding",List.of(),"execution_total_krw",amount,
@@ -256,9 +265,11 @@ public class V5SavingInvestmentAnalysis {
             if(mock&&(free||won)) basis=365; // S13/S05 모의 계약 비교 기준, 실제 약정 확인 아님
             else if(linked&&"VERIFIED".equals(terms.verificationStatus())&&"SIMPLE_PER_DEPOSIT".equals(interest.get("method"))
                     &&Boolean.TRUE.equals(interest.get("start_inclusive"))&&Boolean.FALSE.equals(interest.get("maturity_date_inclusive"))
-                    &&"FLOOR_KRW_AFTER_SUM".equals(interest.get("rounding"))&&Set.of(360L,365L,366L).contains(number(interest.get("day_count_denominator"))))
+                    &&"FLOOR_KRW_AFTER_SUM".equals(interest.get("rounding"))&&number(interest.get("day_count_denominator"))!=null
+                    &&Set.of(360L,365L,366L).contains(number(interest.get("day_count_denominator"))))
                 basis=number(interest.get("day_count_denominator")).intValue();
-            boolean known=linked&&basis!=null&&rate(c.appliedBaseRate())&&c.maturityDate()!=null&&c.maturityDate().isAfter(today);
+            boolean known=linked&&basis!=null&&rate(c.appliedBaseRate())&&"FLEXIBLE".equals(c.accumulationType())
+                    &&"SAVINGS".equals(c.productType())&&c.maturityDate()!=null&&c.maturityDate().isAfter(today);
             var termEv=known?evidence(refs,refs.ref("terms",terms.id()),mock?"SERVICE_ASSUMPTION":"OFFICIAL_TERMS",refs.day(terms.effectiveFrom()),mock?"conditional":"confirmed","적용 약정의 납입 및 이자 기준"):List.<String>of();
             ev.addAll(termEv);
             Long balance=c.balanceAsOf()!=null&&c.balanceAsOf().isEqual(data.dataAsOf())&&money(c.balance())?c.balance():null;
@@ -351,7 +362,10 @@ public class V5SavingInvestmentAnalysis {
                 ||!"AUTO_TRANSFER".equals(flow.sourceKind())||flow.autoTransferId()==null||flow.matchedTransactionId()!=null||flow.processedAt()!=null)return null;
         var transfer=data.autoTransfers().stream().filter(t->Objects.equals(t.id(),flow.autoTransferId())&&Objects.equals(t.sourceAccountId(),s.paymentAccountId())
                 &&Objects.equals(t.amount(),flow.amount())&&"ACTIVE".equals(t.status())&&sync(data,"BANK-014",t.syncId())).findFirst().orElse(null);
-        if(transfer==null||flow.scheduledDate()==null||transfer.startDate()==null||flow.scheduledDate().isBefore(transfer.startDate())
+        if(transfer==null||!Set.of("VERIFIED","MOCK").contains(transfer.ruleStatus()==null?"":transfer.ruleStatus())
+                ||!"MONTHLY".equals(transfer.cycleCode())||flow.scheduledDate()==null||transfer.startDate()==null
+                ||!Objects.equals(transfer.cycleDetailCode(),String.format(java.util.Locale.ROOT,"%02d",flow.scheduledDate().getDayOfMonth()))
+                ||flow.scheduledDate().isBefore(transfer.startDate())
                 ||transfer.endDate()!=null&&flow.scheduledDate().isAfter(transfer.endDate()))return null;
         Long paid=number(planned.get("paid_krw")),existing=number(planned.get("existing_funded_krw"));
         if(!Objects.equals(paid,0L)||!money(existing)||!Set.of("confirmed","conditional","estimated").contains(planned.get("certainty")))return null;
@@ -365,6 +379,12 @@ public class V5SavingInvestmentAnalysis {
             String fundRef=(String)f.get("earmark_ref");Long amount=number(f.get("remaining_krw"));
             if(fundRef==null||!seen.add(fundRef)||!"SAVING".equals(f.get("purpose"))||!Objects.equals(c.accountRef(),f.get("account_ref"))
                     ||!positive(amount)||!Set.of("confirmed","conditional").contains(f.get("certainty")))return null;
+            var source=data.fundReservations().stream().filter(r->fundRef.equals(refs.ref("reservation",r.id()))
+                    &&Objects.equals(r.plannedCashflowId(),flow.id())&&Objects.equals(r.accountId(),flow.paymentAccountId())
+                    &&"ACTIVE".equals(r.status())&&"SAVING".equals(r.purpose())
+                    &&Objects.equals(r.remainingAmount(),amount)).findFirst().orElse(null);
+            if(source==null||strings(f.get("evidence_ids")).isEmpty()
+                    ||!refs.evidenceIds().containsAll(strings(f.get("evidence_ids"))))return null;
             total=sum(total,amount);funding.add(row("earmark_ref",fundRef,"amount_krw",amount));ev.addAll(strings(f.get("evidence_ids")));
         }
         for(var r:data.fundReservations()) if(Objects.equals(r.plannedCashflowId(),flow.id())
@@ -380,7 +400,7 @@ public class V5SavingInvestmentAnalysis {
             if(YearMonth.from(date).equals(YearMonth.from(other.expectedProcessingDate())))completed=sum(completed,other.amount());
         }
         Long month=sum(completed,flow.amount());
-        if(month==null||month>s.monthlyDepositLimit()||!money(c.balance())||flow.amount()>c.balance()/2)return null;
+        if(month==null||month>s.monthlyDepositLimit()||!money(c.balance())||month>c.balance()/2)return null;
         // 1회 유지 조건은 합성 약정으로만 제시한다. 정확한 후반부 한도·인정 마감은 실행 전 확인 필요.
         List<Map<String,Object>> effects=new ArrayList<>();
         for(var b:data.savingsBenefits()) {
@@ -409,11 +429,17 @@ public class V5SavingInvestmentAnalysis {
         return result(context,"req-"+UUID.randomUUID(),id,"CONDITIONAL",needed,effects,op,null,List.of(),ev);
     }
 
-    private Long optionalBudget(FinancialSnapshot data,Contract c,Long salaryAccount,Long optional,OffsetDateTime at,V5CashflowProjection.Projection cashflow) {
-        if(!positive(optional)||!Objects.equals(c.source().paymentAccountId(),salaryAccount))return null;
+    private Long optionalBudget(FinancialSnapshot data,Long salaryAccount,Long optional,OffsetDateTime at,
+                                LocalDate today,LocalDate next,V5References refs,V5CashflowProjection.Projection cashflow) {
+        if(!positive(optional))return null;
         var account=data.bankAccounts().stream().filter(a->Objects.equals(a.id(),salaryAccount)).findFirst().orElse(null);
         if(account==null||!"ACTIVE".equals(account.accountStatus())||!"KRW".equals(account.currencyCode())||!Boolean.FALSE.equals(account.isMinus())
                 ||!money(account.balance())||!money(account.withdrawableAmount())||account.balanceAsOf()==null||!account.balanceAsOf().isEqual(at))return null;
+        String ref=refs.ref("bank",salaryAccount);
+        var days=cashflow.calculation().baseline().dailyBalances().stream().filter(b->ref.equals(b.accountRef())).toList();
+        long expected=java.time.temporal.ChronoUnit.DAYS.between(today,next);
+        if(days.size()!=expected||days.stream().map(LivingCashflowCalculator.DailyBalance::day).distinct().count()!=expected
+                ||days.stream().anyMatch(b->b.day()==null||b.day().isBefore(today)||!b.day().isBefore(next)||b.balanceKrw()==null))return null;
         return Math.min(optional,Math.min(account.balance(),account.withdrawableAmount()));
     }
 
@@ -454,6 +480,12 @@ public class V5SavingInvestmentAnalysis {
         }
         if(cap!=null&&amount>cap||prepared.optionalBudget()!=null&&amount>prepared.optionalBudget())
             return reject(prepared,requestId,"CALC_AMOUNT_INVALID","월 납입 한도 및 선택 예산 확인 필요");
+        boolean allowed=prepared.options().stream().anyMatch(o->"SAVING_DEPOSIT".equals(o.get("purpose"))
+                &&Objects.equals(c.ref(),o.get("target_ref"))&&o.get("obligation_ref")==null
+                &&Objects.equals(execution,number(o.get("execution_day")))
+                &&amount>=integer(object(o.get("amount_range")).get("min_krw"))
+                &&amount<=integer(object(o.get("amount_range")).get("max_krw")));
+        if(!allowed)return reject(prepared,requestId,"CALC_AMOUNT_INVALID","확인된 납입 후보의 신규 금액과 실행일을 사용해 주세요");
         if(!positive(cap)||!c.wonProduct()||!positive(prepared.optionalBudget())||!c.termsKnown())
             return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                     blockers("SAVING_TERMS_UNKNOWN","추가 납입 조건 확인 필요",c.evidence()),c.evidence());
