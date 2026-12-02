@@ -1,6 +1,8 @@
 package com.won.payday.global.exception;
 
 import com.won.payday.global.response.ApiResponse;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
@@ -52,8 +54,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
-        // 예외 메시지/스택에는 입력값·DB SQL·인증 정보가 포함될 수 있으므로 출력하지 않는다.
-        log.error("처리되지 않은 예외 유형: {}", e.getClass().getSimpleName());
+        // 예외 메시지·원인·전체 스택은 입력값, SQL, 인증 정보를 포함할 수 있다.
+        // 코드 위치만 최대 5개 남겨 내부 오류를 추적하되 Throwable 자체는 로거에 전달하지 않는다.
+        String locations = Arrays.stream(e.getStackTrace())
+                .limit(5)
+                .map(frame -> frame.getClassName() + "#" + frame.getMethodName() + ":" + frame.getLineNumber())
+                .collect(Collectors.joining(" <- "));
+        log.error("처리되지 않은 예외 유형: {}, 발생 위치: {}",
+                e.getClass().getName(), locations.isEmpty() ? "확인 불가" : locations);
         return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.getStatus())
                 .body(ApiResponse.fail(ErrorCode.INTERNAL_ERROR));
     }
