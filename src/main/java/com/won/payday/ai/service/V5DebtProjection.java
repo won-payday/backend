@@ -38,6 +38,8 @@ public class V5DebtProjection {
         if (nextPayday == null || !nextPayday.isAfter(today))
             throw new IllegalArgumentException("대출 납부 비교 기간 확인 필요");
         Lookup lookup = calculator.lookup(data.lookupStatus("LOAN").name(), data.loans().size());
+        if (lookup!=Lookup.UNKNOWN_NEEDS_CONFIRMATION && !completeLoanLookup(data,scope.asOf()))
+            lookup = Lookup.UNKNOWN_NEEDS_CONFIRMATION;
         if (lookup != Lookup.AVAILABLE) {
             var unknowns = lookup == Lookup.UNKNOWN_NEEDS_CONFIRMATION
                     ? List.of(row("ref", "debt-lookup", "reason", "대출 조회 실패 또는 미연결: 미보유로 처리하지 않음",
@@ -290,7 +292,11 @@ public class V5DebtProjection {
         validateContext(scope,data,refs,projection,context);
         var loan = ownedLoan(data,refs,loanRef);
         Assessment assessed = calculator.assess(projection.quotes(),loanRef,date,principal,scope.asOf(),optionalBudget,availableCash);
-        List<String> evidence = assessed.quote()==null ? List.of() : List.of("ev-"+assessed.quote().ref());
+        List<String> evidence = new ArrayList<>();
+        if (assessed.quote()!=null) evidence.add("ev-"+assessed.quote().ref());
+        if (refs.evidenceIds().contains("ev-"+loanRef)) evidence.add("ev-"+loanRef);
+        if (loan.appliedTermsId()!=null && refs.evidenceIds().contains("ev-"+refs.ref("terms",loan.appliedTermsId())))
+            evidence.add("ev-"+refs.ref("terms",loan.appliedTermsId()));
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("견적 근거 불일치");
         String calculationId = "calc-"+UUID.randomUUID();
         boolean permitted = projection.lookup()==Lookup.AVAILABLE && projection.mandatoryNewKrw()!=null
@@ -361,6 +367,8 @@ public class V5DebtProjection {
             if (assessment.quote()!=null) evidence.add("ev-"+assessment.quote().ref());
         }
         if (refs.evidenceIds().contains("ev-"+loanRef)) evidence.add("ev-"+loanRef);
+        if (loan.appliedTermsId()!=null && refs.evidenceIds().contains("ev-"+refs.ref("terms",loan.appliedTermsId())))
+            evidence.add("ev-"+refs.ref("terms",loan.appliedTermsId()));
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("대기 비용 근거 불일치");
         boolean known = comparison.comparisonCostDifference()!=null && projection.lookup()==Lookup.AVAILABLE
                 && evidence.contains("ev-"+loanRef) && money(loan.remainingPrincipal()) && principal<=loan.remainingPrincipal()
@@ -436,11 +444,41 @@ public class V5DebtProjection {
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("고객 소유 대출 참조 없음"));
     }
 
+    private static boolean completeLoanLookup(FinancialSnapshot data,OffsetDateTime asOf) {
+        // 미보유도 목록·상세·상환이력 세 범위의 조회 성공과 결과 건수가 확인되어야 한다.
+        return countMatches(data,"BANK-008",asOf,data.loans().size())
+                && countMatches(data,"BANK-009",asOf,data.loans().size())
+                && countMatches(data,"BANK-010",asOf,data.loanRepayments().size());
+    }
+
+    private static boolean countMatches(FinancialSnapshot data,String endpoint,OffsetDateTime asOf,int count) {
+        var latest = latestSyncs(data,endpoint);
+        return !latest.isEmpty() && latest.stream().allMatch(s -> validProof(s,asOf))
+                && latest.stream().mapToLong(s -> s.resultCount()).sum()==count;
+    }
+
+    private static List<FinanceSyncRow> latestSyncs(FinancialSnapshot data,String endpoint) {
+        Map<String,FinanceSyncRow> latest = new HashMap<>();
+        for (var s : data.financeSyncs()) {
+            if (!endpoint.equals(s.endpointCode()) || !"0010001".equals(s.institutionCode())
+                    || !"MOCK_MYDATA".equals(s.sourceSystem()) || s.requestedAt()==null || s.id()==null) continue;
+            latest.merge(s.scope()+":"+s.scopeKey(),s,(a,b)->{
+                int byTime=a.requestedAt().toInstant().compareTo(b.requestedAt().toInstant());
+                return byTime>0 || byTime==0 && a.id()>b.id()?a:b;
+            });
+        }
+        return List.copyOf(latest.values());
+    }
+
+    private static boolean validProof(FinanceSyncRow s,OffsetDateTime asOf) {
+        return "SUCCESS".equals(s.lookupStatus()) && Boolean.TRUE.equals(s.allPagesFetched())
+                && s.resultCount()!=null && s.resultCount()>=0 && s.dataAsOf()!=null && s.dataAsOf().isEqual(asOf)
+                && !s.requestedAt().isAfter(asOf);
+    }
+
     private static boolean validSync(FinancialSnapshot data,Long id,String endpoint,OffsetDateTime asOf) {
-        return id!=null && data.financeSyncs().stream().anyMatch(s -> Objects.equals(id,s.id())
-                && endpoint.equals(s.endpointCode()) && "0010001".equals(s.institutionCode())
-                && "MOCK_MYDATA".equals(s.sourceSystem()) && "SUCCESS".equals(s.lookupStatus())
-                && Boolean.TRUE.equals(s.allPagesFetched()) && s.dataAsOf()!=null && s.dataAsOf().isEqual(asOf));
+        return id!=null && latestSyncs(data,endpoint).stream()
+                .anyMatch(s -> Objects.equals(id,s.id()) && validProof(s,asOf));
     }
 
     private boolean mockRateMatches(FinancialSnapshot data,LoanRow loan) {

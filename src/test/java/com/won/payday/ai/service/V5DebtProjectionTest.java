@@ -41,7 +41,17 @@ class V5DebtProjectionTest {
         when(data.dataAsOf()).thenReturn(AT);
         when(data.lookupStatus(anyString())).thenReturn(LookupStatus.SUCCESS);
         when(data.lookupStatus("LOAN")).thenReturn(status);
+        when(data.financeSyncs()).thenReturn(syncRows(0,0));
         return data;
+    }
+
+    private static List<FinanceSyncRow> syncRows(int loans,int repayments) {
+        return List.of(sync(1L,"BANK-003","BANK",1),sync(2L,"BANK-008","LOAN",loans),
+                sync(3L,"BANK-009","LOAN",loans),sync(4L,"BANK-010","LOAN",repayments));
+    }
+    private static FinanceSyncRow sync(long id,String endpoint,String scope,int count) {
+        return new FinanceSyncRow(id,"0010001",scope,"mock","MOCK_MYDATA",endpoint,"SUCCESS",
+                AT,AT,AT.toLocalDate().minusMonths(3),AT.toLocalDate(),count,true);
     }
 
     @Test @DisplayName("대출 성공 0건과 실패는 공통 분석에서도 구분한다")
@@ -76,6 +86,7 @@ class V5DebtProjectionTest {
         when(loan.maximumPartialRepayment()).thenReturn(amount(l,"maximumPartialRepayment"));
         when(loan.exemptionRuleStatus()).thenReturn("MOCK");
         when(data.loans()).thenReturn(List.of(loan));
+        when(data.financeSyncs()).thenReturn(syncRows(1,0));
         when(data.loanRepaymentQuotes()).thenReturn(List.of(new LoanRepaymentQuoteRow(
                 11L,10L,LocalDate.parse((String)q.get("executionDate")),amount(q,"principalAmount"),
                 amount(q,"prepaymentFeeAmount"),amount(q,"accruedInterestAmount"),amount(q,"settlementInterestAmount"),
