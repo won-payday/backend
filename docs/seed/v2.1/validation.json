@@ -159,5 +159,20 @@
     ],
     "financialValues": "UNCHANGED"
   },
-  "validationStatus": "STATIC_COUNT_AND_REFERENCE_CHECK"
+  "validationStatus": "STATIC_COUNT_AND_REFERENCE_CHECK",
+  "demoCardBillInclusion": {
+    "source": "SYNTHETIC_MOCK",
+    "decision": "2026-12-02 #20 시연 검산의 확정 청구·예정 출금 관계 명시",
+    "rows": 4,
+    "keys": [
+      "P01-BILL-202612",
+      "P02-BILL-202612",
+      "P03-BILL-202612",
+      "P04-BILL-202612"
+    ],
+    "financialValues": "UNCHANGED",
+    "rowCounts": "UNCHANGED",
+    "postgresql": "NOT_RUN",
+    "jpa": "NOT_RUN"
+  }
 }

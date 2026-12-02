@@ -1,6 +1,6 @@
 """원본 Seed SQL을 최신 v2.1 검토용 스키마와 조회 근거로 투영한다.
 원본 SQL과 금융 금액·날짜·독립 기대값은 보존한다.
-폐기된 목표 비중 두 컬럼과 합성 적금 이력의 조회 근거만 정합화한다.
+폐기된 목표 비중, 합성 적금 조회 근거, 승인된 합성 카드 청구의 미납 포함 관계를 정합화한다.
 """
 import json
 import pathlib
@@ -25,6 +25,13 @@ history_specs = {
 }
 
 
+# 12/02 #20 시연 데이터 보완: 기존 확정 청구와 연결 예정 출금에 근거한 네 건만 명시.
+# 금액 일치 자체로 임의 고객의 미납 포함 관계를 추론하는 규칙이 아니다.
+included_unpaid_bills = {
+    "P01-BILL-202612", "P02-BILL-202612", "P03-BILL-202612", "P04-BILL-202612",
+}
+
+
 def replace_once(value, old, new):
     if value.count(old) != 1:
         raise SystemExit("원본 형식이 바뀌었습니다. 투영 규칙을 다시 검토하세요.")
@@ -35,6 +42,7 @@ count = 0
 sync_count = dict.fromkeys(history_specs, 0)
 moved = {key: set() for key in history_specs}
 result = []
+projected_bills = set()
 for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
     if "INSERT INTO payday_setting (" in line:
         line = replace_once(line, column_list, "payday_shift_rule, updated_at")
@@ -42,6 +50,22 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
         if replaced != 1:
             raise SystemExit("payday_setting의 값이 예상 형식과 다릅니다.")
         count += 1
+    elif "INSERT INTO card_bill (" in line:
+        for key in sorted(included_unpaid_bills):
+            if f"SELECT '{key}', id FROM inserted;" not in line:
+                continue
+            if key in projected_bills:
+                raise SystemExit("카드 청구 원천 중복")
+            line = replace_once(
+                line, "unpaid_amount, status, as_of) VALUES",
+                "unpaid_amount, status, as_of, unpaid_in_confirmed_amount) VALUES",
+            )
+            line = replace_once(
+                line, "'CONFIRMED', '2026-11-25T12:00:00+09:00') RETURNING id)",
+                "'CONFIRMED', '2026-11-25T12:00:00+09:00', TRUE) RETURNING id)",
+            )
+            projected_bills.add(key)
+            break
     elif "INSERT INTO finance_sync (" in line:
         for key, (start, end, n, original_count) in history_specs.items():
             if f"SELECT '{key}', id FROM inserted;" not in line:
@@ -90,6 +114,28 @@ if count != 5 or "target_stable_ratio" in output or "target_risk_ratio" in outpu
 
 # 최신 JSON의 조회 근거, 납입 참조 및 결과 건수가 SQL 투영과 일치하는지 확인한다.
 tables = json.loads(fixture.read_text(encoding="utf-8"))["tables"]
+if projected_bills != included_unpaid_bills:
+    raise SystemExit("카드 청구 SQL 투영 대상 불일치")
+bills = {row["_key"]: row for row in tables["card_bill"]}
+if {key for key, row in bills.items() if row.get("unpaid_in_confirmed_amount") is not None} != included_unpaid_bills:
+    raise SystemExit("미납 포함 관계 명시 대상 불일치")
+for key in sorted(included_unpaid_bills):
+    bill = bills[key]
+    linked = [row for row in tables["planned_cashflow"] if row.get("card_bill_id") == key]
+    if len(linked) != 1:
+        raise SystemExit("카드 청구 예정 출금 연결 불일치")
+    flow = linked[0]
+    if (bill.get("unpaid_in_confirmed_amount") is not True
+            or bill["status"] != "CONFIRMED" or bill["paid_amount"] != 0
+            or bill["unpaid_amount"] != bill["confirmed_amount"]
+            or bill["principal_amount"] + bill["fee_amount"] != bill["confirmed_amount"]
+            or flow["amount"] != bill["confirmed_amount"]
+            or flow["user_id"] != bill["user_id"]
+            or flow["payment_account_id"] != bill["settlement_account_id"]
+            or flow["expected_processing_date"] != bill["payment_due_date"]
+            or flow["source_kind"] != "CARD" or flow["direction"] != "OUT"
+            or flow["status"] != "SCHEDULED" or flow["certainty"] != "CONFIRMED"):
+        raise SystemExit("기존 합성 카드 청구·예정 출금 근거 불일치")
 syncs = {row["_key"]: row for row in tables["finance_sync"]}
 deposits = tables["savings_deposit"]
 bank_transactions = tables["bank_transaction"]

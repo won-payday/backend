@@ -11,6 +11,7 @@ import com.won.payday.mydata.repository.FinanceSyncRepository;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import com.won.payday.product.repository.ProductScoreEvidenceRepository;
 import com.won.payday.account.repository.BankAccountRepository;
+import com.won.payday.account.repository.CardBillRepository;
 import com.won.payday.account.repository.LoanRepository;
 import com.won.payday.account.repository.LoanRepaymentQuoteRepository;
 import com.won.payday.account.repository.SecuritiesHoldingRepository;
@@ -49,12 +50,15 @@ class SeedJpaReadIntegrationTest {
         AccountExpectation salaryAccount,
         Map<String, ReservationExpectation> reservations,
         Map<String, ScoreExpectation> scoreEvidence,
-        Map<String, String> holdingEvidence
+        Map<String, String> holdingEvidence,
+        Map<String, CardBillExpectation> cardBillInclusion
     ) {}
     private record OwnerCounts(int bankAccounts, int bankTransactions, int loans, int quotes, int holdings) {}
     private record AccountExpectation(String key, long balance, long withdrawableAmount) {}
     private record ReservationExpectation(String key, long remainingAmount, String sourceType) {}
     private record ScoreExpectation(int grade, int internalScore) {}
+    private record CardBillExpectation(String key, long confirmedAmount, long paidAmount,
+                                       long unpaidAmount, boolean unpaidInConfirmedAmount) {}
 
     private static SeedExpectations loadExpectations() {
         try (var input = SeedJpaReadIntegrationTest.class.getResourceAsStream(
@@ -88,6 +92,7 @@ class SeedJpaReadIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PaydayUserRepository users;
     @Autowired BankAccountRepository accounts;
+    @Autowired CardBillRepository cardBills;
     @Autowired BankTransactionRepository transactions;
     @Autowired LoanRepository loans;
     @Autowired LoanRepaymentQuoteRepository quotes;
@@ -163,6 +168,29 @@ class SeedJpaReadIntegrationTest {
             }
         }
         assertEquals(EXPECTED.tableCounts().get("savings_deposit").longValue(), deposits.count());
+    }
+
+    @Test
+    @DisplayName("기존 시연 청구 네 건의 미납 포함 관계만 JPA에 저장된다")
+    void readsDemoCardBillInclusion() {
+        for (String persona : EXPECTED.loginIds()) {
+            long user = users.findByLoginId(persona).orElseThrow().getId();
+            var expected = EXPECTED.cardBillInclusion().get(persona);
+            var bills = cardBills.findAllOwnedByUserId(user);
+            var marked = bills.stream().filter(b -> b.getUnpaidInConfirmedAmount() != null).toList();
+            if (expected == null) {
+                assertTrue(marked.isEmpty(), persona);
+                continue;
+            }
+            assertEquals(1, marked.size(), persona);
+            var bill = marked.getFirst();
+            assertEquals(expected.key(), bill.getSourceBillKey());
+            assertEquals(expected.confirmedAmount(), bill.getConfirmedAmount().longValue());
+            assertEquals(expected.paidAmount(), bill.getPaidAmount().longValue());
+            assertEquals(expected.unpaidAmount(), bill.getUnpaidAmount().longValue());
+            assertEquals(expected.unpaidInConfirmedAmount(), bill.getUnpaidInConfirmedAmount());
+            assertEquals("CONFIRMED", bill.getStatus().name());
+        }
     }
 
     @Test

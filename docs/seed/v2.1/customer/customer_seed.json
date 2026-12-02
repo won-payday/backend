@@ -6201,7 +6201,8 @@
         "paid_amount": 0,
         "unpaid_amount": 300000,
         "status": "CONFIRMED",
-        "as_of": "2026-11-25T12:00:00+09:00"
+        "as_of": "2026-11-25T12:00:00+09:00",
+        "unpaid_in_confirmed_amount": true
       },
       {
         "_key": "P02-BILL-202609",
@@ -6289,7 +6290,8 @@
         "paid_amount": 0,
         "unpaid_amount": 240000,
         "status": "CONFIRMED",
-        "as_of": "2026-11-25T12:00:00+09:00"
+        "as_of": "2026-11-25T12:00:00+09:00",
+        "unpaid_in_confirmed_amount": true
       },
       {
         "_key": "P03-BILL-202609",
@@ -6377,7 +6379,8 @@
         "paid_amount": 0,
         "unpaid_amount": 250000,
         "status": "CONFIRMED",
-        "as_of": "2026-11-25T12:00:00+09:00"
+        "as_of": "2026-11-25T12:00:00+09:00",
+        "unpaid_in_confirmed_amount": true
       },
       {
         "_key": "P04-BILL-202609",
@@ -6465,7 +6468,8 @@
         "paid_amount": 0,
         "unpaid_amount": 240000,
         "status": "CONFIRMED",
-        "as_of": "2026-11-25T12:00:00+09:00"
+        "as_of": "2026-11-25T12:00:00+09:00",
+        "unpaid_in_confirmed_amount": true
       }
     ],
     "card_usage": [

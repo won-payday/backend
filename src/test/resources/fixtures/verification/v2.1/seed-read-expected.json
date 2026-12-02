@@ -6,7 +6,8 @@
     "validationBlob": "97e3940b73480d982abc087f9bb66edbcd6f7002",
     "customerSeedPath": "docs/seed/v2.1/customer/customer_seed.json",
     "customerSeedBlob": "be1aba1355bf728f35630fa9a3d92b634d71e626",
-    "description": "#60에서 병합된 합성 원천/validation의 고정 값 전사. DB 적재와 조회 검증용이며 58건 독립 금융 계산 기대값과 별도. 실제 모델 입력 금지."
+    "description": "#60에서 병합된 합성 원천/validation의 고정 값 전사. DB 적재와 조회 검증용이며 58건 독립 금융 계산 기대값과 별도. 실제 모델 입력 금지.",
+    "cardBillInclusion": "12/02 #20 기존 합성 12월 청구 및 연결 예정 출금 기준. 이전 고정 원천 blob 및 독립 금융 기대값 보존."
   },
   "totalTables": 39,
   "totalRows": 515,
@@ -110,5 +111,35 @@
   "holdingEvidence": {
     "P01-SEC001-SAMSUNG": "SCORE:SAMSUNG:2026-06-17",
     "P01-SEC001-NH": "SCORE:NH:2026-11-19"
+  },
+  "cardBillInclusion": {
+    "P01": {
+      "key": "P01-BILL-202612",
+      "confirmedAmount": 300000,
+      "paidAmount": 0,
+      "unpaidAmount": 300000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P02": {
+      "key": "P02-BILL-202612",
+      "confirmedAmount": 240000,
+      "paidAmount": 0,
+      "unpaidAmount": 240000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P03": {
+      "key": "P03-BILL-202612",
+      "confirmedAmount": 250000,
+      "paidAmount": 0,
+      "unpaidAmount": 250000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P04": {
+      "key": "P04-BILL-202612",
+      "confirmedAmount": 240000,
+      "paidAmount": 0,
+      "unpaidAmount": 240000,
+      "unpaidInConfirmedAmount": true
+    }
   }
 }
