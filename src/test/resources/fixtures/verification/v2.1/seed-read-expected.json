@@ -7,9 +7,10 @@
     "customerSeedPath": "docs/seed/v2.1/customer/customer_seed.json",
     "customerSeedBlob": "be1aba1355bf728f35630fa9a3d92b634d71e626",
     "description": "#60에서 병합된 합성 원천/validation의 고정 값 전사. DB 적재와 조회 검증용이며 58건 독립 금융 계산 기대값과 별도. 실제 모델 입력 금지.",
-    "cardBillInclusion": "12/02 #20 기존 합성 12월 청구 및 연결 예정 출금 기준. 이전 고정 원천 blob 및 독립 금융 기대값 보존."
+    "cardBillInclusion": "12/02 #20 기존 합성 12월 청구 및 연결 예정 출금 기준. 이전 고정 원천 blob 및 독립 금융 기대값 보존.",
+    "payrollEventReceipt": "#54 급여 이벤트 접수 테이블은 최초 적재 직후 0행이다."
   },
-  "totalTables": 40,
+  "totalTables": 41,
   "totalRows": 515,
   "tableCounts": {
     "allocation_approval": 0,
@@ -38,6 +39,7 @@
     "loan_schedule": 8,
     "payday_notification": 0,
     "payday_setting": 5,
+    "payroll_event_receipt": 0,
     "planned_cashflow": 23,
     "product_code": 8,
     "product_rate_option": 2,

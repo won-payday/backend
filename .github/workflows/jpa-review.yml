@@ -244,7 +244,8 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*MockMydataPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 13 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          # 기존 기관·온보딩 테스트 13건 + 급여 이벤트·배분 원금 테스트 1건.
+          assert len(cases) == 14 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증
