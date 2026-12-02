@@ -5160,7 +5160,7 @@
   "finance_access_request": {
     "group": "사용자·조회 상태",
     "priority": "P0",
-    "description": "#16 추가 검토안: 고객별 불변 동의/모의 조회 요청 및 멱등·재조회 증빙. 승인 전 실제 공유 환경 적용 금지.",
+    "description": "#16~18 검토안: 고객별 불변 동의/조회/정기지출 요청·최초 설정 완료 및 멱등 증빙. 기존 CHECK 변경은 승인 전 공유 DB 적용 금지.",
     "columns": [
       {
         "name": "id",
@@ -5181,7 +5181,7 @@
         "sql": "VARCHAR(16) NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "CONSENT / SYNC"
+        "meaning": "CONSENT / SYNC / EXPENSE / ONBOARDING"
       },
       {
         "name": "institution_code",
@@ -5209,14 +5209,14 @@
         "sql": "UUID NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "불투명 동의/조회 그룹 참조"
+        "meaning": "불투명 동의/조회/설정 요청 참조"
       },
       {
         "name": "payload_json",
         "sql": "JSONB NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "동의 결과 또는 조회 그룹의 부모/루트·동의 세대·범위별 증빙 ID/지문/상태. 원천 금융값·PII·인증정보 금지."
+        "meaning": "동의/조회 증빙, 정기지출 변경 접수 표시 또는 최초 설정 완료 시점의 조회 그룹·설정 지문. 원천 금융값·PII·인증정보 금지."
       },
       {
         "name": "created_at",
@@ -5229,8 +5229,8 @@
     "constraints": [
       "UNIQUE (user_id, operation, request_key_hash)",
       "UNIQUE (request_ref)",
-      "CHECK (operation IN ('CONSENT','SYNC'))",
-      "CHECK ((operation='CONSENT' AND institution_code IS NOT NULL) OR (operation='SYNC' AND institution_code IS NULL))",
+      "CHECK (operation IN ('CONSENT','SYNC','EXPENSE','ONBOARDING'))",
+      "CHECK ((operation='CONSENT' AND institution_code IS NOT NULL) OR (operation IN ('SYNC','EXPENSE','ONBOARDING') AND institution_code IS NULL))",
       "CHECK (request_key_hash ~ '^[0-9a-f]{64}$')",
       "CHECK (request_fingerprint ~ '^[0-9a-f]{64}$')",
       "CHECK (jsonb_typeof(payload_json) = 'object')"

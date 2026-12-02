@@ -124,6 +124,15 @@ public class PlannedCashflow {
     @Column(name = "direction", nullable = false, length = 8)
     private PlannedCashflowDirection direction = PlannedCashflowDirection.OUT;
 
+    public static PlannedCashflow forExpense(long owner,long scheduleId,String occurrenceKey) {
+        var flow=new PlannedCashflow();
+        flow.setUserId(owner);
+        flow.setExpenseScheduleId(scheduleId);
+        flow.setSourceKind(CashflowSourceKind.EXPENSE);
+        flow.setOccurrenceKey(occurrenceKey);
+        return flow;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

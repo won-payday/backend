@@ -146,6 +146,13 @@ public class TransactionClassificationPolicy {
                     false, 0L, account, internal ? 0L : account, false, false);
             }
         }
+        // 고객이 명시적으로 모른다고 답한 지출만 예측에서 제외한다. 금융 원금/현금흐름은 보존한다.
+        // 미확인 원천(null)과 고객 답변(false)을 구분한다.
+        if (row.direction() == TransactionDirection.OUT && row.category() == TransactionCategory.UNKNOWN
+                && row.classificationStatus() == ClassificationStatus.UNKNOWN && Boolean.FALSE.equals(row.sourceConsumption())) {
+            return decision(row, TransactionCategory.UNKNOWN, ClassificationStatus.UNKNOWN,
+                false, 0L, account, row.ref().source() == Source.CARD ? 0L : null, false, false);
+        }
         if (row.direction() == TransactionDirection.UNKNOWN || row.classificationStatus() != ClassificationStatus.CONFIRMED) {
             return unknown(row, account);
         }
@@ -282,9 +289,13 @@ public class TransactionClassificationPolicy {
         }
         ClassificationStatus status = answer == TransactionCategory.UNKNOWN
             ? ClassificationStatus.UNKNOWN : ClassificationStatus.CONFIRMED;
-        if (row.category() == answer && row.classificationStatus() == status) return new Confirmation(row, false);
+        if (row.category() == answer && row.classificationStatus() == status
+                && (answer != TransactionCategory.UNKNOWN || Boolean.FALSE.equals(row.sourceConsumption())))
+            return new Confirmation(row, false);
         return new Confirmation(new Row(row.ref(), row.scopeId(), row.sourceRowKey(), row.day(), row.amount(),
-            row.direction(), answer, status, row.dedupStatus(), null, row.reversalOfId(), row.rawType(), row.cardStatus()), true);
+            row.direction(), answer, status, row.dedupStatus(),
+            answer == TransactionCategory.FIXED_LIVING || answer == TransactionCategory.VARIABLE_INCLUDED,
+            row.reversalOfId(), row.rawType(), row.cardStatus()), true);
     }
 
     private static boolean isCustomerAnswer(TransactionCategory answer) {
