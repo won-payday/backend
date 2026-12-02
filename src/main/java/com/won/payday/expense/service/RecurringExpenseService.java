@@ -192,7 +192,7 @@ public class RecurringExpenseService {
                 .filter(p->Objects.equals(p.getId(),e.getOriginCashflowId())).findFirst().orElseThrow(()->conflict());
             result.add(new Expense(scheduleRef(owner,e),e.getName(),e.getAmount(),e.getDayOfMonth(),
                 e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
-                Boolean.TRUE.equals(e.getActive()),e.getAmount()==null||current==null?"UNKNOWN":current.getCertainty().name(),
+                Boolean.TRUE.equals(e.getActive()),e.getAmount()==null||current==null||current.getExpectedProcessingDate()==null?"UNKNOWN":current.getCertainty().name(),
                 current==null?null:current.getExpectedProcessingDate(),
                 original!=null?"CUSTOMER_OVERRIDE":e.getSourceType()==ExpenseSourceType.USER_INPUT?"CUSTOMER_INPUT":"MOCK_SOURCE",
                 original==null?null:original.getAmount(),original==null?null:original.getExpectedProcessingDate()));

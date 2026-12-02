@@ -179,6 +179,54 @@ class V5CashflowProjectionTest {
         assertFalse(V5CashflowProjection.isKnownLaterExpense(later,far,AT.toLocalDate(),NEXT));
     }
 
+    @Test
+    @DisplayName("고객의 모든 지출 목적과 별도 중복 등록은 전망에 반영하고 허위 약정을 만들지 않는다")
+    void allManualPurposesAffectForecast() throws Exception {
+        var base=project(seedCardInclusion(),false);
+        var p01=fixture("case-inputs.json","P01-CASH","inputs");
+        long value=amount(p01,"telecom");
+        var expenses=new ArrayList<ExpenseScheduleRow>();
+        var payments=new ArrayList<PlannedCashflowRow>();
+        int i=0;
+        for(String purpose:List.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER","OTHER")) {
+            long id=150L+i,flowId=160L+i++;
+            expenses.add(new ExpenseScheduleRow(id,1L,null,value,"RECURRING",28,null,AT.toLocalDate(),null,
+                    "CARD".equals(purpose)?"CARD":"BANK","USER_INPUT","CONFIRMED",true,purpose,null));
+            payments.add(flow(flowId,id,null,null,"EXPENSE","customer-"+id,"2026-11-28","2026-11-28",value,"ESTIMATED"));
+        }
+        var result=project(seedCardInclusion(),false,false,1L,expenses,payments);
+        assertFalse(result.calculation().unresolved(),()->String.join("; ",result.calculation().unknownReasons()));
+        // 새 입력의 테스트용 상대 변화이며 기존 독립 검산 정답은 변경하지 않는다.
+        // TODO: 기대값 팀 확인 필요 (새 고객 직접 등록 정책)
+        assertEquals(base.calculation().baseline().newLivingNeedKrw()+2*value,result.calculation().baseline().newLivingNeedKrw());
+        assertEquals(base.calculation().baseline().mandatoryNeedKrw()+6*value,result.calculation().baseline().mandatoryNeedKrw());
+        assertEquals(4L,result.obligations().stream().filter(x->"OTHER".equals(x.get("kind"))).count());
+        assertEquals(base.optionalSavings().size(),result.optionalSavings().size());
+        assertEquals(base.optionalSavings().getFirst().get("new_required_krw"),result.optionalSavings().getFirst().get("new_required_krw"));
+    }
+
+    @Test
+    @DisplayName("기존 카드 일정의 고객 수정은 원래 청구액을 보존하고 더 큰 금액 차액만 전망에 반영한다")
+    void linkedCardEditDoesNotDuplicateOriginalBill() throws Exception {
+        var baseline=project(seedCardInclusion(),false);
+        var p01=fixture("case-inputs.json","P01-CASH","inputs");
+        long card=amount(p01,"confirmedCardBill"),extra=amount(p01,"telecom");
+        var original=baseline.obligations().stream().filter(o->"CARD".equals(o.get("kind"))).findFirst().orElseThrow();
+        for(long edited:List.of(card-extra,card+extra)) {
+            var e=new ExpenseScheduleRow(150L,1L,null,edited,"RECURRING",18,null,AT.toLocalDate(),null,"CARD",
+                    "USER_INPUT","CONFIRMED",true,"CARD",63L);
+            var f=flow(160L,150L,null,null,"EXPENSE","customer-card","2026-12-18","2026-12-18",edited,"ESTIMATED");
+            var result=project(seedCardInclusion(),false,false,1L,List.of(e),List.of(f));
+            assertFalse(result.calculation().unresolved(),()->String.join("; ",result.calculation().unknownReasons()));
+            // TODO: 기대값 팀 확인 필요 (새 고객 수정 정책; 원천 청구액보다 작게 입력해도 의무는 보존)
+            assertEquals(baseline.calculation().baseline().newLivingNeedKrw()+Math.max(0L,edited-card),
+                    result.calculation().baseline().newLivingNeedKrw());
+            assertTrue(result.obligations().stream().anyMatch(o->"CARD".equals(o.get("kind"))
+                    && Objects.equals(original.get("required_krw"),o.get("required_krw"))
+                    && Objects.equals(original.get("due_day"),o.get("due_day"))));
+        }
+    }
+
     private Boolean seedCardInclusion() throws Exception {
         var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
         return (Boolean) seed.get("unpaidInConfirmedAmount");
@@ -191,6 +239,12 @@ class V5CashflowProjectionTest {
 
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
                                                     boolean pendingMatch, Long livingAccountId) throws Exception {
+        return project(includesUnpaid,lookupFailed,pendingMatch,livingAccountId,List.of(),List.of());
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+            boolean pendingMatch, Long livingAccountId,List<ExpenseScheduleRow> extraExpenses,
+            List<PlannedCashflowRow> extraPayments) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
         // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
@@ -254,8 +308,10 @@ class V5CashflowProjectionTest {
         var variableExpense = new ExpenseScheduleRow(52L, 1L, null,
                 ((Number) variable.getFirst()).longValue(), "ONE_TIME", null, LocalDate.parse("2026-12-04"),
                 null, null, "BANK", "MOCK", "ESTIMATED", true);
-        when(data.expenseSchedules()).thenReturn(List.of(rent, tel, variableExpense));
-        var planned = List.of(
+        var expenseRows=new ArrayList<>(List.of(rent,tel,variableExpense));
+        expenseRows.addAll(extraExpenses);
+        when(data.expenseSchedules()).thenReturn(expenseRows);
+        var planned = new ArrayList<>(List.of(
                 flow(60L, 50L, null, null, "EXPENSE", "rent", "2026-11-26", "2026-11-26",
                         amount(p01, "fixedRent"), "CONFIRMED"),
                 flow(61L, 51L, null, null, "EXPENSE", "tel", "2026-11-27", "2026-11-27",
@@ -265,7 +321,8 @@ class V5CashflowProjectionTest {
                 flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20", "2026-12-21",
                         cardAmount, "CONFIRMED"),
                 flow(64L, null, null, 40L, "AUTO_TRANSFER", occurrence, "2026-12-05", "2026-12-07",
-                        amount(inputs, "plannedSavingsAmount"), "ESTIMATED"));
+                        amount(inputs, "plannedSavingsAmount"), "ESTIMATED")));
+        planned.addAll(extraPayments);
         when(data.plannedCashflows()).thenReturn(planned);
         if (pendingMatch) when(data.transactionMatches()).thenReturn(List.of(
                 new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,

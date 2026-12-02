@@ -229,14 +229,14 @@ public class V5CashflowProjection {
             }
             if (kind == Kind.OPTIONAL_SAVING) {
                 // 선택적 적금 유지는 #56에서 비교한다. 필수 생활비로 승격하지 않는다.
-                addFlow(flows, obligations, f, kind, due, paidByFlow.get(f.id()),
+                addFlow(flows, obligations, f, expense, kind, due, paidByFlow.get(f.id()),
                         reservedByFlow, fundEvidenceByFlow, conditionalFlows, refs, reasons, asOf);
                 Flow optional = flows.getLast();
                 optionalSavings.add(obligation(optional, "SAVING_CONTRACT", refs.ref("saving", f.savingsContractId()), refs));
                 continue;
             }
             if (f.paymentAccountId() != null) neededAccounts.add(f.paymentAccountId());
-            addFlow(flows, obligations, f, kind, due, paidByFlow.get(f.id()),
+            addFlow(flows, obligations, f, expense, kind, due, paidByFlow.get(f.id()),
                     reservedByFlow, fundEvidenceByFlow, conditionalFlows, refs, reasons, asOf);
         }
         // 활성 정기지출/미완료 대출 일정이 예정 지급에서 누락된 경우 0원으로 간주하지 않는다.
@@ -638,7 +638,7 @@ public class V5CashflowProjection {
     }
 
     private static void addFlow(List<Flow> flows, List<Map<String, Object>> obligations, PlannedCashflowRow f,
-                                Kind kind, LocalDate due, Long matched,
+                                ExpenseScheduleRow expense, Kind kind, LocalDate due, Long matched,
                                 Map<String, Long> reservedByFlow, Map<String, List<String>> fundEvidence,
                                 Set<String> conditionalFlows, V5References refs, List<String> reasons, LocalDate asOf) {
         String ref = refs.ref("flow", f.id());
@@ -660,16 +660,17 @@ public class V5CashflowProjection {
             reasons.add("예정 유입 확정 근거 미확인");
             return;
         }
+        boolean manualOther=expense!=null && !"LIVING".equals(expense.purpose());
         var evidence = new ArrayList<>(refs.evidence(ref, "unknown".equals(certainty) ? "UNKNOWN" :
                 "USER_INPUT".equals(f.sourceType())?"CUSTOMER_CONFIRMED":"MOCK_BANK",
-                refs.day(due), certainty, "예정 현금흐름"));
+                refs.day(due), certainty, manualOther?"고객 입력 "+expense.purpose()+" 예상 지출":"예정 현금흐름"));
         evidence.addAll(fundEvidence.getOrDefault(ref, List.of()));
         var flow = new Flow(ref, f.paymentAccountId() == null ? null : refs.ref("bank", f.paymentAccountId()),
                 effectiveDay(due, asOf), kind, f.amount(), paid, paid == null ? null : reserved, certainty, evidence);
         flows.add(flow);
         if (kind.mandatory() && kind != Kind.VARIABLE_LIVING) {
             String wireKind = kind == Kind.LOAN ? "LOAN" : kind == Kind.CARD ? "CARD" : kind == Kind.OTHER_REQUIRED ? "OTHER" : "LIVING";
-            obligations.add(obligation(flow, wireKind, null, refs));
+            obligations.add(obligation(flow, wireKind, manualOther?refs.ref("expense",expense.id()):null, refs));
         }
     }
 

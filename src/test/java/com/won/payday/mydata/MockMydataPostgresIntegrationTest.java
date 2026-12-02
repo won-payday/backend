@@ -399,9 +399,87 @@ class MockMydataPostgresIntegrationTest {
                 WHERE e.user_id=? AND e.name='테스트용 정기 생활비' AND e.active=false AND f.status='CANCELLED'
                 """,Long.class,p01.id()));
         assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
-        // 기존 카드·대출·적금 원천을 별도의 생활비 일정으로 중복 등록하지 않는다.
+        // 팀 합의: 고객이 별도 키로 명시적으로 등록한 같은 지출은 각각 저장한다.
         edit.remove("scheduleId"); edit.put("active",true); edit.put("purpose","DEBT");
-        assertEquals("EXPENSE_CONFLICT",error(write(p01,"/expenses","debt-copy",Map.of("changes",List.of(edit)),409,true)));
+        var debtBody=Map.of("changes",List.of(edit));
+        data(write(p01,"/expenses","debt-copy",debtBody,200,true));
+        data(write(p01,"/expenses","debt-copy",debtBody,200,true));
+        data(write(p01,"/expenses","debt-copy-again",debtBody,200,true));
+        assertEquals(2L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND purpose='DEBT' AND name='테스트용 정기 생활비'",Long.class,p01.id()));
+        assertEquals(flowBefore+3,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+    }
+
+    @Test
+    @DisplayName("모든 정기지출 목적 및 금융 원천 수정안을 저장하고 원래 의무와 확보금을 보존한다")
+    void editsAllExpensePurposesAndSourceForecasts() throws Exception {
+        Customer p01=customer("P01"),p02=customer("P02");
+        start(p01,all(p01),"initial");
+        start(p02,all(p02),"initial");
+        var before=data(read(p01,"/expenses",200));
+        var rows=((List<?>)before.get("schedules")).stream().map(x->(Map<?,?>)x).toList();
+        assertEquals(5,rows.size());
+        var sourceCard=rows.stream().filter(x->"CARD".equals(x.get("purpose"))).findFirst().orElseThrow();
+        var sourceDebt=rows.stream().filter(x->"DEBT".equals(x.get("purpose"))).findFirst().orElseThrow();
+        var sourceSaving=rows.stream().filter(x->"SAVING_INVESTMENT".equals(x.get("purpose"))).findFirst().orElseThrow();
+        var sourceDigestSql="""
+                SELECT md5(jsonb_agg(to_jsonb(p) ORDER BY p.id)::text) FROM planned_cashflow p
+                WHERE p.user_id=? AND p.source_kind IN ('LOAN','CARD','SAVINGS','AUTO_TRANSFER')
+                """;
+        var digest=jdbc.queryForObject(sourceDigestSql,String.class,p01.id());
+        var fundDigest=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id());
+        assertEquals(sourceCard.get("sourceExpectedProcessingDate"),sourceCard.get("expectedProcessingDate"));
+        var edits=new ArrayList<Map<String,Object>>();
+        for(var row:List.of(sourceCard,sourceDebt,sourceSaving)) {
+            var edit=expenseEdit(row);
+            // 테스트 전용 고객 입력. 시연 독립 금융 기대값을 바꾸지 않는다.
+            edit.put("amountKrw",((Number)row.get("amountKrw")).longValue()+1L);
+            edit.put("dueDay",Math.max(1,((Number)row.get("dueDay")).intValue()-1));
+            edits.add(edit);
+        }
+        var foreign=new java.util.HashMap<>(edits.getFirst());
+        foreign.put("paymentAccountRef","P02-B001");
+        assertEquals("COMMON_404",error(write(p02,"/expenses","foreign-source",Map.of("changes",List.of(foreign)),404,true)));
+        var changed=data(write(p01,"/expenses","source-edits",Map.of("changes",edits),200,true));
+        var after=((List<?>)changed.get("schedules")).stream().map(x->(Map<?,?>)x).toList();
+        assertEquals(rows.size(),after.size());
+        for(var original:List.of(sourceCard,sourceDebt,sourceSaving)) {
+            var override=after.stream().filter(x->original.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+            assertEquals("CUSTOMER_OVERRIDE",override.get("sourceType"));
+            assertEquals("ESTIMATED",override.get("certainty"));
+            assertEquals(original.get("amountKrw"),override.get("sourceAmountKrw"));
+            assertEquals(original.get("expectedProcessingDate"),override.get("sourceExpectedProcessingDate"));
+            assertEquals(((Number)original.get("amountKrw")).longValue()+1L,((Number)override.get("amountKrw")).longValue());
+        }
+        assertEquals(digest,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
+        assertEquals(fundDigest,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id()));
+        assertEquals(3L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND origin_cashflow_id IS NOT NULL",Long.class,p01.id()));
+        var manual=new ArrayList<Map<String,Object>>();
+        for(String purpose:List.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER")) {
+            manual.add(Map.of("counterpartyLabel","테스트 고객 "+purpose,"amountKrw",1000L,"dueDay",31,
+                    "paymentMethod",purpose.equals("CARD")?"CARD":"BANK","paymentAccountRef","P01-B001","purpose",purpose,"active",true));
+        }
+        var added=data(write(p01,"/expenses","all-purposes",Map.of("changes",manual),200,true));
+        var addedRows=((List<?>)added.get("schedules")).stream().map(x->(Map<?,?>)x).filter(x->"CUSTOMER_INPUT".equals(x.get("sourceType"))).toList();
+        assertEquals(5,addedRows.size());
+        assertEquals(Set.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER"),addedRows.stream().map(x->x.get("purpose")).collect(java.util.stream.Collectors.toSet()));
+        for(var row:addedRows) {
+            assertEquals("2026-11-30",row.get("expectedProcessingDate"));
+            assertEquals("ESTIMATED",row.get("certainty"));
+        }
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals("DASHBOARD",data(send(p01,"/onboarding/complete","complete-all",Map.of(),200)).get("next"));
+        var disable=expenseEdit(after.stream().filter(x->"CARD".equals(x.get("purpose"))).findFirst().orElseThrow());
+        disable.put("active",false);
+        data(write(p01,"/expenses","disable-card-estimate",Map.of("changes",List.of(disable)),200,true));
+        assertEquals(digest,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+    }
+
+    private static Map<String,Object> expenseEdit(Map<?,?> row) {
+        var edit=new java.util.HashMap<String,Object>();
+        for(String name:List.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
+            edit.put(name,row.get(name));
+        return edit;
     }
 
     @Test
