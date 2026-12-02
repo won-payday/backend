@@ -175,14 +175,19 @@ public class RecurringExpenseService {
                 }
                 boolean keepDate=sameDate && f==previous && f.getExpectedProcessingDate()!=null && due.equals(f.getScheduledDate())
                     && Objects.equals(f.getPaymentAccountId(),account.getId());
+                Long previousAmount = f.getAmount();
                 f.setPaymentAccountId(account.getId());
                 f.setAmount(edit.amountKrw());
                 f.setScheduledDate(due);
-                if(!keepDate) f.setExpectedProcessingDate(originalDate?origin.getExpectedProcessingDate():due);
+                if (!keepDate) {
+                    f.setExpectedProcessingDate(originalDate && due.equals(origin.getScheduledDate())
+                            ? origin.getExpectedProcessingDate() : due);
+                }
                 f.setStatus(PlannedCashflowStatus.SCHEDULED);
                 // 고객 수정값은 금융기관이 확정한 새 청구/약정이 아니다.
-                f.setCertainty(origin==null && keepDate && f.getCertainty()==Certainty.CONFIRMED
-                    ?Certainty.CONFIRMED:Certainty.ESTIMATED);
+                f.setCertainty(origin == null && keepDate && Objects.equals(previousAmount, edit.amountKrw())
+                        && f.getCertainty() == Certainty.CONFIRMED
+                        ? Certainty.CONFIRMED : Certainty.ESTIMATED);
                 f.setSourceType(PlannedCashflowSourceType.USER_INPUT);
                 flows.saveAndFlush(f);
             }

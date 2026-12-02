@@ -177,12 +177,44 @@ class V5CashflowProjectionTest {
         var later=new ExpenseScheduleRow(50L,1L,null,amount,"RECURRING",25,null,
                 LocalDate.parse("2026-11-26"),null,"BANK","USER_INPUT","CONFIRMED",true);
         var laterFlow=flow(60L,50L,null,null,"EXPENSE","later","2026-12-25","2026-12-25",amount,"ESTIMATED");
-        assertTrue(V5CashflowProjection.isKnownLaterExpense(later,laterFlow,AT.toLocalDate(),NEXT));
+        assertTrue(V5CashflowProjection.isKnownLaterExpense(later,laterFlow,AT.toLocalDate(),NEXT,Map.of()));
         var missed=new ExpenseScheduleRow(50L,1L,null,amount,"RECURRING",25,null,
                 LocalDate.parse("2026-08-01"),null,"BANK","MOCK","CONFIRMED",true);
-        assertFalse(V5CashflowProjection.isKnownLaterExpense(missed,laterFlow,AT.toLocalDate(),NEXT));
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(missed,laterFlow,AT.toLocalDate(),NEXT,Map.of()));
         var far=flow(60L,50L,null,null,"EXPENSE","far","2027-01-25","2027-01-25",amount,"ESTIMATED");
-        assertFalse(V5CashflowProjection.isKnownLaterExpense(later,far,AT.toLocalDate(),NEXT));
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(later,far,AT.toLocalDate(),NEXT,Map.of()));
+    }
+
+    @Test
+    @DisplayName("원천 처리일과 고객 금액의 확실성을 분리하여 급여 주기 경계를 판정한다")
+    void confirmedOriginDateAllowsEstimatedOverrideBeyondPayday() throws Exception {
+        var p01 = fixture("case-inputs.json", "P01-CASH", "inputs");
+        long card = amount(p01, "confirmedCardBill");
+        // TODO: 기대값 팀 확인 필요 — 급여일 경계와 고객 수정 금액의 조합은 새 입력이다.
+        var expense = new ExpenseScheduleRow(150L, 1L, null, card + 1L, "RECURRING", 20, null,
+                AT.toLocalDate(), null, "CARD", "USER_INPUT", "CONFIRMED", true, "CARD", 63L);
+        var origin = flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20", NEXT.toString(), card, "CONFIRMED");
+        var override = flow(160L, 150L, null, null, "EXPENSE", "customer-card",
+                "2026-12-20", NEXT.toString(), card + 1L, "ESTIMATED");
+        assertTrue(V5CashflowProjection.isKnownLaterExpense(expense, override, AT.toLocalDate(), NEXT, Map.of(63L, origin)));
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(expense, override, AT.toLocalDate(), NEXT, Map.of()));
+        var unconfirmedOrigin = flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20",
+                NEXT.toString(), card, "ESTIMATED");
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(expense, override, AT.toLocalDate(), NEXT,
+                Map.of(63L, unconfirmedOrigin)));
+        var differentDate = flow(160L, 150L, null, null, "EXPENSE", "customer-card",
+                "2026-12-20", NEXT.plusDays(1).toString(), card + 1L, "ESTIMATED");
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(expense, differentDate, AT.toLocalDate(), NEXT, Map.of(63L, origin)));
+
+        // 실제 projection까지 연결하여 원천과 날짜가 일치할 때만 확인 필요 상태가 해소되는지 검증한다.
+        var base = project(seedCardInclusion(), false, false, 1L, List.of(), List.of(), false, NEXT);
+        assertFalse(base.calculation().unresolved(), () -> String.join("; ", base.calculation().unknownReasons()));
+        var same = project(seedCardInclusion(), false, false, 1L, List.of(expense), List.of(override), false, NEXT);
+        assertFalse(same.calculation().unresolved(), () -> String.join("; ", same.calculation().unknownReasons()));
+        assertEquals(base.calculation().baseline().mandatoryNeedKrw(), same.calculation().baseline().mandatoryNeedKrw());
+        var different = project(seedCardInclusion(), false, false, 1L, List.of(expense), List.of(differentDate), false, NEXT);
+        assertTrue(different.calculation().unresolved());
+        assertTrue(different.calculation().unknownReasons().contains("활성 지출의 예정 지급 연결 미확인"));
     }
 
     @Test
@@ -287,6 +319,13 @@ class V5CashflowProjectionTest {
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
             boolean pendingMatch, Long livingAccountId,List<ExpenseScheduleRow> extraExpenses,
             List<PlannedCashflowRow> extraPayments, boolean laterSaving) throws Exception {
+        return project(includesUnpaid, lookupFailed, pendingMatch, livingAccountId, extraExpenses, extraPayments,
+                laterSaving, LocalDate.parse("2026-12-21"));
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+            boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
+            List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
         // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
@@ -332,7 +371,7 @@ class V5CashflowProjectionTest {
         }
         when(data.bankTransactions()).thenReturn(transactions);
         long cardAmount = amount(p01, "confirmedCardBill");
-        var bill = new CardBillRow(30L, 3L, 1L, "202612", LocalDate.parse("2026-12-21"),
+        var bill = new CardBillRow(30L, 3L, 1L, "202612", cardProcessingDate,
                 null, null, cardAmount, null, cardAmount, 0L, 0L, cardAmount, "CONFIRMED", AT, includesUnpaid);
         when(data.cardBills()).thenReturn(List.of(bill));
         var saving = mock(SavingsContractRow.class);
@@ -360,7 +399,7 @@ class V5CashflowProjectionTest {
                         amount(p01, "telecom"), "CONFIRMED"),
                 flow(62L, 52L, null, null, "EXPENSE", "variable", "2026-12-04", "2026-12-04",
                         ((Number) variable.getFirst()).longValue(), "ESTIMATED"),
-                flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20", "2026-12-21",
+                flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20", cardProcessingDate.toString(),
                         cardAmount, "CONFIRMED"),
                 flow(64L, null, null, 40L, "AUTO_TRANSFER", occurrence,
                         laterSaving?"2027-01-05":"2026-12-05", laterSaving?"2027-01-05":"2026-12-07",

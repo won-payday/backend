@@ -380,13 +380,31 @@ class MockMydataPostgresIntegrationTest {
         Map<String,Object> edit=new java.util.HashMap<>();
         for(String name:List.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
             edit.put(name,rent.get(name));
-        assertEquals("COMMON_404",error(write(p02,"/expenses","foreign",Map.of("changes",List.of(edit)),404,true)));
+        // P02의 적격 본인 계좌를 사용하고 일정 ID만 P01의 값으로 남겨 일정 소유권 검사를 직접 검증한다.
+        var foreignSchedule = new java.util.HashMap<>(edit);
+        foreignSchedule.put("paymentAccountRef", "P02-B001");
+        assertEquals("COMMON_404",error(write(p02,"/expenses","foreign",Map.of("changes",List.of(foreignSchedule)),404,true)));
         var before=jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id());
         var flowBefore=jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id());
         // 기존 확정 일정의 이름 수정은 동일 예정 지급을 유지한다.
         edit.put("counterpartyLabel","월세 확인");
-        data(write(p01,"/expenses","edit-rent",Map.of("changes",List.of(edit)),200,true));
+        var renamed = data(write(p01,"/expenses","edit-rent",Map.of("changes",List.of(edit)),200,true));
+        var renamedRent = ((List<?>) renamed.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> rent.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("CONFIRMED", renamedRent.get("certainty"));
+        assertEquals(rent.get("expectedProcessingDate"), renamedRent.get("expectedProcessingDate"));
+        assertEquals(rent.get("amountKrw"), renamedRent.get("amountKrw"));
         assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id()));
+        assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 테스트 전용 고객 금액 변경. 독립 금융 기대값은 변경하지 않는다.
+        long changedAmount = ((Number) rent.get("amountKrw")).longValue() + 1L;
+        edit.put("amountKrw", changedAmount);
+        var changedRentResponse = data(write(p01,"/expenses","edit-rent-amount",Map.of("changes",List.of(edit)),200,true));
+        var changedRent = ((List<?>) changedRentResponse.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> rent.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("ESTIMATED", changedRent.get("certainty"));
+        assertEquals(changedAmount, ((Number) changedRent.get("amountKrw")).longValue());
+        assertEquals(rent.get("expectedProcessingDate"), changedRent.get("expectedProcessingDate"));
         assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         edit.remove("scheduleId");
         edit.put("counterpartyLabel","테스트용 정기 생활비");
@@ -516,6 +534,13 @@ class MockMydataPostgresIntegrationTest {
                     FROM expense_schedule e WHERE e.origin_cashflow_id=p.id AND e.user_id=? AND e.purpose=?
                     """,statusValue,p01.id(),purpose));
             em.clear();
+            // 아직 DB에서 수정안이 활성인 상태에서 완료해야 ready()의 종료 원천 제외를 검증할 수 있다.
+            assertEquals(1L, jdbc.queryForObject("""
+                    SELECT count(*) FROM expense_schedule e
+                    JOIN planned_cashflow p ON p.id=e.origin_cashflow_id
+                    WHERE e.user_id=? AND e.purpose=? AND e.active=true AND p.status=?
+                    """, Long.class, p01.id(), purpose, statusValue));
+            assertEquals("DASHBOARD", data(send(p01,"/onboarding/complete","complete-active-"+purpose,Map.of(),200)).get("next"));
             var retired=((List<?>)data(read(p01,"/expenses",200)).get("schedules")).stream().map(x->(Map<?,?>)x)
                     .filter(x->original.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
             assertEquals(false,retired.get("active"));
@@ -531,6 +556,36 @@ class MockMydataPostgresIntegrationTest {
             assertEquals(fundDigest,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id()));
         }
         assertEquals("DASHBOARD",data(send(p01,"/onboarding/complete","complete-retired",Map.of(),200)).get("next"));
+
+        // 격리 트랜잭션에서만 원천의 미래 회차를 재현한다. 기존 Seed는 변경하지 않는다.
+        assertEquals(1, jdbc.update("""
+                UPDATE planned_cashflow SET scheduled_date='2026-12-25', expected_processing_date='2026-12-28'
+                WHERE user_id=? AND occurrence_key='P01-CARD-DEC'
+                """, p01.id()));
+        em.clear();
+        var accountChange = expenseEdit(sourceCard);
+        accountChange.put("dueDay", 25);
+        accountChange.put("paymentAccountRef", "P01-B002");
+        var alternateAccount = data(write(p01,"/expenses","override-other-account",Map.of("changes",List.of(accountChange)),200,true));
+        var november = ((List<?>) alternateAccount.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> sourceCard.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("2026-11-25", november.get("expectedProcessingDate"));
+        assertEquals("2026-12-28", november.get("sourceExpectedProcessingDate"));
+        var movedSourceDigest = jdbc.queryForObject(sourceDigestSql, String.class, p01.id());
+        accountChange.put("paymentAccountRef", sourceCard.get("paymentAccountRef"));
+        var originalAccount = data(write(p01,"/expenses","override-return-account",Map.of("changes",List.of(accountChange)),200,true));
+        var returned = ((List<?>) originalAccount.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> sourceCard.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("2026-11-25", returned.get("expectedProcessingDate"));
+        assertEquals("2026-12-28", returned.get("sourceExpectedProcessingDate"));
+        assertEquals("ESTIMATED", returned.get("certainty"));
+        assertEquals(1L, jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.purpose='CARD' AND e.origin_cashflow_id IS NOT NULL
+                  AND f.status='SCHEDULED' AND f.scheduled_date='2026-11-25'
+                  AND f.expected_processing_date='2026-11-25'
+                """, Long.class, p01.id()));
+        assertEquals(movedSourceDigest, jdbc.queryForObject(sourceDigestSql, String.class, p01.id()));
     }
 
     private static Map<String,Object> expenseEdit(Map<?,?> row) {
