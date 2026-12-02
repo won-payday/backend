@@ -2,7 +2,7 @@
 
 > **프론트엔드를 처음 개발하는 분도 이 문서부터 읽어 주세요!** 담당 이슈를 확인하고, 가상 응답(Mock)으로 화면을 먼저 구현한 뒤 실제 서버에 연결하는 방법을 단계별로 안내합니다.
 >
-> 기능·서비스 동작은 **[2026/12/02 최종 노션 기획안](https://app.notion.com/p/2026-12-02-42a3c9cbb5a480febf65d537af4804b6)을 최우선**으로 합니다. 최신 시연 HTML은 화면 디자인 참고용이며 기능이 충돌하면 기획안을 따릅니다. 금융 시연의 기대값은 [독립 검산 시나리오](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116)를 기준으로 합니다.
+> 기능·서비스 동작은 **2026/12/02 최종 노션 기획안을 최우선**으로 합니다. 최신 시연 HTML은 화면 디자인 참고용이며 기능이 충돌하면 기획안을 따릅니다. 금융 시연의 기대값은 [독립 검산 시나리오](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116)를 기준으로 합니다.
 >
 > API 계약 기준: API v0.2.0-review, ERD v2.1, AI v5. API-14/15/19/20의 세션 경로와 API-20/30/31의 변경 경로·응답은 합의 전 제안입니다. 명세 존재·코드 구현·실제 DEV 연동 확인은 서로 다릅니다. 이 가이드는 실제 서버 검증 완료를 보장하지 않습니다. 기획과 API 계약이 다르면 백엔드 담당자에게 알려 주세요. 프론트에서 임의의 요청 필드나 API를 만들지 않습니다.
 
@@ -67,7 +67,7 @@
 
 | 자료 | 언제 보면 되나요? |
 | --- | --- |
-| [최종 기획안 (12/02)](https://app.notion.com/p/2026-12-02-42a3c9cbb5a480febf65d537af4804b6) | **최우선:** 화면 기능·서비스 동작이 무엇인지 확인할 때 |
+| 최종 기획안 (12/02) | **최우선:** 화면 기능·서비스 동작이 무엇인지 확인할 때 |
 | [독립 검산 시나리오](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116) | 실제 시연의 금융 기대값을 확인할 때 |
 | [프론트엔드 담당 이슈](https://github.com/won-payday/frontend/issues) | 내가 만들 화면·작업 순서·완료 조건을 확인할 때 |
 | 이 문서 | 각 화면에서 호출할 API와 데이터 흐름을 확인할 때 |
