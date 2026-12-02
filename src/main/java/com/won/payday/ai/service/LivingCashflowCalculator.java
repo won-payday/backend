@@ -93,13 +93,17 @@ public class LivingCashflowCalculator {
     public record Input(LocalDate asOf, LocalDate nextPayday, long budgetKrw,
                         String variableAccountRef, LocalDate variableForecastDay,
                         List<Account> accounts, List<Cycle> cycles, List<Flow> flows,
-                        List<String> unknownReasons) {
+                        Long variableAlreadySpentKrw, List<String> currentEvidenceIds,
+                        boolean conditionalFunds, List<String> unknownReasons) {
         public Input {
             Objects.requireNonNull(asOf);
             Objects.requireNonNull(nextPayday);
             accounts = List.copyOf(accounts);
             cycles = List.copyOf(cycles);
             flows = List.copyOf(flows);
+            currentEvidenceIds = List.copyOf(currentEvidenceIds);
+            if (variableAlreadySpentKrw != null && variableAlreadySpentKrw < 0)
+                throw new IllegalStateException("이번 주기 사용액 오류");
             unknownReasons = List.copyOf(unknownReasons);
             long days = ChronoUnit.DAYS.between(asOf, nextPayday);
             if (days <= 0 || days > 366 || budgetKrw <= 0)
@@ -119,7 +123,7 @@ public class LivingCashflowCalculator {
      */
     public record Scenario(String id, String certainty, Long variableNeedKrw, Long newLivingNeedKrw,
                            Long mandatoryNeedKrw, Long budgetShortfallKrw, LocalDate firstShortfall,
-                           Long maxShortfallKrw, List<DailyBalance> dailyBalances, List<String> evidenceIds) {
+                           LocalDate firstBudgetShortfall, Long maxShortfallKrw, List<DailyBalance> dailyBalances, List<String> evidenceIds) {
         public Scenario {
             dailyBalances = List.copyOf(dailyBalances);
             evidenceIds = List.copyOf(evidenceIds);
@@ -146,6 +150,8 @@ public class LivingCashflowCalculator {
         Set<String> unique = new HashSet<>();
         Set<String> evidence = new LinkedHashSet<>();
         List<String> reasons = new ArrayList<>(in.unknownReasons());
+        evidence.addAll(in.currentEvidenceIds());
+        if (in.variableAlreadySpentKrw() == null) reasons.add("이번 급여 주기 사용액 미확인");
         accounts.values().forEach(a -> evidence.addAll(a.evidenceIds()));
         if (accounts.values().stream().anyMatch(a -> a.freeKrw() == null))
             reasons.add("생활비 자유 재원 미확인");
@@ -176,6 +182,8 @@ public class LivingCashflowCalculator {
         BigDecimal total = variable.stream().map(BigDecimal::valueOf).reduce(BigDecimal.ZERO, BigDecimal::add);
         long mean = total.divide(BigDecimal.valueOf(3), 0, RoundingMode.CEILING).longValueExact();
         long upper = variable.stream().mapToLong(Long::longValue).max().orElseThrow();
+        mean = Math.max(0L, mean - in.variableAlreadySpentKrw());
+        upper = Math.max(0L, upper - in.variableAlreadySpentKrw());
         long scheduled = 0;
         for (Flow f : in.flows()) {
             if (f.kind() == Kind.VARIABLE_LIVING)
@@ -201,9 +209,9 @@ public class LivingCashflowCalculator {
             for (Account account : accounts.values())
                 balances.add(new DailyBalance(account.ref(), day, null, List.copyOf(evidence)));
         }
-        var baseline = new Scenario("baseline", "unknown", null, null, null, null, null, null,
+        var baseline = new Scenario("baseline", "unknown", null, null, null, null, null, null, null,
                 balances, List.copyOf(evidence));
-        var upper = new Scenario("upper", "unknown", null, null, null, null, null, null,
+        var upper = new Scenario("upper", "unknown", null, null, null, null, null, null, null,
                 balances, List.copyOf(evidence));
         return new Result(baseline, upper, List.copyOf(new LinkedHashSet<>(reasons)));
     }
@@ -222,6 +230,8 @@ public class LivingCashflowCalculator {
         }
         List<DailyBalance> daily = new ArrayList<>();
         LocalDate first = null;
+        LocalDate firstBudget = null;
+        long maxDaily = 0L;
         for (LocalDate day = in.asOf(); day.isBefore(in.nextPayday()); day = day.plusDays(1)) {
             for (Flow f : in.flows()) {
                 if (!day.equals(f.day())) continue;
@@ -239,20 +249,27 @@ public class LivingCashflowCalculator {
                 living.merge(in.variableAccountRef(), debit, Math::addExact);
                 required.merge(in.variableAccountRef(), debit, Math::addExact);
             }
+            long dailyDeficit = 0L;
             for (String ref : accounts.keySet()) {
                 long l = living.get(ref);
                 long r = required.get(ref);
                 livingPeak.merge(ref, deficit(l), Math::max);
                 requiredPeak.merge(ref, deficit(r), Math::max);
+                dailyDeficit = Math.addExact(dailyDeficit, deficit(r));
                 if (r < 0 && first == null) first = day;
                 daily.add(new DailyBalance(ref, day, r, List.copyOf(evidence)));
             }
+            maxDaily = Math.max(maxDaily, dailyDeficit);
+            if (firstBudget == null && sum(requiredPeak.values()) > in.budgetKrw()) firstBudget = day;
         }
         // 다른 계좌의 양수 잔액으로 부족 계좌의 음수를 상쇄하지 않는다.
         long newLiving = sum(livingPeak.values());
         long newRequired = sum(requiredPeak.values());
-        return new Scenario(id, "estimated", variableNeed, newLiving, newRequired,
-                Math.max(0, Math.subtractExact(newRequired, in.budgetKrw())), first, newRequired,
+        String certainty = in.conditionalFunds() || in.flows().stream()
+                .anyMatch(f -> f.kind().mandatory() && "conditional".equals(f.certainty()))
+                ? "conditional" : "estimated";
+        return new Scenario(id, certainty, variableNeed, newLiving, newRequired,
+                Math.max(0, Math.subtractExact(newRequired, in.budgetKrw())), first, firstBudget, maxDaily,
                 daily, List.copyOf(evidence));
     }
 

@@ -75,7 +75,8 @@ public class V5CashflowProjection {
      */
     public record Projection(LivingCashflowCalculator.Result calculation, Map<String, Object> factFields,
                              List<Map<String, Object>> forecasts, List<Map<String, Object>> existingFunds,
-                             List<Map<String, Object>> obligations, List<Map<String, Object>> unknowns,
+                             List<Map<String, Object>> obligations, List<Map<String, Object>> optionalSavings,
+                             List<Map<String, Object>> unknowns,
                              String forecastPolicyRef) {
         @Override public String toString() { return "CashflowProjection[redacted]"; }
     }
@@ -141,7 +142,9 @@ public class V5CashflowProjection {
             }
         }
 
-        List<Cycle> cycles = cycles(snapshot, salary, refs, verified.decisions(), transactions, card, usage, reasons);
+        History history = cycles(snapshot, salary, asOf, refs, verified.decisions(), transactions, card, usage, reasons);
+        String salaryRef = refs.ref("transaction", salary.id());
+        var salaryEv = refs.evidence(salaryRef, "MOCK_BANK", refs.day(salary.transDate()), "confirmed", "선택한 급여 입금");
         Set<Long> neededAccounts = new LinkedHashSet<>();
         neededAccounts.add(salary.accountId());
         if (livingId != null) neededAccounts.add(livingId);
@@ -155,6 +158,7 @@ public class V5CashflowProjection {
         var expenses = index(snapshot.expenseSchedules(), FinancialSnapshot.ExpenseScheduleRow::id);
         List<Flow> flows = new ArrayList<>();
         List<Map<String, Object>> obligations = new ArrayList<>();
+        List<Map<String, Object>> optionalSavings = new ArrayList<>();
         for (var f : snapshot.plannedCashflows()) {
             if ("CANCELLED".equals(f.status())) continue;
             if (f.occurrenceKey() == null || !occurrenceKeys.add(f.occurrenceKey()))
@@ -181,6 +185,12 @@ public class V5CashflowProjection {
                     reasons.add("완료 예정 지급의 실제 납부 연결 확인 필요");
                 continue;
             }
+            if (f.expenseScheduleId() != null && expenses.get(f.expenseScheduleId()).paymentCardId() != null) {
+                // 카드 이용과 은행 결제일 지급을 두 번 넣지 않는다.
+                // 예정 지급과 청구서의 포함 관계가 확인된 정규화 결과가 필요하다.
+                reasons.add("카드 정기지출과 청구서의 중복 포함 여부 확인 필요");
+                continue;
+            }
             Kind kind = kind(f, verified);
             if (kind == null) {
                 reasons.add("예정 지급의 용도 미확인");
@@ -190,6 +200,8 @@ public class V5CashflowProjection {
                 // 선택적 적금 유지는 #56에서 비교한다. 필수 생활비로 승격하지 않는다.
                 addFlow(flows, obligations, f, kind, due, paidByFlow.get(f.id()),
                         reservedByFlow, fundEvidenceByFlow, conditionalFlows, refs, reasons, asOf);
+                Flow optional = flows.getLast();
+                optionalSavings.add(obligation(optional, "SAVING_CONTRACT", refs.ref("saving", f.savingsContractId()), refs));
                 continue;
             }
             if (f.paymentAccountId() != null) neededAccounts.add(f.paymentAccountId());
@@ -241,9 +253,11 @@ public class V5CashflowProjection {
                     remaining == null ? "UNKNOWN" : "MOCK_CARD", refs.day(b.asOf()), certainty, "카드 청구 및 미납"));
             evidence.addAll(fundEvidenceByFlow.getOrDefault(flowRef, List.of()));
             String accountRef = accountRef(refs, bank, b.settlementAccountId());
-            // 청구 금액은 이미 기납부액을 뺀 잔여액이다. 다시 paid를 차감하지 않는다.
+            // wire 의무에 총 청구와 이미 지급한 금액을 별도 표시한다.
+            Long paid = remaining == null ? null : b.paidAmount();
+            Long gross = remaining == null ? null : Math.addExact(remaining, paid);
             var flow = new Flow(flowRef, accountRef, effectiveDay(due, asOf), Kind.CARD,
-                    remaining, 0L, remaining == null ? null : reserved, certainty, evidence);
+                    gross, paid, remaining == null ? null : reserved, certainty, evidence);
             flows.add(flow);
             obligations.add(obligation(flow, "CARD", ref, refs));
         }
@@ -317,14 +331,15 @@ public class V5CashflowProjection {
                 }
             }
             if (free == null) reasons.add("계좌 잔액에서 급여와 기존 목적성 재원을 분리 확인해야 합니다.");
-            accounts.add(new Account(ref, free, ev));
+            List<String> accountEvidence = new ArrayList<>(ev);
+            if (Objects.equals(id, salary.accountId())) accountEvidence.addAll(salaryEv);
+            accounts.add(new Account(ref, free, accountEvidence));
         }
         var calculation = calculator.calculate(new LivingCashflowCalculator.Input(asOf, verified.nextPayday(), budget,
                 livingId == null ? null : refs.ref("bank", livingId), verified.residualVariableDay(),
-                accounts, cycles, flows, reasons));
+                accounts, history.completed(), flows, history.spent(), history.currentEvidence(),
+                funds.earmarks().stream().anyMatch(f -> "conditional".equals(f.get("certainty"))), reasons));
         List<Map<String, Object>> unknowns = new ArrayList<>(funds.unknowns());
-        String salaryRef = refs.ref("transaction", salary.id());
-        var salaryEv = refs.evidence(salaryRef, "MOCK_BANK", refs.day(salary.transDate()), "confirmed", "선택한 급여 입금");
         if (calculation.unresolved()) {
             unknowns.add(row("ref", salaryRef, "reason", String.join("; ", calculation.unknownReasons()),
                     "evidence_ids", calculation.baseline().evidenceIds().isEmpty()
@@ -336,13 +351,16 @@ public class V5CashflowProjection {
                 "baseline_cash_need_krw", baseline.newLivingNeedKrw(),
                 "mandatory_need_krw", baseline.mandatoryNeedKrw(),
                 "shortfall_krw", baseline.budgetShortfallKrw(),
-                "first_shortfall_day", refs.day(baseline.firstShortfall()));
+                "first_shortfall_day", refs.day(baseline.firstBudgetShortfall()));
         return new Projection(calculation, facts,
                 List.of(wireForecast(baseline, refs), wireForecast(calculation.upper(), refs)),
-                funds.existingFunds(), List.copyOf(obligations), List.copyOf(unknowns), LivingCashflowCalculator.POLICY);
+                funds.existingFunds(), List.copyOf(obligations), List.copyOf(optionalSavings),
+                List.copyOf(unknowns), LivingCashflowCalculator.POLICY);
     }
 
-    private static List<Cycle> cycles(FinancialSnapshot snapshot, BankTransactionRow selected, V5References refs,
+    private record History(List<Cycle> completed, Long spent, List<String> currentEvidence) {}
+
+    private static History cycles(FinancialSnapshot snapshot, BankTransactionRow selected, LocalDate asOf, V5References refs,
                                       List<Decision> decisions, Map<Long, BankTransactionRow> bank,
                                       Map<Long, CardRow> cards, Map<Long, CardUsageRow> usage, List<String> reasons) {
         var salaries = snapshot.bankTransactions().stream()
@@ -351,7 +369,7 @@ public class V5CashflowProjection {
                 .sorted(Comparator.comparing(BankTransactionRow::transDate)).toList();
         if (salaries.isEmpty() || !Objects.equals(salaries.getLast().id(), selected.id()))
             throw new IllegalStateException("최신 급여 기준 필요");
-        if (salaries.size() < 4) return List.of();
+        if (salaries.size() < 4) return new History(List.of(), null, List.of());
         var boundaries = salaries.subList(salaries.size() - 4, salaries.size());
         Set<Ref> seen = new HashSet<>();
         Map<Ref, Decision> index = new HashMap<>();
@@ -372,9 +390,9 @@ public class V5CashflowProjection {
             }
         }
         List<Cycle> result = new ArrayList<>();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             LocalDate start = boundaries.get(i).transDate();
-            LocalDate end = boundaries.get(i + 1).transDate();
+            LocalDate end = i == 3 ? asOf.plusDays(1) : boundaries.get(i + 1).transDate();
             boolean complete = true;
             for (var t : bank.values()) {
                 if (inCycle(t.transDate(), start, end) && !index.containsKey(new Ref(Source.BANK, t.id())))
@@ -386,6 +404,10 @@ public class V5CashflowProjection {
             }
             long sum = 0L;
             Set<String> evidence = new LinkedHashSet<>();
+            var boundary = boundaries.get(i);
+            String boundaryRef = refs.ref("transaction", boundary.id());
+            evidence.addAll(refs.evidence(boundaryRef, "MOCK_BANK", refs.day(boundary.transDate()),
+                    "confirmed", i == 3 ? "선택한 급여 입금" : "완료 급여 주기 경계"));
             for (Decision d : decisions) {
                 if (!inCycle(d.day(), start, end)) continue;
                 boolean variable = d.category() == TransactionCategory.VARIABLE_INCLUDED;
@@ -422,10 +444,11 @@ public class V5CashflowProjection {
                         refs.day(d.day()), "confirmed", "분류 확인 변동 생활비"));
             }
             if (sum < 0) complete = false; // 이전 주기 지출의 환불 등 추가 정책 필요.
-            if (!complete) reasons.add("완료 급여 주기의 거래 분류 또는 환불 확인 필요");
+            if (!complete) reasons.add("급여 주기의 거래 분류 또는 환불 확인 필요");
             result.add(new Cycle(start, end, complete ? sum : null, List.copyOf(evidence)));
         }
-        return List.copyOf(result);
+        var current = result.getLast();
+        return new History(List.copyOf(result.subList(0, 3)), current.variableCashKrw(), current.evidenceIds());
     }
 
     private static boolean inCycle(LocalDate day, LocalDate start, LocalDate end) {
