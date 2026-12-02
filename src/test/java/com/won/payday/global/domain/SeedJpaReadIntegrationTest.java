@@ -1,6 +1,18 @@
 package com.won.payday.global.domain;
 
 import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.ai.service.FinancialDataQueryService;
+import com.won.payday.ai.service.V5CashflowProjection;
+import com.won.payday.ai.service.V5DebtProjection;
+import com.won.payday.ai.service.V5RequestAssembler;
+import com.won.payday.ai.service.V5References;
+import com.won.payday.ai.service.DebtRepaymentCalculator;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
@@ -104,6 +116,10 @@ class SeedJpaReadIntegrationTest {
     @Autowired FinanceSyncRepository syncs;
     @Autowired PaydaySettingRepository settings;
     @Autowired ProductScoreEvidenceRepository scoreEvidence;
+    @Autowired FinancialDataQueryService financialData;
+    @Autowired V5CashflowProjection cashflowProjection;
+    @Autowired V5DebtProjection debtProjection;
+    @Autowired V5JsonSchemaValidator schema;
 
     @Test
     @DisplayName("Hibernate 재기동 후 v2.1 Seed의 40개 테이블 및 총 515행 검증")
@@ -228,5 +244,63 @@ class SeedJpaReadIntegrationTest {
         // TODO: 기대값 팀 확인 필요 — 신규 점수 계산 정책의 독립 검산은 #56/#58에서 수행.
         // 현재는 validation.json에 명시된 상품별 저장 점수만 대조한다.
         assertTrue(connections.findAllOwnedByUserId(p04).stream().anyMatch(c -> "NOT_CONNECTED".equals(c.getStatus().name())));
+    }
+
+    @Test
+    @DisplayName("실제 격리 Seed의 대출 조회·예정 납부·견적 및 소유권을 계산 서비스에 연결한다")
+    void readsAndProjectsDebt() throws Exception {
+        var asOf=OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
+        var next=LocalDate.parse("2026-12-24");
+        Map<String,Object> expected;
+        try (var in=getClass().getResourceAsStream("/fixtures/verification/v1/expected-results.json")) {
+            expected=schema.readObject(new String(java.util.Objects.requireNonNull(in).readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var cases=(List<?>)expected.get("cases");
+        var l04=(Map<?,?>)cases.stream().map(x->(Map<?,?>)x).filter(x->"L04".equals(x.get("id")))
+                .findFirst().orElseThrow().get("expected");
+        var c09=(Map<?,?>)cases.stream().map(x->(Map<?,?>)x).filter(x->"C09".equals(x.get("id")))
+                .findFirst().orElseThrow().get("expected");
+        for (String persona : List.of("P01","P02","P03","P05")) {
+            long id=users.findByLoginId(persona).orElseThrow().getId();
+            var data=financialData.read(id,asOf);
+            var scope=new V5RequestAssembler.Scope(id,UUID.randomUUID(),1L,asOf);
+            var refs=new V5References(id,scope.runId(),1L,asOf);
+            if ("P02".equals(persona) || "P05".equals(persona)) {
+                var result=debtProjection.project(scope,data,refs,next,null);
+                assertEquals(c09.get("P02".equals(persona)?"successEmpty":"failed"),result.lookup().name());
+                if ("P02".equals(persona)) assertEquals(0L,result.mandatoryNewKrw());
+                else assertNull(result.mandatoryNewKrw());
+                assertTrue(result.quotes().isEmpty());
+                continue;
+            }
+            var salary=data.bankTransactions().stream().filter(t->"SALARY".equals(t.category())
+                    && "CONFIRMED".equals(t.classificationStatus()) && "CONFIRMED".equals(t.dedupStatus())
+                    && "IN".equals(t.direction()) && asOf.toLocalDate().equals(t.transDate()))
+                    .findFirst().orElseThrow();
+            // 원천 시연 설정·분류를 변경하지 않는다. 이 테스트는 누락된 온보딩을 0원으로 해석하지 않는다.
+            var cashflow=cashflowProjection.project(scope,data,salary.id(),salary.amount(),refs,
+                    new V5CashflowProjection.VerifiedInputs(next,asOf.toLocalDate(),List.of(),Map.of(),Set.of(),Set.of(),
+                            false,false,Optional.empty()));
+            var result=debtProjection.project(scope,data,refs,next,cashflow);
+            assertEquals(DebtRepaymentCalculator.Lookup.AVAILABLE,result.lookup());
+            assertNull(result.optionalBudgetCap(),persona+" 설정 미확정");
+            assertEquals(1,result.obligations().size(),persona);
+            var obligation=result.obligations().getFirst();
+            var flow=data.plannedCashflows().stream().filter(f->f.loanScheduleId()!=null && "SCHEDULED".equals(f.status()))
+                    .findFirst().orElseThrow();
+            assertEquals(flow.amount(),((Number)obligation.get("required_krw")).longValue());
+            assertEquals("estimated",obligation.get("certainty"));
+            assertEquals(flow.amount(),result.mandatoryNewKrw());
+            assertFalse(schema.writeJson(result.debt()).contains(persona+"-"));
+            long other=users.findByLoginId("P01".equals(persona)?"P03":"P01").orElseThrow().getId();
+            assertTrue(loans.findOwnedById(data.loans().getFirst().id(),other).isEmpty());
+            if ("P01".equals(persona)) {
+                var q=result.quotes().stream().filter(x->asOf.toLocalDate().equals(x.executionDate())).findFirst().orElseThrow();
+                var assessment=new DebtRepaymentCalculator().assess(result.quotes(),q.loanRef(),q.executionDate(),
+                        q.principal(),asOf,q.principal(),q.principal());
+                assertEquals(((Number)l04.get("totalDebit")).longValue(),assessment.totalDebit());
+                assertEquals(l04.get("feasible"),assessment.feasible());
+            }
+        }
     }
 }
