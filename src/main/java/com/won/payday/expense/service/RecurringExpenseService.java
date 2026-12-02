@@ -14,6 +14,9 @@ import com.won.payday.expense.repository.PlannedCashflowRepository;
 import com.won.payday.global.domain.FinanceEnums.Certainty;
 import com.won.payday.global.domain.FinanceEnums.ExpenseConfirmationStatus;
 import com.won.payday.global.domain.FinanceEnums.ExpenseScheduleType;
+import com.won.payday.global.domain.FinanceEnums.ExpensePurpose;
+import com.won.payday.global.domain.FinanceEnums.CashflowSourceKind;
+import com.won.payday.global.domain.FinanceEnums.PlannedCashflowDirection;
 import com.won.payday.global.domain.FinanceEnums.ExpenseSourceType;
 import com.won.payday.global.domain.FinanceEnums.PaymentMethod;
 import com.won.payday.global.domain.FinanceEnums.PlannedCashflowSourceType;
@@ -70,27 +73,51 @@ public class RecurringExpenseService {
         for(var edit:input.changes()) {
             validate(edit);
             if(edit.scheduleId()!=null && !seen.add(edit.scheduleId())) throw invalid();
-            var schedule=edit.scheduleId()==null?ExpenseSchedule.forRecurring(owner):
-                existing.stream().filter(e->SetupReferences.ref(owner,"expense",e.getId()).equals(edit.scheduleId()))
-                    .findFirst().orElseThrow(()->new BusinessException(ErrorCode.NOT_FOUND));
-            if(schedule.getScheduleType()!=ExpenseScheduleType.RECURRING || schedule.getPaymentCardId()!=null) throw conflict();
-            if(edit.purpose()!=Purpose.LIVING || !"BANK".equals(edit.paymentMethod()))
-                throw new BusinessException(ErrorCode.EXPENSE_CONFLICT,"카드·대출·저축 일정은 기존 원천과의 연결 확인 후 변경할 수 있습니다.");
+            PaymentMethod method = paymentMethod(edit.paymentMethod());
+            ExpensePurpose purpose = ExpensePurpose.valueOf(edit.purpose().name());
             BankAccount account=PayrollSettingsService.resolve(accounts,verified,edit.paymentAccountRef());
             String label=edit.counterpartyLabel().strip();
-            if(schedule.getId()==null && !edit.active()) throw invalid();
-            if(edit.active() && schedules.findAllOwnedByUserId(owner).stream().anyMatch(e->
-                    !Objects.equals(e.getId(),schedule.getId())
-                    && e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive())
-                    && Objects.equals(e.getName(),label) && Objects.equals(e.getPaymentAccountId(),account.getId())
-                    && Objects.equals(e.getDayOfMonth(),edit.dueDay()) && Objects.equals(e.getAmount(),edit.amountKrw()))) throw conflict();
+            var allFlows=flows.findAllOwnedByUserId(owner);
+            PlannedCashflow origin=null;
+            ExpenseSchedule schedule;
+            if(edit.scheduleId()==null) {
+                schedule=ExpenseSchedule.forRecurring(owner);
+                if(!edit.active()) throw invalid();
+            } else {
+                schedule=existing.stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING)
+                    .filter(e->scheduleRef(owner,e).equals(edit.scheduleId())).findFirst().orElse(null);
+                if(schedule==null) {
+                    origin=allFlows.stream().filter(RecurringExpenseService::sourceCandidate)
+                        .filter(p->sourceRef(owner,p.getId()).equals(edit.scheduleId())).findFirst()
+                        .orElseThrow(()->new BusinessException(ErrorCode.NOT_FOUND));
+                    // 원천 일정 그대로 확인만 하는 경우 고객 수정안을 불필요하게 만들지 않는다.
+                    var current=sourceExpense(owner,origin,accounts);
+                    if(Objects.equals(current.counterpartyLabel(),label) && Objects.equals(current.amountKrw(),edit.amountKrw())
+                        && current.dueDay()==edit.dueDay() && current.paymentMethod().equals(method.name())
+                        && Objects.equals(current.paymentAccountRef(),edit.paymentAccountRef()) && current.purpose()==edit.purpose()
+                        && edit.active()) continue;
+                    schedule=ExpenseSchedule.forRecurring(owner);
+                    schedule.setOriginCashflowId(origin.getId());
+                } else if(schedule.getOriginCashflowId()!=null) {
+                    Long originId=schedule.getOriginCashflowId();
+                    origin=allFlows.stream().filter(p->Objects.equals(p.getId(),originId)).findFirst().orElseThrow(()->conflict());
+                }
+            }
+            // 명시적인 새 고객 등록은 동일 이름/금액/납부일이어도 허용한다.
+            // 네트워크 재전송만 기존 Idempotency-Key로 중복 방지한다.
+            if(origin!=null && (!sourceCandidate(origin) || !editable(origin))) throw conflict();
+            if(schedule.getPaymentCardId()!=null) throw conflict(); // 카드 사용 자체와 결제계좌 출금은 구분한다.
+            if(origin!=null && purpose!=sourcePurpose(origin)) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
+                "조회된 금융 일정의 종류는 유지해 주세요. 다른 목적은 새 지출로 등록할 수 있습니다.");
             boolean differs=schedule.getId()==null || !Objects.equals(schedule.getName(),label)
                 || !Objects.equals(schedule.getAmount(),edit.amountKrw()) || !Objects.equals(schedule.getDayOfMonth(),edit.dueDay())
                 || !Objects.equals(schedule.getPaymentAccountId(),account.getId()) || !Objects.equals(schedule.getActive(),edit.active())
-                || schedule.getConfirmationStatus()!=ExpenseConfirmationStatus.CONFIRMED || schedule.getPaymentMethod()!=PaymentMethod.BANK;
+                || schedule.getConfirmationStatus()!=ExpenseConfirmationStatus.CONFIRMED || schedule.getPaymentMethod()!=method
+                || schedule.getPurpose()!=purpose;
             if(schedule.getEndDate()!=null && schedule.getEndDate().isBefore(anchor) && edit.active()) throw conflict();
-            var related=schedule.getId()==null?List.<PlannedCashflow>of():flows.findAllOwnedByUserId(owner).stream()
-                .filter(f->Objects.equals(f.getExpenseScheduleId(),schedule.getId())).toList();
+            Long scheduleId=schedule.getId();
+            var related=scheduleId==null?List.<PlannedCashflow>of():allFlows.stream()
+                .filter(f->Objects.equals(f.getExpenseScheduleId(),scheduleId)).toList();
             var open=related.stream().filter(f->f.getStatus()!=PlannedCashflowStatus.PAID && f.getStatus()!=PlannedCashflowStatus.CANCELLED).toList();
             boolean alreadyProjected=open.size()==1 && open.getFirst().getStatus()==PlannedCashflowStatus.SCHEDULED
                 && open.getFirst().getExpectedProcessingDate()!=null && Objects.equals(open.getFirst().getAmount(),edit.amountKrw())
@@ -102,7 +129,8 @@ public class RecurringExpenseService {
             schedule.setAmount(edit.amountKrw());
             schedule.setDayOfMonth(edit.dueDay());
             schedule.setPaymentAccountId(account.getId());
-            schedule.setPaymentMethod(PaymentMethod.BANK);
+            schedule.setPaymentMethod(method);
+            schedule.setPurpose(purpose);
             schedule.setSourceType(ExpenseSourceType.USER_INPUT);
             schedule.setConfirmationStatus(ExpenseConfirmationStatus.CONFIRMED);
             schedule.setActive(edit.active());
@@ -113,7 +141,9 @@ public class RecurringExpenseService {
             } else {
                 PlannedCashflow f=open.isEmpty()?null:open.getFirst();
                 LocalDate start=schedule.getStartDate().isAfter(anchor)?schedule.getStartDate():anchor;
-                LocalDate due=f!=null && sameDate?f.getScheduledDate():nextOccurrence(start,edit.dueDay());
+                boolean originalDate=origin!=null && origin.getScheduledDate().getDayOfMonth()==edit.dueDay()
+                    && Objects.equals(origin.getPaymentAccountId(),account.getId()) && origin.getExpectedProcessingDate()!=null;
+                LocalDate due=f!=null && sameDate?f.getScheduledDate():originalDate?origin.getScheduledDate():nextOccurrence(start,edit.dueDay());
                 if(related.stream().anyMatch(p->p.getStatus()==PlannedCashflowStatus.PAID && p.getScheduledDate().equals(due))) throw conflict();
                 if(schedule.getEndDate()!=null && due.isAfter(schedule.getEndDate())) throw conflict();
                 if(f==null) {
@@ -130,9 +160,11 @@ public class RecurringExpenseService {
                 f.setPaymentAccountId(account.getId());
                 f.setAmount(edit.amountKrw());
                 f.setScheduledDate(due);
-                if(!keepDate) f.setExpectedProcessingDate(due); // 고객 지정일 전망; 은행의 실제 처리일 보장 아님.
+                if(!keepDate) f.setExpectedProcessingDate(originalDate?origin.getExpectedProcessingDate():due);
                 f.setStatus(PlannedCashflowStatus.SCHEDULED);
-                f.setCertainty(keepDate && f.getCertainty()==Certainty.CONFIRMED?Certainty.CONFIRMED:Certainty.ESTIMATED);
+                // 고객 수정값은 금융기관이 확정한 새 청구/약정이 아니다.
+                f.setCertainty(origin==null && keepDate && f.getCertainty()==Certainty.CONFIRMED
+                    ?Certainty.CONFIRMED:Certainty.ESTIMATED);
                 f.setSourceType(PlannedCashflowSourceType.USER_INPUT);
                 flows.saveAndFlush(f);
             }
@@ -146,11 +178,18 @@ public class RecurringExpenseService {
 
     public List<Expense> list(long owner) {
         var accounts=bank.findAllOwnedByUserId(owner);
-        return schedules.findAllOwnedByUserId(owner).stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING)
-            .map(e->new Expense(SetupReferences.ref(owner,"expense",e.getId()),e.getName(),e.getAmount(),e.getDayOfMonth(),
-                e.getPaymentMethod().name(),accounts.stream().filter(a->Objects.equals(a.getId(),e.getPaymentAccountId()))
-                    .map(BankAccount::getSourceAccountKey).findFirst().orElse(null),
-                Purpose.LIVING,Boolean.TRUE.equals(e.getActive()),e.getAmount()==null?"UNKNOWN":e.getConfirmationStatus().name())).toList();
+        var recurring=schedules.findAllOwnedByUserId(owner).stream()
+            .filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING).toList();
+        var overridden=recurring.stream().map(ExpenseSchedule::getOriginCashflowId).filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+        var result=new java.util.ArrayList<Expense>();
+        recurring.forEach(e->result.add(new Expense(scheduleRef(owner,e),e.getName(),e.getAmount(),e.getDayOfMonth(),
+            e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
+            Boolean.TRUE.equals(e.getActive()),e.getAmount()==null?"UNKNOWN":e.getConfirmationStatus().name())));
+        // 모의 기관의 기존 미납 예정 출금도 표시한다. 고객 수정이 생기면 같은 ID의 수정안으로 대체한다.
+        flows.findAllOwnedByUserId(owner).stream().filter(RecurringExpenseService::sourceCandidate)
+            .filter(p->!overridden.contains(p.getId())).map(p->sourceExpense(owner,p,accounts)).forEach(result::add);
+        return List.copyOf(result);
     }
 
     public boolean ready(long owner,VerifiedSync verified) {
@@ -159,14 +198,56 @@ public class RecurringExpenseService {
         LocalDate anchor=verified.sourceAsOf().atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate();
         return schedules.findAllOwnedByUserId(owner).stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive()))
             .filter(e->e.getEndDate()==null || !e.getEndDate().isBefore(anchor))
-            .allMatch(e->e.getAmount()!=null && e.getDayOfMonth()!=null && e.getConfirmationStatus()==ExpenseConfirmationStatus.CONFIRMED
-                && e.getPaymentMethod()==PaymentMethod.BANK && e.getPaymentCardId()==null
+            .allMatch(e->e.getAmount()!=null && e.getDayOfMonth()!=null && e.getPurpose()!=null
+                && e.getConfirmationStatus()==ExpenseConfirmationStatus.CONFIRMED
+                && (e.getPaymentMethod()==PaymentMethod.BANK || e.getPaymentMethod()==PaymentMethod.CARD) && e.getPaymentCardId()==null
                 && accounts.stream().anyMatch(a->Objects.equals(a.getId(),e.getPaymentAccountId()) && PayrollSettingsService.eligible(a,verified))
+                && (e.getOriginCashflowId()==null || planned.stream().anyMatch(p->Objects.equals(p.getId(),e.getOriginCashflowId()) && sourceCandidate(p)))
                 && planned.stream().filter(p->Objects.equals(p.getExpenseScheduleId(),e.getId())
                     && p.getStatus()!=PlannedCashflowStatus.CANCELLED && p.getStatus()!=PlannedCashflowStatus.PAID).count()==1
                 && planned.stream().anyMatch(p->Objects.equals(p.getExpenseScheduleId(),e.getId())
                     && p.getStatus()==PlannedCashflowStatus.SCHEDULED && p.getExpectedProcessingDate()!=null
                     && Objects.equals(p.getAmount(),e.getAmount()) && Objects.equals(p.getPaymentAccountId(),e.getPaymentAccountId())));
+    }
+
+    private static PaymentMethod paymentMethod(String value) {
+        if("BANK".equals(value)) return PaymentMethod.BANK;
+        if("CARD".equals(value)) return PaymentMethod.CARD;
+        throw new BusinessException(ErrorCode.INVALID_SCHEDULE,"결제수단과 실제 출금 예정 계좌를 확인해 주세요.");
+    }
+    private static String accountRef(List<BankAccount> accounts,Long id) {
+        return accounts.stream().filter(a->Objects.equals(a.getId(),id)).map(BankAccount::getSourceAccountKey).findFirst().orElse(null);
+    }
+    private static String sourceRef(long owner,long id) { return SetupReferences.ref(owner,"expense-source",id); }
+    private static String scheduleRef(long owner,ExpenseSchedule e) {
+        return e.getOriginCashflowId()==null?SetupReferences.ref(owner,"expense",e.getId()):sourceRef(owner,e.getOriginCashflowId());
+    }
+    private static boolean sourceCandidate(PlannedCashflow f) {
+        return f.getDirection()==PlannedCashflowDirection.OUT && f.getStatus()==PlannedCashflowStatus.SCHEDULED
+            && f.getExpenseScheduleId()==null && f.getScheduledDate()!=null && f.getPaymentAccountId()!=null
+            && (f.getSourceKind()==CashflowSourceKind.LOAN || f.getSourceKind()==CashflowSourceKind.CARD
+                || f.getSourceKind()==CashflowSourceKind.SAVINGS
+                || f.getSourceKind()==CashflowSourceKind.AUTO_TRANSFER && f.getSavingsContractId()!=null);
+    }
+    private static ExpensePurpose sourcePurpose(PlannedCashflow f) {
+        return switch(f.getSourceKind()) {
+            case LOAN -> ExpensePurpose.DEBT;
+            case CARD -> ExpensePurpose.CARD;
+            case SAVINGS, AUTO_TRANSFER -> ExpensePurpose.SAVING_INVESTMENT;
+            default -> throw conflict();
+        };
+    }
+    private static Expense sourceExpense(long owner,PlannedCashflow f,List<BankAccount> accounts) {
+        ExpensePurpose purpose=sourcePurpose(f);
+        String label=switch(purpose) {
+            case DEBT -> "대출 상환금";
+            case CARD -> "카드대금";
+            case SAVING_INVESTMENT -> "저축·투자 납입금";
+            default -> throw conflict();
+        };
+        return new Expense(sourceRef(owner,f.getId()),label,f.getAmount(),f.getScheduledDate().getDayOfMonth(),
+            purpose==ExpensePurpose.CARD?"CARD":"BANK",accountRef(accounts,f.getPaymentAccountId()),
+            Purpose.valueOf(purpose.name()),true,f.getAmount()==null?"UNKNOWN":f.getCertainty().name());
     }
 
     private boolean editable(PlannedCashflow f) {

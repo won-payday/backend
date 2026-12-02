@@ -156,7 +156,9 @@ public class FinancialDataQueryService {
                 enumName(e.getPaymentMethod()),
                 enumName(e.getSourceType()),
                 enumName(e.getConfirmationStatus()),
-                e.getActive()
+                e.getActive(),
+                enumName(e.getPurpose()),
+                e.getOriginCashflowId()
         )).toList();
         var autoTransfers = autoTransferRepository.findAllOwnedByUserId(userId).stream().map(e -> new AutoTransferRow(
                 e.getId(),
@@ -719,6 +721,7 @@ public class FinancialDataQueryService {
         assertReferences("securities_transaction.bank_transaction_id", securitiesTransactions.stream().map(SecuritiesTransactionRow::bankTransactionId).toList(), bankTransactions.stream().map(BankTransactionRow::id).toList());
         assertReferences("planned_cashflow.payment_account_id", plannedCashflows.stream().map(PlannedCashflowRow::paymentAccountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
         assertReferences("planned_cashflow.expense_schedule_id", plannedCashflows.stream().map(PlannedCashflowRow::expenseScheduleId).toList(), expenseSchedules.stream().map(ExpenseScheduleRow::id).toList());
+        assertReferences("expense_schedule.origin_cashflow_id", expenseSchedules.stream().map(ExpenseScheduleRow::originCashflowId).toList(), plannedCashflows.stream().map(PlannedCashflowRow::id).toList());
         assertReferences("planned_cashflow.auto_transfer_id", plannedCashflows.stream().map(PlannedCashflowRow::autoTransferId).toList(), autoTransfers.stream().map(AutoTransferRow::id).toList());
         assertReferences("planned_cashflow.loan_schedule_id", plannedCashflows.stream().map(PlannedCashflowRow::loanScheduleId).toList(), loanSchedules.stream().map(LoanScheduleRow::id).toList());
         assertReferences("planned_cashflow.card_bill_id", plannedCashflows.stream().map(PlannedCashflowRow::cardBillId).toList(), cardBills.stream().map(CardBillRow::id).toList());

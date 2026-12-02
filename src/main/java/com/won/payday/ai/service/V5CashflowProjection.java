@@ -184,6 +184,7 @@ public class V5CashflowProjection {
         List<Flow> flows = new ArrayList<>();
         List<Map<String, Object>> obligations = new ArrayList<>();
         List<Map<String, Object>> optionalSavings = new ArrayList<>();
+        List<PlannedCashflowRow> customerOverrides = new ArrayList<>();
         for (var f : snapshot.plannedCashflows()) {
             if ("CANCELLED".equals(f.status())) continue;
             if (f.occurrenceKey() == null || !occurrenceKeys.add(f.occurrenceKey()))
@@ -216,7 +217,12 @@ public class V5CashflowProjection {
                 reasons.add("카드 정기지출과 청구서의 중복 포함 여부 확인 필요");
                 continue;
             }
-            Kind kind = kind(f, verified);
+            var expense=f.expenseScheduleId()==null?null:expenses.get(f.expenseScheduleId());
+            if(expense!=null && expense.originCashflowId()!=null) {
+                customerOverrides.add(f);
+                continue;
+            }
+            Kind kind = kind(f, verified, expense);
             if (kind == null) {
                 reasons.add("예정 지급의 용도 미확인");
                 continue;
@@ -322,6 +328,68 @@ public class V5CashflowProjection {
                     certainty, ev);
             flows.add(flow);
             obligations.add(obligation(flow, "CARD", ref, refs));
+        }
+
+        // 고객이 기존 금융 일정을 수정해도 실제 청구·약정 원천을 덮어쓰지 않는다.
+        for(var f : customerOverrides) {
+            var e=expenses.get(f.expenseScheduleId());
+            var origin=planned.get(e.originCashflowId());
+            if(origin==null || origin.expenseScheduleId()!=null || !"OUT".equals(origin.direction())
+                    || !Set.of("LOAN","CARD","AUTO_TRANSFER","SAVINGS").contains(origin.sourceKind())
+                    || !"SCHEDULED".equals(origin.status()) || f.paymentAccountId()==null || f.amount()==null
+                    || f.expectedProcessingDate()==null || !"SCHEDULED".equals(f.status())) {
+                reasons.add("고객 수정 정기지출의 원천 일정 확인 필요");
+                continue;
+            }
+            String sourceRef=refs.ref("flow",origin.id());
+            int idx=-1;
+            for(int n=0;n<flows.size();n++) if(sourceRef.equals(flows.get(n).ref())) {idx=n;break;}
+            Flow original=idx<0?null:flows.get(idx);
+            if(original==null && origin.expectedProcessingDate()!=null && origin.expectedProcessingDate().isBefore(verified.nextPayday())) {
+                reasons.add("고객 수정 정기지출의 원천 금액 확인 필요");
+                continue;
+            }
+            LocalDate day=effectiveDay(f.expectedProcessingDate(),asOf);
+            String accountRef=refs.ref("bank",f.paymentAccountId());
+            long amount=f.amount();
+            long reserved=reservedByFlow.getOrDefault(refs.ref("flow",f.id()),0L);
+            // 계약 의무는 최소 실제 금액과 실제 날짜를 유지한다. 같은 원천의 더 큰 예상액만 추가 확보한다.
+            if(original!=null && original.kind().mandatory()) {
+                if(original.amountKrw()==null || original.newRequiredKrw()==null || original.day()==null) {
+                    reasons.add("원천 의무가 미확인되어 고객 예상액으로 대체할 수 없음");
+                    continue;
+                }
+                if(Objects.equals(accountRef,original.accountRef()) && day.isBefore(original.day())) {
+                    var ev=new ArrayList<>(original.evidenceIds());
+                    ev.addAll(refs.evidence(refs.ref("expense",e.id()),"CUSTOMER_CONFIRMED",refs.day(day),"estimated","고객 수정 예상 납부일"));
+                    // 날짜순 자유재원 전망만 앞당긴다. 실제 의무 wire 및 대출 계산의 날짜는 원천 그대로 둔다.
+                    flows.set(idx,new Flow(original.ref(),original.accountRef(),day,original.kind(),original.amountKrw(),
+                        original.paidKrw(),original.existingKrw(),original.certainty(),ev));
+                }
+                amount=Math.max(0L,Math.subtractExact(amount,original.amountKrw()));
+            } else if(original!=null && original.kind()==Kind.OPTIONAL_SAVING) {
+                // 기존 약정·재원은 원천에 남긴다. 고객이 수정한 이번 지출 계획은 별도의 실행 불가 예상 확보액이다.
+                // 기존 확보액과 실제 납입분은 같은 원천의 사용자 예상액에서 차감한다.
+                if(original.paidKrw()==null || original.existingKrw()==null) {
+                    reasons.add("고객 수정 저축 일정의 기존 확보금 확인 필요");
+                    continue;
+                }
+                amount=Math.max(0L,Math.subtractExact(amount,Math.addExact(original.paidKrw(),original.existingKrw())));
+                flows.remove(idx);
+                optionalSavings.removeIf(o->sourceRef.equals(o.get("obligation_ref")));
+            }
+            if(amount==0L) continue;
+            if(reserved>amount) {
+                reasons.add("고객 수정 정기지출의 확보금이 예상액보다 큼");
+                continue;
+            }
+            neededAccounts.add(f.paymentAccountId());
+            var evidence=refs.evidence(refs.ref("expense",e.id()),"CUSTOMER_CONFIRMED",refs.day(day),"estimated",
+                    "고객 수정 정기지출 전망 (금융기관 약정 변경 아님)");
+            Kind extraKind="CARD".equals(e.purpose())?Kind.CARD:Kind.OTHER_REQUIRED;
+            var extra=new Flow(refs.ref("flow",f.id()),accountRef,day,extraKind,amount,0L,reserved,"estimated",evidence);
+            flows.add(extra);
+            obligations.add(obligation(extra,extraKind==Kind.CARD?"CARD":"OTHER",refs.ref("expense",e.id()),refs));
         }
 
         for (var id : verified.variableFlowIds()) {
@@ -542,11 +610,20 @@ public class V5CashflowProjection {
         return null;
     }
 
-    private static Kind kind(PlannedCashflowRow f, VerifiedInputs verified) {
+    static Kind kind(PlannedCashflowRow f, VerifiedInputs verified, ExpenseScheduleRow expense) {
         if ("IN".equals(f.direction())) return Kind.CONFIRMED_INFLOW;
         if (!"OUT".equals(f.direction())) return null;
         return switch (f.sourceKind()) {
-            case "EXPENSE" -> verified.variableFlowIds().contains(f.id()) ? Kind.VARIABLE_LIVING : Kind.FIXED_LIVING;
+            case "EXPENSE" -> {
+                if(expense==null || expense.purpose()==null) yield null;
+                yield switch(expense.purpose()) {
+                    case "LIVING" -> verified.variableFlowIds().contains(f.id())?Kind.VARIABLE_LIVING:Kind.FIXED_LIVING;
+                    case "CARD" -> Kind.CARD;
+                    // 직접 입력한 약정 미연결 지출은 고객의 예상 확보 의무다. 허위 대출/저축 계약을 만들지 않는다.
+                    case "DEBT","SAVING_INVESTMENT","OTHER" -> Kind.OTHER_REQUIRED;
+                    default -> null;
+                };
+            }
             case "LOAN" -> Kind.LOAN;
             case "SAVINGS" -> Kind.OPTIONAL_SAVING;
             case "AUTO_TRANSFER" -> f.savingsContractId() == null ? null : Kind.OPTIONAL_SAVING;
@@ -577,14 +654,15 @@ public class V5CashflowProjection {
             reasons.add("예정 유입 확정 근거 미확인");
             return;
         }
-        var evidence = new ArrayList<>(refs.evidence(ref, "unknown".equals(certainty) ? "UNKNOWN" : "MOCK_BANK",
+        var evidence = new ArrayList<>(refs.evidence(ref, "unknown".equals(certainty) ? "UNKNOWN" :
+                "USER_INPUT".equals(f.sourceType())?"CUSTOMER_CONFIRMED":"MOCK_BANK",
                 refs.day(due), certainty, "예정 현금흐름"));
         evidence.addAll(fundEvidence.getOrDefault(ref, List.of()));
         var flow = new Flow(ref, f.paymentAccountId() == null ? null : refs.ref("bank", f.paymentAccountId()),
                 effectiveDay(due, asOf), kind, f.amount(), paid, paid == null ? null : reserved, certainty, evidence);
         flows.add(flow);
         if (kind.mandatory() && kind != Kind.VARIABLE_LIVING) {
-            String wireKind = kind == Kind.LOAN ? "LOAN" : kind == Kind.OTHER_REQUIRED ? "OTHER" : "LIVING";
+            String wireKind = kind == Kind.LOAN ? "LOAN" : kind == Kind.CARD ? "CARD" : kind == Kind.OTHER_REQUIRED ? "OTHER" : "LIVING";
             obligations.add(obligation(flow, wireKind, null, refs));
         }
     }

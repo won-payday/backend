@@ -4,6 +4,7 @@ import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.domain.Card;
 import com.won.payday.global.domain.FinanceEnums.ExpenseConfirmationStatus;
 import com.won.payday.global.domain.FinanceEnums.ExpenseScheduleType;
+import com.won.payday.global.domain.FinanceEnums.ExpensePurpose;
 import com.won.payday.global.domain.FinanceEnums.ExpenseSourceType;
 import com.won.payday.global.domain.FinanceEnums.PaymentMethod;
 import com.won.payday.member.domain.PaydayUser;
@@ -14,17 +15,20 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /** ERD v2.1 검토안 매핑. Entity를 REST/AI에 직접 반환하지 않는다. */
 @Entity
-@Table(name = "expense_schedule")
+@Table(name = "expense_schedule", uniqueConstraints = @UniqueConstraint(columnNames = {"origin_cashflow_id"}))
 @Check(name = "ck_expense_schedule_erd_v21", constraints =
     "(amount >= 0)" + " AND " +
     "(schedule_type IN ('RECURRING', 'ONE_TIME'))" + " AND " +
     "((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL))" + " AND " +
-    "(end_date >= start_date)")
+    "(end_date >= start_date)" + " AND " +
+    "(purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER'))" + " AND " +
+    "(origin_cashflow_id IS NULL OR schedule_type = 'RECURRING')")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -81,6 +85,23 @@ public class ExpenseSchedule {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "confirmation_status", nullable = false, length = 32)
     private ExpenseConfirmationStatus confirmationStatus;
+
+    // 기존 생활비 시드와 호환. 금융기관 원천 약정이 아닌 고객의 지출 계획 목적이다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'LIVING'")
+    @Column(name = "purpose", nullable = false, length = 32)
+    private ExpensePurpose purpose = ExpensePurpose.LIVING;
+
+    // 금융기관 원천 예정 출금의 고객 수정안은 이 참조를 통해 한 번만 연결한다.
+    @Column(name = "origin_cashflow_id")
+    private Long originCashflowId;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "origin_cashflow_id", insertable = false, updatable = false)
+    private PlannedCashflow originCashflowRef;
 
     @Column(name = "active", nullable = false)
     private Boolean active;

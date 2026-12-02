@@ -41,6 +41,7 @@ public final class FinanceEnums {
     public enum TransactionCategory { SALARY, OTHER_INCOME, FIXED_LIVING, FIXED_SAVING, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, NEEDS_CONFIRMATION, UNKNOWN }
     public enum ClassificationStatus { CONFIRMED, CANDIDATE, NEEDS_CONFIRMATION, UNKNOWN }
     public enum ExpenseScheduleType { RECURRING, ONE_TIME }
+    public enum ExpensePurpose { LIVING, SAVING_INVESTMENT, DEBT, CARD, OTHER }
     public enum AutoTransferStatus { ACTIVE, INACTIVE, UNKNOWN }
     public enum ProductSaleStatus { ON_SALE, CLOSED, UNKNOWN }
     public enum SavingsProductType { DEPOSIT, SAVINGS }

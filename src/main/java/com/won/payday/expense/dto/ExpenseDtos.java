@@ -18,7 +18,7 @@ import java.util.Set;
 
 public final class ExpenseDtos {
     private ExpenseDtos() {}
-    public enum Purpose { LIVING, SAVING_INVESTMENT, DEBT }
+    public enum Purpose { LIVING, SAVING_INVESTMENT, DEBT, CARD, OTHER }
     public enum Category { FIXED_LIVING, FIXED_SAVING_INVESTMENT, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN }
 
     public record Expense(String scheduleId,String counterpartyLabel,Long amountKrw,int dueDay,
