@@ -1,0 +1,93 @@
+package com.won.payday.ai.service;
+
+import com.won.payday.ai.client.LlmClient;
+import com.won.payday.ai.client.LlmResult;
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
+import com.won.payday.ai.contract.V5WireGuard;
+import com.won.payday.ai.prompt.V5PromptRegistry;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class V5ModelGatewayTest {
+    private final V5PromptRegistry registry = mock(V5PromptRegistry.class);
+    private final V5JsonSchemaValidator schema = new V5JsonSchemaValidator();
+    private final V5WireGuard guard = mock(V5WireGuard.class);
+    private final LlmClient client = mock(LlmClient.class);
+    private final V5ModelGateway gateway = new V5ModelGateway(registry, schema, guard, client);
+
+    private void registered() {
+        when(registry.loadForInspection("common.analyze")).thenReturn(
+                new V5PromptRegistry.PromptEntry("common.analyze", "system", "request", "response"));
+    }
+
+    @Test
+    @DisplayName("모델 호출이 비활성화되어 있으면 공급자를 호출하지 않는다")
+    void disabledRegistryNeverCallsProvider() {
+        doThrow(new IllegalStateException("disabled")).when(registry).requireActivationAllowed();
+        assertThrows(IllegalStateException.class, () -> gateway.invoke(
+                "common.analyze", "run", 1, Map.of(), Set.of()));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    @DisplayName("잘못된 요청은 공급자 호출 전에 차단한다")
+    void invalidRequestNeverCallsProvider() {
+        registered();
+        doThrow(new IllegalStateException("invalid request")).when(guard)
+                .validateRequestAgainstSession(anyString(), anyMap(), anyString(), anyLong(), anyMap());
+        assertThrows(IllegalStateException.class, () -> gateway.invoke(
+                "common.analyze", "run", 1, Map.of(), Set.of()));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    @DisplayName("응답 형식 오류 시 동일한 요청으로 한 번 재시도한다")
+    void retriesMalformedResponseWithSameEnvelope() {
+        registered();
+        when(client.generate(eq("system"), anyString()))
+                .thenReturn(new LlmResult("{}", null, null, null, 1))
+                .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}", null, null, null, 1));
+        // 첫 응답은 실제 스키마 검증 실패, 두 번째는 모의 검증을 통과시켜 재시도만 확인한다.
+        doAnswer(inv -> {
+            Map<?,?> response = inv.getArgument(1);
+            if (response.isEmpty()) schema.validate("wire-analyze-response", Map.of());
+            return null;
+        }).when(guard).validateResponse(eq("analyze"), anyMap(), isNull(), anySet());
+        var result = gateway.invoke("common.analyze", "run", 1, Map.of(), Set.of());
+        assertEquals("BLOCKED", result.response().get("type"));
+        var captured = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client, times(2)).generate(eq("system"), captured.capture());
+        assertEquals(captured.getAllValues().get(0), captured.getAllValues().get(1));
+        assertEquals(result.requestId(), schema.readObject(captured.getValue()).get("request_id"));
+    }
+
+    @Test
+    @DisplayName("중복 JSON 키를 거절하고 최대 두 번 호출 후 중단한다")
+    void rejectsDuplicateJsonAndStopsAfterTwoAttempts() {
+        registered();
+        when(client.generate(anyString(), anyString()))
+                .thenReturn(new LlmResult("{\"type\":1,\"type\":2}", null, null, null, 1));
+        assertThrows(BusinessException.class, () -> gateway.invoke(
+                "common.analyze", "run", 1, Map.of(), Set.of()));
+        verify(client, times(2)).generate(anyString(), anyString());
+    }
+    @Test
+    @DisplayName("공급자 호출 입력 오류는 재시도하지 않는다")
+    void providerInputErrorIsNotRetried() {
+        registered();
+        when(client.generate(anyString(), anyString()))
+                .thenThrow(new BusinessException(ErrorCode.INVALID_INPUT, "AI 입력이 비어 있습니다."));
+        assertThrows(IllegalStateException.class, () -> gateway.invoke(
+                "common.analyze", "run", 1, Map.of(), Set.of()));
+        verify(client, times(1)).generate(anyString(), anyString());
+    }
+}

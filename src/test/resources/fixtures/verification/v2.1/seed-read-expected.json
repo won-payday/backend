@@ -79,6 +79,12 @@
     "balance": 3450000,
     "withdrawableAmount": 3450000
   },
+  "p01ReservationInputs": {
+    "salaryTransactionKey": "P01-SAL-20261125",
+    "salaryAmount": 3200000,
+    "plannedCashflowOccurrenceKey": "P01-SAVE-DEC",
+    "plannedSavingsAmount": 300000
+  },
   "reservations": {
     "P01": {
       "key": "P01-RES-SAVE",
