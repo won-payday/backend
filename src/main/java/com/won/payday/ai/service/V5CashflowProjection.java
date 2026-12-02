@@ -463,7 +463,13 @@ public class V5CashflowProjection {
         Set<Long> matchIds = new HashSet<>();
         Set<List<Long>> pairs = new HashSet<>();
         for (var m : data.transactionMatches()) {
-            if (!"SCHEDULE_PAYMENT".equals(m.matchType()) || !"CONFIRMED".equals(m.matchStatus())) continue;
+            if (!"SCHEDULE_PAYMENT".equals(m.matchType()) || "REJECTED".equals(m.matchStatus())) continue;
+            if (!"CONFIRMED".equals(m.matchStatus())) {
+                var pending = flows.get(m.plannedCashflowId());
+                if (pending == null || !"CANCELLED".equals(pending.status()))
+                    reasons.add("예정 납부 매칭 확정 여부 확인 필요");
+                continue;
+            }
             if (!matchIds.add(m.id()) || m.plannedCashflowId() == null
                     || !pairs.add(List.of(m.bankTransactionId(), m.plannedCashflowId())))
                 throw new IllegalStateException("확정 예정지출 매칭 중복");

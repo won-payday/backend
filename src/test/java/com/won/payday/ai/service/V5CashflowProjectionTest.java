@@ -97,7 +97,20 @@ class V5CashflowProjectionTest {
         assertNull(result.factFields().get("baseline_cash_need_krw"));
     }
 
+    @Test
+    @DisplayName("미확정 예정 지급 매칭을 기납부 0원으로 가정하지 않는다")
+    void pendingPaymentMatchBlocksForecast() throws Exception {
+        var result = project(true, false, true);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+    }
+
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed) throws Exception {
+        return project(includesUnpaid, lookupFailed, false);
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+                                                    boolean pendingMatch) throws Exception {
         // P01을 축소한 검산 입력. 설정·거래분류·예정 지출은 확인 완료 상태를 명시한다.
         // 실제 Seed의 미확인 청구 포함 여부를 변경하거나 실제 고객 확인으로 승격하지 않는다.
         var seed = resource("v2.1/seed-read-expected.json");
@@ -165,6 +178,9 @@ class V5CashflowProjectionTest {
                 flow(64L, null, null, 40L, "AUTO_TRANSFER", occurrence, "2026-12-05", "2026-12-07",
                         amount(inputs, "plannedSavingsAmount"), "ESTIMATED"));
         when(data.plannedCashflows()).thenReturn(planned);
+        if (pendingMatch) when(data.transactionMatches()).thenReturn(List.of(
+                new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,
+                        60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT)));
         when(data.fundReservations()).thenReturn(List.of(new FundReservationRow(70L, 1L, 64L,
                 key, "SAVING", reserved, reserved, "ACTIVE", (String) reserve.get("sourceType"),
                 schema.writeJson(Map.of("source", "SYNTHETIC_PROFILE", "snapshotId", "P01-20261125",
