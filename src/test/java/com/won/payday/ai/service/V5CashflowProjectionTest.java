@@ -162,6 +162,23 @@ class V5CashflowProjectionTest {
         }
     }
 
+    @Test
+    @DisplayName("다음 급여 이후의 실제 다음 정기일만 이번 주기 제외 근거가 된다")
+    void laterExpenseMustBeNextOccurrence() throws Exception {
+        var p01=fixture("case-inputs.json","P01-CASH","inputs");
+        long amount=amount(p01,"fixedRent");
+        // 독립 시나리오를 수정하지 않는 날짜/연결 경계 테스트.
+        var later=new ExpenseScheduleRow(50L,1L,null,amount,"RECURRING",25,null,
+                LocalDate.parse("2026-11-26"),null,"BANK","USER_INPUT","CONFIRMED",true);
+        var laterFlow=flow(60L,50L,null,null,"EXPENSE","later","2026-12-25","2026-12-25",amount,"ESTIMATED");
+        assertTrue(V5CashflowProjection.isKnownLaterExpense(later,laterFlow,AT.toLocalDate(),NEXT));
+        var missed=new ExpenseScheduleRow(50L,1L,null,amount,"RECURRING",25,null,
+                LocalDate.parse("2026-08-01"),null,"BANK","MOCK","CONFIRMED",true);
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(missed,laterFlow,AT.toLocalDate(),NEXT));
+        var far=flow(60L,50L,null,null,"EXPENSE","far","2027-01-25","2027-01-25",amount,"ESTIMATED");
+        assertFalse(V5CashflowProjection.isKnownLaterExpense(later,far,AT.toLocalDate(),NEXT));
+    }
+
     private Boolean seedCardInclusion() throws Exception {
         var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
         return (Boolean) seed.get("unpaidInConfirmedAmount");

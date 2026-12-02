@@ -375,6 +375,11 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("COMMON_404",error(write(p02,"/expenses","foreign",Map.of("changes",List.of(edit)),404,true)));
         var before=jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id());
         var flowBefore=jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id());
+        // 기존 확정 일정의 이름 수정은 동일 예정 지급을 유지한다.
+        edit.put("counterpartyLabel","월세 확인");
+        data(write(p01,"/expenses","edit-rent",Map.of("changes",List.of(edit)),200,true));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id()));
+        assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         edit.remove("scheduleId");
         edit.put("counterpartyLabel","테스트용 정기 생활비");
         var body=Map.of("changes",List.of(edit));

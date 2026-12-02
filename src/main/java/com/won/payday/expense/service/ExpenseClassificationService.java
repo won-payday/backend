@@ -15,6 +15,7 @@ import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.SetupMutationService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
+import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.transaction.domain.BankTransaction;
 import com.won.payday.transaction.domain.TransactionMatch;
 import com.won.payday.transaction.repository.BankTransactionRepository;
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ExpenseClassificationService {
     private final VerifiedTransactionReader verified;
+    private final MockMydataService mydata;
     private final BankTransactionRepository bank;
     private final CardUsageRepository card;
     private final TransactionMatchRepository matches;
@@ -57,6 +59,7 @@ public class ExpenseClassificationService {
             if(candidates.contains(row.ref()) && confirmable(row,links))
                 rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount()));
         }
+        requireSameSync(owner,batch);
         return List.copyOf(rows);
     }
 
@@ -78,6 +81,7 @@ public class ExpenseClassificationService {
                 bank.saveAndFlush(t);
                 mutation.invalidateAnalysis(owner);
             }
+            requireSameSync(owner,batch);
             return new Classification(transactionRef,answer);
         }
         for(var t:card.findAllOwnedByUserId(owner)) {
@@ -92,9 +96,16 @@ public class ExpenseClassificationService {
                 card.saveAndFlush(t);
                 mutation.invalidateAnalysis(owner);
             }
+            requireSameSync(owner,batch);
             return new Classification(transactionRef,answer);
         }
         throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+
+    private void requireSameSync(long owner,VerifiedTransactionReader.Batch batch) {
+        var current=mydata.requireVerifiedSync(owner);
+        if(!batch.syncId().equals(current.syncId()) || !batch.sourceAsOf().equals(current.sourceAsOf()))
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
     }
 
     private static void requireCandidate(VerifiedTransactionReader.Batch batch,Row row,List<TransactionMatch> links,TransactionCategory target,boolean scheduleLinked) {

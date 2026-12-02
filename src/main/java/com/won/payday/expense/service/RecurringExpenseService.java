@@ -92,7 +92,10 @@ public class RecurringExpenseService {
             var related=schedule.getId()==null?List.<PlannedCashflow>of():flows.findAllOwnedByUserId(owner).stream()
                 .filter(f->Objects.equals(f.getExpenseScheduleId(),schedule.getId())).toList();
             var open=related.stream().filter(f->f.getStatus()!=PlannedCashflowStatus.PAID && f.getStatus()!=PlannedCashflowStatus.CANCELLED).toList();
-            if(!differs && (!edit.active() || !open.isEmpty())) continue;
+            boolean alreadyProjected=open.size()==1 && open.getFirst().getStatus()==PlannedCashflowStatus.SCHEDULED
+                && open.getFirst().getExpectedProcessingDate()!=null && Objects.equals(open.getFirst().getAmount(),edit.amountKrw())
+                && Objects.equals(open.getFirst().getPaymentAccountId(),account.getId());
+            if(!differs && (edit.active()?alreadyProjected:open.isEmpty())) continue;
             if(open.size()>1 || open.stream().anyMatch(f->!editable(f))) throw conflict();
             boolean sameDate=schedule.getId()!=null && Objects.equals(schedule.getDayOfMonth(),edit.dueDay());
             schedule.setName(label);
@@ -111,7 +114,7 @@ public class RecurringExpenseService {
                 PlannedCashflow f=open.isEmpty()?null:open.getFirst();
                 LocalDate start=schedule.getStartDate().isAfter(anchor)?schedule.getStartDate():anchor;
                 LocalDate due=f!=null && sameDate?f.getScheduledDate():nextOccurrence(start,edit.dueDay());
-                if(f==null && related.stream().anyMatch(p->p.getStatus()==PlannedCashflowStatus.PAID && p.getScheduledDate().equals(due))) throw conflict();
+                if(related.stream().anyMatch(p->p.getStatus()==PlannedCashflowStatus.PAID && p.getScheduledDate().equals(due))) throw conflict();
                 if(schedule.getEndDate()!=null && due.isAfter(schedule.getEndDate())) throw conflict();
                 if(f==null) {
                     String occurrence="expense:"+schedule.getId()+":"+due;

@@ -21,6 +21,8 @@ import com.won.payday.transaction.service.TransactionClassificationPolicy.Decisi
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import com.won.payday.ai.dto.FinancialSnapshot.ExpenseScheduleRow;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -239,10 +241,8 @@ public class V5CashflowProjection {
                     || e.expenseDate() != null && (e.expenseDate().isBefore(asOf)
                     || !e.expenseDate().isBefore(verified.nextPayday()))) continue;
             // 이미 확인한 다음 예정일이 급여 주기 밖이면 그 주기에서 지출을 새로 만들지 않는다.
-            boolean laterKnown = snapshot.plannedCashflows().stream().anyMatch(f ->
-                    Objects.equals(f.expenseScheduleId(),e.id()) && "SCHEDULED".equals(f.status())
-                    && f.expectedProcessingDate()!=null && !f.expectedProcessingDate().isBefore(verified.nextPayday())
-                    && Objects.equals(f.amount(),e.amount()) && Objects.equals(f.paymentAccountId(),e.paymentAccountId()));
+            boolean laterKnown = snapshot.plannedCashflows().stream()
+                    .anyMatch(f -> isKnownLaterExpense(e,f,asOf,verified.nextPayday()));
             if (!representedExpenses.contains(e.id()) && !laterKnown) reasons.add("활성 지출의 예정 지급 연결 미확인");
         }
         for (var loan : snapshot.loanSchedules()) {
@@ -587,6 +587,29 @@ public class V5CashflowProjection {
             String wireKind = kind == Kind.LOAN ? "LOAN" : kind == Kind.OTHER_REQUIRED ? "OTHER" : "LIVING";
             obligations.add(obligation(flow, wireKind, null, refs));
         }
+    }
+
+    // 먼 미래의 임의 지급 건을 근거로 현재 주기의 누락된 정기지출을 0원 처리하지 않는다.
+    static boolean isKnownLaterExpense(ExpenseScheduleRow e, PlannedCashflowRow f, LocalDate asOf, LocalDate nextPayday) {
+        if (!"RECURRING".equals(e.scheduleType()) || e.dayOfMonth()==null || e.dayOfMonth()<1 || e.dayOfMonth()>31
+                || e.amount()==null || e.paymentAccountId()==null || e.paymentCardId()!=null
+                || !Objects.equals(f.expenseScheduleId(),e.id()) || !"EXPENSE".equals(f.sourceKind())
+                || !"OUT".equals(f.direction()) || !"SCHEDULED".equals(f.status())
+                || f.matchedTransactionId()!=null || f.processedAt()!=null
+                || !Set.of("CONFIRMED","ESTIMATED").contains(Objects.toString(f.certainty(),""))
+                || f.expectedProcessingDate()==null || f.expectedProcessingDate().isBefore(nextPayday)
+                || !Objects.equals(f.amount(),e.amount()) || !Objects.equals(f.paymentAccountId(),e.paymentAccountId()))
+            return false;
+        LocalDate start=e.startDate()!=null && e.startDate().isAfter(asOf)?e.startDate():asOf;
+        YearMonth month=YearMonth.from(start);
+        LocalDate nominal=month.atDay(Math.min(e.dayOfMonth(),month.lengthOfMonth()));
+        if(nominal.isBefore(start)) {
+            month=month.plusMonths(1);
+            nominal=month.atDay(Math.min(e.dayOfMonth(),month.lengthOfMonth()));
+        }
+        return Objects.equals(nominal,f.scheduledDate())
+            && (e.endDate()==null || !nominal.isAfter(e.endDate()))
+            && (!nominal.isBefore(nextPayday) || "CONFIRMED".equals(f.certainty()));
     }
 
     private static LocalDate effectiveDay(LocalDate due, LocalDate asOf) {
