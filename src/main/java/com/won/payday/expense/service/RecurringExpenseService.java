@@ -183,11 +183,22 @@ public class RecurringExpenseService {
         var overridden=recurring.stream().map(ExpenseSchedule::getOriginCashflowId).filter(Objects::nonNull)
             .collect(java.util.stream.Collectors.toSet());
         var result=new java.util.ArrayList<Expense>();
-        recurring.forEach(e->result.add(new Expense(scheduleRef(owner,e),e.getName(),e.getAmount(),e.getDayOfMonth(),
-            e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
-            Boolean.TRUE.equals(e.getActive()),e.getAmount()==null?"UNKNOWN":e.getConfirmationStatus().name())));
+        var planned=flows.findAllOwnedByUserId(owner);
+        recurring.forEach(e->{
+            var open=planned.stream().filter(p->Objects.equals(e.getId(),p.getExpenseScheduleId())
+                && p.getStatus()==PlannedCashflowStatus.SCHEDULED).toList();
+            var current=open.size()==1?open.getFirst():null;
+            var original=e.getOriginCashflowId()==null?null:planned.stream()
+                .filter(p->Objects.equals(p.getId(),e.getOriginCashflowId())).findFirst().orElseThrow(()->conflict());
+            result.add(new Expense(scheduleRef(owner,e),e.getName(),e.getAmount(),e.getDayOfMonth(),
+                e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
+                Boolean.TRUE.equals(e.getActive()),e.getAmount()==null||current==null?"UNKNOWN":current.getCertainty().name(),
+                current==null?null:current.getExpectedProcessingDate(),
+                original!=null?"CUSTOMER_OVERRIDE":e.getSourceType()==ExpenseSourceType.USER_INPUT?"CUSTOMER_INPUT":"MOCK_SOURCE",
+                original==null?null:original.getAmount(),original==null?null:original.getExpectedProcessingDate()));
+        });
         // 모의 기관의 기존 미납 예정 출금도 표시한다. 고객 수정이 생기면 같은 ID의 수정안으로 대체한다.
-        flows.findAllOwnedByUserId(owner).stream().filter(RecurringExpenseService::sourceCandidate)
+        planned.stream().filter(RecurringExpenseService::sourceCandidate)
             .filter(p->!overridden.contains(p.getId())).map(p->sourceExpense(owner,p,accounts)).forEach(result::add);
         return List.copyOf(result);
     }
@@ -247,7 +258,8 @@ public class RecurringExpenseService {
         };
         return new Expense(sourceRef(owner,f.getId()),label,f.getAmount(),f.getScheduledDate().getDayOfMonth(),
             purpose==ExpensePurpose.CARD?"CARD":"BANK",accountRef(accounts,f.getPaymentAccountId()),
-            Purpose.valueOf(purpose.name()),true,f.getAmount()==null?"UNKNOWN":f.getCertainty().name());
+            Purpose.valueOf(purpose.name()),true,f.getAmount()==null||f.getExpectedProcessingDate()==null?"UNKNOWN":f.getCertainty().name(),
+            f.getExpectedProcessingDate(),"MOCK_SOURCE",f.getAmount(),f.getExpectedProcessingDate());
     }
 
     private boolean editable(PlannedCashflow f) {

@@ -22,7 +22,10 @@ public final class ExpenseDtos {
     public enum Category { FIXED_LIVING, FIXED_SAVING_INVESTMENT, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN }
 
     public record Expense(String scheduleId,String counterpartyLabel,Long amountKrw,int dueDay,
-                          String paymentMethod,String paymentAccountRef,Purpose purpose,boolean active,String certainty) {}
+                          String paymentMethod,String paymentAccountRef,Purpose purpose,boolean active,String certainty,
+                          LocalDate expectedProcessingDate,String sourceType,Long sourceAmountKrw,LocalDate sourceExpectedProcessingDate) {
+        @Override public String toString() { return "Expense[redacted]"; }
+    }
     public record Unclear(String transactionId,LocalDate date,String label,long amountKrw) {}
     public record Expenses(List<Expense> schedules,List<Unclear> needsClassification) {
         public Expenses { schedules=List.copyOf(schedules); needsClassification=List.copyOf(needsClassification); }

@@ -113,7 +113,7 @@
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
       "errors": "CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
-      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n기존 생활비 정기 일정과 안전하게 확인할 수 있는 모호한 거래만 반환한다. amountKrw 미확인 시 null/UNKNOWN. scheduleId 및 transactionId는 실제 API-08 반환값을 사용한다. 일회성 예상 원천 및 카드·대출·적금 약정은 그대로 별도 유지한다.",
+      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n생활비·저축투자·대출·카드대금·기타 정기지출과 기존 모의 기관의 예정 납부 및 안전하게 확인할 수 있는 모호한 거래를 반환한다. 원천별 고객 수정안은 동일 scheduleId로 표시하고 sourceType=CUSTOMER_OVERRIDE, sourceAmountKrw/sourceExpectedProcessingDate에 원래 예정 금액/일정을 남긴다. expectedProcessingDate는 이번 예정 처리일이며 미확인은 null/UNKNOWN. 실제 API-08 반환 ID만 사용한다. 일회성 예상 원천은 편집 목록에서 제외한다.",
       "priority": "P0",
       "review": null
     },
@@ -129,7 +129,7 @@
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
       "errors": "INVALID_SCHEDULE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT, IDEMPOTENCY_CONFLICT, EXPENSE_CONFLICT, ACCOUNT_INELIGIBLE",
-      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n현재 ERD의 expense_schedule은 생활비 전용이다. MVP 편집은 BANK/LIVING과 검증된 결제계좌만 허용한다. 대출·저축 및 카드 일정은 원천 연결 계약 합의 전 EXPENSE_CONFLICT로 차단한다. 요청 1~100건을 원자 처리하고 동일 키·본문은 새 일정을 생성하지 않고 현재 목록을 반환한다. 실제 납부·재원·적용 계획에 연결된 지급 건은 보호한다. 변경 시 임시 분석 무효화.",
+      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n12/02 팀 합의: 모든 정기지출 목적(LIVING/SAVING_INVESTMENT/DEBT/CARD/OTHER)을 추가·수정·비활성화할 수 있다. BANK/CARD 모두 본인의 검증된 출금계좌를 지정하며 CARD는 카드 사용일이 아니라 예상 결제계좌 출금일을 뜻한다. 기존 기관 일정 ID로 수정하면 원본과 연결된 고객 수정안을 저장하고 청구·계약 원본은 보존한다. 조회된 원천의 종류는 유지하며 독립 신규 등록에는 동일 내용도 허용한다. 명시적으로 새 키로 등록한 중복은 각각 반영하고 동일 키·본문 재전송만 중복 방지한다. 요청 1~100건을 원자 처리한다. 보호된 실제 납부·재원·적용 계획에 연결된 고객 예상 출금 수정은 EXPENSE_CONFLICT. 원천 납부 의무는 고객 예상값으로 없애지 않으며 날짜 미확인 시 고객 지정일(말일 보정)을 사용해 ESTIMATED로 저장한다. 변경 시 임시 분석 무효화.",
       "priority": "P0",
       "review": null
     },
@@ -1623,7 +1623,9 @@
             "enum": [
               "LIVING",
               "SAVING_INVESTMENT",
-              "DEBT"
+              "DEBT",
+              "CARD",
+              "OTHER"
             ]
           },
           "active": {
@@ -1637,6 +1639,48 @@
               "CONDITIONAL",
               "UNKNOWN"
             ]
+          },
+          "expectedProcessingDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": [
+              "MOCK_SOURCE",
+              "CUSTOMER_INPUT",
+              "CUSTOMER_OVERRIDE"
+            ]
+          },
+          "sourceAmountKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceExpectedProcessingDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1648,7 +1692,11 @@
           "paymentAccountRef",
           "purpose",
           "active",
-          "certainty"
+          "certainty",
+          "expectedProcessingDate",
+          "sourceType",
+          "sourceAmountKrw",
+          "sourceExpectedProcessingDate"
         ],
         "additionalProperties": false
       }
@@ -1680,26 +1728,24 @@
           },
           "paymentMethod": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "BANK",
+              "CARD"
+            ]
           },
           "paymentAccountRef": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "purpose": {
             "type": "string",
             "enum": [
               "LIVING",
               "SAVING_INVESTMENT",
-              "DEBT"
+              "DEBT",
+              "CARD",
+              "OTHER"
             ]
           },
           "active": {
