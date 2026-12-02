@@ -118,8 +118,7 @@ class DebtRepaymentCalculatorTest {
         var in=input("L01"); var exp=expected("L01");
         long total=BigDecimal.valueOf(amount(in,"originalPrincipal"))
                 .multiply(new BigDecimal(in.get("annualLimitRate").toString())).longValueExact();
-        assertEquals(amount(exp,"remainingExemption"),calculator.remainingExemption(total,amount(in,"used"),
-                amount(exp,"remainingExemption")));
+        assertEquals(amount(exp,"remainingExemption"),calculator.remainingExemption(total,amount(in,"used")));
     }
 
     @Test @DisplayName("불명확한 납부·기존재원, 타 대출 및 중복 견적은 보류")

@@ -135,10 +135,13 @@ public final class DebtRepaymentCalculator {
         return required - paid - existing;
     }
 
+    public Long remainingExemption(Long total, Long used) {
+        return money(total) && money(used) && used <= total ? total - used : null;
+    }
+
     public Long remainingExemption(Long total, Long used, Long reported) {
-        if (!money(total) || !money(used) || used > total || !money(reported)) return null;
-        long result = total - used;
-        return result == reported ? result : null;
+        Long calculated = remainingExemption(total, used);
+        return money(reported) && reported.equals(calculated) ? calculated : null;
     }
 
     static Long sum(Long... values) {

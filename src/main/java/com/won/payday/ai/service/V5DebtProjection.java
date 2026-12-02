@@ -25,7 +25,7 @@ public class V5DebtProjection {
     private final DebtRepaymentCalculator calculator = new DebtRepaymentCalculator();
 
     public record Projection(V5RequestAssembler.Scope scope, LocalDate nextPayday,
-                             Map<String,Object> debt, Lookup lookup, Long mandatoryNewKrw,
+                             Map<String,Object> debt, Lookup lookup, Long mandatoryNewKrw, Long optionalBudgetCap,
                              List<Map<String,Object>> obligations, List<Map<String,Object>> unknowns,
                              List<Quote> quotes) {
         @Override public String toString() { return "DebtProjection[redacted]"; }
@@ -43,7 +43,7 @@ public class V5DebtProjection {
                     ? List.of(row("ref", "debt-lookup", "reason", "대출 조회 실패 또는 미연결: 미보유로 처리하지 않음",
                             "evidence_ids", List.of())) : List.<Map<String,Object>>of();
             return new Projection(scope, nextPayday, row("contracts", List.of(), "quotes", List.of(), "completed_repayments", List.of()),
-                    lookup, lookup == Lookup.NOT_APPLICABLE_ALLOWED ? 0L : null, List.of(), unknowns, List.of());
+                    lookup, lookup == Lookup.NOT_APPLICABLE_ALLOWED ? 0L : null, null, List.of(), unknowns, List.of());
         }
         Objects.requireNonNull(cashflow);
         List<Map<String,Object>> contracts = new ArrayList<>(), quoteRows = new ArrayList<>(),
@@ -207,8 +207,12 @@ public class V5DebtProjection {
                         "source","MOCK_BANK","certainty",certainty,"evidence_refs",ev));
             }
         }
+        Long budget = number(cashflow.factFields().get("allocation_budget_krw"));
+        Long totalMandatory = cashflow.calculation().baseline().mandatoryNeedKrw();
+        Long optionalCap = mandatory!=null && !cashflow.calculation().unresolved() && money(budget)
+                && money(totalMandatory) && mandatory<=totalMandatory && totalMandatory<=budget ? budget-totalMandatory : null;
         return new Projection(scope, nextPayday, row("contracts",contracts,"quotes",quoteRows,"completed_repayments",repayments),
-                lookup,mandatory,List.copyOf(obligations),List.copyOf(unknowns),List.copyOf(quotes));
+                lookup,mandatory,optionalCap,List.copyOf(obligations),List.copyOf(unknowns),List.copyOf(quotes));
     }
 
     /**
@@ -226,7 +230,8 @@ public class V5DebtProjection {
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("견적 근거 불일치");
         String calculationId = "calc-"+UUID.randomUUID();
         boolean permitted = projection.lookup()==Lookup.AVAILABLE && projection.mandatoryNewKrw()!=null
-                && projection.unknowns().isEmpty() && "ACTIVE".equals(loan.status())
+                && projection.unknowns().isEmpty() && money(optionalBudget) && money(projection.optionalBudgetCap())
+                && optionalBudget<=projection.optionalBudgetCap() && "ACTIVE".equals(loan.status())
                 && Boolean.TRUE.equals(loan.partialRepaymentAllowed())
                 && money(loan.minimumPartialRepayment()) && money(loan.maximumPartialRepayment())
                 && money(loan.remainingPrincipal()) && principal>=loan.minimumPartialRepayment()
@@ -283,9 +288,11 @@ public class V5DebtProjection {
                     DebtRepaymentCalculator.MAX_KRW,DebtRepaymentCalculator.MAX_KRW);
             if (assessment.quote()!=null) evidence.add("ev-"+assessment.quote().ref());
         }
-        evidence.add("ev-"+loanRef);
+        if (refs.evidenceIds().contains("ev-"+loanRef)) evidence.add("ev-"+loanRef);
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("대기 비용 근거 불일치");
-        boolean known = comparison.comparisonCostDifference()!=null && projection.lookup()==Lookup.AVAILABLE;
+        boolean known = comparison.comparisonCostDifference()!=null && projection.lookup()==Lookup.AVAILABLE
+                && evidence.contains("ev-"+loanRef) && money(loan.remainingPrincipal()) && principal<=loan.remainingPrincipal()
+                && "ACTIVE".equals(loan.status()) && Boolean.TRUE.equals(loan.partialRepaymentAllowed());
         var effect = known ? List.of(row("metric","WAIT_COST_ADVANTAGE","amount_krw",comparison.comparisonCostDifference(),
                 "score",null,"comparison_end_day",refs.day(comparisonEnd),"tax_basis","UNKNOWN",
                 "certainty","conditional","evidence_refs",evidence)) : List.<Map<String,Object>>of();
@@ -300,15 +307,29 @@ public class V5DebtProjection {
     }
 
     /** 서버가 확정한 CALC 결과만 wire fact_pack의 options에 붙인다. 동일 옵션 ID 중복 금지. */
-    public List<Map<String,Object>> factPackOptions(List<Map<String,Object>> results) {
+    public List<Map<String,Object>> factPackOptions(V5RequestAssembler.Scope scope, V5References refs,
+                                                    List<Map<String,Object>> results) {
+        refs.requireScope(scope.authenticatedUserId(),scope.runId(),scope.dataVersion(),scope.asOf());
         List<Map<String,Object>> options = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (var result : results) {
             schema.validate("internal/calculation-result",result);
+            Map<?,?> context = (Map<?,?>)result.get("context");
+            if (!scope.runId().toString().equals(context.get("run_id"))
+                    || !Objects.equals(scope.dataVersion(),number(context.get("data_version"))))
+                throw new IllegalArgumentException("다른 분석 자료의 계산 결과");
+            V5RequestAssembler.verifyEvidence(result,refs.evidenceIds());
             if (!"CONDITIONAL".equals(result.get("status")) || result.get("option")==null) continue;
             if (!(result.get("option") instanceof Map<?,?> raw)) throw new IllegalStateException("대출 옵션 형식 오류");
             if (!"EXTRA_REPAYMENT".equals(raw.get("purpose")) || !"CONDITIONAL".equals(raw.get("validation_status"))
                     || !"conditional".equals(raw.get("certainty"))
+                    || !refs.refsOf("loan").contains(raw.get("target_ref"))
+                    || !refs.refsOf("bank").contains(raw.get("account_ref"))
+                    || !refs.refsOf("quote").contains(raw.get("quote_ref"))
+                    || !Objects.equals(number(result.get("amount_krw")),number(raw.get("new_allocation_krw")))
+                    || !Objects.equals(number(result.get("amount_krw")),number(raw.get("execution_total_krw")))
+                    || !List.of(result.get("calculation_id")).equals(raw.get("calculation_refs"))
+                    || !List.of().equals(raw.get("existing_funding"))
                     || !seen.add((String)raw.get("option_id"))) throw new IllegalStateException("대출 옵션 중복 또는 상태 오류");
             var wire = new LinkedHashMap<String,Object>();
             raw.forEach((key,value) -> wire.put((String)key,value));
