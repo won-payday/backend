@@ -117,13 +117,14 @@ public class RecurringExpenseService {
             if(schedule.getPaymentCardId()!=null) throw conflict(); // 카드 사용 자체와 결제계좌 출금은 구분한다.
             if(origin!=null && (purpose!=sourcePurpose(origin) || itemType!=sourceItemType(origin))) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "조회된 금융 일정의 종류는 유지해 주세요. 다른 목적은 새 지출로 등록할 수 있습니다.");
-            boolean differs=schedule.getId()==null || !Objects.equals(schedule.getName(),label)
+            boolean differs=schedule.getId()==null
                 || !Objects.equals(schedule.getAmount(),edit.amountKrw()) || !Objects.equals(schedule.getDayOfMonth(),edit.dueDay())
                 || !Objects.equals(schedule.getPaymentAccountId(),account.getId()) || !Objects.equals(schedule.getActive(),edit.active())
                 || schedule.getConfirmationStatus()!=ExpenseConfirmationStatus.CONFIRMED || schedule.getPaymentMethod()!=method
                 || schedule.getPurpose()!=purpose;
-            // 세부 항목·거래처는 표시 정보다. 금액·날짜·계좌가 그대로면 예정 출금과 분석 버전을 건드리지 않는다.
-            boolean labelsDiffer=schedule.getItemType()!=itemType || !Objects.equals(schedule.getCounterpartyLabel(),counterparty);
+            // 항목명·세부 항목·거래처는 표시 정보다(분석 입력에 쓰지 않음). 금액·날짜·계좌가 그대로면 예정 출금과 분석 버전을 건드리지 않는다.
+            boolean labelsDiffer=!Objects.equals(schedule.getName(),label) || schedule.getItemType()!=itemType
+                || !Objects.equals(schedule.getCounterpartyLabel(),counterparty);
             if(schedule.getEndDate()!=null && schedule.getEndDate().isBefore(anchor) && edit.active()) throw conflict();
             Long scheduleId=schedule.getId();
             var related=scheduleId==null?List.<PlannedCashflow>of():allFlows.stream()
@@ -134,6 +135,7 @@ public class RecurringExpenseService {
                 && Objects.equals(open.getFirst().getPaymentAccountId(),account.getId());
             if(!differs && (edit.active()?alreadyProjected:open.isEmpty())) {
                 if(labelsDiffer) {
+                    schedule.setName(label);
                     schedule.setItemType(itemType);
                     schedule.setCounterpartyLabel(counterparty);
                     schedules.saveAndFlush(schedule);
