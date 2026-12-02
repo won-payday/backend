@@ -171,7 +171,7 @@ public class MockMydataService {
         if(!snap.consentIds().equals(active)) return assets.empty();
         Map<String,Proof> current=replay.snapshot(owner);
         Map<String,Proof> valid=validProofs(snap,current);
-        Assets result=assets.read(owner,valid);
+        Assets result=assets.read(owner,valid,now);
         // 다른 업무에서 원천을 변경했다면 불일치 결과를 노출하지 않는다.
         if(!current.equals(replay.snapshot(owner))) throw bad(ErrorCode.SYNC_CONFLICT);
         requireCurrent(owner,dbNow(),active);

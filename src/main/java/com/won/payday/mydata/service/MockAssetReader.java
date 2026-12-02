@@ -1,6 +1,8 @@
 package com.won.payday.mydata.service;
 
 import com.won.payday.account.domain.BankAccount;
+import com.won.payday.ai.service.AssetCompositionCalculator;
+import com.won.payday.ai.service.FinancialDataQueryService;
 import com.won.payday.account.domain.Loan;
 import com.won.payday.account.domain.SavingsContract;
 import com.won.payday.account.domain.SecuritiesAccount;
@@ -12,6 +14,7 @@ import com.won.payday.account.repository.SecuritiesAccountRepository;
 import com.won.payday.account.repository.SecuritiesHoldingRepository;
 import com.won.payday.mydata.dto.MydataDtos.Account;
 import com.won.payday.mydata.dto.MydataDtos.AssetGroup;
+import com.won.payday.mydata.dto.MydataDtos.AssetDistribution;
 import com.won.payday.mydata.dto.MydataDtos.Assets;
 import com.won.payday.mydata.dto.MydataDtos.Holding;
 import com.won.payday.mydata.dto.MydataDtos.Institution;
@@ -32,7 +35,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 증빙이 있는 원화 잔액만 합산한다. 현재 구성 점수는 #56과 분리한다. */
+/** 증빙이 있는 원화 잔액만 합산한다. 현재 구성 점수는 #56 공통 계산기를 사용한다. */
 @Component
 @RequiredArgsConstructor
 public class MockAssetReader {
@@ -43,6 +46,8 @@ public class MockAssetReader {
     private final SecuritiesAccountRepository securities;
     private final SecuritiesHoldingRepository holdings;
     private final PaydaySettingRepository settings;
+    private final FinancialDataQueryService financialData;
+    private final AssetCompositionCalculator scoreCalculator;
 
     public Assets empty() {
         var scopes=Arrays.stream(Scope.values()).map(s->new ScopeResult(s.endpoint,Status.UNKNOWN,null,null,false,"조회 필요")).toList();
@@ -50,9 +55,10 @@ public class MockAssetReader {
                 List.of(),null,scopes,null);
     }
 
-    public Assets read(long owner,Map<String,Proof> proof) {
+    public Assets read(long owner,Map<String,Proof> proof,OffsetDateTime readAt) {
         List<Account> accounts=new ArrayList<>();
         List<Holding> holdingRows=new ArrayList<>();
+        Map<String,Long> holdingIds=new HashMap<>();
         var settingRows=settings.findAllOwnedByUserId(owner);
         var setting=settingRows.size()==1?settingRows.getFirst():null;
         Long cash=null,savings=null,investment=null,debt=null;
@@ -90,6 +96,8 @@ public class MockAssetReader {
                 for(var a:secs) accounts.add(new Account(a.getSourceAccountKey(),"모의 증권계좌 (예수금)",null,Institution.SECURITIES,
                         "SECURITIES",money(a.getCashBalance()),money(a.getWithdrawableAmount()),time(a.getValuationAt()),false,false,certainty(a.getCashBalance())));
                 for(var a:owned) {
+                    if(Boolean.FALSE.equals(a.getIsExecution())) continue;
+                    holdingIds.put(a.getSourceHoldingKey(),a.getId());
                     Integer grade=a.getRiskGrade();
                     if(grade!=null&&(grade<1||grade>6)) grade=null;
                     holdingRows.add(new Holding(a.getSourceHoldingKey(),byId.get(a.getAccountId()).getSourceAccountKey(),
@@ -97,7 +105,8 @@ public class MockAssetReader {
                             grade==null?null:a.getRiskGradeSource(),"UNCLASSIFIED",a.getHistoricalReturnRatio(),time(a.getValuationAt())));
                 }
                 cash=add(cash,sum(secs.stream().map(SecuritiesAccount::getCashBalance).toList()));
-                investment=sum(owned.stream().map(SecuritiesHolding::getValuationAmount).toList());
+                investment=owned.stream().anyMatch(a->a.getIsExecution()==null)?null:
+                        sum(owned.stream().filter(a->Boolean.TRUE.equals(a.getIsExecution())).map(SecuritiesHolding::getValuationAmount).toList());
                 // 비영(非零) 증권 부채의 중복/포함 기준은 아직 확인되지 않았다.
                 if(secs.stream().allMatch(a->Long.valueOf(0L).equals(a.getCreditLoanAmount())&&Long.valueOf(0L).equals(a.getMortgageAmount())))
                     securitiesDebt=0L;
@@ -121,8 +130,27 @@ public class MockAssetReader {
         }).toList();
         String asOf=accounts.isEmpty()&&holdingRows.isEmpty()&&total==null?null:
                 scopes.stream().map(ScopeResult::asOf).filter(Objects::nonNull).findFirst().orElse(null);
+        // 기존 조회 그룹의 전체 보유 범위가 유효할 때만 구성 합계를 계산한다.
+        AssetCompositionCalculator.Result score=null;
+        if(total!=null&&asOf!=null) {
+            var snapshot=financialData.read(owner,readAt);
+            var composition=scoreCalculator.snapshot(snapshot,OffsetDateTime.parse(asOf),true,true);
+            var value=composition.result();
+            if(Objects.equals(total,add(add(value.classified(),value.unclassified()),value.excluded()))) {
+                score=value;
+                holdingRows=holdingRows.stream().map(h->{
+                    var classification=composition.holdings().get(holdingIds.get(h.holdingRef()));
+                    if(classification==null||classification.score()==null)return h;
+                    return new Holding(h.holdingRef(),h.accountRef(),h.label(),h.currency(),h.valuationKrw(),
+                            classification.score(),classification.grade(),h.gradeSource(),"CLASSIFIED",h.pastReturn(),h.asOf());
+                }).toList();
+            }
+        }
         return new Assets(List.copyOf(accounts),List.copyOf(holdingRows),groups(cash,savings,investment,debt),
-                total,debt,net,null,null,null,null,List.of(),null,scopes,asOf);
+                total,debt,net,score==null?null:score.score(),score==null?null:score.classified(),
+                score==null?null:score.unclassified(),score==null?null:score.excluded(),
+                score==null?List.of():score.distribution().stream().map(d->new AssetDistribution(d.score(),d.amount())).toList(),
+                score==null?null:AssetCompositionCalculator.POLICY,scopes,asOf);
     }
 
     private static boolean complete(Proof p) { return p!=null&&p.complete(); }
