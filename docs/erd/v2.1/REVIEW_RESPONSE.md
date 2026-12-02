@@ -211,7 +211,7 @@ flowchart LR
 | [금융 데이터 PR #60](https://github.com/won-payday/backend/pull/60) | 기존 데이터 16행에 상품·약정 참조 정보만 추가 완료 |
 | [API PR #50](https://github.com/won-payday/backend/pull/50), [AI 계약 PR #52](https://github.com/won-payday/backend/pull/52) | [API 실행 계약 수정 커밋](https://github.com/won-payday/backend/commit/c738083d91a26ea4400e05380c5d5d74bf6a98c9) 반영 완료. API-22/23/29 및 프론트 가이드 보완, 요청·응답 필드 구조 유지. 나머지 질문 상태·AI 계약은 후속 확인 필요 |
 | [백엔드 통합 PR #65](https://github.com/won-payday/backend/pull/65) | Entity·Repository 및 서비스 코드 반영 필요 |
-| [구글 산출물 DB 설계](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=7#gid=7) · [DB 명세서](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=8#gid=8) | 리뷰 승인 후 최신 컬럼·제약에 맞춰 갱신 필요 |
+| 구글 산출물 DB 설계 · DB 명세서 | 리뷰 승인 후 최신 컬럼·제약에 맞춰 갱신 필요 |
 
 금융 데이터는 [Seed 수정 커밋](https://github.com/won-payday/backend/commit/6a460654e3d18fae5282e35cb4342a4247e50ebc)에서 기존 적금 4건, 대출 2건, 증권 보유 2건, 우대 실적 8건의 참조키만 추가했습니다. 기존 필드값 7,334개를 비교하여 동일함을 확인했습니다. [참조키 변경 목록](SEED_REVIEW_MAPPING.json)은 변경 근거이며 Seed 원본을 대체하는 파일이 아닙니다.
 

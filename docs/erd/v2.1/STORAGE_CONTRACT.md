@@ -1,6 +1,6 @@
 # 최종 v5 저장 경계와 적용 계약
 
-근거: [최종 기획](https://app.notion.com/p/4293c9cbb5a480829c85ce07a0053841), [#52](https://github.com/won-payday/backend/pull/52), [인프라 문서](https://app.notion.com/p/4293c9cbb5a48093a29fd720b625214e), 12/01 담당자 결정. 기존 영구 분석 이력 미저장은 유지하고 PostgreSQL 임시 세션으로 확정. [선택 이유](SESSION_DECISION.md). HTML 첨부본 미대조.
+근거: 최종 기획, [#52](https://github.com/won-payday/backend/pull/52), [인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md), 12/01 담당자 결정. 기존 영구 분석 이력 미저장은 유지하고 PostgreSQL 임시 세션으로 확정. [선택 이유](SESSION_DECISION.md). HTML 첨부본 미대조.
 
 | 데이터 | 진행 중 | 적용 이후 |
 |---|---|---|
@@ -41,4 +41,4 @@
 - API-22는 고객 소유권·멱등 키·요청 지문 확인 후 기존 동일 실행이면 기존 결과 반환(이미 소비된 토큰이어도 재실행 없음). 신규 접수는 고객→계좌→계획/항목/재원→승인→확인행→실행 순 잠금. 유효 확인값 지문·버전·승인·금액·조건·만료 검증 후 확인행 삭제와 PENDING 접수/스냅샷을 동일 트랜잭션에서 처리, 실패 시 둘 다 롤백. UNIQUE(check_ref) 재사용 방어. 사용된 값/다른 키·조건 거절. 실제 금융 실행 전 최신 조건 재검사, 실패 후 새 확인값/새 키로만 재요청. #50 계약 및 #65 구현/다중 WAS·동시성 테스트 후 활성화.
 
 ## 금융기관 동의 저장·조회 경계 (P0)
-- [기능 명세 F02/F03](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit#gid=433101) 기준 consent_scopes, terms_version, consent_expires_at 추가. 확인한 범위·약관·효력 기간만 저장. CONNECTED에는 비어 있지 않은 범위, 약관 버전, 동의·만료 시각이 필요. 서버에서 범위 코드·기관·중복 검증 및 현재 시각에 만료되었거나 철회/미동의/미확인/범위 밖인 조회 거절. 세 기관 모두 유효 동의 및 연결 완료 후 진행. 조회 실패·미보유 구분. 기존 UNIQUE(user_id,institution_code)는 최신 상태 보관용이며 전체 변경 감사 이력은 이번 3개 컬럼의 범위 밖. 약관 효력 기간/전체 이력 정책은 기획 확인. 미연결 Seed 2건은 신규 3컬럼 NULL.
+- 기능 명세 F02/F03 기준 consent_scopes, terms_version, consent_expires_at 추가. 확인한 범위·약관·효력 기간만 저장. CONNECTED에는 비어 있지 않은 범위, 약관 버전, 동의·만료 시각이 필요. 서버에서 범위 코드·기관·중복 검증 및 현재 시각에 만료되었거나 철회/미동의/미확인/범위 밖인 조회 거절. 세 기관 모두 유효 동의 및 연결 완료 후 진행. 조회 실패·미보유 구분. 기존 UNIQUE(user_id,institution_code)는 최신 상태 보관용이며 전체 변경 감사 이력은 이번 3개 컬럼의 범위 밖. 약관 효력 기간/전체 이력 정책은 기획 확인. 미연결 Seed 2건은 신규 3컬럼 NULL.
