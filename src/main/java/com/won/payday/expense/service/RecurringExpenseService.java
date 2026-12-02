@@ -79,19 +79,20 @@ public class RecurringExpenseService {
             BankAccount account=PayrollSettingsService.resolve(accounts,verified,edit.paymentAccountRef());
             String label=edit.counterpartyLabel().strip();
             if(schedule.getId()==null && !edit.active()) throw invalid();
-            if(schedule.getId()==null && schedules.findAllOwnedByUserId(owner).stream().anyMatch(e->
-                    e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive())
+            if(edit.active() && schedules.findAllOwnedByUserId(owner).stream().anyMatch(e->
+                    !Objects.equals(e.getId(),schedule.getId())
+                    && e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive())
                     && Objects.equals(e.getName(),label) && Objects.equals(e.getPaymentAccountId(),account.getId())
                     && Objects.equals(e.getDayOfMonth(),edit.dueDay()) && Objects.equals(e.getAmount(),edit.amountKrw()))) throw conflict();
             boolean differs=schedule.getId()==null || !Objects.equals(schedule.getName(),label)
                 || !Objects.equals(schedule.getAmount(),edit.amountKrw()) || !Objects.equals(schedule.getDayOfMonth(),edit.dueDay())
                 || !Objects.equals(schedule.getPaymentAccountId(),account.getId()) || !Objects.equals(schedule.getActive(),edit.active())
                 || schedule.getConfirmationStatus()!=ExpenseConfirmationStatus.CONFIRMED || schedule.getPaymentMethod()!=PaymentMethod.BANK;
-            if(!differs) continue;
             if(schedule.getEndDate()!=null && schedule.getEndDate().isBefore(anchor) && edit.active()) throw conflict();
             var related=schedule.getId()==null?List.<PlannedCashflow>of():flows.findAllOwnedByUserId(owner).stream()
                 .filter(f->Objects.equals(f.getExpenseScheduleId(),schedule.getId())).toList();
             var open=related.stream().filter(f->f.getStatus()!=PlannedCashflowStatus.PAID && f.getStatus()!=PlannedCashflowStatus.CANCELLED).toList();
+            if(!differs && (!edit.active() || !open.isEmpty())) continue;
             if(open.size()>1 || open.stream().anyMatch(f->!editable(f))) throw conflict();
             boolean sameDate=schedule.getId()!=null && Objects.equals(schedule.getDayOfMonth(),edit.dueDay());
             schedule.setName(label);
@@ -150,10 +151,18 @@ public class RecurringExpenseService {
 
     public boolean ready(long owner,VerifiedSync verified) {
         var accounts=bank.findAllOwnedByUserId(owner);
+        var planned=flows.findAllOwnedByUserId(owner);
+        LocalDate anchor=verified.sourceAsOf().atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate();
         return schedules.findAllOwnedByUserId(owner).stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive()))
+            .filter(e->e.getEndDate()==null || !e.getEndDate().isBefore(anchor))
             .allMatch(e->e.getAmount()!=null && e.getDayOfMonth()!=null && e.getConfirmationStatus()==ExpenseConfirmationStatus.CONFIRMED
-                && e.getPaymentMethod()==PaymentMethod.BANK && accounts.stream().anyMatch(a->Objects.equals(a.getId(),e.getPaymentAccountId())
-                    && PayrollSettingsService.eligible(a,verified)));
+                && e.getPaymentMethod()==PaymentMethod.BANK && e.getPaymentCardId()==null
+                && accounts.stream().anyMatch(a->Objects.equals(a.getId(),e.getPaymentAccountId()) && PayrollSettingsService.eligible(a,verified))
+                && planned.stream().filter(p->Objects.equals(p.getExpenseScheduleId(),e.getId())
+                    && p.getStatus()!=PlannedCashflowStatus.CANCELLED && p.getStatus()!=PlannedCashflowStatus.PAID).count()==1
+                && planned.stream().anyMatch(p->Objects.equals(p.getExpenseScheduleId(),e.getId())
+                    && p.getStatus()==PlannedCashflowStatus.SCHEDULED && p.getExpectedProcessingDate()!=null
+                    && Objects.equals(p.getAmount(),e.getAmount()) && Objects.equals(p.getPaymentAccountId(),e.getPaymentAccountId())));
     }
 
     private boolean editable(PlannedCashflow f) {
@@ -178,7 +187,7 @@ public class RecurringExpenseService {
         if(e==null || e.counterpartyLabel()==null || e.counterpartyLabel().isBlank() || e.counterpartyLabel().length()>100
             || e.amountKrw()==null || e.amountKrw()<0 || e.amountKrw()>9007199254740991L
             || e.dueDay()==null || e.dueDay()<1 || e.dueDay()>31 || e.active()==null || e.purpose()==null
-            || (e.scheduleId()!=null && e.scheduleId().isBlank())) throw invalid();
+            || (e.scheduleId()!=null && e.scheduleId().isBlank())) throw new BusinessException(ErrorCode.INVALID_SCHEDULE);
     }
     private static BusinessException invalid() { return new BusinessException(ErrorCode.INVALID_INPUT); }
     private static BusinessException conflict() { return new BusinessException(ErrorCode.EXPENSE_CONFLICT); }

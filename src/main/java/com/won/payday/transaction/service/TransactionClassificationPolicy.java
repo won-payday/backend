@@ -257,7 +257,8 @@ public class TransactionClassificationPolicy {
     private static Decision unknown(Row row, Long account) {
         // 고객이 모른다고 답한 UNKNOWN과 아직 질문 후보인 NEEDS_CONFIRMATION은 구분한다.
         boolean unanswered = row.category() != TransactionCategory.UNKNOWN
-            || row.classificationStatus() != ClassificationStatus.UNKNOWN;
+            || row.classificationStatus() != ClassificationStatus.UNKNOWN
+            || !Boolean.FALSE.equals(row.sourceConsumption());
         return decision(row, unanswered ? TransactionCategory.NEEDS_CONFIRMATION : TransactionCategory.UNKNOWN,
             unanswered ? ClassificationStatus.NEEDS_CONFIRMATION : ClassificationStatus.UNKNOWN,
             null, null, account, row.ref().source() == Source.CARD ? 0L : null, true, false);

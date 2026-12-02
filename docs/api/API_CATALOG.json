@@ -16,8 +16,8 @@
       "requestFields": "본문 없음",
       "response": "200 Entry (data)",
       "responseModel": "Entry",
-      "errors": "공통 오류",
-      "description": "세 기관의 현재 유효한 동의·연결 및 설정 상태 확인. 어느 기관의 동의가 만료/철회/미연결이면 CONNECT. 필수 설정과 세 기관 연결을 모두 완료해야 분석 가능.",
+      "errors": "SYNC_CONFLICT",
+      "description": "세 기관의 현재 유효한 동의·연결 및 설정 상태 확인. 어느 기관의 동의가 만료/철회/미연결이면 CONNECT. 필수 설정과 세 기관 연결을 모두 완료해야 분석 가능.\n\n모의 정책이 활성화된 경우 현재 유효 동의/조회 그룹과 명시적 API-11 완료 증빙을 대조한다. 변경된 설정/조회 그룹은 SETTINGS로 돌아간다.",
       "priority": "P0",
       "review": null
     },
@@ -96,8 +96,8 @@
       "requestFields": "salaryAccountRef:string, livingAccountRef:string, employer:string, payday:integer, notifications:boolean, paydayShiftRule?:string",
       "response": "200 Settings (data)",
       "responseModel": "Settings",
-      "errors": "ACCOUNT_INELIGIBLE",
-      "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천의 생활비 계좌·알림 동의는 미설정이다. 예시에서 급여계좌를 생활비 계좌로 선택/알림 미동의를 가정하며 기존 데이터에 저장된 값이 아니다.",
+      "errors": "ACCOUNT_INELIGIBLE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
+      "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천의 생활비 계좌·알림 동의는 미설정이다. 예시에서 급여계좌를 생활비 계좌로 선택/알림 미동의를 가정하며 기존 데이터에 저장된 값이 아니다.\n\n회사명은 정규화한 매칭 토큰만 저장한다. 설정 변경 시 기존 임시 분석 버전을 무효화한다. 계좌 참조는 API-05가 반환한 본인 활성 원화 입출금 계좌 참조를 사용한다. 타 고객/없는 참조는 COMMON_404. employer 최대 100자.",
       "priority": "P0",
       "review": null
     },
@@ -112,8 +112,8 @@
       "requestFields": "본문 없음",
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
-      "errors": "공통 오류",
-      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "errors": "CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
+      "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n기존 생활비 정기 일정과 안전하게 확인할 수 있는 모호한 거래만 반환한다. amountKrw 미확인 시 null/UNKNOWN. scheduleId 및 transactionId는 실제 API-08 반환값을 사용한다. 일회성 예상 원천 및 카드·대출·적금 약정은 그대로 별도 유지한다.",
       "priority": "P0",
       "review": null
     },
@@ -128,8 +128,8 @@
       "requestFields": "changes:array",
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
-      "errors": "INVALID_SCHEDULE",
-      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "errors": "INVALID_SCHEDULE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT, IDEMPOTENCY_CONFLICT, EXPENSE_CONFLICT, ACCOUNT_INELIGIBLE",
+      "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n현재 ERD의 expense_schedule은 생활비 전용이다. MVP 편집은 BANK/LIVING과 검증된 결제계좌만 허용한다. 대출·저축 및 카드 일정은 원천 연결 계약 합의 전 EXPENSE_CONFLICT로 차단한다. 요청 1~100건을 원자 처리하고 동일 키·본문은 새 일정을 생성하지 않고 현재 목록을 반환한다. 실제 납부·재원·적용 계획에 연결된 지급 건은 보호한다. 변경 시 임시 분석 무효화.",
       "priority": "P0",
       "review": null
     },
@@ -144,8 +144,8 @@
       "requestFields": "category:string",
       "response": "200 Classification (data)",
       "responseModel": "Classification",
-      "errors": "CLASSIFICATION_CONFLICT",
-      "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+      "errors": "CLASSIFICATION_CONFLICT, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
+      "description": "원거래 금액·날짜·정정 정보 보존. 분석에 영향을 주면 기존 현재 후보를 무효화하고 새 revision 필요; 이미 승인된 과거 계획은 덮어쓰지 않음. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n확정 거래의 다른 분류는 팀 합의 전 CLASSIFICATION_CONFLICT. UNKNOWN은 고객의 명시적 모름 답변이며 예측에서만 제외하고 원거래·실제 계좌 변동은 보존한다. FIXED_SAVING_INVESTMENT는 내부 FIXED_SAVING으로 매핑한다.",
       "priority": "P0",
       "review": null
     },
@@ -160,8 +160,8 @@
       "requestFields": "본문 없음",
       "response": "200 Entry (data)",
       "responseModel": "Entry",
-      "errors": "SETUP_INCOMPLETE, CONSENT_REQUIRED",
-      "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.\n\nCONSENT_REQUIRED(409): 동의 화면으로 돌아간다. SETUP_INCOMPLETE(409): 유효 조회 및 필수 최초 설정을 확인한다. #17/#18 연결 전에는 성공 응답을 반환하지 않는다.",
+      "errors": "SETUP_INCOMPLETE, CONSENT_REQUIRED, SYNC_CONFLICT, IDEMPOTENCY_CONFLICT",
+      "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.\n\nCONSENT_REQUIRED(409): 동의 화면으로 돌아간다. SETUP_INCOMPLETE(409): 유효 조회 및 필수 최초 설정을 확인한다.\n\n현재 유효 조회 그룹, 본인 급여/생활비/회사/알림 설정, 확정된 정기지출과 질문 대상 거래 확인을 검증한 후 명시적 확인 증빙을 저장한다. 같은 키·같은 현재 지문은 재사용하고 변경된 설정은 새 키로 재확인한다.",
       "priority": "P0",
       "review": null
     },
@@ -1491,7 +1491,8 @@
           },
           "employer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 100
           },
           "payday": {
             "type": "integer",
@@ -1538,7 +1539,8 @@
           },
           "employer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 100
           },
           "payday": {
             "type": "integer",
@@ -1584,9 +1586,16 @@
             "minLength": 1
           },
           "amountKrw": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dueDay": {
             "type": "integer",
@@ -1656,7 +1665,8 @@
           },
           "counterpartyLabel": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 100
           },
           "amountKrw": {
             "type": "integer",
@@ -1776,7 +1786,8 @@
             "items": {
               "$ref": "openapi.yaml#/components/schemas/ExpenseEdit"
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 100
           }
         },
         "required": [

@@ -85,7 +85,7 @@ public class PayrollSettingsService {
         if(ref==null || ref.isBlank()) throw new BusinessException(ErrorCode.INVALID_INPUT);
         var found=accounts.stream().filter(a->ref.equals(a.getSourceAccountKey())).toList();
         if(found.size()!=1) throw new BusinessException(ErrorCode.NOT_FOUND);
-        if(!eligible(found.getFirst(),verified)) throw new BusinessException(ErrorCode.INVALID_INPUT,"선택할 수 없는 입출금 계좌입니다.");
+        if(!eligible(found.getFirst(),verified)) throw new BusinessException(ErrorCode.ACCOUNT_INELIGIBLE);
         return found.getFirst();
     }
 
