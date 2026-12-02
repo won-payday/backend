@@ -75,6 +75,8 @@ class V5DebtProjectionTest {
         var data=data(LookupStatus.SUCCESS);
         var loan=mock(LoanRow.class);
         when(loan.id()).thenReturn(10L);
+        when(loan.repayAccountId()).thenReturn(null);
+        when(loan.appliedTermsId()).thenReturn(null);
         when(loan.status()).thenReturn("ACTIVE");
         when(loan.balanceAsOf()).thenReturn(AT);
         when(loan.remainingPrincipal()).thenReturn(amount(l,"remainingPrincipal"));
@@ -123,5 +125,136 @@ class V5DebtProjectionTest {
         assertThrows(IllegalArgumentException.class,()->service.quoteCalculation(scope,data,refs,result,context,"req-other",
                 "foreign-loan",LocalDate.parse((String)q.get("executionDate")),amount(q,"principalAmount"),
                 amount(scenario,"assignedBudget"),amount(scenario,"availableAllocationAmount")));
+    }
+
+    @Test @DisplayName("대출 조회 성공이라도 목록 근거가 누락되거나 최신 건수가 불일치하면 미확인")
+    void incompleteLookupCannotConfirmNoLoan() {
+        var data=data(LookupStatus.SUCCESS);
+        when(data.financeSyncs()).thenReturn(List.of(sync(3L,"BANK-009","LOAN",0),sync(4L,"BANK-010","LOAN",0)));
+        assertNull(service.project(scope,data,refs,NEXT,null).mandatoryNewKrw());
+        when(data.financeSyncs()).thenReturn(syncRows(1,0));
+        assertNull(service.project(scope,data,refs,NEXT,null).mandatoryNewKrw());
+    }
+
+    @Test @DisplayName("정상 조건부 후보·동일 종료일 비용·CALC 및 fact_pack 연결을 검증한다")
+    void eligibleQuoteAndFactPack() throws Exception {
+        var scenario=(Map<?,?>)resource("debt-inputs.json").get("P01");
+        var l=(Map<?,?>)((List<?>)scenario.get("loans")).getFirst();
+        var cases=(List<?>)resource("case-inputs.json").get("cases");
+        var c05=(Map<?,?>)cases.stream().map(x->(Map<?,?>)x).filter(x->"C05".equals(x.get("id")))
+                .findFirst().orElseThrow().get("inputs");
+        // C05는 이전 독립 배분 사례의 필수 납부액이다. 현재 P01 DB 회차별 약정과 동일하다고 가정하지 않는다.
+        var plan=(Map<?,?>)((List<?>)c05.get("plans")).getFirst();
+        long required=amount(plan,"requiredDebt");
+        long budget=amount(scenario,"allocationBudget");
+        LocalDate today=AT.toLocalDate(), due=LocalDate.parse("2026-12-15");
+        LocalDate end=LocalDate.parse((String)scenario.get("comparisonEndDate"));
+        LocalDate orig=LocalDate.parse((String)l.get("originalLoanDate"));
+        var data=data(LookupStatus.SUCCESS);
+        var loan=new LoanRow(10L,21L,3L,30L,orig,amount(l,"originalLoanAmount"),null,"NEW",orig,
+                end,amount(l,"remainingPrincipal"),AT,new BigDecimal(l.get("interestRate").toString()),
+                "FIXED","INSTALLMENT",15,due,0L,true,1L,amount(l,"maximumPartialRepayment"),
+                new BigDecimal(l.get("prepaymentFeeRate").toString()),null,orig,today.plusDays(5),
+                amount(l,"exemptionLimitTotal"),amount(l,"exemptionLimitUsed"),amount(l,"exemptionRemainingAmount"),
+                LocalDate.parse((String)l.get("nextExemptionDate")),"MOCK","ACTIVE",31L,orig,end,null,null,null,null);
+        // TODO: 기대값 팀 확인 필요 — 최소액·만기·금리기간은 정상 경로 검증용 합성 조건이며 시연 약정 수정 아님.
+        when(data.loans()).thenReturn(List.of(loan));
+        when(data.financeSyncs()).thenReturn(syncRows(1,0));
+        var account=(Map<?,?>)((List<?>)scenario.get("accounts")).getFirst();
+        when(data.bankAccounts()).thenReturn(List.of(new BankAccountRow(21L,"0010001","DEMAND_DEPOSIT","ACTIVE",
+                false,amount(account,"balance"),amount(account,"withdrawableAmount"),"KRW",AT,1L)));
+        when(data.paydaySettings()).thenReturn(List.of(new PaydaySettingRow(22L,21L,25,"PREVIOUS_BUSINESS_DAY",21L,true,AT)));
+        when(data.productTerms()).thenReturn(List.of(new ProductTermsRow(30L,31L,"mock-review",orig,null,null,null,
+                "UNKNOWN","{\"source\":\"MOCK_CONTRACT\",\"interest_rate\":0.045,\"quote_source\":\"MOCK_BANK\"}")));
+        when(data.financialProducts()).thenReturn(List.of(new FinancialProductRow(31L,"0010001","모의 상품","LOAN","UNKNOWN","UNKNOWN")));
+        when(data.loanSchedules()).thenReturn(List.of(new LoanScheduleRow(40L,10L,1,due,null,null,null,"SCHEDULED","MOCK",AT)));
+        when(data.plannedCashflows()).thenReturn(List.of(new PlannedCashflowRow(41L,21L,null,null,40L,null,null,
+                "LOAN","TEST-DUE",due,due,null,null,required,"SCHEDULED","ESTIMATED","MOCK",null,null,"OUT")));
+        var quotes=new ArrayList<LoanRepaymentQuoteRow>();
+        for (Object raw : (List<?>)scenario.get("repaymentQuotes")) {
+            var q=(Map<?,?>)raw;
+            quotes.add(new LoanRepaymentQuoteRow(50L+quotes.size(),10L,LocalDate.parse((String)q.get("executionDate")),
+                    amount(q,"principalAmount"),amount(q,"prepaymentFeeAmount"),amount(q,"accruedInterestAmount"),
+                    amount(q,"settlementInterestAmount"),amount(q,"otherSettlementAmount"),amount(q,"totalDebitAmount"),
+                    null,null,OffsetDateTime.parse((String)q.get("quoteAsOf")),OffsetDateTime.parse((String)q.get("quoteValidUntil")),
+                    (String)q.get("quoteSource"),(String)q.get("verificationStatus")));
+        }
+        when(data.loanRepaymentQuotes()).thenReturn(quotes);
+        assembler.registerSources(scope,data,refs);
+        String accountRef=refs.ref("bank",21L), flowRef=refs.ref("flow",41L), loanRef=refs.ref("loan",10L);
+        var ev=refs.evidence(flowRef,"MOCK_BANK",refs.day(due),"estimated","예정 현금흐름");
+        var obligation=row("obligation_ref",flowRef,"kind","LOAN","account_ref",accountRef,"target_ref",null,
+                "due_day",refs.day(due),"required_krw",required,"paid_krw",0L,"existing_funded_krw",0L,
+                "new_required_krw",required,"certainty","estimated","evidence_ids",ev);
+        var days=today.datesUntil(NEXT).map(day->new LivingCashflowCalculator.DailyBalance(accountRef,day,
+                day.isBefore(due)?0L:-required,ev)).toList();
+        var baseline=new LivingCashflowCalculator.Scenario("baseline","estimated",0L,0L,required,0L,
+                due,null,required,days,ev);
+        var cashflow=new V5CashflowProjection.Projection(new LivingCashflowCalculator.Result(baseline,baseline,List.of()),
+                row("allocation_budget_krw",budget,"mandatory_need_krw",required),List.of(),List.of(),
+                List.of(obligation),List.of(),List.of(),LivingCashflowCalculator.POLICY);
+        var context=row("run_id",scope.runId().toString(),"snapshot_id","snapshot-test","revision",1,"data_version",1,
+                "contract_version","5.0.0-review","calculation_policy_version",DebtRepaymentCalculator.POLICY,
+                "score_policy_version","review","currency","KRW","rate_unit","DECIMAL_RATIO","tax_basis","UNKNOWN",
+                "timezone","Asia/Seoul","comparison_end_day",refs.day(end),"next_payday",refs.day(NEXT));
+        var analysis=new V5DebtAnalysis(service,schema);
+        var prepared=analysis.prepare(scope,data,refs,context,cashflow);
+        assertEquals(required,prepared.projection().mandatoryNewKrw());
+        assertEquals(1,prepared.obligations().size());
+        assertEquals(loanRef,prepared.obligations().getFirst().get("target_ref"));
+        assertEquals("estimated",prepared.obligations().getFirst().get("certainty"));
+        assertTrue(prepared.unknowns().isEmpty(),prepared.unknowns().toString());
+        var q002=quotes.get(1);
+        var option=prepared.options().stream().filter(o->refs.ref("quote",q002.id()).equals(o.get("quote_ref")))
+                .findFirst().orElseThrow();
+        assertEquals("CONDITIONAL",option.get("validation_status"));
+        var range=(Map<?,?>)option.get("amount_range");
+        assertEquals(q002.totalDebitAmount(),amount(range,"min_krw"));
+        assertEquals(q002.totalDebitAmount(),amount(range,"max_krw"));
+        assertEquals(q002.totalDebitAmount(),amount(option,"new_allocation_krw"));
+        assertEquals(List.of(),option.get("existing_funding"));
+        var expectedCases=(List<?>)resource("expected-results.json").get("cases");
+        var l12=(Map<?,?>)expectedCases.stream().map(x->(Map<?,?>)x).filter(x->"L12".equals(x.get("id")))
+                .findFirst().orElseThrow().get("expected");
+        var calc=analysis.calculate(scope,data,refs,prepared,"req-cost",row("operation","DEBT_EFFECT",
+                "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),
+                        "execution_day",refs.day(q002.executionDate()),"comparison_end_day",refs.day(end)),
+                "evidence_ids",List.of("ev-"+loanRef)));
+        assertEquals(amount(l12,"comparisonCostDifference"),amount(calc,"amount_krw"));
+        assertEquals("CONDITIONAL",calc.get("status"));
+        var payment=analysis.calculate(scope,data,refs,prepared,"req-required",row("operation","REQUIRED_PAYMENT",
+                "inputs",row("target_ref",flowRef),"evidence_ids",ev));
+        assertEquals(required,amount(payment,"amount_krw"));
+        assertThrows(IllegalArgumentException.class,()->analysis.calculate(scope,data,refs,prepared,"req-foreign",
+                row("operation","DEBT_QUOTE","inputs",row("target_ref","other-loan","amount_krw",q002.principalAmount(),
+                        "execution_day",refs.day(q002.executionDate())),"evidence_ids",ev)));
+        // 형식 fixture의 금융값을 그대로 사용하지 않고 실제 계산과 같은 공통 의무/예산만 연결한다.
+        Map<String,Object> fact;
+        try(var in=getClass().getResourceAsStream("/fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")) {
+            var wire=schema.readObject(new String(Objects.requireNonNull(in).readAllBytes(),StandardCharsets.UTF_8));
+            fact=schema.readObject(schema.writeJson(wire.get("payload")));
+        }
+        var facts=V5RequestAssembler.object(fact.get("facts"));
+        facts.put("allocation_budget_krw",budget);
+        facts.put("available_allocation_krw",budget);
+        facts.put("mandatory_need_krw",required);
+        fact.put("discretionary_krw",budget-required);
+        fact.put("obligations",List.of(obligation));
+        fact.put("existing_funds",List.of());
+        fact.put("options",List.of());
+        fact.put("unknowns",List.of());
+        fact.put("evidence_ids",ev);
+        var sections=new V5RequestAssembler.Sections(List.of(),List.of(),List.of(),List.of(),
+                LivingCashflowCalculator.POLICY,Map.of(),Map.of(),budget,fact,List.of());
+        var combined=analysis.combine(scope,refs,sections,prepared);
+        assertEquals(1,((List<?>)combined.serverFactPack().get("obligations")).size());
+        assertEquals(prepared.options().size(),((List<?>)combined.serverFactPack().get("options")).size());
+        assertEquals(required,amount(V5RequestAssembler.object(combined.serverFactPack().get("facts")),"mandatory_need_krw"));
+        assertEquals(prepared.calculations().size(),combined.calculationResults().size());
+        // 출금 계좌 잔액이 부족하면 외부에서 더 큰 숫자를 넘겨도 후보를 확정할 수 없다.
+        var badAccount=new BankAccountRow(21L,"0010001","DEMAND_DEPOSIT","ACTIVE",false,1L,1L,"KRW",AT,1L);
+        when(data.bankAccounts()).thenReturn(List.of(badAccount));
+        var limited=analysis.prepare(scope,data,refs,context,cashflow);
+        assertTrue(limited.options().isEmpty());
     }
 }

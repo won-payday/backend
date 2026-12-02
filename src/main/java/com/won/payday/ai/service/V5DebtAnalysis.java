@@ -139,7 +139,8 @@ public class V5DebtAnalysis {
             String target,LocalDate date,long principal) {
         var loan=data.loans().stream().filter(l -> Objects.equals(refs.ref("loan",l.id()),target))
                 .findFirst().orElseThrow(()->new IllegalArgumentException("고객 소유 대출 참조 없음"));
-        Long cash=loan.repayAccountId()==null?null:projection.accountBudgetCaps().get(refs.ref("bank",loan.repayAccountId()));
+        Long cash=data.bankAccounts().stream().filter(a -> Objects.equals(a.id(),loan.repayAccountId()))
+                .map(a -> refs.ref("bank",a.id())).findFirst().map(projection.accountBudgetCaps()::get).orElse(null);
         return debt.quoteCalculation(scope,data,refs,projection,context,requestId,target,date,principal,projection.optionalBudgetCap(),cash);
     }
 

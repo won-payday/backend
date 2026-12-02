@@ -295,8 +295,10 @@ public class V5DebtProjection {
         List<String> evidence = new ArrayList<>();
         if (assessed.quote()!=null) evidence.add("ev-"+assessed.quote().ref());
         if (refs.evidenceIds().contains("ev-"+loanRef)) evidence.add("ev-"+loanRef);
-        if (loan.appliedTermsId()!=null && refs.evidenceIds().contains("ev-"+refs.ref("terms",loan.appliedTermsId())))
-            evidence.add("ev-"+refs.ref("terms",loan.appliedTermsId()));
+        if (data.productTerms().stream().anyMatch(t -> Objects.equals(t.id(),loan.appliedTermsId()))) {
+            String termEvidence = "ev-"+refs.ref("terms",loan.appliedTermsId());
+            if (refs.evidenceIds().contains(termEvidence)) evidence.add(termEvidence);
+        }
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("견적 근거 불일치");
         String calculationId = "calc-"+UUID.randomUUID();
         boolean permitted = projection.lookup()==Lookup.AVAILABLE && projection.mandatoryNewKrw()!=null
@@ -309,7 +311,8 @@ public class V5DebtProjection {
                 && date!=null && loan.maturityDate()!=null && !date.isAfter(loan.maturityDate())
                 && date.isBefore(projection.nextPayday()) && loan.repayAccountId()!=null
                 && Objects.equals(loan.overdueAmount(),0L);
-        Long accountCap = loan.repayAccountId()==null ? null : projection.accountBudgetCaps().get(refs.ref("bank",loan.repayAccountId()));
+        Long accountCap = data.bankAccounts().stream().filter(a -> Objects.equals(a.id(),loan.repayAccountId()))
+                .map(a -> refs.ref("bank",a.id())).findFirst().map(projection.accountBudgetCaps()::get).orElse(null);
         boolean candidate = Boolean.TRUE.equals(assessed.feasible()) && permitted && money(accountCap)
                 && assessed.totalDebit()<=accountCap;
         // 원금의 범위/유효일/가용액이 확인된 견적만 조건부 옵션을 반환한다.
@@ -367,8 +370,10 @@ public class V5DebtProjection {
             if (assessment.quote()!=null) evidence.add("ev-"+assessment.quote().ref());
         }
         if (refs.evidenceIds().contains("ev-"+loanRef)) evidence.add("ev-"+loanRef);
-        if (loan.appliedTermsId()!=null && refs.evidenceIds().contains("ev-"+refs.ref("terms",loan.appliedTermsId())))
-            evidence.add("ev-"+refs.ref("terms",loan.appliedTermsId()));
+        if (data.productTerms().stream().anyMatch(t -> Objects.equals(t.id(),loan.appliedTermsId()))) {
+            String termEvidence = "ev-"+refs.ref("terms",loan.appliedTermsId());
+            if (refs.evidenceIds().contains(termEvidence)) evidence.add(termEvidence);
+        }
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("대기 비용 근거 불일치");
         boolean known = comparison.comparisonCostDifference()!=null && projection.lookup()==Lookup.AVAILABLE
                 && evidence.contains("ev-"+loanRef) && money(loan.remainingPrincipal()) && principal<=loan.remainingPrincipal()
