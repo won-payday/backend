@@ -5643,7 +5643,6 @@
           "next": {
             "type": "string",
             "enum": [
-              "INTRO",
               "CONNECT",
               "SETTINGS",
               "DASHBOARD"
@@ -6005,6 +6004,32 @@
               "CONDITIONAL",
               "UNKNOWN"
             ]
+          },
+          "riskGrade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gradeSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OFFICIAL",
+                  "PAYDAY_RULE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6018,7 +6043,9 @@
           "asOf",
           "isSalaryAccount",
           "isLivingAccount",
-          "certainty"
+          "certainty",
+          "riskGrade",
+          "gradeSource"
         ],
         "additionalProperties": false
       },
@@ -6073,6 +6100,18 @@
               }
             ]
           },
+          "riskGrade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "officialRiskGrade": {
             "anyOf": [
               {
@@ -6089,7 +6128,10 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1
+                "enum": [
+                  "OFFICIAL",
+                  "PAYDAY_RULE"
+                ]
               },
               {
                 "type": "null"
@@ -6133,6 +6175,7 @@
           "currency",
           "valuationKrw",
           "internalScore",
+          "riskGrade",
           "officialRiskGrade",
           "gradeSource",
           "classification",

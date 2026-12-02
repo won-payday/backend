@@ -77,7 +77,7 @@ class SavingInvestmentCalculatorTest {
         var date=deposits.stream().filter(d->!d.completed()).findFirst().orElseThrow().day();
         var maturity=LocalDate.parse((String)i.get("maturityDate"));
         var progress=mock(com.won.payday.ai.dto.FinancialSnapshot.SavingsBenefitProgressRow.class);
-        var analysis=new V5SavingInvestmentAnalysis(mock(V5RequestAssembler.class),json,new AssetCompositionCalculator(json));
+        var analysis=new V5SavingInvestmentAnalysis(mock(V5RequestAssembler.class),json,new AssetCompositionCalculator());
         when(progress.recognitionEndDate()).thenReturn(date);
         when(progress.deadline()).thenReturn(date);
         when(progress.recognitionStartDate()).thenReturn(date.plusDays(1));
@@ -110,7 +110,7 @@ class SavingInvestmentCalculatorTest {
     }
     @Test @DisplayName("I04 미분류·분모 0·실제 이체와 매수 가정 구분")
     void score() throws Exception {
-        var scores = new AssetCompositionCalculator(json);
+        var scores = new AssetCompositionCalculator();
         var holding = mock(SecuritiesHoldingRow.class);
         when(holding.productType()).thenReturn((String) input("I04").get("productType"));
         when(holding.riskGrade()).thenReturn(null);
@@ -129,14 +129,24 @@ class SavingInvestmentCalculatorTest {
                 new AssetCompositionCalculator.Position("fund",1000000L,6,false),
                 new AssetCompositionCalculator.Position("living",500000L,null,true)),true);
         assertEquals(0,new BigDecimal("3.5").compareTo(current.score()));
-        var transfer = scores.hypotheticalTransfer(current, 100000L, null, true);
+        var cashSource=AssetCompositionCalculator.TransferSource.CLASSIFIED_CASH;
+        var transfer = scores.hypotheticalTransfer(current, 100000L, null, cashSource);
         assertEquals(current.score(), transfer.score());
         assertEquals(current.distribution(), transfer.distribution());
         assertEquals(current.classified(), transfer.classified());
         assertEquals(current.unclassified(), transfer.unclassified());
         assertEquals(current.excluded(), transfer.excluded());
-        assertEquals(current.classified(),scores.hypotheticalTransfer(current,100000L,6,true).classified());
-        assertTrue(scores.hypotheticalTransfer(current,100000L,6,true).score().compareTo(current.score())>0);
+        assertEquals(current.classified(),scores.hypotheticalTransfer(current,100000L,6,cashSource).classified());
+        assertTrue(scores.hypotheticalTransfer(current,100000L,6,cashSource).score().compareTo(current.score())>0);
+        // TODO: 기대값 팀 확인 필요 — 제외된 입출금 잔액 → 증권 예수금 이동의 보존 관계만 검산한다.
+        var bankSource=AssetCompositionCalculator.TransferSource.EXCLUDED_BANK_CASH;
+        var deposit=scores.hypotheticalTransfer(current,100000L,null,bankSource);
+        assertEquals(current.classified()+100000L,deposit.classified());
+        assertEquals(current.excluded()-100000L,deposit.excluded());
+        assertEquals(current.unclassified(),deposit.unclassified());
+        assertTrue(deposit.score().compareTo(current.score())<0);
+        assertNull(scores.hypotheticalTransfer(current,current.excluded()+1,null,bankSource).score());
+        assertNull(scores.hypotheticalTransfer(current,100000L,null,null).score());
         var incomplete = scores.aggregate(List.of(new AssetCompositionCalculator.Position("stale", null, 1, false)), true);
         assertNull(incomplete.score());
         assertNull(incomplete.classified());
@@ -145,6 +155,46 @@ class SavingInvestmentCalculatorTest {
         assertThrows(IllegalStateException.class, () -> scores.aggregate(List.of(
                 new AssetCompositionCalculator.Position("duplicate", 100L, 1, false),
                 new AssetCompositionCalculator.Position("duplicate", 100L, 1, false)), true));
+    }
+
+    @Test @DisplayName("#56 보통주·국고채·회사채 서비스 규칙 점수와 근거 불일치 미분류")
+    void ruleBasedGrades() {
+        // TODO: 기대값 팀 확인 필요 — 12/02 기획의 등급표(서비스 규칙) 값이며 독립 fixture에는 아직 없다.
+        var scores=new AssetCompositionCalculator();
+        var day=LocalDate.of(2026,11,25);
+        var domestic=scores.classify(holding("STOCK",null),evidence("DOMESTIC_STOCK",null,null,null,"NOT_APPLICABLE",5,"SERVICE_ASSUMPTION"),day);
+        assertEquals(5,domestic.score());
+        assertEquals(2,domestic.grade());
+        assertEquals(AssetCompositionCalculator.GRADE_PAYDAY_RULE,domestic.gradeSource());
+        assertEquals(6,scores.classify(holding("STOCK",null),evidence("FOREIGN_STOCK",null,null,null,"NOT_APPLICABLE",6,"SERVICE_ASSUMPTION"),day).score());
+        assertEquals(1,scores.classify(holding("BOND",null),evidence("GOVERNMENT_BOND",null,null,null,"NOT_APPLICABLE",1,"OFFICIAL"),day).score());
+        assertEquals(2,scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"AA-","한국기업평가","RATED",2,"OFFICIAL"),day).score());
+        assertEquals(3,scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"A+","한국기업평가","RATED",3,"OFFICIAL"),day).score());
+        assertEquals(4,scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"BBB-","한국기업평가","RATED",4,"OFFICIAL"),day).score());
+        assertEquals(5,scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"BB","한국기업평가","RATED",5,"OFFICIAL"),day).score());
+        assertEquals(6,scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"B+","한국기업평가","RATED",6,"OFFICIAL"),day).score());
+        assertEquals(6,scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,null,null,"OFFICIALLY_UNRATED",6,"OFFICIAL"),day).score());
+        // 등급표와 다른 내부 점수, 신용평가사 누락, 상품 유형 불일치, 근거 미확인은 미분류로 남긴다.
+        assertNull(scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"AA-","한국기업평가","RATED",3,"OFFICIAL"),day).score());
+        assertNull(scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,"AA-",null,"RATED",2,"OFFICIAL"),day).score());
+        assertNull(scores.classify(holding("ETF",null),evidence("DOMESTIC_STOCK",null,null,null,"NOT_APPLICABLE",5,"SERVICE_ASSUMPTION"),day).score());
+        assertNull(scores.classify(holding("BOND",null),evidence("DOMESTIC_BOND",null,null,null,"NOT_FOUND",6,"OFFICIAL"),day).score());
+        var fund=scores.classify(holding("FUND",2),evidence("FUND_ETF",2,null,null,"NOT_APPLICABLE",5,"OFFICIAL"),day);
+        assertEquals(5,fund.score());
+        assertEquals(AssetCompositionCalculator.GRADE_OFFICIAL,fund.gradeSource());
+        assertNull(scores.classify(holding("FUND",3),evidence("FUND_ETF",2,null,null,"NOT_APPLICABLE",5,"OFFICIAL"),day).score());
+    }
+
+    private static SecuritiesHoldingRow holding(String type,Integer grade) {
+        return new SecuritiesHoldingRow(1L,1L,1L,null,"CODE","상품",type,null,BigDecimal.ONE,null,1000L,
+                LocalDate.of(2026,11,25),null,true,"UNKNOWN",null,grade,null,10L,20L,null,null);
+    }
+
+    private static com.won.payday.ai.dto.FinancialSnapshot.ProductScoreEvidenceRow evidence(String kind,Integer official,
+            String rating,String agency,String status,int score,String basis) {
+        return new com.won.payday.ai.dto.FinancialSnapshot.ProductScoreEvidenceRow(20L,10L,AssetCompositionCalculator.POLICY,kind,
+                official,rating,agency,status,(short)score,"CLASSIFIED",basis,"https://example.com/evidence",
+                LocalDate.of(2026,11,1),"SCORE:TEST");
     }
 
     @Test @DisplayName("C11 구 원문 비중 검산은 가정 매수이며 현재 구성 점수가 아니다")

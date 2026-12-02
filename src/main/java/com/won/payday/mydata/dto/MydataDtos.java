@@ -63,10 +63,11 @@ public final class MydataDtos {
 
     public record Account(String accountRef, String label, String maskedNumber, Institution institution,
                           String kind, Long balanceKrw, Long withdrawableKrw, String asOf,
-                          boolean isSalaryAccount, boolean isLivingAccount, String certainty) {}
+                          boolean isSalaryAccount, boolean isLivingAccount, String certainty,
+                          Integer riskGrade, String gradeSource) {}
     public record Holding(String holdingRef, String accountRef, String label, String currency,
-                          Long valuationKrw, Integer internalScore, Integer officialRiskGrade, String gradeSource,
-                          String classification, BigDecimal pastReturn, String asOf) {}
+                          Long valuationKrw, Integer internalScore, Integer riskGrade, Integer officialRiskGrade,
+                          String gradeSource, String classification, BigDecimal pastReturn, String asOf) {}
     public record AssetGroup(String kind, Long amountKrw, BigDecimal ratio) {}
     public record AssetDistribution(int score, long amountKrw) {}
     public record Assets(List<Account> accounts, List<Holding> holdings, List<AssetGroup> groups,

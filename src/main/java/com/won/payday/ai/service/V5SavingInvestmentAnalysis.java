@@ -152,7 +152,9 @@ public class V5SavingInvestmentAnalysis {
                 if(classification!=null&&classification.evidenceId()!=null) {
                     scoreRef=refs.ref("score",classification.evidenceId());
                     var er=data.productScoreEvidence().stream().filter(x->Objects.equals(x.id(),classification.evidenceId())).findFirst().orElseThrow();
-                    ev.addAll(evidence(refs,scoreRef,"OFFICIAL_TERMS",refs.day(er.sourceAsOf()),"confirmed","공식 상품 위험등급 및 내부 분류 기준"));
+                    boolean official=AssetCompositionCalculator.GRADE_OFFICIAL.equals(classification.gradeSource());
+                    ev.addAll(evidence(refs,scoreRef,official?"OFFICIAL_TERMS":"SERVICE_ASSUMPTION",refs.day(er.sourceAsOf()),"confirmed",
+                            official?"공식 상품 위험등급 및 내부 분류 기준":"페이데이 서비스 위험등급 규칙"));
                 }
                 assetEvidence.addAll(ev);
                 var source=data.productScoreEvidence().stream().filter(x->Objects.equals(x.id(),h.scoreEvidenceId())&&Objects.equals(x.productId(),h.productId())).findFirst().orElse(null);
@@ -534,18 +536,16 @@ public class V5SavingInvestmentAnalysis {
             return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                     blockers("ASSET_SCORE_SOURCE_UNKNOWN","신규 배정 및 기존 확보금의 자산 포함 관계 확인 필요",strings(o.get("evidence_ids"))),strings(o.get("evidence_ids")));
         var current=scores.snapshot(data,scope.asOf(),bankComplete(data),secComplete(data)).result();
-        // 1점 출금 원천의 포함 여부를 확인하지 못하면 분모를 임의로 늘리지 않는다.
+        // #56(12/02): 입출금 통장은 모두 분모 제외액이다. 출금 계좌 잔액이 제외액으로 확인될 때만 예수금(1점)으로 옮긴다.
         var account=data.bankAccounts().stream().filter(a->Objects.equals(refs.ref("bank",a.id()),o.get("account_ref"))).findFirst().orElse(null);
-        boolean free=account!=null&&data.paydaySettings().size()==1&&data.paydaySettings().getFirst().livingAccountId()!=null
-                &&!Objects.equals(data.paydaySettings().getFirst().livingAccountId(),account.id())
-                &&data.fundReservations().stream().noneMatch(r->Objects.equals(r.accountId(),account.id())&&!Set.of("USED","RELEASED").contains(r.status()))
-                &&data.currentAllocationItems().stream().noneMatch(i->Objects.equals(i.paymentAccountId(),account.id())&&!"COMPLETED".equals(i.status()));
+        long transfer=integer(item.get("amount_krw"));
+        boolean free=account!=null&&"KRW".equals(account.currencyCode())&&money(account.balance())&&transfer<=account.balance();
         var ev=strings(o.get("evidence_ids"));
         if(!free||current.score()==null)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
-                blockers("ASSET_SCORE_SOURCE_UNKNOWN","출금 자산의 분모 포함 여부 확인 필요",ev),ev);
-        var after=scores.hypotheticalTransfer(current,integer(item.get("amount_krw")),null,true);
+                blockers("ASSET_SCORE_SOURCE_UNKNOWN","출금 계좌 잔액 확인 필요",ev),ev);
+        var after=scores.hypotheticalTransfer(current,transfer,null,AssetCompositionCalculator.TransferSource.EXCLUDED_BANK_CASH);
         if(after.score()==null)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
-                blockers("ASSET_SCORE_SOURCE_UNKNOWN","분류된 원화 현금 잔액 확인 필요",ev),ev);
+                blockers("ASSET_SCORE_SOURCE_UNKNOWN","제외된 입출금 잔액 확인 필요",ev),ev);
         var all=new LinkedHashSet<>(strings(prepared.currentAssetScore().get("evidence_ids")));all.addAll(ev);
         var effect=row("metric","POST_DEPOSIT_SCORE","amount_krw",null,"score",after.score(),"comparison_end_day",number(item.get("execution_day")),
                 "tax_basis","UNKNOWN","certainty","conditional","evidence_refs",List.copyOf(all));

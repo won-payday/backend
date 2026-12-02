@@ -12,6 +12,7 @@ import com.won.payday.account.repository.LoanRepository;
 import com.won.payday.account.repository.SavingsContractRepository;
 import com.won.payday.account.repository.SecuritiesAccountRepository;
 import com.won.payday.account.repository.SecuritiesHoldingRepository;
+import com.won.payday.global.domain.FinanceEnums.ContractStatus;
 import com.won.payday.mydata.dto.MydataDtos.Account;
 import com.won.payday.mydata.dto.MydataDtos.AssetGroup;
 import com.won.payday.mydata.dto.MydataDtos.AssetDistribution;
@@ -32,6 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import static com.won.payday.ai.service.AssetCompositionCalculator.CASH_GRADE;
+import static com.won.payday.ai.service.AssetCompositionCalculator.GRADE_PAYDAY_RULE;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -73,9 +76,15 @@ public class MockAssetReader {
                 for(var a:banks) accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),null,Institution.BANK,"BANK",
                         money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),
                         setting!=null&&Objects.equals(setting.getSalaryAccountId(),a.getId()),
-                        setting!=null&&Objects.equals(setting.getLivingAccountId(),a.getId()),certainty(a.getBalance())));
-                for(var a:saves) accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),null,Institution.BANK,"SAVING",
-                        money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),false,false,certainty(a.getBalance())));
+                        setting!=null&&Objects.equals(setting.getLivingAccountId(),a.getId()),certainty(a.getBalance()),
+                        Boolean.FALSE.equals(a.getIsMinus())?CASH_GRADE:null,Boolean.FALSE.equals(a.getIsMinus())?GRADE_PAYDAY_RULE:null));
+                for(var a:saves) {
+                    // 원금형 예적금만 현금성 6등급(내부 1점)으로 표시한다. 점수 계산과 같은 조건이다.
+                    boolean cashLike=a.getStatus()==ContractStatus.ACTIVE&&a.getProductType()!=null;
+                    accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),null,Institution.BANK,"SAVING",
+                            money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),false,false,certainty(a.getBalance()),
+                            cashLike?CASH_GRADE:null,cashLike?GRADE_PAYDAY_RULE:null));
+                }
                 cash=sum(banks.stream().map(BankAccount::getBalance).toList());
                 savings=sum(saves.stream().map(SavingsContract::getBalance).toList());
             }
@@ -94,15 +103,15 @@ public class MockAssetReader {
                     && owned.stream().allMatch(a->ref(a.getSourceHoldingKey()) && byId.containsKey(a.getAccountId())
                             && matches(holdingProof,a.getSyncId(),a.getValuationAt()))) {
                 for(var a:secs) accounts.add(new Account(a.getSourceAccountKey(),"모의 증권계좌 (예수금)",null,Institution.SECURITIES,
-                        "SECURITIES",money(a.getCashBalance()),money(a.getWithdrawableAmount()),time(a.getValuationAt()),false,false,certainty(a.getCashBalance())));
+                        "SECURITIES",money(a.getCashBalance()),money(a.getWithdrawableAmount()),time(a.getValuationAt()),false,false,certainty(a.getCashBalance()),
+                        CASH_GRADE,GRADE_PAYDAY_RULE));
                 for(var a:owned) {
                     if(Boolean.FALSE.equals(a.getIsExecution())) continue;
                     holdingIds.put(a.getSourceHoldingKey(),a.getId());
-                    Integer grade=a.getRiskGrade();
-                    if(grade!=null&&(grade<1||grade>6)) grade=null;
+                    // 근거 대조 전 원천 등급은 확인되지 않은 값이므로 노출하지 않는다.
                     holdingRows.add(new Holding(a.getSourceHoldingKey(),byId.get(a.getAccountId()).getSourceAccountKey(),
-                            label(a.getProductName()),"KRW",money(a.getValuationAmount()),null,grade,
-                            grade==null?null:a.getRiskGradeSource(),"UNCLASSIFIED",a.getHistoricalReturnRatio(),time(a.getValuationAt())));
+                            label(a.getProductName()),"KRW",money(a.getValuationAmount()),null,null,null,
+                            null,"UNCLASSIFIED",a.getHistoricalReturnRatio(),time(a.getValuationAt())));
                 }
                 cash=add(cash,sum(secs.stream().map(SecuritiesAccount::getCashBalance).toList()));
                 investment=owned.stream().anyMatch(a->a.getIsExecution()==null)?null:
@@ -141,8 +150,10 @@ public class MockAssetReader {
                 holdingRows=holdingRows.stream().map(h->{
                     var classification=composition.holdings().get(holdingIds.get(h.holdingRef()));
                     if(classification==null||classification.score()==null)return h;
+                    boolean official=AssetCompositionCalculator.GRADE_OFFICIAL.equals(classification.gradeSource());
                     return new Holding(h.holdingRef(),h.accountRef(),h.label(),h.currency(),h.valuationKrw(),
-                            classification.score(),classification.grade(),h.gradeSource(),"CLASSIFIED",h.pastReturn(),h.asOf());
+                            classification.score(),classification.grade(),official?classification.grade():null,
+                            classification.gradeSource(),"CLASSIFIED",h.pastReturn(),h.asOf());
                 }).toList();
             }
         }
