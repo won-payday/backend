@@ -93,8 +93,9 @@ public final class DebtRepaymentCalculator {
     public Long waitingInterest(long principal, BigDecimal rate, LocalDate from, LocalDate to) {
         if (!positive(principal) || !rate(rate) || from == null || to == null || to.isBefore(from)) return null;
         long days = ChronoUnit.DAYS.between(from, to);
-        return BigDecimal.valueOf(principal).multiply(rate).multiply(BigDecimal.valueOf(days))
-                .divide(BigDecimal.valueOf(365), 0, RoundingMode.HALF_UP).longValueExact();
+        BigDecimal result = BigDecimal.valueOf(principal).multiply(rate).multiply(BigDecimal.valueOf(days))
+                .divide(BigDecimal.valueOf(365), 0, RoundingMode.HALF_UP);
+        return result.compareTo(BigDecimal.valueOf(MAX_KRW)) > 0 ? null : result.longValueExact();
     }
 
     /**
@@ -104,7 +105,7 @@ public final class DebtRepaymentCalculator {
     public Comparison compare(List<Quote> quotes, String loanRef, long principal, LocalDate today,
                               LocalDate waitingDate, LocalDate comparisonEnd, BigDecimal rate, OffsetDateTime now) {
         var unknown = new Comparison(null, null, null, null, comparisonEnd, true);
-        if (today == null || waitingDate == null || comparisonEnd == null
+        if (now == null || today == null || waitingDate == null || comparisonEnd == null
                 || !waitingDate.isAfter(today) || comparisonEnd.isBefore(waitingDate)
                 || !today.equals(now.atZoneSameInstant(SEOUL).toLocalDate())) return unknown;
         var first = assess(quotes, loanRef, today, principal, now, MAX_KRW, MAX_KRW);

@@ -55,7 +55,7 @@ class DebtRepaymentCalculatorTest {
             assertEquals(exp.get("feasible"),result.feasible(),id);
             assertEquals(QuoteStatus.INFEASIBLE,result.status());
         }
-        assertEquals(true,expected("L09").get("doNotDoubleCountAccruedInterest"));
+        assertEquals(Boolean.TRUE,expected("L09").get("doNotDoubleCountAccruedInterest"));
     }
 
     @Test @DisplayName("L02·L12: 6일 대기 이자와 비용 차이를 독립 기대값으로 검산")
@@ -111,6 +111,15 @@ class DebtRepaymentCalculatorTest {
             String status=(String)((Map<?,?>)data.get("dataLookupStatus")).get("loan");
             assertEquals(exp.get(key),calculator.lookup(status,((List<?>)data.get("loans")).size()).name());
         }
+    }
+
+    @Test @DisplayName("L01: 기존 독립 면제 한도 기대값과 대조")
+    void remainingExemption() throws Exception {
+        var in=input("L01"); var exp=expected("L01");
+        long total=BigDecimal.valueOf(amount(in,"originalPrincipal"))
+                .multiply(new BigDecimal(in.get("annualLimitRate").toString())).longValueExact();
+        assertEquals(amount(exp,"remainingExemption"),calculator.remainingExemption(total,amount(in,"used"),
+                amount(exp,"remainingExemption")));
     }
 
     @Test @DisplayName("불명확한 납부·기존재원, 타 대출 및 중복 견적은 보류")
