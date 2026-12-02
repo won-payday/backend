@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -173,12 +174,21 @@ class MockMydataPostgresIntegrationTest {
     void payrollIdentityAndPrincipal() throws Exception {
         Customer p01 = customer("P01");
         Customer p02 = customer("P02");
-        String salaryId = "P01-SAL-20261125";
+        var fixture = JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray());
+        var salaryInputs = fixture.required("p01ReservationInputs");
+        var salaryAccount = fixture.required("salaryAccount");
+        long deposit = salaryInputs.required("salaryAmount").asLong();
+        long plannedSavings = salaryInputs.required("plannedSavingsAmount").asLong();
+        long existingSavings = fixture.required("reservations").required("P01").required("remainingAmount").asLong();
+        long availableBalance = Math.min(salaryAccount.required("balance").asLong(),
+                salaryAccount.required("withdrawableAmount").asLong());
+        String salaryId = salaryInputs.required("salaryTransactionKey").asText();
         String salaryPath = "/salaries/" + salaryId;
         var event = new java.util.HashMap<String, Object>(Map.of(
-                "eventId", "payroll-event-1", "accountRef", "P01-B001", "transactionRef", salaryId,
+                "eventId", "payroll-event-1", "accountRef", salaryAccount.required("key").asText(), "transactionRef", salaryId,
                 "payerLabel", "MOCK_EMPLOYER_P01", "postedAt", "2026-11-25T09:00:00+09:00",
-                "amountKrw", 3_200_000, "kind", "SALARY"));
+                "amountKrw", deposit, "kind", "SALARY"));
         String institution = "Bearer " + MOCK_PAYROLL_TOKEN;
         payrollEvent(p01.token(), event, 403);
         mvc.perform(get("/api/v1" + salaryPath).header("Authorization", institution))
@@ -195,10 +205,11 @@ class MockMydataPostgresIntegrationTest {
         var salary = data(read(p01, salaryPath, 200));
         assertEquals("ELIGIBLE", salary.get("eligibility"));
         assertEquals("2026-11-25", salary.get("creditedDate"));
-        assertEquals(3_200_000L, ((Number) salary.get("selectableMaxKrw")).longValue());
+        assertEquals(Math.min(deposit, availableBalance - existingSavings),
+                ((Number) salary.get("selectableMaxKrw")).longValue());
         var principal = salaryPrincipal.requirePrincipal(p01.id(), salaryId, 2_900_000);
         assertEquals(300_000L, principal.unallocatedKrw());
-        assertEquals(3_200_000L, principal.depositKrw());
+        assertEquals(deposit, principal.depositKrw());
         read(p01, "/salaries/P01-BONUS-20261125", 404);
 
         var matched = data(payrollEvent(institution, event, 200));
@@ -207,12 +218,12 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(false, matched.get("notificationSent"));
         event.put("postedAt", "2026-11-25T00:00:00Z");
         assertEquals(matched, data(payrollEvent(institution, event, 200)));
-        event.put("amountKrw", 3_199_999);
+        event.put("amountKrw", deposit - 1);
         assertEquals("EVENT_CONFLICT", error(payrollEvent(institution, event, 409)));
         event.put("eventId", "payroll-event-2");
         assertEquals("UNCONFIRMED", data(payrollEvent(institution, event, 200)).get("state"));
         event.put("eventId", "payroll-event-3");
-        event.put("amountKrw", 3_200_000);
+        event.put("amountKrw", deposit);
         assertEquals("MATCHED", data(payrollEvent(institution, event, 200)).get("state"));
         event.put("eventId", "payroll-event-bonus");
         event.put("kind", "BONUS");
@@ -220,13 +231,15 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(1L, jdbc.queryForObject(
                 "SELECT count(*) FROM payday_notification WHERE user_id=? AND status='PENDING'", Long.class, p01.id()));
 
-        jdbc.update("UPDATE fund_reservation SET reserved_amount=300000, remaining_amount=300000 WHERE user_id=?",
-                p01.id());
+        // 예정 적금 전액을 확보한 경우를 기존 P01 입력값으로 재현한다. 기존 Seed는 테스트 종료 시 복구된다.
+        jdbc.update("UPDATE fund_reservation SET reserved_amount=?, remaining_amount=? WHERE user_id=?",
+                plannedSavings, plannedSavings, p01.id());
         em.clear();
         var restricted = data(read(p01, salaryPath, 200));
-        assertEquals(3_150_000L, ((Number) restricted.get("selectableMaxKrw")).longValue());
+        long expectedLimit = availableBalance - plannedSavings;
+        assertEquals(expectedLimit, ((Number) restricted.get("selectableMaxKrw")).longValue());
         var tooHigh = assertThrows(BusinessException.class,
-                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, 3_150_001));
+                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, expectedLimit + 1));
         assertEquals(ErrorCode.INSUFFICIENT_FUNDS, tooHigh.getErrorCode());
     }
 

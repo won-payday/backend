@@ -5,6 +5,7 @@ import static com.won.payday.global.domain.FinanceEnums.ReservationStatus.ACTIVE
 import static com.won.payday.global.domain.FinanceEnums.TransactionCategory.SALARY;
 import static com.won.payday.global.domain.FinanceEnums.TransactionDirection.IN;
 import static com.won.payday.payday.dto.SalaryDtos.Eligibility.ELIGIBLE;
+import static com.won.payday.payday.dto.SalaryDtos.Eligibility.UNAVAILABLE;
 import static com.won.payday.payday.dto.SalaryDtos.Eligibility.UNCONFIRMED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -71,6 +72,28 @@ class SalaryPrincipalServiceTest {
         assertEquals(150_000L, service.requirePrincipal(OWNER, REFERENCE, 3_050_000L).unallocatedKrw());
         assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
                 () -> service.requirePrincipal(OWNER, REFERENCE, 3_050_001L)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("확인된 확보금이 가용액을 초과하면 0원이며 이후의 미확인은 계속 확인한다")
+    void separatesKnownZeroFromUnknownReservations() {
+        ownedSalary();
+        verifiedSalary();
+        var overdrawn = reservation(9L);
+        when(overdrawn.getReservedAmount()).thenReturn(3_400_000L);
+        when(overdrawn.getRemainingAmount()).thenReturn(3_400_000L);
+        when(reservations.findByUserIdAndAccountId(OWNER, ACCOUNT)).thenReturn(List.of(overdrawn));
+        var detail = service.get(OWNER, REFERENCE);
+        assertEquals(UNAVAILABLE, detail.eligibility());
+        assertEquals(0L, detail.selectableMaxKrw());
+        assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
+                () -> service.requirePrincipal(OWNER, REFERENCE, 1L)).getErrorCode());
+
+        var unknown = reservation(10L);
+        when(unknown.getRemainingAmount()).thenReturn(null);
+        when(reservations.findByUserIdAndAccountId(OWNER, ACCOUNT)).thenReturn(List.of(overdrawn, unknown));
+        assertEquals(UNCONFIRMED, service.get(OWNER, REFERENCE).eligibility());
+        assertNull(service.get(OWNER, REFERENCE).selectableMaxKrw());
     }
 
     @Test

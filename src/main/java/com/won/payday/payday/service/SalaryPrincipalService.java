@@ -125,8 +125,7 @@ public class SalaryPrincipalService {
                     || reserve.getAsOf() == null || reserve.getAsOf().isAfter(asOf)
                     || reserve.getPlannedCashflowId() != null && !scheduled.add(reserve.getPlannedCashflowId()))
                 return null;
-            if (reserve.getRemainingAmount() > free) return null;
-            free -= reserve.getRemainingAmount();
+            free = Math.max(0, free - reserve.getRemainingAmount());
         }
         return Math.min(txn.getAmount(), free);
     }
