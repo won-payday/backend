@@ -70,7 +70,7 @@ class V5CashflowProjectionTest {
         var result = project(true, false);
         var expected = fixture("expected-results.json", "P01-CASH", "expected");
         var savingExpected = fixture("expected-results.json", "S03", "expected");
-        assertFalse(result.calculation().unresolved());
+        assertFalse(result.calculation().unresolved(), () -> String.join("; ", result.calculation().unknownReasons()));
         assertEquals(amount(expected, "livingReserve"),
                 ((Number) result.factFields().get("baseline_cash_need_krw")).longValue());
         assertEquals("conditional", result.calculation().baseline().certainty());
@@ -109,10 +109,26 @@ class V5CashflowProjectionTest {
         return project(includesUnpaid, lookupFailed, false);
     }
 
+    @Test
+    @DisplayName("원천 P01처럼 생활비 계좌와 미납 포함 여부가 미확인이면 보류한다")
+    void missingOriginalSeedSettingsRemainUnknown() throws Exception {
+        var result = project(null, false, false, null);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+        assertTrue(result.calculation().unknownReasons().contains("생활비 계좌 미설정"));
+        assertTrue(result.calculation().unknownReasons().contains("카드 청구·미납 포함 여부 또는 결제일 미확인"));
+    }
+
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
                                                     boolean pendingMatch) throws Exception {
-        // P01을 축소한 검산 입력. 설정·거래분류·예정 지출은 확인 완료 상태를 명시한다.
-        // 실제 Seed의 미확인 청구 포함 여부를 변경하거나 실제 고객 확인으로 승격하지 않는다.
+        return project(includesUnpaid, lookupFailed, pendingMatch, 1L);
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+                                                    boolean pendingMatch, Long livingAccountId) throws Exception {
+        // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
+        // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
+        // 원본 P01의 미확인 설정이나 청구 포함 여부를 수정하거나 실제 고객 확인으로 승격하지 않는다.
         var seed = resource("v2.1/seed-read-expected.json");
         var inputs = (Map<?, ?>) seed.get("p01ReservationInputs");
         var balance = (Map<?, ?>) seed.get("salaryAccount");
@@ -129,7 +145,7 @@ class V5CashflowProjectionTest {
         when(data.bankAccounts()).thenReturn(List.of(new BankAccountRow(1L, "0010001", "DEMAND_DEPOSIT",
                 "ACTIVE", false, amount(balance, "balance"), amount(balance, "withdrawableAmount"), "KRW", AT, 3L)));
         when(data.paydaySettings()).thenReturn(List.of(new PaydaySettingRow(2L, 1L, 25,
-                "PREVIOUS_BUSINESS_DAY", 1L, true, AT)));
+                "PREVIOUS_BUSINESS_DAY", livingAccountId, true, AT)));
         when(data.financeSyncs()).thenReturn(List.of(new FinanceSyncRow(3L, "0010001", "BANK", null,
                 "MOCK_MYDATA", null, "SUCCESS", AT, AT, null, null, null, true)));
         List<BankTransactionRow> transactions = new ArrayList<>();
@@ -162,9 +178,17 @@ class V5CashflowProjectionTest {
         when(saving.id()).thenReturn(40L);
         when(saving.paymentAccountId()).thenReturn(1L);
         when(data.savingsContracts()).thenReturn(List.of(saving));
-        var rent = expense(50L);
-        var tel = expense(51L);
-        var variableExpense = expense(52L);
+        // 기존 P01 원천 세 건은 모두 BANK 출금이며 카드 FK가 없다.
+        // Mockito의 Long 기본값 0L은 null이 아니므로 실제 레코드로 표현한다.
+        var rent = new ExpenseScheduleRow(50L, 1L, null, amount(p01, "fixedRent"),
+                "RECURRING", 26, null, LocalDate.parse("2026-08-01"), null, "BANK", "MOCK",
+                "CONFIRMED", true);
+        var tel = new ExpenseScheduleRow(51L, 1L, null, amount(p01, "telecom"),
+                "RECURRING", 27, null, LocalDate.parse("2026-08-01"), null, "BANK", "MOCK",
+                "CONFIRMED", true);
+        var variableExpense = new ExpenseScheduleRow(52L, 1L, null,
+                ((Number) variable.getFirst()).longValue(), "ONE_TIME", null, LocalDate.parse("2026-12-04"),
+                null, null, "BANK", "MOCK", "ESTIMATED", true);
         when(data.expenseSchedules()).thenReturn(List.of(rent, tel, variableExpense));
         var planned = List.of(
                 flow(60L, 50L, null, null, "EXPENSE", "rent", "2026-11-26", "2026-11-26",
@@ -194,13 +218,6 @@ class V5CashflowProjectionTest {
                 Optional.of(new V5ReservationProjection.SyntheticScope(1L, "P01-20261125", AT)));
         return service.project(new V5RequestAssembler.Scope(1, run, 1, AT), data, 13L,
                 salaryAmount, refs, verified);
-    }
-
-    private ExpenseScheduleRow expense(long id) {
-        var row = mock(ExpenseScheduleRow.class);
-        when(row.id()).thenReturn(id);
-        when(row.active()).thenReturn(true);
-        return row;
     }
 
     private PlannedCashflowRow flow(long id, Long expense, Long bill, Long saving, String kind, String key,
