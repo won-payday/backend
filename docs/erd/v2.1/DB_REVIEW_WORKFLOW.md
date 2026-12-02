@@ -1,6 +1,6 @@
 # DB 검증 및 기존 DEV 최초 적용 (#13)
 
-> 검토 기준: #48 ERD v2.1 및 #16/#17 추가 제안(40개 테이블/652개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
+> 검토 기준: #48 ERD v2.1 및 #16/#17 추가 제안(40개 테이블/654개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
 
 ## 1. 무엇이 다른가요?
 
@@ -14,7 +14,7 @@
 
 ### 카탈로그 대조
 
-- 40개 테이블, 652개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 9개), PK 40개, 단일 FK 116개, UNIQUE 49개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 39개를 확인한다. #66의 Hibernate 생성 테스트는 230개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 230개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
+- 40개 테이블, 654개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 9개), PK 40개, 단일 FK 116개, UNIQUE 49개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 39개를 확인한다. #66의 Hibernate 생성 테스트는 230개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 230개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
 - 복합 FK 12개(계좌/고객·상품/약정·계획/버전 소유 관계), 부분 UNIQUE INDEX 4개(유효 승인/진행 중 실행/확보금 연결/이전 항목 연결)는 별도 보완 SQL을 사용한다. 정확히 존재하는 것은 생략한다. 잘못된 동일 이름/제약, 기존 데이터, 권한 불일치 시 실패·롤백한다. 참고 DDL 전체 재실행, 제약 임의 삭제 금지.
 - 일반 인덱스 11개 및 부분 인덱스 4개는 최신 참고 DDL의 15개 인덱스 기준이다. DB에서 실제로 생성된 것인지 검증한다. 새 확장/의존성은 설치하지 않는다.
 

@@ -1,6 +1,8 @@
 package com.won.payday.expense.service;
 
+import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.domain.CardUsage;
+import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.account.repository.CardUsageRepository;
 import com.won.payday.expense.dto.ExpenseDtos.Category;
 import com.won.payday.expense.dto.ExpenseDtos.Classification;
@@ -24,8 +26,12 @@ import com.won.payday.transaction.service.TransactionClassificationPolicy;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Row;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,6 +43,7 @@ public class ExpenseClassificationService {
     private final VerifiedTransactionReader verified;
     private final MockMydataService mydata;
     private final BankTransactionRepository bank;
+    private final BankAccountRepository accounts;
     private final CardUsageRepository card;
     private final TransactionMatchRepository matches;
     private final TransactionClassificationPolicy policy;
@@ -49,18 +56,56 @@ public class ExpenseClassificationService {
         var candidates=batch.decisions().stream().filter(d->d.status()==ClassificationStatus.NEEDS_CONFIRMATION)
             .map(d->d.ref()).collect(java.util.stream.Collectors.toSet());
         var rows=new ArrayList<Unclear>();
-        for(var t:bank.findAllOwnedByUserId(owner)) {
+        var bankRows=bank.findAllOwnedByUserId(owner);
+        var owned=accounts.findAllOwnedByUserId(owner);
+        for(var t:bankRows) {
             Row row=bankRow(t);
-            if(candidates.contains(row.ref()) && confirmable(row,links) && t.getExpenseScheduleId()==null)
-                rows.add(new Unclear(ref(owner,row.ref()),t.getTransDate(),t.getMemoMasked()==null||t.getMemoMasked().isBlank()?"용도 확인 필요":t.getMemoMasked(),t.getAmount()));
+            if(candidates.contains(row.ref()) && confirmable(row,links) && t.getExpenseScheduleId()==null) {
+                Integer day=recurringDay(t,bankRows);
+                rows.add(new Unclear(ref(owner,row.ref()),t.getTransDate(),t.getMemoMasked()==null||t.getMemoMasked().isBlank()?"용도 확인 필요":t.getMemoMasked(),
+                    t.getAmount(),accountRef(owned,t.getAccountId()),day,day==null?ONE_OFF_CHOICES:RECURRING_CHOICES));
+            }
         }
         for(var t:card.findAllOwnedByUserId(owner)) {
             Row row=cardRow(t);
             if(candidates.contains(row.ref()) && confirmable(row,links))
-                rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount()));
+                rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount(),null,null,CARD_CHOICES));
         }
         requireSameSync(owner,batch);
         return List.copyOf(rows);
+    }
+
+    // 화면에 먼저 보여줄 선택지. '잘 모르겠어요'(UNKNOWN)는 화면이 항상 덧붙이며 API-10은 전체 분류를 허용한다.
+    private static final List<Category> RECURRING_CHOICES=List.of(Category.FIXED_LIVING,Category.FIXED_SAVING_INVESTMENT,
+        Category.FIXED_DEBT,Category.TRANSFER_DUPLICATE);
+    private static final List<Category> ONE_OFF_CHOICES=List.of(Category.VARIABLE_INCLUDED,Category.VARIABLE_EXCLUDED,
+        Category.TRANSFER_DUPLICATE);
+    private static final List<Category> CARD_CHOICES=List.of(Category.VARIABLE_INCLUDED,Category.VARIABLE_EXCLUDED,
+        Category.FIXED_LIVING);
+
+    /**
+     * 같은 통장에서 같은 상대(없으면 마스킹 메모)에게 같은 금액이 두 달 이상 나갔으면 반복 출금으로 본다.
+     * 가장 자주 나온 날짜를 반복일로 쓰고, 횟수가 같으면 최근 날짜를 쓴다. 판단 근거가 없으면 null.
+     */
+    static Integer recurringDay(BankTransaction target,List<BankTransaction> all) {
+        String key=recurrenceKey(target);
+        if(key==null || target.getAmount()==null) return null;
+        var same=all.stream().filter(t->t.getDirection()==TransactionDirection.OUT && t.getDedupStatus()==DedupStatus.CONFIRMED
+            && t.getReversalOfId()==null && t.getTransDate()!=null && Objects.equals(t.getAccountId(),target.getAccountId())
+            && Objects.equals(t.getAmount(),target.getAmount()) && key.equals(recurrenceKey(t))).toList();
+        if(same.stream().map(t->YearMonth.from(t.getTransDate())).distinct().count()<2) return null;
+        Map<Integer,Long> counts=new HashMap<>();
+        same.forEach(t->counts.merge(t.getTransDate().getDayOfMonth(),1L,Long::sum));
+        return same.stream().max(Comparator.<BankTransaction>comparingLong(t->counts.get(t.getTransDate().getDayOfMonth()))
+            .thenComparing(BankTransaction::getTransDate)).map(t->t.getTransDate().getDayOfMonth()).orElse(null);
+    }
+    private static String recurrenceKey(BankTransaction t) {
+        if(t.getCounterpartyToken()!=null && !t.getCounterpartyToken().isBlank()) return "token:"+t.getCounterpartyToken();
+        if(t.getMemoMasked()!=null && !t.getMemoMasked().isBlank()) return "memo:"+t.getMemoMasked().strip();
+        return null;
+    }
+    private static String accountRef(List<BankAccount> owned,Long id) {
+        return owned.stream().filter(a->Objects.equals(a.getId(),id)).map(BankAccount::getSourceAccountKey).findFirst().orElse(null);
     }
 
     @Transactional

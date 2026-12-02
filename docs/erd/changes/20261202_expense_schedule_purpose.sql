@@ -20,6 +20,9 @@ LOCK TABLE public.expense_schedule, public.planned_cashflow IN ACCESS EXCLUSIVE 
 CREATE TEMP TABLE payday_expense_expected (LIKE public.expense_schedule) ON COMMIT DROP;
 ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS purpose varchar(32);
 ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS origin_cashflow_id bigint;
+-- #17 후속: 세부 항목·거래처 컬럼이 이미 있는 DB에서도 같은 허용 CHECK를 비교할 수 있게 한다(이 SQL은 두 컬럼을 추가하지 않는다).
+ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS item_type varchar(32);
+ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS counterparty_label varchar(100);
 ALTER TABLE pg_temp.payday_expense_expected ADD CONSTRAINT ck_expected_old CHECK (
     (amount >= 0) AND
     (schedule_type IN ('RECURRING', 'ONE_TIME')) AND
@@ -43,7 +46,10 @@ ALTER TABLE pg_temp.payday_expense_expected
     ADD CHECK (source_type IN ('HISTORY_INFERRED','MOCK','USER_INPUT')),
     ADD CHECK (confirmation_status IN ('CONFIRMED','ESTIMATED','UNKNOWN')),
     ADD CHECK (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER')),
-    ADD CHECK (purpose IN ('CARD','DEBT','LIVING','OTHER','SAVING_INVESTMENT'));
+    ADD CHECK (purpose IN ('CARD','DEBT','LIVING','OTHER','SAVING_INVESTMENT')),
+    -- #17 후속: Hibernate가 item_type enum 컬럼에 만드는 단일 컬럼 CHECK(선언 순서·정렬 순서)만 추가로 허용한다.
+    ADD CHECK (item_type IN ('RENT','MAINTENANCE_FEE','GAS','ELECTRICITY','WATER','TELECOM','INSURANCE','LIVING_TRANSFER','LIVING_OTHER','CARD_BILL','SAVINGS_AUTO_DEPOSIT','SECURITIES_TRANSFER','SAVING_INVESTMENT_OTHER','LOAN_INSTALLMENT','DEBT_OTHER','OTHER')),
+    ADD CHECK (item_type IN ('CARD_BILL','DEBT_OTHER','ELECTRICITY','GAS','INSURANCE','LIVING_OTHER','LIVING_TRANSFER','LOAN_INSTALLMENT','MAINTENANCE_FEE','OTHER','RENT','SAVINGS_AUTO_DEPOSIT','SAVING_INVESTMENT_OTHER','SECURITIES_TRANSFER','TELECOM','WATER'));
 
 DO $upgrade$
 DECLARE old_expr text; new_expr text; actual_expr text; column_count integer; original_count bigint;

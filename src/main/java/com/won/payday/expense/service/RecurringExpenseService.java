@@ -8,12 +8,14 @@ import com.won.payday.expense.dto.ExpenseDtos.Expense;
 import com.won.payday.expense.dto.ExpenseDtos.ExpenseEdit;
 import com.won.payday.expense.dto.ExpenseDtos.Expenses;
 import com.won.payday.expense.dto.ExpenseDtos.ExpensesInput;
+import com.won.payday.expense.dto.ExpenseDtos.ItemType;
 import com.won.payday.expense.dto.ExpenseDtos.Purpose;
 import com.won.payday.expense.repository.ExpenseScheduleRepository;
 import com.won.payday.expense.repository.PlannedCashflowRepository;
 import com.won.payday.global.domain.FinanceEnums.Certainty;
 import com.won.payday.global.domain.FinanceEnums.ExpenseConfirmationStatus;
 import com.won.payday.global.domain.FinanceEnums.ExpenseScheduleType;
+import com.won.payday.global.domain.FinanceEnums.ExpenseItemType;
 import com.won.payday.global.domain.FinanceEnums.ExpensePurpose;
 import com.won.payday.global.domain.FinanceEnums.CashflowSourceKind;
 import com.won.payday.global.domain.FinanceEnums.PlannedCashflowDirection;
@@ -75,8 +77,13 @@ public class RecurringExpenseService {
             if(edit.scheduleId()!=null && !seen.add(edit.scheduleId())) throw invalid();
             PaymentMethod method = paymentMethod(edit.paymentMethod());
             ExpensePurpose purpose = ExpensePurpose.valueOf(edit.purpose().name());
+            ExpenseItemType itemType = ExpenseItemType.valueOf(edit.itemType().name());
+            // 세부 항목과 목적이 서로 다른 분류를 가리키면 저장하지 않는다.
+            if(itemType.purpose()!=purpose) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
+                "정기지출 항목과 목적이 맞지 않아요. 항목을 다시 선택해 주세요.");
             BankAccount account=PayrollSettingsService.resolve(accounts,verified,edit.paymentAccountRef());
-            String label=edit.counterpartyLabel().strip();
+            String label=edit.itemName().strip();
+            String counterparty=edit.counterpartyLabel()==null||edit.counterpartyLabel().isBlank()?null:edit.counterpartyLabel().strip();
             var allFlows=flows.findAllOwnedByUserId(owner);
             PlannedCashflow origin=null;
             ExpenseSchedule schedule;
@@ -92,7 +99,8 @@ public class RecurringExpenseService {
                         .orElseThrow(()->new BusinessException(ErrorCode.NOT_FOUND));
                     // 원천 일정 그대로 확인만 하는 경우 고객 수정안을 불필요하게 만들지 않는다.
                     var current=sourceExpense(owner,origin,accounts);
-                    if(Objects.equals(current.counterpartyLabel(),label) && Objects.equals(current.amountKrw(),edit.amountKrw())
+                    if(Objects.equals(current.itemName(),label) && current.itemType()==edit.itemType()
+                        && Objects.equals(current.counterpartyLabel(),counterparty) && Objects.equals(current.amountKrw(),edit.amountKrw())
                         && current.dueDay()==edit.dueDay() && current.paymentMethod().equals(method.name())
                         && Objects.equals(current.paymentAccountRef(),edit.paymentAccountRef()) && current.purpose()==edit.purpose()
                         && edit.active()) continue;
@@ -107,13 +115,15 @@ public class RecurringExpenseService {
             // 네트워크 재전송만 기존 Idempotency-Key로 중복 방지한다.
             if(origin!=null && !sourceCandidate(origin) && edit.active()) throw conflict(); // 종료된 원천은 재활성화/수정 불가, 비활성화는 가능.
             if(schedule.getPaymentCardId()!=null) throw conflict(); // 카드 사용 자체와 결제계좌 출금은 구분한다.
-            if(origin!=null && purpose!=sourcePurpose(origin)) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
+            if(origin!=null && (purpose!=sourcePurpose(origin) || itemType!=sourceItemType(origin))) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "조회된 금융 일정의 종류는 유지해 주세요. 다른 목적은 새 지출로 등록할 수 있습니다.");
             boolean differs=schedule.getId()==null || !Objects.equals(schedule.getName(),label)
                 || !Objects.equals(schedule.getAmount(),edit.amountKrw()) || !Objects.equals(schedule.getDayOfMonth(),edit.dueDay())
                 || !Objects.equals(schedule.getPaymentAccountId(),account.getId()) || !Objects.equals(schedule.getActive(),edit.active())
                 || schedule.getConfirmationStatus()!=ExpenseConfirmationStatus.CONFIRMED || schedule.getPaymentMethod()!=method
                 || schedule.getPurpose()!=purpose;
+            // 세부 항목·거래처는 표시 정보다. 금액·날짜·계좌가 그대로면 예정 출금과 분석 버전을 건드리지 않는다.
+            boolean labelsDiffer=schedule.getItemType()!=itemType || !Objects.equals(schedule.getCounterpartyLabel(),counterparty);
             if(schedule.getEndDate()!=null && schedule.getEndDate().isBefore(anchor) && edit.active()) throw conflict();
             Long scheduleId=schedule.getId();
             var related=scheduleId==null?List.<PlannedCashflow>of():allFlows.stream()
@@ -122,7 +132,14 @@ public class RecurringExpenseService {
             boolean alreadyProjected=open.size()==1 && open.getFirst().getStatus()==PlannedCashflowStatus.SCHEDULED
                 && open.getFirst().getExpectedProcessingDate()!=null && Objects.equals(open.getFirst().getAmount(),edit.amountKrw())
                 && Objects.equals(open.getFirst().getPaymentAccountId(),account.getId());
-            if(!differs && (edit.active()?alreadyProjected:open.isEmpty())) continue;
+            if(!differs && (edit.active()?alreadyProjected:open.isEmpty())) {
+                if(labelsDiffer) {
+                    schedule.setItemType(itemType);
+                    schedule.setCounterpartyLabel(counterparty);
+                    schedules.saveAndFlush(schedule);
+                }
+                continue;
+            }
             // 종료된 원천의 수정안은 비활성화할 수 있다. 실제 처리·참조가 있는 행은 보존한다.
             boolean retiredOverride=origin!=null && terminalOrigin(origin) && !edit.active();
             if(!retiredOverride && (open.size()>1 || open.stream().anyMatch(f->!editable(f)))) throw conflict();
@@ -133,6 +150,8 @@ public class RecurringExpenseService {
             schedule.setPaymentAccountId(account.getId());
             schedule.setPaymentMethod(method);
             schedule.setPurpose(purpose);
+            schedule.setItemType(itemType);
+            schedule.setCounterpartyLabel(counterparty);
             schedule.setSourceType(ExpenseSourceType.USER_INPUT);
             schedule.setConfirmationStatus(ExpenseConfirmationStatus.CONFIRMED);
             schedule.setActive(edit.active());
@@ -214,7 +233,10 @@ public class RecurringExpenseService {
             var original=e.getOriginCashflowId()==null?null:planned.stream()
                 .filter(p->Objects.equals(p.getId(),e.getOriginCashflowId())).findFirst().orElseThrow(()->conflict());
             boolean retired=original!=null && terminalOrigin(original);
-            result.add(new Expense(scheduleRef(owner,e),e.getName(),e.getAmount(),e.getDayOfMonth(),
+            // 기존 수정안의 세부 항목이 비어 있으면 연결된 원천 일정의 종류를 그대로 보여준다.
+            ExpenseItemType item=e.getItemType()!=null?e.getItemType():original==null?null:sourceItemType(original);
+            result.add(new Expense(scheduleRef(owner,e),item==null?null:ItemType.valueOf(item.name()),
+                e.getName(),e.getCounterpartyLabel(),e.getAmount(),e.getDayOfMonth(),
                 e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
                 Boolean.TRUE.equals(e.getActive())&&!retired,retired||e.getAmount()==null||current==null||current.getExpectedProcessingDate()==null?"UNKNOWN":current.getCertainty().name(),
                 retired||current==null?null:current.getExpectedProcessingDate(),
@@ -281,6 +303,14 @@ public class RecurringExpenseService {
             default -> throw conflict();
         };
     }
+    private static ExpenseItemType sourceItemType(PlannedCashflow f) {
+        return switch(sourcePurpose(f)) {
+            case DEBT -> ExpenseItemType.LOAN_INSTALLMENT;
+            case CARD -> ExpenseItemType.CARD_BILL;
+            case SAVING_INVESTMENT -> ExpenseItemType.SAVINGS_AUTO_DEPOSIT;
+            default -> throw conflict();
+        };
+    }
     private static Expense sourceExpense(long owner,PlannedCashflow f,List<BankAccount> accounts) {
         ExpensePurpose purpose=sourcePurpose(f);
         String label=switch(purpose) {
@@ -289,7 +319,9 @@ public class RecurringExpenseService {
             case SAVING_INVESTMENT -> "저축·투자 납입금";
             default -> throw conflict();
         };
-        return new Expense(sourceRef(owner,f.getId()),label,f.getAmount(),f.getScheduledDate().getDayOfMonth(),
+        // 금융기관 원천 일정의 받는 분은 기관 정보라 표시하지 않는다(null).
+        return new Expense(sourceRef(owner,f.getId()),ItemType.valueOf(sourceItemType(f).name()),label,null,
+            f.getAmount(),f.getScheduledDate().getDayOfMonth(),
             purpose==ExpensePurpose.CARD?"CARD":"BANK",accountRef(accounts,f.getPaymentAccountId()),
             Purpose.valueOf(purpose.name()),true,f.getAmount()==null||f.getExpectedProcessingDate()==null?"UNKNOWN":f.getCertainty().name(),
             f.getExpectedProcessingDate(),"MOCK_SOURCE",f.getAmount(),f.getExpectedProcessingDate());
@@ -314,7 +346,8 @@ public class RecurringExpenseService {
         return date;
     }
     private static void validate(ExpenseEdit e) {
-        if(e==null || e.counterpartyLabel()==null || e.counterpartyLabel().isBlank() || e.counterpartyLabel().length()>100
+        if(e==null || e.itemType()==null || e.itemName()==null || e.itemName().isBlank() || e.itemName().length()>100
+            || e.counterpartyLabel()!=null && e.counterpartyLabel().length()>100
             || e.amountKrw()==null || e.amountKrw()<0 || e.amountKrw()>9007199254740991L
             || e.dueDay()==null || e.dueDay()<1 || e.dueDay()>31 || e.active()==null || e.purpose()==null
             || (e.scheduleId()!=null && e.scheduleId().isBlank())) throw new BusinessException(ErrorCode.INVALID_SCHEDULE);

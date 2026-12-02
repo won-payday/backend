@@ -62,7 +62,7 @@ class ErdJpaMappingTest {
     );
 
     @Test
-    @DisplayName("검토 ERD v2.1 40개 테이블과 652개 컬럼의 JPA 매핑이 일치한다")
+    @DisplayName("검토 ERD v2.1 40개 테이블과 654개 컬럼의 JPA 매핑이 일치한다")
     void columnsMatchReferenceDdl() throws Exception {
         String ddl = Files.readString(Path.of("docs/erd/v2.1/schema.sql"));
         Map<String, Class<?>> byTable = new HashMap<>();
@@ -135,7 +135,7 @@ class ErdJpaMappingTest {
             assertTrue(relationships.isEmpty(), table + " unexpected FK");
         }
         assertEquals(40, tableCount);
-        assertEquals(652, columnCount);
+        assertEquals(654, columnCount);
         assertEquals(9, defaultCount);
         assertConstraintMappings(ddl, byTable);
     }

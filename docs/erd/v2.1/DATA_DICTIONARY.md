@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 40개 테이블, 652개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 40개 테이블, 654개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -135,7 +135,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `user_id` | `BIGINT` | N | FK → users.id | — | 소유 고객 |
 | `payment_account_id` | `BIGINT` | Y | FK → bank_account.id | — | 출금 계좌 |
 | `payment_card_id` | `BIGINT` | Y | FK → card.id | — | 카드 결제수단 (구매 vs 결제 구분) |
-| `name` | `VARCHAR(100)` | N | — | — | PII 없는 지출명 |
+| `name` | `VARCHAR(100)` | N | — | — | PII 없는 항목명(예: 월세, 통신비, 기타 항목명). 받는 분·거래처는 counterparty_label. |
 | `amount` | `BIGINT` | Y | — | — | 예상/확정 금액, 미확인 null |
 | `schedule_type` | `VARCHAR(32)` | N | — | — | RECURRING / ONE_TIME; 별도 특별지출 입력 단계 제외. ONE_TIME은 이미 확인된 기존 지출 기록 호환. |
 | `day_of_month` | `INTEGER` | Y | — | — | 반복 지정일 |
@@ -147,6 +147,8 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `confirmation_status` | `VARCHAR(32)` | N | — | — | CONFIRMED ESTIMATED UNKNOWN |
 | `purpose` | `VARCHAR(32)` | N | — | 'LIVING' | LIVING / SAVING_INVESTMENT / DEBT / CARD / OTHER. 기존 생활비는 LIVING; 직접 입력은 약정이나 청구 원본 아님. |
 | `origin_cashflow_id` | `BIGINT` | Y | FK → planned_cashflow.id | — | 금융기관 원천 예정 출금에 대한 고객 수정안의 단일 연결. 동일 고객 검증. 신규 독립 등록은 NULL. |
+| `item_type` | `VARCHAR(32)` | Y | — | — | 정기지출 세부 항목. RENT / MAINTENANCE_FEE / GAS / ELECTRICITY / WATER / TELECOM / INSURANCE / LIVING_TRANSFER / LIVING_OTHER(LIVING) · CARD_BILL(CARD) · SAVINGS_AUTO_DEPOSIT / SECURITIES_TRANSFER / SAVING_INVESTMENT_OTHER(SAVING_INVESTMENT) · LOAN_INSTALLMENT / DEBT_OTHER(DEBT) · OTHER(OTHER). 항목과 purpose 일치는 서버 검증. 기존 행은 NULL(미지정). |
+| `counterparty_label` | `VARCHAR(100)` | Y | — | — | 고객이 입력한 받는 분·거래처 표시명. 고객 화면 전용이며 AI 입력·로그 금지. 미입력·금융기관 원천 NULL. |
 | `active` | `BOOLEAN` | N | — | — | 사용 여부 |
 
 **제약조건**

@@ -47,3 +47,7 @@
 - 40/650 → 40/652 (기존 초기 Seed 515행 그대로). expense_schedule의 purpose(LIVING/SAVING_INVESTMENT/DEBT/CARD/OTHER, 기존 행 기본 LIVING) 및 origin_cashflow_id(동일 원천 예정 지급의 고객 수정안 FK·UNIQUE)를 추가한다. 기존 실제 금융 값 및 기대값은 변경하지 않는다.
 - 독립적인 신규 고객 입력의 내용 중복 허용. API 요청 멱등은 유지. 원천 연결 수정은 원본 청구·약정·확보금과 구분하며 같은 원천의 납부 의무를 중복 산출하지 않는다.
 - [지출 변경 SQL](changes/20261202_expense_schedule_purpose.sql), [기존 CHECK 변경 SQL](changes/20261202_finance_access_request_operation.sql), [적용 절차](v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장). 실제 DEV 변경 미수행.
+
+### 12/02 최종 기획 반영 #17 후속 (정기지출 세부 항목·거래처)
+- 40/652 → 40/654 (기존 초기 Seed 515행 그대로). expense_schedule에 item_type(세부 항목, NULL 허용) 및 counterparty_label(받는 분·거래처, NULL 허용)을 추가한다. name은 항목명으로 사용한다. 기존 행은 두 컬럼 NULL로 유지하며 기존 금융 값·독립 기대값은 변경하지 않는다.
+- 두 컬럼은 NULL 허용 추가이므로 Hibernate update로 생성된다. 복합 CHECK(`ck_expense_schedule_erd_v21`)는 바꾸지 않으며 세부 항목과 purpose의 일치는 서버에서 검증한다. Hibernate가 만드는 item_type enum 단일 컬럼 CHECK는 [지출 변경 SQL](changes/20261202_expense_schedule_purpose.sql)의 허용 목록에 추가했다(해당 SQL은 두 컬럼을 추가하지 않음). 실제 DEV 적용 미수행.
