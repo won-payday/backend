@@ -12,7 +12,7 @@
 
 ## 다중 WAS의 시계 오차
 
-[인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md)는 DEV 단일 LXC, PRD 서울 리전 2a/2c의 WEB·WAS Active-Active 구성을 기준으로 한다. [인프라 현황](https://app.notion.com/p/4293c9cbb5a48093a29fd720b625214e)의 PRD는 아직 구축 예정이다. 단일 WAS에서도 시스템 시각 조정이 발생할 수 있으며, 다중 WAS에서는 발급 서버와 검증 서버의 시계 차이로 정상 JWT가 거절될 수 있다.
+[인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md)는 DEV 단일 LXC, PRD 서울 리전 2a/2c의 WEB·WAS Active-Active 구성을 기준으로 한다. PRD는 아직 구축 예정이므로 실제 운영 환경은 배포 후 검증한다. 단일 WAS에서도 시스템 시각 조정이 발생할 수 있으며, 다중 WAS에서는 발급 서버와 검증 서버의 시계 차이로 정상 JWT가 거절될 수 있다.
 
 - 발급 시각(iat)이 검증 WAS의 현재 epoch 초보다 최대 30초 미래이면 허용하고 31초 이상이면 거절한다. 고정 정책이며 환경별 임의 설정이나 별도 환경변수는 추가하지 않는다.
 - 만료 시각(exp)은 발급 시각 + 3600초로 고정한다. 검증 WAS의 현재 시각이 exp 이상이면 즉시 거절하며 만료 유예를 추가하지 않는다. 발급 응답 expiresIn, 서명/클레임/현재 계정 검증은 그대로 유지한다.
