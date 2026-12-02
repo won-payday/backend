@@ -4,6 +4,7 @@ import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.dto.FinancialSnapshot;
 import com.won.payday.ai.dto.FinancialSnapshot.*;
 import com.won.payday.ai.service.DebtRepaymentCalculator.*;
+import com.won.payday.global.domain.FinanceEnums.LookupStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -37,9 +38,7 @@ public class V5DebtProjection {
         LocalDate today = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         if (nextPayday == null || !nextPayday.isAfter(today))
             throw new IllegalArgumentException("대출 납부 비교 기간 확인 필요");
-        Lookup lookup = calculator.lookup(data.lookupStatus("LOAN").name(), data.loans().size());
-        if (lookup!=Lookup.UNKNOWN_NEEDS_CONFIRMATION && !completeLoanLookup(data,scope.asOf()))
-            lookup = Lookup.UNKNOWN_NEEDS_CONFIRMATION;
+        Lookup lookup = calculator.lookup(verifiedLoanLookupStatus(data).name(),data.loans().size());
         if (lookup != Lookup.AVAILABLE) {
             var unknowns = lookup == Lookup.UNKNOWN_NEEDS_CONFIRMATION
                     ? List.of(row("ref", "debt-lookup", "reason", "대출 조회 실패 또는 미연결: 미보유로 처리하지 않음",
@@ -146,6 +145,7 @@ public class V5DebtProjection {
                         && Objects.equals(required,flow.amount())
                         && flow.expectedProcessingDate()!=null && flow.expectedProcessingDate().isBefore(nextPayday)
                         && source!=null && newRequired!=null
+                        && verifiedDebtFunding(data,cashflow,refs,flow,accountRef,existing)
                         && Objects.equals(required,number(source.get("required_krw")))
                         && Objects.equals(paid,number(source.get("paid_krw")))
                         && Objects.equals(newRequired,number(source.get("new_required_krw")))
@@ -374,9 +374,12 @@ public class V5DebtProjection {
             String termEvidence = "ev-"+refs.ref("terms",loan.appliedTermsId());
             if (refs.evidenceIds().contains(termEvidence)) evidence.add(termEvidence);
         }
+        evidence = evidence.stream().distinct().toList();
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("대기 비용 근거 불일치");
         boolean known = comparison.comparisonCostDifference()!=null && projection.lookup()==Lookup.AVAILABLE
-                && evidence.contains("ev-"+loanRef) && money(loan.remainingPrincipal()) && principal<=loan.remainingPrincipal()
+                && evidence.contains("ev-"+loanRef)
+                && evidence.stream().anyMatch(id -> id.startsWith("ev-terms-"))
+                && money(loan.remainingPrincipal()) && principal<=loan.remainingPrincipal()
                 && "ACTIVE".equals(loan.status()) && Boolean.TRUE.equals(loan.partialRepaymentAllowed())
                 && (loan.maximumPartialRepayment()==null || principal<=loan.maximumPartialRepayment())
                 && (loan.minimumPartialRepayment()==null || principal>=loan.minimumPartialRepayment());
@@ -415,6 +418,9 @@ public class V5DebtProjection {
                     || !refs.refsOf("quote").contains(raw.get("quote_ref"))
                     || !Objects.equals(number(result.get("amount_krw")),number(raw.get("new_allocation_krw")))
                     || !Objects.equals(number(result.get("amount_krw")),number(raw.get("execution_total_krw")))
+                    || !(raw.get("amount_range") instanceof Map<?,?> range)
+                    || !Objects.equals(number(result.get("amount_krw")),number(range.get("min_krw")))
+                    || !Objects.equals(number(result.get("amount_krw")),number(range.get("max_krw")))
                     || !List.of(result.get("calculation_id")).equals(raw.get("calculation_refs"))
                     || !List.of().equals(raw.get("existing_funding"))
                     || !seen.add((String)raw.get("option_id"))) throw new IllegalStateException("대출 옵션 중복 또는 상태 오류");
@@ -447,6 +453,49 @@ public class V5DebtProjection {
     private static LoanRow ownedLoan(FinancialSnapshot data,V5References refs,String loanRef) {
         return data.loans().stream().filter(l -> Objects.equals(loanRef,refs.ref("loan",l.id())))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("고객 소유 대출 참조 없음"));
+    }
+
+    /** 공통 입력도 같은 판정 사용. 누락된 범위를 조회 성공 0건으로 전송하지 않는다. */
+    static LookupStatus verifiedLoanLookupStatus(FinancialSnapshot data) {
+        LookupStatus status=data.lookupStatus("LOAN");
+        if (status==null) return LookupStatus.FAILED;
+        return status==LookupStatus.SUCCESS && !completeLoanLookup(data,data.dataAsOf())
+                ? LookupStatus.PARTIAL : status;
+    }
+
+    /** #24/#20에서 이미 인정한 동일 회차의 DEBT 재원만 차감한다. 목적·원천·금액 교차검증. */
+    static boolean verifiedDebtFunding(FinancialSnapshot data,V5CashflowProjection.Projection cashflow,
+            V5References refs,PlannedCashflowRow flow,String accountRef,Long expected) {
+        if (!money(expected) || flow==null || accountRef==null) return false;
+        String flowRef=refs.ref("flow",flow.id());
+        Set<String> seen=new HashSet<>();
+        Long total=0L;
+        for (var fund : cashflow.existingFunds()) {
+            if (!flowRef.equals(fund.get("obligation_ref"))) continue;
+            String ref=(String)fund.get("earmark_ref");
+            Long amount=number(fund.get("remaining_krw"));
+            if (ref==null || !seen.add(ref) || !accountRef.equals(fund.get("account_ref"))
+                    || !"DEBT".equals(fund.get("purpose")) || !DebtRepaymentCalculator.positive(amount)
+                    || !Set.of("confirmed","conditional").contains(fund.get("certainty"))
+                    || !(fund.get("evidence_ids") instanceof List<?> ids) || ids.isEmpty()
+                    || !refs.evidenceIds().containsAll(ids)) return false;
+            var sources=data.fundReservations().stream().filter(r -> Objects.equals(flow.id(),r.plannedCashflowId())
+                    && Objects.equals(flow.paymentAccountId(),r.accountId())
+                    && ref.equals(refs.ref("reservation",r.id()))).toList();
+            if (sources.size()!=1) return false;
+            var source=sources.getFirst();
+            if (!"DEBT".equals(source.purpose()) || !"ACTIVE".equals(source.status())
+                    || !Set.of("MOCK_BANK","CUSTOMER_CONFIRMED").contains(source.sourceType())
+                    || !Objects.equals(amount,source.remainingAmount())
+                    || !money(source.reservedAmount()) || amount>source.reservedAmount()) return false;
+            total=sum(total,amount);
+        }
+        // 유효한 회차 예약이 투영에서 누락되어도 자유재원 또는 0원으로 처리하지 않는다.
+        for (var source : data.fundReservations()) {
+            if (!Objects.equals(flow.id(),source.plannedCashflowId()) || Set.of("USED","RELEASED").contains(source.status())) continue;
+            if (!seen.contains(refs.ref("reservation",source.id()))) return false;
+        }
+        return Objects.equals(expected,total);
     }
 
     private static boolean completeLoanLookup(FinancialSnapshot data,OffsetDateTime asOf) {

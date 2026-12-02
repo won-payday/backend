@@ -132,6 +132,7 @@ class V5DebtProjectionTest {
         var data=data(LookupStatus.SUCCESS);
         when(data.financeSyncs()).thenReturn(List.of(sync(3L,"BANK-009","LOAN",0),sync(4L,"BANK-010","LOAN",0)));
         assertNull(service.project(scope,data,refs,NEXT,null).mandatoryNewKrw());
+        assertEquals(LookupStatus.PARTIAL,V5DebtProjection.verifiedLoanLookupStatus(data));
         when(data.financeSyncs()).thenReturn(syncRows(1,0));
         assertNull(service.project(scope,data,refs,NEXT,null).mandatoryNewKrw());
     }
@@ -256,5 +257,35 @@ class V5DebtProjectionTest {
         when(data.bankAccounts()).thenReturn(List.of(badAccount));
         var limited=analysis.prepare(scope,data,refs,context,cashflow);
         assertTrue(limited.options().isEmpty());
+    }
+
+    @Test @DisplayName("동일 대출 예정 납부에 확인된 DEBT 확보금만 한 번 차감한다")
+    void debtReservationPurposeAndSource() {
+        var data=data(LookupStatus.SUCCESS);
+        var due=AT.toLocalDate().plusDays(5);
+        var flow=new PlannedCashflowRow(41L,21L,null,null,40L,null,null,"LOAN","test",due,due,null,null,
+                300000L,"SCHEDULED","CONFIRMED","MOCK",null,null,"OUT");
+        // TODO: 기대값 팀 확인 필요 — 독립표에 없는 대출 예약 재원 경계 테스트 전용 값.
+        var fund=new FundReservationRow(42L,21L,41L,"test-debt","DEBT",100000L,100000L,
+                "ACTIVE","CUSTOMER_CONFIRMED","{}",AT);
+        when(data.fundReservations()).thenReturn(List.of(fund));
+        when(data.plannedCashflows()).thenReturn(List.of(flow));
+        assembler.registerSources(scope,data,refs);
+        String account=refs.register("bank",21L), flowRef=refs.ref("flow",41L), fundRef=refs.ref("reservation",42L);
+        var evidence=refs.evidence(fundRef,"CUSTOMER_CONFIRMED",0,"confirmed","서버 확인 기존 확보금");
+        var wire=row("earmark_ref",fundRef,"account_ref",account,"obligation_ref",flowRef,
+                "purpose","DEBT","remaining_krw",fund.remainingAmount(),"certainty","confirmed","evidence_ids",evidence);
+        var cashflow=mock(V5CashflowProjection.Projection.class);
+        when(cashflow.existingFunds()).thenReturn(List.of(wire));
+        assertTrue(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,fund.remainingAmount()));
+        assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,0L));
+        when(cashflow.existingFunds()).thenReturn(List.of(wire,wire));
+        assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,fund.remainingAmount()));
+        var wrong=new LinkedHashMap<>(wire);
+        wrong.put("purpose","SAVING");
+        when(cashflow.existingFunds()).thenReturn(List.of(wrong));
+        assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,fund.remainingAmount()));
+        when(cashflow.existingFunds()).thenReturn(List.of());
+        assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,0L));
     }
 }

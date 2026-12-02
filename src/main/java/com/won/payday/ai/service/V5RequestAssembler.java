@@ -195,7 +195,8 @@ public class V5RequestAssembler {
                 .map(BankTransactionRow::transDate).max(Comparator.naturalOrder()).orElse(null);
         var lookup = new LinkedHashMap<String,Object>();
         for (String type : List.of("BANK","CARD","LOAN","SAVINGS","SECURITIES"))
-            lookup.put(type.toLowerCase(Locale.ROOT),data.lookupStatus(type).name());
+            lookup.put(type.toLowerCase(Locale.ROOT),("LOAN".equals(type)
+                    ? V5DebtProjection.verifiedLoanLookupStatus(data) : data.lookupStatus(type)).name());
         var cashflow = row("accounts",accounts,"completed_salary_cycles",sections.completedSalaryCycles(),
                 "planned_flows",sections.plannedFlows(),"card_bills",sections.cardBills(),
                 "earmarks",funds.earmarks(),"prior_unexecuted",sections.priorUnexecuted(),
