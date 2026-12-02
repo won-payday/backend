@@ -1,0 +1,12 @@
+{
+  "policyRef": "cashflow-mean-max-v1",
+  "purpose": "2026-12-02 확정 정책 설명용 예제. P01~P05 고객 시드 및 독립 금융 검산과 별도.",
+  "completedVariableKrw": [
+    200000,
+    300000,
+    400000
+  ],
+  "baselineKrw": 300000,
+  "upperKrw": 400000,
+  "upperGapKrw": 100000
+}

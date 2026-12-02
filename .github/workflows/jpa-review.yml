@@ -199,7 +199,8 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*SeedJpaReadIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 4 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          # 기존 조회 4건 + 시연 카드 청구 미납 포함 관계 1건. 누락/skip도 실패 처리한다.
+          assert len(cases) == 5 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action check
           python3 scripts/dev_seed_v21.py --mode review --action verify

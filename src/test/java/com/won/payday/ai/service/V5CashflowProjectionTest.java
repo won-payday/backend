@@ -1,0 +1,277 @@
+package com.won.payday.ai.service;
+
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
+import com.won.payday.ai.contract.V5WireGuard;
+import com.won.payday.ai.dto.FinancialSnapshot;
+import com.won.payday.ai.dto.FinancialSnapshot.BankAccountRow;
+import com.won.payday.ai.dto.FinancialSnapshot.BankTransactionRow;
+import com.won.payday.ai.dto.FinancialSnapshot.CardBillRow;
+import com.won.payday.ai.dto.FinancialSnapshot.ExpenseScheduleRow;
+import com.won.payday.ai.dto.FinancialSnapshot.FinanceSyncRow;
+import com.won.payday.ai.dto.FinancialSnapshot.FundReservationRow;
+import com.won.payday.ai.dto.FinancialSnapshot.PaydaySettingRow;
+import com.won.payday.ai.dto.FinancialSnapshot.PlannedCashflowRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SavingsContractRow;
+import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
+import com.won.payday.global.domain.FinanceEnums.LookupStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Decision;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class V5CashflowProjectionTest {
+    private static final OffsetDateTime AT = OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
+    private static final LocalDate NEXT = LocalDate.parse("2026-12-24");
+    private final V5JsonSchemaValidator schema = new V5JsonSchemaValidator();
+    private final V5WireGuard guard = new V5WireGuard(schema);
+    private final V5InputProjection input = new V5InputProjection(schema, guard);
+    private final V5RequestAssembler assembler = new V5RequestAssembler(schema, guard, input,
+            new V5ReservationProjection(schema, input));
+    private final V5CashflowProjection service = new V5CashflowProjection(new LivingCashflowCalculator(), assembler);
+
+    private Map<?, ?> resource(String file) throws Exception {
+        try (var in = getClass().getResourceAsStream("/fixtures/verification/" + file)) {
+            return schema.readObject(new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    private Map<?, ?> fixture(String file, String id, String field) throws Exception {
+        return (Map<?, ?>) ((List<?>) resource("v1/" + file).get("cases")).stream()
+                .map(v -> (Map<?, ?>) v).filter(v -> id.equals(v.get("id")))
+                .findFirst().orElseThrow().get(field);
+    }
+
+    private static long amount(Map<?, ?> row, String key) {
+        return ((Number) row.get(key)).longValue();
+    }
+
+    @Test
+    @DisplayName("P01 기존 확보금·카드 청구·예정 지급을 가명표로 연결하고 중복 없이 검산한다")
+    void p01ProjectionUsesIndependentExpectations() throws Exception {
+        var result = project(seedCardInclusion(), false);
+        var expected = fixture("expected-results.json", "P01-CASH", "expected");
+        var savingExpected = fixture("expected-results.json", "S03", "expected");
+        assertFalse(result.calculation().unresolved(), () -> String.join("; ", result.calculation().unknownReasons()));
+        assertEquals(amount(expected, "livingReserve"),
+                ((Number) result.factFields().get("baseline_cash_need_krw")).longValue());
+        assertEquals("cashflow-mean-max-v1", result.forecastPolicyRef());
+        assertEquals("conditional", result.calculation().baseline().certainty());
+        assertEquals("conditional", result.existingFunds().getFirst().get("certainty"));
+        assertEquals(amount(savingExpected, "newAllocation"),
+                ((Number) result.optionalSavings().getFirst().get("new_required_krw")).longValue());
+        assertEquals(1L, result.obligations().stream().filter(x -> "CARD".equals(x.get("kind"))).count());
+        var card = result.obligations().stream().filter(x -> "CARD".equals(x.get("kind"))).findFirst().orElseThrow();
+        var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
+        assertEquals(amount(seed, "unpaidAmount"), ((Number) card.get("new_required_krw")).longValue());
+        // 기존 P01의 세 주기 변동 지출은 동일하다. 상단을 과장하거나 데이터를 변경하지 않는다.
+        assertEquals(result.calculation().baseline().newLivingNeedKrw(), result.calculation().upper().newLivingNeedKrw());
+        assertFalse(result.forecasts().getFirst().toString().contains("P01-"));
+    }
+
+    @Test
+    @DisplayName("카드 미납 포함 여부가 확인되지 않으면 생활비를 확정하지 않는다")
+    void missingCardUnpaidFlagBlocksForecast() throws Exception {
+        var result = project(null, false);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+    }
+
+    @Test
+    @DisplayName("카드 조회 실패는 미보유나 0원 청구로 처리하지 않는다")
+    void failedCardLookupBlocksForecast() throws Exception {
+        var result = project(true, true);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+    }
+
+    @Test
+    @DisplayName("미확정 예정 지급 매칭을 기납부 0원으로 가정하지 않는다")
+    void pendingPaymentMatchBlocksForecast() throws Exception {
+        var result = project(true, false, true);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed) throws Exception {
+        return project(includesUnpaid, lookupFailed, false);
+    }
+
+    @Test
+    @DisplayName("시연 카드 청구 보완 후에도 생활비 계좌 미설정은 온보딩에서 확인한다")
+    void missingSeedLivingAccountRemainsUnknown() throws Exception {
+        var result = project(seedCardInclusion(), false, false, null);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+        assertTrue(result.calculation().unknownReasons().contains("생활비 계좌 미설정"));
+        assertFalse(result.calculation().unknownReasons().contains("카드 청구·미납 포함 여부 또는 결제일 미확인"));
+    }
+
+    @Test
+    @DisplayName("일별 잔액은 같은 시나리오의 근거를 상속하고 기존 wire 계약을 통과한다")
+    void compactDailyEvidenceInheritsScenarioEvidence() throws Exception {
+        var result = project(seedCardInclusion(), false);
+        var calculations = List.of(result.calculation().baseline(), result.calculation().upper());
+        Set<String> allowed = new java.util.HashSet<>();
+        for (int i = 0; i < calculations.size(); i++) {
+            var calculated = calculations.get(i);
+            var forecast = result.forecasts().get(i);
+            var parent = (List<?>) forecast.get("evidence_ids");
+            assertFalse(parent.isEmpty());
+            assertEquals(calculated.evidenceIds(), parent);
+            allowed.addAll(calculated.evidenceIds());
+            var rows = (List<?>) forecast.get("daily_balances");
+            assertEquals(calculated.dailyBalances().size(), rows.size());
+            for (int j = 0; j < rows.size(); j++) {
+                var row = (Map<?, ?>) rows.get(j);
+                assertEquals(List.of(), row.get("evidence_ids"));
+                assertEquals(parent, calculated.dailyBalances().get(j).evidenceIds());
+                assertEquals(calculated.dailyBalances().get(j).balanceKrw(), row.get("balance_krw"));
+                assertEquals(calculated.certainty(), row.get("certainty"));
+            }
+        }
+        // 기존 형식 fixture의 다른 필드는 바꾸지 않고 새 전망의 wire 계약을 검증한다.
+        try (var in = getClass().getResourceAsStream(
+                "/fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")) {
+            var response = schema.readObject(new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8));
+            var fact = schema.readObject(schema.writeJson(response.get("payload")));
+            fact.put("forecasts", result.forecasts());
+            allowed.add("e1");
+            fact.put("evidence_ids", List.copyOf(allowed));
+            schema.validate("wire-fact-pack", fact);
+            response.put("payload", fact);
+            guard.validateFactPack(response, fact, allowed);
+        }
+    }
+
+    private Boolean seedCardInclusion() throws Exception {
+        var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
+        return (Boolean) seed.get("unpaidInConfirmedAmount");
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+                                                    boolean pendingMatch) throws Exception {
+        return project(includesUnpaid, lookupFailed, pendingMatch, 1L);
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+                                                    boolean pendingMatch, Long livingAccountId) throws Exception {
+        // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
+        // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
+        // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
+        var seed = resource("v2.1/seed-read-expected.json");
+        var inputs = (Map<?, ?>) seed.get("p01ReservationInputs");
+        var balance = (Map<?, ?>) seed.get("salaryAccount");
+        var reserve = (Map<?, ?>) ((Map<?, ?>) seed.get("reservations")).get("P01");
+        var p01 = fixture("case-inputs.json", "P01-CASH", "inputs");
+        long salaryAmount = amount(inputs, "salaryAmount"), reserved = amount(reserve, "remainingAmount");
+        String occurrence = (String) inputs.get("plannedCashflowOccurrenceKey");
+        String key = (String) reserve.get("key");
+        var data = mock(FinancialSnapshot.class);
+        when(data.userId()).thenReturn(1L);
+        when(data.dataAsOf()).thenReturn(AT);
+        when(data.lookupStatus(anyString())).thenReturn(LookupStatus.SUCCESS);
+        if (lookupFailed) when(data.lookupStatus("CARD")).thenReturn(LookupStatus.FAILED);
+        when(data.bankAccounts()).thenReturn(List.of(new BankAccountRow(1L, "0010001", "DEMAND_DEPOSIT",
+                "ACTIVE", false, amount(balance, "balance"), amount(balance, "withdrawableAmount"), "KRW", AT, 3L)));
+        when(data.paydaySettings()).thenReturn(List.of(new PaydaySettingRow(2L, 1L, 25,
+                "PREVIOUS_BUSINESS_DAY", livingAccountId, true, AT)));
+        when(data.financeSyncs()).thenReturn(List.of(new FinanceSyncRow(3L, "0010001", "BANK", null,
+                "MOCK_MYDATA", null, "SUCCESS", AT, AT, null, null, null, true)));
+        List<BankTransactionRow> transactions = new ArrayList<>();
+        List<Decision> decisions = new ArrayList<>();
+        var dates = List.of(LocalDate.parse("2026-08-25"), LocalDate.parse("2026-09-23"),
+                LocalDate.parse("2026-10-23"), AT.toLocalDate());
+        var variable = (List<?>) p01.get("variableCash");
+        for (int i = 0; i < dates.size(); i++) {
+            long id = 10L + i;
+            transactions.add(new BankTransactionRow(id, 1L, 3L, "CONFIRMED", dates.get(i), null,
+                    "IN", salaryAmount, null, "SALARY", "CONFIRMED", false, true, null, null, null));
+            decisions.add(new Decision(new Ref(Source.BANK, id), 1L, dates.get(i), TransactionCategory.SALARY,
+                    ClassificationStatus.CONFIRMED, false, 0L, salaryAmount, salaryAmount, false, true));
+            if (i < 3) {
+                long amount = ((Number) variable.get(i)).longValue();
+                LocalDate day = dates.get(i).plusDays(1);
+                transactions.add(new BankTransactionRow(20L + i, 1L, 3L, "CONFIRMED", day, null,
+                        "OUT", amount, null, "VARIABLE_INCLUDED", "CONFIRMED", true, true, null, null, null));
+                decisions.add(new Decision(new Ref(Source.BANK, 20L + i), 1L, day,
+                        TransactionCategory.VARIABLE_INCLUDED, ClassificationStatus.CONFIRMED,
+                        true, amount, -amount, -amount, false, false));
+            }
+        }
+        when(data.bankTransactions()).thenReturn(transactions);
+        long cardAmount = amount(p01, "confirmedCardBill");
+        var bill = new CardBillRow(30L, 3L, 1L, "202612", LocalDate.parse("2026-12-21"),
+                null, null, cardAmount, null, cardAmount, 0L, 0L, cardAmount, "CONFIRMED", AT, includesUnpaid);
+        when(data.cardBills()).thenReturn(List.of(bill));
+        var saving = mock(SavingsContractRow.class);
+        when(saving.id()).thenReturn(40L);
+        when(saving.paymentAccountId()).thenReturn(1L);
+        when(data.savingsContracts()).thenReturn(List.of(saving));
+        // 기존 P01 원천 세 건은 모두 BANK 출금이며 카드 FK가 없다.
+        // Mockito의 Long 기본값 0L은 null이 아니므로 실제 레코드로 표현한다.
+        var rent = new ExpenseScheduleRow(50L, 1L, null, amount(p01, "fixedRent"),
+                "RECURRING", 26, null, LocalDate.parse("2026-08-01"), null, "BANK", "MOCK",
+                "CONFIRMED", true);
+        var tel = new ExpenseScheduleRow(51L, 1L, null, amount(p01, "telecom"),
+                "RECURRING", 27, null, LocalDate.parse("2026-08-01"), null, "BANK", "MOCK",
+                "CONFIRMED", true);
+        var variableExpense = new ExpenseScheduleRow(52L, 1L, null,
+                ((Number) variable.getFirst()).longValue(), "ONE_TIME", null, LocalDate.parse("2026-12-04"),
+                null, null, "BANK", "MOCK", "ESTIMATED", true);
+        when(data.expenseSchedules()).thenReturn(List.of(rent, tel, variableExpense));
+        var planned = List.of(
+                flow(60L, 50L, null, null, "EXPENSE", "rent", "2026-11-26", "2026-11-26",
+                        amount(p01, "fixedRent"), "CONFIRMED"),
+                flow(61L, 51L, null, null, "EXPENSE", "tel", "2026-11-27", "2026-11-27",
+                        amount(p01, "telecom"), "CONFIRMED"),
+                flow(62L, 52L, null, null, "EXPENSE", "variable", "2026-12-04", "2026-12-04",
+                        ((Number) variable.getFirst()).longValue(), "ESTIMATED"),
+                flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20", "2026-12-21",
+                        cardAmount, "CONFIRMED"),
+                flow(64L, null, null, 40L, "AUTO_TRANSFER", occurrence, "2026-12-05", "2026-12-07",
+                        amount(inputs, "plannedSavingsAmount"), "ESTIMATED"));
+        when(data.plannedCashflows()).thenReturn(planned);
+        if (pendingMatch) when(data.transactionMatches()).thenReturn(List.of(
+                new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,
+                        60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT)));
+        when(data.fundReservations()).thenReturn(List.of(new FundReservationRow(70L, 1L, 64L,
+                key, "SAVING", reserved, reserved, "ACTIVE", (String) reserve.get("sourceType"),
+                schema.writeJson(Map.of("source", "SYNTHETIC_PROFILE", "snapshotId", "P01-20261125",
+                        "sourceIds", List.of(key), "matchedOccurrenceKey", occurrence,
+                        "scheduledNominalDate", "2026-12-05", "scheduledDate", "2026-12-07",
+                        "expectedProcessingDate", "2026-12-07", "actualBankOrCustomerConfirmation", false)), AT)));
+        var run = UUID.randomUUID();
+        var refs = new V5References(1, run, 1, AT);
+        var verified = new V5CashflowProjection.VerifiedInputs(NEXT, AT.toLocalDate().plusDays(1),
+                decisions, Map.of(1L, 0L), Set.of(62L), Set.of(), true, true,
+                Optional.of(new V5ReservationProjection.SyntheticScope(1L, "P01-20261125", AT)));
+        return service.project(new V5RequestAssembler.Scope(1, run, 1, AT), data, 13L,
+                salaryAmount, refs, verified);
+    }
+
+    private PlannedCashflowRow flow(long id, Long expense, Long bill, Long saving, String kind, String key,
+                                   String nominal, String processing, long amount, String certainty) {
+        return new PlannedCashflowRow(id, 1L, expense, null, null, bill, saving, kind, key,
+                LocalDate.parse(nominal), LocalDate.parse(processing), null, null, amount, "SCHEDULED",
+                certainty, "MOCK", null, null, "OUT");
+    }
+}
