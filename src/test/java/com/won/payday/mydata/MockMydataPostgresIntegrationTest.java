@@ -415,7 +415,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("INVALID_SCHEDULE",error(write(p01,"/expenses","edit-rent-mismatch",Map.of("changes",List.of(mismatch)),422,true)));
         var missingItem = new java.util.HashMap<>(edit);
         missingItem.remove("itemType");
-        assertEquals("INVALID_INPUT",error(write(p01,"/expenses","edit-rent-missing-item",Map.of("changes",List.of(missingItem)),400,true)));
+        assertEquals("COMMON_400",error(write(p01,"/expenses","edit-rent-missing-item",Map.of("changes",List.of(missingItem)),400,true)));
         // 테스트 전용 고객 금액 변경. 독립 금융 기대값은 변경하지 않는다.
         long changedAmount = ((Number) rent.get("amountKrw")).longValue() + 1L;
         edit.put("amountKrw", changedAmount);
