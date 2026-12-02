@@ -4,7 +4,7 @@
 
 ## 기준 및 파일
 
-- [최종 기획안](https://app.notion.com/p/4293c9cbb5a480829c85ce07a0053841) 최신 본문 및 담당자 결정, [AI 계약 #52](https://github.com/won-payday/backend/pull/52). 기존 HTML 미대조, 원본 프롬프트 ZIP/입력 MD는 #52의 제공본 기준.
+- 최종 기획안 최신 본문 및 담당자 결정, [AI 계약 #52](https://github.com/won-payday/backend/pull/52). 기존 HTML 미대조, 원본 프롬프트 ZIP/입력 MD는 #52의 제공본 기준.
 - [ERD](ERD.md) · [데이터 사전](DATA_DICTIONARY.md) · [참고 SQL](schema.sql) · [모델 원본](schema_model.json) · [실제 PK/FK 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg).
 - [저장 방식 결정](SESSION_DECISION.md) · [저장/적용 계약](STORAGE_CONTRACT.md) · [무결성 및 실행 규칙](INTEGRITY_RULES.md) · [계산 계약](CALCULATION_CONTRACT.md) · [리뷰 내역](REVIEW_RESPONSE.md) · [진단 SQL](INTEGRITY_AUDIT.sql).
 - [참고 SQL/사전/ERD 생성기](render_reference.mjs): node docs/erd/v2.1/render_reference.mjs --check. --write는 파일 재생성만 하며 DB에 연결하지 않는다. [이전 금융 API 매핑](../archive/v2.0/MYDATA_MAPPING.md), [ID 로그인](LOGIN_ID.md).
@@ -33,6 +33,6 @@
 
 모델·SQL·사전·ERD를 동일 생성기로 재생성. 39개 테이블, 641개 컬럼, 114개 단일 FK + 12개 복합 FK, 15개 인덱스. 제거된 영구 분석 테이블 FK 없음. 실제 PostgreSQL 적재 및 서비스의 동시성·승인·복구 검증은 별도 수행 후 기록. 실제 DB 변경·금융 계산·모델 호출은 이번 PR에서 하지 않는다.
 
-- 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 문서](https://app.notion.com/p/4293c9cbb5a48093a29fd720b625214e).
+- 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md).
 
 - F02/F03 동의 범위·약관·만료 3컬럼, execution_check 공유 1회용 확인행 추가. [저장 계약](STORAGE_CONTRACT.md). 약관 효력/전체 동의 이력 정책 후속 확인, 약정 버전 선택은 계산 계약 및 #53/#58 테스트. SVG는 참조 엔티티를 반복 표기한 PK/FK 관계도, 전체 컬럼 및 복합 FK는 데이터 사전·SQL 참조.

@@ -3,7 +3,7 @@
 **쉽게 이해하기:** 세 친구가 각자 월급 전체를 어떻게 나눌지 정하고, 서버가 세 안을 모두 검산한 뒤에만 회의를 시작합니다. 회의는 이미 정해진 안의 장단점을 설명하는 9개 발언으로 끝납니다. 회의 내용으로 돈의 금액이나 조건을 바꾸지 않습니다. 고객이 고르거나 직접 수정할 때에만 계획 저장 경로가 열립니다.
 
 ## 확정된 기준
-- [최종 기획안](https://app.notion.com/p/2026-12-01-4293c9cbb5a480829c85ce07a0053841)의 히스토리 이후 본문과 [요구사항 정의서](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=1131792712), [기능 명세](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=433101) F12~F20 및 F24~26.
+- 최종 기획안의 히스토리 이후 본문과 요구사항 정의서, 기능 명세 F12~F20 및 F24~26.
 - 12/01 사용자 확정: **기존 구축 P0/P01 대표 시연 데이터, P01~P05 및 58건 독립 기대값 유지.** 새 기획안 설명용 배분 수치를 기존 Seed에 넣거나 테스트 정답으로 사용하지 않는다. [Seed #60](https://github.com/won-payday/backend/pull/60) 참고.
 - 분석 중 PostgreSQL analysis_session의 현재 JSONB에 최소 입력·계산·질문·구조화 답변·후보·대화·원안/수정 비교 임시 보관. 적용·취소·만료 시 삭제. 급여별 마지막 고객 적용안 및 승인·실행 근거만 영구 보관. [저장 계약](../../erd/v2.1/STORAGE_CONTRACT.md). 완료 거래 있는 계획 단순 덮어쓰기 금지. 세 후보 전부 VALID 전 회의 시작 보류.
 - Java 계산/검증, AI 전략·설명. 같은 모델 엔드포인트를 서버가 호출. 목표 점수 입력 및 비교 제거, 현재 구성 지표는 내부 계산으로 유지.

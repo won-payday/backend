@@ -1,6 +1,6 @@
 # API v0.2 리뷰 — 확정 사항과 남은 합의
 
-> [12/01 최종 기획안](https://app.notion.com/p/2026-12-01-4293c9cbb5a480829c85ce07a0053841)의 히스토리 이후 본문, [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52). 실제 API·DB 구현 또는 최종 승인이 완료되었다는 의미가 아니다.
+> 12/01 최종 기획안의 히스토리 이후 본문, [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52). 실제 API·DB 구현 또는 최종 승인이 완료되었다는 의미가 아니다.
 
 ## 1. 이미 결정된 서비스 정책
 

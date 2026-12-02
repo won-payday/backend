@@ -22,9 +22,9 @@
 
 | 자료 | 언제 보면 되나요? |
 | --- | --- |
-| [최종 기획안 (12/01)](https://app.notion.com/p/2026-12-01-4293c9cbb5a480829c85ce07a0053841) | 화면에 어떤 기능과 설명이 필요한지 확인할 때 |
+| 최종 기획안 (12/01) | 화면에 어떤 기능과 설명이 필요한지 확인할 때 |
 | 이 문서 | 각 화면에서 호출할 API와 데이터 흐름을 확인할 때 |
-| [구글 산출물 3-3. API 명세서](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=1857380196#gid=1857380196) | 이전 API ID를 참고할 때(최신 GitHub 검토안과의 재대조 필요) |
+| 구글 산출물 3-3. API 명세서 | 이전 API ID를 참고할 때(최신 GitHub 검토안과의 재대조 필요) |
 | [상세 API 명세 (OpenAPI)](openapi.yaml) | 요청·응답 필드, 자료형, 필수 입력, 오류를 정확하게 확인할 때 |
 | [화면 테스트용 Mock JSON](examples/README.md) | 백엔드 없이 화면에 데이터를 표시하는 테스트를 할 때 |
 | [금융 데이터 Seed v2.1](https://github.com/won-payday/backend/tree/86debdae2df12c187e3076b14fdf2c0dbbbd277e/docs/seed/v2.1) | 개발·시연에 사용하는 금융 데이터의 원본과 출처를 확인할 때 |

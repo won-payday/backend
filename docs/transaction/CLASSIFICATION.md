@@ -40,7 +40,7 @@
 
 T01~T05는 기존 verification/v1/case-inputs.json 및 expected-results.json을 직접 읽는 단위 테스트로 연결했다. 기존 기대값은 변경하지 않았다. 추가 경계 테스트는 독립 기대값 팀 확인이 필요하며, 전체 Gradle/DB/API/LLM 연동 검증은 별도다.
 
-근거: [#4](https://github.com/won-payday/backend/issues/4), [12/01 기획](https://app.notion.com/p/4293c9cbb5a480829c85ce07a0053841), [팀 거래 분류 리서치](https://app.notion.com/p/4283c9cbb5a480618302e8cf73df0920), [ERD v2.1 데이터 사전](../erd/v2.1/DATA_DICTIONARY.md), [AI 입력 매핑](../ai/personas-v5/INPUT_MAPPING.md), [API 계약](../api/openapi.yaml). 최신 ERD는 검토안 상태로 스키마 변경은 없다.
+근거: [#4](https://github.com/won-payday/backend/issues/4), 12/01 기획, 팀 거래 분류 리서치, [ERD v2.1 데이터 사전](../erd/v2.1/DATA_DICTIONARY.md), [AI 입력 매핑](../ai/personas-v5/INPUT_MAPPING.md), [API 계약](../api/openapi.yaml). 최신 ERD는 검토안 상태로 스키마 변경은 없다.
 
 ## PR #71 리뷰 확인
 
