@@ -6,6 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.won.payday.global.security.JwtTokenService;
+import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
+import com.won.payday.mydata.service.VerifiedTransactionReader;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
+import org.junit.jupiter.api.DisplayName;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -44,6 +48,7 @@ class MockMydataPostgresIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired JwtTokenService jwt;
+    @Autowired VerifiedTransactionReader verifiedTransactions;
     private MockMvc mvc;
 
     @DynamicPropertySource
@@ -117,6 +122,7 @@ class MockMydataPostgresIntegrationTest {
     String error(Map<?,?> response) { return (String)((Map<?,?>)response.get("error")).get("code"); }
 
     @Test
+    @DisplayName("현재 유효 동의와 조회 그룹의 소유권 및 멱등 재전송을 검증한다")
     void consentReplayAndOwnedCompleteSnapshot() throws Exception {
         Customer p01=customer("P01"),p02=customer("P02");
         mvc.perform(get("/api/v1/assets")).andExpect(status().isUnauthorized());
@@ -148,6 +154,7 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("부분 실패 재조회와 철회 이후 접근 차단을 검증한다")
     void partialRetryAndRevocation() throws Exception {
         Customer p04=customer("P04"),p05=customer("P05");
         String p04Id=start(p04,all(p04),"initial");
@@ -179,6 +186,7 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("잘못된 동의 범위와 변경된 원천은 완료로 인정하지 않는다")
     void invalidScopeAndStaleSourceNeverComplete() throws Exception {
         Customer p03=customer("P03");
         mvc.perform(post("/api/v1/consents").header("Authorization",p03.token())
@@ -196,12 +204,13 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("만료 동의와 다른 고객의 재조회 그룹 접근을 차단한다")
     void expiredConsentAndForeignRetryCannotReuseEvidence() throws Exception {
         Customer p01=customer("P01"),p02=customer("P02");
         List<String> ids=all(p01);
         String id=start(p01,ids,"initial");
         List<String> otherIds=all(p02);
-        assertEquals("NOT_FOUND",error(send(p02,"/syncs","foreign-parent",
+        assertEquals("COMMON_404",error(send(p02,"/syncs","foreign-parent",
                 Map.of("consentIds",otherIds,"retryOfSyncId",id,"retryScopes",List.of("BANK:LOAN")),404)));
         // 만료 조건을 실제 DB 시각 기준으로 재현한다. 금융 원천은 수정하지 않는다.
         assertEquals(1,jdbc.update("UPDATE finance_connection SET consented_at=clock_timestamp()-interval '2 days', consent_expires_at=clock_timestamp()-interval '1 day' WHERE user_id=? AND institution_code='0010001'",p01.id()));
@@ -214,6 +223,64 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("일부 범위 동의만으로 세 기관의 필수 조회를 시작할 수 없다")
+    void incompleteConsentCannotStart() throws Exception {
+        Customer p01=customer("P01");
+        String partial=(String)data(send(p01,"/consents","bank-partial",
+                consent("BANK",List.of("ACCOUNT"),true),201)).get("consentId");
+        String card=(String)data(send(p01,"/consents","card",
+                consent("CARD",List.of("ACCOUNT","BILL","TRANSACTION"),true),201)).get("consentId");
+        String sec=(String)data(send(p01,"/consents","sec",
+                consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING"),true),201)).get("consentId");
+        assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
+        assertEquals("CONSENT_REQUIRED",error(send(p01,"/syncs","incomplete",
+                Map.of("consentIds",List.of(partial,card,sec)),409)));
+        assertEquals("CONSENT_REQUIRED",error(read(p01,"/assets",409)));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request WHERE user_id=? AND operation='SYNC'",Long.class,p01.id()));
+        String full=(String)data(send(p01,"/consents","bank-full",consent("BANK",bank(),true),201)).get("consentId");
+        String id=start(p01,List.of(full,card,sec),"complete-scope");
+        assertEquals("COMPLETED",data(read(p01,"/syncs/"+id,200)).get("state"));
+    }
+
+    @Test
+    @DisplayName("검증된 조회 자료에 거래 분류를 연결하고 내부 분류만 바뀌면 기관 조회를 유지한다")
+    void classifiedTransactionsReuseVerifiedSource() throws Exception {
+        Customer p01=customer("P01");
+        String id=start(p01,all(p01),"initial");
+        var before=verifiedTransactions.read(p01.id());
+        assertEquals(id,before.syncId());
+        assertEquals(p01.id(),before.owner());
+        assertFalse(before.decisions().isEmpty());
+        Long tx=jdbc.queryForObject("""
+                SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                WHERE a.user_id=? AND t.direction='OUT' AND t.category='VARIABLE_INCLUDED'
+                AND t.classification_status='CONFIRMED' AND t.reversal_of_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM transaction_match m WHERE m.bank_transaction_id=t.id OR m.other_bank_transaction_id=t.id)
+                ORDER BY t.id LIMIT 1
+                """,Long.class,p01.id());
+        assertNotNull(tx);
+        var original=before.decisions().stream().filter(t->t.ref().source()==Source.BANK
+                && t.ref().id()==tx).findFirst().orElseThrow();
+        assertEquals(TransactionCategory.VARIABLE_INCLUDED,original.category());
+        // #17의 실제 고객 수정 허용 정책과 별개인 격리 DB 메타데이터 변경 테스트이다.
+        assertEquals(1,jdbc.update("UPDATE bank_transaction SET category='VARIABLE_EXCLUDED',consumption_included=false WHERE id=?",tx));
+        em.clear();
+        assertEquals("COMPLETED",data(read(p01,"/syncs/"+id,200)).get("state"));
+        var after=verifiedTransactions.read(p01.id());
+        var updated=after.decisions().stream().filter(t->t.ref().source()==Source.BANK
+                && t.ref().id()==tx).findFirst().orElseThrow();
+        assertEquals(TransactionCategory.VARIABLE_EXCLUDED,updated.category());
+        assertEquals(original.accountMovementKrw(),updated.accountMovementKrw());
+        assertEquals(id,after.syncId());
+        // 실제 금융 원천의 금액 변경은 이전 조회 증빙을 무효화한다.
+        assertEquals(1,jdbc.update("UPDATE bank_transaction SET amount=amount+1 WHERE id=?",tx));
+        em.clear();
+        assertEquals("UNKNOWN",scope(data(read(p01,"/syncs/"+id,200)),"BANK:TRANSACTION").get("status"));
+        assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
+    }
+
+    @Test
+    @DisplayName("목록 조회 증빙이 무효화되면 자산 및 대출 합계를 확정하지 않는다")
     void invalidatedListProofDoesNotConfirmAssetOrDebtTotals() throws Exception {
         Customer p01=customer("P01");
         String id=start(p01,all(p01),"initial");

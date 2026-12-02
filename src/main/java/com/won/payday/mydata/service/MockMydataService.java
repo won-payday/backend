@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.json.JsonMapper;
 
 /** #16 모의 연결·조회 접수. 동일 고객 잠금 아래 변경 및 멱등 기록을 함께 저장한다. */
@@ -178,17 +179,39 @@ public class MockMydataService {
         return new EntryData(EntryData.Next.SETTINGS,false);
     }
 
-    @Transactional
-    public EntryData complete(long owner,String key) {
-        OffsetDateTime now=begin(owner,key);
+    /**
+     * 후속 업무가 같은 고객·같은 최신 조회 그룹으로 검증 자료를 읽을 때 사용하는 내부 계약.
+     * sourceAsOf는 합성 금융 원천의 기준시각이며 실제 동의 유효성 검사 시각과 다르다.
+     * REST/LLM에는 직접 노출하지 않으며 최초 설정 또는 분석 승인 자체를 뜻하지 않는다.
+     */
+    public record VerifiedSync(long owner, String syncId, OffsetDateTime sourceAsOf,
+                               Map<String,Proof> proofs) {
+        public VerifiedSync { proofs=Map.copyOf(proofs); }
+        @Override public String toString() { return "VerifiedSync[redacted]"; }
+    }
+
+    // 호출부는 인증 고객의 작업 트랜잭션 안에서 검증 자료를 읽고 고객 잠금을 유지한다.
+    @Transactional(propagation=Propagation.MANDATORY)
+    public VerifiedSync requireVerifiedSync(long owner) {
+        return verifyComplete(owner,begin(owner,null));
+    }
+
+    private VerifiedSync verifyComplete(long owner,OffsetDateTime now) {
         List<String> active=currentConsentIds(owner,now);
         if(active.size()!=3) throw bad(ErrorCode.CONSENT_REQUIRED);
         var row=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC)
                 .orElseThrow(()->bad(ErrorCode.SETUP_INCOMPLETE));
         Snapshot snap=read(row,Snapshot.class);
-        if(!snap.consentIds().equals(active) ||
-                state(validProofs(snap,replay.snapshot(owner)))!=State.COMPLETED)
-            throw bad(ErrorCode.SETUP_INCOMPLETE);
+        if(!snap.consentIds().equals(active)) throw bad(ErrorCode.SETUP_INCOMPLETE);
+        var valid=validProofs(snap,replay.snapshot(owner));
+        if(state(valid)!=State.COMPLETED) throw bad(ErrorCode.SETUP_INCOMPLETE);
+        requireCurrent(owner,dbNow(),active);
+        return new VerifiedSync(owner,snap.syncId(),policy.sourceAsOf(),valid);
+    }
+
+    @Transactional
+    public EntryData complete(long owner,String key) {
+        verifyComplete(owner,begin(owner,key));
         // #18/#17: 계좌·급여/알림 설정, 정기지출 확인 완료를 영속 증명하는 계약이 아직 없다.
         // 미완료로 유지하고 API-11 성공 기록/분석 허용은 절대 만들지 않는다.
         throw bad(ErrorCode.SETUP_INCOMPLETE);

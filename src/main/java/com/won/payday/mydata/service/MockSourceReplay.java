@@ -102,9 +102,11 @@ public class MockSourceReplay {
                 if(scope==Scope.BANK_ACCOUNT) parts.add(digest("loan x","x.user_id",owner));
             }
             case BANK_TRANSACTION -> {
-                parts.add(digest("bank_transaction x join bank_account a on a.id=x.account_id","a.user_id",owner));
+                // 고객의 지출 분류 및 서비스 내부 일정/매칭은 기관이 내려준 원천과 분리한다.
+                // #17은 이를 변경할 때 분석 자료 버전을 무효화하되 동의·조회 자체를 다시 요구하지 않는다.
+                parts.add(digest("bank_transaction x join bank_account a on a.id=x.account_id","a.user_id",owner,
+                        "to_jsonb(x)-'category'-'classification_status'-'consumption_included'-'cashflow_included'-'expense_schedule_id'"));
                 parts.add(digest("savings_deposit x join savings_contract a on a.id=x.contract_id","a.user_id",owner));
-                parts.add(digest("transaction_match x join bank_transaction b on b.id=x.bank_transaction_id join bank_account a on a.id=b.account_id","a.user_id",owner));
             }
             case BANK_LOAN, BANK_LOAN_DETAIL -> parts.add(digest("loan x","x.user_id",owner));
             case BANK_LOAN_TRANSACTION -> parts.add(digest("loan_repayment x join loan a on a.id=x.loan_id","a.user_id",owner));
@@ -115,7 +117,8 @@ public class MockSourceReplay {
             }
             case CARD_TRANSACTION -> {
                 parts.add(digest("card x","x.user_id",owner));
-                parts.add(digest("card_usage x join card a on a.id=x.card_id","a.user_id",owner));
+                parts.add(digest("card_usage x join card a on a.id=x.card_id","a.user_id",owner,
+                        "to_jsonb(x)-'category'-'classification_status'-'consumption_included'"));
             }
             case SEC_ACCOUNT, SEC_DETAIL -> parts.add(digest("securities_account x","x.user_id",owner));
             case SEC_TRANSACTION -> parts.add(digest("securities_transaction x join securities_account a on a.id=x.account_id","a.user_id",owner));
@@ -155,7 +158,11 @@ public class MockSourceReplay {
     }
 
     private String digest(String from,String ownerColumn,long owner) {
-        return jdbc.queryForObject("SELECT encode(sha256(convert_to(COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.id)::text,'[]'),'UTF8')),'hex') FROM "
+        return digest(from,ownerColumn,owner,"to_jsonb(x)");
+    }
+    // 모든 식과 테이블/컬럼은 위 enum 분기에서 고정한다. 요청/LLM 값을 SQL로 조립하지 않는다.
+    private String digest(String from,String ownerColumn,long owner,String sourceFields) {
+        return jdbc.queryForObject("SELECT encode(sha256(convert_to(COALESCE(jsonb_agg("+sourceFields+" ORDER BY x.id)::text,'[]'),'UTF8')),'hex') FROM "
                 +from+" WHERE "+ownerColumn+"=?",String.class,owner);
     }
     public static String sha256(String input) {
