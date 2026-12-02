@@ -39,7 +39,21 @@ class JwtTokenServiceTest {
         assertNotEquals(token, service.issue(1L, HASH));
         assertTrue(at(key, NOW.plusSeconds(3599)).verify(token).isPresent());
         assertTrue(at(key, NOW.plusSeconds(3600)).verify(token).isEmpty());
-        assertTrue(at(key, NOW.minusSeconds(1)).verify(token).isEmpty());
+        assertTrue(at(key, NOW.plusSeconds(3601)).verify(token).isEmpty());
+    }
+
+    @Test
+    @DisplayName("다중 WAS의 발급 시각 오차는 30초까지만 허용하고 만료 시각에는 유예를 주지 않는다")
+    void toleratesOnlyIssuedAtClockSkew() {
+        String key = randomSecret();
+        // WAS A에서 발급하고 시계가 다른 WAS B에서 검증한다(동일 서명 키).
+        String token = at(key, NOW).issue(1L, HASH);
+        assertTrue(at(key, NOW.minusSeconds(1)).verify(token).isPresent());
+        assertTrue(at(key, NOW.minusSeconds(30)).verify(token).isPresent());
+        assertTrue(at(key, NOW.minusSeconds(31)).verify(token).isEmpty());
+        assertTrue(at(key, NOW.plusSeconds(3599)).verify(token).isPresent());
+        assertTrue(at(key, NOW.plusSeconds(3600)).verify(token).isEmpty());
+        assertTrue(at(key, NOW.plusSeconds(3601)).verify(token).isEmpty());
     }
 
     @Test

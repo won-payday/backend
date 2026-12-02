@@ -27,6 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class JwtTokenService {
     public static final long EXPIRES_IN_SECONDS = 3600;
+    // 다중 WAS의 작은 시계 차이는 발급 시각 검사에만 허용한다. 만료 유예는 없다.
+    private static final long IAT_CLOCK_SKEW_SECONDS = 30;
     private static final String ISSUER = "won-payday";
     private static final String AUDIENCE = "payday-customer-api";
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
@@ -99,7 +101,8 @@ public class JwtTokenService {
             long iat = integer(data.get("iat"));
             long exp = integer(data.get("exp"));
             long now = clock.instant().getEpochSecond();
-            if (iat < 0 || iat > now || exp != Math.addExact(iat, EXPIRES_IN_SECONDS)
+            if (iat < 0 || iat > Math.addExact(now, IAT_CLOCK_SKEW_SECONDS)
+                    || exp != Math.addExact(iat, EXPIRES_IN_SECONDS)
                     || now >= exp) return Optional.empty();
             return Optional.of(new Claims(userId, tag));
         } catch (RuntimeException invalidToken) {
