@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +14,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.won.payday.global.security.JwtTokenService;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.payday.service.SalaryPrincipalService;
 import com.won.payday.expense.service.SetupReferences;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
@@ -57,11 +61,13 @@ import tools.jackson.databind.json.JsonMapper;
 class MockMydataPostgresIntegrationTest {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final String SENTINEL="!MOCK_FIXTURE_LOGIN_DISABLED!";
+    private static final String MOCK_PAYROLL_TOKEN=mockPayrollToken();
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired JwtTokenService jwt;
     @Autowired VerifiedTransactionReader verifiedTransactions;
+    @Autowired SalaryPrincipalService salaryPrincipal;
     private MockMvc mvc;
 
     @DynamicPropertySource
@@ -80,6 +86,13 @@ class MockMydataPostgresIntegrationTest {
         registry.add("spring.datasource.username",()->user);
         registry.add("spring.datasource.password",()->password);
         registry.add("app.jwt.secret",()->secret);
+        registry.add("app.payday.mock-payroll-token",()->MOCK_PAYROLL_TOKEN);
+    }
+
+    private static String mockPayrollToken() {
+        byte[] value = new byte[32];
+        new SecureRandom().nextBytes(value);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
     }
 
     @BeforeEach
@@ -146,6 +159,76 @@ class MockMydataPostgresIntegrationTest {
                 .filter(x->key.equals(x.get("scope"))).findFirst().orElseThrow();
     }
     String error(Map<?,?> response) { return (String)((Map<?,?>)response.get("error")).get("code"); }
+
+    private Map<?,?> payrollEvent(String authorization, Map<String, ?> event, int expected) throws Exception {
+        String response = mvc.perform(post("/api/v1/internal/payroll-events")
+                        .header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(event)))
+                .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return JSON.readValue(response, Map.class);
+    }
+
+    @Test
+    @DisplayName("검증 급여와 기존 확보금을 분리하고 기관 이벤트와 알림을 중복 접수하지 않는다")
+    void payrollIdentityAndPrincipal() throws Exception {
+        Customer p01 = customer("P01");
+        Customer p02 = customer("P02");
+        String salaryId = "P01-SAL-20261125";
+        String salaryPath = "/salaries/" + salaryId;
+        var event = new java.util.HashMap<String, Object>(Map.of(
+                "eventId", "payroll-event-1", "accountRef", "P01-B001", "transactionRef", salaryId,
+                "payerLabel", "MOCK_EMPLOYER_P01", "postedAt", "2026-11-25T09:00:00+09:00",
+                "amountKrw", 3_200_000, "kind", "SALARY"));
+        String institution = "Bearer " + MOCK_PAYROLL_TOKEN;
+        payrollEvent(p01.token(), event, 403);
+        mvc.perform(get("/api/v1" + salaryPath).header("Authorization", institution))
+                .andExpect(status().isUnauthorized());
+        read(p02, salaryPath, 404);
+        var beforeSync = data(read(p01, salaryPath, 200));
+        assertEquals("UNCONFIRMED", beforeSync.get("eligibility"));
+        assertTrue(beforeSync.containsKey("selectableMaxKrw"));
+        assertNull(beforeSync.get("selectableMaxKrw"));
+        String sync = start(p01, all(p01), "payroll-sync");
+        assertEquals("COMPLETED", data(read(p01, "/syncs/" + sync, 200)).get("state"));
+        write(p01, "/settings/payroll", null, payroll(true), 200, false);
+
+        var salary = data(read(p01, salaryPath, 200));
+        assertEquals("ELIGIBLE", salary.get("eligibility"));
+        assertEquals("2026-11-25", salary.get("creditedDate"));
+        assertEquals(3_200_000L, ((Number) salary.get("selectableMaxKrw")).longValue());
+        var principal = salaryPrincipal.requirePrincipal(p01.id(), salaryId, 2_900_000);
+        assertEquals(300_000L, principal.unallocatedKrw());
+        assertEquals(3_200_000L, principal.depositKrw());
+        read(p01, "/salaries/P01-BONUS-20261125", 404);
+
+        var matched = data(payrollEvent(institution, event, 200));
+        assertEquals("MATCHED", matched.get("state"));
+        assertEquals(salaryId, matched.get("salaryId"));
+        assertEquals(false, matched.get("notificationSent"));
+        event.put("postedAt", "2026-11-25T00:00:00Z");
+        assertEquals(matched, data(payrollEvent(institution, event, 200)));
+        event.put("amountKrw", 3_199_999);
+        assertEquals("EVENT_CONFLICT", error(payrollEvent(institution, event, 409)));
+        event.put("eventId", "payroll-event-2");
+        assertEquals("UNCONFIRMED", data(payrollEvent(institution, event, 200)).get("state"));
+        event.put("eventId", "payroll-event-3");
+        event.put("amountKrw", 3_200_000);
+        assertEquals("MATCHED", data(payrollEvent(institution, event, 200)).get("state"));
+        event.put("eventId", "payroll-event-bonus");
+        event.put("kind", "BONUS");
+        assertEquals("IGNORED", data(payrollEvent(institution, event, 200)).get("state"));
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT count(*) FROM payday_notification WHERE user_id=? AND status='PENDING'", Long.class, p01.id()));
+
+        jdbc.update("UPDATE fund_reservation SET reserved_amount=300000, remaining_amount=300000 WHERE user_id=?",
+                p01.id());
+        em.clear();
+        var restricted = data(read(p01, salaryPath, 200));
+        assertEquals(3_150_000L, ((Number) restricted.get("selectableMaxKrw")).longValue());
+        var tooHigh = assertThrows(BusinessException.class,
+                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, 3_150_001));
+        assertEquals(ErrorCode.INSUFFICIENT_FUNDS, tooHigh.getErrorCode());
+    }
 
     @Test
     @DisplayName("현재 유효 동의와 조회 그룹의 소유권 및 멱등 재전송을 검증한다")

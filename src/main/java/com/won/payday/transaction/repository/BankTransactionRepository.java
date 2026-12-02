@@ -9,6 +9,18 @@ import org.springframework.data.repository.query.Param;
 
 /** 고객 데이터는 소유권 조건이 포함된 조회 메서드를 사용한다. */
 public interface BankTransactionRepository extends JpaRepository<BankTransaction, Long> {
+    @Query("""
+            select e from BankTransaction e
+            where e.accountRef.userId = :owner and (e.sourceRowKey = :ref or e.externalTxnId = :ref)
+            """)
+    List<BankTransaction> findOwnedByReference(@Param("owner") long owner, @Param("ref") String ref);
+
+    @Query("""
+            select count(e) > 0 from BankTransaction e
+            where e.accountRef.userId = :owner and e.reversalOfId = :txnId
+            """)
+    boolean hasRelatedReversal(@Param("owner") long owner, @Param("txnId") long txnId);
+
     @Query("select e from BankTransaction e where e.accountRef.userId = :userId order by e.id")
     List<BankTransaction> findAllOwnedByUserId(@Param("userId") Long userId);
 

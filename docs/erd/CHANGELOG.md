@@ -47,3 +47,7 @@
 - 40/650 → 40/652 (기존 초기 Seed 515행 그대로). expense_schedule의 purpose(LIVING/SAVING_INVESTMENT/DEBT/CARD/OTHER, 기존 행 기본 LIVING) 및 origin_cashflow_id(동일 원천 예정 지급의 고객 수정안 FK·UNIQUE)를 추가한다. 기존 실제 금융 값 및 기대값은 변경하지 않는다.
 - 독립적인 신규 고객 입력의 내용 중복 허용. API 요청 멱등은 유지. 원천 연결 수정은 원본 청구·약정·확보금과 구분하며 같은 원천의 납부 의무를 중복 산출하지 않는다.
 - [지출 변경 SQL](changes/20261202_expense_schedule_purpose.sql), [기존 CHECK 변경 SQL](changes/20261202_finance_access_request_operation.sql), [적용 절차](v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장). 실제 DEV 변경 미수행.
+
+## 2026-12-02 · #54 급여 이벤트 접수
+
+- `payroll_event_receipt`를 추가한다. 모델은 41개 테이블·658개 컬럼이며 초기 데이터는 기존 515행을 유지한다. 신규 FK, 금융 원천 금액, 검산 기대값 변경은 없다.

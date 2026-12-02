@@ -5,6 +5,7 @@ import com.won.payday.member.repository.PaydayUserRepository;
 import java.time.Clock;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -19,7 +20,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /** 고객 JWT와 기관 전용 인증 경계를 분리한다. */
 @Configuration
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
+@SecurityScheme(name = "mockInstitutionAuth", type = SecuritySchemeType.HTTP, scheme = "bearer")
 public class SecurityConfig {
+    static final String PAYROLL_EVENT_PATH = "/api/v1/internal/payroll-events";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -39,10 +42,11 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
-            PaydayUserRepository users) throws Exception {
+            PaydayUserRepository users,
+            @Value("${app.payday.mock-payroll-token:}") String payrollToken) throws Exception {
         SecurityErrorWriter errors = new SecurityErrorWriter();
         // 서블릿 필터로 중복 등록되지 않도록 SecurityFilterChain 안에서만 생성한다.
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors, payrollToken);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -56,7 +60,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
-                        // API-12 기관 전용 인증 구현 전에는 고객 토큰으로 접근할 수 없다.
+                        .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers("/api/v1/internal/**").denyAll()
                         .anyRequest().hasRole("CUSTOMER"))
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);

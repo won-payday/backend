@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-02 최종 기획·정기지출 합의 및 머지된 #52 기준 검토안. 40개 테이블 / 652개 컬럼. 실제 DB·Entity 적용 전 검토. 기존 41/677 설계는 [이전 커밋](https://github.com/won-payday/backend/tree/9d4a75e18372bd19096e2fccfd7fa1c482743605/docs/erd/v2.1)에서 확인.
+> 2026-12-02 최종 기획·정기지출 합의 및 머지된 #52 기준 검토안. 41개 테이블 / 658개 컬럼(#54 포함). 실제 DB·Entity 적용 전 검토. 기존 41/677 설계는 [이전 커밋](https://github.com/won-payday/backend/tree/9d4a75e18372bd19096e2fccfd7fa1c482743605/docs/erd/v2.1)에서 확인.
 
 ## 기준 및 파일
 
