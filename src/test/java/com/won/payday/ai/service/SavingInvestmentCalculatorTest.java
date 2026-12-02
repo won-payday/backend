@@ -68,6 +68,40 @@ class SavingInvestmentCalculatorTest {
         assertEquals(n(exp,"withBonusInterest"),c.withBonusInterest());assertEquals(n(exp,"bonusDifference"),c.bonusDifference());
         assertTrue(calculator.interest(deposits,maturity,decimal(i,"baseRate"),365,false,null).preTax()<b.preTax());
     }
+    @Test @DisplayName("예정 납입이 인정 시작일 전이면 조건부 BONUS_INTEREST 제외")
+    void plannedBonusRequiresRecognitionWindow() throws Exception {
+        var i=input("S13");
+        var deposits=((List<?>)i.get("deposits")).stream().map(v->(Map<?,?>)v)
+                .map(v->new SavingInvestmentCalculator.Deposit((String)v.get("date"),LocalDate.parse((String)v.get("date")),
+                        n(v,"amount"),!"PLANNED".equals(v.get("status")))).toList();
+        var date=deposits.stream().filter(d->!d.completed()).findFirst().orElseThrow().day();
+        var maturity=LocalDate.parse((String)i.get("maturityDate"));
+        var progress=mock(com.won.payday.ai.dto.FinancialSnapshot.SavingsBenefitProgressRow.class);
+        var analysis=new V5SavingInvestmentAnalysis(mock(V5RequestAssembler.class),json,new AssetCompositionCalculator(json));
+        when(progress.recognitionEndDate()).thenReturn(date);
+        when(progress.deadline()).thenReturn(date);
+        when(progress.recognitionStartDate()).thenReturn(date.plusDays(1));
+        assertTrue(analysis.plannedBonusEffects(progress,date,deposits,maturity,decimal(i,"baseRate"),
+                decimal(i,"bonusRate"),(int)n(i,"dayCountBasis"),1,List.of()).isEmpty());
+        // 시작·종료·마감일 당일은 포함한다. 기존 독립 S13의 조건부 차액은 그대로다.
+        when(progress.recognitionStartDate()).thenReturn(date);
+        var eligible=analysis.plannedBonusEffects(progress,date,deposits,maturity,decimal(i,"baseRate"),
+                decimal(i,"bonusRate"),(int)n(i,"dayCountBasis"),1,List.of());
+        assertEquals(1,eligible.size());
+        assertEquals("BONUS_INTEREST",eligible.getFirst().get("metric"));
+        assertEquals(n(expected("S13"),"bonusDifference"),((Number)eligible.getFirst().get("amount_krw")).longValue());
+        when(progress.recognitionStartDate()).thenReturn(null);
+        assertEquals(eligible,analysis.plannedBonusEffects(progress,date,deposits,maturity,decimal(i,"baseRate"),
+                decimal(i,"bonusRate"),(int)n(i,"dayCountBasis"),1,List.of()));
+        when(progress.recognitionEndDate()).thenReturn(date.minusDays(1));
+        assertTrue(analysis.plannedBonusEffects(progress,date,deposits,maturity,decimal(i,"baseRate"),
+                decimal(i,"bonusRate"),(int)n(i,"dayCountBasis"),1,List.of()).isEmpty());
+        when(progress.recognitionEndDate()).thenReturn(null);
+        when(progress.deadline()).thenReturn(date.minusDays(1));
+        assertTrue(analysis.plannedBonusEffects(progress,date,deposits,maturity,decimal(i,"baseRate"),
+                decimal(i,"bonusRate"),(int)n(i,"dayCountBasis"),1,List.of()).isEmpty());
+    }
+
     @Test @DisplayName("I01 급여 미포함 기존 비중 검산; 목표 설정 아님")
     void legacyRatio() throws Exception {
         var i=input("I01");var e=expected("I01");

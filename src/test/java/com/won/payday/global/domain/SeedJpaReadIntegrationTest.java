@@ -390,15 +390,6 @@ class SeedJpaReadIntegrationTest {
             assertEquals(expectedBonus,((Number)effect.get("amount_krw")).longValue());
             assertEquals("CONDITIONAL",keep.get("validation_status"));
             assertEquals("PRE_TAX",effect.get("tax_basis"));
-            var calculation=savingAnalysis.calculate(scope,data,refs,result,"req-saving",
-                    Map.of("operation","SAVING_EFFECT","inputs",Map.of("target_ref",keep.get("target_ref"),"amount_krw",expectedNew,
-                            "execution_day",keep.get("execution_day"),"comparison_end_day",context.get("comparison_end_day")),
-                            "evidence_ids",keep.get("evidence_ids")));
-            assertEquals("CONDITIONAL",calculation.get("status"));
-            var rejected=savingAnalysis.calculate(scope,data,refs,result,"req-reject",
-                    Map.of("operation","SAVING_CAPACITY","inputs",Map.of("target_ref","foreign-ref","execution_day",0),
-                            "evidence_ids",keep.get("evidence_ids")));
-            assertEquals("REJECTED",rejected.get("status"));
             if("P04".equals(persona))assertNull(result.currentAssetScore().get("score"));
             assertFalse(schema.writeJson(result.savingInvestment()).contains(persona+"-"));
             // #55와 #56을 공통 FACT_PACK에 함께 결합하고 실제 analyze 조립/형식/근거 검증까지 통과한다.
@@ -428,6 +419,15 @@ class SeedJpaReadIntegrationTest {
             var sections = savingAnalysis.combine(scope, refs, debtAnalysis.combine(scope, refs, base, debt), result);
             assertNotNull(sections.serverFactPack(), persona);
             var combined = sections.serverFactPack();
+            var calculation=savingAnalysis.calculate(scope,data,refs,result,sections,"req-saving",
+                    Map.of("operation","SAVING_EFFECT","inputs",Map.of("target_ref",keep.get("target_ref"),"amount_krw",expectedNew,
+                            "execution_day",keep.get("execution_day"),"comparison_end_day",context.get("comparison_end_day")),
+                            "evidence_ids",keep.get("evidence_ids")));
+            assertEquals("CONDITIONAL",calculation.get("status"));
+            var rejected=savingAnalysis.calculate(scope,data,refs,result,sections,"req-reject",
+                    Map.of("operation","SAVING_CAPACITY","inputs",Map.of("target_ref","foreign-ref","execution_day",0),
+                            "evidence_ids",keep.get("evidence_ids")));
+            assertEquals("REJECTED",rejected.get("status"));
             var obligations = ((List<?>) combined.get("obligations")).stream().map(o -> (Map<?,?>) o).toList();
             assertEquals(obligations.size(), obligations.stream().map(o -> o.get("obligation_ref")).distinct().count());
             assertTrue(obligations.stream().noneMatch(o -> flowRef.equals(o.get("obligation_ref"))),
@@ -453,13 +453,35 @@ class SeedJpaReadIntegrationTest {
                     Map.of("target_ref",keep.get("target_ref"),"amount_krw",expectedNew,
                             "execution_day",keep.get("execution_day"),"comparison_end_day",context.get("comparison_end_day")),
                     "evidence_ids",keep.get("evidence_ids"));
+            // 최종 선택 예산이 선계산의 예산보다 작으면 유지 후보·선계산·CALC 모두 차단한다.
+            // 원천과 독립 기대값은 수정하지 않는다. 테스트 전용 예산만 1원 낮춘다.
+            var narrowFact = new java.util.LinkedHashMap<>(fact);
+            narrowFact.put("discretionary_krw",expectedNew-1);
+            var narrowBase = new V5RequestAssembler.Sections(List.of(),List.of(),List.of(),List.of(),
+                    cashflow.forecastPolicyRef(),Map.of(),Map.of(),budget,narrowFact,List.of());
+            var narrowSections = savingAnalysis.combine(scope,refs,debtAnalysis.combine(scope,refs,narrowBase,debt),result);
+            assertNotNull(narrowSections.serverFactPack());
+            var narrowOptions = ((List<?>)narrowSections.serverFactPack().get("options")).stream().map(o->(Map<?,?>)o).toList();
+            assertTrue(narrowOptions.stream().noneMatch(o->keep.get("option_id").equals(o.get("option_id"))));
+            assertTrue(narrowSections.calculationResults().stream().noneMatch(r->r.get("option") instanceof Map<?,?> o
+                    &&keep.get("option_id").equals(o.get("option_id"))));
+            var narrowCalc = savingAnalysis.calculate(scope,data,refs,result,narrowSections,"req-budget-excluded",calcPayload);
+            assertEquals("REJECTED",narrowCalc.get("status"));
+            assertEquals(List.of(),narrowCalc.get("effects"));
+            // 미확정 FACT_PACK에서도 후보가 우회 노출되거나 CALC로 부활하지 않아야 한다.
+            var noFactSections = savingAnalysis.combine(scope,refs,blockedBase,result);
+            assertNull(noFactSections.serverFactPack());
+            assertTrue(noFactSections.calculationResults().stream().noneMatch(r->r.get("option")!=null));
+            var noFactCalc = savingAnalysis.calculate(scope,data,refs,result,noFactSections,"req-no-fact",calcPayload);
+            assertEquals("REJECTED",noFactCalc.get("status"));
+
             var calcResponse = Map.<String,Object>of("type","CALC","payload",calcPayload);
             var calcScope = new V5Continuation.CalcScope(Map.of("SAVING_EFFECT",Set.of((String) keep.get("target_ref"))),
                     Set.of(), refs.day(LocalDate.parse("2027-01-05")), refs.day(next)-1, Set.of(accountRef));
             var step = continuation.handleCalculation(request,
                     new V5ModelGateway.WireResult("req-integration","common","analyze",calcResponse),
                     context,calcScope,sections.calculationResults(),Set.of(),1,
-                    () -> savingAnalysis.calculate(scope,data,refs,result,"req-integration",calcPayload));
+                    () -> savingAnalysis.calculate(scope,data,refs,result,sections,"req-integration",calcPayload));
             assertEquals(V5Continuation.CalculationAction.RESUME,step.action());
             assertEquals("CONDITIONAL",step.calculation().get("status"));
             var benefits = ((List<?>) combinedKeep.get("effects")).stream().map(o -> (Map<?,?>) o)
@@ -482,7 +504,7 @@ class SeedJpaReadIntegrationTest {
             assertEquals(V5Continuation.CalculationAction.BLOCKED,repeat.action());
             assertEquals("REJECTED",repeat.calculation().get("status"));
             // I03: 정책 대조는 fixture 자체가 아니라 실제 개별 매수 요청 차단 결과로 검사한다.
-            var individualPurchase = savingAnalysis.calculate(scope,data,refs,result,"req-purchase",
+            var individualPurchase = savingAnalysis.calculate(scope,data,refs,result,sections,"req-purchase",
                     Map.of("operation","ASSET_SCORE","inputs",Map.of("items",List.of(
                             Map.of("category","BUY","amount_krw",expectedNew,"account_ref",accountRef,
                                     "execution_day",0,"evidence_ids",keep.get("evidence_ids")))),

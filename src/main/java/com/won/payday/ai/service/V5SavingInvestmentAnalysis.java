@@ -410,23 +410,32 @@ public class V5SavingInvestmentAnalysis {
             var p=data.savingsBenefitProgress().stream().filter(x->Objects.equals(x.contractId(),s.id())&&Objects.equals(x.benefitId(),b.id())
                     &&Objects.equals(x.termsId(),s.appliedTermsId())&&"CONDITIONAL".equals(x.status())&&x.evaluatedAt()!=null
                     &&!x.evaluatedAt().isAfter(data.dataAsOf())).toList();
-            if(p.size()!=1||p.getFirst().recognizedCount()==null||p.getFirst().recognizedCount()!=b.thresholdCount()-1
-                    ||p.getFirst().recognitionEndDate()!=null&&date.isAfter(p.getFirst().recognitionEndDate())
-                    ||p.getFirst().deadline()!=null&&date.isAfter(p.getFirst().deadline()))continue;
+            if(p.size()!=1||p.getFirst().recognizedCount()==null||p.getFirst().recognizedCount()!=b.thresholdCount()-1)continue;
             long observed=data.savingsDeposits().stream().filter(x->Objects.equals(x.contractId(),s.id())
                     &&"COMPLETED".equals(x.status())&&"DEPOSIT".equals(x.transactionType())&&"AUTO_TRANSFER".equals(x.transferMethod())
                     &&x.reversalOfId()==null&&x.transactionDate()!=null&&!x.transactionDate().isAfter(today)).count();
             if(observed!=p.getFirst().recognizedCount())continue;
             var deposits=new ArrayList<>(c.deposits());
             deposits.add(new SavingInvestmentCalculator.Deposit(flowRef,date,flow.amount(),false));
-            var comparison=calculator.bonusDifference(deposits,s.maturityDate(),s.appliedBaseRate(),b.bonusRate(),c.basis(),true);
-            if(comparison.bonusDifference()!=null)effects.add(effect("BONUS_INTEREST",comparison.bonusDifference(),refs.day(s.maturityDate()),
-                    "PRE_TAX","conditional",ev.stream().distinct().toList()));
+            effects.addAll(plannedBonusEffects(p.getFirst(),date,deposits,s.maturityDate(),s.appliedBaseRate(),
+                    b.bonusRate(),c.basis(),refs.day(s.maturityDate()),ev.stream().distinct().toList()));
         }
         ev=ev.stream().distinct().toList();String id="calc-"+UUID.randomUUID();
         var op=option(c,"opt-"+flowRef,flowRef,needed,flow.amount(),funding,refs.day(date),
                 List.of("고객이 기존 적금 계획 유지 선택 시에만 사용","예정 자동이체 성공·후반부 적립 제한·인정 마감·만기 유지 재확인","우대 차액은 세전 조건부 추정"),effects,id,ev);
         return result(context,"req-"+UUID.randomUUID(),id,"CONDITIONAL",needed,effects,op,null,List.of(),ev);
+    }
+
+    /** 인정기간과 마감일 양쪽 경계는 포함한다. null 경계는 기존 정책대로 제한하지 않는다. */
+    List<Map<String,Object>> plannedBonusEffects(FinancialSnapshot.SavingsBenefitProgressRow progress,LocalDate date,
+            List<SavingInvestmentCalculator.Deposit> deposits,LocalDate maturity,BigDecimal baseRate,
+            BigDecimal bonusRate,Integer basis,long comparisonEndDay,List<String> evidence) {
+        if(progress.recognitionStartDate()!=null&&date.isBefore(progress.recognitionStartDate())
+                ||progress.recognitionEndDate()!=null&&date.isAfter(progress.recognitionEndDate())
+                ||progress.deadline()!=null&&date.isAfter(progress.deadline()))return List.of();
+        var comparison=calculator.bonusDifference(deposits,maturity,baseRate,bonusRate,basis,true);
+        return comparison.bonusDifference()==null?List.of():List.of(effect("BONUS_INTEREST",comparison.bonusDifference(),
+                comparisonEndDay,"PRE_TAX","conditional",evidence));
     }
 
     private Long optionalBudget(FinancialSnapshot data,Long salaryAccount,Long optional,OffsetDateTime at,
@@ -443,18 +452,20 @@ public class V5SavingInvestmentAnalysis {
         return Math.min(optional,Math.min(account.balance(),account.withdrawableAmount()));
     }
 
+    /** CALC 재개에는 같은 분석에서 combine으로 확정한 Sections를 전달한다. */
     public Map<String,Object> calculate(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,
-                                        String requestId,Map<String,Object> payload) {
+                                        V5RequestAssembler.Sections combined,String requestId,Map<String,Object> payload) {
         assembler.registerSources(scope,data,refs);
         if(prepared==null||!scope.equals(prepared.scope()))throw new IllegalStateException("저축투자 분석 범위 불일치");
         validateContext(scope,refs,prepared.context());
+        var allowedOptions=admittedOptions(prepared,Objects.requireNonNull(combined,"공통 분석 자료 누락").serverFactPack());
         V5Continuation.requireServerRequestId(requestId);
         try {schema.validate("wire-calc",payload);}
         catch(BusinessException e){if(e.getErrorCode()!=ErrorCode.INVALID_INPUT)throw e;return reject(prepared,requestId,"CALC_INPUT_INVALID","CALC 형식 및 범위 확인 필요");}
         if(!refs.evidenceIds().containsAll(strings(payload.get("evidence_ids"))))return reject(prepared,requestId,"CALC_EVIDENCE_INVALID","현재 분석 근거 사용 필요");
         String operation=(String)payload.get("operation");var in=object(payload.get("inputs"));
         LocalDate today=scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
-        if("ASSET_SCORE".equals(operation))return postDepositScore(scope,data,refs,prepared,requestId,in);
+        if("ASSET_SCORE".equals(operation))return postDepositScore(scope,data,refs,prepared,allowedOptions,requestId,in);
         if(!Set.of("SAVING_CAPACITY","SAVING_EFFECT").contains(operation))return reject(prepared,requestId,"CALC_OPERATION_INVALID","허용된 저축투자 연산 확인 필요");
         long execution=integer(in.get("execution_day"));
         if(execution>=integer(prepared.context().get("next_payday")))return reject(prepared,requestId,"CALC_EXECUTION_DAY_INVALID","다음 급여일 전 실행일 필요");
@@ -469,6 +480,7 @@ public class V5SavingInvestmentAnalysis {
         if(end<execution||!Objects.equals(number(prepared.context().get("comparison_end_day")),end))
             return reject(prepared,requestId,"CALC_COMPARISON_END_INVALID","동일 비교 종료일 필요");
         var keep=prepared.calculationResults().stream().filter(r->r.get("option") instanceof Map<?,?> o
+                &&allowedOptions.stream().anyMatch(a->Objects.equals(a.get("option_id"),o.get("option_id")))
                 &&Objects.equals(o.get("target_ref"),c.ref())&&o.get("obligation_ref")!=null
                 &&Objects.equals(number(o.get("new_allocation_krw")),amount)&&Objects.equals(number(o.get("execution_day")),execution)).findFirst().orElse(null);
         if(keep!=null) {
@@ -480,7 +492,7 @@ public class V5SavingInvestmentAnalysis {
         }
         if(cap!=null&&amount>cap||prepared.optionalBudget()!=null&&amount>prepared.optionalBudget())
             return reject(prepared,requestId,"CALC_AMOUNT_INVALID","월 납입 한도 및 선택 예산 확인 필요");
-        boolean allowed=prepared.options().stream().anyMatch(o->"SAVING_DEPOSIT".equals(o.get("purpose"))
+        boolean allowed=allowedOptions.stream().anyMatch(o->"SAVING_DEPOSIT".equals(o.get("purpose"))
                 &&Objects.equals(c.ref(),o.get("target_ref"))&&o.get("obligation_ref")==null
                 &&Objects.equals(execution,number(o.get("execution_day")))
                 &&amount>=integer(object(o.get("amount_range")).get("min_krw"))
@@ -503,14 +515,15 @@ public class V5SavingInvestmentAnalysis {
                 blockers("SAVING_NET_EFFECT_UNKNOWN","과세율·실제 세금 절사 및 만기 유지 확인 필요",c.evidence()),c.evidence());
     }
 
-    private Map<String,Object> postDepositScore(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,String requestId,Map<String,Object> in) {
+    private Map<String,Object> postDepositScore(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,
+            List<Map<String,Object>> allowedOptions,String requestId,Map<String,Object> in) {
         // 원금 이동 검증 전에는 전체 후보의 미래 점수를 확정하지 않는다.
         // 정확히 하나의 검증된 증권 입금 또는 적금 후보만 단독 이체로 비교한다.
         var items=maps(in.get("items"));
         if(items.size()!=1)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                 blockers("ASSET_SCORE_PLAN_VALIDATION_REQUIRED","전체 후보의 출금·소비·상환 반영 검산 필요",List.of()),List.of());
         var item=items.getFirst();
-        var matches=prepared.options().stream().filter(o->Objects.equals(o.get("purpose"),item.get("category"))
+        var matches=allowedOptions.stream().filter(o->Objects.equals(o.get("purpose"),item.get("category"))
                 &&Objects.equals(o.get("account_ref"),item.get("account_ref"))&&Objects.equals(number(o.get("execution_day")),number(item.get("execution_day")))
                 &&strings(item.get("evidence_ids")).containsAll(strings(o.get("evidence_ids")))
                 &&number(item.get("amount_krw"))>=number(object(o.get("amount_range")).get("min_krw"))
@@ -543,7 +556,7 @@ public class V5SavingInvestmentAnalysis {
     public V5RequestAssembler.Sections combine(V5RequestAssembler.Scope scope,V5References refs,V5RequestAssembler.Sections base,Prepared prepared) {
         if(!scope.equals(prepared.scope()))throw new IllegalStateException("저축투자 분석 범위 불일치");
         refs.requireScope(scope.authenticatedUserId(),scope.runId(),scope.dataVersion(),scope.asOf());
-        var calculations=new ArrayList<>(base.calculationResults());calculations.addAll(prepared.calculationResults());
+        var calculations=new ArrayList<>(base.calculationResults());
         Map<String,Object> fact=null;
         if(base.serverFactPack()!=null) {
             fact=schema.readObject(schema.writeJson(base.serverFactPack()));
@@ -562,9 +575,24 @@ public class V5SavingInvestmentAnalysis {
             V5Continuation.validateServerSchema(schema,"wire-fact-pack",fact);
             V5RequestAssembler.verifyEvidence(fact,refs.evidenceIds());
         }
+        // 후보와 선계산은 동일한 최종 선택 예산을 적용한다. 후보 없는 계산은 유지한다.
+        var admitted=admittedOptions(prepared,fact);
+        for(var calculation:prepared.calculationResults()) {
+            if(calculation.get("option")==null||admitted.stream().anyMatch(o->
+                    Objects.equals(o.get("option_id"),object(calculation.get("option")).get("option_id"))))calculations.add(calculation);
+        }
         V5RequestAssembler.verifyEvidence(calculations,refs.evidenceIds());
         return new V5RequestAssembler.Sections(base.completedSalaryCycles(),base.plannedFlows(),base.cardBills(),base.priorUnexecuted(),
                 base.forecastPolicyRef(),base.debt(),prepared.savingInvestment(),base.availableAllocationKrw(),fact,List.copyOf(calculations));
+    }
+
+    private static List<Map<String,Object>> admittedOptions(Prepared prepared,Map<String,Object> fact) {
+        if(fact==null)return List.of();
+        long budget=integer(fact.get("discretionary_krw"));
+        var ids=new HashSet<Object>();
+        for(var option:maps(fact.get("options")))ids.add(option.get("option_id"));
+        return prepared.options().stream().filter(o->integer(o.get("new_allocation_krw"))<=budget
+                &&ids.contains(o.get("option_id"))).toList();
     }
 
     private void validateContext(V5RequestAssembler.Scope scope,V5References refs,Map<String,Object> context) {
