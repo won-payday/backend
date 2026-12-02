@@ -83,6 +83,9 @@ public class V5Continuation {
         require(request.runId().equals(context.get("run_id"))
                 && new java.math.BigDecimal(context.get("data_version").toString())
                     .compareTo(java.math.BigDecimal.valueOf(request.dataVersion()))==0,"서버 계산 문맥 불일치");
+        require(request.payload()!=null && request.payload().get("context") instanceof Map<?,?> sentContext
+                && schema.readObject(schema.writeJson(context)).equals(schema.readObject(schema.writeJson(sentContext))),
+                "서버 요청과 계산 문맥 불일치");
         require(calcScope.targets()!=null && calcScope.scenarios()!=null && calcScope.accounts()!=null
                 && calcScope.targets().values().stream().allMatch(Objects::nonNull),"서버 계산 허용 범위 누락");
 

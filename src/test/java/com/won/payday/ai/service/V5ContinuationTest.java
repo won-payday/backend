@@ -41,7 +41,7 @@ class V5ContinuationTest {
         var response=schema.readObject("""
             {"type":"CALC","payload":{"operation":"DEBT_QUOTE","inputs":{"target_ref":"foreign-ref","amount_krw":100,"execution_day":1},"evidence_ids":["ev-1"]}}
             """);
-        var request=new V5RequestAssembler.Request("common.analyze","run",1,Map.of(),Set.of("ev-1"));
+        var request=new V5RequestAssembler.Request("common.analyze","run",1,Map.of("context",context()),Set.of("ev-1"));
         var scope=new V5Continuation.CalcScope(Map.of("DEBT_QUOTE",Set.of("loan-1")),Set.of(),30,29,Set.of());
         var called=new AtomicInteger();
         var first=service.handleCalculation(request,new V5ModelGateway.WireResult("req-1","common","analyze",response),
@@ -65,7 +65,7 @@ class V5ContinuationTest {
         var response=schema.readObject("""
             {"type":"CALC","payload":{"operation":"DEBT_QUOTE","inputs":{"target_ref":"loan-1","amount_krw":100,"execution_day":1},"evidence_ids":["ev-1"]}}
             """);
-        var request=new V5RequestAssembler.Request("common.analyze","run",1,Map.of(),Set.of("ev-1"));
+        var request=new V5RequestAssembler.Request("common.analyze","run",1,Map.of("context",context()),Set.of("ev-1"));
         var scope=new V5Continuation.CalcScope(Map.of("DEBT_QUOTE",Set.of("loan-1")),Set.of(),30,29,Set.of());
         var result=new V5ModelGateway.WireResult("req-1","common","analyze",response);
         var c=context();
@@ -82,6 +82,10 @@ class V5ContinuationTest {
         var invalid=new HashMap<>(c);
         invalid.put("data_version",2);
         assertThrows(IllegalStateException.class,()->service.handleCalculation(request,result,invalid,scope,List.of(),Set.of(),2,
+                ()->{throw new AssertionError();}));
+        var wrongSnapshot=new HashMap<>(c);
+        wrongSnapshot.put("snapshot_id","other-snapshot");
+        assertThrows(IllegalStateException.class,()->service.handleCalculation(request,result,wrongSnapshot,scope,List.of(),Set.of(),2,
                 ()->{throw new AssertionError();}));
     }
 }

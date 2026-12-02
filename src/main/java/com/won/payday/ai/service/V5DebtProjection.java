@@ -456,9 +456,12 @@ public class V5DebtProjection {
 
     void validateContext(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
                                  Projection projection, Map<String,Object> context) {
+        if (scope==null || projection==null || !scope.equals(projection.scope()) || projection.nextPayday()==null
+                || scope.runId()==null || scope.asOf()==null || data==null || refs==null)
+            throw new IllegalStateException("서버 대출 계산 범위 불일치");
         assembler.registerSources(scope,data,refs);
         V5Continuation.validateServerSchema(schema,"internal/context",context);
-        if (!scope.equals(projection.scope()) || !scope.runId().toString().equals(context.get("run_id"))
+        if (!scope.runId().toString().equals(context.get("run_id"))
                 || !Objects.equals(scope.dataVersion(),number(context.get("data_version")))
                 || !Objects.equals(Long.valueOf(refs.day(projection.nextPayday())),number(context.get("next_payday"))))
             throw new IllegalStateException("계산 자료 버전 또는 급여주기 불일치");

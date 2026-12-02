@@ -246,6 +246,9 @@ class V5DebtProjectionTest {
         var invalidAmount=analysis.calculate(scope,data,refs,prepared,"req-amount",row("operation","DEBT_QUOTE",
                 "inputs",row("target_ref",loanRef,"amount_krw",0L,"execution_day",0),"evidence_ids",ev));
         assertRejected(invalidAmount,"req-amount","CALC_INPUT_INVALID");
+        var excessAmount=analysis.calculate(scope,data,refs,prepared,"req-excess",row("operation","DEBT_QUOTE",
+                "inputs",row("target_ref",loanRef,"amount_krw",loan.remainingPrincipal()+1L,"execution_day",0),"evidence_ids",ev));
+        assertRejected(excessAmount,"req-excess","CALC_AMOUNT_INVALID");
         var invalidEvidence=analysis.calculate(scope,data,refs,prepared,"req-evidence",row("operation","DEBT_QUOTE",
                 "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),"execution_day",0),"evidence_ids",List.of("foreign-secret")));
         assertRejected(invalidEvidence,"req-evidence","CALC_EVIDENCE_INVALID");

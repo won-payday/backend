@@ -96,11 +96,17 @@ public class V5DebtAnalysis {
             }
             case "DEBT_QUOTE","DEBT_EFFECT" -> {
                 // 세션에 과거 등록되었던 참조라도 현재 고객의 대출 목록에 없으면 거절한다.
-                if (data.loans().stream().noneMatch(l -> Objects.equals(refs.ref("loan",l.id()),target))
-                        || projection.debt().get("contracts") instanceof List<?> contracts
-                        && contracts.stream().noneMatch(c -> Objects.equals(V5RequestAssembler.object(c).get("loan_ref"),target)))
+                var loan=data.loans().stream().filter(l -> Objects.equals(refs.ref("loan",l.id()),target))
+                        .findFirst().orElse(null);
+                if (projection.debt()==null || !(projection.debt().get("contracts") instanceof List<?> contracts))
+                    throw new IllegalStateException("서버 대출 계약 투영 누락");
+                if (loan==null || contracts.stream().noneMatch(c -> Objects.equals(V5RequestAssembler.object(c).get("loan_ref"),target)))
                     yield rejected(context,requestId,"CALC_TARGET_INVALID","현재 분석에서 제공된 대출 참조를 사용해 주세요.");
                 long day=integer(input.get("execution_day")), amount=integer(input.get("amount_krw"));
+                if (DebtRepaymentCalculator.money(loan.remainingPrincipal()) && amount>loan.remainingPrincipal()
+                        || DebtRepaymentCalculator.money(loan.maximumPartialRepayment()) && amount>loan.maximumPartialRepayment()
+                        || DebtRepaymentCalculator.money(loan.minimumPartialRepayment()) && amount<loan.minimumPartialRepayment())
+                    yield rejected(context,requestId,"CALC_AMOUNT_INVALID","현재 대출 잔여 원금 및 확인된 상환 금액 범위를 확인해 주세요.");
                 LocalDate date=today.plusDays(day);
                 if (!date.isBefore(projection.nextPayday()))
                     yield rejected(context,requestId,"CALC_EXECUTION_DAY_INVALID","실행일은 다음 급여일 전이어야 합니다.");
@@ -136,7 +142,7 @@ public class V5DebtAnalysis {
         // 의무 조회 실패/미확인일 때 확정 FACT_PACK을 제공하지 않는다. 0원으로 위조하지 않는다.
         if (base.serverFactPack()!=null && projection.mandatoryNewKrw()!=null) {
             fact=schema.readObject(schema.writeJson(base.serverFactPack()));
-            schema.validate("wire-fact-pack",fact);
+            V5Continuation.validateServerSchema(schema,"wire-fact-pack",fact);
             var obligations=maps(fact.get("obligations"));
             var expectedDebtRefs=new HashSet<String>();
             for (var o : prepared.obligations())
@@ -163,7 +169,7 @@ public class V5DebtAnalysis {
             fact.put("options",options);
             // 근거 ID는 모두 서버가 등록한 가명 근거만 사용한다.
             fact.put("evidence_ids",refs.evidenceIds().stream().sorted().toList());
-            schema.validate("wire-fact-pack",fact);
+            V5Continuation.validateServerSchema(schema,"wire-fact-pack",fact);
             V5RequestAssembler.verifyEvidence(fact,refs.evidenceIds());
         }
         return new V5RequestAssembler.Sections(base.completedSalaryCycles(),base.plannedFlows(),base.cardBills(),
