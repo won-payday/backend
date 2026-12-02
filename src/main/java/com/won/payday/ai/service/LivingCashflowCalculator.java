@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -21,7 +22,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class LivingCashflowCalculator {
-    public static final String POLICY = "cashflow-mean-max-v1-review";
+    /** 2026-12-02 MVP 확정 정책. 변경 시 정책 ID와 독립 검산 근거를 함께 갱신한다. */
+    public static final String POLICY = "cashflow-mean-max-v1";
 
     public enum Kind {
         FIXED_LIVING, VARIABLE_LIVING, CARD, LOAN, OTHER_REQUIRED, OPTIONAL_SAVING, CONFIRMED_INFLOW;
@@ -111,6 +113,21 @@ public class LivingCashflowCalculator {
         }
     }
 
+    /**
+     * 같은 분석 버전의 고객 답변에서 서버가 검증·정규화한 이번 주기 전체 변동 생활비.
+     * 개별 지출 항목의 답변 또는 남은 금액을 그대로 넘기면 안 된다.
+     * 고객의 모름/건너뛰기는 Optional.empty()로 전달하고 0원으로 해석하지 않는다.
+     */
+    public record ConfirmedVariablePlan(long totalKrw, List<String> evidenceIds) {
+        public ConfirmedVariablePlan {
+            evidenceIds = List.copyOf(evidenceIds);
+            if (totalKrw < 0 || evidenceIds.isEmpty() || evidenceIds.stream().anyMatch(String::isBlank))
+                throw new IllegalStateException("고객 확인 변동생활비 또는 근거 오류");
+        }
+
+        @Override public String toString() { return "ConfirmedVariablePlan[redacted]"; }
+    }
+
     public record DailyBalance(String accountRef, LocalDate day, Long balanceKrw, List<String> evidenceIds) {
         public DailyBalance {
             evidenceIds = List.copyOf(evidenceIds);
@@ -141,6 +158,11 @@ public class LivingCashflowCalculator {
     }
 
     public Result calculate(Input in) {
+        return calculate(in, Optional.empty());
+    }
+
+    public Result calculate(Input in, Optional<ConfirmedVariablePlan> confirmedPlan) {
+        Objects.requireNonNull(confirmedPlan);
         Map<String, Account> accounts = new LinkedHashMap<>();
         for (Account account : in.accounts()) {
             if (accounts.putIfAbsent(account.ref(), account) != null)
@@ -151,6 +173,7 @@ public class LivingCashflowCalculator {
         Set<String> evidence = new LinkedHashSet<>();
         List<String> reasons = new ArrayList<>(in.unknownReasons());
         evidence.addAll(in.currentEvidenceIds());
+        confirmedPlan.ifPresent(plan -> evidence.addAll(plan.evidenceIds()));
         if (in.variableAlreadySpentKrw() == null) reasons.add("이번 급여 주기 사용액 미확인");
         accounts.values().forEach(a -> evidence.addAll(a.evidenceIds()));
         if (accounts.values().stream().anyMatch(a -> a.freeKrw() == null))
@@ -178,10 +201,16 @@ public class LivingCashflowCalculator {
         }
         if (!reasons.isEmpty()) return unknown(in, accounts, evidence, reasons);
 
-        // 평균은 원 단위 올림, 상단은 관측된 3개 주기의 최대값이다. 확정 소비액이 아니다.
+        // 기본 전망은 완료 주기 3개의 산술평균(원 미만 올림), 상단은 관측 최대값이다.
+        // 둘 다 예측이며 실제 결제 확정액이나 지출의 절대 상한이 아니다.
         BigDecimal total = variable.stream().map(BigDecimal::valueOf).reduce(BigDecimal.ZERO, BigDecimal::add);
         long mean = total.divide(BigDecimal.valueOf(3), 0, RoundingMode.CEILING).longValueExact();
         long upper = variable.stream().mapToLong(Long::longValue).max().orElseThrow();
+        // 확인된 고객 선택은 기본 전망을 다시 계산한다. 상단이 기본보다 낮아지지 않게 한다.
+        if (confirmedPlan.isPresent()) {
+            mean = confirmedPlan.get().totalKrw();
+            upper = Math.max(upper, mean);
+        }
         mean = Math.max(0L, mean - in.variableAlreadySpentKrw());
         upper = Math.max(0L, upper - in.variableAlreadySpentKrw());
         long scheduled = 0;

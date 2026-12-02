@@ -2,6 +2,7 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.service.LivingCashflowCalculator.Account;
+import com.won.payday.ai.service.LivingCashflowCalculator.ConfirmedVariablePlan;
 import com.won.payday.ai.service.LivingCashflowCalculator.Cycle;
 import com.won.payday.ai.service.LivingCashflowCalculator.Flow;
 import com.won.payday.ai.service.LivingCashflowCalculator.Input;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -182,6 +184,57 @@ class LivingCashflowCalculatorTest {
     }
 
     @Test
+    @DisplayName("확정된 MVP 정책 예제의 평균과 상단 전망을 그대로 검산한다")
+    void approvedPolicyExampleMatches() throws Exception {
+        // 팀 공유용 정책 예제이며 고객 원천 seed/독립 검산 시나리오가 아니다.
+        var example = resource("policy/cashflow-mean-max-v1.json");
+        assertEquals(example.get("policyRef"), LivingCashflowCalculator.POLICY);
+        var result = calculator.calculate(input(Long.MAX_VALUE,
+                List.of(new Account("salary", 0L, List.of())),
+                cycles((List<?>) example.get("completedVariableKrw")), List.of(), 0L, List.of()));
+        assertFalse(result.unresolved());
+        assertEquals(amount(example, "baselineKrw"), result.baseline().variableNeedKrw());
+        assertEquals(amount(example, "upperKrw"), result.upper().variableNeedKrw());
+        assertEquals(amount(example, "upperGapKrw"),
+                result.upper().newLivingNeedKrw() - result.baseline().newLivingNeedKrw());
+    }
+
+    @Test
+    @DisplayName("평균에 원 미만 금액이 있으면 가능한 최소 정수 원으로 올림한다")
+    void meanUsesCeilingAtWonBoundary() throws Exception {
+        var example = resource("policy/cashflow-mean-max-v1.json");
+        var amounts = new ArrayList<Long>();
+        for (Object v : (List<?>) example.get("completedVariableKrw"))
+            amounts.add(((Number) v).longValue());
+        amounts.set(0, amounts.getFirst() + 1L);
+        var result = calculator.calculate(input(Long.MAX_VALUE,
+                List.of(new Account("salary", 0L, List.of())),
+                cycles(amounts), List.of(), 0L, List.of()));
+        // 별도 독립 금융 기대값을 만들지 않고 올림의 수학적 경계만 검증한다.
+        long sum = amounts.stream().mapToLong(Long::longValue).sum();
+        long mean = result.baseline().variableNeedKrw();
+        assertTrue(mean * 3 >= sum);
+        assertTrue((mean - 1) * 3 < sum);
+    }
+
+    @Test
+    @DisplayName("검증된 소비 계획으로 다시 계산하고 고객 답변 근거를 보존한다")
+    void confirmedCustomerPlanRecalculates() throws Exception {
+        var example = resource("policy/cashflow-mean-max-v1.json");
+        var accounts = List.of(new Account("salary", 0L, List.of()));
+        var in = input(Long.MAX_VALUE, accounts, cycles((List<?>) example.get("completedVariableKrw")),
+                List.of(), 0L, List.of());
+        long chosen = ((Number) ((List<?>) example.get("completedVariableKrw")).getFirst()).longValue();
+        var result = calculator.calculate(in, Optional.of(new ConfirmedVariablePlan(chosen, List.of("ev-customer"))));
+        assertFalse(result.unresolved());
+        assertEquals(chosen, result.baseline().variableNeedKrw());
+        assertEquals(amount(example, "upperKrw"), result.upper().variableNeedKrw());
+        assertTrue(result.baseline().evidenceIds().contains("ev-customer"));
+        // 답을 모르는 경우는 0원으로 해석하지 않고 기본 정책을 적용한다.
+        assertEquals(amount(example, "baselineKrw"), calculator.calculate(in, Optional.empty()).baseline().variableNeedKrw());
+    }
+
+    @Test
     @DisplayName("현재 주기 사용액을 남은 전망에서 빼고 상단 시나리오는 기준 이상이다")
     void currentSpendingAndUpperScenario() {
         // TODO: 기대값 팀 확인 필요. 금액의 새 기대값 대신 계산 결과 간 단조성만 확인한다.
@@ -190,6 +243,8 @@ class LivingCashflowCalculatorTest {
         var before = calculator.calculate(input(1000L, accounts, cycles, List.of(), 0L, List.of()));
         var after = calculator.calculate(input(1000L, accounts, cycles, List.of(), 100L, List.of()));
         assertTrue(after.baseline().newLivingNeedKrw() < before.baseline().newLivingNeedKrw());
+        assertEquals(before.baseline().variableNeedKrw() - after.baseline().variableNeedKrw(),
+                before.upper().variableNeedKrw() - after.upper().variableNeedKrw());
         assertTrue(after.upper().newLivingNeedKrw() >= after.baseline().newLivingNeedKrw());
     }
 }

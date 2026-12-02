@@ -73,6 +73,7 @@ class V5CashflowProjectionTest {
         assertFalse(result.calculation().unresolved(), () -> String.join("; ", result.calculation().unknownReasons()));
         assertEquals(amount(expected, "livingReserve"),
                 ((Number) result.factFields().get("baseline_cash_need_krw")).longValue());
+        assertEquals("cashflow-mean-max-v1", result.forecastPolicyRef());
         assertEquals("conditional", result.calculation().baseline().certainty());
         assertEquals("conditional", result.existingFunds().getFirst().get("certainty"));
         assertEquals(amount(savingExpected, "newAllocation"),

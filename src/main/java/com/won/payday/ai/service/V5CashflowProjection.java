@@ -8,6 +8,7 @@ import com.won.payday.ai.dto.FinancialSnapshot.CardRow;
 import com.won.payday.ai.dto.FinancialSnapshot.CardUsageRow;
 import com.won.payday.ai.dto.FinancialSnapshot.PlannedCashflowRow;
 import com.won.payday.ai.service.LivingCashflowCalculator.Account;
+import com.won.payday.ai.service.LivingCashflowCalculator.ConfirmedVariablePlan;
 import com.won.payday.ai.service.LivingCashflowCalculator.Cycle;
 import com.won.payday.ai.service.LivingCashflowCalculator.Flow;
 import com.won.payday.ai.service.LivingCashflowCalculator.Kind;
@@ -83,7 +84,29 @@ public class V5CashflowProjection {
 
     public Projection project(V5RequestAssembler.Scope scope, FinancialSnapshot snapshot, long salaryId,
                               long budget, V5References refs, VerifiedInputs verified) {
+        return project(scope, snapshot, salaryId, budget, refs, verified, Optional.empty());
+    }
+
+    /**
+     * #21에서 공통 질문의 답·권한·버전을 확인하고 전체 변동 생활비로 정규화한 후 재호출한다.
+     * 미확인 답변 및 캐릭터의 개별 선호를 공통 전망에 반영하지 않는다.
+     */
+    public Projection project(V5RequestAssembler.Scope scope, FinancialSnapshot snapshot, long salaryId,
+                              long budget, V5References refs, VerifiedInputs verified,
+                              Optional<ConfirmedVariablePlan> confirmedPlan) {
+        Objects.requireNonNull(confirmedPlan);
         var funds = assembler.existingFunds(scope, snapshot, salaryId, refs, verified.synthetic());
+        confirmedPlan.ifPresent(plan -> {
+            Set<String> confirmedEvidenceIds = new HashSet<>();
+            for (var evidence : refs.evidenceRows()) {
+                if ("CUSTOMER_CONFIRMED".equals(evidence.get("source_type"))
+                        && "confirmed".equals(evidence.get("certainty"))) {
+                    confirmedEvidenceIds.add((String) evidence.get("evidence_id"));
+                }
+            }
+            if (!confirmedEvidenceIds.containsAll(plan.evidenceIds()))
+                throw new IllegalStateException("고객 선택의 동일 분석 버전 확인 근거 없음");
+        });
         var bank = index(snapshot.bankAccounts(), BankAccountRow::id);
         var transactions = index(snapshot.bankTransactions(), BankTransactionRow::id);
         var card = index(snapshot.cards(), CardRow::id);
@@ -338,7 +361,8 @@ public class V5CashflowProjection {
         var calculation = calculator.calculate(new LivingCashflowCalculator.Input(asOf, verified.nextPayday(), budget,
                 livingId == null ? null : refs.ref("bank", livingId), verified.residualVariableDay(),
                 accounts, history.completed(), flows, history.spent(), history.currentEvidence(),
-                funds.earmarks().stream().anyMatch(f -> "conditional".equals(f.get("certainty"))), reasons));
+                funds.earmarks().stream().anyMatch(f -> "conditional".equals(f.get("certainty"))), reasons),
+                confirmedPlan);
         List<Map<String, Object>> unknowns = new ArrayList<>(funds.unknowns());
         if (calculation.unresolved()) {
             unknowns.add(row("ref", salaryRef, "reason", String.join("; ", calculation.unknownReasons()),
@@ -353,7 +377,8 @@ public class V5CashflowProjection {
                 "shortfall_krw", baseline.budgetShortfallKrw(),
                 "first_shortfall_day", refs.day(baseline.firstBudgetShortfall()));
         return new Projection(calculation, facts,
-                List.of(wireForecast(baseline, refs), wireForecast(calculation.upper(), refs)),
+                List.of(wireForecast(baseline, refs, confirmedPlan.isPresent()),
+                        wireForecast(calculation.upper(), refs, confirmedPlan.isPresent())),
                 funds.existingFunds(), List.copyOf(obligations), List.copyOf(optionalSavings),
                 List.copyOf(unknowns), LivingCashflowCalculator.POLICY);
     }
@@ -575,15 +600,18 @@ public class V5CashflowProjection {
                 "new_required_krw", f.newRequiredKrw(), "certainty", f.certainty(), "evidence_ids", f.evidenceIds());
     }
 
-    private static Map<String, Object> wireForecast(Scenario s, V5References refs) {
+    private static Map<String, Object> wireForecast(Scenario s, V5References refs, boolean customerPlan) {
         List<Map<String, Object>> daily = s.dailyBalances().stream()
                 .map(d -> row("account_ref", d.accountRef(), "day", refs.day(d.day()), "balance_krw", d.balanceKrw(),
                         "certainty", s.certainty(), "evidence_ids", d.evidenceIds())).toList();
         return row("scenario_id", s.id(), "certainty", s.certainty(), "new_living_need_krw", s.newLivingNeedKrw(),
                 "first_shortfall_day", refs.day(s.firstShortfall()), "max_shortfall_krw", s.maxShortfallKrw(),
                 "daily_balances", daily, "evidence_ids", s.evidenceIds(), "description",
-                "baseline".equals(s.id()) ? "3개 주기 평균 기준 신규 배정 전 자유재원 전망"
-                        : "3개 주기 관측 최대값 기준 신규 배정 전 자유재원 전망");
+                "baseline".equals(s.id())
+                        ? (customerPlan ? "고객 확인 이번 주기 소비계획 기준 신규 배정 전 자유재원 전망"
+                                : "3개 주기 평균 기준 신규 배정 전 자유재원 전망")
+                        : (customerPlan ? "관측 최대값과 고객 확인 소비계획을 고려한 신규 배정 전 자유재원 전망"
+                                : "3개 주기 관측 최대값 기준 신규 배정 전 자유재원 전망"));
     }
 
     private static <T> Map<Long, T> index(List<T> rows, Function<T, Long> id) {
