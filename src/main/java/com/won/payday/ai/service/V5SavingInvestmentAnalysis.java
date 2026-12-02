@@ -541,7 +541,8 @@ public class V5SavingInvestmentAnalysis {
         long transfer=integer(item.get("amount_krw"));
         boolean free=account!=null&&"KRW".equals(account.currencyCode())&&money(account.balance())&&transfer<=account.balance();
         var ev=strings(o.get("evidence_ids"));
-        if(!free||current.score()==null)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
+        // 현재 분류액이 0원(점수 null)이어도 조회가 완료됐으면 이체 후 점수를 계산한다. 미완료는 hypotheticalTransfer가 거른다.
+        if(!free)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                 blockers("ASSET_SCORE_SOURCE_UNKNOWN","출금 계좌 잔액 확인 필요",ev),ev);
         var after=scores.hypotheticalTransfer(current,transfer,null,AssetCompositionCalculator.TransferSource.EXCLUDED_BANK_CASH);
         if(after.score()==null)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,

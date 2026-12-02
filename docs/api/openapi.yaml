@@ -690,7 +690,9 @@
                         "asOf": "2026-11-25T12:00:00+09:00",
                         "isSalaryAccount": true,
                         "isLivingAccount": false,
-                        "certainty": "CONFIRMED"
+                        "certainty": "CONFIRMED",
+                        "riskGrade": 6,
+                        "gradeSource": "PAYDAY_RULE"
                       },
                       {
                         "accountRef": "P01-B002",
@@ -703,7 +705,9 @@
                         "asOf": "2026-11-25T12:00:00+09:00",
                         "isSalaryAccount": false,
                         "isLivingAccount": false,
-                        "certainty": "CONFIRMED"
+                        "certainty": "CONFIRMED",
+                        "riskGrade": 6,
+                        "gradeSource": "PAYDAY_RULE"
                       },
                       {
                         "accountRef": "P01-S-FREE",
@@ -716,7 +720,9 @@
                         "asOf": "2026-11-25T12:00:00+09:00",
                         "isSalaryAccount": false,
                         "isLivingAccount": false,
-                        "certainty": "CONFIRMED"
+                        "certainty": "CONFIRMED",
+                        "riskGrade": 6,
+                        "gradeSource": "PAYDAY_RULE"
                       },
                       {
                         "accountRef": "P01-S-WON",
@@ -729,7 +735,9 @@
                         "asOf": "2026-11-25T12:00:00+09:00",
                         "isSalaryAccount": false,
                         "isLivingAccount": false,
-                        "certainty": "CONFIRMED"
+                        "certainty": "CONFIRMED",
+                        "riskGrade": 6,
+                        "gradeSource": "PAYDAY_RULE"
                       },
                       {
                         "accountRef": "P01-SEC001",
@@ -742,7 +750,9 @@
                         "asOf": "2026-11-25T12:00:00+09:00",
                         "isSalaryAccount": false,
                         "isLivingAccount": false,
-                        "certainty": "CONFIRMED"
+                        "certainty": "CONFIRMED",
+                        "riskGrade": 6,
+                        "gradeSource": "PAYDAY_RULE"
                       }
                     ],
                     "holdings": [
@@ -753,8 +763,9 @@
                         "currency": "KRW",
                         "valuationKrw": 2000000,
                         "internalScore": null,
-                        "officialRiskGrade": 5,
-                        "gradeSource": "공식 투자설명서",
+                        "riskGrade": null,
+                        "officialRiskGrade": null,
+                        "gradeSource": null,
                         "classification": "UNCLASSIFIED",
                         "pastReturn": null,
                         "asOf": "2026-11-25T12:00:00+09:00"
@@ -766,8 +777,9 @@
                         "currency": "KRW",
                         "valuationKrw": 6000000,
                         "internalScore": null,
-                        "officialRiskGrade": 1,
-                        "gradeSource": "공식 투자설명서",
+                        "riskGrade": null,
+                        "officialRiskGrade": null,
+                        "gradeSource": null,
                         "classification": "UNCLASSIFIED",
                         "pastReturn": null,
                         "asOf": "2026-11-25T12:00:00+09:00"

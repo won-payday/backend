@@ -147,6 +147,15 @@ class SavingInvestmentCalculatorTest {
         assertTrue(deposit.score().compareTo(current.score())<0);
         assertNull(scores.hypotheticalTransfer(current,current.excluded()+1,null,bankSource).score());
         assertNull(scores.hypotheticalTransfer(current,100000L,null,null).score());
+        // 입출금 통장만 있어 현재 분류액이 0원이면 현재 점수는 null이지만, 예수금 입금 후에는 1점 자산만 남는다.
+        var bankOnly=scores.aggregate(List.of(new AssetCompositionCalculator.Position("bank",500000L,null,true)),true);
+        assertNull(bankOnly.score());
+        assertEquals(0L,bankOnly.classified());
+        var firstDeposit=scores.hypotheticalTransfer(bankOnly,100000L,null,bankSource);
+        assertEquals(0,BigDecimal.ONE.compareTo(firstDeposit.score()));
+        assertEquals(100000L,firstDeposit.classified());
+        assertEquals(400000L,firstDeposit.excluded());
+        assertNull(scores.hypotheticalTransfer(new AssetCompositionCalculator.Result(null,null,null,null,List.of()),100000L,null,bankSource).score());
         var incomplete = scores.aggregate(List.of(new AssetCompositionCalculator.Position("stale", null, 1, false)), true);
         assertNull(incomplete.score());
         assertNull(incomplete.classified());
