@@ -3,6 +3,7 @@ package com.won.payday.ai.service;
 import com.won.payday.ai.contract.V5ContractGuard;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -18,7 +19,8 @@ import static org.mockito.Mockito.mock;
 
 class V5MeetingProjectionTest {
     @Test
-    void 고정좌석에서세개소개와세쌍의질문답변후종료한다() {
+    @DisplayName("고정 좌석에서 세 번의 소개와 세 쌍의 질문·답변 후 종료한다")
+    void finishesAfterNineOrderedTurns() {
         var contract = mock(V5ContractGuard.class);
         var guard = mock(V5WireGuard.class);
         var assembler = new V5RequestAssembler(new V5JsonSchemaValidator(), guard,

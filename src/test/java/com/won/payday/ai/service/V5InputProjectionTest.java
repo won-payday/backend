@@ -3,6 +3,7 @@ package com.won.payday.ai.service;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.global.exception.BusinessException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -30,7 +31,9 @@ class V5InputProjectionTest {
         return new V5InputProjection.ScopedAnswer("run", 1, owner, q, a);
     }
 
-    @Test void privateAnswersAreVisibleOnlyToTheirOwnerAndNullRemainsNull() {
+    @Test
+    @DisplayName("개인 답변은 해당 역할에만 전달하고 미확인 값은 null로 유지한다")
+    void privateAnswersAreVisibleOnlyToTheirOwnerAndNullRemainsNull() {
         var answers = List.of(answer("global", "fact", null, null),
                 answer("local", "local_preference", "pudding", 1));
         var pudding = projection.answersFor("pudding", "run", 1, answers);
@@ -43,7 +46,9 @@ class V5InputProjectionTest {
         assertNull(common.common().getFirst().get("answer"));
     }
 
-    @Test void rejectsStaleDuplicateAndInvalidAnswers() {
+    @Test
+    @DisplayName("이전 버전·중복·잘못된 답변을 거절한다")
+    void rejectsStaleDuplicateAndInvalidAnswers() {
         var a = answer("q", "fact", null, 1);
         assertThrows(IllegalStateException.class, () -> projection.answersFor("common", "run", 2, List.of(a)));
         assertThrows(IllegalStateException.class, () -> projection.answersFor("common", "run", 1, List.of(a, a)));
@@ -51,7 +56,9 @@ class V5InputProjectionTest {
                 List.of(answer("bad", "fact", null, 2))));
     }
 
-    @Test void earmarkProjectionDoesNotInventKnownFunds() {
+    @Test
+    @DisplayName("미확인 확보금을 임의로 확정하지 않는다")
+    void earmarkProjectionDoesNotInventKnownFunds() {
         var row = schema.readObject("""
                 {"earmark_ref":"reserve-1","account_ref":"account-1","obligation_ref":null,
                  "purpose":"SAVING","remaining_krw":null,"certainty":"unknown","evidence_refs":["ev-1"]}

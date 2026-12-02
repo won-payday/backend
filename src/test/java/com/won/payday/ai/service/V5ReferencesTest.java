@@ -1,12 +1,15 @@
 package com.won.payday.ai.service;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class V5ReferencesTest {
-    @Test void 같은세션은버전이변경되어도가명을유지한다() {
+    @Test
+    @DisplayName("같은 세션은 버전이 변경되어도 가명을 유지하고 다른 세션을 차단한다")
+    void sameSessionRetainsReferencesAcrossVersions() {
         var run=UUID.randomUUID();
         var at=OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
         var first=new V5References(1,run,1,at);

@@ -7,6 +7,7 @@ import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -28,14 +29,18 @@ class V5ModelGatewayTest {
                 new V5PromptRegistry.PromptEntry("common.analyze", "system", "request", "response"));
     }
 
-    @Test void disabledRegistryNeverCallsProvider() {
+    @Test
+    @DisplayName("모델 호출이 비활성화되어 있으면 공급자를 호출하지 않는다")
+    void disabledRegistryNeverCallsProvider() {
         doThrow(new IllegalStateException("disabled")).when(registry).requireActivationAllowed();
         assertThrows(IllegalStateException.class, () -> gateway.invoke(
                 "common.analyze", "run", 1, Map.of(), Set.of()));
         verifyNoInteractions(client);
     }
 
-    @Test void invalidRequestNeverCallsProvider() {
+    @Test
+    @DisplayName("잘못된 요청은 공급자 호출 전에 차단한다")
+    void invalidRequestNeverCallsProvider() {
         registered();
         doThrow(new IllegalStateException("invalid request")).when(guard)
                 .validateRequestAgainstSession(anyString(), anyMap(), anyString(), anyLong(), anyMap());
@@ -44,7 +49,9 @@ class V5ModelGatewayTest {
         verifyNoInteractions(client);
     }
 
-    @Test void retriesMalformedResponseWithSameEnvelope() {
+    @Test
+    @DisplayName("응답 형식 오류 시 동일한 요청으로 한 번 재시도한다")
+    void retriesMalformedResponseWithSameEnvelope() {
         registered();
         when(client.generate(eq("system"), anyString()))
                 .thenReturn(new LlmResult("{}", null, null, null, 1))
@@ -63,7 +70,9 @@ class V5ModelGatewayTest {
         assertEquals(result.requestId(), schema.readObject(captured.getValue()).get("request_id"));
     }
 
-    @Test void rejectsDuplicateJsonAndStopsAfterTwoAttempts() {
+    @Test
+    @DisplayName("중복 JSON 키를 거절하고 최대 두 번 호출 후 중단한다")
+    void rejectsDuplicateJsonAndStopsAfterTwoAttempts() {
         registered();
         when(client.generate(anyString(), anyString()))
                 .thenReturn(new LlmResult("{\"type\":1,\"type\":2}", null, null, null, 1));
@@ -72,7 +81,8 @@ class V5ModelGatewayTest {
         verify(client, times(2)).generate(anyString(), anyString());
     }
     @Test
-    void 공급자입력오류는재시도하지않는다() {
+    @DisplayName("공급자 호출 입력 오류는 재시도하지 않는다")
+    void providerInputErrorIsNotRetried() {
         registered();
         when(client.generate(anyString(), anyString()))
                 .thenThrow(new BusinessException(ErrorCode.INVALID_INPUT, "AI 입력이 비어 있습니다."));

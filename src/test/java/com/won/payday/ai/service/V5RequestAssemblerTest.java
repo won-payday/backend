@@ -6,13 +6,16 @@ import com.won.payday.ai.dto.FinancialSnapshot;
 import com.won.payday.ai.dto.FinancialSnapshot.BankTransactionRow;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,7 +31,8 @@ class V5RequestAssemblerTest {
             mock(V5WireGuard.class), mock(V5InputProjection.class), mock(V5ReservationProjection.class));
 
     @Test
-    void 고객또는스냅샷불일치는내부오류다() {
+    @DisplayName("고객 또는 스냅샷 불일치는 서버 내부 오류로 처리한다")
+    void ownerOrSnapshotMismatchIsInternalError() {
         var data = mock(FinancialSnapshot.class);
         when(data.userId()).thenReturn(2L);
         when(data.dataAsOf()).thenReturn(at);
@@ -39,7 +43,8 @@ class V5RequestAssemblerTest {
     }
 
     @Test
-    void 중복원천과외부근거는내부오류다() {
+    @DisplayName("중복 원천과 세션 외부 근거는 서버 내부 오류로 처리한다")
+    void duplicateSourceAndExternalEvidenceAreInternalErrors() throws Exception {
         var data = mock(FinancialSnapshot.class);
         when(data.userId()).thenReturn(1L);
         when(data.dataAsOf()).thenReturn(at);
@@ -50,13 +55,15 @@ class V5RequestAssemblerTest {
     }
 
     @Test
-    void 고객이선택한원금이급여를초과하면입력오류다() {
+    @DisplayName("고객이 선택한 원금이 급여를 초과하면 입력 오류로 처리한다")
+    void budgetExceedingSalaryIsInvalidInput() throws Exception {
         var data = mock(FinancialSnapshot.class);
         when(data.userId()).thenReturn(1L);
         when(data.dataAsOf()).thenReturn(at);
-        when(data.bankTransactions()).thenReturn(List.of(salary()));
+        var salary = salary();
+        when(data.bankTransactions()).thenReturn(List.of(salary));
         var error = assertThrows(BusinessException.class, () -> assembler.analyze(scope, data, 2L,
-                3200001L, Map.of(), refs(), null, List.of(), Optional.empty()));
+                salary.amount() + 1L, Map.of(), refs(), null, List.of(), Optional.empty()));
         assertEquals(ErrorCode.INVALID_INPUT, error.getErrorCode());
     }
 
@@ -64,8 +71,16 @@ class V5RequestAssemblerTest {
         return new V5References(1, scope.runId(), 1, at);
     }
 
-    private BankTransactionRow salary() {
-        return new BankTransactionRow(2L, 1L, 3L, "CONFIRMED", LocalDate.parse("2026-11-25"),
-                at, "IN", 3200000L, 3450000L, "SALARY", "CONFIRMED", false, true, null, null, null);
+    private BankTransactionRow salary() throws Exception {
+        try (var in = getClass().getResourceAsStream("/fixtures/verification/v2.1/seed-read-expected.json")) {
+            var fixture = new V5JsonSchemaValidator().readObject(
+                    new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8));
+            var inputs = (Map<?, ?>) fixture.get("p01ReservationInputs");
+            var account = (Map<?, ?>) fixture.get("salaryAccount");
+            return new BankTransactionRow(2L, 1L, 3L, "CONFIRMED", LocalDate.parse("2026-11-25"),
+                    at, "IN", ((Number) inputs.get("salaryAmount")).longValue(),
+                    ((Number) account.get("balance")).longValue(),
+                    "SALARY", "CONFIRMED", false, true, null, null, null);
+        }
     }
 }

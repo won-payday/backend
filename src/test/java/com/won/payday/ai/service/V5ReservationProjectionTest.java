@@ -10,6 +10,7 @@ import com.won.payday.ai.dto.FinancialSnapshot.FundReservationRow;
 import com.won.payday.ai.dto.FinancialSnapshot.PlannedCashflowRow;
 import com.won.payday.ai.dto.FinancialSnapshot.SavingsContractRow;
 import com.won.payday.ai.dto.FinancialSnapshot.AllocationItemFundingRow;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -53,13 +54,14 @@ class V5ReservationProjectionTest {
                                                      boolean linked, boolean approved) throws Exception {
         var expected = expected();
         var account = object(expected.get("salaryAccount"));
+        var inputs = object(expected.get("p01ReservationInputs"));
         var reservation = object(object(expected.get("reservations")).get("P01"));
         long balance = amount(account, "balance");
         long reserved = amount(reservation, "remainingAmount");
         String key = (String) reservation.get("key");
-        // 급여 및 예정 납입액은 #60 customer_seed.json의 P01 원천 값이다.
+        // #60 합성 시드에서 전사한 고정 fixture를 사용한다.
         var salary = new BankTransactionRow(2L, 1L, 3L, "CONFIRMED", AS_OF.toLocalDate(),
-                AS_OF.minusHours(3), "IN", 3200000L, balance, "SALARY", "CONFIRMED",
+                AS_OF.minusHours(3), "IN", amount(inputs, "salaryAmount"), balance, "SALARY", "CONFIRMED",
                 false, true, null, null, null);
         var bank = new BankAccountRow(1L, "0010001", "DEMAND_DEPOSIT", "ACTIVE", false,
                 balance + balanceDelta, amount(account, "withdrawableAmount") + withdrawableDelta,
@@ -67,8 +69,8 @@ class V5ReservationProjectionTest {
         var sync = new FinanceSyncRow(3L, "0010001", "BANK", null, "MOCK_MYDATA",
                 null, "SUCCESS", AS_OF, AS_OF, null, null, null, true);
         var flow = new PlannedCashflowRow(4L, 1L, null, null, null, null, 5L,
-                "AUTO_TRANSFER", "P01-SAVE-DEC", LocalDate.parse("2026-12-05"),
-                LocalDate.parse("2026-12-07"), null, null, 300000L, "SCHEDULED",
+                "AUTO_TRANSFER", (String) inputs.get("plannedCashflowOccurrenceKey"), LocalDate.parse("2026-12-05"),
+                LocalDate.parse("2026-12-07"), null, null, amount(inputs, "plannedSavingsAmount"), "SCHEDULED",
                 "ESTIMATED", "MOCK", null, null, "OUT");
         var saving = mock(SavingsContractRow.class);
         when(saving.id()).thenReturn(5L);
@@ -76,7 +78,7 @@ class V5ReservationProjectionTest {
         var fund = new FundReservationRow(6L, 1L, 4L, key, "SAVING", reserved, reserved,
                 "ACTIVE", (String) reservation.get("sourceType"), schema.writeJson(Map.of(
                 "source", "SYNTHETIC_PROFILE", "snapshotId", "P01-20261125",
-                "sourceIds", List.of(key), "matchedOccurrenceKey", "P01-SAVE-DEC",
+                "sourceIds", List.of(key), "matchedOccurrenceKey", inputs.get("plannedCashflowOccurrenceKey"),
                 "scheduledNominalDate", "2026-12-05", "scheduledDate", "2026-12-07",
                 "expectedProcessingDate", "2026-12-07", "actualBankOrCustomerConfirmation", false)), AS_OF);
         var snapshot = mock(FinancialSnapshot.class);
@@ -104,7 +106,8 @@ class V5ReservationProjectionTest {
     }
 
     @Test
-    void 승인된합성확보금은조건부로만인정한다() throws Exception {
+    @DisplayName("승인된 합성 확보금은 조건부로만 인정한다")
+    void approvedSyntheticReservationIsConditional() throws Exception {
         var result = project(0, 0, false, true);
         var row = result.existingFunds().getFirst();
         var expected = object(object(expected().get("reservations")).get("P01"));
@@ -115,18 +118,21 @@ class V5ReservationProjectionTest {
     }
 
     @Test
-    void 잔액또는출금가능액이일원부족하면인정하지않는다() throws Exception {
+    @DisplayName("잔액 또는 출금 가능액이 1원 부족하면 확보금을 인정하지 않는다")
+    void rejectsInsufficientBalanceOrWithdrawableAmount() throws Exception {
         assertUnknown(project(-1, 0, false, true));
         assertUnknown(project(0, -1, false, true));
     }
 
     @Test
-    void 이전계획에연결된확보금은인정하지않는다() throws Exception {
+    @DisplayName("이전 계획에 연결된 확보금은 중복 인정하지 않는다")
+    void rejectsReservationLinkedToPriorPlan() throws Exception {
         assertUnknown(project(0, 0, true, true));
     }
 
     @Test
-    void 서버승인없는합성자료는미확인으로남긴다() throws Exception {
+    @DisplayName("서버 승인 없는 합성 확보금은 미확인으로 남긴다")
+    void unapprovedSyntheticReservationRemainsUnknown() throws Exception {
         assertUnknown(project(0, 0, false, false));
     }
 

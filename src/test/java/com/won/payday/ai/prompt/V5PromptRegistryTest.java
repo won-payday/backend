@@ -3,6 +3,7 @@ package com.won.payday.ai.prompt;
 import static org.junit.jupiter.api.Assertions.*;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class V5PromptRegistryTest {
@@ -10,6 +11,7 @@ class V5PromptRegistryTest {
     private final V5PromptRegistry registry = new V5PromptRegistry(loader, new V5JsonSchemaValidator());
 
     @Test
+    @DisplayName("등록된 프롬프트 14종을 등록표 순서로 불러온다")
     void loadsAllFourteenEntriesInRegisteredOrder() {
         Set<String> expected = Set.of("common.analyze", "common.compare",
                 "pudding.prepare", "pudding.open", "pudding.challenge", "pudding.reply",
@@ -31,6 +33,7 @@ class V5PromptRegistryTest {
     }
 
     @Test
+    @DisplayName("실제 모델 호출 비활성 상태를 유지한다")
     void activationRemainsDisabled() {
         assertThrows(IllegalStateException.class, registry::requireActivationAllowed);
     }
