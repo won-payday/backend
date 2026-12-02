@@ -6,11 +6,11 @@
 | 1 | common.analyze | Java 선계산 완료 server_fact_pack 및 원천 자료 전달 → 공통 확인 필요성 판단 → 정상 시 첫 FACT_PACK을 검증하고 서버 원본 확정 |
 | 2~4 | pudding.prepare, wibee.prepare, dooji.prepare | 독립 병렬. 역할별 QUESTION/CALC 재개 또는 PLAN 하나 |
 | 서버 | 모델 호출 없음 | 세 PLAN 모두 동일 run/data_version 및 VALID, 원금 전체·필수 의무·날짜별 잔액·한도·중복·견적 검증 후 불변 읽기 전용 공개 카드 생성 |
-| 5~7 | 각 역할 open | 랜덤 좌석 순 소개 3회, 90자 이내 |
-| 8~13 | challenge/reply | 위비부터 왼쪽 순서의 지적자, 오른쪽 친구 지목·즉답 3쌍. 각 60~120자, 3~4줄 |
+| 5~7 | 각 역할 open | 고정 좌석 순(푸딩→위비→두지) 소개 3회, 90자 이내 |
+| 8~13 | challenge/reply | 위비→두지, 푸딩→위비, 두지→푸딩 순으로 태클·즉답 3쌍. 각 60~120자, 3~4줄 |
 | 이후 | common.compare | 고객이 직접 수정한 경우만 서버 계산 결과를 설명; 13회에 포함하지 않음 |
 
-좌석 순 배열을 OPEN 순서로 정하고 오른쪽/왼쪽의 방향을 서버에서 하나로 정의한다. 예시 clockwise=[pudding,wibee,dooji], 오른쪽=다음 인덱스(순환), 왼쪽=이전. 발언: 1 푸딩 OPEN, 2 위비 OPEN, 3 두지 OPEN, 4 위비 CHALLENGE(3), 5 두지 REPLY(4), 6 푸딩 CHALLENGE(2), 7 위비 REPLY(6), 8 두지 CHALLENGE(1), 9 푸딩 REPLY(8). 이 좌석 정의는 구현 제안이며 실제 화면 좌석과 일치시키고 모든 6개 순열을 검증한다.
+**12/02 결정: 좌석은 [pudding, wibee, dooji]로 고정한다.** 좌석 순 배열이 OPEN 순서이며 오른쪽=다음 인덱스(순환), 왼쪽=이전. 발언: 1 푸딩 OPEN, 2 위비 OPEN, 3 두지 OPEN, 4 위비 CHALLENGE(3), 5 두지 REPLY(4), 6 푸딩 CHALLENGE(2), 7 위비 REPLY(6), 8 두지 CHALLENGE(1), 9 푸딩 REPLY(8). 실제 화면 좌석도 같은 순서로 표시한다. 현재 검증 코드(`V5WireGuard`·`V5MeetingProjection`)는 6개 순열을 모두 허용하므로, 고정 순서 강제는 #21 구현에서 반영한다.
 
 ## 공통 분석 첫 호출과 기본 호출 횟수
 
