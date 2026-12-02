@@ -105,7 +105,7 @@ public class RecurringExpenseService {
             }
             // 명시적인 새 고객 등록은 동일 이름/금액/납부일이어도 허용한다.
             // 네트워크 재전송만 기존 Idempotency-Key로 중복 방지한다.
-            if(origin!=null && !sourceCandidate(origin)) throw conflict(); // 원천 확보금은 그대로 보존; 수정안만 저장한다.
+            if(origin!=null && !sourceCandidate(origin) && edit.active()) throw conflict(); // 종료된 원천은 재활성화/수정 불가, 비활성화는 가능.
             if(schedule.getPaymentCardId()!=null) throw conflict(); // 카드 사용 자체와 결제계좌 출금은 구분한다.
             if(origin!=null && purpose!=sourcePurpose(origin)) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "조회된 금융 일정의 종류는 유지해 주세요. 다른 목적은 새 지출로 등록할 수 있습니다.");
@@ -123,7 +123,9 @@ public class RecurringExpenseService {
                 && open.getFirst().getExpectedProcessingDate()!=null && Objects.equals(open.getFirst().getAmount(),edit.amountKrw())
                 && Objects.equals(open.getFirst().getPaymentAccountId(),account.getId());
             if(!differs && (edit.active()?alreadyProjected:open.isEmpty())) continue;
-            if(open.size()>1 || open.stream().anyMatch(f->!editable(f))) throw conflict();
+            // 종료된 원천의 수정안은 비활성화할 수 있다. 실제 처리·참조가 있는 행은 보존한다.
+            boolean retiredOverride=origin!=null && terminalOrigin(origin) && !edit.active();
+            if(!retiredOverride && (open.size()>1 || open.stream().anyMatch(f->!editable(f)))) throw conflict();
             boolean sameDate=schedule.getId()!=null && Objects.equals(schedule.getDayOfMonth(),edit.dueDay());
             schedule.setName(label);
             schedule.setAmount(edit.amountKrw());
@@ -137,25 +139,41 @@ public class RecurringExpenseService {
             if(schedule.getStartDate()==null) schedule.setStartDate(anchor);
             schedules.saveAndFlush(schedule);
             if(!edit.active()) {
-                open.forEach(f->{f.setStatus(PlannedCashflowStatus.CANCELLED); flows.saveAndFlush(f);});
+                open.stream().filter(this::editable)
+                    .forEach(f->{f.setStatus(PlannedCashflowStatus.CANCELLED); flows.saveAndFlush(f);});
             } else {
                 PlannedCashflow f=open.isEmpty()?null:open.getFirst();
                 LocalDate start=schedule.getStartDate().isAfter(anchor)?schedule.getStartDate():anchor;
                 boolean originalDate=origin!=null && origin.getScheduledDate().getDayOfMonth()==edit.dueDay()
                     && Objects.equals(origin.getPaymentAccountId(),account.getId()) && origin.getExpectedProcessingDate()!=null;
                 LocalDate due=f!=null && sameDate?f.getScheduledDate():originalDate?origin.getScheduledDate():nextOccurrence(start,edit.dueDay());
-                if(related.stream().anyMatch(p->p.getStatus()==PlannedCashflowStatus.PAID && p.getScheduledDate().equals(due))) throw conflict();
+                String occurrence="expense:"+schedule.getId()+":"+due;
+                // 기존 Seed 원천의 키는 날짜가 바뀌지 않을 때 그대로 보존한다.
+                // 변경/신규 회차의 키는 예정일과 일치시키고, 동일 키/날짜의 이력은 안전하게 재사용한다.
+                final PlannedCashflow previous=f;
+                if(related.stream().anyMatch(p->p.getStatus()==PlannedCashflowStatus.PAID
+                        && (due.equals(p.getScheduledDate()) || occurrence.equals(p.getOccurrenceKey())))) throw conflict();
                 if(schedule.getEndDate()!=null && due.isAfter(schedule.getEndDate())) throw conflict();
-                if(f==null) {
-                    String occurrence="expense:"+schedule.getId()+":"+due;
-                    // 취소된 동일 사용자 일정의 재활성화는 같은 건만 재사용한다.
-                    var cancelled=related.stream().filter(p->due.equals(p.getScheduledDate()) && p.getStatus()==PlannedCashflowStatus.CANCELLED).toList();
-                    if(cancelled.size()>1) throw conflict();
-                    f=cancelled.isEmpty()?null:cancelled.getFirst();
-                    if(f!=null && !unreferenced(f)) throw conflict();
-                    if(f==null) f=PlannedCashflow.forExpense(owner,schedule.getId(),occurrence);
+                var cancelled=related.stream().filter(p->p.getStatus()==PlannedCashflowStatus.CANCELLED
+                        && (due.equals(p.getScheduledDate()) || occurrence.equals(p.getOccurrenceKey()))).toList();
+                if(cancelled.size()>1) throw conflict();
+                boolean dateChanged=f==null || !due.equals(f.getScheduledDate());
+                if(dateChanged && !cancelled.isEmpty()) {
+                    var reuse=cancelled.getFirst();
+                    if(!unreferenced(reuse)) throw conflict();
+                    if(f!=null) {
+                        f.setStatus(PlannedCashflowStatus.CANCELLED);
+                        flows.saveAndFlush(f);
+                    }
+                    f=reuse;
                 }
-                boolean keepDate=sameDate && f.getExpectedProcessingDate()!=null && due.equals(f.getScheduledDate())
+                if(f==null) f=PlannedCashflow.forExpense(owner,schedule.getId(),occurrence);
+                if(dateChanged) {
+                    final PlannedCashflow chosen=f;
+                    if(allFlows.stream().anyMatch(p->p!=chosen && occurrence.equals(p.getOccurrenceKey()))) throw conflict();
+                    f.setOccurrenceKey(occurrence);
+                }
+                boolean keepDate=sameDate && f==previous && f.getExpectedProcessingDate()!=null && due.equals(f.getScheduledDate())
                     && Objects.equals(f.getPaymentAccountId(),account.getId());
                 f.setPaymentAccountId(account.getId());
                 f.setAmount(edit.amountKrw());
@@ -190,10 +208,11 @@ public class RecurringExpenseService {
             var current=open.size()==1?open.getFirst():null;
             var original=e.getOriginCashflowId()==null?null:planned.stream()
                 .filter(p->Objects.equals(p.getId(),e.getOriginCashflowId())).findFirst().orElseThrow(()->conflict());
+            boolean retired=original!=null && terminalOrigin(original);
             result.add(new Expense(scheduleRef(owner,e),e.getName(),e.getAmount(),e.getDayOfMonth(),
                 e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
-                Boolean.TRUE.equals(e.getActive()),e.getAmount()==null||current==null||current.getExpectedProcessingDate()==null?"UNKNOWN":current.getCertainty().name(),
-                current==null?null:current.getExpectedProcessingDate(),
+                Boolean.TRUE.equals(e.getActive())&&!retired,retired||e.getAmount()==null||current==null||current.getExpectedProcessingDate()==null?"UNKNOWN":current.getCertainty().name(),
+                retired||current==null?null:current.getExpectedProcessingDate(),
                 original!=null?"CUSTOMER_OVERRIDE":e.getSourceType()==ExpenseSourceType.USER_INPUT?"CUSTOMER_INPUT":"MOCK_SOURCE",
                 original==null?null:original.getAmount(),original==null?null:original.getExpectedProcessingDate()));
         });
@@ -209,6 +228,8 @@ public class RecurringExpenseService {
         LocalDate anchor=verified.sourceAsOf().atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate();
         return schedules.findAllOwnedByUserId(owner).stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive()))
             .filter(e->e.getEndDate()==null || !e.getEndDate().isBefore(anchor))
+            .filter(e->e.getOriginCashflowId()==null || planned.stream().noneMatch(p->
+                Objects.equals(p.getId(),e.getOriginCashflowId()) && terminalOrigin(p)))
             .allMatch(e->e.getAmount()!=null && e.getDayOfMonth()!=null && e.getPurpose()!=null
                 && e.getConfirmationStatus()==ExpenseConfirmationStatus.CONFIRMED
                 && (e.getPaymentMethod()==PaymentMethod.BANK || e.getPaymentMethod()==PaymentMethod.CARD) && e.getPaymentCardId()==null
@@ -239,6 +260,13 @@ public class RecurringExpenseService {
             && (f.getSourceKind()==CashflowSourceKind.LOAN || f.getSourceKind()==CashflowSourceKind.CARD
                 || f.getSourceKind()==CashflowSourceKind.SAVINGS
                 || f.getSourceKind()==CashflowSourceKind.AUTO_TRANSFER && f.getSavingsContractId()!=null);
+    }
+    private static boolean terminalOrigin(PlannedCashflow f) {
+        return f.getDirection()==PlannedCashflowDirection.OUT && f.getExpenseScheduleId()==null
+                && (f.getStatus()==PlannedCashflowStatus.PAID || f.getStatus()==PlannedCashflowStatus.CANCELLED)
+                && (f.getSourceKind()==CashflowSourceKind.LOAN || f.getSourceKind()==CashflowSourceKind.CARD
+                    || f.getSourceKind()==CashflowSourceKind.SAVINGS
+                    || f.getSourceKind()==CashflowSourceKind.AUTO_TRANSFER && f.getSavingsContractId()!=null);
     }
     private static ExpensePurpose sourcePurpose(PlannedCashflow f) {
         return switch(f.getSourceKind()) {

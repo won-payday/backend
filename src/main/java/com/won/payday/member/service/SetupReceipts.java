@@ -42,8 +42,24 @@ public class SetupReceipts {
                 UUID.randomUUID(),JSON.writeValueAsString(payload),now));
     }
 
+    /** 설정 변경은 새 불변 이벤트로 기록한다. 이전 값으로 돌아와도 완료 지문을 재사용할 수 없다. */
+    public void invalidateCompletion(long owner) {
+        if(journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,"ONBOARDING").isEmpty()) return;
+        String event=UUID.randomUUID().toString();
+        save(owner,"ONBOARDING","internal-invalidation-"+event,hash(event),
+                Map.of("completed",false,"event","SETUP_INVALIDATED"));
+    }
+
+    public long setupRevision(long owner) {
+        return jdbc.queryForObject("""
+                SELECT COALESCE(max(id),0) FROM finance_access_request
+                WHERE user_id=? AND operation='ONBOARDING' AND payload_json->>'event'='SETUP_INVALIDATED'
+                """,Long.class,owner);
+    }
+
     public boolean completed(long owner,String fingerprint) {
         return journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,"ONBOARDING")
-            .map(r->r.getRequestFingerprint().equals(fingerprint)).orElse(false);
+            .map(r->r.getRequestFingerprint().equals(fingerprint)
+                && Boolean.TRUE.equals(JSON.readValue(r.getPayloadJson(),Map.class).get("completed"))).orElse(false);
     }
 }

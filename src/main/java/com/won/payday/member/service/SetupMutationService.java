@@ -11,9 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SetupMutationService {
     private final JdbcTemplate jdbc;
+    private final SetupReceipts receipts;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void invalidateAnalysis(long owner) {
+        receipts.invalidateCompletion(owner);
         // #22의 CAS와 동일한 업무 버전/잠금 버전 증가. 이전 작업 토큰과 후보를 폐기한다.
         // 유효기간은 연장하지 않는다. 이미 만료된 세션은 청소 경로의 책임이다.
         jdbc.update("""

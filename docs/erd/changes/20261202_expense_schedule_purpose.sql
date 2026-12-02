@@ -33,6 +33,18 @@ ALTER TABLE pg_temp.payday_expense_expected ADD CONSTRAINT ck_expected_new CHECK
     (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER')) AND
     (origin_cashflow_id IS NULL OR schedule_type = 'RECURRING'));
 
+-- Hibernate는 명시적 복합 CHECK 외에 enum 컬럼별 CHECK도 생성할 수 있다.
+-- 허용되는 추가 CHECK는 아래 정확한 enum 표현식뿐이다. 예상 밖 제약은 그대로 중단한다.
+ALTER TABLE pg_temp.payday_expense_expected
+    ADD CHECK (schedule_type IN ('RECURRING','ONE_TIME')),
+    ADD CHECK (schedule_type IN ('ONE_TIME','RECURRING')),
+    ADD CHECK (payment_method IN ('BANK','CARD','UNKNOWN')),
+    ADD CHECK (source_type IN ('USER_INPUT','HISTORY_INFERRED','MOCK')),
+    ADD CHECK (source_type IN ('HISTORY_INFERRED','MOCK','USER_INPUT')),
+    ADD CHECK (confirmation_status IN ('CONFIRMED','ESTIMATED','UNKNOWN')),
+    ADD CHECK (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER')),
+    ADD CHECK (purpose IN ('CARD','DEBT','LIVING','OTHER','SAVING_INVESTMENT'));
+
 DO $upgrade$
 DECLARE old_expr text; new_expr text; actual_expr text; column_count integer; original_count bigint;
 BEGIN
@@ -43,8 +55,18 @@ BEGIN
   SELECT count(*) INTO column_count FROM pg_attribute
     WHERE attrelid='public.expense_schedule'::regclass AND attnum>0 AND NOT attisdropped
       AND attname IN ('purpose','origin_cashflow_id');
-  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='public.expense_schedule'::regclass AND contype='c')<>1 THEN
-    RAISE EXCEPTION 'Unexpected expense_schedule CHECK count; review manually';
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint c
+    WHERE c.conrelid='public.expense_schedule'::regclass AND c.contype='c'
+      AND c.conname<>'ck_expense_schedule_erd_v21'
+      AND (NOT c.convalidated OR c.connoinherit OR NOT c.conislocal OR c.coninhcount<>0 OR c.conparentid<>0
+        OR NOT EXISTS (
+          SELECT 1 FROM pg_constraint e WHERE e.conrelid='pg_temp.payday_expense_expected'::regclass
+            AND e.contype='c' AND e.conname NOT IN ('ck_expected_old','ck_expected_new')
+            AND pg_get_expr(c.conbin,c.conrelid)=pg_get_expr(e.conbin,e.conrelid)
+        ))
+  ) THEN
+    RAISE EXCEPTION 'Unexpected expense_schedule CHECK definition; review manually';
   END IF;
   SELECT pg_get_expr(conbin,conrelid) INTO actual_expr FROM pg_constraint
     WHERE conrelid='public.expense_schedule'::regclass AND conname='ck_expense_schedule_erd_v21' AND contype='c'

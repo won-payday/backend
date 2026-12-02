@@ -46,7 +46,7 @@ public class OnboardingService {
         var verified=mydata.requireVerifiedSync(owner);
         if(!payroll.ready(owner,verified) || !expenses.ready(owner,verified) || !classification.unclear(owner).isEmpty())
             throw new BusinessException(ErrorCode.SETUP_INCOMPLETE);
-        // API-11 버튼 자체가 고객의 현재 정기지출 목록/설정 확인이다. 목록이 비어 있어도 명시 확인을 받는다.
+        // API-11은 잠금 시점의 서버 최신 설정을 확인한다. 브라우저가 이전에 본 목록의 지문은 받지 않는다.
         var digest=fingerprint(owner,verified);
         var existing=receipts.existing(owner,"ONBOARDING",key,digest);
         if(existing.isEmpty()) receipts.save(owner,"ONBOARDING",key,digest,Map.of("completed",true,"syncId",verified.syncId()));
@@ -58,7 +58,7 @@ public class OnboardingService {
 
     // 해시만 저장한다. 회사명·원천 금액·거래명·내부 원문은 접수 기록에 복사하지 않는다.
     private String fingerprint(long owner,VerifiedSync sync) {
-        return SetupReceipts.hash(List.of("onboarding-v1",sync.syncId(),
+        return SetupReceipts.hash(List.of("onboarding-v2",sync.syncId(),receipts.setupRevision(owner),
             digest("payday_setting x","x.user_id","to_jsonb(x)",owner),
             digest("expense_schedule x","x.user_id","to_jsonb(x)",owner),
             digest("planned_cashflow x","x.user_id","to_jsonb(x)",owner),

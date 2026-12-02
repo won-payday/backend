@@ -219,6 +219,7 @@ public class V5CashflowProjection {
             }
             var expense=f.expenseScheduleId()==null?null:expenses.get(f.expenseScheduleId());
             if(expense!=null && expense.originCashflowId()!=null) {
+                if(terminalOverride(expense,planned)) continue;
                 customerOverrides.add(f);
                 continue;
             }
@@ -241,7 +242,7 @@ public class V5CashflowProjection {
         }
         // 활성 정기지출/미완료 대출 일정이 예정 지급에서 누락된 경우 0원으로 간주하지 않는다.
         for (var e : snapshot.expenseSchedules()) {
-            if (!Boolean.TRUE.equals(e.active())) continue;
+            if (!Boolean.TRUE.equals(e.active()) || terminalOverride(e,planned)) continue;
             if (e.startDate() != null && !e.startDate().isBefore(verified.nextPayday())
                     || e.endDate() != null && e.endDate().isBefore(asOf)
                     || e.expenseDate() != null && (e.expenseDate().isBefore(asOf)
@@ -368,21 +369,31 @@ public class V5CashflowProjection {
                     ev.addAll(customerEvidence);
                     // 날짜순 자유재원 전망만 앞당긴다. 실제 의무 wire 및 대출 계산의 날짜는 원천 그대로 둔다.
                     flows.set(idx,new Flow(original.ref(),original.accountRef(),day,original.kind(),original.amountKrw(),
-                        original.paidKrw(),original.existingKrw(),original.certainty(),ev));
+                        original.paidKrw(),original.existingKrw(),
+                        "confirmed".equals(original.certainty())?"estimated":original.certainty(),ev));
                 }
                 amount=Math.max(0L,Math.subtractExact(amount,original.amountKrw()));
-            } else if(original!=null && original.kind()==Kind.OPTIONAL_SAVING) {
-                // 기존 약정·재원은 원천에 남긴다. 고객이 수정한 이번 지출 계획은 별도의 실행 불가 예상 확보액이다.
-                // 기존 확보액과 실제 납입분은 같은 원천의 사용자 예상액에서 차감한다.
-                if(original.paidKrw()==null || original.existingKrw()==null) {
-                    reasons.add("고객 수정 저축 일정의 기존 확보금 확인 필요");
+            } else if("SAVINGS".equals(origin.sourceKind())
+                    || "AUTO_TRANSFER".equals(origin.sourceKind()) && origin.savingsContractId()!=null) {
+                // 원천이 다음 급여일 이후여도 동일 원천의 확인된 납입/확보금은 한 번만 차감한다.
+                Long paid=original!=null?original.paidKrw():paidByFlow.get(origin.id());
+                if(original==null && paid==null && origin.matchedTransactionId()==null && origin.processedAt()==null) paid=0L;
+                Long existing=original!=null?original.existingKrw():reservedByFlow.getOrDefault(sourceRef,0L);
+                if(paid==null || existing==null || origin.amount()==null || paid>origin.amount()
+                        || existing>origin.amount()-paid
+                        || existing>0 && !Objects.equals(origin.paymentAccountId(),f.paymentAccountId())) {
+                    reasons.add("고객 수정 저축 일정의 기존 확보금·출금계좌 확인 필요");
                     continue;
                 }
-                amount=Math.max(0L,Math.subtractExact(amount,Math.addExact(original.paidKrw(),original.existingKrw())));
-                flows.remove(idx);
-                optionalSavings.removeIf(o->sourceRef.equals(o.get("obligation_ref")));
+                amount=Math.max(0L,Math.subtractExact(amount,Math.addExact(paid,existing)));
+                if(original!=null) {
+                    flows.remove(idx);
+                    optionalSavings.removeIf(o->sourceRef.equals(o.get("obligation_ref")));
+                }
+                customerEvidence=new ArrayList<>(customerEvidence);
+                customerEvidence.addAll(fundEvidenceByFlow.getOrDefault(sourceRef,List.of()));
             }
-            if(amount==0L) continue;
+            if(amount==0L && reserved==0L) continue;
             if(reserved>amount) {
                 reasons.add("고객 수정 정기지출의 확보금이 예상액보다 큼");
                 continue;
@@ -614,6 +625,15 @@ public class V5CashflowProjection {
             return remaining == unpaid ? remaining : null;
         if (Boolean.FALSE.equals(b.unpaidInConfirmedAmount())) return Math.addExact(remaining, unpaid);
         return null;
+    }
+
+    private static boolean terminalOverride(ExpenseScheduleRow expense, Map<Long, PlannedCashflowRow> planned) {
+        if(expense.originCashflowId()==null) return false;
+        var origin=planned.get(expense.originCashflowId());
+        return origin!=null && origin.expenseScheduleId()==null && "OUT".equals(origin.direction())
+                && Set.of("PAID","CANCELLED").contains(origin.status())
+                && (Set.of("LOAN","CARD","SAVINGS").contains(origin.sourceKind())
+                    || "AUTO_TRANSFER".equals(origin.sourceKind()) && origin.savingsContractId()!=null);
     }
 
     static Kind kind(PlannedCashflowRow f, VerifiedInputs verified, ExpenseScheduleRow expense) {
