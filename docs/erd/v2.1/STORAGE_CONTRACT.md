@@ -48,7 +48,7 @@
 동의 변경 이력과 멱등 요청, 조회 그룹의 부모/루트 및 누적 성공 증빙을 `finance_access_request` 9개 컬럼에 분리한다. 고객 소유 키·요청 지문, UUID 참조, 최소 구조화 결과 및 DB 시각을 저장한다. 원천 금융 자료는 기존 테이블에서 읽으며 초기 Seed는 변경하지 않는다. 자세한 경계와 정책 승인 조건: [구현 검토안](../../api/MYDATA_IMPLEMENTATION.md).
 
 ## 최초 설정 증빙 (#17/#18 검토안)
-- `finance_access_request`의 EXPENSE 요청은 변경 요청 지문 및 적용 표식만, ONBOARDING 요청은 최신 검증된 조회 그룹 및 현재 급여 설정·정기지출·분류·매칭·예정 흐름의 해시만 남긴다. 고객 확인 버튼(API-11)을 생략해 완료로 추정하지 않는다. 변경/동의 세대 변경/조회 그룹 변경 시 이전 확인은 유효하지 않다.
+- `finance_access_request`의 EXPENSE 요청은 변경 요청 지문 및 적용 표식만, ONBOARDING 요청은 최신 검증된 조회 그룹 및 현재 급여 설정·정기지출·분류·매칭·예정 흐름의 해시만 남긴다. 고객 확인 버튼(API-11)은 잠금 시점의 서버 최신 상태 확인이며 브라우저 조회 시점 증명은 아니다. 실제 설정 변경 시 같은 트랜잭션에서 ONBOARDING의 별도 내부 SETUP_INVALIDATED 불변 이벤트(completed=false)를 기록하고 최신 이벤트 ID를 완료 지문에 포함한다. A→B→A, 동의 세대 변경, 조회 그룹 변경 시 이전 확인은 유효하지 않다.
 - 급여·생활비 설정, 정기지출 및 거래 분류의 실제 변경은 고객 잠금 안에서 기존 유효 `analysis_session`의 data_version 및 lock_version을 증가시키고 work_token/work_expires_at을 제거한다. status=BLOCKED, session_data={"setupInvalidated":true}; TTL 연장 없음. #21/#22는 이 표시를 검사하여 구버전 후보/회의/작업 결과를 폐기하고 새 분석 자료를 생성한다. 이미 적용된 영구 계획·승인·실행은 수정하지 않는다.
 - 이 증빙은 최초 설정 완료이며 실제 분석 승인/급여 자격/모의 실행을 보장하지 않는다.
 

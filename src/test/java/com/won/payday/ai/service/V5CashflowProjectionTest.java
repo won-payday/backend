@@ -37,6 +37,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.ArgumentMatchers.any;
+import org.mockito.ArgumentCaptor;
 
 class V5CashflowProjectionTest {
     private static final OffsetDateTime AT = OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
@@ -46,7 +51,8 @@ class V5CashflowProjectionTest {
     private final V5InputProjection input = new V5InputProjection(schema, guard);
     private final V5RequestAssembler assembler = new V5RequestAssembler(schema, guard, input,
             new V5ReservationProjection(schema, input));
-    private final V5CashflowProjection service = new V5CashflowProjection(new LivingCashflowCalculator(), assembler);
+    private final LivingCashflowCalculator calculator = spy(new LivingCashflowCalculator());
+    private final V5CashflowProjection service = new V5CashflowProjection(calculator, assembler);
 
     private Map<?, ?> resource(String file) throws Exception {
         try (var in = getClass().getResourceAsStream("/fixtures/verification/" + file)) {
@@ -212,7 +218,7 @@ class V5CashflowProjectionTest {
         var p01=fixture("case-inputs.json","P01-CASH","inputs");
         long card=amount(p01,"confirmedCardBill"),extra=amount(p01,"telecom");
         var original=baseline.obligations().stream().filter(o->"CARD".equals(o.get("kind"))).findFirst().orElseThrow();
-        for(long edited:List.of(card-extra,card+extra)) {
+        for(long edited:List.of(card-extra,card,card+extra)) {
             var e=new ExpenseScheduleRow(150L,1L,null,edited,"RECURRING",18,null,AT.toLocalDate(),null,"CARD",
                     "USER_INPUT","CONFIRMED",true,"CARD",63L);
             var f=flow(160L,150L,null,null,"EXPENSE","customer-card","2026-12-18","2026-12-18",edited,"ESTIMATED");
@@ -223,8 +229,38 @@ class V5CashflowProjectionTest {
                     result.calculation().baseline().newLivingNeedKrw());
             assertTrue(result.obligations().stream().anyMatch(o->"CARD".equals(o.get("kind"))
                     && Objects.equals(original.get("required_krw"),o.get("required_krw"))
-                    && Objects.equals(original.get("due_day"),o.get("due_day"))));
+                    && Objects.equals(original.get("due_day"),o.get("due_day"))
+                    && Objects.equals(original.get("certainty"),o.get("certainty"))));
+            var captured=ArgumentCaptor.forClass(LivingCashflowCalculator.Input.class);
+            verify(calculator,atLeastOnce()).calculate(captured.capture(),any());
+            var shifted=captured.getValue().flows().stream().filter(x->x.kind()==LivingCashflowCalculator.Kind.CARD
+                    && Objects.equals(x.amountKrw(),card)).findFirst().orElseThrow();
+            assertEquals(LocalDate.parse("2026-12-18"),shifted.day());
+            assertEquals("estimated",shifted.certainty());
         }
+    }
+
+    @Test
+    @DisplayName("다음 급여일 이후의 원천 적금을 앞당겨도 확인된 확보금을 한 번만 차감한다")
+    void laterSavingOverridePreservesExistingFunding() throws Exception {
+        var saving=fixture("case-inputs.json","S03","inputs");
+        var expected=fixture("expected-results.json","S03","expected");
+        long total=amount(saving,"scheduledAmount"), newly=amount(expected,"newAllocation");
+        var baseline=project(seedCardInclusion(),false,false,1L,List.of(),List.of(),true);
+        assertFalse(baseline.calculation().unresolved(),()->String.join("; ",baseline.calculation().unknownReasons()));
+        var e=new ExpenseScheduleRow(150L,1L,null,total,"RECURRING",5,null,AT.toLocalDate(),null,
+                "BANK","USER_INPUT","CONFIRMED",true,"SAVING_INVESTMENT",64L);
+        var f=flow(160L,150L,null,null,"EXPENSE","customer-saving","2026-12-05","2026-12-05",total,"ESTIMATED");
+        var result=project(seedCardInclusion(),false,false,1L,List.of(e),List.of(f),true);
+        assertFalse(result.calculation().unresolved(),()->String.join("; ",result.calculation().unknownReasons()));
+        assertTrue(result.optionalSavings().isEmpty());
+        // TODO: 기대값 팀 확인 필요 — 날짜 변경 조합의 독립 정답은 미확정.
+        // 기존 S03의 원금 분리 기대값으로 새 원천 날짜 경계를 검증한다.
+        var other=result.obligations().stream().filter(x->"OTHER".equals(x.get("kind"))).findFirst().orElseThrow();
+        assertEquals(newly,((Number)other.get("new_required_krw")).longValue());
+        assertEquals(baseline.calculation().baseline().mandatoryNeedKrw()+newly,
+                result.calculation().baseline().mandatoryNeedKrw());
+        assertEquals(amount(saving,"existingReserved"),((Number)result.existingFunds().getFirst().get("remaining_krw")).longValue());
     }
 
     private Boolean seedCardInclusion() throws Exception {
@@ -245,6 +281,12 @@ class V5CashflowProjectionTest {
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
             boolean pendingMatch, Long livingAccountId,List<ExpenseScheduleRow> extraExpenses,
             List<PlannedCashflowRow> extraPayments) throws Exception {
+        return project(includesUnpaid,lookupFailed,pendingMatch,livingAccountId,extraExpenses,extraPayments,false);
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+            boolean pendingMatch, Long livingAccountId,List<ExpenseScheduleRow> extraExpenses,
+            List<PlannedCashflowRow> extraPayments, boolean laterSaving) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
         // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
@@ -320,7 +362,8 @@ class V5CashflowProjectionTest {
                         ((Number) variable.getFirst()).longValue(), "ESTIMATED"),
                 flow(63L, null, 30L, null, "CARD", "card-due", "2026-12-20", "2026-12-21",
                         cardAmount, "CONFIRMED"),
-                flow(64L, null, null, 40L, "AUTO_TRANSFER", occurrence, "2026-12-05", "2026-12-07",
+                flow(64L, null, null, 40L, "AUTO_TRANSFER", occurrence,
+                        laterSaving?"2027-01-05":"2026-12-05", laterSaving?"2027-01-05":"2026-12-07",
                         amount(inputs, "plannedSavingsAmount"), "ESTIMATED")));
         planned.addAll(extraPayments);
         when(data.plannedCashflows()).thenReturn(planned);
@@ -328,8 +371,8 @@ class V5CashflowProjectionTest {
                 new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,
                         60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT)));
         when(data.fundReservations()).thenReturn(List.of(new FundReservationRow(70L, 1L, 64L,
-                key, "SAVING", reserved, reserved, "ACTIVE", (String) reserve.get("sourceType"),
-                schema.writeJson(Map.of("source", "SYNTHETIC_PROFILE", "snapshotId", "P01-20261125",
+                key, "SAVING", reserved, reserved, "ACTIVE", laterSaving?"MOCK_BANK":(String) reserve.get("sourceType"),
+                schema.writeJson(laterSaving?Map.of("actualBankOrCustomerConfirmation",true):Map.of("source", "SYNTHETIC_PROFILE", "snapshotId", "P01-20261125",
                         "sourceIds", List.of(key), "matchedOccurrenceKey", occurrence,
                         "scheduledNominalDate", "2026-12-05", "scheduledDate", "2026-12-07",
                         "expectedProcessingDate", "2026-12-07", "actualBankOrCustomerConfirmation", false)), AT)));

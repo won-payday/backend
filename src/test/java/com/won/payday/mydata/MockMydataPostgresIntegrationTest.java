@@ -415,6 +415,32 @@ class MockMydataPostgresIntegrationTest {
         data(write(p01,"/expenses","debt-copy-again",debtBody,200,true));
         assertEquals(2L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND purpose='DEBT' AND name='테스트용 정기 생활비'",Long.class,p01.id()));
         assertEquals(flowBefore+3,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 5일 신규 → 10일 변경 → 비활성 → 5일 재활성 → 취소된 10일 회차 재사용.
+        edit.remove("scheduleId");
+        edit.put("counterpartyLabel","발생 키 회귀 검증");
+        edit.put("purpose","LIVING");
+        edit.put("dueDay",5);
+        var first=data(write(p01,"/expenses","key-day5",Map.of("changes",List.of(edit)),200,true));
+        var item=((List<?>)first.get("schedules")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"발생 키 회귀 검증".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
+        edit.put("scheduleId",item.get("scheduleId"));
+        edit.put("dueDay",10);
+        data(write(p01,"/expenses","key-day10",Map.of("changes",List.of(edit)),200,true));
+        edit.put("active",false);
+        data(write(p01,"/expenses","key-disable",Map.of("changes",List.of(edit)),200,true));
+        edit.put("active",true); edit.put("dueDay",5);
+        data(write(p01,"/expenses","key-reactivate5",Map.of("changes",List.of(edit)),200,true));
+        edit.put("dueDay",10);
+        data(write(p01,"/expenses","key-reuse10",Map.of("changes",List.of(edit)),200,true));
+        assertEquals(2L,jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.name='발생 키 회귀 검증'
+                """,Long.class,p01.id()));
+        assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
+                WHERE e.user_id=? AND e.name='발생 키 회귀 검증' AND f.status='SCHEDULED'
+                AND f.scheduled_date='2026-12-10' AND f.occurrence_key='expense:'||e.id||':2026-12-10'
+                """,Long.class,p01.id()));
     }
 
     @Test
@@ -481,6 +507,30 @@ class MockMydataPostgresIntegrationTest {
         data(write(p01,"/expenses","disable-card-estimate",Map.of("changes",List.of(disable)),200,true));
         assertEquals(digest,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
         assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+        // 원천 지급 완료/취소 후에도 활성 수정안 때문에 최초 설정이 막히지 않아야 한다.
+        for(var statusValue:List.of("PAID","CANCELLED")) {
+            String purpose=statusValue.equals("PAID")?"DEBT":"SAVING_INVESTMENT";
+            var original=after.stream().filter(x->purpose.equals(x.get("purpose"))).findFirst().orElseThrow();
+            assertEquals(1,jdbc.update("""
+                    UPDATE planned_cashflow p SET status=?
+                    FROM expense_schedule e WHERE e.origin_cashflow_id=p.id AND e.user_id=? AND e.purpose=?
+                    """,statusValue,p01.id(),purpose));
+            em.clear();
+            var retired=((List<?>)data(read(p01,"/expenses",200)).get("schedules")).stream().map(x->(Map<?,?>)x)
+                    .filter(x->original.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+            assertEquals(false,retired.get("active"));
+            assertNull(retired.get("expectedProcessingDate"));
+            var edit=expenseEdit(retired);
+            edit.put("active",true);
+            assertEquals("EXPENSE_CONFLICT",error(write(p01,"/expenses","retired-activate-"+purpose,Map.of("changes",List.of(edit)),409,true)));
+            // DB의 실제 원천/확보금은 변경하지 않는 비활성화만 허용한다.
+            var beforeDisable=jdbc.queryForObject(sourceDigestSql,String.class,p01.id());
+            edit.put("active",false);
+            data(write(p01,"/expenses","retired-disable-"+purpose,Map.of("changes",List.of(edit)),200,true));
+            assertEquals(beforeDisable,jdbc.queryForObject(sourceDigestSql,String.class,p01.id()));
+            assertEquals(fundDigest,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id()));
+        }
+        assertEquals("DASHBOARD",data(send(p01,"/onboarding/complete","complete-retired",Map.of(),200)).get("next"));
     }
 
     private static Map<String,Object> expenseEdit(Map<?,?> row) {
@@ -563,6 +613,15 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(true,jdbc.queryForObject("SELECT work_token IS NULL AND work_expires_at IS NULL AND session_data='{\"setupInvalidated\":true}'::jsonb FROM analysis_session WHERE id=?",Boolean.class,session));
         assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
         assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
+        // A→B→A: 저장 내용이 원래 값과 동일해도 이전 확인 증빙은 부활하지 않는다.
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals(3L,jdbc.queryForObject("SELECT data_version FROM analysis_session WHERE id=?",Long.class,session));
+        assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
+        assertEquals(2L,jdbc.queryForObject("""
+                SELECT count(*) FROM finance_access_request
+                WHERE user_id=? AND operation='ONBOARDING' AND payload_json->>'event'='SETUP_INVALIDATED'
+                """,Long.class,p01.id()));
         assertEquals(done,data(send(p01,"/onboarding/complete","complete-new",Map.of(),200)));
         assertEquals("COMPLETED",data(read(p01,"/syncs/"+id,200)).get("state"));
         send(p01,"/consents","revoke",consent("BANK",bank(),false),201);

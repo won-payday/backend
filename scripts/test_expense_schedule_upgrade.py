@@ -38,6 +38,10 @@ def main():
     digest = "SELECT count(*),md5(jsonb_agg(to_jsonb(e)-'purpose'-'origin_cashflow_id' ORDER BY id)::text) FROM public.expense_schedule e;"
     original = run(digest)
     fresh = catalog()
+    # Hibernate 자동 enum CHECK와 별개로 예상 밖의 추가 CHECK는 거절해야 한다.
+    run("ALTER TABLE public.expense_schedule ADD CONSTRAINT ck_unexpected_review CHECK (amount < 999999999);", True)
+    reject()
+    run("ALTER TABLE public.expense_schedule DROP CONSTRAINT ck_unexpected_review;", True)
     apply()
     assert catalog() == fresh and run(digest) == original
     # 아래 DROP COLUMN은 격리 CI에서 구 정의를 재현하는 용도이며 실제 변경 SQL에는 없다.
