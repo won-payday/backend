@@ -27,7 +27,7 @@ public class V5DebtProjection {
     public record Projection(V5RequestAssembler.Scope scope, LocalDate nextPayday,
                              Map<String,Object> debt, Lookup lookup, Long mandatoryNewKrw, Long optionalBudgetCap,
                              List<Map<String,Object>> obligations, List<Map<String,Object>> unknowns,
-                             List<Quote> quotes) {
+                             List<Quote> quotes, Map<String,Long> accountBudgetCaps) {
         @Override public String toString() { return "DebtProjection[redacted]"; }
     }
 
@@ -43,7 +43,7 @@ public class V5DebtProjection {
                     ? List.of(row("ref", "debt-lookup", "reason", "대출 조회 실패 또는 미연결: 미보유로 처리하지 않음",
                             "evidence_ids", List.of())) : List.<Map<String,Object>>of();
             return new Projection(scope, nextPayday, row("contracts", List.of(), "quotes", List.of(), "completed_repayments", List.of()),
-                    lookup, lookup == Lookup.NOT_APPLICABLE_ALLOWED ? 0L : null, null, List.of(), unknowns, List.of());
+                    lookup, lookup == Lookup.NOT_APPLICABLE_ALLOWED ? 0L : null, null, List.of(), unknowns, List.of(), Map.of());
         }
         Objects.requireNonNull(cashflow);
         List<Map<String,Object>> contracts = new ArrayList<>(), quoteRows = new ArrayList<>(),
@@ -70,9 +70,9 @@ public class V5DebtProjection {
             var account = data.bankAccounts().stream().filter(a -> Objects.equals(a.id(),loan.repayAccountId())).findFirst().orElse(null);
             String accountRef = account == null ? null : refs.ref("bank",account.id());
             boolean accountKnown = data.lookupStatus("BANK").name().equals("SUCCESS")
-                    && account != null && "KRW".equals(account.currencyCode())
+                    && account != null && "ACTIVE".equals(account.accountStatus()) && "KRW".equals(account.currencyCode())
                     && Boolean.FALSE.equals(account.isMinus()) && account.balanceAsOf()!=null
-                    && account.balanceAsOf().isEqual(scope.asOf()) && money(account.withdrawableAmount())
+                    && account.balanceAsOf().isEqual(scope.asOf()) && money(account.withdrawableAmount()) && money(account.balance())
                     && validSync(data,account.syncId(),"BANK-003",scope.asOf());
             boolean contractKnown = "ACTIVE".equals(loan.status()) && loan.balanceAsOf()!=null
                     && loan.balanceAsOf().isEqual(scope.asOf()) && money(loan.remainingPrincipal()) && termsLinked
@@ -114,6 +114,13 @@ public class V5DebtProjection {
                         && "LOAN".equals(o.get("kind"))).toList();
                 var source = matches.size()==1 ? matches.getFirst() : null;
                 Long required = sum(schedule.principalDue(),schedule.interestDue(),schedule.otherDue());
+                // 합성 시연 원천의 회차별 상세와 예정 출금 총액은 서로 다른 정보다.
+                // 출금 합계만 명시된 경우 동일 회차의 추정치로 보존한다. 약정 원금/이자를 생성하지 않는다.
+                boolean estimated = required==null && flow!=null && "MOCK".equals(flow.sourceType())
+                        && "ESTIMATED".equals(flow.certainty()) && "MOCK".equals(schedule.sourceType())
+                        && money(flow.amount()) && componentsFit(flow.amount(),schedule.principalDue(),
+                                schedule.interestDue(),schedule.otherDue());
+                if (estimated) required = flow.amount();
                 var paidRows = data.loanRepayments().stream().filter(r -> Objects.equals(r.loanId(),loan.id())
                         && Objects.equals(r.scheduleId(),schedule.id())).toList();
                 Long paid = 0L;
@@ -131,13 +138,19 @@ public class V5DebtProjection {
                         && !schedule.asOf().isAfter(scope.asOf()) && schedule.dueDate()!=null
                         && Set.of("MOCK","CUSTOMER_CONFIRMED").contains(schedule.sourceType())
                         && Set.of("SCHEDULED","PARTIALLY_PAID","OVERDUE").contains(schedule.status())
-                        && flow!=null && "OUT".equals(flow.direction()) && Objects.equals(flow.paymentAccountId(),loan.repayAccountId())
+                        && flow!=null && "LOAN".equals(flow.sourceKind()) && "OUT".equals(flow.direction())
+                        && Objects.equals(flow.paymentAccountId(),loan.repayAccountId())
+                        && Objects.equals(flow.scheduledDate(),schedule.dueDate())
+                        && Objects.equals(required,flow.amount())
                         && flow.expectedProcessingDate()!=null && flow.expectedProcessingDate().isBefore(nextPayday)
                         && source!=null && newRequired!=null
                         && Objects.equals(required,number(source.get("required_krw")))
                         && Objects.equals(paid,number(source.get("paid_krw")))
                         && Objects.equals(newRequired,number(source.get("new_required_krw")))
-                        && !"unknown".equals(source.get("certainty")) && seen.add(flowRef);
+                        && Set.of("confirmed","estimated","conditional").contains(source.get("certainty"))
+                        && (!estimated || !"confirmed".equals(source.get("certainty")))
+                        && Objects.equals(accountRef,source.get("account_ref"))
+                        && seen.add(flowRef);
                 if (!verified) {
                     mandatory = null;
                     unknowns.add(row("ref",scheduleRef,"reason","납부액·완료 거래·기존 확보금 또는 현금흐름 연결 미확인",
@@ -145,6 +158,15 @@ public class V5DebtProjection {
                 } else mandatory = sum(mandatory,newRequired);
                 // 동일 flow 참조로 #20 의무를 보강한다. 이 목록을 #20 합계에 다시 더하지 않는다.
                 List<String> evidence = new ArrayList<>(scheduleEv);
+                evidence.addAll(loanEv);
+                evidence.addAll(termEv);
+                for (var r : paidRows) {
+                    if ("COMPLETED".equals(r.status()) && r.reversalOfId()==null && !reversed.contains(r.id())
+                            && r.transDate()!=null && !r.transDate().isAfter(today) && money(r.amount())
+                            && validSync(data,r.syncId(),"BANK-010",scope.asOf()))
+                        evidence.addAll(refs.evidence(refs.ref("repayment",r.id()),"MOCK_BANK",
+                                refs.day(r.transDate()),"confirmed","모의 완료 대출 상환 실적"));
+                }
                 if (source!=null && source.get("evidence_ids") instanceof List<?> ids)
                     for (Object id : ids) if (id instanceof String v) evidence.add(v);
                 var obligation = row("obligation_ref",flowRef==null?scheduleRef:flowRef,"kind","LOAN",
@@ -160,7 +182,10 @@ public class V5DebtProjection {
             }
             Long exemption = calculator.remainingExemption(loan.exemptionLimitTotal(),loan.exemptionLimitUsed(),
                     loan.exemptionRemainingAmount());
-            if ("UNKNOWN".equals(loan.exemptionRuleStatus())) exemption = null;
+            if (!Set.of("VERIFIED","MOCK").contains(loan.exemptionRuleStatus())
+                    || (loan.exemptionPeriodStart()!=null && today.isBefore(loan.exemptionPeriodStart()))
+                    || (loan.exemptionPeriodEnd()!=null && today.isAfter(loan.exemptionPeriodEnd()))
+                    || (loan.nextExemptionDate()!=null && !loan.nextExemptionDate().isAfter(today))) exemption = null;
             contracts.add(row("loan_ref",loanRef,"product_ref",termsLinked?refs.ref("product",loan.productId()):null,
                     "terms_ref",termsLinked?refs.ref("terms",term.id()):null,"payment_account_ref",accountRef,
                     "remaining_principal_krw",loan.remainingPrincipal(),"original_principal_krw",loan.originalLoanAmount(),
@@ -196,23 +221,62 @@ public class V5DebtProjection {
                         q.accruedInterestAmount(),q.settlementInterestAmount(),q.otherSettlementAmount(),q.totalDebitAmount(),
                         q.comparisonEndDate(),q.comparisonInterestAmount(),q.quoteAsOf(),q.quoteValidUntil(),q.quoteSource(),q.verificationStatus());
                 quotes.add(quote);
-                var assessed = calculator.assess(List.of(quote),loanRef,quote.executionDate(),quote.principal(),scope.asOf(),
+                var assessed = calculator.assess(data.loanRepaymentQuotes().stream()
+                                .filter(other -> Objects.equals(other.loanId(),loan.id()))
+                                .map(other -> new Quote(refs.ref("quote",other.id()),loanRef,other.executionDate(),other.principalAmount(),
+                                        other.prepaymentFeeAmount(),other.accruedInterestAmount(),other.settlementInterestAmount(),
+                                        other.otherSettlementAmount(),other.totalDebitAmount(),other.comparisonEndDate(),
+                                        other.comparisonInterestAmount(),other.quoteAsOf(),other.quoteValidUntil(),
+                                        other.quoteSource(),other.verificationStatus())).toList(),
+                        loanRef,quote.executionDate(),quote.principal(),scope.asOf(),
                         DebtRepaymentCalculator.MAX_KRW,DebtRepaymentCalculator.MAX_KRW);
-                String certainty = Boolean.TRUE.equals(assessed.feasible()) ? "conditional" : "unknown";
+                boolean current = assessed.quote()!=null && quoteRef.equals(assessed.quote().ref())
+                        && Boolean.TRUE.equals(assessed.feasible());
+                String certainty = current ? "conditional" : "unknown";
                 var ev = refs.evidence(quoteRef,"MOCK_BANK",refs.day(q.quoteAsOf()),certainty,"날짜·원금별 모의 상환 견적");
                 quoteRows.add(row("quote_ref",quoteRef,"loan_ref",loanRef,"principal_krw",quote.principal(),
                         "fee_krw",quote.fee(),"settlement_interest_krw",quote.settlementInterest(),"other_cost_krw",quote.otherCost(),
-                        "total_debit_krw",assessed.totalDebit(),"execution_day",refs.day(quote.executionDate()),
+                        "total_debit_krw",current?assessed.totalDebit():null,"execution_day",refs.day(quote.executionDate()),
                         "as_of_day",refs.day(quote.asOf()),"valid_until_day",refs.day(quote.validUntil()),
                         "source","MOCK_BANK","certainty",certainty,"evidence_refs",ev));
             }
         }
+        // #20에 있지만 고객 대출 일정과 연결하지 못한 의무를 누락시키지 않는다.
+        for (var obligation : cashflow.obligations()) {
+            if ("LOAN".equals(obligation.get("kind")) && !seen.contains(obligation.get("obligation_ref"))) {
+                mandatory = null;
+                unknowns.add(row("ref",obligation.get("obligation_ref"),"reason","대출 예정 출금과 약정 일정 연결 확인 필요",
+                        "evidence_ids",obligation.get("evidence_ids")));
+            }
+        }
+        V5RequestAssembler.verifyEvidence(unknowns,refs.evidenceIds());
+        V5RequestAssembler.verifyEvidence(obligations,refs.evidenceIds());
         Long budget = number(cashflow.factFields().get("allocation_budget_krw"));
         Long totalMandatory = cashflow.calculation().baseline().mandatoryNeedKrw();
+        // #20의 계좌별 부족액은 기존 자유 현금까지 고려한다. 대출 의무액을 다시 더하지 않는다.
         Long optionalCap = mandatory!=null && !cashflow.calculation().unresolved() && money(budget)
-                && money(totalMandatory) && mandatory<=totalMandatory && totalMandatory<=budget ? budget-totalMandatory : null;
+                && money(totalMandatory) && totalMandatory<=budget ? budget-totalMandatory : null;
+        Map<String,Long> accountCaps = new HashMap<>();
+        // 선택한 월급을 출금 계좌에 배분하는 전제. 타 계좌로 이동이 필요한 경우 #21에서 이체 계획을 검증한다.
+        if (optionalCap!=null && data.paydaySettings().size()==1) {
+            Long salaryAccountId = data.paydaySettings().getFirst().salaryAccountId();
+            for (var account : data.bankAccounts()) {
+                if (!Objects.equals(account.id(),salaryAccountId) || !"ACTIVE".equals(account.accountStatus())
+                        || !"KRW".equals(account.currencyCode()) || !Boolean.FALSE.equals(account.isMinus())
+                        || !money(account.balance()) || !money(account.withdrawableAmount())
+                        || account.balanceAsOf()==null || !account.balanceAsOf().isEqual(scope.asOf())) continue;
+                String accountRef = refs.ref("bank",account.id());
+                var rows = cashflow.calculation().baseline().dailyBalances().stream()
+                        .filter(b -> accountRef.equals(b.accountRef())).toList();
+                long days = java.time.temporal.ChronoUnit.DAYS.between(today,nextPayday);
+                if (rows.size()!=days || rows.stream().map(LivingCashflowCalculator.DailyBalance::day).distinct().count()!=days
+                        || rows.stream().anyMatch(b -> b.day()==null || b.day().isBefore(today)
+                            || !b.day().isBefore(nextPayday) || b.balanceKrw()==null)) continue;
+                accountCaps.put(accountRef,Math.min(optionalCap,Math.min(account.balance(),account.withdrawableAmount())));
+            }
+        }
         return new Projection(scope, nextPayday, row("contracts",contracts,"quotes",quoteRows,"completed_repayments",repayments),
-                lookup,mandatory,optionalCap,List.copyOf(obligations),List.copyOf(unknowns),List.copyOf(quotes));
+                lookup,mandatory,optionalCap,List.copyOf(obligations),List.copyOf(unknowns),List.copyOf(quotes),Map.copyOf(accountCaps));
     }
 
     /**
@@ -239,7 +303,9 @@ public class V5DebtProjection {
                 && date!=null && loan.maturityDate()!=null && !date.isAfter(loan.maturityDate())
                 && date.isBefore(projection.nextPayday()) && loan.repayAccountId()!=null
                 && Objects.equals(loan.overdueAmount(),0L);
-        boolean candidate = Boolean.TRUE.equals(assessed.feasible()) && permitted;
+        Long accountCap = loan.repayAccountId()==null ? null : projection.accountBudgetCaps().get(refs.ref("bank",loan.repayAccountId()));
+        boolean candidate = Boolean.TRUE.equals(assessed.feasible()) && permitted && money(accountCap)
+                && assessed.totalDebit()<=accountCap;
         // 원금의 범위/유효일/가용액이 확인된 견적만 조건부 옵션을 반환한다.
         // 오늘의 견적도 #57 승인·최신 견적 재검증 전 VALID나 실행 가능으로 확정하지 않는다.
         Map<String,Object> option = candidate ? row(
@@ -251,7 +317,8 @@ public class V5DebtProjection {
                 "available_from_day",0,"deadline_day",null,"quote_ref",assessed.quote().ref(),
                 "conditions",List.of("모의 견적. 실행 전 동일 날짜와 원금으로 견적 및 가용잔액 재확인"),
                 "effects",List.of(),"calculation_refs",List.of(calculationId),"evidence_refs",evidence,
-                "certainty","conditional","validation_status","CONDITIONAL","amount_range",null) : null;
+                "certainty","conditional","validation_status","CONDITIONAL",
+                "amount_range",row("min_krw",assessed.totalDebit(),"max_krw",assessed.totalDebit(),"step_krw",1)) : null;
         String status = assessed.status()==QuoteStatus.INFEASIBLE ? "REJECTED" : candidate ? "CONDITIONAL" : "UNKNOWN";
         List<Map<String,Object>> blockers = candidate ? List.of() :
                 List.of(row("code",Boolean.TRUE.equals(assessed.feasible())?"DEBT_CONDITIONS_UNKNOWN":assessed.status().name(),
@@ -279,8 +346,13 @@ public class V5DebtProjection {
                 && waitingDate!=null && !today.isBefore(loan.interestRateEffectiveFrom())
                 && !waitingDate.isAfter(loan.interestRateEffectiveTo()) && loan.maturityDate()!=null
                 && comparisonEnd!=null && !comparisonEnd.isAfter(loan.maturityDate());
+        // P01의 모의 적용금리로 단순 대기비용을 추정할 수 있지만 미확인 약정/만기를 확정하지 않는다.
+        boolean mockRate = waitingDate!=null && comparisonEnd!=null && loan.interestRateEffectiveFrom()==null
+                && loan.interestRateEffectiveTo()==null && loan.maturityDate()==null
+                && "MOCK".equals(loan.exemptionRuleStatus()) && Objects.equals(loan.nextExemptionDate(),waitingDate)
+                && mockRateMatches(data,loan);
         var comparison = calculator.compare(projection.quotes(),loanRef,principal,today,waitingDate,comparisonEnd,
-                rateKnown?loan.interestRate():null,scope.asOf());
+                rateKnown||mockRate?loan.interestRate():null,scope.asOf());
         List<String> evidence = new ArrayList<>();
         for (LocalDate day : Arrays.asList(today,waitingDate)) {
             if (day==null) continue;
@@ -292,10 +364,12 @@ public class V5DebtProjection {
         if (!refs.evidenceIds().containsAll(evidence)) throw new IllegalStateException("대기 비용 근거 불일치");
         boolean known = comparison.comparisonCostDifference()!=null && projection.lookup()==Lookup.AVAILABLE
                 && evidence.contains("ev-"+loanRef) && money(loan.remainingPrincipal()) && principal<=loan.remainingPrincipal()
-                && "ACTIVE".equals(loan.status()) && Boolean.TRUE.equals(loan.partialRepaymentAllowed());
+                && "ACTIVE".equals(loan.status()) && Boolean.TRUE.equals(loan.partialRepaymentAllowed())
+                && (loan.maximumPartialRepayment()==null || principal<=loan.maximumPartialRepayment())
+                && (loan.minimumPartialRepayment()==null || principal>=loan.minimumPartialRepayment());
         var effect = known ? List.of(row("metric","WAIT_COST_ADVANTAGE","amount_krw",comparison.comparisonCostDifference(),
                 "score",null,"comparison_end_day",refs.day(comparisonEnd),"tax_basis","UNKNOWN",
-                "certainty","conditional","evidence_refs",evidence)) : List.<Map<String,Object>>of();
+                "certainty",rateKnown?"conditional":"estimated","evidence_refs",evidence)) : List.<Map<String,Object>>of();
         var blockers = List.of(row("code","NET_DEBT_EFFECT_UNCONFIRMED","message",
                 "모의 대기 비용과 세후 순금융효과는 다름. 동일 종료일 상환표·정산 조건 확인 필요","evidence_refs",evidence));
         var result = row("request_id",requestId,"calculation_id","calc-"+UUID.randomUUID(),"context",context,
@@ -367,6 +441,29 @@ public class V5DebtProjection {
                 && endpoint.equals(s.endpointCode()) && "0010001".equals(s.institutionCode())
                 && "MOCK_MYDATA".equals(s.sourceSystem()) && "SUCCESS".equals(s.lookupStatus())
                 && Boolean.TRUE.equals(s.allPagesFetched()) && s.dataAsOf()!=null && s.dataAsOf().isEqual(asOf));
+    }
+
+    private boolean mockRateMatches(FinancialSnapshot data,LoanRow loan) {
+        if (!DebtRepaymentCalculator.rate(loan.interestRate()) || loan.appliedTermsId()==null) return false;
+        return data.productTerms().stream().filter(t -> Objects.equals(t.id(),loan.appliedTermsId())
+                && Objects.equals(t.productId(),loan.productId()) && t.rulesJson()!=null).anyMatch(t -> {
+            try {
+                var rules = schema.readObject(t.rulesJson());
+                return "MOCK_CONTRACT".equals(rules.get("source")) && "MOCK_BANK".equals(rules.get("quote_source"))
+                        && rules.get("interest_rate") instanceof Number rate
+                        && loan.interestRate().compareTo(new BigDecimal(rate.toString()))==0;
+            } catch (RuntimeException e) { return false; }
+        });
+    }
+
+    private static boolean componentsFit(long total,Long... components) {
+        long known = 0L;
+        for (Long value : components) {
+            if (value==null) continue;
+            if (!money(value) || value>total-known) return false;
+            known += value;
+        }
+        return true;
     }
 
     private static Long number(Object value) {
