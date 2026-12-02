@@ -54,6 +54,12 @@ public class PaydaySetting extends UpdatedTimeEntity {
     @Column(name = "living_account_id", nullable = true)
     private Long livingAccountId;
 
+    public static PaydaySetting forCustomer(long userId) {
+        PaydaySetting setting = new PaydaySetting();
+        setting.setUserId(userId);
+        return setting;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
