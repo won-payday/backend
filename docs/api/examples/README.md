@@ -9,7 +9,7 @@
 | 파일 | 사용 범위 |
 | --- | --- |
 | [p01-source-facts](p01-source-facts.json), [p01-baseline](p01-baseline.json) | 원천과 기초 합계 참고, API 응답 아님 |
-| [assets](assets.json), [expenses](expenses.json), [calendar](calendar.json) | 자산·예정 지출·캘린더 화면 |
+| [assets](assets.json), [expenses](expenses.json), [calendar](calendar.json) | 자산·예정 지출·캘린더 화면. assets.json은 구성 지표 미확정 상태 예시(점수/분류액 등 null, 분포 빈 배열). #56 정상 조회에서는 계산값이 채워짐; [프론트 표시 가이드](../FRONTEND_GUIDE.md) 참고 |
 | [running](running.json), [question](question.json), [blockedComparison](blockedComparison.json) | 분석 진행·질문·차단 화면 |
 | [candidates](candidates.json) | P01 미검증 후보 표시 전용. 세 안 모두 selectable=false이므로 실제 API-18 성공 응답으로 사용 금지 |
 | [editComparison](editComparison.json), [executionCheck](executionCheck.json) | 미검증 수정안·실행 차단 화면. 적용/실행 불가 |

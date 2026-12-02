@@ -18,13 +18,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import static com.won.payday.ai.service.SavingInvestmentCalculator.money;
 import static com.won.payday.ai.service.SavingInvestmentCalculator.sum;
 
 /** API-05와 공통 분석이 공유하는 현재 보유 구성 계산. 실제 매수/목표 설정은 하지 않는다. */
 @Component
+@RequiredArgsConstructor
 public class AssetCompositionCalculator {
+    private final V5JsonSchemaValidator schema;
     public static final String POLICY = "PAYDAY_SCORE_20261201_REVIEW";
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     public record Position(String ref,Long valuation,Integer score,boolean excluded) {}
@@ -85,7 +88,6 @@ public class AssetCompositionCalculator {
             var settings=data.paydaySettings();
             Long living=settings.size()==1?settings.getFirst().livingAccountId():null;
             Map<Long,Long> excludes=new HashMap<>();
-            var parser=new V5JsonSchemaValidator();
             Set<Long> seenAccounts=new HashSet<>();
             Set<Long> uncertain=new HashSet<>();
             // 생활비·여유금·대출/적금 대기금은 투자자산으로 새로 계상하지 않는다.
@@ -98,7 +100,7 @@ public class AssetCompositionCalculator {
                         || !Set.of("MOCK_BANK","CUSTOMER_CONFIRMED").contains(r.sourceType()==null?"":r.sourceType())
                         || r.asOf()==null || r.asOf().isAfter(sourceAsOf)) { uncertain.add(r.accountId()); continue; }
                 boolean actual=false;
-                try { actual=r.evidenceJson()!=null && Boolean.TRUE.equals(parser.readObject(r.evidenceJson()).get("actualBankOrCustomerConfirmation")); }
+                try { actual=r.evidenceJson()!=null && Boolean.TRUE.equals(schema.readObject(r.evidenceJson()).get("actualBankOrCustomerConfirmation")); }
                 catch (BusinessException e) { actual=false; }
                 var linked=data.allocationItemFundings().stream().anyMatch(f->Objects.equals(f.reservationId(),r.id()))
                         || r.plannedCashflowId()!=null&&data.currentAllocationItems().stream().anyMatch(i->Objects.equals(i.plannedCashflowId(),r.plannedCashflowId()))

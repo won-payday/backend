@@ -1,6 +1,7 @@
 package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
+import com.won.payday.ai.dto.FinancialSnapshot.SecuritiesHoldingRow;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -10,6 +11,8 @@ import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class SavingInvestmentCalculatorTest {
     private final SavingInvestmentCalculator calculator=new SavingInvestmentCalculator();
@@ -69,22 +72,45 @@ class SavingInvestmentCalculatorTest {
     void legacyRatio() throws Exception {
         var i=input("I01");var e=expected("I01");
         var ratio=calculator.hypotheticalRiskRatio(n(i,"stable"),n(i,"risk"),n(i,"newBudget"),n(e,"riskAllocation"),(Boolean)i.get("alreadyIncluded"));
-        assertTrue(ratio.subtract(decimal(e,"postRiskRatio")).abs().compareTo(new BigDecimal("0.0001"))<0);
+        assertTrue(ratio.subtract(decimal(e,"postRiskRatio")).abs().compareTo(new BigDecimal("1e-12"))<0);
     }
     @Test @DisplayName("I04 미분류·분모 0·실제 이체와 매수 가정 구분")
     void score() throws Exception {
-        var scores=new AssetCompositionCalculator();
-        var missing=scores.aggregate(List.of(new AssetCompositionCalculator.Position("unknown",600000L,null,false)),true);
-        assertEquals("UNKNOWN",expected("I04").get("assetClass"));assertNull(missing.score());assertEquals(0L,missing.classified());
+        var scores = new AssetCompositionCalculator(json);
+        var holding = mock(SecuritiesHoldingRow.class);
+        when(holding.productType()).thenReturn((String) input("I04").get("productType"));
+        when(holding.riskGrade()).thenReturn(null);
+        var classification = scores.classify(holding, null, LocalDate.of(2026, 11, 25));
+        assertEquals(expected("I04").get("assetClass"), classification.score() == null ? "UNKNOWN" : "CLASSIFIED");
+        assertNull(classification.evidenceId());
+        // TODO: 기대값 팀 확인 필요 — 분류액 0원/미분류액 보존의 경계 검산.
+        var missing = scores.aggregate(List.of(new AssetCompositionCalculator.Position("unknown", 600000L,
+                classification.score(), false)), true);
+        assertNull(missing.score());
+        assertEquals(0L, missing.classified());
+        assertEquals(600000L, missing.unclassified());
+        assertTrue(missing.distribution().isEmpty());
         // TODO: 기대값 팀 확인 필요 — 현재 점수 경계 테스트용 합성 입력.
         var current=scores.aggregate(List.of(new AssetCompositionCalculator.Position("cash",1000000L,1,false),
                 new AssetCompositionCalculator.Position("fund",1000000L,6,false),
                 new AssetCompositionCalculator.Position("living",500000L,null,true)),true);
         assertEquals(0,new BigDecimal("3.5").compareTo(current.score()));
-        assertEquals(current.score(),scores.hypotheticalTransfer(current,100000L,null,true).score());
+        var transfer = scores.hypotheticalTransfer(current, 100000L, null, true);
+        assertEquals(current.score(), transfer.score());
+        assertEquals(current.distribution(), transfer.distribution());
+        assertEquals(current.classified(), transfer.classified());
+        assertEquals(current.unclassified(), transfer.unclassified());
+        assertEquals(current.excluded(), transfer.excluded());
         assertEquals(current.classified(),scores.hypotheticalTransfer(current,100000L,6,true).classified());
         assertTrue(scores.hypotheticalTransfer(current,100000L,6,true).score().compareTo(current.score())>0);
-        assertNull(scores.aggregate(List.of(new AssetCompositionCalculator.Position("stale",null,1,false)),true).score());
+        var incomplete = scores.aggregate(List.of(new AssetCompositionCalculator.Position("stale", null, 1, false)), true);
+        assertNull(incomplete.score());
+        assertNull(incomplete.classified());
+        assertNull(incomplete.unclassified());
+        assertNull(incomplete.excluded());
+        assertThrows(IllegalStateException.class, () -> scores.aggregate(List.of(
+                new AssetCompositionCalculator.Position("duplicate", 100L, 1, false),
+                new AssetCompositionCalculator.Position("duplicate", 100L, 1, false)), true));
     }
 
     @Test @DisplayName("C11 구 원문 비중 검산은 가정 매수이며 현재 구성 점수가 아니다")
@@ -96,9 +122,8 @@ class SavingInvestmentCalculatorTest {
             long invest=n(plan,"investOrCash");
             long assigned=n(plan,"freeSaving")+n(plan,"wonSaving")+invest;
             var actual=calculator.hypotheticalRiskRatio(n(i,"stable"),n(i,"risk"),assigned,invest,(Boolean)i.get("baseIncludesSalary"));
-            assertTrue(actual.subtract(new BigDecimal(ratios.get(index).toString())).abs().compareTo(new BigDecimal("0.0001"))<0);
+            assertTrue(actual.subtract(new BigDecimal(ratios.get(index).toString())).abs().compareTo(new BigDecimal("1e-12"))<0);
         }
-        assertEquals(true,e.get("cashNotAlsoAllocated"));
-        assertEquals(true,expected("I03").get("noIndividualPurchase"));
+        // I03은 실제 구매 요청 차단 경로의 통합 테스트에서 정책과 대조한다.
     }
 }

@@ -323,4 +323,73 @@ class MockMydataPostgresIntegrationTest {
         assertNull(afterAccount.get("netAssetsKrw"));
         assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
     }
+
+    @Test
+    @DisplayName("실제 보유와 가정 매수·미확인 위험등급을 API-05에서 구분한다")
+    void assetScoreExcludesHypotheticalHoldingsAndUnknownGrades() throws Exception {
+        Customer p01 = customer("P01");
+        List<String> ids = all(p01);
+        String initial = start(p01, ids, "score-initial");
+        assertEquals("COMPLETED", data(read(p01, "/syncs/" + initial, 200)).get("state"));
+        var before = data(read(p01, "/assets", 200));
+        Map<?, ?> seed;
+        try (var in = getClass().getResourceAsStream("/fixtures/verification/v2.1/seed-read-expected.json")) {
+            seed = JSON.readValue(java.util.Objects.requireNonNull(in).readAllBytes(), Map.class);
+        }
+        var evidence = (Map<?, ?>) seed.get("scoreEvidence");
+        var mapping = (Map<?, ?>) seed.get("holdingEvidence");
+        var beforeHoldings = ((List<?>) before.get("holdings")).stream()
+                .map(v -> (Map<?, ?>) v).toList();
+        for (var holding : beforeHoldings) {
+            var expected = (Map<?, ?>) evidence.get(mapping.get(holding.get("holdingRef")));
+            assertNotNull(expected, "원천 등급 근거 누락");
+            assertEquals(expected.get("grade"), holding.get("officialRiskGrade"));
+            assertEquals(expected.get("internalScore"), holding.get("internalScore"));
+            assertEquals("CLASSIFIED", holding.get("classification"));
+        }
+        assertEquals(mapping.size(), beforeHoldings.size());
+        var hypothetical = beforeHoldings.stream().filter(h -> "P01-SEC001-SAMSUNG".equals(h.get("holdingRef")))
+                .findFirst().orElseThrow();
+        var unknown = beforeHoldings.stream().filter(h -> "P01-SEC001-NH".equals(h.get("holdingRef")))
+                .findFirst().orElseThrow();
+        long hypotheticalValue = ((Number) hypothetical.get("valuationKrw")).longValue();
+        long unknownValue = ((Number) unknown.get("valuationKrw")).longValue();
+        // 격리 테스트의 트랜잭션 안에서만 변경한다. 새 조회가 변경된 원천을 증빙하게 한다.
+        assertEquals(1, jdbc.update("""
+                UPDATE securities_holding h SET is_execution=false
+                FROM securities_account a WHERE a.id=h.account_id AND a.user_id=? AND h.source_holding_key=?
+                """, p01.id(), hypothetical.get("holdingRef")));
+        assertEquals(1, jdbc.update("""
+                UPDATE securities_holding h SET risk_grade=NULL, score_evidence_id=NULL, risk_grade_source=NULL
+                FROM securities_account a WHERE a.id=h.account_id AND a.user_id=? AND h.source_holding_key=?
+                """, p01.id(), unknown.get("holdingRef")));
+        em.clear();
+        var stale = data(read(p01, "/assets", 200));
+        assertNull(stale.get("currentScore"));
+        assertNull(stale.get("classifiedKrw"));
+        assertEquals(List.of(), stale.get("scoreDistribution"));
+        String refreshed = start(p01, ids, "score-refresh");
+        assertEquals("COMPLETED", data(read(p01, "/syncs/" + refreshed, 200)).get("state"));
+        var after = data(read(p01, "/assets", 200));
+        var remaining = ((List<?>) after.get("holdings")).stream().map(v -> (Map<?, ?>) v).toList();
+        assertEquals(1, remaining.size());
+        assertEquals(unknown.get("holdingRef"), remaining.getFirst().get("holdingRef"));
+        assertEquals("UNCLASSIFIED", remaining.getFirst().get("classification"));
+        assertNull(remaining.getFirst().get("internalScore"));
+        // TODO: 기대값 팀 확인 필요 — 새 정책의 절대 점수는 독립 정답이 아직 없다.
+        // 실제 API에서 가정 매수 제외 및 미분류 이동의 보존 관계를 확인한다.
+        assertEquals(((Number) before.get("financialAssetsKrw")).longValue() - hypotheticalValue,
+                ((Number) after.get("financialAssetsKrw")).longValue());
+        assertEquals(((Number) before.get("classifiedKrw")).longValue() - hypotheticalValue - unknownValue,
+                ((Number) after.get("classifiedKrw")).longValue());
+        assertEquals(((Number) before.get("unclassifiedKrw")).longValue() + unknownValue,
+                ((Number) after.get("unclassifiedKrw")).longValue());
+        assertEquals(before.get("excludedKrw"), after.get("excludedKrw"));
+        var groups = ((List<?>) after.get("groups")).stream().map(v -> (Map<?, ?>) v).toList();
+        var investment = groups.stream().filter(g -> "INVESTMENT".equals(g.get("kind"))).findFirst().orElseThrow();
+        assertEquals(unknownValue, ((Number) investment.get("amountKrw")).longValue());
+        long distribution = ((List<?>) after.get("scoreDistribution")).stream().map(v -> (Map<?, ?>) v)
+                .mapToLong(v -> ((Number) v.get("amountKrw")).longValue()).sum();
+        assertEquals(((Number) after.get("classifiedKrw")).longValue(), distribution);
+    }
 }

@@ -633,7 +633,7 @@
         ],
         "operationId": "getAssets",
         "summary": "계좌·개별 보유 상품·현재 구성 점수",
-        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다.",
+        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다.",
         "x-api-id": "API-05",
         "x-feature-id": "F04, F05",
         "x-priority": "P0",
