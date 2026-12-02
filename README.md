@@ -11,6 +11,18 @@
 
 ---
 
+## 소프트웨어 아키텍처
+
+도메인별 패키지와 계층형 아키텍처를 기반으로 화면·API·업무 로직·외부 연계·데이터 저장의 책임을 분리합니다.
+
+![우리WON 페이데이 소프트웨어 아키텍처](docs/architecture/payday_architecture_vector.svg)
+
+> 2026-12-02 MVP 목표 설계 기준입니다. 점선은 목표 설계 또는 개발 중인 구성 요소를 나타내며, 실제 구현 상태는 최신 develop을 참고합니다. 인프라 구성은 [infra 저장소](https://github.com/won-payday/infra)를 참고하세요.
+
+[SVG 원본](docs/architecture/payday_architecture_vector.svg) · [draw.io 편집용 원본](docs/architecture/payday_architecture_vector.drawio)
+
+---
+
 ## 기술 스택
 
 | 구분 | 기술 | 버전 |
