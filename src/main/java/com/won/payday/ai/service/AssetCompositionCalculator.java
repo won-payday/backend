@@ -1,6 +1,8 @@
 package com.won.payday.ai.service;
 
 import com.won.payday.ai.dto.FinancialSnapshot;
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
+import com.won.payday.global.exception.BusinessException;
 import com.won.payday.ai.dto.FinancialSnapshot.SecuritiesHoldingRow;
 import com.won.payday.ai.dto.FinancialSnapshot.ProductScoreEvidenceRow;
 import java.math.BigDecimal;
@@ -83,6 +85,8 @@ public class AssetCompositionCalculator {
             var settings=data.paydaySettings();
             Long living=settings.size()==1?settings.getFirst().livingAccountId():null;
             Map<Long,Long> excludes=new HashMap<>();
+            var parser=new V5JsonSchemaValidator();
+            Set<Long> seenAccounts=new HashSet<>();
             Set<Long> uncertain=new HashSet<>();
             // 생활비·여유금·대출/적금 대기금은 투자자산으로 새로 계상하지 않는다.
             // 실제 확인 근거가 없는 목적성 금액은 제외액 확정도 하지 않는다.
@@ -93,8 +97,21 @@ public class AssetCompositionCalculator {
                         || !money(r.reservedAmount()) || r.remainingAmount()>r.reservedAmount()
                         || !Set.of("MOCK_BANK","CUSTOMER_CONFIRMED").contains(r.sourceType()==null?"":r.sourceType())
                         || r.asOf()==null || r.asOf().isAfter(sourceAsOf)) { uncertain.add(r.accountId()); continue; }
-                // #24의 실제 확인 증빙과 기존 계획 중복을 검증하지 않은 원천은 분류 보류한다.
-                uncertain.add(r.accountId());
+                boolean actual=false;
+                try { actual=r.evidenceJson()!=null && Boolean.TRUE.equals(parser.readObject(r.evidenceJson()).get("actualBankOrCustomerConfirmation")); }
+                catch (BusinessException e) { actual=false; }
+                var linked=data.allocationItemFundings().stream().anyMatch(f->Objects.equals(f.reservationId(),r.id()))
+                        || r.plannedCashflowId()!=null&&data.currentAllocationItems().stream().anyMatch(i->Objects.equals(i.plannedCashflowId(),r.plannedCashflowId()))
+                        || r.plannedCashflowId()!=null&&data.transactionMatches().stream().anyMatch(m->Objects.equals(m.plannedCashflowId(),r.plannedCashflowId())
+                                && !"REJECTED".equals(m.matchStatus()));
+                var flow=r.plannedCashflowId()==null?null:data.plannedCashflows().stream().filter(x->Objects.equals(x.id(),r.plannedCashflowId())).findFirst().orElse(null);
+                boolean purpose=Set.of("LIVING","EXTRA_CASH","DEBT","SAVING","OTHER").contains(r.purpose()==null?"":r.purpose());
+                boolean flowKnown=r.plannedCashflowId()==null?Set.of("LIVING","EXTRA_CASH","OTHER").contains(r.purpose()==null?"":r.purpose())
+                        :flow!=null&&Objects.equals(flow.paymentAccountId(),r.accountId())&&"SCHEDULED".equals(flow.status())
+                        &&"OUT".equals(flow.direction())&&flow.processedAt()==null&&flow.matchedTransactionId()==null
+                        &&money(flow.amount())&&r.remainingAmount()<=flow.amount();
+                if(!actual||linked||!purpose||!flowKnown||!seenAccounts.add(r.accountId())) {uncertain.add(r.accountId());continue;}
+                excludes.put(r.accountId(),r.remainingAmount());
             }
             for(var item:data.currentAllocationItems())
                 if (!Set.of("COMPLETED","CANCELLED").contains(item.status()==null?"":item.status()))
@@ -104,9 +121,19 @@ public class AssetCompositionCalculator {
                         && account.balanceAsOf().isEqual(sourceAsOf)&&money(account.balance());
                 if(!known) { complete=false; continue; }
                 boolean livingAccount=living!=null&&living.equals(account.id());
-                boolean free=living!=null&&!livingAccount&&!uncertain.contains(account.id())
-                        && "ACTIVE".equals(account.accountStatus())&&Boolean.FALSE.equals(account.isMinus());
-                rows.add(new Position("bank-"+account.id(),account.balance(),free?1:null,livingAccount&&!uncertain.contains(account.id())));
+                long reserved=excludes.getOrDefault(account.id(),0L);
+                boolean uncertainCash=uncertain.contains(account.id()) || reserved>account.balance()
+                        || !money(account.withdrawableAmount()) || reserved>account.withdrawableAmount();
+                // 생활비 전용 계좌는 저축투자 분모에서 제외. 목적성 분리가 모호한 계좌는 미분류.
+                if(livingAccount&&!uncertainCash) {
+                    rows.add(new Position("bank-"+account.id(),account.balance(),null,true));
+                } else if(uncertainCash) {
+                    rows.add(new Position("bank-"+account.id(),account.balance(),null,false));
+                } else {
+                    if(reserved>0) rows.add(new Position("excluded-bank-"+account.id(),reserved,null,true));
+                    boolean free=living!=null&&"ACTIVE".equals(account.accountStatus())&&Boolean.FALSE.equals(account.isMinus());
+                    rows.add(new Position("bank-"+account.id(),account.balance()-reserved,free?1:null,false));
+                }
             }
             for(var saving:data.savingsContracts()) {
                 boolean known=saving.balanceAsOf()!=null&&saving.balanceAsOf().isEqual(sourceAsOf)&&money(saving.balance());

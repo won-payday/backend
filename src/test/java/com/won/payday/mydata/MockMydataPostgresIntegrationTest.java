@@ -151,7 +151,15 @@ class MockMydataPostgresIntegrationTest {
         var assets=data(read(p01,"/assets",200));
         assertNotNull(assets.get("financialAssetsKrw"));
         assertNotNull(assets.get("debtKrw"));
-        assertNull(assets.get("currentScore"));
+        // TODO: 기대값 팀 확인 필요 — 기존 독립 자산비중표는 새 점수 정책의 숫자 정답이 아님.
+        // 현재 보유분의 분류액·미분류액·제외액은 기존 금융자산과 일치해야 한다.
+        assertNotNull(assets.get("currentScore"));
+        assertEquals("PAYDAY_SCORE_20261201_REVIEW",assets.get("scorePolicyVersion"));
+        long classified=((Number)assets.get("classifiedKrw")).longValue();
+        long unclassified=((Number)assets.get("unclassifiedKrw")).longValue();
+        long excluded=((Number)assets.get("excludedKrw")).longValue();
+        assertEquals(((Number)assets.get("financialAssetsKrw")).longValue(),classified+unclassified+excluded);
+        assertTrue(classified>0);
         assertFalse(JSON.writeValueAsString(assets).contains("P02-"));
         read(p02,"/syncs/"+id,404);
         assertEquals("CONSENT_REQUIRED",error(send(p02,"/syncs","foreign",Map.of("consentIds",ids),409)));
