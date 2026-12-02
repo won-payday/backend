@@ -197,7 +197,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 분류가 불확실한 거래 확인 | API-10 · `PUT /transactions/{transactionId}/classification` | 확정된 `category` |
 | 설정 완료 | API-11 · `POST /onboarding/complete` | `next`, `completed` |
 
-현재 구성 점수(1~6)만 표시하며 목표 점수 입력 화면은 제외되었습니다. 현재 점수가 미확인이면 '계산 전'으로 표시합니다. 급여·생활비 계좌는 조회된 고객 계좌에서 선택합니다. 실제 조회·설정 전 값을 임의로 정하지 않습니다. API-11에서 세 기관 연결·조회 및 필수 설정을 확인한 뒤 completed=true일 때만 대시보드로 이동합니다.
+현재 구성 점수(1~6)만 표시하며 목표 점수 입력 화면은 제외되었습니다. **API 변경(값 채움, #56):** 기존 필드와 타입은 유지하지만 `currentScore`, `classifiedKrw`, `unclassifiedKrw`, `excludedKrw`, `scoreDistribution`, `scorePolicyVersion`에 조회·검산된 값이 반환될 수 있습니다. `currentScore=null`이면 **'구성 지표 확인 중'**으로 표시합니다(조회·기준시각·합계 미확정 또는 분류액 0원). 0점이나 투자성향 미설정으로 표시하지 않습니다. 금액의 `null`은 미확인, `0`은 확인된 0원입니다. 미분류액·제외액은 분류 분모에 합산하지 않고, `scoreDistribution=[]`는 임의 점수/분포로 보완하지 않습니다. 가정 매수(`isExecution=false`) 행은 실제 `holdings`와 투자 합계에서 제외됩니다. 기존 P01 Seed에는 해당 행이 없어 원천 금융자산 합계는 유지됩니다. 급여·생활비 계좌는 조회된 고객 계좌에서 선택합니다. 실제 조회·설정 전 값을 임의로 정하지 않습니다. API-11에서 세 기관 연결·조회 및 필수 설정을 확인한 뒤 completed=true일 때만 대시보드로 이동합니다.
 
 **#17/#18 연동 순서**
 1. API-05의 실제 accountRef를 사용해 급여·생활비 계좌를 선택합니다. 같은 계좌도 허용됩니다. 회사명·급여일·알림 여부를 입력하여 API-07 저장; 휴일 이동 미확정은 UNKNOWN입니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다.
@@ -208,7 +208,20 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
    - 422 INVALID_SCHEDULE: 지출명·금액·납부일(1~31일)·결제계좌·목적을 확인하고 수정하도록 안내합니다. 409 EXPENSE_CONFLICT: 이미 납부/확보/적용된 고객 지급 건 또는 원천 상태를 확인합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다.
 4. 목록을 다시 확인한 후 고객이 완료 버튼을 누르면 API-11(새 Idempotency-Key). 성공한 경우에만 DASHBOARD/completed=true. 설정·조회 그룹 변경 후는 다시 확인합니다. 409 SETUP_INCOMPLETE면 누락된 단계로, CONSENT_REQUIRED면 연결 화면으로, SYNC_CONFLICT면 STEP 2의 재조회 절차로 이동합니다.
 
-**화면 테스트 자료:** [assets.json](examples/assets.json), [expenses.json](examples/expenses.json)
+**화면 테스트 자료:** [assets.json](examples/assets.json) (구성 지표 미확정 상태 예시; 정상 계산 응답도 별도로 확인), [expenses.json](examples/expenses.json)
+
+구성 지표가 계산된 경우의 필드 표시 예시(가상의 형식 예시, P01 기대값 아님):
+
+```json
+{
+  "currentScore": 1.5,
+  "classifiedKrw": 200000,
+  "unclassifiedKrw": 30000,
+  "excludedKrw": 20000,
+  "scoreDistribution": [{"score": 1, "amountKrw": 100000}, {"score": 2, "amountKrw": 100000}],
+  "scorePolicyVersion": "PAYDAY_SCORE_20261201_REVIEW"
+}
+```
 
 ### STEP 4. 급여 확인 및 배분할 금액 선택
 
@@ -299,7 +312,7 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 | --- | --- |
 | `lines` | 생활비·추가 여유금·필수 대출 상환·추가 상환·저축·투자 항목 |
 | `advantages`, `drawbacks` | 장점·단점 |
-| `postDepositScore` | 입금 후 예상 구성 점수 |
+| `postDepositScore` | 입금 후 예상 구성 점수. 동일 분류 현금(1점)에서 예수금(1점)으로 이동하면 현재 점수와 동일하며, 이를 점수 개선 또는 투자 수익으로 표시하지 않습니다. |
 | `hypotheticalPurchaseScore` | 가상 매수 시 예상 점수. 실제 매수 후 점수가 아님 |
 | `validationStatus`, `selectable`, `issues` | 검증 결과, 선택 가능 여부, 제한 사유 |
 
