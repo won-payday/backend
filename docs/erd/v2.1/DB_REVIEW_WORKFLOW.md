@@ -1,6 +1,6 @@
 # DB 검증 및 기존 DEV 최초 적용 (#13)
 
-> 검토 기준: #48 ERD v2.1 및 #16 추가 제안(40개 테이블/650개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
+> 검토 기준: #48 ERD v2.1 및 #16/#17 추가 제안(40개 테이블/652개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
 
 ## 1. 무엇이 다른가요?
 
@@ -14,7 +14,7 @@
 
 ### 카탈로그 대조
 
-- 40개 테이블, 650개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 8개), PK 40개, 단일 FK 115개, UNIQUE 48개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 39개를 확인한다. #66의 Hibernate 생성 테스트는 228개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 228개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
+- 40개 테이블, 652개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 9개), PK 40개, 단일 FK 116개, UNIQUE 49개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 39개를 확인한다. #66의 Hibernate 생성 테스트는 230개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 230개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
 - 복합 FK 12개(계좌/고객·상품/약정·계획/버전 소유 관계), 부분 UNIQUE INDEX 4개(유효 승인/진행 중 실행/확보금 연결/이전 항목 연결)는 별도 보완 SQL을 사용한다. 정확히 존재하는 것은 생략한다. 잘못된 동일 이름/제약, 기존 데이터, 권한 불일치 시 실패·롤백한다. 참고 DDL 전체 재실행, 제약 임의 삭제 금지.
 - 일반 인덱스 11개 및 부분 인덱스 4개는 최신 참고 DDL의 15개 인덱스 기준이다. DB에서 실제로 생성된 것인지 검증한다. 새 확장/의존성은 설치하지 않는다.
 
@@ -121,15 +121,16 @@ Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 
 ## #81 기존 CHECK 확장
 
-#78 배포 여부에 따라 `finance_access_request`가 이미 존재할 수 있다. 데이터가 0행이어도 기존 CHECK는 Hibernate update만으로 변경된다고 가정하지 않는다. 신규 테이블/컬럼은 없으며 기존 CONSENT/SYNC 행과 제약의 나머지 조건을 보존한다.
+#78 배포 여부에 따라 `finance_access_request`가 이미 존재할 수 있다. 데이터가 0행이어도 기존 CHECK는 Hibernate update만으로 변경된다고 가정하지 않는다. 기존 CONSENT/SYNC 행과 제약의 나머지 조건을 보존한다. 또한 expense_schedule의 목적과 원천 연결 컬럼 두 개를 추가한다. 기존 15개 지출 행은 LIVING, 원천 연결 NULL로 유지한다.
 
 1. #70의 승인된 실행 주체/대상 및 배포 순서, DEV 쓰기 중단, 독립 클러스터 식별자/DB OID, TEMP·DDL 권한 및 백업/복원 경로를 먼저 확인한다. `inventory`와 승인된 읽기 전용 카탈로그 조사로 실제 테이블과 기존 제약 이름·정의·검증 상태를 확인한다.
 2. **기존 테이블이 있다면 #81 머지/자동 배포 전에** 승인받은 최신 #81 브랜치의 [변경 SQL](../changes/20261202_finance_access_request_operation.sql)을 다음 전용 도구로 적용한다. 위 DEV 대상 설정 및 독립 식별값·DDL 승인 확인값을 그대로 사용한다. 직접 psql 적용, 기존 DB 초기화, 자동 앱 실행은 금지한다.
    ```powershell
    python scripts/expand_finance_access_request_operation.py --mode dev
+   python scripts/expand_expense_schedule.py --mode dev
    ```
-   기존 #78의 정확한 CHECK만 단일 트랜잭션에서 변경하고 새 정의 및 기존 행 수를 확인한다. 5초 잠금 제한/120초 문장 제한, 예기치 않은 정의·추가 CHECK·권한·대상 불일치 시 중단, 이미 확장되어 있으면 변경하지 않는다. 빈 DB로 아직 테이블 자체가 없다면 이 SQL은 적용하지 않고 승인된 최신 스키마 최초 생성 경로를 사용한다.
+   기존 #78의 정확한 CHECK만 단일 트랜잭션에서 변경하고 새 정의 및 기존 행 수를 확인한다. 5초 잠금 제한/120초 문장 제한, 예기치 않은 정의·추가 CHECK·권한·대상 불일치 시 중단, 이미 확장되어 있으면 변경하지 않는다. 다음 [지출 컬럼 변경 SQL](../changes/20261202_expense_schedule_purpose.sql)은 기존 지출 CHECK의 정확한 정의를 확인하고 purpose·origin_cashflow_id와 FK/UNIQUE/CHECK를 추가한다. 40개/652개 최신 기본 스키마 전체 및 원천 소유권 검증까지 한 트랜잭션으로 수행한다. 두 명령은 각각 원자적이며 첫 명령 성공 후 두 번째 명령에 실패하면 실제 상태를 확인하고 보완한다. 부분 적용/예상 밖 정의는 중단한다. 전체 업무 테이블이 아직 없는 빈 DB라면 승인된 최신 스키마 최초 생성 경로를 사용한다. 일부 테이블만 존재하면 자동 초기화하지 말고 인프라와 별도 변경 순서를 합의한다.
 3. 적용 후 승인된 경로에서 `pg_get_constraintdef` 및 `convalidated`를 확인하고 최신 기준 `python scripts/dev_seed_v21.py --mode dev --action check`로 실제 스키마를 대조한다. 초기 Seed 상태가 아닌 DB에 `seed` 또는 초기화용 `verify`를 적용하지 않는다. 기존 증빙 행 보존 여부는 승인된 백업/카탈로그·건수 확인으로 대조한다. 적용 확인 후 CI/리뷰 승인 및 작성자 머지, 배포 후 API-09/11과 로그인·기존 동의/조회의 정상 동작을 확인한다.
 4. 오류/잠금 초과 시 트랜잭션 롤백. 연결 단절 등 커밋 여부가 불확실하면 먼저 실제 제약 상태를 확인한다. 새 유형의 행이 존재하는 경우 기존 CHECK로 되돌리면 실패하므로 자동 역변경·행 삭제를 금지한다. 복구는 승인된 백업과 배포/데이터 상태에 따라 인프라 담당자와 결정한다. 이전 코드로 롤백하더라도 확장 제약은 기존 유형과 호환된다.
 
-격리 CI에서는 새 스키마에 #78의 정확한 CHECK와 기존 합성 CONSENT/SYNC 증빙 두 건을 재현한 후 변경 도구를 실행한다. 신규 유형 허용, 기존 행 보존, 재실행, 기존 제한 유지 및 예상 밖 CHECK 거부를 확인하고 테스트용 행만 제거한다. 이후 기존 JPA/API 검증을 수행한다. 실제 #78 애플리케이션을 별도로 빌드/배포하는 검증은 아니다.
+격리 CI에서는 새 스키마에 #78의 정확한 CHECK와 기존 합성 CONSENT/SYNC 증빙 두 건을 재현한 후 변경 도구를 실행한다. 신규 유형 허용, 기존 행 보존, 재실행, 기존 제한 유지 및 예상 밖 CHECK 거부를 확인하고 테스트용 행만 제거한다. 지출 변경 테스트는 기존 15행·구 CHECK를 격리 DB에 재현한 뒤 원본 값 해시 보존, 기본값·FK·CHECK·재실행 및 예상 밖 정의 거부를 확인한다. 이후 기존 JPA/API 검증을 수행한다. 실제 #78 애플리케이션을 별도로 빌드/배포하는 검증은 아니다.

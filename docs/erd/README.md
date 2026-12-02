@@ -4,7 +4,7 @@
 
 - 현재 Git에 등록된 승인된 페이데이 ERD 버전: **없음**.
 - v0.1 (2026-11-30, 기존 18개 테이블)은 최초 원본 기준선으로 보존할 예정입니다. 아직 원본 파일 및 SQL/JPA 원본은 등록되지 않았습니다.
-- [v2.1 최신 기획 반영 검토안](v2.1/README.md) — 40개 테이블, 650개 컬럼(#16 추가 제안 포함). 2026-12-01 최종 기획 + 머지된 AI v5 #52. PostgreSQL 기한부 분석 세션과 최종 적용/승인/실행 저장 분리. 미승인, DB 미적용. [PR 리뷰 처리 내역](v2.1/REVIEW_RESPONSE.md).
+- [v2.1 최신 기획 반영 검토안](v2.1/README.md) — 40개 테이블, 652개 컬럼(#16 추가 및 #17 정기지출 확장 포함). 2026-12-02 최종 기획·정기지출 합의 + 머지된 AI v5 #52. PostgreSQL 기한부 분석 세션과 최종 적용/승인/실행 저장 분리. 미승인, DB 미적용. [PR 리뷰 처리 내역](v2.1/REVIEW_RESPONSE.md).
 - [v2.0 이전 통합 설계 검토안](archive/v2.0/README.md) — 34개 테이블, 554개 컬럼. 이전 설계이며 최신 구현 기준이 아닙니다. 관련 [Issue #47](https://github.com/won-payday/backend/issues/47).
 - 기존 Life Planning 자료는 [archive](../archive/life-planning/README.md)에 보존하며 현행 설계로 사용하지 않습니다.
 

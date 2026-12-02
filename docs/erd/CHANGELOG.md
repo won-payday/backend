@@ -42,3 +42,8 @@
 - `finance_access_request.operation`의 허용 값을 CONSENT/SYNC/EXPENSE/ONBOARDING으로 확장한다. 기관 코드는 CONSENT만 필수이며 나머지는 NULL이다.
 - 정기지출 요청의 멱등 해시 및 최초 설정 완료의 현재 조회 그룹·설정 지문을 기존 접수 저장소에 기록한다. 테이블/컬럼/초기 Seed 행 수는 40/650/515 유지. 기존 데이터·독립 기대값 변경 없음.
 - Hibernate update가 기존 CHECK 변경을 보장하지 않는다. [기존 CHECK 확장 SQL](changes/20261202_finance_access_request_operation.sql)과 #70 승인 가드를 재사용하는 전용 실행 도구를 추가한다. 이미 생성된 #78 DB에는 #81 배포 전 승인 경로로 적용하며, [업그레이드 절차](v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장)를 따른다. 실제 DEV 미적용.
+
+### 12/02 팀 정기지출 정책 확정 후 #81 추가 변경
+- 40/650 → 40/652 (기존 초기 Seed 515행 그대로). expense_schedule의 purpose(LIVING/SAVING_INVESTMENT/DEBT/CARD/OTHER, 기존 행 기본 LIVING) 및 origin_cashflow_id(동일 원천 예정 지급의 고객 수정안 FK·UNIQUE)를 추가한다. 기존 실제 금융 값 및 기대값은 변경하지 않는다.
+- 독립적인 신규 고객 입력의 내용 중복 허용. API 요청 멱등은 유지. 원천 연결 수정은 원본 청구·약정·확보금과 구분하며 같은 원천의 납부 의무를 중복 산출하지 않는다.
+- [지출 변경 SQL](changes/20261202_expense_schedule_purpose.sql), [기존 CHECK 변경 SQL](changes/20261202_finance_access_request_operation.sql), [적용 절차](v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장). 실제 DEV 변경 미수행.
