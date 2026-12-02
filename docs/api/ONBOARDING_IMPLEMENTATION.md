@@ -15,7 +15,7 @@
 - 금융 원천에서 반복 거래 후보를 새로 추출하는 알고리즘은 기존 Seed 후보 조회와 구분한다. 금액/주기 일치만으로 실제 출금·상품 일정 매칭을 만들지 않는다.
 
 ## 저장 및 안전성
-- 기존 finance_access_request CHECK의 operation에 EXPENSE, ONBOARDING 추가. 테이블/컬럼/초기 행 수 40/650/515 동일. 멱등 지문·설정 완료 지문만 기록; 원천 금융값/회사 원문은 복사하지 않는다. 이미 생성된 DB의 CHECK는 Hibernate update가 자동 변경한다고 가정하지 않는다. #70과 인프라 담당자 확인 전 배포/DDL 금지.
+- 기존 finance_access_request CHECK의 operation에 EXPENSE, ONBOARDING 추가. 테이블/컬럼/초기 행 수 40/650/515 동일. 멱등 지문·설정 완료 지문만 기록; 원천 금융값/회사 원문은 복사하지 않는다. 이미 생성된 DB의 CHECK는 Hibernate update가 자동 변경한다고 가정하지 않는다. #81 배포 전 #70 및 인프라 승인 경로로 [변경 SQL](../erd/changes/20261202_finance_access_request_operation.sql)을 전용 도구로 적용하고 검증한다. [절차](../erd/v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장) 참조. 실제 DEV 미적용.
 - 고객 행 잠금 및 조회 재검증. 설정/분류/정기지출의 실제 변경 시 analysis_session data_version/lock_version 증가, BLOCKED, 이전 후보/작업 토큰 폐기, TTL 연장 없음. #21/#22의 재분석 시 이 표시를 해석해야 한다. 기존 적용·승인·실행은 변경하지 않는다.
 - 확정 거래 재분류, 비생활비/카드 일정 연결, 말일/영업일과 미래 주기 생성 정책은 검토 필요. 본 PR은 실제 금융거래를 실행하지 않는다.
 

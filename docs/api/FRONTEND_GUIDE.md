@@ -202,7 +202,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 **#17/#18 연동 순서**
 1. API-05의 실제 accountRef를 사용해 급여·생활비 계좌를 선택합니다. 같은 계좌도 허용됩니다. 회사명·급여일·알림 여부를 입력하여 API-07 저장; 휴일 이동 미확정은 UNKNOWN입니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다.
 2. API-08이 반환한 scheduleId와 transactionId를 사용합니다(예시 JSON ID나 DB PK를 직접 만들지 않습니다). 미확인 정기 금액은 null이며 0원으로 표시하지 않습니다. '잘 모르겠어요'는 API-10 category=UNKNOWN; 원거래는 유지되고 예측에서만 제외합니다.
-3. 정기지출 편집은 API-09에 changes 배열 및 Idempotency-Key를 전달합니다. 새 요청에는 새 키, 응답 유실에는 원래 키와 동일 내용. 현재 검토안은 생활비 BANK/LIVING만 수정·추가하며, 대출/적금/카드 원천 일정의 중복 생성을 막기 위해 연결 계약이 없는 요청을 409 EXPENSE_CONFLICT로 차단합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다.
+3. 정기지출 편집은 API-09에 changes 배열 및 Idempotency-Key를 전달합니다. 새 요청에는 새 키, 응답 유실에는 원래 키와 동일 내용. 현재 검토안은 생활비 BANK/LIVING만 수정·추가하며, 대출/적금/카드 원천 일정의 중복 생성을 막기 위해 연결 계약이 없는 요청을 409 EXPENSE_CONFLICT로 차단합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다. 422 INVALID_SCHEDULE이면 저장하지 말고 정기지출명·금액·납부일(1~31일)·결제계좌·필수 입력을 확인하여 수정 후 다시 저장하도록 안내합니다. 사용자가 지정한 날짜가 해당 월에 없으면 말일로 예상하며 실제 금융기관 처리일 확정은 아닙니다(검토안).
 4. 목록을 다시 확인한 후 고객이 완료 버튼을 누르면 API-11(새 Idempotency-Key). 성공한 경우에만 DASHBOARD/completed=true. 설정·조회 그룹 변경 후는 다시 확인합니다. 409 SETUP_INCOMPLETE면 누락된 단계로, CONSENT_REQUIRED면 연결 화면으로, SYNC_CONFLICT면 STEP 2의 재조회 절차로 이동합니다.
 
 **화면 테스트 자료:** [assets.json](examples/assets.json), [expenses.json](examples/expenses.json)

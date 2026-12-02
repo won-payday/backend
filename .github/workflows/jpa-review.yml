@@ -8,6 +8,8 @@ on:
       - 'src/test/java/**'
       - 'src/test/resources/fixtures/verification/v2.1/**'
       - 'scripts/test_dev_seed_v21.py'
+      - 'scripts/expand_finance_access_request_operation.py'
+      - 'scripts/test_finance_access_request_upgrade.py'
       - 'docs/erd/**'
       - 'docs/seed/**'
       - 'scripts/dev_seed_v21.py'
@@ -186,6 +188,13 @@ jobs:
           python3 scripts/dev_seed_v21.py --mode review --action verify
           psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
           psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/verify_hibernate_constraints.sql
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 기존 #78 CHECK에서 #81 변경 SQL 업그레이드 검증
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/expand_finance_access_request_operation.py scripts/test_finance_access_request_upgrade.py
+          python3 scripts/test_finance_access_request_upgrade.py
+          python3 scripts/dev_seed_v21.py --mode review --action check
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: Hibernate 재시작 후 JPA 조회 및 소유권 검증
         env:

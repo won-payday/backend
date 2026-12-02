@@ -41,4 +41,4 @@
 ## 2026-12-02 #17/#18 최초 설정 검토안
 - `finance_access_request.operation`의 허용 값을 CONSENT/SYNC/EXPENSE/ONBOARDING으로 확장한다. 기관 코드는 CONSENT만 필수이며 나머지는 NULL이다.
 - 정기지출 요청의 멱등 해시 및 최초 설정 완료의 현재 조회 그룹·설정 지문을 기존 접수 저장소에 기록한다. 테이블/컬럼/초기 Seed 행 수는 40/650/515 유지. 기존 데이터·독립 기대값 변경 없음.
-- Hibernate update가 기존 CHECK 변경을 보장하지 않는다. 이미 생성된 공유 DB에서는 승인된 CHECK 변경/검증 계획을 먼저 마련한다. 실제 DEV에 DDL을 실행하지 않는다.
+- Hibernate update가 기존 CHECK 변경을 보장하지 않는다. [기존 CHECK 확장 SQL](changes/20261202_finance_access_request_operation.sql)과 #70 승인 가드를 재사용하는 전용 실행 도구를 추가한다. 이미 생성된 #78 DB에는 #81 배포 전 승인 경로로 적용하며, [업그레이드 절차](v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장)를 따른다. 실제 DEV 미적용.
