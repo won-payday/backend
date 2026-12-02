@@ -2,21 +2,25 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5ContractGuard;
 import com.won.payday.ai.contract.V5WireGuard;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
 import static com.won.payday.ai.service.V5RequestAssembler.require;
 import static com.won.payday.ai.service.V5RequestAssembler.object;
 
 /** 서버 고정안으로부터 공개 카드만 생성한다. 개인 답변 및 후보 원문은 전달하지 않는다. */
 @Component
+@RequiredArgsConstructor
 public class V5MeetingProjection {
     private final V5ContractGuard contract;
     private final V5WireGuard guard;
     private final V5RequestAssembler assembler;
-    public V5MeetingProjection(V5ContractGuard contract,V5WireGuard guard,V5RequestAssembler assembler) {
-        this.contract=contract;this.guard=guard;this.assembler=assembler;
-    }
     public V5RequestAssembler.Request next(V5RequestAssembler.Scope scope,
             List<Map<String,Object>> validated,List<String> seats,List<Map<String,Object>> publicHistory,
             List<Map<String,Object>> publicEvidence) {

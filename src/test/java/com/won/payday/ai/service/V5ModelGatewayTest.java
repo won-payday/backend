@@ -6,6 +6,7 @@ import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -48,8 +49,7 @@ class V5ModelGatewayTest {
         when(client.generate(eq("system"), anyString()))
                 .thenReturn(new LlmResult("{}", null, null, null, 1))
                 .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}", null, null, null, 1));
-        // First answer violates the real analyze response schema; the second is
-        // accepted here by a mocked boundary to isolate retry/envelope behavior.
+        // 첫 응답은 실제 스키마 검증 실패, 두 번째는 모의 검증을 통과시켜 재시도만 확인한다.
         doAnswer(inv -> {
             Map<?,?> response = inv.getArgument(1);
             if (response.isEmpty()) schema.validate("wire-analyze-response", Map.of());
@@ -70,5 +70,14 @@ class V5ModelGatewayTest {
         assertThrows(BusinessException.class, () -> gateway.invoke(
                 "common.analyze", "run", 1, Map.of(), Set.of()));
         verify(client, times(2)).generate(anyString(), anyString());
+    }
+    @Test
+    void 공급자입력오류는재시도하지않는다() {
+        registered();
+        when(client.generate(anyString(), anyString()))
+                .thenThrow(new BusinessException(ErrorCode.INVALID_INPUT, "AI 입력이 비어 있습니다."));
+        assertThrows(IllegalStateException.class, () -> gateway.invoke(
+                "common.analyze", "run", 1, Map.of(), Set.of()));
+        verify(client, times(1)).generate(anyString(), anyString());
     }
 }

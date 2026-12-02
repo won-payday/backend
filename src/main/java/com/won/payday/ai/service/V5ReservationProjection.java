@@ -2,25 +2,34 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.dto.FinancialSnapshot;
-import com.won.payday.ai.dto.FinancialSnapshot.*;
+import com.won.payday.ai.dto.FinancialSnapshot.BankAccountRow;
+import com.won.payday.ai.dto.FinancialSnapshot.BankTransactionRow;
+import com.won.payday.ai.dto.FinancialSnapshot.FinanceSyncRow;
+import com.won.payday.ai.dto.FinancialSnapshot.FundReservationRow;
+import com.won.payday.ai.dto.FinancialSnapshot.PlannedCashflowRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SavingsContractRow;
 import com.won.payday.global.exception.BusinessException;
-import com.won.payday.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /** 기존 확보금은 이번 월급의 신규 배분액과 분리한다. DB의 UNKNOWN을 변경하지 않는다. */
 @Component
+@RequiredArgsConstructor
 public class V5ReservationProjection {
     private final V5JsonSchemaValidator schema;
     private final V5InputProjection projection;
 
-    public V5ReservationProjection(V5JsonSchemaValidator schema, V5InputProjection projection) {
-        this.schema = schema;
-        this.projection = projection;
-    }
 
     /**
      * 합성 허용은 서버의 승인된 격리/시연 구성에서만 전달한다.
@@ -188,5 +197,5 @@ public class V5ReservationProjection {
         for (int i=0;i<entries.length;i+=2) map.put((String)entries[i],entries[i+1]);
         return map;
     }
-    private static void reject(String message) { throw new BusinessException(ErrorCode.INVALID_INPUT,message); }
+    private static void reject(String message) { throw new IllegalStateException(message); }
 }

@@ -2,8 +2,7 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
-import com.won.payday.global.exception.BusinessException;
-import com.won.payday.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -19,15 +18,12 @@ import java.util.Set;
  * All source rows and question records must originate from the owned session.
  */
 @Component
+@RequiredArgsConstructor
 public class V5InputProjection {
     private static final Set<String> ROLES = Set.of("pudding", "wibee", "dooji");
     private final V5JsonSchemaValidator schema;
     private final V5WireGuard guard;
 
-    public V5InputProjection(V5JsonSchemaValidator schema, V5WireGuard guard) {
-        this.schema = schema;
-        this.guard = guard;
-    }
 
     /** Server-retained question and its submitted value; owner is never taken from the response. */
     public record ScopedAnswer(String runId, long dataVersion, String owner,
@@ -87,6 +83,6 @@ public class V5InputProjection {
         return schema.readObject(schema.writeJson(value));
     }
     private static void require(boolean condition, String message) {
-        if (!condition) throw new BusinessException(ErrorCode.INVALID_INPUT, message);
+        if (!condition) throw new IllegalStateException(message);
     }
 }

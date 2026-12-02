@@ -7,6 +7,7 @@ import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
@@ -17,11 +18,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Internal model boundary; never a controller or an execution/approval service.
- * The caller MUST supply the authenticated customer's server-owned projection
- * and evidence set from the same run/version. No client-provided payloads.
+ * 모델 호출의 내부 경계이며 컨트롤러나 실행·승인 서비스가 아니다.
+ * 인증 고객의 동일 run/version에 속한 서버 투영과 근거 집합만 전달한다.
+ * 클라이언트가 직접 제공한 payload는 사용하지 않는다.
  */
 @Component
+@RequiredArgsConstructor
 public class V5ModelGateway {
     private static final Set<String> MEETING = Set.of("open", "challenge", "reply");
     private final V5PromptRegistry registry;
@@ -29,18 +31,11 @@ public class V5ModelGateway {
     private final V5WireGuard guard;
     private final LlmClient client;
 
-    public V5ModelGateway(V5PromptRegistry registry, V5JsonSchemaValidator schema,
-                          V5WireGuard guard, LlmClient client) {
-        this.registry = registry;
-        this.schema = schema;
-        this.guard = guard;
-        this.client = client;
-    }
 
     /**
-     * A wire-checked proposal, NOT an approved plan or a publishable speech.
-     * Do not persist/log the original model response. Subsequent server checks
-     * and atomic session transition are required before publishing any result.
+     * 형식 검증을 거친 제안이며 승인안이나 공개 가능한 발언이 아니다.
+     * 모델 원본 응답을 저장하거나 로그에 남기지 않는다.
+     * 공개 전에 서버 후속 검증과 원자적인 세션 상태 전이가 필요하다.
      */
     public record WireResult(String requestId, String role, String stage,
                              Map<String,Object> response) {
@@ -57,7 +52,7 @@ public class V5ModelGateway {
         String role = parts[0], stage = parts[1];
         String requestId = UUID.randomUUID().toString();
         Set<String> evidence = Set.copyOf(serverEvidenceIds);
-        // Snapshot the trusted projection; neither a retry nor model output may change it.
+        // 재시도와 모델 응답이 서버 투영을 변경하지 못하도록 복사한다.
         var payload = schema.readObject(schema.writeJson(serverPayload));
         var request = new LinkedHashMap<String,Object>();
         request.put("run_id", runId);
@@ -66,11 +61,16 @@ public class V5ModelGateway {
         request.put("role", role);
         request.put("stage", stage);
         request.put("payload", payload);
-        guard.validateRequestAgainstSession(key, request, runId, dataVersion, payload);
+        try {
+            guard.validateRequestAgainstSession(key, request, runId, dataVersion, payload);
+        } catch (BusinessException e) {
+            if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
+            throw new IllegalStateException("서버 AI 요청 계약 검증 실패");
+        }
         if (MEETING.contains(stage)) {
             var publicIds = ids((List<?>) payload.get("public_evidence"), "evidence_id");
             if (!evidence.containsAll(publicIds)) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "Public evidence is outside the server scope.");
+                throw new IllegalStateException("공개 근거가 서버 범위를 벗어났습니다.");
             }
             evidence = publicIds;
         }
@@ -78,19 +78,31 @@ public class V5ModelGateway {
                 ? speech.get("speech_id") : null;
         String userJson = schema.writeJson(request);
 
-        // Retry once for malformed output or a transient provider error. Never
-        // retry an invalid request, disabled provider, or BLOCKED response.
-        // Provider/SDK retries are separately configured.
+        // 응답 형식 오류나 공급자 호출 실패만 한 번 재시도한다.
+        // 요청 자체 오류, 비활성 상태, BLOCKED 응답은 재시도하지 않는다.
+        // SDK 자체 재시도는 별도 설정이다.
         for (int attempt = 0; attempt < 2; attempt++) {
+            LlmResult result;
             try {
-                LlmResult result = client.generate(entry.prompt(), userJson);
+                result = client.generate(entry.prompt(), userJson);
                 if (result == null || result.content() == null || result.content().isBlank()) {
                     throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
                 }
+            } catch (BusinessException e) {
+                var code = e.getErrorCode();
+                if (code == ErrorCode.INVALID_INPUT) {
+                    // 공급자에 전달할 내부 입력 자체가 잘못된 경우 재시도하지 않는다.
+                    throw new IllegalStateException("AI 호출 입력 검증 실패");
+                }
+                if (code != ErrorCode.AI_CALL_FAILED && code != ErrorCode.AI_EMPTY_RESPONSE) throw e;
+                if (attempt == 1) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                continue;
+            }
+            try {
                 var response = schema.readObject(result.content());
                 guard.validateResponse(stage, response, expectedSpeechId, evidence);
                 if ("FACT_PACK".equals(response.get("type"))) {
-                    // Discard model-authored facts, including permitted explanatory edits.
+                    // 설명 수정이 허용된 경우에도 모델이 만든 사실은 사용하지 않는다.
                     var facts = guard.validateFactPack(response, object(payload.get("server_fact_pack")), evidence);
                     response = new LinkedHashMap<>(Map.of("type", "FACT_PACK", "payload", facts));
                 } else if ("compare".equals(stage)) {
@@ -99,12 +111,10 @@ public class V5ModelGateway {
                 }
                 return new WireResult(requestId, role, stage, response);
             } catch (BusinessException e) {
-                var code = e.getErrorCode();
-                if (code != ErrorCode.INVALID_INPUT && code != ErrorCode.AI_CALL_FAILED
-                        && code != ErrorCode.AI_EMPTY_RESPONSE) throw e;
+                if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
                 if (attempt == 1) {
-                    // Never include rejected JSON, a user answer, or provider detail.
-                    throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI response could not be verified.");
+                    // 거절된 JSON, 고객 답변, 공급자 오류 상세는 응답에 포함하지 않는다.
+                    throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
                 }
             }
         }

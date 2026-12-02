@@ -298,7 +298,6 @@ public record FinancialSnapshot(
             Long otherDue,
             String status,
             String sourceType,
-            String evidenceJson,
             OffsetDateTime asOf
     ) {}
 
@@ -630,6 +629,7 @@ public record FinancialSnapshot(
             Long remainingAmount,
             String status,
             String sourceType,
+            String evidenceJson,
             OffsetDateTime asOf
     ) {}
 

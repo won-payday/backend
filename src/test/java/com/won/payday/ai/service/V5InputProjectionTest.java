@@ -45,8 +45,8 @@ class V5InputProjectionTest {
 
     @Test void rejectsStaleDuplicateAndInvalidAnswers() {
         var a = answer("q", "fact", null, 1);
-        assertThrows(BusinessException.class, () -> projection.answersFor("common", "run", 2, List.of(a)));
-        assertThrows(BusinessException.class, () -> projection.answersFor("common", "run", 1, List.of(a, a)));
+        assertThrows(IllegalStateException.class, () -> projection.answersFor("common", "run", 2, List.of(a)));
+        assertThrows(IllegalStateException.class, () -> projection.answersFor("common", "run", 1, List.of(a, a)));
         assertThrows(BusinessException.class, () -> projection.answersFor("common", "run", 1,
                 List.of(answer("bad", "fact", null, 2))));
     }

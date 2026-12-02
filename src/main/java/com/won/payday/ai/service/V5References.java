@@ -1,13 +1,17 @@
 package com.won.payday.ai.service;
 
-import com.won.payday.global.exception.BusinessException;
-import com.won.payday.global.exception.ErrorCode;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * 분석 버전마다 서버가 소유하는 가명 매핑. 숫자 PK·상품 원문·고객 메모는 모델에 전달하지 않는다.
@@ -118,7 +122,7 @@ public final class V5References {
     }
 
     private static void invalid() {
-        throw new BusinessException(ErrorCode.INVALID_INPUT, "분석 자료의 소유권 또는 가명 참조가 일치하지 않습니다.");
+        throw new IllegalStateException("분석 자료의 소유권 또는 가명 참조가 일치하지 않습니다.");
     }
 
     @Override public String toString() { return "V5References[redacted]"; }

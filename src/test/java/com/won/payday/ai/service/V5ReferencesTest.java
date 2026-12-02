@@ -1,6 +1,5 @@
 package com.won.payday.ai.service;
 
-import com.won.payday.global.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -17,8 +16,8 @@ class V5ReferencesTest {
         next.restoreMapping(saved);
         assertEquals(bank,next.register("bank",7L));
         assertNotEquals(bank,next.register("transaction",7L));
-        assertThrows(BusinessException.class,()->new V5References(2,run,2,at).restoreMapping(saved));
-        assertThrows(BusinessException.class,()->new V5References(1,UUID.randomUUID(),2,at).restoreMapping(saved));
-        assertThrows(BusinessException.class,()->first.requireScope(1,run,1,at.plusMinutes(1)));
+        assertThrows(IllegalStateException.class,()->new V5References(2,run,2,at).restoreMapping(saved));
+        assertThrows(IllegalStateException.class,()->new V5References(1,UUID.randomUUID(),2,at).restoreMapping(saved));
+        assertThrows(IllegalStateException.class,()->first.requireScope(1,run,1,at.plusMinutes(1)));
     }
 }

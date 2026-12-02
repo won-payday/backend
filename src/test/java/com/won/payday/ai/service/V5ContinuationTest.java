@@ -2,9 +2,9 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
-import com.won.payday.global.exception.BusinessException;
 import org.junit.jupiter.api.Test;
-import java.util.*;
+import java.util.Map;
+import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class V5ContinuationTest {
@@ -18,6 +18,6 @@ class V5ContinuationTest {
         var result=new V5ModelGateway.WireResult("req","common","analyze",response);
         var scope=new V5Continuation.CalcScope(Map.of("REQUIRED_PAYMENT",Set.of("loan-1")),Set.of(),30,30,Set.of());
         assertEquals(V5Continuation.Action.CALCULATE,service.decide(request,result,Set.of(),Set.of(),null,scope));
-        assertThrows(BusinessException.class,()->service.decide(request,result,Set.of(),Set.of(service.signature(response)),null,scope));
+        assertThrows(IllegalStateException.class,()->service.decide(request,result,Set.of(),Set.of(service.signature(response)),null,scope));
     }
 }

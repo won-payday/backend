@@ -3,13 +3,53 @@ package com.won.payday.ai.service;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.dto.FinancialSnapshot;
-import com.won.payday.ai.dto.FinancialSnapshot.*;
+import com.won.payday.ai.dto.FinancialSnapshot.AllocationExecutionRow;
+import com.won.payday.ai.dto.FinancialSnapshot.AllocationItemFundingRow;
+import com.won.payday.ai.dto.FinancialSnapshot.AllocationItemRow;
+import com.won.payday.ai.dto.FinancialSnapshot.AllocationPlanRow;
+import com.won.payday.ai.dto.FinancialSnapshot.AutoTransferRow;
+import com.won.payday.ai.dto.FinancialSnapshot.BankAccountRow;
+import com.won.payday.ai.dto.FinancialSnapshot.BankTransactionRow;
+import com.won.payday.ai.dto.FinancialSnapshot.CardBillLineRow;
+import com.won.payday.ai.dto.FinancialSnapshot.CardBillRow;
+import com.won.payday.ai.dto.FinancialSnapshot.CardRow;
+import com.won.payday.ai.dto.FinancialSnapshot.CardUsageRow;
+import com.won.payday.ai.dto.FinancialSnapshot.ExpenseScheduleRow;
+import com.won.payday.ai.dto.FinancialSnapshot.FinancialProductRow;
+import com.won.payday.ai.dto.FinancialSnapshot.FundReservationRow;
+import com.won.payday.ai.dto.FinancialSnapshot.LoanRepaymentQuoteRow;
+import com.won.payday.ai.dto.FinancialSnapshot.LoanRepaymentRow;
+import com.won.payday.ai.dto.FinancialSnapshot.LoanRow;
+import com.won.payday.ai.dto.FinancialSnapshot.LoanScheduleRow;
+import com.won.payday.ai.dto.FinancialSnapshot.PlannedCashflowRow;
+import com.won.payday.ai.dto.FinancialSnapshot.ProductScoreEvidenceRow;
+import com.won.payday.ai.dto.FinancialSnapshot.ProductTermsRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SavingsBenefitProgressRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SavingsBenefitRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SavingsContractRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SavingsDepositRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SecuritiesAccountRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SecuritiesHoldingRow;
+import com.won.payday.ai.dto.FinancialSnapshot.SecuritiesTransactionRow;
+import com.won.payday.ai.dto.FinancialSnapshot.TransactionMatchRow;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 
 import static com.won.payday.ai.service.V5ReservationProjection.row;
@@ -20,19 +60,13 @@ import static com.won.payday.ai.service.V5ReservationProjection.row;
  * HTTP DTO, DB 원본 JSON, 이름/메모를 그대로 전달하지 않는다.
  */
 @Component
+@RequiredArgsConstructor
 public class V5RequestAssembler {
     private final V5JsonSchemaValidator schema;
     private final V5WireGuard guard;
     private final V5InputProjection projection;
     private final V5ReservationProjection reservations;
 
-    public V5RequestAssembler(V5JsonSchemaValidator schema, V5WireGuard guard,
-                              V5InputProjection projection, V5ReservationProjection reservations) {
-        this.schema = schema;
-        this.guard = guard;
-        this.projection = projection;
-        this.reservations = reservations;
-    }
 
     public record Scope(long authenticatedUserId, UUID runId, long dataVersion, OffsetDateTime asOf) {
         @Override public String toString() { return "Scope[redacted]"; }
@@ -110,7 +144,9 @@ public class V5RequestAssembler {
                            Optional<V5ReservationProjection.SyntheticScope> synthetic) {
         registerSources(scope,data,refs);
         var salary = salary(data,depositId);
-        require(budget > 0 && budget <= salary.amount(),"선택 원금이 실제 급여를 초과합니다.");
+        if (budget <= 0 || budget > salary.amount()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "선택 원금은 0원보다 크고 실제 급여 이하여야 합니다.");
+        }
         require(sections.availableAllocationKrw() == null
                 || sections.availableAllocationKrw() >= 0 && sections.availableAllocationKrw() <= budget,
                 "가용 원금 오류");
@@ -269,6 +305,6 @@ public class V5RequestAssembler {
     @SuppressWarnings("unchecked")
     static Map<String,Object> object(Object value) { return (Map<String,Object>)value; }
     static void require(boolean condition,String message) {
-        if (!condition) throw new BusinessException(ErrorCode.INVALID_INPUT,message);
+        if (!condition) throw new IllegalStateException(message);
     }
 }
