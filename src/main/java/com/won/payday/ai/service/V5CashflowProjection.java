@@ -238,7 +238,12 @@ public class V5CashflowProjection {
                     || e.endDate() != null && e.endDate().isBefore(asOf)
                     || e.expenseDate() != null && (e.expenseDate().isBefore(asOf)
                     || !e.expenseDate().isBefore(verified.nextPayday()))) continue;
-            if (!representedExpenses.contains(e.id())) reasons.add("활성 지출의 예정 지급 연결 미확인");
+            // 이미 확인한 다음 예정일이 급여 주기 밖이면 그 주기에서 지출을 새로 만들지 않는다.
+            boolean laterKnown = snapshot.plannedCashflows().stream().anyMatch(f ->
+                    Objects.equals(f.expenseScheduleId(),e.id()) && "SCHEDULED".equals(f.status())
+                    && f.expectedProcessingDate()!=null && !f.expectedProcessingDate().isBefore(verified.nextPayday())
+                    && Objects.equals(f.amount(),e.amount()) && Objects.equals(f.paymentAccountId(),e.paymentAccountId()));
+            if (!representedExpenses.contains(e.id()) && !laterKnown) reasons.add("활성 지출의 예정 지급 연결 미확인");
         }
         for (var loan : snapshot.loanSchedules()) {
             if (loan.dueDate() != null && loan.dueDate().isBefore(verified.nextPayday())

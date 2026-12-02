@@ -113,6 +113,10 @@ class TransactionClassificationPolicyTest {
         assertEquals(row.ref(), skipped.updated().ref());
         assertEquals(row.amount(), skipped.updated().amount());
         assertEquals(TransactionCategory.UNKNOWN, policy.classify(List.of(skipped.updated()), List.of(), List.of()).getFirst().category());
+        var skippedDecision=policy.classify(List.of(skipped.updated()), List.of(), List.of()).getFirst();
+        assertEquals(0L,skippedDecision.forecastConsumptionKrw()); // 고객이 명시적으로 제외한 예측액; 실제 금액 아님.
+        assertEquals(-row.amount(),skippedDecision.accountMovementKrw());
+        assertFalse(skippedDecision.reviewRequired());
         assertFalse(policy.confirm(skipped.updated(), TransactionCategory.UNKNOWN).invalidateFactPack());
         var invalid = assertThrows(BusinessException.class, () -> policy.confirm(row, TransactionCategory.SALARY));
         assertEquals(ErrorCode.INVALID_INPUT, invalid.getErrorCode());

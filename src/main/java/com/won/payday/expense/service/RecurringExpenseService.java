@@ -116,8 +116,9 @@ public class RecurringExpenseService {
                 if(f==null) {
                     String occurrence="expense:"+schedule.getId()+":"+due;
                     // 취소된 동일 사용자 일정의 재활성화는 같은 건만 재사용한다.
-                    f=related.stream().filter(p->occurrence.equals(p.getOccurrenceKey()) && p.getStatus()==PlannedCashflowStatus.CANCELLED)
-                        .findFirst().orElse(null);
+                    var cancelled=related.stream().filter(p->due.equals(p.getScheduledDate()) && p.getStatus()==PlannedCashflowStatus.CANCELLED).toList();
+                    if(cancelled.size()>1) throw conflict();
+                    f=cancelled.isEmpty()?null:cancelled.getFirst();
                     if(f!=null && !unreferenced(f)) throw conflict();
                     if(f==null) f=PlannedCashflow.forExpense(owner,schedule.getId(),occurrence);
                 }
