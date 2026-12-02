@@ -10,7 +10,7 @@ DO $guard$
 BEGIN
   IF current_database() NOT IN ('payday_seed_review', 'payday_seed_recovery_review')
      OR current_setting('server_version_num')::integer NOT BETWEEN 170000 AND 179999
-     OR (SELECT count(*) FROM pg_tables WHERE schemaname='public') <> 39
+     OR (SELECT count(*) FROM pg_tables WHERE schemaname='public') <> 40
      OR (SELECT count(*) FROM public.users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!') <> 5 THEN
     RAISE EXCEPTION '격리 합성 백업 검증 DB만 허용';
   END IF;

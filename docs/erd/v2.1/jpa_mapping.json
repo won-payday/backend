@@ -2,10 +2,10 @@
   "schema": "v2.1 review",
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
-    "tables": 39,
-    "columns": 641,
-    "singleForeignKeys": 114,
-    "checks": 223,
+    "tables": 40,
+    "columns": 650,
+    "singleForeignKeys": 115,
+    "checks": 228,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 4
   },
@@ -1113,6 +1113,16 @@
       "owner": "planRef.userId",
       "audit": null,
       "foreignKeys": 3,
+      "enums": []
+    },
+    {
+      "table": "finance_access_request",
+      "class": "com.won.payday.mydata.domain.FinanceAccessRequest",
+      "repository": "com.won.payday.mydata.repository.FinanceAccessRequestRepository",
+      "columns": 9,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 1,
       "enums": []
     }
   ],

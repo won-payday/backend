@@ -33,8 +33,8 @@ P01/P04의 250,000원은 기존 합성 프로필과 예정 적금 300,000원에�
 
 ## 데이터 규모
 - 원본 상품 24행, 고객 데이터 482행 → 고객 Seed 491행(기존 확보금 2 + 명시 미연결 2 + 상품 점수 근거 2 + 과거 적금 조회 근거 3).
-- 총 515행 / 데이터가 있는 31개 테이블. 전체 최신 ERD 39개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
-- [최신 고객 JSON](customer/customer_seed.json), [실행용 고객 SQL](customer/seed_customers.sql) + [보존용 원본 SQL(직접 실행 금지)](customer/seed_customers.source.sql) + [투영 스크립트](../../../scripts/project_seed_v21.py), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json). 이전 41개 테이블 정적 기록은 고정 커밋으로 추적하며 현재 39개 참고 DDL의 기대 건수와 구분합니다.
+- 총 515행 / 데이터가 있는 31개 테이블. 전체 최신 ERD 40개 테이블 중 계획·AI·실행 등 나머지는 초기 빈 상태.
+- [최신 고객 JSON](customer/customer_seed.json), [실행용 고객 SQL](customer/seed_customers.sql) + [보존용 원본 SQL(직접 실행 금지)](customer/seed_customers.source.sql) + [투영 스크립트](../../../scripts/project_seed_v21.py), [상품 적재 SQL](seed_products.sql) (기존 v1.1 공식 상품 SQL 재사용), [검증 SQL](verify_seed_counts.sql), [정적 검증 기록](validation.json). 이전 41개 테이블 정적 기록은 고정 커밋으로 추적하며 현재 40개 참고 DDL의 기대 건수와 구분합니다.
 - 기존 마이데이터 필드 투영 및 대출 입력 원천은 v1/customer에 보존합니다. 최신 AI 공통 입력 구조는 PR #52에서 별도로 투영합니다.
 - 기존 [독립 검산 자료](../v1/VERIFICATION.md) 58건과 기대값은 그대로 보존. 예외 견적 L09/L11/L-PARTIAL의 테스트 실행 입력은 이미 [debt-inputs.json](../../../src/test/resources/fixtures/verification/v1/debt-inputs.json)에 포함되어 있다. 최신 백엔드 계산 정책에 대한 검증은 실제 계산기 구현 후 수행.
 - [프롬프트 주입 테스트 전용 자료](../../../src/test/resources/fixtures/verification/security/README.md)는 별도 #68에서 실행한다. 이 자료를 기본 시연 데이터나 실제 AI 입력의 정답으로 사용하지 않는다. #24 및 서버 계산 구현 후 보안 회귀 테스트, #58 통합 테스트와 병행하며 실제 실행은 NOT_RUN.
@@ -70,3 +70,5 @@ Q001~Q003는 고객 SQL에 포함. 별도 seed_repayment_quotes.sql을 실행하
 ## 시연 로그인 활성화
 
 기본 적재·검증은 P01~P05 비활성 상태에서 수행합니다. 검토 DB에서는 [활성화 스크립트](../../../scripts/activate_demo_account.py)를 사용합니다. 원본 검토 SQL 및 활성화 스크립트의 기본 실행은 payday_seed_review 전용입니다. 실제 빈 DEV에는 #13의 [명시적 최초 적재 및 복구 절차](../../erd/v2.1/DB_REVIEW_WORKFLOW.md)를 따른 후 승인된 `--dev` 계정 활성화 경로만 사용합니다. 실제 환경 변경 승인 없이 실행 가드를 제거하지 않습니다. F01 실제 로그인은 #15에서 검증합니다. [DEV 운영안](DEMO_SETUP.md) 참고.
+
+#16 추가 검토안의 finance_access_request는 빈 상태로 시작한다. 기존 고객/상품 원본 및 독립 기대값은 수정하지 않는다. 실제 공유 DB 변경은 승인 후 별도 검증한다.

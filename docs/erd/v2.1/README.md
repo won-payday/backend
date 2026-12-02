@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-01 최종 기획 및 머지된 #52 기준 검토안. 39개 테이블 / 641개 컬럼. 실제 DB·Entity 적용 전 검토. 기존 41/677 설계는 [이전 커밋](https://github.com/won-payday/backend/tree/9d4a75e18372bd19096e2fccfd7fa1c482743605/docs/erd/v2.1)에서 확인.
+> 2026-12-01 최종 기획 및 머지된 #52 기준 검토안. 40개 테이블 / 650개 컬럼. 실제 DB·Entity 적용 전 검토. 기존 41/677 설계는 [이전 커밋](https://github.com/won-payday/backend/tree/9d4a75e18372bd19096e2fccfd7fa1c482743605/docs/erd/v2.1)에서 확인.
 
 ## 기준 및 파일
 
@@ -31,8 +31,12 @@
 
 ## 검증
 
-모델·SQL·사전·ERD를 동일 생성기로 재생성. 39개 테이블, 641개 컬럼, 114개 단일 FK + 12개 복합 FK, 15개 인덱스. 제거된 영구 분석 테이블 FK 없음. 실제 PostgreSQL 적재 및 서비스의 동시성·승인·복구 검증은 별도 수행 후 기록. 실제 DB 변경·금융 계산·모델 호출은 이번 PR에서 하지 않는다.
+모델·SQL·사전·ERD를 동일 생성기로 재생성. 40개 테이블, 650개 컬럼, 115개 단일 FK + 12개 복합 FK, 15개 인덱스. 제거된 영구 분석 테이블 FK 없음. 실제 PostgreSQL 적재 및 서비스의 동시성·승인·복구 검증은 별도 수행 후 기록. 실제 DB 변경·금융 계산·모델 호출은 이번 PR에서 하지 않는다.
 
 - 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md).
 
 - F02/F03 동의 범위·약관·만료 3컬럼, execution_check 공유 1회용 확인행 추가. [저장 계약](STORAGE_CONTRACT.md). 약관 효력/전체 동의 이력 정책 후속 확인, 약정 버전 선택은 계산 계약 및 #53/#58 테스트. SVG는 참조 엔티티를 반복 표기한 PK/FK 관계도, 전체 컬럼 및 복합 FK는 데이터 사전·SQL 참조.
+
+## #16 추가 저장 설계 검토안 (12/02)
+
+기존 #69/초기 적재 기준선(39/641)은 [고정 커밋](https://github.com/won-payday/backend/tree/a506baf1a44334cc69e3fcf3611db122ee8a5aba/docs/erd/v2.1)으로 보존한다. `finance_access_request` 1개 테이블(9개 컬럼)을 추가 제안하여 동의 세대·멱등 키 및 조회 그룹 누적 결과를 금융 원천과 분리한다. 기존 39개 테이블·515행 및 승인 상태는 변경하지 않는다. [#16 구현 및 승인 경계](../../api/MYDATA_IMPLEMENTATION.md). 실제 DEV는 #70 및 인프라 승인된 변경 계획 전에 이 스키마로 WAS를 기동하지 않는다.

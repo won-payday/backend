@@ -6,6 +6,7 @@ import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.dto.EntryData;
 import com.won.payday.mydata.domain.FinanceConnection;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
+import com.won.payday.mydata.service.MockMydataService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
@@ -26,10 +27,13 @@ public class EntryService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final FinanceConnectionRepository connections;
     private final Clock authenticationClock;
+    private final MockMydataService mockMydata;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public EntryData getEntry(long userId) {
         try {
+            if (mockMydata.enabled()) return mockMydata.entry(userId);
+            // #15 호환 경로: 모의 조회 검토안 비활성 환경에서 분석 허용을 의미하지 않는다.
             if (!hasValidConnections(userId)) {
                 return new EntryData(EntryData.Next.CONNECT, false);
             }

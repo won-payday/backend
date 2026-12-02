@@ -54,3 +54,7 @@ API-13의 creditedDate는 실제 입금 날짜이며 creditedAt은 필수 응답
 - [ ] 리뷰 지적을 다시 확인하고 필요한 CI 및 리뷰 승인을 확인했다.
 
 [API 공통 규칙](API_RULES.md) · [프론트 연동 가이드](FRONTEND_GUIDE.md) · [ERD #48](https://github.com/won-payday/backend/pull/48) · [AI #52](https://github.com/won-payday/backend/pull/52) · [통합 #65](https://github.com/won-payday/backend/pull/65)
+
+## #16 구현 검토안 (2026-12-02)
+
+[동의·조회 구현 가이드](MYDATA_IMPLEMENTATION.md)에 필수 범위·약관/만료 설정·합성 원천 증빙 및 그룹 영속화 제안을 추가했다. 실제 정책과 스키마 승인은 여전히 필요하며 공유 환경 활성화 전 검토한다.

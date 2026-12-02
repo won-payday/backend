@@ -33,6 +33,8 @@ SELECT 'execution_check' AS table_name, 0::bigint AS expected, COUNT(*) AS actua
 UNION ALL
 SELECT 'expense_schedule' AS table_name, 15::bigint AS expected, COUNT(*) AS actual FROM public.expense_schedule
 UNION ALL
+SELECT 'finance_access_request' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.finance_access_request
+UNION ALL
 SELECT 'finance_connection' AS table_name, 2::bigint AS expected, COUNT(*) AS actual FROM public.finance_connection
 UNION ALL
 SELECT 'finance_sync' AS table_name, 78::bigint AS expected, COUNT(*) AS actual FROM public.finance_sync
@@ -98,6 +100,7 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.card_usage) <> 64 THEN RAISE EXCEPTION 'card_usage: expected 64 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.execution_check) <> 0 THEN RAISE EXCEPTION 'execution_check: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.expense_schedule) <> 15 THEN RAISE EXCEPTION 'expense_schedule: expected 15 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.finance_access_request) <> 0 THEN RAISE EXCEPTION 'finance_access_request: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.finance_connection) <> 2 THEN RAISE EXCEPTION 'finance_connection: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.finance_sync) <> 78 THEN RAISE EXCEPTION 'finance_sync: expected 78 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.financial_product) <> 5 THEN RAISE EXCEPTION 'financial_product: expected 5 rows'; END IF;

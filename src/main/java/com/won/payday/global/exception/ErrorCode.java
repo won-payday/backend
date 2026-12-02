@@ -20,6 +20,13 @@ public enum ErrorCode {
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
     TEMPORARILY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "PAYDAY_TEMPORARILY_UNAVAILABLE", "일시적으로 처리할 수 없습니다."),
 
+    // 기관 동의·조회 (#16)
+    INVALID_SCOPE(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_SCOPE", "동의 범위 또는 약관 버전을 확인해 주세요."),
+    CONSENT_REQUIRED(HttpStatus.CONFLICT, "CONSENT_REQUIRED", "세 기관의 현재 유효한 동의가 필요합니다."),
+    SYNC_CONFLICT(HttpStatus.CONFLICT, "SYNC_CONFLICT", "최신 조회 상태를 확인하고 다시 요청해 주세요."),
+    IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "동일 요청 키를 다른 내용에 사용할 수 없습니다."),
+    SETUP_INCOMPLETE(HttpStatus.CONFLICT, "SETUP_INCOMPLETE", "필수 금융정보 조회와 최초 설정을 완료해 주세요."),
+
     // 거래 분류 (API-10)
     CLASSIFICATION_CONFLICT(HttpStatus.CONFLICT, "CLASSIFICATION_CONFLICT", "현재 거래 상태에서는 분류를 변경할 수 없습니다."),
 

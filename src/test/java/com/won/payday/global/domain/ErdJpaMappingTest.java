@@ -51,6 +51,7 @@ class ErdJpaMappingTest {
             com.won.payday.allocation.domain.AllocationItem.class,
             com.won.payday.execution.domain.AllocationExecution.class,
             com.won.payday.mydata.domain.FinanceConnection.class,
+            com.won.payday.mydata.domain.FinanceAccessRequest.class,
             com.won.payday.notification.domain.PaydayNotification.class,
             com.won.payday.product.domain.ProductScoreEvidence.class,
             com.won.payday.allocation.domain.FundReservation.class,
@@ -61,7 +62,7 @@ class ErdJpaMappingTest {
     );
 
     @Test
-    @DisplayName("검토 ERD v2.1 39개 테이블과 641개 컬럼의 JPA 매핑이 일치한다")
+    @DisplayName("검토 ERD v2.1 40개 테이블과 650개 컬럼의 JPA 매핑이 일치한다")
     void columnsMatchReferenceDdl() throws Exception {
         String ddl = Files.readString(Path.of("docs/erd/v2.1/schema.sql"));
         Map<String, Class<?>> byTable = new HashMap<>();
@@ -133,18 +134,18 @@ class ErdJpaMappingTest {
             }
             assertTrue(relationships.isEmpty(), table + " unexpected FK");
         }
-        assertEquals(39, tableCount);
-        assertEquals(641, columnCount);
+        assertEquals(40, tableCount);
+        assertEquals(650, columnCount);
         assertEquals(8, defaultCount);
         assertConstraintMappings(ddl, byTable);
     }
-    // CHECK 개수만 세지 않고 AND로 묶인 223개 전체 조건을 비교한다.
+    // CHECK 개수만 세지 않고 AND로 묶인 228개 전체 조건을 비교한다.
     private static void assertConstraintMappings(String ddl, Map<String, Class<?>> byTable) {
         var checks = ErdConstraintContract.checks(ddl);
         var uniques = ErdConstraintContract.uniques(ddl);
-        assertEquals(223, checks.values().stream().mapToInt(List::size).sum());
-        assertEquals(38, checks.size());
-        assertEquals(46, uniques.values().stream().mapToInt(Set::size).sum());
+        assertEquals(228, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(39, checks.size());
+        assertEquals(48, uniques.values().stream().mapToInt(Set::size).sum());
         for (var entry : byTable.entrySet()) {
             String table = entry.getKey();
             var conditions = checks.getOrDefault(table, List.of());

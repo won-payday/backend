@@ -64,6 +64,14 @@ public class FinanceConnection extends UpdatedTimeEntity {
     @Column(name = "consent_expires_at", nullable = true, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime consentExpiresAt;
 
+    public static FinanceConnection forCustomer(long userId, String institutionCode) {
+        FinanceConnection connection = new FinanceConnection();
+        connection.setUserId(userId);
+        connection.setInstitutionCode(institutionCode);
+        connection.setStatus(FinanceConnectionStatus.NOT_CONNECTED);
+        return connection;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

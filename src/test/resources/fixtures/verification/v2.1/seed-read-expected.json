@@ -8,7 +8,7 @@
     "customerSeedBlob": "be1aba1355bf728f35630fa9a3d92b634d71e626",
     "description": "#60에서 병합된 합성 원천/validation의 고정 값 전사. DB 적재와 조회 검증용이며 58건 독립 금융 계산 기대값과 별도. 실제 모델 입력 금지."
   },
-  "totalTables": 39,
+  "totalTables": 40,
   "totalRows": 515,
   "tableCounts": {
     "allocation_approval": 0,
@@ -26,6 +26,7 @@
     "card_usage": 64,
     "execution_check": 0,
     "expense_schedule": 15,
+    "finance_access_request": 0,
     "finance_connection": 2,
     "finance_sync": 78,
     "financial_product": 5,
