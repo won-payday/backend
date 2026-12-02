@@ -194,4 +194,48 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("CONNECT",data(read(p03,"/entry",200)).get("next"));
         assertEquals("SETUP_INCOMPLETE",error(send(p03,"/onboarding/complete","complete",Map.of(),409)));
     }
+
+    @Test
+    void expiredConsentAndForeignRetryCannotReuseEvidence() throws Exception {
+        Customer p01=customer("P01"),p02=customer("P02");
+        List<String> ids=all(p01);
+        String id=start(p01,ids,"initial");
+        List<String> otherIds=all(p02);
+        assertEquals("NOT_FOUND",error(send(p02,"/syncs","foreign-parent",
+                Map.of("consentIds",otherIds,"retryOfSyncId",id,"retryScopes",List.of("BANK:LOAN")),404)));
+        // 만료 조건을 실제 DB 시각 기준으로 재현한다. 금융 원천은 수정하지 않는다.
+        assertEquals(1,jdbc.update("UPDATE finance_connection SET consented_at=clock_timestamp()-interval '2 days', consent_expires_at=clock_timestamp()-interval '1 day' WHERE user_id=? AND institution_code='0010001'",p01.id()));
+        em.clear();
+        assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
+        assertEquals("CONSENT_REQUIRED",error(read(p01,"/syncs/"+id,409)));
+        assertEquals("CONSENT_REQUIRED",error(read(p01,"/assets",409)));
+        assertEquals("CONSENT_REQUIRED",error(send(p01,"/syncs","initial",Map.of("consentIds",ids),409)));
+        assertEquals("CONSENT_REQUIRED",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
+    }
+
+    @Test
+    void invalidatedListProofDoesNotConfirmAssetOrDebtTotals() throws Exception {
+        Customer p01=customer("P01");
+        String id=start(p01,all(p01),"initial");
+        var original=data(read(p01,"/assets",200));
+        assertNotNull(original.get("financialAssetsKrw"));
+        assertNotNull(original.get("debtKrw"));
+        // 대출 목록만 무효화한다. 상세 근거가 그대로 있어도 부채를 확정하지 않는다.
+        assertEquals(1,jdbc.update("UPDATE finance_sync SET lookup_status='FAILED',data_as_of=NULL,result_count=NULL,all_pages_fetched=false,response_code='MOCK_FAILED',error_code='MOCK_FAILED' WHERE user_id=? AND endpoint_code='BANK-008'",p01.id()));
+        em.clear();
+        var sync=data(read(p01,"/syncs/"+id,200));
+        assertEquals("UNKNOWN",scope(sync,"BANK:LOAN").get("status"));
+        assertTrue(Set.of("SUCCESS","EMPTY").contains(scope(sync,"BANK:LOAN_DETAIL").get("status")));
+        var afterDebt=data(read(p01,"/assets",200));
+        assertNull(afterDebt.get("debtKrw"));
+        assertNull(afterDebt.get("netAssetsKrw"));
+        assertEquals(original.get("financialAssetsKrw"),afterDebt.get("financialAssetsKrw"));
+        // 은행 계좌 목록만 무효화할 경우에도 상세 조회만으로 은행 자산을 확정하지 않는다.
+        assertEquals(1,jdbc.update("UPDATE finance_sync SET lookup_status='FAILED',data_as_of=NULL,result_count=NULL,all_pages_fetched=false,response_code='MOCK_FAILED',error_code='MOCK_FAILED' WHERE user_id=? AND endpoint_code='BANK-001'",p01.id()));
+        em.clear();
+        var afterAccount=data(read(p01,"/assets",200));
+        assertNull(afterAccount.get("financialAssetsKrw"));
+        assertNull(afterAccount.get("netAssetsKrw"));
+        assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
+    }
 }

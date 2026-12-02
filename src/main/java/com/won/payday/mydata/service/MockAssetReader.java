@@ -38,7 +38,8 @@ public class MockAssetReader {
         var setting=settingRows.size()==1?settingRows.getFirst():null;
         Long cash=null,savings=null,investment=null,debt=null;
         var b=proof.get(Scope.BANK_DETAIL.key);
-        if(complete(b)) {
+        if(complete(b) && complete(proof.get(Scope.BANK_ACCOUNT.key))
+                && complete(proof.get(Scope.BANK_SAVINGS.key))) {
             var banks=bank.findAllOwnedByUserId(owner);
             var saves=saving.findAllOwnedByUserId(owner);
             if(count(b)==banks.size()+saves.size() && banks.stream().allMatch(a->ref(a.getSourceAccountKey())
@@ -57,7 +58,7 @@ public class MockAssetReader {
         var sec=proof.get(Scope.SEC_DETAIL.key);
         var holdingProof=proof.get(Scope.SEC_HOLDING.key);
         Long securitiesDebt=null;
-        if(complete(sec) && complete(holdingProof)) {
+        if(complete(sec) && complete(holdingProof) && complete(proof.get(Scope.SEC_ACCOUNT.key))) {
             var secs=securities.findAllOwnedByUserId(owner);
             var owned=holdings.findAllOwnedByUserId(owner);
             Map<Long,SecuritiesAccount> byId=new HashMap<>();
@@ -84,7 +85,7 @@ public class MockAssetReader {
             } else cash=null;
         } else cash=null;
         var loansProof=proof.get(Scope.BANK_LOAN_DETAIL.key);
-        if(complete(loansProof)) {
+        if(complete(loansProof) && complete(proof.get(Scope.BANK_LOAN.key))) {
             var rows=loan.findAllOwnedByUserId(owner);
             if(count(loansProof)==rows.size() && rows.stream().allMatch(a->matches(loansProof,a.getSyncId(),a.getBalanceAsOf())
                     && Objects.equals(a.getReportedLoanBalance(),a.getRemainingPrincipal()))) {
