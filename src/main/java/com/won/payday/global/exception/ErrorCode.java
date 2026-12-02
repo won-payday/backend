@@ -18,6 +18,9 @@ public enum ErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND, "COMMON_404", "요청한 대상을 찾을 수 없습니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
 
+    // 거래 분류 (API-10)
+    CLASSIFICATION_CONFLICT(HttpStatus.CONFLICT, "CLASSIFICATION_CONFLICT", "현재 거래 상태에서는 분류를 변경할 수 없습니다."),
+
     // AI 호출
     AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "AI 모델이 비활성화되어 있습니다."),
     AI_CALL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI_CALL_FAILED", "AI 모델 호출에 실패했습니다."),
