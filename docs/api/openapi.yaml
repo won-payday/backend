@@ -117,7 +117,7 @@
         ],
         "operationId": "grantConsent",
         "summary": "기관별 연결 동의 기록",
-        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.",
+        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.",
         "x-api-id": "API-02",
         "x-feature-id": "F02",
         "x-priority": "P0",
@@ -237,7 +237,27 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/Error422"
@@ -258,7 +278,7 @@
         ],
         "operationId": "startSync",
         "summary": "동의 범위 모의 조회 시작",
-        "description": "세 기관의 유효 연결·동의 및 소유권·허용 범위 확인. 최초 조회는 consentIds, 부분 재조회는 retryOfSyncId와 retryScopes 함께 전송. 이전 조회와 동일 고객·동의 집합·FAILED/PARTIAL/UNKNOWN scope 확인, SUCCESS/EMPTY 재실행 금지. 새 재조회는 새 키, 동일 키/본문은 200 기존 상태. 최초 접수는 202 QUEUED/RUNNING, 완료는 API-04. scope 실제 코드와 syncId 저장 방식은 팀 확인. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
+        "description": "세 기관의 유효 연결·동의 및 소유권·허용 범위 확인. 최초 조회는 consentIds, 부분 재조회는 retryOfSyncId와 retryScopes 함께 전송. 이전 조회와 동일 고객·동의 집합·FAILED/PARTIAL/UNKNOWN scope 확인, SUCCESS/EMPTY 재실행 금지. 새 재조회는 새 키, 동일 키/본문은 200 기존 상태. 최초 접수는 202 QUEUED/RUNNING, 완료는 API-04. scope 실제 코드와 syncId 저장 방식은 팀 확인. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.\n\nSYNC_CONFLICT(409): 재조회 부모가 최신 그룹이 아니거나 기존 성공 원천이 변경된 경우. 최신 본인 조회 그룹을 확인하고, 성공 증빙이 무효화됐거나 최신 그룹 ID를 모르면 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회(재조회 필드 생략)를 접수한다. INVALID_SCOPE(422): 허용되지 않은 재조회 범위.",
         "x-api-id": "API-03",
         "x-feature-id": "F03",
         "x-priority": "P0",
@@ -373,7 +393,49 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
+            "description": "업무 상태 충돌: CONSENT_REQUIRED, SYNC_CONFLICT, IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "consentRequired": {
+                    "summary": "세 기관의 유효 동의 필요",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "CONSENT_REQUIRED",
+                        "message": "세 기관의 현재 유효한 동의가 필요합니다."
+                      }
+                    }
+                  },
+                  "syncConflict": {
+                    "summary": "최신 조회 그룹 또는 금융 원천 변경",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "SYNC_CONFLICT",
+                        "message": "최신 조회 상태를 확인하고 다시 요청해 주세요."
+                      }
+                    }
+                  },
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/Error422"
@@ -394,7 +456,7 @@
         ],
         "operationId": "getSync",
         "summary": "조회 상태·실패 범위 확인",
-        "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nscope 식별자는 기관:조회종류 형식으로 동일 그룹 내 유일하다. 재조회할 FAILED/PARTIAL/UNKNOWN 범위는 해당 문자열을 API-03 retryScopes로 전송한다. API-03 retryScopes는 이 API-04의 실패/부분/미확인 범위 식별자만 사용한다. API-05 자산 scope는 사용하지 않는다. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
+        "description": "성공 0건 EMPTY는 조회 성공·완전 조회·0건일 때만 도출. 미연결·실패·부분 조회는 0건 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nscope 식별자는 기관:조회종류 형식으로 동일 그룹 내 유일하다. 재조회할 FAILED/PARTIAL/UNKNOWN 범위는 해당 문자열을 API-03 retryScopes로 전송한다. API-03 retryScopes는 이 API-04의 실패/부분/미확인 범위 식별자만 사용한다. API-05 자산 scope는 사용하지 않는다. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.\n\nCONSENT_REQUIRED(409): 동의가 만료·철회·교체되었거나 유효한 세 동의가 없는 경우 연결 화면으로 돌아간다. 변경된 금융 원천은 범위별 UNKNOWN 등으로 응답한다.",
         "x-api-id": "API-04",
         "x-feature-id": "F03",
         "x-priority": "P0",
@@ -530,7 +592,27 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
+            "description": "업무 상태 충돌: CONSENT_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "consentRequired": {
+                    "summary": "세 기관의 유효 동의 필요",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "CONSENT_REQUIRED",
+                        "message": "세 기관의 현재 유효한 동의가 필요합니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/Error422"
@@ -551,7 +633,7 @@
         ],
         "operationId": "getAssets",
         "summary": "계좌·개별 보유 상품·현재 구성 점수",
-        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. 분류 자산 0이면 currentScore=null. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다.",
         "x-api-id": "API-05",
         "x-feature-id": "F04, F05",
         "x-priority": "P0",
@@ -823,7 +905,38 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
+            "description": "업무 상태 충돌: CONSENT_REQUIRED, SYNC_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "consentRequired": {
+                    "summary": "세 기관의 유효 동의 필요",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "CONSENT_REQUIRED",
+                        "message": "세 기관의 현재 유효한 동의가 필요합니다."
+                      }
+                    }
+                  },
+                  "syncConflict": {
+                    "summary": "최신 조회 그룹 또는 금융 원천 변경",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "SYNC_CONFLICT",
+                        "message": "최신 조회 상태를 확인하고 다시 요청해 주세요."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/Error422"
@@ -1240,7 +1353,7 @@
         ],
         "operationId": "completeOnboarding",
         "summary": "최초 설정 완료",
-        "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.",
+        "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.\n\nCONSENT_REQUIRED(409): 동의 화면으로 돌아간다. SETUP_INCOMPLETE(409): 유효 조회 및 필수 최초 설정을 확인한다. #17/#18 연결 전에는 성공 응답을 반환하지 않는다.",
         "x-api-id": "API-11",
         "x-feature-id": "F09",
         "x-priority": "P0",
@@ -1298,7 +1411,38 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
+            "description": "업무 상태 충돌: CONSENT_REQUIRED, SETUP_INCOMPLETE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "consentRequired": {
+                    "summary": "세 기관의 유효 동의 필요",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "CONSENT_REQUIRED",
+                        "message": "세 기관의 현재 유효한 동의가 필요합니다."
+                      }
+                    }
+                  },
+                  "setupIncomplete": {
+                    "summary": "조회 또는 필수 설정 미완료",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "SETUP_INCOMPLETE",
+                        "message": "필수 금융정보 조회와 최초 설정을 완료해 주세요."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/Error422"

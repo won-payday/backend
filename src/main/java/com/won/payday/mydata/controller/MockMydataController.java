@@ -5,14 +5,24 @@ import com.won.payday.global.security.CustomerPrincipal;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.dto.EntryData;
-import com.won.payday.mydata.dto.MydataDtos.*;
+import com.won.payday.mydata.dto.MydataDtos.Assets;
+import com.won.payday.mydata.dto.MydataDtos.Grant;
+import com.won.payday.mydata.dto.MydataDtos.GrantResult;
+import com.won.payday.mydata.dto.MydataDtos.Sync;
+import com.won.payday.mydata.dto.MydataDtos.SyncInput;
 import com.won.payday.mydata.service.MockMydataService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /** 합성 자료 조회 전용 API. 고객 식별자는 검증된 JWT에서만 받는다. */
 @RestController
