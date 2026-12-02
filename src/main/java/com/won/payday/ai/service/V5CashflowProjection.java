@@ -601,9 +601,12 @@ public class V5CashflowProjection {
     }
 
     private static Map<String, Object> wireForecast(Scenario s, V5References refs, boolean customerPlan) {
+        // 날짜 행에 시나리오 전체 근거를 반복하지 않는다. 동일 근거면 상위 시나리오에서 상속한다.
+        // 개별 날짜에 고유 근거가 있는 경우에는 보존한다. 필수 필드와 내부 계산 근거는 유지한다.
         List<Map<String, Object>> daily = s.dailyBalances().stream()
                 .map(d -> row("account_ref", d.accountRef(), "day", refs.day(d.day()), "balance_krw", d.balanceKrw(),
-                        "certainty", s.certainty(), "evidence_ids", d.evidenceIds())).toList();
+                        "certainty", s.certainty(), "evidence_ids",
+                        d.evidenceIds().equals(s.evidenceIds()) ? List.of() : d.evidenceIds())).toList();
         return row("scenario_id", s.id(), "certainty", s.certainty(), "new_living_need_krw", s.newLivingNeedKrw(),
                 "first_shortfall_day", refs.day(s.firstShortfall()), "max_shortfall_krw", s.maxShortfallKrw(),
                 "daily_balances", daily, "evidence_ids", s.evidenceIds(), "description",

@@ -67,7 +67,7 @@ class V5CashflowProjectionTest {
     @Test
     @DisplayName("P01 기존 확보금·카드 청구·예정 지급을 가명표로 연결하고 중복 없이 검산한다")
     void p01ProjectionUsesIndependentExpectations() throws Exception {
-        var result = project(true, false);
+        var result = project(seedCardInclusion(), false);
         var expected = fixture("expected-results.json", "P01-CASH", "expected");
         var savingExpected = fixture("expected-results.json", "S03", "expected");
         assertFalse(result.calculation().unresolved(), () -> String.join("; ", result.calculation().unknownReasons()));
@@ -79,6 +79,11 @@ class V5CashflowProjectionTest {
         assertEquals(amount(savingExpected, "newAllocation"),
                 ((Number) result.optionalSavings().getFirst().get("new_required_krw")).longValue());
         assertEquals(1L, result.obligations().stream().filter(x -> "CARD".equals(x.get("kind"))).count());
+        var card = result.obligations().stream().filter(x -> "CARD".equals(x.get("kind"))).findFirst().orElseThrow();
+        var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
+        assertEquals(amount(seed, "unpaidAmount"), ((Number) card.get("new_required_krw")).longValue());
+        // 기존 P01의 세 주기 변동 지출은 동일하다. 상단을 과장하거나 데이터를 변경하지 않는다.
+        assertEquals(result.calculation().baseline().newLivingNeedKrw(), result.calculation().upper().newLivingNeedKrw());
         assertFalse(result.forecasts().getFirst().toString().contains("P01-"));
     }
 
@@ -111,13 +116,55 @@ class V5CashflowProjectionTest {
     }
 
     @Test
-    @DisplayName("원천 P01처럼 생활비 계좌와 미납 포함 여부가 미확인이면 보류한다")
-    void missingOriginalSeedSettingsRemainUnknown() throws Exception {
-        var result = project(null, false, false, null);
+    @DisplayName("시연 카드 청구 보완 후에도 생활비 계좌 미설정은 온보딩에서 확인한다")
+    void missingSeedLivingAccountRemainsUnknown() throws Exception {
+        var result = project(seedCardInclusion(), false, false, null);
         assertTrue(result.calculation().unresolved());
         assertNull(result.factFields().get("baseline_cash_need_krw"));
         assertTrue(result.calculation().unknownReasons().contains("생활비 계좌 미설정"));
-        assertTrue(result.calculation().unknownReasons().contains("카드 청구·미납 포함 여부 또는 결제일 미확인"));
+        assertFalse(result.calculation().unknownReasons().contains("카드 청구·미납 포함 여부 또는 결제일 미확인"));
+    }
+
+    @Test
+    @DisplayName("일별 잔액은 같은 시나리오의 근거를 상속하고 기존 wire 계약을 통과한다")
+    void compactDailyEvidenceInheritsScenarioEvidence() throws Exception {
+        var result = project(seedCardInclusion(), false);
+        var calculations = List.of(result.calculation().baseline(), result.calculation().upper());
+        Set<String> allowed = new java.util.HashSet<>();
+        for (int i = 0; i < calculations.size(); i++) {
+            var calculated = calculations.get(i);
+            var forecast = result.forecasts().get(i);
+            var parent = (List<?>) forecast.get("evidence_ids");
+            assertFalse(parent.isEmpty());
+            assertEquals(calculated.evidenceIds(), parent);
+            allowed.addAll(calculated.evidenceIds());
+            var rows = (List<?>) forecast.get("daily_balances");
+            assertEquals(calculated.dailyBalances().size(), rows.size());
+            for (int j = 0; j < rows.size(); j++) {
+                var row = (Map<?, ?>) rows.get(j);
+                assertEquals(List.of(), row.get("evidence_ids"));
+                assertEquals(parent, calculated.dailyBalances().get(j).evidenceIds());
+                assertEquals(calculated.dailyBalances().get(j).balanceKrw(), row.get("balance_krw"));
+                assertEquals(calculated.certainty(), row.get("certainty"));
+            }
+        }
+        // 기존 형식 fixture의 다른 필드는 바꾸지 않고 새 전망의 wire 계약을 검증한다.
+        try (var in = getClass().getResourceAsStream(
+                "/fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")) {
+            var response = schema.readObject(new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8));
+            var fact = schema.readObject(schema.writeJson(response.get("payload")));
+            fact.put("forecasts", result.forecasts());
+            allowed.add("e1");
+            fact.put("evidence_ids", List.copyOf(allowed));
+            schema.validate("wire-fact-pack", fact);
+            response.put("payload", fact);
+            guard.validateFactPack(response, fact, allowed);
+        }
+    }
+
+    private Boolean seedCardInclusion() throws Exception {
+        var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
+        return (Boolean) seed.get("unpaidInConfirmedAmount");
     }
 
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
@@ -129,7 +176,7 @@ class V5CashflowProjectionTest {
                                                     boolean pendingMatch, Long livingAccountId) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
-        // 원본 P01의 미확인 설정이나 청구 포함 여부를 수정하거나 실제 고객 확인으로 승격하지 않는다.
+        // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
         var seed = resource("v2.1/seed-read-expected.json");
         var inputs = (Map<?, ?>) seed.get("p01ReservationInputs");
         var balance = (Map<?, ?>) seed.get("salaryAccount");
