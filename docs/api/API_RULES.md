@@ -1,6 +1,6 @@
 # 페이데이 REST API 공통 규칙 (v0.2.0-review)
 
-> 12/01 최종 기획안의 히스토리 이후 본문, [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준의 검토안. 실제 구현은 #65 및 후속 리뷰에서 확인한다.
+> 12/02 최종 기획안(12/01 본문 + 12/02 결정), [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준의 검토안. 실제 구현은 #65 및 후속 리뷰에서 확인한다.
 
 ## 1. 공통 약속
 
