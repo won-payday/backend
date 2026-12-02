@@ -122,7 +122,7 @@ class V5DebtProjectionTest {
         var expected=(Map<?,?>)cases.stream().map(x->(Map<?,?>)x).filter(x->"L04".equals(x.get("id"))).findFirst().orElseThrow().get("expected");
         assertEquals(amount(expected,"totalDebit"),((Number)response.get("amount_krw")).longValue());
         assertEquals(List.of(),service.factPackOptions(scope,refs,List.of(response)));
-        assertThrows(IllegalArgumentException.class,()->service.quoteCalculation(scope,data,refs,result,context,"req-other",
+        assertThrows(IllegalStateException.class,()->service.quoteCalculation(scope,data,refs,result,context,"req-other",
                 "foreign-loan",LocalDate.parse((String)q.get("executionDate")),amount(q,"principalAmount"),
                 amount(scenario,"assignedBudget"),amount(scenario,"availableAllocationAmount")));
     }
@@ -226,9 +226,37 @@ class V5DebtProjectionTest {
         var payment=analysis.calculate(scope,data,refs,prepared,"req-required",row("operation","REQUIRED_PAYMENT",
                 "inputs",row("target_ref",flowRef),"evidence_ids",ev));
         assertEquals(required,amount(payment,"amount_krw"));
-        assertThrows(IllegalArgumentException.class,()->analysis.calculate(scope,data,refs,prepared,"req-foreign",
+        var foreign=analysis.calculate(scope,data,refs,prepared,"req-foreign",
                 row("operation","DEBT_QUOTE","inputs",row("target_ref","other-loan","amount_krw",q002.principalAmount(),
-                        "execution_day",refs.day(q002.executionDate())),"evidence_ids",ev)));
+                        "execution_day",refs.day(q002.executionDate())),"evidence_ids",ev));
+        assertRejected(foreign,"req-foreign","CALC_TARGET_INVALID");
+        var missing=analysis.calculate(scope,data,refs,prepared,"req-missing",
+                row("operation","REQUIRED_PAYMENT","inputs",row("target_ref","other-obligation"),"evidence_ids",ev));
+        assertRejected(missing,"req-missing","CALC_OBLIGATION_INVALID");
+        var late=analysis.calculate(scope,data,refs,prepared,"req-late",row("operation","DEBT_QUOTE",
+                "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),"execution_day",refs.day(NEXT)),"evidence_ids",ev));
+        assertRejected(late,"req-late","CALC_EXECUTION_DAY_INVALID");
+        var differentEnd=analysis.calculate(scope,data,refs,prepared,"req-end",row("operation","DEBT_EFFECT",
+                "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),
+                        "execution_day",refs.day(q002.executionDate()),"comparison_end_day",refs.day(end)+1),"evidence_ids",ev));
+        assertRejected(differentEnd,"req-end","CALC_COMPARISON_END_INVALID");
+        var unsupported=analysis.calculate(scope,data,refs,prepared,"req-operation",
+                row("operation","CASHFLOW","inputs",row("scenario_id",null),"evidence_ids",ev));
+        assertRejected(unsupported,"req-operation","CALC_OPERATION_INVALID");
+        var invalidAmount=analysis.calculate(scope,data,refs,prepared,"req-amount",row("operation","DEBT_QUOTE",
+                "inputs",row("target_ref",loanRef,"amount_krw",0L,"execution_day",0),"evidence_ids",ev));
+        assertRejected(invalidAmount,"req-amount","CALC_INPUT_INVALID");
+        var invalidEvidence=analysis.calculate(scope,data,refs,prepared,"req-evidence",row("operation","DEBT_QUOTE",
+                "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),"execution_day",0),"evidence_ids",List.of("foreign-secret")));
+        assertRejected(invalidEvidence,"req-evidence","CALC_EVIDENCE_INVALID");
+        assertFalse(schema.writeJson(invalidEvidence).contains("foreign-secret"));
+        var wrongScope=new V5RequestAssembler.Scope(2L,scope.runId(),1L,AT);
+        assertThrows(IllegalStateException.class,()->analysis.calculate(wrongScope,data,refs,prepared,"req-wrong",Map.of()));
+        var wrongContext=new LinkedHashMap<>(context);
+        wrongContext.put("data_version",2L);
+        var invalidPrepared=new V5DebtAnalysis.Prepared(prepared.projection(),wrongContext,prepared.calculations(),
+                prepared.options(),prepared.obligations(),prepared.unknowns());
+        assertThrows(IllegalStateException.class,()->analysis.calculate(scope,data,refs,invalidPrepared,"req-wrong",Map.of()));
         // 형식 fixture의 금융값을 그대로 사용하지 않고 실제 계산과 같은 공통 의무/예산만 연결한다.
         Map<String,Object> fact;
         try(var in=getClass().getResourceAsStream("/fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")) {
@@ -287,5 +315,16 @@ class V5DebtProjectionTest {
         assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,fund.remainingAmount()));
         when(cashflow.existingFunds()).thenReturn(List.of());
         assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,0L));
+    }
+    private void assertRejected(Map<String,Object> result,String requestId,String code) {
+        schema.validate("internal/calculation-result",result);
+        assertEquals("REJECTED",result.get("status"));
+        assertEquals(requestId,result.get("request_id"));
+        assertNull(result.get("amount_krw"));
+        assertNull(result.get("option"));
+        assertEquals(List.of(),result.get("effects"));
+        assertEquals(List.of(),result.get("evidence_refs"));
+        var blocker=(Map<?,?>)((List<?>)result.get("blockers")).getFirst();
+        assertEquals(code,blocker.get("code"));
     }
 }

@@ -2,14 +2,28 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.dto.FinancialSnapshot;
-import com.won.payday.ai.dto.FinancialSnapshot.*;
-import com.won.payday.ai.service.DebtRepaymentCalculator.*;
+import com.won.payday.ai.dto.FinancialSnapshot.FinanceSyncRow;
+import com.won.payday.ai.dto.FinancialSnapshot.LoanRow;
+import com.won.payday.ai.dto.FinancialSnapshot.PlannedCashflowRow;
+import com.won.payday.ai.service.DebtRepaymentCalculator.Assessment;
+import com.won.payday.ai.service.DebtRepaymentCalculator.Lookup;
+import com.won.payday.ai.service.DebtRepaymentCalculator.Quote;
+import com.won.payday.ai.service.DebtRepaymentCalculator.QuoteStatus;
 import com.won.payday.global.domain.FinanceEnums.LookupStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
@@ -37,7 +51,7 @@ public class V5DebtProjection {
         assembler.registerSources(scope, data, refs);
         LocalDate today = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         if (nextPayday == null || !nextPayday.isAfter(today))
-            throw new IllegalArgumentException("대출 납부 비교 기간 확인 필요");
+            throw new IllegalStateException("대출 납부 비교 기간 확인 필요");
         Lookup lookup = calculator.lookup(verifiedLoanLookupStatus(data).name(),data.loans().size());
         if (lookup != Lookup.AVAILABLE) {
             var unknowns = lookup == Lookup.UNKNOWN_NEEDS_CONFIRMATION
@@ -335,7 +349,7 @@ public class V5DebtProjection {
         var result = row("request_id",requestId,"calculation_id",calculationId,"context",context,
                 "status",status,"amount_krw",assessed.totalDebit(),"effects",List.of(),
                 "option",option,"forecast",null,"asset_score",null,"blockers",blockers,"evidence_refs",evidence);
-        schema.validate("internal/calculation-result",result);
+        V5Continuation.validateServerSchema(schema,"internal/calculation-result",result);
         return result;
     }
 
@@ -348,7 +362,7 @@ public class V5DebtProjection {
         LocalDate today = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         if (!Objects.equals(number(context.get("comparison_end_day")),
                 comparisonEnd==null?null:Long.valueOf(refs.day(comparisonEnd)))) {
-            throw new IllegalArgumentException("비교 종료일 불일치");
+            throw new IllegalStateException("비교 종료일 불일치");
         }
         // 고객 계약 금리의 적용기간 또는 만기 미확인인 경우 비용 비교를 추정하지 않는다.
         boolean rateKnown = loan.interestRateEffectiveFrom()!=null && loan.interestRateEffectiveTo()!=null
@@ -392,7 +406,7 @@ public class V5DebtProjection {
                 "status",known?"CONDITIONAL":"UNKNOWN","amount_krw",known?comparison.comparisonCostDifference():null,
                 "effects",effect,"option",null,"forecast",null,"asset_score",null,"blockers",blockers,
                 "evidence_refs",evidence);
-        schema.validate("internal/calculation-result",result);
+        V5Continuation.validateServerSchema(schema,"internal/calculation-result",result);
         return result;
     }
 
@@ -403,11 +417,11 @@ public class V5DebtProjection {
         List<Map<String,Object>> options = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (var result : results) {
-            schema.validate("internal/calculation-result",result);
+            V5Continuation.validateServerSchema(schema,"internal/calculation-result",result);
             Map<?,?> context = (Map<?,?>)result.get("context");
             if (!scope.runId().toString().equals(context.get("run_id"))
                     || !Objects.equals(scope.dataVersion(),number(context.get("data_version"))))
-                throw new IllegalArgumentException("다른 분석 자료의 계산 결과");
+                throw new IllegalStateException("다른 분석 자료의 계산 결과");
             V5RequestAssembler.verifyEvidence(result,refs.evidenceIds());
             if (!"CONDITIONAL".equals(result.get("status")) || result.get("option")==null) continue;
             if (!(result.get("option") instanceof Map<?,?> raw)) throw new IllegalStateException("대출 옵션 형식 오류");
@@ -440,19 +454,19 @@ public class V5DebtProjection {
         return List.copyOf(options);
     }
 
-    private void validateContext(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
+    void validateContext(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
                                  Projection projection, Map<String,Object> context) {
         assembler.registerSources(scope,data,refs);
-        schema.validate("internal/context",context);
+        V5Continuation.validateServerSchema(schema,"internal/context",context);
         if (!scope.equals(projection.scope()) || !scope.runId().toString().equals(context.get("run_id"))
                 || !Objects.equals(scope.dataVersion(),number(context.get("data_version")))
                 || !Objects.equals(Long.valueOf(refs.day(projection.nextPayday())),number(context.get("next_payday"))))
-            throw new IllegalArgumentException("계산 자료 버전 또는 급여주기 불일치");
+            throw new IllegalStateException("계산 자료 버전 또는 급여주기 불일치");
     }
 
     private static LoanRow ownedLoan(FinancialSnapshot data,V5References refs,String loanRef) {
         return data.loans().stream().filter(l -> Objects.equals(loanRef,refs.ref("loan",l.id())))
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("고객 소유 대출 참조 없음"));
+                .findFirst().orElseThrow(() -> new IllegalStateException("고객 소유 대출 참조 없음"));
     }
 
     /** 공통 입력도 같은 판정 사용. 누락된 범위를 조회 성공 0건으로 전송하지 않는다. */

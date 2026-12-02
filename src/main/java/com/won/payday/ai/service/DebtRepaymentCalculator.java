@@ -38,7 +38,7 @@ public final class DebtRepaymentCalculator {
                              boolean netFinancialEffectNeedsComparison) {}
 
     public Lookup lookup(String status, int loanCount) {
-        if (loanCount < 0) throw new IllegalArgumentException("대출 건수 오류");
+        if (loanCount < 0) throw new IllegalStateException("대출 건수 오류");
         if (!"SUCCESS".equals(status)) return Lookup.UNKNOWN_NEEDS_CONFIRMATION;
         return loanCount == 0 ? Lookup.NOT_APPLICABLE_ALLOWED : Lookup.AVAILABLE;
     }

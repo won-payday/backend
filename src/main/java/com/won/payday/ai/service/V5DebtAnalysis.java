@@ -2,11 +2,21 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.dto.FinancialSnapshot;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.ai.service.DebtRepaymentCalculator.Lookup;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
@@ -28,12 +38,12 @@ public class V5DebtAnalysis {
     /** 같은 스냅샷의 정확한 견적만 선계산한다. 단일 금액의 허용 범위이며 중간 금액을 생성하지 않는다. */
     public Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
                             Map<String,Object> context,V5CashflowProjection.Projection cashflow) {
-        schema.validate("internal/context",context);
+        V5Continuation.validateServerSchema(schema,"internal/context",context);
         LocalDate today=scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         LocalDate next=today.plusDays(integer(context.get("next_payday")));
         if (!scope.runId().toString().equals(context.get("run_id"))
                 || scope.dataVersion()!=integer(context.get("data_version")))
-            throw new IllegalArgumentException("대출 계산 문맥 불일치");
+            throw new IllegalStateException("대출 계산 문맥 불일치");
         var projection=debt.project(scope,data,refs,next,cashflow);
         var calculations=new ArrayList<Map<String,Object>>();
         for (var obligation : projection.obligations())
@@ -58,38 +68,65 @@ public class V5DebtAnalysis {
     /** #21의 검증된 CALC 요청 ID를 사용한다. 입력에서 예산·가용액·금리·견적액을 받지 않는다. */
     public Map<String,Object> calculate(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
                                         Prepared prepared,String requestId,Map<String,Object> payload) {
-        schema.validate("wire-calc",payload);
-        if (!scope.equals(prepared.projection().scope())) throw new IllegalArgumentException("대출 계산 범위 불일치");
-        refs.requireScope(scope.authenticatedUserId(),scope.runId(),scope.dataVersion(),scope.asOf());
-        if (data.userId()!=scope.authenticatedUserId() || !data.dataAsOf().isEqual(scope.asOf()))
-            throw new IllegalArgumentException("고객 소유 자료 불일치");
-        V5RequestAssembler.verifyEvidence(payload,refs.evidenceIds());
+        // 서버의 분석 문맥은 모델 입력이 잘못되었더라도 먼저 확인한다.
+        if (prepared==null || scope==null || data==null || refs==null || prepared.projection()==null)
+            throw new IllegalStateException("대출 계산 서버 자료 누락");
+        var projection=prepared.projection();
+        var context=prepared.context();
+        debt.validateContext(scope,data,refs,projection,context);
+        V5Continuation.requireServerRequestId(requestId);
+        try {
+            schema.validate("wire-calc",payload);
+        } catch (BusinessException e) {
+            if (e.getErrorCode()!=ErrorCode.INVALID_INPUT) throw e;
+            return rejected(context,requestId,"CALC_INPUT_INVALID","허용된 CALC 구조와 금액·날짜 범위를 확인해 주세요.");
+        }
+        // 유효하지 않은 가명/근거 및 모델 원문을 거절 결과에 반사하지 않는다.
+        if (!refs.evidenceIds().containsAll((List<?>)payload.get("evidence_ids")))
+            return rejected(context,requestId,"CALC_EVIDENCE_INVALID","현재 분석에 제공된 근거 ID를 사용해 주세요.");
         var input=V5RequestAssembler.object(payload.get("inputs"));
         String target=(String)input.get("target_ref");
         String op=(String)payload.get("operation");
         LocalDate today=scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
-        var projection=prepared.projection();
-        var context=prepared.context();
         return switch (op) {
-            case "REQUIRED_PAYMENT" -> requiredCalculation(projection,context,requestId,target);
+            case "REQUIRED_PAYMENT" -> {
+                if (!hasObligation(projection,target))
+                    yield rejected(context,requestId,"CALC_OBLIGATION_INVALID","현재 분석의 대출 납부 의무 참조를 사용해 주세요.");
+                yield requiredCalculation(projection,context,requestId,target);
+            }
             case "DEBT_QUOTE","DEBT_EFFECT" -> {
+                // 세션에 과거 등록되었던 참조라도 현재 고객의 대출 목록에 없으면 거절한다.
+                if (data.loans().stream().noneMatch(l -> Objects.equals(refs.ref("loan",l.id()),target))
+                        || projection.debt().get("contracts") instanceof List<?> contracts
+                        && contracts.stream().noneMatch(c -> Objects.equals(V5RequestAssembler.object(c).get("loan_ref"),target)))
+                    yield rejected(context,requestId,"CALC_TARGET_INVALID","현재 분석에서 제공된 대출 참조를 사용해 주세요.");
                 long day=integer(input.get("execution_day")), amount=integer(input.get("amount_krw"));
                 LocalDate date=today.plusDays(day);
-                if (!date.isBefore(projection.nextPayday())) throw new IllegalArgumentException("대출 실행일 범위 오류");
+                if (!date.isBefore(projection.nextPayday()))
+                    yield rejected(context,requestId,"CALC_EXECUTION_DAY_INVALID","실행일은 다음 급여일 전이어야 합니다.");
                 if ("DEBT_QUOTE".equals(op)) yield quote(scope,data,refs,projection,context,requestId,target,date,amount);
                 long end=integer(input.get("comparison_end_day"));
                 if (end<day || context.get("comparison_end_day")==null || end!=integer(context.get("comparison_end_day")))
-                    throw new IllegalArgumentException("대출 비교 종료일 오류");
+                    yield rejected(context,requestId,"CALC_COMPARISON_END_INVALID","서버가 지정한 동일 비교 종료일을 사용해 주세요.");
                 yield debt.waitingCostCalculation(scope,data,refs,projection,context,requestId,target,date,amount,today.plusDays(end));
             }
-            default -> throw new IllegalArgumentException("대출 계산 서비스의 허용 연산이 아닙니다.");
+            default -> rejected(context,requestId,"CALC_OPERATION_INVALID","이 계산 서비스에서 허용된 연산을 사용해 주세요.");
         };
+    }
+
+    private Map<String,Object> rejected(Map<String,Object> context,String requestId,String code,String message) {
+        return V5Continuation.rejectedCalculation(schema,context,requestId,code,message);
+    }
+
+    private static boolean hasObligation(V5DebtProjection.Projection projection,String target) {
+        return projection.obligations().stream().anyMatch(o -> Objects.equals(target,o.get("obligation_ref"))
+                || Objects.equals(target,o.get("target_ref")));
     }
 
     /** #21에서 공통 분석 전, 이미 검산된 생활비·저축투자 부분과 대출 결과를 결합한다. */
     public V5RequestAssembler.Sections combine(V5RequestAssembler.Scope scope,V5References refs,
             V5RequestAssembler.Sections base,Prepared prepared) {
-        if (!scope.equals(prepared.projection().scope())) throw new IllegalArgumentException("분석 범위 불일치");
+        if (!scope.equals(prepared.projection().scope())) throw new IllegalStateException("분석 범위 불일치");
         refs.requireScope(scope.authenticatedUserId(),scope.runId(),scope.dataVersion(),scope.asOf());
         var projection=prepared.projection();
         var calculations=new ArrayList<Map<String,Object>>(base.calculationResults());
@@ -138,7 +175,7 @@ public class V5DebtAnalysis {
             V5DebtProjection.Projection projection,Map<String,Object> context,String requestId,
             String target,LocalDate date,long principal) {
         var loan=data.loans().stream().filter(l -> Objects.equals(refs.ref("loan",l.id()),target))
-                .findFirst().orElseThrow(()->new IllegalArgumentException("고객 소유 대출 참조 없음"));
+                .findFirst().orElseThrow(()->new IllegalStateException("고객 소유 대출 참조 없음"));
         Long cash=data.bankAccounts().stream().filter(a -> Objects.equals(a.id(),loan.repayAccountId()))
                 .map(a -> refs.ref("bank",a.id())).findFirst().map(projection.accountBudgetCaps()::get).orElse(null);
         return debt.quoteCalculation(scope,data,refs,projection,context,requestId,target,date,principal,projection.optionalBudgetCap(),cash);
@@ -148,7 +185,7 @@ public class V5DebtAnalysis {
                                                    String requestId,String target) {
         var rows=projection.obligations().stream().filter(o -> Objects.equals(target,o.get("obligation_ref"))
                 || Objects.equals(target,o.get("target_ref"))).toList();
-        if (rows.isEmpty()) throw new IllegalArgumentException("대출 의무 참조 없음");
+        if (rows.isEmpty()) throw new IllegalStateException("대출 의무 참조 없음");
         Long total=0L;
         boolean confirmed=true;
         Set<String> evidence=new LinkedHashSet<>();
@@ -164,7 +201,7 @@ public class V5DebtAnalysis {
         var result=row("request_id",requestId,"calculation_id","calc-"+UUID.randomUUID(),"context",context,
                 "status",total==null?"UNKNOWN":confirmed?"VERIFIED":"CONDITIONAL","amount_krw",total,"effects",List.of(),
                 "option",null,"forecast",null,"asset_score",null,"blockers",blockers,"evidence_refs",List.copyOf(evidence));
-        schema.validate("internal/calculation-result",result);
+        V5Continuation.validateServerSchema(schema,"internal/calculation-result",result);
         return result;
     }
 
@@ -190,7 +227,8 @@ public class V5DebtAnalysis {
         return ((List<?>)value).stream().map(V5RequestAssembler::object).toList();
     }
     private static long integer(Object value) {
-        if (!(value instanceof Number n)) throw new IllegalArgumentException("정수 계산값 필요");
-        return new BigDecimal(n.toString()).longValueExact();
+        if (!(value instanceof Number n)) throw new IllegalStateException("서버 정수 계산값 필요");
+        try { return new BigDecimal(n.toString()).longValueExact(); }
+        catch (NumberFormatException | ArithmeticException e) { throw new IllegalStateException("서버 정수 계산값 범위 오류"); }
     }
 }
