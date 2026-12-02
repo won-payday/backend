@@ -1047,6 +1047,3 @@ erDiagram
     allocation_item ||--o| execution_check : "item_id"
     allocation_approval ||--o{ execution_check : "approval_id"
 ```
-
-### #17/#18 최초 설정 증빙 (검토안)
-기존 `finance_access_request`의 operation CHECK를 확장하고, 정기지출 목적 및 기존 원천 일정 연결을 추가한다. 고객 입력은 원천 약정/청구를 수정하지 않는다. [데이터 사전](DATA_DICTIONARY.md)·[저장 계약](STORAGE_CONTRACT.md) 참조. 이미 생성된 DB는 승인된 변경 SQL 적용 및 검증이 필요하다.

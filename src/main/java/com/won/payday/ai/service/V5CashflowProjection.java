@@ -336,7 +336,9 @@ public class V5CashflowProjection {
             var origin=planned.get(e.originCashflowId());
             if(origin==null || origin.expenseScheduleId()!=null || !"OUT".equals(origin.direction())
                     || !Set.of("LOAN","CARD","AUTO_TRANSFER","SAVINGS").contains(origin.sourceKind())
-                    || !"SCHEDULED".equals(origin.status()) || f.paymentAccountId()==null || f.amount()==null
+                    || !"SCHEDULED".equals(origin.status()) || !Boolean.TRUE.equals(e.active())
+                    || !Objects.equals(e.amount(),f.amount()) || !Objects.equals(e.paymentAccountId(),f.paymentAccountId())
+                    || f.paymentAccountId()==null || f.amount()==null
                     || f.expectedProcessingDate()==null || !"SCHEDULED".equals(f.status())) {
                 reasons.add("고객 수정 정기지출의 원천 일정 확인 필요");
                 continue;
@@ -353,6 +355,8 @@ public class V5CashflowProjection {
             String accountRef=refs.ref("bank",f.paymentAccountId());
             long amount=f.amount();
             long reserved=reservedByFlow.getOrDefault(refs.ref("flow",f.id()),0L);
+            var customerEvidence=refs.evidence(refs.ref("expense",e.id()),"CUSTOMER_CONFIRMED",refs.day(day),"estimated",
+                    "고객 수정 정기지출 전망 (금융기관 약정 변경 아님)");
             // 계약 의무는 최소 실제 금액과 실제 날짜를 유지한다. 같은 원천의 더 큰 예상액만 추가 확보한다.
             if(original!=null && original.kind().mandatory()) {
                 if(original.amountKrw()==null || original.newRequiredKrw()==null || original.day()==null) {
@@ -361,7 +365,7 @@ public class V5CashflowProjection {
                 }
                 if(Objects.equals(accountRef,original.accountRef()) && day.isBefore(original.day())) {
                     var ev=new ArrayList<>(original.evidenceIds());
-                    ev.addAll(refs.evidence(refs.ref("expense",e.id()),"CUSTOMER_CONFIRMED",refs.day(day),"estimated","고객 수정 예상 납부일"));
+                    ev.addAll(customerEvidence);
                     // 날짜순 자유재원 전망만 앞당긴다. 실제 의무 wire 및 대출 계산의 날짜는 원천 그대로 둔다.
                     flows.set(idx,new Flow(original.ref(),original.accountRef(),day,original.kind(),original.amountKrw(),
                         original.paidKrw(),original.existingKrw(),original.certainty(),ev));
@@ -384,8 +388,7 @@ public class V5CashflowProjection {
                 continue;
             }
             neededAccounts.add(f.paymentAccountId());
-            var evidence=refs.evidence(refs.ref("expense",e.id()),"CUSTOMER_CONFIRMED",refs.day(day),"estimated",
-                    "고객 수정 정기지출 전망 (금융기관 약정 변경 아님)");
+            var evidence=customerEvidence;
             Kind extraKind="CARD".equals(e.purpose())?Kind.CARD:Kind.OTHER_REQUIRED;
             var extra=new Flow(refs.ref("flow",f.id()),accountRef,day,extraKind,amount,0L,reserved,"estimated",evidence);
             flows.add(extra);
@@ -394,7 +397,10 @@ public class V5CashflowProjection {
 
         for (var id : verified.variableFlowIds()) {
             var f = planned.get(id);
-            if (f == null || !"EXPENSE".equals(f.sourceKind()))
+            if (f == null || !"EXPENSE".equals(f.sourceKind()) || f.expenseScheduleId()==null
+                    || !expenses.containsKey(f.expenseScheduleId())
+                    || !"LIVING".equals(expenses.get(f.expenseScheduleId()).purpose())
+                    || expenses.get(f.expenseScheduleId()).originCashflowId()!=null)
                 throw new IllegalStateException("변동생활비 예정 지출 범위 오류");
         }
         for (var id : verified.verifiedInflowIds()) {

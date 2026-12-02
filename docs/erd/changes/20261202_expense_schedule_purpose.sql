@@ -1,0 +1,77 @@
+-- #81: 기존 생활비 일정에 목적과 원천 지급 연결 추가.
+-- 승인된 scripts/expand_expense_schedule.py 경로만 사용. 앱 자동 실행 금지.
+\set ON_ERROR_STOP on
+DO $guard$ BEGIN
+  IF current_setting('payday.seed_operation',true) IS DISTINCT FROM 'expense_schedule_purpose'
+     OR current_setting('payday.seed_target',true) IS DISTINCT FROM current_database() THEN
+    RAISE EXCEPTION 'Use the explicitly confirmed expense upgrade wrapper';
+  END IF;
+  IF to_regclass('public.expense_schedule') IS NULL OR to_regclass('public.planned_cashflow') IS NULL THEN
+    RAISE EXCEPTION 'Required tables are absent; use approved fresh schema path';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_class WHERE oid IN ('public.expense_schedule'::regclass,'public.planned_cashflow'::regclass) AND relkind<>'r')
+     OR EXISTS (SELECT 1 FROM pg_inherits WHERE inhrelid IN ('public.expense_schedule'::regclass,'public.planned_cashflow'::regclass)
+         OR inhparent IN ('public.expense_schedule'::regclass,'public.planned_cashflow'::regclass)) THEN
+    RAISE EXCEPTION 'Unexpected expense schema shape';
+  END IF;
+END $guard$;
+
+LOCK TABLE public.expense_schedule, public.planned_cashflow IN ACCESS EXCLUSIVE MODE;
+CREATE TEMP TABLE payday_expense_expected (LIKE public.expense_schedule) ON COMMIT DROP;
+ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS purpose varchar(32);
+ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS origin_cashflow_id bigint;
+ALTER TABLE pg_temp.payday_expense_expected ADD CONSTRAINT ck_expected_old CHECK (
+    (amount >= 0) AND
+    (schedule_type IN ('RECURRING', 'ONE_TIME')) AND
+    ((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL)) AND
+    (end_date >= start_date));
+ALTER TABLE pg_temp.payday_expense_expected ADD CONSTRAINT ck_expected_new CHECK (
+    (amount >= 0) AND
+    (schedule_type IN ('RECURRING', 'ONE_TIME')) AND
+    ((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL)) AND
+    (end_date >= start_date) AND
+    (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER')) AND
+    (origin_cashflow_id IS NULL OR schedule_type = 'RECURRING'));
+
+DO $upgrade$
+DECLARE old_expr text; new_expr text; actual_expr text; column_count integer; original_count bigint;
+BEGIN
+  SELECT pg_get_expr(conbin,conrelid) INTO STRICT old_expr FROM pg_constraint
+    WHERE conrelid='pg_temp.payday_expense_expected'::regclass AND conname='ck_expected_old';
+  SELECT pg_get_expr(conbin,conrelid) INTO STRICT new_expr FROM pg_constraint
+    WHERE conrelid='pg_temp.payday_expense_expected'::regclass AND conname='ck_expected_new';
+  SELECT count(*) INTO column_count FROM pg_attribute
+    WHERE attrelid='public.expense_schedule'::regclass AND attnum>0 AND NOT attisdropped
+      AND attname IN ('purpose','origin_cashflow_id');
+  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='public.expense_schedule'::regclass AND contype='c')<>1 THEN
+    RAISE EXCEPTION 'Unexpected expense_schedule CHECK count; review manually';
+  END IF;
+  SELECT pg_get_expr(conbin,conrelid) INTO actual_expr FROM pg_constraint
+    WHERE conrelid='public.expense_schedule'::regclass AND conname='ck_expense_schedule_erd_v21' AND contype='c'
+      AND convalidated AND NOT connoinherit AND conislocal AND coninhcount=0 AND conparentid=0;
+  IF column_count=2 AND actual_expr IS NOT DISTINCT FROM new_expr THEN
+    RAISE NOTICE 'expense_schedule already upgraded; verify current schema';
+    RETURN;
+  END IF;
+  IF column_count<>0 OR actual_expr IS DISTINCT FROM old_expr THEN
+    RAISE EXCEPTION 'Unexpected or partial expense_schedule definition; review manually';
+  END IF;
+  SELECT count(*) INTO original_count FROM public.expense_schedule;
+  ALTER TABLE public.expense_schedule ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'LIVING';
+  ALTER TABLE public.expense_schedule ADD COLUMN origin_cashflow_id bigint;
+  ALTER TABLE public.expense_schedule ADD CONSTRAINT uq_expense_schedule_origin UNIQUE(origin_cashflow_id);
+  ALTER TABLE public.expense_schedule ADD CONSTRAINT fk_expense_schedule_origin FOREIGN KEY(origin_cashflow_id)
+    REFERENCES public.planned_cashflow(id);
+  ALTER TABLE public.expense_schedule DROP CONSTRAINT ck_expense_schedule_erd_v21;
+  ALTER TABLE public.expense_schedule ADD CONSTRAINT ck_expense_schedule_erd_v21 CHECK (
+    (amount >= 0) AND
+    (schedule_type IN ('RECURRING', 'ONE_TIME')) AND
+    ((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL)) AND
+    (end_date >= start_date) AND
+    (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER')) AND
+    (origin_cashflow_id IS NULL OR schedule_type = 'RECURRING'));
+  IF (SELECT count(*) FROM public.expense_schedule) IS DISTINCT FROM original_count
+     OR EXISTS (SELECT 1 FROM public.expense_schedule WHERE purpose<>'LIVING' OR origin_cashflow_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'Expense schedule upgrade did not preserve old rows';
+  END IF;
+END $upgrade$;
