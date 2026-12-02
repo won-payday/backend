@@ -7,6 +7,7 @@ import com.won.payday.global.domain.FinanceEnums.FinanceConnectionStatus;
 import com.won.payday.member.dto.EntryData;
 import com.won.payday.mydata.domain.FinanceConnection;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
+import com.won.payday.mydata.service.MockMydataService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -18,7 +19,7 @@ class EntryServiceTest {
     private static final long OWNER = 1L;
     private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-12-01T12:00:00Z");
     private final FinanceConnectionRepository repo = mock(FinanceConnectionRepository.class);
-    private final EntryService service = new EntryService(repo, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+    private final EntryService service = new EntryService(repo, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), mock(MockMydataService.class));
 
     private FinanceConnection connection(String code) {
         var c = mock(FinanceConnection.class);

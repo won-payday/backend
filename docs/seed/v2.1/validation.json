@@ -7,7 +7,7 @@
   "productRows": 24,
   "totalRows": 515,
   "populatedTables": 31,
-  "totalTables": 39,
+  "totalTables": 40,
   "counts": {
     "allocation_approval": 0,
     "allocation_execution": 0,
@@ -24,6 +24,7 @@
     "card_usage": 64,
     "execution_check": 0,
     "expense_schedule": 15,
+    "finance_access_request": 0,
     "finance_connection": 2,
     "finance_sync": 78,
     "financial_product": 5,
@@ -101,7 +102,8 @@
   "limitations": [
     "최신 참고 DDL의 테이블 목록, 기대 건수, JSON 조회 근거를 정적으로 대조. 이 개정 커밋의 PostgreSQL·JPA·계산·LLM 실행 결과는 별도 확인.",
     "원본 v1 금융상품·고객 SQL 및 58건 독립 기대값 보존. 기대값을 AI에 제공하지 않음.",
-    "펀드 표준코드는 ISIN으로 단정하지 않고 score_evidence.isin=NULL; 원본 product_code 보존."
+    "펀드 표준코드는 ISIN으로 단정하지 않고 score_evidence.isin=NULL; 원본 product_code 보존.",
+    "#16 추가 검토안의 finance_access_request 초기 기대 행은 0; 기존 515행 및 원천 금융 기대값 불변. 실제 공유 DB 적용 전 별도 승인 필요."
   ],
   "historicalValidation": {
     "commit": "91b3f2632991774762128640890ff02f3a396a10",

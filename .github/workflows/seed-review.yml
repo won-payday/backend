@@ -44,7 +44,7 @@ jobs:
           python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
           cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/customer/seed_customers.sql
-      - name: 39개 테이블·515행 및 부정 데이터 검증
+      - name: 40개 테이블·515행 및 부정 데이터 검증
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |

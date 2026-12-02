@@ -1,0 +1,331 @@
+package com.won.payday.mydata.service;
+
+import com.won.payday.global.domain.FinanceEnums.FinanceConnectionStatus;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.member.dto.EntryData;
+import com.won.payday.mydata.domain.FinanceAccessRequest;
+import com.won.payday.mydata.domain.FinanceConnection;
+import com.won.payday.mydata.dto.MydataDtos.Assets;
+import com.won.payday.mydata.dto.MydataDtos.Grant;
+import com.won.payday.mydata.dto.MydataDtos.GrantResult;
+import com.won.payday.mydata.dto.MydataDtos.Institution;
+import com.won.payday.mydata.dto.MydataDtos.Receipt;
+import com.won.payday.mydata.dto.MydataDtos.ScopeResult;
+import com.won.payday.mydata.dto.MydataDtos.State;
+import com.won.payday.mydata.dto.MydataDtos.Status;
+import com.won.payday.mydata.dto.MydataDtos.Sync;
+import com.won.payday.mydata.dto.MydataDtos.SyncInput;
+import com.won.payday.mydata.repository.FinanceAccessRequestRepository;
+import com.won.payday.mydata.repository.FinanceConnectionRepository;
+import com.won.payday.mydata.service.MockSourceReplay.Proof;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import tools.jackson.databind.json.JsonMapper;
+
+/** #16 모의 연결·조회 접수. 동일 고객 잠금 아래 변경 및 멱등 기록을 함께 저장한다. */
+@Service
+@RequiredArgsConstructor
+public class MockMydataService {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String CONSENT = "CONSENT";
+    private static final String SYNC = "SYNC";
+    private final PaydayUserRepository users;
+    private final FinanceConnectionRepository connections;
+    private final FinanceAccessRequestRepository journal;
+    private final JdbcTemplate jdbc;
+    private final MockMydataPolicy policy;
+    private final MockSourceReplay replay;
+    private final MockAssetReader assets;
+
+    // 조회 근거와 현재 동의 세대를 함께 저장하고, 응답에는 내부 근거 ID를 포함하지 않는다.
+    public record Snapshot(String syncId, String parentId, String rootId,
+                           List<String> consentIds, Map<String,Proof> proofs) {}
+
+    @Transactional
+    public Receipt<GrantResult> grant(long owner, String key, Grant input) {
+        OffsetDateTime now=begin(owner,key);
+        if(input==null || input.accepted()==null) throw bad(ErrorCode.INVALID_INPUT);
+        List<String> scopes=policy.validateGrant(input.institution(),input.scopes(),input.termsVersion());
+        var normalized=new Grant(input.institution(),scopes,input.accepted(),input.termsVersion());
+        String hash=keyHash(key), fingerprint=fingerprint(normalized);
+        var existing=journal.findByUserIdAndOperationAndRequestKeyHash(owner,CONSENT,hash);
+        if(existing.isPresent()) {
+            requireSame(existing.orElseThrow(),fingerprint);
+            return new Receipt<>(read(existing.orElseThrow(),GrantResult.class),true);
+        }
+        String code=input.institution().code();
+        var rows=connections.findAllOwnedByUserId(owner);
+        FinanceConnection connection=rows.stream().filter(r->code.equals(r.getInstitutionCode())).findFirst()
+                .orElseGet(()->FinanceConnection.forCustomer(owner,code));
+        UUID ref=UUID.randomUUID();
+        OffsetDateTime expiry=null;
+        if(input.accepted()) {
+            expiry=policy.expiry(now);
+            connection.setStatus(FinanceConnectionStatus.CONNECTED);
+            connection.setConsentedAt(now);
+            connection.setRevokedAt(null);
+            connection.setConsentScopes(JSON.writeValueAsString(scopes));
+            connection.setTermsVersion(input.termsVersion());
+            connection.setConsentExpiresAt(expiry);
+        } else if(connection.getConsentedAt()!=null) {
+            connection.setStatus(FinanceConnectionStatus.REVOKED);
+            connection.setRevokedAt(now.isBefore(connection.getConsentedAt())?connection.getConsentedAt():now);
+        } else {
+            connection.setStatus(FinanceConnectionStatus.NOT_CONNECTED);
+        }
+        connections.saveAndFlush(connection);
+        var data=new GrantResult("consent_"+ref,input.institution(),input.accepted(),scopes,input.termsVersion(),
+                expiry==null?null:expiry.toString());
+        save(owner,CONSENT,code,hash,fingerprint,ref,data,now);
+        return new Receipt<>(data,false);
+    }
+
+    @Transactional
+    public Receipt<Sync> sync(long owner,String key,SyncInput input) {
+        OffsetDateTime now=begin(owner,key);
+        if(input==null || input.consentIds()==null || input.consentIds().size()!=3
+                || input.consentIds().stream().anyMatch(Objects::isNull)
+                || input.consentIds().stream().distinct().count()!=3
+                || (input.retryOfSyncId()==null)!=(input.retryScopes()==null)) throw bad(ErrorCode.INVALID_INPUT);
+        List<String> consentIds=input.consentIds().stream().sorted().toList();
+        List<String> retryScopes=input.retryScopes();
+        if(retryScopes!=null && (retryScopes.isEmpty() || retryScopes.size()>MockMydataPolicy.Scope.values().length
+                || retryScopes.stream().anyMatch(Objects::isNull)
+                || retryScopes.stream().distinct().count()!=retryScopes.size())) throw bad(ErrorCode.INVALID_INPUT);
+        if(retryScopes!=null) retryScopes=retryScopes.stream().sorted().toList();
+        var normalized=new SyncInput(consentIds,input.retryOfSyncId(),retryScopes);
+        String hash=keyHash(key), fingerprint=fingerprint(normalized);
+        var previous=journal.findByUserIdAndOperationAndRequestKeyHash(owner,SYNC,hash);
+        if(previous.isPresent()) {
+            requireSame(previous.orElseThrow(),fingerprint);
+            Snapshot snapshot=read(previous.orElseThrow(),Snapshot.class);
+            requireCurrent(owner,now,snapshot.consentIds());
+            Sync result=currentResult(snapshot,replay.snapshot(owner));
+            requireCurrent(owner,dbNow(),snapshot.consentIds());
+            return new Receipt<>(result,true);
+        }
+        requireCurrent(owner,now,consentIds);
+        Map<String,Proof> current=replay.snapshot(owner);
+        Map<String,Proof> cumulative=new LinkedHashMap<>();
+        UUID ref=UUID.randomUUID();
+        String syncId="sync_"+ref,root=syncId,parent=null;
+        if(input.retryOfSyncId()!=null) {
+            var parentRow=findSync(owner,input.retryOfSyncId());
+            var latest=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC).orElseThrow();
+            if(!latest.getId().equals(parentRow.getId())) throw bad(ErrorCode.SYNC_CONFLICT);
+            Snapshot old=read(parentRow,Snapshot.class);
+            if(!old.consentIds().equals(consentIds)) throw bad(ErrorCode.CONSENT_REQUIRED);
+            parent=old.syncId(); root=old.rootId();
+            for(var entry:old.proofs().entrySet()) {
+                Proof prior=entry.getValue(), fresh=current.get(entry.getKey());
+                if(prior.complete() && !sameProof(prior,fresh)) throw bad(ErrorCode.SYNC_CONFLICT);
+                cumulative.put(entry.getKey(),prior);
+            }
+            for(String scope:retryScopes) {
+                var candidate=MockMydataPolicy.Scope.byKey(scope);
+                Proof prior=cumulative.get(candidate.key);
+                if(prior==null || !retryable(prior.result().status())) throw bad(ErrorCode.INVALID_SCOPE);
+                cumulative.put(candidate.key,current.get(candidate.key));
+            }
+        } else cumulative.putAll(current);
+        var snapshot=new Snapshot(syncId,parent,root,consentIds,cumulative);
+        requireCurrent(owner,dbNow(),consentIds);
+        save(owner,SYNC,null,hash,fingerprint,ref,snapshot,now);
+        // 외부 호출 없는 짧은 모의 재생은 접수 트랜잭션 안에서 종결한다.
+        // 202는 접수 확인만 의미하며 GET에서 저장된 완료/부분/실패 결과를 읽는다.
+        return new Receipt<>(new Sync(syncId,State.QUEUED,List.of()),false);
+    }
+
+    @Transactional
+    public Sync getSync(long owner,String id) {
+        OffsetDateTime now=begin(owner,null);
+        Snapshot snap=read(findSync(owner,id),Snapshot.class);
+        requireCurrent(owner,now,snap.consentIds());
+        Sync result=currentResult(snap,replay.snapshot(owner));
+        requireCurrent(owner,dbNow(),snap.consentIds());
+        return result;
+    }
+
+    @Transactional
+    public Assets getAssets(long owner) {
+        OffsetDateTime now=begin(owner,null);
+        var active=currentConsentIds(owner,now);
+        if(active.size()!=3) throw bad(ErrorCode.CONSENT_REQUIRED);
+        var latest=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC);
+        if(latest.isEmpty()) return assets.empty();
+        Snapshot snap=read(latest.orElseThrow(),Snapshot.class);
+        if(!snap.consentIds().equals(active)) return assets.empty();
+        Map<String,Proof> current=replay.snapshot(owner);
+        Map<String,Proof> valid=validProofs(snap,current);
+        Assets result=assets.read(owner,valid);
+        // 다른 업무에서 원천을 변경했다면 불일치 결과를 노출하지 않는다.
+        if(!current.equals(replay.snapshot(owner))) throw bad(ErrorCode.SYNC_CONFLICT);
+        requireCurrent(owner,dbNow(),active);
+        return result;
+    }
+
+    public boolean enabled() { return policy.enabled(); }
+
+    @Transactional
+    public EntryData entry(long owner) {
+        OffsetDateTime now=begin(owner,null);
+        var active=currentConsentIds(owner,now);
+        if(active.size()!=3) return new EntryData(EntryData.Next.CONNECT,false);
+        var latest=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC);
+        if(latest.isEmpty()) return new EntryData(EntryData.Next.CONNECT,false);
+        Snapshot snapshot=read(latest.orElseThrow(),Snapshot.class);
+        if(!snapshot.consentIds().equals(active) ||
+                state(validProofs(snapshot,replay.snapshot(owner)))!=State.COMPLETED)
+            return new EntryData(EntryData.Next.CONNECT,false);
+        if(!active.equals(currentConsentIds(owner,dbNow()))) return new EntryData(EntryData.Next.CONNECT,false);
+        return new EntryData(EntryData.Next.SETTINGS,false);
+    }
+
+    /**
+     * 후속 업무가 같은 고객·같은 최신 조회 그룹으로 검증 자료를 읽을 때 사용하는 내부 계약.
+     * sourceAsOf는 합성 금융 원천의 기준시각이며 실제 동의 유효성 검사 시각과 다르다.
+     * REST/LLM에는 직접 노출하지 않으며 최초 설정 또는 분석 승인 자체를 뜻하지 않는다.
+     */
+    public record VerifiedSync(long owner, String syncId, OffsetDateTime sourceAsOf,
+                               Map<String,Proof> proofs) {
+        public VerifiedSync { proofs=Map.copyOf(proofs); }
+        @Override public String toString() { return "VerifiedSync[redacted]"; }
+    }
+
+    // 호출부는 인증 고객의 작업 트랜잭션 안에서 검증 자료를 읽고 고객 잠금을 유지한다.
+    @Transactional(propagation=Propagation.MANDATORY)
+    public VerifiedSync requireVerifiedSync(long owner) {
+        return verifyComplete(owner,begin(owner,null));
+    }
+
+    private VerifiedSync verifyComplete(long owner,OffsetDateTime now) {
+        List<String> active=currentConsentIds(owner,now);
+        if(active.size()!=3) throw bad(ErrorCode.CONSENT_REQUIRED);
+        var row=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC)
+                .orElseThrow(()->bad(ErrorCode.SETUP_INCOMPLETE));
+        Snapshot snap=read(row,Snapshot.class);
+        if(!snap.consentIds().equals(active)) throw bad(ErrorCode.SETUP_INCOMPLETE);
+        var valid=validProofs(snap,replay.snapshot(owner));
+        if(state(valid)!=State.COMPLETED) throw bad(ErrorCode.SETUP_INCOMPLETE);
+        requireCurrent(owner,dbNow(),active);
+        return new VerifiedSync(owner,snap.syncId(),policy.sourceAsOf(),valid);
+    }
+
+    @Transactional
+    public EntryData complete(long owner,String key) {
+        verifyComplete(owner,begin(owner,key));
+        // #18/#17: 계좌·급여/알림 설정, 정기지출 확인 완료를 영속 증명하는 계약이 아직 없다.
+        // 미완료로 유지하고 API-11 성공 기록/분석 허용은 절대 만들지 않는다.
+        throw bad(ErrorCode.SETUP_INCOMPLETE);
+    }
+
+    private OffsetDateTime begin(long owner,String key) {
+        if(key!=null) keyHash(key);
+        users.lockAuthenticatedCustomer(owner).orElseThrow(()->bad(ErrorCode.UNAUTHORIZED));
+        OffsetDateTime now=dbNow();
+        policy.requireEnabled(now);
+        return now;
+    }
+
+    private OffsetDateTime dbNow() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", (rs,n)->rs.getObject(1,OffsetDateTime.class));
+    }
+
+    private List<String> currentConsentIds(long owner,OffsetDateTime now) {
+        List<String> ids=new ArrayList<>();
+        List<FinanceConnection> rows=connections.findAllOwnedByUserId(owner);
+        for(Institution institution:Institution.values()) {
+            var conn=rows.stream().filter(c->institution.code().equals(c.getInstitutionCode())).toList();
+            if(conn.size()!=1) continue;
+            FinanceConnection c=conn.getFirst();
+            var latest=journal.findFirstByUserIdAndOperationAndInstitutionCodeOrderByIdDesc(owner,CONSENT,institution.code());
+            if(latest.isEmpty() || c.getStatus()!=FinanceConnectionStatus.CONNECTED || c.getRevokedAt()!=null
+                    || c.getConsentedAt()==null || c.getConsentedAt().isAfter(now)
+                    || c.getConsentExpiresAt()==null || !c.getConsentExpiresAt().isAfter(now)
+                    || !policy.termsVersion().equals(c.getTermsVersion()) || c.getConsentScopes()==null) continue;
+            GrantResult consent=read(latest.orElseThrow(),GrantResult.class);
+            if(!consent.active() || consent.institution()!=institution || !policy.termsVersion().equals(consent.termsVersion())
+                    || !Set.copyOf(consent.scopes()).equals(policy.required(institution))
+                    || !OffsetDateTime.parse(consent.expiresAt()).toInstant().equals(c.getConsentExpiresAt().toInstant())
+                    || !latest.orElseThrow().getCreatedAt().toInstant().equals(c.getConsentedAt().toInstant())) continue;
+            try {
+                List<?> stored=JSON.readValue(c.getConsentScopes(),List.class);
+                if(stored==null || stored.size()!=consent.scopes().size() ||
+                        !new HashSet<>(stored).equals(Set.copyOf(consent.scopes()))) continue;
+            } catch(RuntimeException malformed) { continue; }
+            ids.add(consent.consentId());
+        }
+        return ids.stream().sorted().toList();
+    }
+
+    private void requireCurrent(long owner,OffsetDateTime now,List<String> requested) {
+        if(requested==null || requested.size()!=3 || !requested.equals(currentConsentIds(owner,now)))
+            throw bad(ErrorCode.CONSENT_REQUIRED);
+    }
+
+    private FinanceAccessRequest findSync(long owner,String ref) {
+        UUID id;
+        try {
+            if(ref==null || !ref.startsWith("sync_")) throw new IllegalArgumentException();
+            id=UUID.fromString(ref.substring(5));
+            if(!("sync_"+id).equals(ref)) throw new IllegalArgumentException();
+        } catch(IllegalArgumentException malformed) { throw bad(ErrorCode.NOT_FOUND); }
+        return journal.findByUserIdAndOperationAndRequestRef(owner,SYNC,id).orElseThrow(()->bad(ErrorCode.NOT_FOUND));
+    }
+
+    private static boolean retryable(Status status) {
+        return status==Status.FAILED || status==Status.PARTIAL || status==Status.UNKNOWN;
+    }
+    private static boolean sameProof(Proof prior,Proof current) {
+        return current!=null && prior.fingerprint()!=null && prior.equals(current);
+    }
+    private static Map<String,Proof> validProofs(Snapshot snap,Map<String,Proof> current) {
+        Map<String,Proof> result=new LinkedHashMap<>();
+        for(var scope:MockMydataPolicy.Scope.values()) {
+            Proof p=snap.proofs().get(scope.key);
+            Proof latest=current.get(scope.key);
+            result.put(scope.key,p!=null && sameProof(p,latest)?p:
+                    new Proof(new ScopeResult(scope.key,Status.UNKNOWN,null,null,false,"재조회 필요"),null,List.of()));
+        }
+        return result;
+    }
+    private static State state(Map<String,Proof> proofs) {
+        if(proofs.size()==MockMydataPolicy.Scope.values().length && proofs.values().stream().allMatch(Proof::complete)) return State.COMPLETED;
+        return proofs.values().stream().anyMatch(p->p.complete() || p.result().status()==Status.PARTIAL)
+                ?State.PARTIAL:State.FAILED;
+    }
+    private static Sync currentResult(Snapshot snap,Map<String,Proof> current) {
+        var valid=validProofs(snap,current);
+        return new Sync(snap.syncId(),state(valid),valid.values().stream().map(Proof::result).toList());
+    }
+    private void save(long owner,String operation,String institution,String hash,String fingerprint,UUID ref,Object payload,OffsetDateTime now) {
+        journal.saveAndFlush(FinanceAccessRequest.create(owner,operation,institution,hash,fingerprint,ref,
+                JSON.writeValueAsString(payload),now));
+    }
+    private static <T> T read(FinanceAccessRequest row,Class<T> type) {
+        return JSON.readValue(row.getPayloadJson(),type);
+    }
+    private static void requireSame(FinanceAccessRequest row,String expected) {
+        if(!row.getRequestFingerprint().equals(expected)) throw bad(ErrorCode.IDEMPOTENCY_CONFLICT);
+    }
+    private static String keyHash(String key) {
+        if(key==null || key.isBlank() || key.length()>128) throw bad(ErrorCode.INVALID_INPUT);
+        return MockSourceReplay.sha256(key);
+    }
+    private static String fingerprint(Object object) { return MockSourceReplay.sha256(JSON.writeValueAsString(object)); }
+    private static BusinessException bad(ErrorCode code) { return new BusinessException(code); }
+}

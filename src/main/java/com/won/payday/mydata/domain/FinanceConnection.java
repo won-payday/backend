@@ -3,7 +3,18 @@ package com.won.payday.mydata.domain;
 import com.won.payday.global.domain.FinanceEnums.FinanceConnectionStatus;
 import com.won.payday.global.domain.UpdatedTimeEntity;
 import com.won.payday.member.domain.PaydayUser;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.OffsetDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -63,6 +74,14 @@ public class FinanceConnection extends UpdatedTimeEntity {
 
     @Column(name = "consent_expires_at", nullable = true, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime consentExpiresAt;
+
+    public static FinanceConnection forCustomer(long userId, String institutionCode) {
+        FinanceConnection connection = new FinanceConnection();
+        connection.setUserId(userId);
+        connection.setInstitutionCode(institutionCode);
+        connection.setStatus(FinanceConnectionStatus.NOT_CONNECTED);
+        return connection;
+    }
 
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
