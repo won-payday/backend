@@ -1043,3 +1043,6 @@ erDiagram
     allocation_item ||--o| execution_check : "item_id"
     allocation_approval ||--o{ execution_check : "approval_id"
 ```
+
+### #17/#18 최초 설정 증빙 (검토안)
+기존 `finance_access_request`의 operation CHECK에 EXPENSE/ONBOARDING을 추가한다. 신규 테이블/컬럼은 없다. [데이터 사전](DATA_DICTIONARY.md)·[저장 계약](STORAGE_CONTRACT.md) 참조. 이미 생성된 DB는 CHECK 변경의 승인 및 검증이 필요하다.
