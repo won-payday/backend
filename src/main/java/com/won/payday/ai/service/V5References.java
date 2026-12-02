@@ -22,6 +22,7 @@ public final class V5References {
     private final UUID runId;
     private final long version;
     private final LocalDate baseDate;
+    private final OffsetDateTime dataAsOf;
     private final Map<Source,String> refs = new LinkedHashMap<>();
     private final Map<String,Map<String,Object>> evidence = new LinkedHashMap<>();
 
@@ -30,12 +31,13 @@ public final class V5References {
         this.userId = userId;
         this.runId = runId;
         this.version = version;
+        this.dataAsOf = dataAsOf;
         this.baseDate = dataAsOf.atZoneSameInstant(SEOUL).toLocalDate();
     }
 
     public void requireScope(long userId, UUID runId, long version, OffsetDateTime dataAsOf) {
         if (this.userId != userId || !this.runId.equals(runId) || this.version != version
-                || dataAsOf == null || !baseDate.equals(dataAsOf.atZoneSameInstant(SEOUL).toLocalDate())) invalid();
+                || dataAsOf == null || !this.dataAsOf.isEqual(dataAsOf)) invalid();
     }
 
     /** DB 소유권 검사를 마친 원천만 등록한다. */
@@ -86,9 +88,21 @@ public final class V5References {
     public synchronized Set<String> evidenceIds() { return Set.copyOf(evidence.keySet()); }
 
     /** 세션 내부 전용. 호출자가 JSONB의 비공개 영역에 보존한다. */
-    public synchronized Map<Source,String> serverMapping() { return Map.copyOf(refs); }
+    public record Mapping(long userId, UUID runId, long dataVersion, OffsetDateTime dataAsOf,
+                          Map<Source,String> values) {
+        public Mapping { values = Map.copyOf(values); }
+        @Override public String toString() { return "Mapping[redacted]"; }
+    }
 
-    public synchronized void restoreMapping(Map<Source,String> saved) {
+    public synchronized Mapping serverMapping() { return new Mapping(userId, runId, version, dataAsOf, refs); }
+
+    /** 같은 run의 새 버전에도 참조를 유지하되 근거는 다시 생성한다. 저장/복원은 세션 CAS 안에서 수행. */
+    public synchronized void restoreMapping(Mapping mapping) {
+        if (mapping == null || mapping.userId() != userId || !runId.equals(mapping.runId())
+                || mapping.dataVersion() <= 0 || mapping.dataVersion() > version || mapping.dataAsOf() == null
+                || mapping.dataAsOf().isAfter(dataAsOf)
+                || mapping.dataVersion() == version && !mapping.dataAsOf().isEqual(dataAsOf)) invalid();
+        Map<Source,String> saved = mapping.values();
         if (!refs.isEmpty() || !evidence.isEmpty()) invalid();
         Set<String> unique = new HashSet<>();
         for (var e : saved.entrySet()) {
