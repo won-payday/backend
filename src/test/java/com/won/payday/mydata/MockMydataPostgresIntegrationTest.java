@@ -222,17 +222,27 @@ class MockMydataPostgresIntegrationTest {
                     long principal=boundary.required("selected").asLong();
                     String name=boundary.required("id").asText();
                     failures.add(()->{
-                        var fact=com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,principal);
-                        if(boundary.required("expectedShortfall").asLong()>0) assertNull(fact,name+" 부족 시 후보 금지");
-                        else assertPreparedAmounts(name,fact,boundary.required("mandatory").asLong(),
-                                boundary.required("expectedDiscretionary").asLong(),expected.required("living").asLong());
+                        var result=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,principal);
+                        long shortfall=boundary.required("expectedShortfall").asLong();
+                        if(shortfall>0) {
+                            assertNull(result.fact(),name+" 부족 시 후보 금지");
+                            assertEquals(shortfall,result.shortfallKrw(),name+" 실제 부족액");
+                        } else {
+                            assertNull(result.shortfallKrw(),name+" 부족 없음");
+                            assertPreparedAmounts(name,result.fact(),boundary.required("mandatory").asLong(),
+                                    boundary.required("expectedDiscretionary").asLong(),expected.required("living").asLong());
+                        }
                     });
                 }
             }
             if("P03".equals(persona)) {
                 var exception=fixture.required("exceptionCases").required("P03");
-                failures.add(()->assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,
-                        exception.required("selected").asLong()),"P03 부족 시 후보 금지"));
+                failures.add(()->{
+                    var result=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,
+                            exception.required("selected").asLong());
+                    assertNull(result.fact(),"P03 부족 시 후보 금지");
+                    assertEquals(exception.required("shortfall").asLong(),result.shortfallKrw(),"P03 실제 부족액");
+                });
             }
         }
         org.junit.jupiter.api.Assertions.assertAll("독립 금융 기대값과 실제 준비 결과",failures);
@@ -450,6 +460,23 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("FAILED",scope(s05,"BANK:LOAN").get("status"));
         assertNull(scope(s05,"BANK:LOAN").get("itemCount"));
         assertEquals("PARTIAL",scope(s05,"CARD:TRANSACTION").get("status"));
+        // 독립 예외 시나리오의 미연결/부분 조회를 분석 진입까지 검증한다.
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray());
+        for(var expected:fixture.required("personas")) {
+            String persona=expected.required("id").asText();
+            if(!"P04".equals(persona)&&!"P05".equals(persona)) continue;
+            Customer customer="P04".equals(persona)?p04:p05;
+            long deposit=jdbc.queryForObject("""
+                    SELECT t.id FROM bank_transaction t JOIN payday_setting s ON s.salary_account_id=t.account_id
+                    WHERE s.user_id=? AND t.category='SALARY' AND t.direction='IN'
+                    ORDER BY t.trans_date DESC,t.id DESC LIMIT 1
+                    """,Long.class,customer.id());
+            var blocked=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,customer.id(),deposit,
+                    expected.required("selected").asLong());
+            assertNull(blocked.fact(),persona+" 조회 미완료 시 후보 생성 금지");
+            assertNull(blocked.shortfallKrw(),persona+" 조회 미완료는 확정 부족액 아님");
+        }
         assertNull(data(read(p05,"/assets",200)).get("debtKrw"));
         assertEquals("INVALID_SCOPE",error(send(p05,"/syncs","bad-retry",
                 Map.of("consentIds",ids,"retryOfSyncId",parent,"retryScopes",List.of("BANK:ACCOUNT")),422)));
