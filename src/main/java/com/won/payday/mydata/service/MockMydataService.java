@@ -1,5 +1,6 @@
 package com.won.payday.mydata.service;
 
+import com.won.payday.global.validation.IdempotencyKey;
 import com.won.payday.global.domain.FinanceEnums.FinanceConnectionStatus;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -40,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** #16 모의 연결·조회 접수. 동일 고객 잠금 아래 변경 및 멱등 기록을 함께 저장한다. */
 @Service
 @RequiredArgsConstructor
-public class MockMydataService {
+public class MockMydataService implements MydataOperations {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONSENT = "CONSENT";
     private static final String SYNC = "SYNC";
@@ -57,6 +58,7 @@ public class MockMydataService {
                            List<String> consentIds, Map<String,Proof> proofs) {}
 
     @Transactional
+    @Override
     public Receipt<GrantResult> grant(long owner, String key, Grant input) {
         OffsetDateTime now=begin(owner,key);
         if(input==null || input.accepted()==null) throw bad(ErrorCode.INVALID_INPUT);
@@ -96,6 +98,7 @@ public class MockMydataService {
     }
 
     @Transactional
+    @Override
     public Receipt<Sync> sync(long owner,String key,SyncInput input) {
         OffsetDateTime now=begin(owner,key);
         if(input==null || input.consentIds()==null || input.consentIds().size()!=3
@@ -152,6 +155,7 @@ public class MockMydataService {
     }
 
     @Transactional
+    @Override
     public Sync getSync(long owner,String id) {
         OffsetDateTime now=begin(owner,null);
         Snapshot snap=read(findSync(owner,id),Snapshot.class);
@@ -162,6 +166,7 @@ public class MockMydataService {
     }
 
     @Transactional
+    @Override
     public Assets getAssets(long owner) {
         OffsetDateTime now=begin(owner,null);
         var active=currentConsentIds(owner,now);
@@ -340,7 +345,7 @@ public class MockMydataService {
         if(!row.getRequestFingerprint().equals(expected)) throw bad(ErrorCode.IDEMPOTENCY_CONFLICT);
     }
     private static String keyHash(String key) {
-        if(key==null || key.isBlank() || key.length()>128) throw bad(ErrorCode.INVALID_INPUT);
+        IdempotencyKey.requireValid(key);
         return MockSourceReplay.sha256(key);
     }
     private static String fingerprint(Object object) { return MockSourceReplay.sha256(JSON.writeValueAsString(object)); }

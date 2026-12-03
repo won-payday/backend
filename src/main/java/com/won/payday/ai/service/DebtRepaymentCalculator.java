@@ -1,5 +1,6 @@
 package com.won.payday.ai.service;
 
+import com.won.payday.global.domain.WonAmount;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -12,7 +13,7 @@ import java.util.Objects;
 
 /** 모의 견적의 출금액 및 동일 원금 대기 비용 검산. 실제 상환을 승인하지 않는다. */
 public final class DebtRepaymentCalculator {
-    public static final long MAX_KRW = 9_007_199_254_740_991L;
+    public static final long MAX_KRW = WonAmount.MAX_KRW;
     public static final String POLICY = "debt-mock-quote-v1";
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
@@ -153,7 +154,7 @@ public final class DebtRepaymentCalculator {
         return result;
     }
 
-    static boolean money(Long value) { return value != null && value >= 0 && value <= MAX_KRW; }
+    static boolean money(Long value) { return WonAmount.isValid(value); }
     static boolean positive(Long value) { return money(value) && value > 0; }
     static boolean rate(BigDecimal value) {
         return value != null && value.signum() >= 0 && value.compareTo(BigDecimal.ONE) <= 0;

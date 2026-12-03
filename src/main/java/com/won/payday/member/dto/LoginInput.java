@@ -1,5 +1,6 @@
 package com.won.payday.member.dto;
 
+import com.won.payday.global.validation.RequestFields;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -19,7 +20,7 @@ public record LoginInput(
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static LoginInput fromJson(Map<String, Object> fields) {
         // 숫자/boolean을 문자열로 자동 변환하거나 미지의 필드를 묵인하지 않는다.
-        if (fields == null || !fields.keySet().equals(Set.of("loginId", "password"))
+        if (!RequestFields.exactly(fields, Set.of("loginId", "password"))
                 || !(fields.get("loginId") instanceof String id)
                 || !(fields.get("password") instanceof String raw)) {
             throw new IllegalArgumentException("로그인 입력 형식 오류");

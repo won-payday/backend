@@ -1,5 +1,6 @@
 package com.won.payday.payday.dto;
 
+import com.won.payday.global.validation.RequestFields;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.won.payday.global.domain.FinanceEnums.PaydayShiftRule;
 import com.won.payday.global.exception.BusinessException;
@@ -24,8 +25,7 @@ public final class PayrollDtos {
                                 PaydayShiftRule paydayShiftRule) {
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static SettingsInput fromJson(Map<String,Object> values) {
-            if(values==null || !values.keySet().containsAll(Set.of("salaryAccountRef","livingAccountRef","employer","payday","notifications"))
-                    || !Set.of("salaryAccountRef","livingAccountRef","employer","payday","notifications","paydayShiftRule").containsAll(values.keySet())
+            if(!RequestFields.allowed(values, Set.of("salaryAccountRef","livingAccountRef","employer","payday","notifications"), Set.of("salaryAccountRef","livingAccountRef","employer","payday","notifications","paydayShiftRule"))
                     || !(values.get("salaryAccountRef") instanceof String salary)
                     || !(values.get("livingAccountRef") instanceof String living)
                     || !(values.get("employer") instanceof String employer)

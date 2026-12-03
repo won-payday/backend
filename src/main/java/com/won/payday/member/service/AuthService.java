@@ -13,11 +13,12 @@ import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-public class AuthService {
+public class AuthService implements CustomerLogin {
     private final PaydayUserRepository users;
     private final PasswordVerifier passwords;
     private final JwtTokenService tokens;
 
+    @Override
     public LoginData login(LoginInput input) {
         tokens.requireConfigured();
         try {

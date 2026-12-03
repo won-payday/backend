@@ -1,5 +1,6 @@
 package com.won.payday.expense.service;
 
+import com.won.payday.global.domain.WonAmount;
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.expense.domain.ExpenseSchedule;
@@ -17,8 +18,6 @@ import com.won.payday.global.domain.FinanceEnums.ExpenseConfirmationStatus;
 import com.won.payday.global.domain.FinanceEnums.ExpenseScheduleType;
 import com.won.payday.global.domain.FinanceEnums.ExpenseItemType;
 import com.won.payday.global.domain.FinanceEnums.ExpensePurpose;
-import com.won.payday.global.domain.FinanceEnums.CashflowSourceKind;
-import com.won.payday.global.domain.FinanceEnums.PlannedCashflowDirection;
 import com.won.payday.global.domain.FinanceEnums.ExpenseSourceType;
 import com.won.payday.global.domain.FinanceEnums.PaymentMethod;
 import com.won.payday.global.domain.FinanceEnums.PlannedCashflowSourceType;
@@ -43,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class RecurringExpenseService {
+public class RecurringExpenseService implements RecurringExpenses {
     private final MockMydataService mydata;
     private final BankAccountRepository bank;
     private final ExpenseScheduleRepository schedules;
@@ -52,15 +51,31 @@ public class RecurringExpenseService {
     private final SetupReceipts receipts;
     private final SetupMutationService mutation;
     private final JdbcTemplate jdbc;
+    private final ScheduledSecuritiesTransfers securities;
 
+    @Override
     @Transactional
     public Expenses read(long owner) {
         var verified=mydata.requireVerifiedSync(owner);
-        var result=new Expenses(list(owner),classification.unclear(owner));
+        var accounts=bank.findAllOwnedByUserId(owner);
+        var planned=flows.findAllOwnedByUserId(owner);
+        var institution=new java.util.ArrayList<Expense>();
+        planned.stream().filter(InstitutionExpenseMapper::sourceCandidate)
+            .map(p->InstitutionExpenseMapper.sourceExpense(owner,p,accounts)).forEach(institution::add);
+        for (var schedule:securities.read(owner,verified,planned)) {
+            var p=schedule.flow();
+            var date=p.getExpectedProcessingDate();
+            institution.add(new Expense(InstitutionExpenseMapper.sourceRef(owner,p.getId()),ItemType.SECURITIES_TRANSFER,"증권계좌 정기이체",null,
+                    p.getAmount(),p.getScheduledDate().getDayOfMonth(),"BANK",InstitutionExpenseMapper.accountRef(accounts,p.getPaymentAccountId()),
+                    Purpose.SAVING_INVESTMENT,true,date==null?"UNKNOWN":p.getCertainty().name(),
+                    date,"MOCK_SOURCE",p.getAmount(),date));
+        }
+        var result=new Expenses(list(owner,accounts,planned),institution,classification.unclear(owner));
         if(!verified.equals(mydata.requireVerifiedSync(owner))) throw new BusinessException(ErrorCode.SYNC_CONFLICT);
         return result;
     }
 
+    @Override
     @Transactional
     public Expenses patch(long owner,String key,ExpensesInput input) {
         var verified=mydata.requireVerifiedSync(owner);
@@ -78,6 +93,8 @@ public class RecurringExpenseService {
             PaymentMethod method = paymentMethod(edit.paymentMethod());
             ExpensePurpose purpose = ExpensePurpose.valueOf(edit.purpose().name());
             ExpenseItemType itemType = ExpenseItemType.valueOf(edit.itemType().name());
+            if (edit.active() && purpose != ExpensePurpose.LIVING && purpose != ExpensePurpose.OTHER)
+                throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "금융기관 일정은 조회 전용입니다. 생활비 또는 기타를 선택해 주세요.");
             // 세부 항목과 목적이 서로 다른 분류를 가리키면 저장하지 않는다.
             if(itemType.purpose()!=purpose) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "정기지출 항목과 목적이 맞지 않아요. 항목을 다시 선택해 주세요.");
@@ -92,30 +109,25 @@ public class RecurringExpenseService {
                 if(!edit.active()) throw invalid();
             } else {
                 schedule=existing.stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING)
-                    .filter(e->scheduleRef(owner,e).equals(edit.scheduleId())).findFirst().orElse(null);
+                    .filter(e->InstitutionExpenseMapper.scheduleRef(owner,e).equals(edit.scheduleId())).findFirst().orElse(null);
                 if(schedule==null) {
-                    origin=allFlows.stream().filter(RecurringExpenseService::sourceCandidate)
-                        .filter(p->sourceRef(owner,p.getId()).equals(edit.scheduleId())).findFirst()
-                        .orElseThrow(()->new BusinessException(ErrorCode.NOT_FOUND));
-                    // 원천 일정 그대로 확인만 하는 경우 고객 수정안을 불필요하게 만들지 않는다.
-                    var current=sourceExpense(owner,origin,accounts);
-                    if(Objects.equals(current.itemName(),label) && current.itemType()==edit.itemType()
-                        && Objects.equals(current.counterpartyLabel(),counterparty) && Objects.equals(current.amountKrw(),edit.amountKrw())
-                        && current.dueDay()==edit.dueDay() && current.paymentMethod().equals(method.name())
-                        && Objects.equals(current.paymentAccountRef(),edit.paymentAccountRef()) && current.purpose()==edit.purpose()
-                        && edit.active()) continue;
-                    schedule=ExpenseSchedule.forRecurring(owner);
-                    schedule.setOriginCashflowId(origin.getId());
+                    if (allFlows.stream().anyMatch(p->InstitutionExpenseMapper.sourceRef(owner,p.getId()).equals(edit.scheduleId())
+                            && (InstitutionExpenseMapper.sourceCandidate(p) || p.getAutoTransferId()!=null)))
+                        throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "금융기관 일정은 조회 전용입니다.");
+                    throw new BusinessException(ErrorCode.NOT_FOUND);
                 } else if(schedule.getOriginCashflowId()!=null) {
+                    if (edit.active()) throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "금융기관 일정은 조회 전용입니다.");
                     Long originId=schedule.getOriginCashflowId();
                     origin=allFlows.stream().filter(p->Objects.equals(p.getId(),originId)).findFirst().orElseThrow(()->conflict());
                 }
             }
+            if (schedule.getId()!=null && !manualPurpose(schedule.getPurpose())
+                    && (edit.active() || schedule.getPurpose()!=purpose))
+                throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "이전 금융 일정은 저장된 분류를 유지한 채 비활성화할 수 있습니다.");
             // 명시적인 새 고객 등록은 동일 이름/금액/납부일이어도 허용한다.
             // 네트워크 재전송만 기존 Idempotency-Key로 중복 방지한다.
-            if(origin!=null && !sourceCandidate(origin) && edit.active()) throw conflict(); // 종료된 원천은 재활성화/수정 불가, 비활성화는 가능.
             if(schedule.getPaymentCardId()!=null) throw conflict(); // 카드 사용 자체와 결제계좌 출금은 구분한다.
-            if(origin!=null && (purpose!=sourcePurpose(origin) || itemType!=sourceItemType(origin))) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
+            if(origin!=null && (purpose!=InstitutionExpenseMapper.sourcePurpose(origin) || itemType!=InstitutionExpenseMapper.sourceItemType(origin))) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "조회된 금융 일정의 종류는 유지해 주세요. 다른 목적은 새 지출로 등록할 수 있습니다.");
             boolean differs=schedule.getId()==null
                 || !Objects.equals(schedule.getAmount(),edit.amountKrw()) || !Objects.equals(schedule.getDayOfMonth(),edit.dueDay())
@@ -135,29 +147,17 @@ public class RecurringExpenseService {
                 && Objects.equals(open.getFirst().getPaymentAccountId(),account.getId());
             if(!differs && (edit.active()?alreadyProjected:open.isEmpty())) {
                 if(labelsDiffer) {
-                    schedule.setName(label);
-                    schedule.setItemType(itemType);
-                    schedule.setCounterpartyLabel(counterparty);
+                    schedule.rename(label, itemType, counterparty);
                     schedules.saveAndFlush(schedule);
                 }
                 continue;
             }
             // 종료된 원천의 수정안은 비활성화할 수 있다. 실제 처리·참조가 있는 행은 보존한다.
-            boolean retiredOverride=origin!=null && terminalOrigin(origin) && !edit.active();
+            boolean retiredOverride=origin!=null && InstitutionExpenseMapper.terminalOrigin(origin) && !edit.active();
             if(!retiredOverride && (open.size()>1 || open.stream().anyMatch(f->!editable(f)))) throw conflict();
             boolean sameDate=schedule.getId()!=null && Objects.equals(schedule.getDayOfMonth(),edit.dueDay());
-            schedule.setName(label);
-            schedule.setAmount(edit.amountKrw());
-            schedule.setDayOfMonth(edit.dueDay());
-            schedule.setPaymentAccountId(account.getId());
-            schedule.setPaymentMethod(method);
-            schedule.setPurpose(purpose);
-            schedule.setItemType(itemType);
-            schedule.setCounterpartyLabel(counterparty);
-            schedule.setSourceType(ExpenseSourceType.USER_INPUT);
-            schedule.setConfirmationStatus(ExpenseConfirmationStatus.CONFIRMED);
-            schedule.setActive(edit.active());
-            if(schedule.getStartDate()==null) schedule.setStartDate(anchor);
+            schedule.rename(label, itemType, counterparty);
+            schedule.confirmRecurring(edit.amountKrw(), edit.dueDay(), account.getId(), method, purpose, edit.active(), anchor);
             schedules.saveAndFlush(schedule);
             if(!edit.active()) {
                 open.stream().filter(this::editable)
@@ -220,34 +220,27 @@ public class RecurringExpenseService {
         return read(owner);
     }
 
-    public List<Expense> list(long owner) {
-        var accounts=bank.findAllOwnedByUserId(owner);
+    private List<Expense> list(long owner,List<BankAccount> accounts,List<PlannedCashflow> planned) {
         var recurring=schedules.findAllOwnedByUserId(owner).stream()
             .filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING).toList();
-        var overridden=recurring.stream().map(ExpenseSchedule::getOriginCashflowId).filter(Objects::nonNull)
-            .collect(java.util.stream.Collectors.toSet());
         var result=new java.util.ArrayList<Expense>();
-        var planned=flows.findAllOwnedByUserId(owner);
         recurring.forEach(e->{
             var open=planned.stream().filter(p->Objects.equals(e.getId(),p.getExpenseScheduleId())
                 && p.getStatus()==PlannedCashflowStatus.SCHEDULED).toList();
             var current=open.size()==1?open.getFirst():null;
             var original=e.getOriginCashflowId()==null?null:planned.stream()
                 .filter(p->Objects.equals(p.getId(),e.getOriginCashflowId())).findFirst().orElseThrow(()->conflict());
-            boolean retired=original!=null && terminalOrigin(original);
+            boolean retired=original!=null && InstitutionExpenseMapper.terminalOrigin(original);
             // 기존 수정안의 세부 항목이 비어 있으면 연결된 원천 일정의 종류를 그대로 보여준다.
-            ExpenseItemType item=e.getItemType()!=null?e.getItemType():original==null?null:sourceItemType(original);
-            result.add(new Expense(scheduleRef(owner,e),item==null?null:ItemType.valueOf(item.name()),
+            ExpenseItemType item=e.getItemType()!=null?e.getItemType():original==null?null:InstitutionExpenseMapper.sourceItemType(original);
+            result.add(new Expense(InstitutionExpenseMapper.scheduleRef(owner,e),item==null?null:ItemType.valueOf(item.name()),
                 e.getName(),e.getCounterpartyLabel(),e.getAmount(),e.getDayOfMonth(),
-                e.getPaymentMethod().name(),accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
+                e.getPaymentMethod().name(),InstitutionExpenseMapper.accountRef(accounts,e.getPaymentAccountId()),Purpose.valueOf(e.getPurpose().name()),
                 Boolean.TRUE.equals(e.getActive())&&!retired,retired||e.getAmount()==null||current==null||current.getExpectedProcessingDate()==null?"UNKNOWN":current.getCertainty().name(),
                 retired||current==null?null:current.getExpectedProcessingDate(),
                 original!=null?"CUSTOMER_OVERRIDE":e.getSourceType()==ExpenseSourceType.USER_INPUT?"CUSTOMER_INPUT":"MOCK_SOURCE",
                 original==null?null:original.getAmount(),original==null?null:original.getExpectedProcessingDate()));
         });
-        // 모의 기관의 기존 미납 예정 출금도 표시한다. 고객 수정이 생기면 같은 ID의 수정안으로 대체한다.
-        planned.stream().filter(RecurringExpenseService::sourceCandidate)
-            .filter(p->!overridden.contains(p.getId())).map(p->sourceExpense(owner,p,accounts)).forEach(result::add);
         return List.copyOf(result);
     }
 
@@ -258,12 +251,12 @@ public class RecurringExpenseService {
         return schedules.findAllOwnedByUserId(owner).stream().filter(e->e.getScheduleType()==ExpenseScheduleType.RECURRING && Boolean.TRUE.equals(e.getActive()))
             .filter(e->e.getEndDate()==null || !e.getEndDate().isBefore(anchor))
             .filter(e->e.getOriginCashflowId()==null || planned.stream().noneMatch(p->
-                Objects.equals(p.getId(),e.getOriginCashflowId()) && terminalOrigin(p)))
+                Objects.equals(p.getId(),e.getOriginCashflowId()) && InstitutionExpenseMapper.terminalOrigin(p)))
             .allMatch(e->e.getAmount()!=null && e.getDayOfMonth()!=null && e.getPurpose()!=null
                 && e.getConfirmationStatus()==ExpenseConfirmationStatus.CONFIRMED
                 && (e.getPaymentMethod()==PaymentMethod.BANK || e.getPaymentMethod()==PaymentMethod.CARD) && e.getPaymentCardId()==null
                 && accounts.stream().anyMatch(a->Objects.equals(a.getId(),e.getPaymentAccountId()) && PayrollSettingsService.eligible(a,verified))
-                && (e.getOriginCashflowId()==null || planned.stream().anyMatch(p->Objects.equals(p.getId(),e.getOriginCashflowId()) && sourceCandidate(p)))
+                && (e.getOriginCashflowId()==null || planned.stream().anyMatch(p->Objects.equals(p.getId(),e.getOriginCashflowId()) && InstitutionExpenseMapper.sourceCandidate(p)))
                 && planned.stream().filter(p->Objects.equals(p.getExpenseScheduleId(),e.getId())
                     && p.getStatus()!=PlannedCashflowStatus.CANCELLED && p.getStatus()!=PlannedCashflowStatus.PAID).count()==1
                 && planned.stream().anyMatch(p->Objects.equals(p.getExpenseScheduleId(),e.getId())
@@ -276,59 +269,9 @@ public class RecurringExpenseService {
         if("CARD".equals(value)) return PaymentMethod.CARD;
         throw new BusinessException(ErrorCode.INVALID_SCHEDULE,"결제수단과 실제 출금 예정 계좌를 확인해 주세요.");
     }
-    private static String accountRef(List<BankAccount> accounts,Long id) {
-        return accounts.stream().filter(a->Objects.equals(a.getId(),id)).map(BankAccount::getSourceAccountKey).findFirst().orElse(null);
+    private static boolean manualPurpose(ExpensePurpose purpose) {
+        return purpose == ExpensePurpose.LIVING || purpose == ExpensePurpose.OTHER;
     }
-    private static String sourceRef(long owner,long id) { return SetupReferences.ref(owner,"expense-source",id); }
-    private static String scheduleRef(long owner,ExpenseSchedule e) {
-        return e.getOriginCashflowId()==null?SetupReferences.ref(owner,"expense",e.getId()):sourceRef(owner,e.getOriginCashflowId());
-    }
-    private static boolean sourceCandidate(PlannedCashflow f) {
-        return f.getDirection()==PlannedCashflowDirection.OUT && f.getStatus()==PlannedCashflowStatus.SCHEDULED
-            && f.getExpenseScheduleId()==null && f.getScheduledDate()!=null && f.getPaymentAccountId()!=null
-            && (f.getSourceKind()==CashflowSourceKind.LOAN || f.getSourceKind()==CashflowSourceKind.CARD
-                || f.getSourceKind()==CashflowSourceKind.SAVINGS
-                || f.getSourceKind()==CashflowSourceKind.AUTO_TRANSFER && f.getSavingsContractId()!=null);
-    }
-    private static boolean terminalOrigin(PlannedCashflow f) {
-        return f.getDirection()==PlannedCashflowDirection.OUT && f.getExpenseScheduleId()==null
-                && (f.getStatus()==PlannedCashflowStatus.PAID || f.getStatus()==PlannedCashflowStatus.CANCELLED)
-                && (f.getSourceKind()==CashflowSourceKind.LOAN || f.getSourceKind()==CashflowSourceKind.CARD
-                    || f.getSourceKind()==CashflowSourceKind.SAVINGS
-                    || f.getSourceKind()==CashflowSourceKind.AUTO_TRANSFER && f.getSavingsContractId()!=null);
-    }
-    private static ExpensePurpose sourcePurpose(PlannedCashflow f) {
-        return switch(f.getSourceKind()) {
-            case LOAN -> ExpensePurpose.DEBT;
-            case CARD -> ExpensePurpose.CARD;
-            case SAVINGS, AUTO_TRANSFER -> ExpensePurpose.SAVING_INVESTMENT;
-            default -> throw conflict();
-        };
-    }
-    private static ExpenseItemType sourceItemType(PlannedCashflow f) {
-        return switch(sourcePurpose(f)) {
-            case DEBT -> ExpenseItemType.LOAN_INSTALLMENT;
-            case CARD -> ExpenseItemType.CARD_BILL;
-            case SAVING_INVESTMENT -> ExpenseItemType.SAVINGS_AUTO_DEPOSIT;
-            default -> throw conflict();
-        };
-    }
-    private static Expense sourceExpense(long owner,PlannedCashflow f,List<BankAccount> accounts) {
-        ExpensePurpose purpose=sourcePurpose(f);
-        String label=switch(purpose) {
-            case DEBT -> "대출 상환금";
-            case CARD -> "카드대금";
-            case SAVING_INVESTMENT -> "저축·투자 납입금";
-            default -> throw conflict();
-        };
-        // 금융기관 원천 일정의 받는 분은 기관 정보라 표시하지 않는다(null).
-        return new Expense(sourceRef(owner,f.getId()),ItemType.valueOf(sourceItemType(f).name()),label,null,
-            f.getAmount(),f.getScheduledDate().getDayOfMonth(),
-            purpose==ExpensePurpose.CARD?"CARD":"BANK",accountRef(accounts,f.getPaymentAccountId()),
-            Purpose.valueOf(purpose.name()),true,f.getAmount()==null||f.getExpectedProcessingDate()==null?"UNKNOWN":f.getCertainty().name(),
-            f.getExpectedProcessingDate(),"MOCK_SOURCE",f.getAmount(),f.getExpectedProcessingDate());
-    }
-
     private boolean editable(PlannedCashflow f) {
         return f.getStatus()==PlannedCashflowStatus.SCHEDULED && unreferenced(f);
     }
@@ -350,7 +293,7 @@ public class RecurringExpenseService {
     private static void validate(ExpenseEdit e) {
         if(e==null || e.itemType()==null || e.itemName()==null || e.itemName().isBlank() || e.itemName().length()>100
             || e.counterpartyLabel()!=null && e.counterpartyLabel().length()>100
-            || e.amountKrw()==null || e.amountKrw()<0 || e.amountKrw()>9007199254740991L
+            || e.amountKrw()==null || e.amountKrw()<0 || e.amountKrw()>WonAmount.MAX_KRW
             || e.dueDay()==null || e.dueDay()<1 || e.dueDay()>31 || e.active()==null || e.purpose()==null
             || (e.scheduleId()!=null && e.scheduleId().isBlank())) throw new BusinessException(ErrorCode.INVALID_SCHEDULE);
     }

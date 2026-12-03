@@ -1,6 +1,6 @@
 package com.won.payday.ai.dto;
 
-import static com.won.payday.payday.dto.SalaryDtos.MAX_KRW;
+import static com.won.payday.global.domain.WonAmount.MAX_KRW;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;

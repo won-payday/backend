@@ -1,5 +1,6 @@
 package com.won.payday.member;
 
+import com.won.payday.support.ReviewDatabase;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -46,11 +47,7 @@ class AuthPostgresIntegrationTest {
 
     @DynamicPropertySource
     static void isolatedDb(DynamicPropertyRegistry registry) {
-        String url = System.getenv("PAYDAY_JPA_TEST_DB_URL");
-        if (!"jdbc:postgresql://localhost:5432/payday_seed_review".equals(url)
-                && !"jdbc:postgresql://127.0.0.1:5432/payday_seed_review".equals(url)) {
-            throw new IllegalStateException("격리된 로컬 payday_seed_review만 허용");
-        }
+        String url = ReviewDatabase.url();
         String user = System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password = System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
         if (user == null || password == null) throw new IllegalStateException("격리 DB 계정 필요");

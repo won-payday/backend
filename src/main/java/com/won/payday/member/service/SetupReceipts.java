@@ -1,5 +1,6 @@
 package com.won.payday.member.service;
 
+import com.won.payday.global.validation.IdempotencyKey;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.mydata.domain.FinanceAccessRequest;
@@ -25,7 +26,7 @@ public class SetupReceipts {
     public static String hash(Object input) { return MockSourceReplay.sha256(JSON.writeValueAsString(input)); }
 
     public static String keyHash(String key) {
-        if(key==null || key.isBlank() || key.length()>128) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        IdempotencyKey.requireValid(key);
         return MockSourceReplay.sha256(key);
     }
 

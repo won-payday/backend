@@ -25,7 +25,6 @@ import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -42,12 +41,10 @@ import org.hibernate.type.SqlTypes;
     "(purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER'))" + " AND " +
     "(origin_cashflow_id IS NULL OR schedule_type = 'RECURRING')")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExpenseSchedule {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Setter(AccessLevel.NONE)
     @Column(name = "id", nullable = false)
     private Long id;
 
@@ -110,7 +107,6 @@ public class ExpenseSchedule {
     private Long originCashflowId;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "origin_cashflow_id", insertable = false, updatable = false)
     private PlannedCashflow originCashflowRef;
@@ -129,27 +125,45 @@ public class ExpenseSchedule {
     private Boolean active;
 
     public static ExpenseSchedule forRecurring(long owner) {
-        var schedule=new ExpenseSchedule();
-        schedule.setUserId(owner);
-        schedule.setScheduleType(ExpenseScheduleType.RECURRING);
+        var schedule = new ExpenseSchedule();
+        schedule.userId = owner;
+        schedule.scheduleType = ExpenseScheduleType.RECURRING;
         return schedule;
+    }
+
+    public void rename(String name, ExpenseItemType type, String counterparty) {
+        this.name = name;
+        this.itemType = type;
+        this.counterpartyLabel = counterparty;
+    }
+
+    public void confirmRecurring(long amount, int day, Long accountId, PaymentMethod method,
+                                 ExpensePurpose purpose, boolean active, LocalDate anchor) {
+        this.amount = amount;
+        this.dayOfMonth = day;
+        this.paymentAccountId = accountId;
+        this.paymentMethod = method;
+        this.purpose = purpose;
+        this.sourceType = ExpenseSourceType.USER_INPUT;
+        this.confirmationStatus = ExpenseConfirmationStatus.CONFIRMED;
+        this.active = active;
+        if (startDate == null) {
+            startDate = anchor;
+        }
     }
 
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false, insertable = false, updatable = false)
     private PaydayUser userRef;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "payment_account_id", nullable = true, insertable = false, updatable = false)
     private BankAccount paymentAccountRef;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "payment_card_id", nullable = true, insertable = false, updatable = false)
     private Card paymentCardRef;

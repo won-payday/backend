@@ -1,5 +1,6 @@
 package com.won.payday.global.domain;
 
+import com.won.payday.support.ReviewDatabase;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
@@ -29,11 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class HibernateSchemaCreationTest {
     @DynamicPropertySource
     static void emptyLocalDatabase(DynamicPropertyRegistry registry) throws Exception {
-        String url = System.getenv("PAYDAY_JPA_TEST_DB_URL");
-        if (!"jdbc:postgresql://localhost:5432/payday_seed_review".equals(url)
-                && !"jdbc:postgresql://127.0.0.1:5432/payday_seed_review".equals(url)) {
-            throw new IllegalStateException("격리된 로컬 payday_seed_review만 허용");
-        }
+        String url = ReviewDatabase.url();
         String user = System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password = System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
         if (user == null || password == null) throw new IllegalStateException("검증 DB 계정 필요");

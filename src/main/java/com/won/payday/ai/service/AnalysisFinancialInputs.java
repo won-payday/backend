@@ -7,7 +7,11 @@ import static com.won.payday.ai.service.V5ReservationProjection.row;
 import com.won.payday.ai.contract.V5WireGuard.AllowedOptionRange;
 import com.won.payday.ai.dto.FinancialSnapshot;
 import com.won.payday.ai.service.V5RequestAssembler.Scope;
+import com.won.payday.expense.repository.PlannedCashflowRepository;
+import com.won.payday.expense.service.ScheduledSecuritiesTransfers;
+import com.won.payday.global.domain.FinanceEnums.Certainty;
 import com.won.payday.member.service.OnboardingService;
+import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -34,11 +38,15 @@ class AnalysisFinancialInputs {
     private final V5CashflowProjection cashflow;
     private final V5DebtAnalysis debts;
     private final V5SavingInvestmentAnalysis investments;
+    private final MockMydataService mydata;
+    private final PlannedCashflowRepository planned;
+    private final ScheduledSecuritiesTransfers securities;
     private final LocalDate comparisonEnd;
 
     AnalysisFinancialInputs(OnboardingService onboarding, VerifiedTransactionReader verified,
                             FinancialDataQueryService query, V5RequestAssembler assembler,
                             V5CashflowProjection cashflow, V5DebtAnalysis debts, V5SavingInvestmentAnalysis investments,
+                            MockMydataService mydata, PlannedCashflowRepository planned, ScheduledSecuritiesTransfers securities,
                             @Value("${payday.analysis.comparison-end-date:}") String comparisonEnd) {
         this.onboarding = onboarding;
         this.verified = verified;
@@ -47,6 +55,9 @@ class AnalysisFinancialInputs {
         this.cashflow = cashflow;
         this.debts = debts;
         this.investments = investments;
+        this.mydata = mydata;
+        this.planned = planned;
+        this.securities = securities;
         this.comparisonEnd = comparisonEnd.isBlank() ? null : LocalDate.parse(comparisonEnd);
     }
 
@@ -63,12 +74,16 @@ class AnalysisFinancialInputs {
         var refs = new V5References(owner, scope.runId(), scope.dataVersion(), scope.asOf());
         refs.restore(work.aliases());
         assembler.registerSources(scope, snapshot, refs);
-        var prepared = prepare(work, scope, snapshot, refs, batch);
+        var proof = mydata.requireVerifiedSync(owner);
+        if (!proof.syncId().equals(batch.syncId())) return new Loaded(work.aliases(), null, null);
+        var scheduled = securities.read(owner, proof, planned.findAllOwnedByUserId(owner));
+        var prepared = prepare(work, scope, snapshot, refs, batch, scheduled);
         return new Loaded(refs.save(), prepared, batch.syncId());
     }
 
     private AnalysisWorkflow.Prepared prepare(AnalysisRunStore.Work work, Scope scope, FinancialSnapshot data,
-                                               V5References refs, VerifiedTransactionReader.Batch batch) {
+                                               V5References refs, VerifiedTransactionReader.Batch batch,
+                                               List<ScheduledSecuritiesTransfers.Schedule> scheduled) {
         var today = scope.asOf().atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate();
         var salary = data.bankTransactions().stream().filter(t -> Objects.equals(t.id(), work.deposit()))
                 .findFirst().orElse(null);
@@ -110,20 +125,78 @@ class AnalysisFinancialInputs {
         var required = requiredOptions(combined, baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
         if (required == null) return null;
         var options = new ArrayList<>(required);
+        var recurringInvestment = recurringInvestmentOptions(data, scheduled, refs, today, next, salary.accountId());
+        if (recurringInvestment == null) return null;
+        for (var transfer : recurringInvestment) {
+            long debit = amount(transfer.get("new_allocation_krw"));
+            if (debit > remaining) return null;
+            remaining -= debit;
+            options.add(transfer);
+        }
+        combined.put("global_constraints", recurringInvestment.stream().map(o ->
+                row("constraint_id", o.get("option_id"), "scope", "GLOBAL", "owner_agent", null, "scenario_id", null,
+                        "description", "기관에 등록된 이 증권계좌 정기이체의 신규 재원을 투자 배분에 포함해야 합니다.",
+                        "evidence_ids", o.get("evidence_ids"))).toList());
+        var combinedAmounts = new LinkedHashMap<>(object(combined.get("facts")));
+        combinedAmounts.put("mandatory_need_krw", work.budget() - remaining);
+        combined.put("facts", combinedAmounts);
+        combined.put("discretionary_krw", remaining);
+        combined.put("evidence_ids", refs.evidenceIds().stream().sorted().toList());
         if (remaining > 0) options.add(hold("EXTRA_CASH_RESERVE", refs.ref("bank", salary.accountId()), remaining,
                 1L, baseline.evidenceIds()));
+        var calculations = new ArrayList<>(sections.calculationResults());
+        for (var option : options) {
+            String id = strings(option.get("calculation_refs")).getFirst();
+            calculations.add(row("request_id", id, "calculation_id", id, "context", context, "status", "VERIFIED",
+                    "amount_krw", option.get("new_allocation_krw"), "effects", List.of(), "option", null,
+                    "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", option.get("evidence_ids")));
+        }
         for (var option : rows(combined.get("options"))) {
             // 약정·호가 검산기가 정확히 계산한 금액·일자만 이 경로에서 선택할 수 있다.
-            if ("VALID".equals(option.get("validation_status")) && option.get("amount_range") != null)
+            if ("VALID".equals(option.get("validation_status")) && option.get("amount_range") != null
+                    && amount(option.get("new_allocation_krw")) <= remaining)
                 options.add(exactOption(option));
         }
         combined.put("options", options.stream().filter(o -> o.get("amount_range") != null).toList());
         var merged = new V5RequestAssembler.Sections(sections.completedSalaryCycles(), sections.plannedFlows(),
                 sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
-                sections.savingInvestment(), work.budget(), combined, sections.calculationResults());
+                sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
         return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of());
+    }
+
+    static List<Map<String,Object>> recurringInvestmentOptions(FinancialSnapshot data,
+            List<ScheduledSecuritiesTransfers.Schedule> scheduled, V5References refs,
+            LocalDate today, LocalDate next, long salaryAccountId) {
+        var options = new ArrayList<Map<String,Object>>();
+        var occurrences = new java.util.HashSet<List<Object>>();
+        for (var transfer : scheduled) {
+            var flow = transfer.flow();
+            LocalDate processing = flow.getExpectedProcessingDate();
+            LocalDate due = processing == null ? flow.getScheduledDate() : processing;
+            if (!due.isBefore(next)) continue;
+            if (due.isBefore(today) || processing == null || flow.getCertainty() != Certainty.CONFIRMED
+                    || !Objects.equals(flow.getPaymentAccountId(), salaryAccountId)
+                    || !occurrences.add(List.of(flow.getAutoTransferId(), flow.getScheduledDate()))
+                    || data.transactionMatches().stream().anyMatch(m -> Objects.equals(m.plannedCashflowId(), flow.getId())
+                            && !"REJECTED".equals(m.matchStatus()))
+                    || data.fundReservations().stream().anyMatch(r -> Objects.equals(r.plannedCashflowId(), flow.getId())
+                            && !"RELEASED".equals(r.status()))) return null;
+            String flowRef = refs.ref("flow", flow.getId());
+            int day = refs.day(due);
+            long amount = flow.getAmount();
+            var option = option("SECURITIES_DEPOSIT", refs.ref("bank", flow.getPaymentAccountId()), amount, amount,
+                    refs.evidence(flowRef, "MOCK_BANK", day, "confirmed", "증권계좌 정기이체 예정"));
+            option.put("option_id", AnalysisCandidateVerifier.SCHEDULED_SECURITIES_PREFIX + flowRef);
+            option.put("target_ref", refs.ref("securities", transfer.securitiesAccountId()));
+            option.put("execution_day", day);
+            option.put("deadline_day", day);
+            option.put("execution_total_krw", amount);
+            option.put("conditions", List.of("기관의 기존 정기이체에 배정하는 금액입니다. 별도 입금이나 매수를 실행하지 않습니다."));
+            options.add(option);
+        }
+        return options;
     }
 
     static LocalDate nextPayday(LocalDate today, LocalDate credited, FinancialSnapshot.PaydaySettingRow setting) {
@@ -192,7 +265,8 @@ class AnalysisFinancialInputs {
     }
 
     private static Rule rule(Map<String,Object> option) {
-        boolean required = Set.of("LIVING_RESERVE", "REQUIRED_PAYMENT").contains(option.get("purpose"));
+        boolean required = Set.of("LIVING_RESERVE", "REQUIRED_PAYMENT").contains(option.get("purpose"))
+                || AnalysisCandidateVerifier.isScheduledSecurities(option);
         if (option.get("amount_range") == null) return new Rule(null, option, required);
         var range = object(option.get("amount_range"));
         var limits = new AllowedOptionRange((String) option.get("option_id"), (String) option.get("alternative_group"),

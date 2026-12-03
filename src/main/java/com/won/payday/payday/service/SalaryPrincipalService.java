@@ -1,6 +1,6 @@
 package com.won.payday.payday.service;
 
-import static com.won.payday.payday.dto.SalaryDtos.MAX_KRW;
+import com.won.payday.global.domain.WonAmount;
 
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class SalaryPrincipalService {
+public class SalaryPrincipalService implements SalaryLookup {
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final String WOORI_BANK = "0010001";
 
@@ -53,6 +53,7 @@ public class SalaryPrincipalService {
     private record AvailableSalary(BankTransaction transaction, Salary response) {}
 
     @Transactional
+    @Override
     public Salary get(long owner, String salaryId) {
         return inspect(owner, salaryId).response();
     }
@@ -145,7 +146,7 @@ public class SalaryPrincipalService {
     }
 
     private static boolean money(Long value) {
-        return value != null && value >= 0 && value <= MAX_KRW;
+        return WonAmount.isValid(value);
     }
 
     private static BusinessException notFound() {

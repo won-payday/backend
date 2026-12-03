@@ -1,5 +1,6 @@
 package com.won.payday.global.domain;
 
+import com.won.payday.support.ReviewDatabase;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.ai.service.FinancialDataQueryService;
 import com.won.payday.ai.service.V5CashflowProjection;
@@ -91,11 +92,7 @@ class SeedJpaReadIntegrationTest {
 
     @DynamicPropertySource
     static void localDatabase(DynamicPropertyRegistry registry) {
-        String url = System.getenv("PAYDAY_JPA_TEST_DB_URL");
-        if (!"jdbc:postgresql://localhost:5432/payday_seed_review".equals(url)
-            && !"jdbc:postgresql://127.0.0.1:5432/payday_seed_review".equals(url)) {
-            throw new IllegalStateException("개인 또는 격리 CI의 payday_seed_review DB만 사용 가능");
-        }
+        String url = ReviewDatabase.url();
         String username = System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password = System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
         if (username == null || password == null) {

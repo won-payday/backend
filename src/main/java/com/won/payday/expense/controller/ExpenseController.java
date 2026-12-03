@@ -1,11 +1,12 @@
 package com.won.payday.expense.controller;
 
+import com.won.payday.global.validation.IdempotencyKey;
 import com.won.payday.expense.dto.ExpenseDtos.Classification;
 import com.won.payday.expense.dto.ExpenseDtos.Classify;
 import com.won.payday.expense.dto.ExpenseDtos.Expenses;
 import com.won.payday.expense.dto.ExpenseDtos.ExpensesInput;
-import com.won.payday.expense.service.ExpenseClassificationService;
-import com.won.payday.expense.service.RecurringExpenseService;
+import com.won.payday.expense.service.TransactionClassification;
+import com.won.payday.expense.service.RecurringExpenses;
 import com.won.payday.global.response.ApiResponse;
 import com.won.payday.global.security.CustomerPrincipal;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -23,11 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1")
-@SecurityRequirement(name="bearerAuth")
+@SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
 public class ExpenseController {
-    private final RecurringExpenseService expenses;
-    private final ExpenseClassificationService classification;
+    private final RecurringExpenses expenses;
+    private final TransactionClassification classification;
 
     @GetMapping("/expenses")
     public ApiResponse<Expenses> read(@AuthenticationPrincipal CustomerPrincipal customer) {
@@ -36,13 +37,14 @@ public class ExpenseController {
 
     @PatchMapping("/expenses")
     public ApiResponse<Expenses> patch(@AuthenticationPrincipal CustomerPrincipal customer,
-            @RequestHeader(value="Idempotency-Key",required=false) String key,@Valid @RequestBody ExpensesInput input) {
-        return ApiResponse.ok(expenses.patch(customer.userId(),key,input));
+        @RequestHeader(value = IdempotencyKey.HEADER, required = false) String key,
+        @Valid @RequestBody ExpensesInput input) {
+        return ApiResponse.ok(expenses.patch(customer.userId(), key, input));
     }
 
     @PutMapping("/transactions/{transactionId}/classification")
     public ApiResponse<Classification> classify(@AuthenticationPrincipal CustomerPrincipal customer,
-            @PathVariable String transactionId,@Valid @RequestBody Classify input) {
-        return ApiResponse.ok(classification.classify(customer.userId(),transactionId,input.category()));
+        @PathVariable String transactionId, @Valid @RequestBody Classify input) {
+        return ApiResponse.ok(classification.classify(customer.userId(), transactionId, input.category()));
     }
 }

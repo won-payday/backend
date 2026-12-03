@@ -35,7 +35,9 @@
         "sourceType": "MOCK_SOURCE",
         "sourceAmountKrw": null,
         "sourceExpectedProcessingDate": null
-      },
+      }
+    ],
+    "institutionSchedules": [
       {
         "scheduleId": "example-card-source",
         "itemType": "CARD_BILL",

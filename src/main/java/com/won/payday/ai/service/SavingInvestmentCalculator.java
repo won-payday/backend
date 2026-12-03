@@ -1,5 +1,6 @@
 package com.won.payday.ai.service;
 
+import com.won.payday.global.domain.WonAmount;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -11,7 +12,7 @@ import java.util.Set;
 /** 적금 계산의 금액·기간·실적 검산. 고객 약정 및 조회 근거 확인은 호출부 책임이다. */
 public final class SavingInvestmentCalculator {
     public static final String POLICY = "saving-installment-v1";
-    public static final long MAX_KRW = 9_007_199_254_740_991L;
+    public static final long MAX_KRW = WonAmount.MAX_KRW;
 
     public record Deposit(String ref, LocalDate day, Long principal, boolean completed) {}
     public record Interest(long daySum, long preTax, Long afterTax) {}
@@ -95,7 +96,7 @@ public final class SavingInvestmentCalculator {
         }
         return total;
     }
-    public static boolean money(Long value) { return value!=null && value>=0 && value<=MAX_KRW; }
+    public static boolean money(Long value) { return WonAmount.isValid(value); }
     public static boolean positive(Long value) { return money(value)&&value>0; }
     public static boolean rate(BigDecimal rate) { return rate!=null&&rate.signum()>=0&&rate.compareTo(BigDecimal.ONE)<=0; }
 }

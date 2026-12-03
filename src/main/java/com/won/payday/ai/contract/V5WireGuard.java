@@ -1,5 +1,6 @@
 package com.won.payday.ai.contract;
 
+import com.won.payday.global.domain.WonAmount;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.math.BigDecimal;
@@ -221,7 +222,7 @@ public class V5WireGuard {
                                      Long executionDay,Set<String> evidenceIds) {
         public AllowedOptionRange {
             require(optionId != null && category != null && accountRef != null
-                    && minKrw > 0 && maxKrw >= minKrw && maxKrw <= 9007199254740991L
+                    && minKrw > 0 && maxKrw >= minKrw && maxKrw <= WonAmount.MAX_KRW
                     && stepKrw > 0, "서버 배분 범위 오류");
             require(evidenceIds != null && !evidenceIds.isEmpty(),"서버 옵션 근거 누락");
             if (Set.of("LIVING_RESERVE","REQUIRED_PAYMENT").contains(category)) {

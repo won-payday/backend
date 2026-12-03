@@ -17,7 +17,7 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Service;
 
 @Service
-public class AnalysisRunService {
+public class AnalysisRunService implements AnalysisRunCommands {
     private static final Issue DISABLED = new Issue(ErrorCode.AI_DISABLED.getCode(), ErrorCode.AI_DISABLED.getMessage(), false);
     private static final Issue INPUTS_UNVERIFIED = new Issue("ANALYSIS_INPUTS_UNVERIFIED",
             "공통 재무 자료와 후보 검증에 필요한 계산 기준을 확인할 수 없습니다.", false);
@@ -42,6 +42,7 @@ public class AnalysisRunService {
         this.model = model;
     }
 
+    @Override
     public Run start(long owner, UUID id, String key, RunInput input) {
         // 작업은 세션 및 토큰 커밋 이후 시작한다.
         var started = store.start(owner, id, key, input);
