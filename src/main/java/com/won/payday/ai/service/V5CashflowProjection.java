@@ -61,13 +61,24 @@ public class V5CashflowProjection {
                                  List<Decision> decisions, Map<Long, Long> confirmedPriorFree,
                                  Set<Long> variableFlowIds, Set<Long> verifiedInflowIds,
                                  boolean historyComplete, boolean schedulesComplete,
-                                 Optional<V5ReservationProjection.SyntheticScope> synthetic) {
+                                 Optional<V5ReservationProjection.SyntheticScope> synthetic,
+                                 Set<Long> verifiedSecuritiesFlowIds) {
+        public VerifiedInputs(LocalDate nextPayday, LocalDate residualVariableDay,
+                              List<Decision> decisions, Map<Long, Long> confirmedPriorFree,
+                              Set<Long> variableFlowIds, Set<Long> verifiedInflowIds,
+                              boolean historyComplete, boolean schedulesComplete,
+                              Optional<V5ReservationProjection.SyntheticScope> synthetic) {
+            this(nextPayday, residualVariableDay, decisions, confirmedPriorFree, variableFlowIds,
+                    verifiedInflowIds, historyComplete, schedulesComplete, synthetic, Set.of());
+        }
+
         public VerifiedInputs {
             decisions = List.copyOf(decisions);
             confirmedPriorFree = Map.copyOf(confirmedPriorFree);
             variableFlowIds = Set.copyOf(variableFlowIds);
             verifiedInflowIds = Set.copyOf(verifiedInflowIds);
             Objects.requireNonNull(synthetic);
+            verifiedSecuritiesFlowIds = Set.copyOf(verifiedSecuritiesFlowIds);
         }
         @Override public String toString() { return "CashflowInputs[redacted]"; }
     }
@@ -177,11 +188,24 @@ public class V5CashflowProjection {
         List<Flow> flows = new ArrayList<>();
         List<Map<String, Object>> obligations = new ArrayList<>();
         List<Map<String, Object>> optionalSavings = new ArrayList<>();
+        // 별도 필수 투자로 검산하는 증권 정기이체만 생활비 전망에서 제외한다.
+        for (Long id : verified.verifiedSecuritiesFlowIds()) {
+            var f = planned.get(id);
+            if (f == null || !"AUTO_TRANSFER".equals(f.sourceKind()) || !"OUT".equals(f.direction())
+                    || !"SCHEDULED".equals(f.status()) || !"CONFIRMED".equals(f.certainty())
+                    || f.autoTransferId() == null || f.savingsContractId() != null || f.expenseScheduleId() != null
+                    || f.cardBillId() != null || f.loanScheduleId() != null || f.paymentAccountId() == null
+                    || f.amount() == null || f.amount() <= 0 || f.matchedTransactionId() != null || f.processedAt() != null
+                    || f.expectedProcessingDate() == null || f.expectedProcessingDate().isBefore(asOf)
+                    || !f.expectedProcessingDate().isBefore(verified.nextPayday()) || paidByFlow.containsKey(id))
+                throw new IllegalStateException("검증된 증권 정기이체 원천 불일치");
+        }
         List<PlannedCashflowRow> customerOverrides = new ArrayList<>();
         for (var f : snapshot.plannedCashflows()) {
             if ("CANCELLED".equals(f.status())) continue;
             if (f.occurrenceKey() == null || !occurrenceKeys.add(f.occurrenceKey()))
                 throw new IllegalStateException("예정 지급 원천 키 중복");
+            if (verified.verifiedSecuritiesFlowIds().contains(f.id())) continue;
             if (f.cardBillId() != null) {
                 if (!bills.containsKey(f.cardBillId()) || billFlows.putIfAbsent(f.cardBillId(), f) != null)
                     throw new IllegalStateException("카드 예정 지급 연결 오류");

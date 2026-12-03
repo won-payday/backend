@@ -295,6 +295,27 @@ class V5CashflowProjectionTest {
         assertTrue(result.existingFunds().isEmpty());
     }
 
+    @Test
+    @DisplayName("별도 필수 투자로 검산한 증권 정기이체만 생활비 전망에서 제외한다")
+    void verifiedSecuritiesScheduleIsNotAnUnknownLivingFlow() throws Exception {
+        var day = LocalDate.parse("2026-12-05");
+        // 독립 금융 기대값이 아니라 분류 경계 검증용 합성 일정이다.
+        var transfer = new PlannedCashflowRow(170L, 1L, null, 171L, null, null, null,
+                "AUTO_TRANSFER", "verified-securities", day, day, null, null, 1000L,
+                "SCHEDULED", "CONFIRMED", "MOCK", null, null, "OUT");
+        var baseline = project(seedCardInclusion(), false);
+        var unknown = project(seedCardInclusion(), false, false, 1L, List.of(), List.of(transfer));
+        assertTrue(unknown.calculation().unresolved());
+        var verified = project(seedCardInclusion(), false, false, 1L, List.of(), List.of(transfer),
+                false, LocalDate.parse("2026-12-21"), Set.of(170L));
+        assertFalse(verified.calculation().unresolved(), () -> String.join("; ", verified.calculation().unknownReasons()));
+        assertEquals(baseline.calculation().baseline().newLivingNeedKrw(), verified.calculation().baseline().newLivingNeedKrw());
+        assertEquals(baseline.calculation().baseline().mandatoryNeedKrw(), verified.calculation().baseline().mandatoryNeedKrw());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> project(seedCardInclusion(), false, false, 1L, List.of(), List.of(transfer),
+                        false, LocalDate.parse("2026-12-21"), Set.of(999L)));
+    }
+
     private Boolean seedCardInclusion() throws Exception {
         var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
         return (Boolean) seed.get("unpaidInConfirmedAmount");
@@ -326,6 +347,14 @@ class V5CashflowProjectionTest {
     private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
             boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
             List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate) throws Exception {
+        return project(includesUnpaid, lookupFailed, pendingMatch, livingAccountId, extraExpenses,
+                extraPayments, laterSaving, cardProcessingDate, Set.of());
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+            boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
+            List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate,
+            Set<Long> verifiedSecuritiesFlowIds) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
         // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
@@ -413,7 +442,7 @@ class V5CashflowProjectionTest {
         var refs = new V5References(1, run, 1, AT);
         var verified = new V5CashflowProjection.VerifiedInputs(NEXT, AT.toLocalDate().plusDays(1),
                 decisions, Map.of(1L, 0L), Set.of(62L), Set.of(), true, true,
-                Optional.empty());
+                Optional.empty(), verifiedSecuritiesFlowIds);
         return service.project(new V5RequestAssembler.Scope(1, run, 1, AT), data, 13L,
                 salaryAmount, refs, verified);
     }

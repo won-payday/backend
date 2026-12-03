@@ -96,9 +96,14 @@ class AnalysisFinancialInputs {
         LocalDate next = nextPayday(today, salary.transDate(), setting);
         if (comparisonEnd == null) throw new MissingComparisonDate();
         if (next == null || comparisonEnd.isBefore(next)) return null;
+        // 동일 원천의 별도 필수 투자 배정이 검증된 경우만 생활비 전망에서 제외한다.
+        var recurringInvestment = recurringInvestmentOptions(data, scheduled, refs, today, next, salary.accountId());
+        if (recurringInvestment == null) return null;
+        var verifiedSecurities = verifiedSecuritiesFlowIds(data, scheduled, next);
+        if (verifiedSecurities == null) return null;
         // 미확인 가용 기존 잔액과 장래 유입은 보수적으로 빼고, 합성 확보금은 일반 경로에서 인정하지 않는다.
         var inputs = new V5CashflowProjection.VerifiedInputs(next, today, batch.decisions(), Map.of(),
-                Set.of(), Set.of(), true, true, Optional.empty());
+                Set.of(), Set.of(), true, true, Optional.empty(), verifiedSecurities);
         var living = cashflow.project(scope, data, work.deposit(), work.budget(), refs, inputs);
         var baseline = living.calculation().baseline();
         if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null
@@ -128,8 +133,6 @@ class AnalysisFinancialInputs {
         var required = requiredOptions(combined, baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
         if (required == null) return null;
         var options = new ArrayList<>(required);
-        var recurringInvestment = recurringInvestmentOptions(data, scheduled, refs, today, next, salary.accountId());
-        if (recurringInvestment == null) return null;
         for (var transfer : recurringInvestment) {
             long debit = amount(transfer.get("new_allocation_krw"));
             if (debit > remaining) return null;
@@ -167,6 +170,27 @@ class AnalysisFinancialInputs {
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
         return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of());
+    }
+
+    // 검증 서비스의 일정과 분석 스냅샷이 동일한 원천·회차·금액인지 대조한다.
+    static Set<Long> verifiedSecuritiesFlowIds(FinancialSnapshot data,
+            List<ScheduledSecuritiesTransfers.Schedule> scheduled, LocalDate next) {
+        var result = new java.util.HashSet<Long>();
+        for (var transfer : scheduled) {
+            var flow = transfer.flow();
+            LocalDate due = flow.getExpectedProcessingDate() == null ? flow.getScheduledDate() : flow.getExpectedProcessingDate();
+            if (due == null) return null;
+            if (!due.isBefore(next)) continue;
+            var rows = data.plannedCashflows().stream().filter(f -> Objects.equals(f.id(), flow.getId())).toList();
+            if (rows.size() != 1 || flow.getId() == null || !result.add(flow.getId())) return null;
+            var row = rows.getFirst();
+            if (!Objects.equals(row.paymentAccountId(), flow.getPaymentAccountId())
+                    || !Objects.equals(row.autoTransferId(), flow.getAutoTransferId())
+                    || !Objects.equals(row.amount(), flow.getAmount())
+                    || !Objects.equals(row.scheduledDate(), flow.getScheduledDate())
+                    || !Objects.equals(row.expectedProcessingDate(), flow.getExpectedProcessingDate())) return null;
+        }
+        return Set.copyOf(result);
     }
 
     static List<Map<String,Object>> recurringInvestmentOptions(FinancialSnapshot data,
