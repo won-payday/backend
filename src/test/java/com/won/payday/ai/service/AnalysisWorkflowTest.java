@@ -282,6 +282,64 @@ class AnalysisWorkflowTest {
         assertNull(AnalysisFinancialInputs.requiredOptions(row("obligations",List.of(unknown),"existing_funds",List.of()),baseline,"account-1",10));
     }
 
+    @Test
+    @DisplayName("조건부 추가 상환은 정확한 선계산 견적과 계좌 한도가 있는 경우에만 배분 후보에 포함한다")
+    void conditionalQuoteAdmissionDoesNotApproveExecution() throws Exception {
+        var input=prepared();
+        var context=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var option=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",200L,200L,List.of("e1"));
+        option.put("target_ref","loan-1");
+        option.put("quote_ref","quote-1");
+        option.put("alternative_group","debt-1");
+        option.put("execution_total_krw",200L);
+        option.put("execution_day",0);
+        option.put("validation_status","CONDITIONAL");
+        option.put("certainty","conditional");
+        option.put("conditions",List.of("실행 전 견적 및 출금 가능액 재확인"));
+        var raw=new java.util.LinkedHashMap<>(option);
+        raw.put("evidence_refs",raw.remove("evidence_ids"));
+        var result=row("calculation_id",AnalysisCandidateVerifier.strings(option.get("calculation_refs")).getFirst(),
+                "context",context,"status","CONDITIONAL","amount_krw",200L,"option",raw,"blockers",List.of(),
+                "evidence_refs",List.of("e1"));
+        var calculations=List.of(result);
+        var admitted=AnalysisFinancialInputs.admissibleOptional(option,calculations,context,Map.of("account-1",200L),200L,10);
+        assertNotNull(admitted);
+        assertEquals("CONDITIONAL",admitted.get("validation_status"));
+        assertEquals("conditional",admitted.get("certainty"));
+        assertEquals("quote-1",admitted.get("quote_ref"));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,calculations,context,Map.of("account-1",199L),200L,10));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,calculations,context,Map.of("account-1",200L),199L,10));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,List.of(),context,Map.of("account-1",200L),200L,10));
+        var invalid=new java.util.LinkedHashMap<>(option);
+        invalid.put("quote_ref","another-quote");
+        assertNull(AnalysisFinancialInputs.admissibleOptional(invalid,calculations,context,Map.of("account-1",200L),200L,10));
+        var wrongContext=new java.util.LinkedHashMap<>(context);
+        wrongContext.put("data_version",2L);
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,calculations,wrongContext,Map.of("account-1",200L),200L,10));
+        var blocked=new java.util.LinkedHashMap<>(result);
+        blocked.put("blockers",List.of(Map.of("code","UNKNOWN")));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,List.of(blocked),context,Map.of("account-1",200L),200L,10));
+        // 최소 납입액이 확인되지 않은 조건부 적금 후보는 상환 후보처럼 승격하지 않는다.
+        var saving=new java.util.LinkedHashMap<>(option);
+        saving.put("purpose","SAVING_DEPOSIT");
+        saving.put("quote_ref",null);
+        assertNull(AnalysisFinancialInputs.admissibleOptional(saving,calculations,context,Map.of("account-1",200L),200L,10));
+        // 계획이 검산을 통과하더라도 공개 실행 항목의 확실성은 추정이며 별도 승인 필요.
+        var hold=AnalysisFinancialInputs.option("LIVING_RESERVE","account-1",800L,800L,List.of("e1"));
+        var response=row("type","PLAN","payload",row("items",List.of(
+                row("category","LIVING_RESERVE","amount_krw",800L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                row("category","EXTRA_REPAYMENT","amount_krw",200L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1"))),
+                "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
+        var checked=new AnalysisCandidateVerifier(guard).verify(input.scope(),"pudding",context,response,1000L,
+                List.of(AnalysisFinancialInputs.rule(hold),AnalysisFinancialInputs.rule(admitted)),Set.of("e1"),Map.of(),Map.of("account-1",200L));
+        var line=AnalysisCandidateVerifier.rows(AnalysisCandidateVerifier.publicCard(checked,input.scope().asOf().toLocalDate()).get("lines"))
+                .stream().filter(l->"EXTRA_DEBT".equals(l.get("category"))).findFirst().orElseThrow();
+        assertEquals("ESTIMATED",line.get("certainty"));
+        assertEquals("quote-1",line.get("quoteRef"));
+        assertEquals("NOW",line.get("timing"));
+        assertEquals(option.get("conditions"),line.get("conditions"));
+    }
+
     private AnalysisWorkflow.Prepared prepared() throws Exception {
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
         var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")

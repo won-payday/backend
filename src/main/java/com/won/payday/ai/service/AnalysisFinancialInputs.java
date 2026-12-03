@@ -169,11 +169,13 @@ class AnalysisFinancialInputs {
                     "amount_krw", option.get("new_allocation_krw"), "effects", List.of(), "option", null,
                     "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", option.get("evidence_ids")));
         }
+        // 이미 검산한 급여 출금계좌 한도와 전체 필수 배정 후 선택 예산 중 작은 금액만 허용한다.
+        var caps = new LinkedHashMap<String,Long>();
+        final long optionalRemaining = remaining;
+        debt.projection().accountBudgetCaps().forEach((account, cap) -> caps.put(account, Math.min(cap, optionalRemaining)));
         for (var option : rows(combined.get("options"))) {
-            // 약정·호가 검산기가 정확히 계산한 금액·일자만 이 경로에서 선택할 수 있다.
-            if ("VALID".equals(option.get("validation_status")) && option.get("amount_range") != null
-                    && amount(option.get("new_allocation_krw")) <= remaining)
-                options.add(exactOption(option));
+            var admitted = admissibleOptional(option, calculations, context, caps, remaining, refs.day(next));
+            if (admitted != null) options.add(admitted);
         }
         combined.put("options", options.stream().filter(o -> o.get("amount_range") != null).toList());
         var merged = new V5RequestAssembler.Sections(sections.completedSalaryCycles(), sections.plannedFlows(),
@@ -181,10 +183,6 @@ class AnalysisFinancialInputs {
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
-        // 이미 검산한 급여 출금계좌 한도와 전체 필수 배정 후 선택 예산 중 작은 금액만 허용한다.
-        var caps = new LinkedHashMap<String,Long>();
-        final long optionalRemaining = remaining;
-        debt.projection().accountBudgetCaps().forEach((account, cap) -> caps.put(account, Math.min(cap, optionalRemaining)));
         return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of(), caps);
     }
 
@@ -335,6 +333,64 @@ class AnalysisFinancialInputs {
                 "deadline_day", null, "quote_ref", null, "conditions", List.of(), "effects", List.of(),
                 "calculation_refs", List.of("cashflow-" + UUID.randomUUID()), "evidence_ids", evidence, "certainty", "confirmed",
                 "validation_status", "VALID", "amount_range", max == 0 ? null : row("min_krw", min, "max_krw", max, "step_krw", 1));
+    }
+
+    /**
+     * 계획에 포함할 수 있는 정확한 선계산 금액만 허용한다. 거래 실행 승인과는 무관하다.
+     * 최소 납입액을 확인하지 못하는 조건부 추가 적금은 별도 검산 전까지 제외한다.
+     */
+    static Map<String,Object> admissibleOptional(Map<String,Object> option, List<Map<String,Object>> calculations,
+            Map<String,Object> context, Map<String,Long> caps, long remaining, int nextDay) {
+        String purpose = Objects.toString(option.get("purpose"), "");
+        String status = Objects.toString(option.get("validation_status"), "");
+        if (!Set.of("EXTRA_REPAYMENT","SAVING_DEPOSIT","SECURITIES_DEPOSIT").contains(purpose)
+                || !Set.of("VALID","CONDITIONAL").contains(status)
+                || "CONDITIONAL".equals(status) && "SAVING_DEPOSIT".equals(purpose)
+                || option.get("amount_range") == null || option.get("new_allocation_krw") == null
+                || option.get("execution_total_krw") == null || option.get("execution_day") == null
+                || option.get("account_ref") == null || option.get("target_ref") == null
+                || option.get("obligation_ref") != null || !List.of().equals(option.get("existing_funding"))
+                || option.get("option_id") == null || option.get("alternative_group") == null) return null;
+        long selected = amount(option.get("new_allocation_krw"));
+        long day = amount(option.get("execution_day"));
+        Long cap = caps.get(option.get("account_ref"));
+        var range = object(option.get("amount_range"));
+        long min = amount(range.get("min_krw")), max = amount(range.get("max_krw")), step = amount(range.get("step_krw"));
+        if (cap == null || selected <= 0 || selected > remaining || selected > cap
+                || selected != amount(option.get("execution_total_krw")) || day < 0 || day >= nextDay
+                || min <= 0 || step <= 0 || selected < min || selected > max || (selected-min)%step != 0
+                || option.get("available_from_day") == null || day < amount(option.get("available_from_day"))
+                || option.get("deadline_day") != null && day > amount(option.get("deadline_day"))
+                || "EXTRA_REPAYMENT".equals(purpose) && (option.get("quote_ref") == null || min != max)
+                || !"EXTRA_REPAYMENT".equals(purpose) && option.get("quote_ref") != null) return null;
+        var ids = strings(option.get("calculation_refs"));
+        if (ids.size()!=1 || strings(option.get("evidence_ids")).isEmpty()) return null;
+        var matches = calculations.stream().filter(c -> ids.getFirst().equals(c.get("calculation_id"))).toList();
+        if (matches.size()!=1) return null;
+        var calculation = matches.getFirst();
+        if (!List.of().equals(calculation.get("blockers")) || calculation.get("option")==null
+                || calculation.get("amount_krw")==null || amount(calculation.get("amount_krw"))!=selected
+                || !("CONDITIONAL".equals(status) ? "CONDITIONAL" : "VERIFIED").equals(calculation.get("status"))) return null;
+        var calculationContext=object(calculation.get("context"));
+        if (!Objects.equals(context.get("run_id"),calculationContext.get("run_id"))
+                || !Objects.equals(context.get("snapshot_id"),calculationContext.get("snapshot_id"))
+                || amount(context.get("data_version"))!=amount(calculationContext.get("data_version"))
+                || amount(context.get("revision"))!=amount(calculationContext.get("revision"))) return null;
+        var raw=object(calculation.get("option"));
+        for (String key:List.of("option_id","alternative_group","purpose","account_ref","target_ref","obligation_ref",
+                "quote_ref","certainty","validation_status","conditions","calculation_refs"))
+            if (!Objects.equals(raw.get(key),option.get(key))) return null;
+        for (String key:List.of("new_allocation_krw","execution_total_krw","execution_day","available_from_day","deadline_day")) {
+            Object left=raw.get(key), right=option.get(key);
+            if (left==null || right==null ? left!=right : amount(left)!=amount(right)) return null;
+        }
+        if (!List.of().equals(raw.get("existing_funding"))
+                || !Objects.equals(raw.get("evidence_refs"),option.get("evidence_ids"))
+                || !strings(calculation.get("evidence_refs")).containsAll(strings(option.get("evidence_ids")))) return null;
+        if ("CONDITIONAL".equals(status) && (!"conditional".equals(option.get("certainty"))
+                || strings(option.get("conditions")).isEmpty())) return null;
+        // 기존 계산에서 승인한 금액만 선택 가능. 새로운 금액은 CALC 재계산 이후에만 허용한다.
+        return exactOption(option);
     }
 
     private static Map<String,Object> exactOption(Map<String,Object> option) {

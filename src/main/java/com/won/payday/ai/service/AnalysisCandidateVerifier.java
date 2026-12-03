@@ -146,12 +146,14 @@ class AnalysisCandidateVerifier {
                 && i.get("option_id") instanceof String id && id.startsWith(SCHEDULED_DEBT_PREFIX);
         boolean estimatedDebt = debtKeep && ((String)i.get("option_id")).startsWith(SCHEDULED_DEBT_ESTIMATED_PREFIX);
         boolean keep = isScheduledSecurities(i) || savingKeep || debtKeep;
+        // 직접 실행할 금융상품의 금액은 계획 검산 결과일 뿐, 최신 견적/잔액 재확인 전 확정 거래가 아니다.
+        boolean needsRecheck = !keep && Set.of("EXTRA_REPAYMENT","SAVING_DEPOSIT","SECURITIES_DEPOSIT").contains(purpose);
         return row("lineId", i.get("item_ref"), "category", category, "purpose", purpose,
                 "targetAccountRef", i.get("account_ref"), "targetLabel", null, "targetRef", i.get("target_ref"),
                 "amountKrw", i.get("new_allocation_krw"), "existingFundingKrw", existing,
                 "executionTotalKrw", keep ? null : i.get("execution_total_krw"), "executionDate", day == null ? null : asOf.plusDays(day).toString(),
                 "deadline", deadline == null ? null : asOf.plusDays(deadline).toString(),
                 "timing", keep || day == null ? "KEEP" : day == 0 ? "NOW" : "WAIT", "quoteRef", i.get("quote_ref"),
-                "conditions", i.get("conditions"), "effects", List.of(), "certainty", savingKeep || estimatedDebt ? "ESTIMATED" : "CONFIRMED");
+                "conditions", i.get("conditions"), "effects", List.of(), "certainty", savingKeep || estimatedDebt || needsRecheck ? "ESTIMATED" : "CONFIRMED");
     }
 }
