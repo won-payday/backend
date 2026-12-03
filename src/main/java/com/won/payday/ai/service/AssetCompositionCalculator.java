@@ -1,8 +1,6 @@
 package com.won.payday.ai.service;
 
 import com.won.payday.ai.dto.FinancialSnapshot;
-import com.won.payday.ai.contract.V5JsonSchemaValidator;
-import com.won.payday.global.exception.BusinessException;
 import com.won.payday.ai.dto.FinancialSnapshot.SecuritiesHoldingRow;
 import com.won.payday.ai.dto.FinancialSnapshot.ProductScoreEvidenceRow;
 import java.math.BigDecimal;
@@ -18,22 +16,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import static com.won.payday.ai.service.SavingInvestmentCalculator.money;
 import static com.won.payday.ai.service.SavingInvestmentCalculator.sum;
 
 /** API-05와 공통 분석이 공유하는 현재 보유 구성 계산. 실제 매수/목표 설정은 하지 않는다. */
 @Component
-@RequiredArgsConstructor
 public class AssetCompositionCalculator {
-    private final V5JsonSchemaValidator schema;
     public static final String POLICY = "PAYDAY_SCORE_20261201_REVIEW";
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     public record Position(String ref,Long valuation,Integer score,boolean excluded) {}
     public record Distribution(int score,long amount) {}
     public record Result(BigDecimal score,Long classified,Long unclassified,Long excluded,List<Distribution> distribution) {}
-    public record Classification(Integer score,Integer grade,String reason,Long evidenceId) {}
+    public record Classification(Integer score,Integer grade,String gradeSource,String reason,Long evidenceId) {}
     public record SnapshotScore(Result result,Map<Long,Classification> holdings) {}
 
     public Result aggregate(List<Position> positions,boolean complete) {
@@ -61,19 +56,70 @@ public class AssetCompositionCalculator {
                 classified,unclassified,excluded,List.copyOf(dist));
     }
 
-    /** 공식 펀드/ETF 등급만 반전한다. 구 STABLE/RISK 라벨은 현재 점수 근거가 아니다. */
+    /** 자체 규칙 점수의 등급 출처. 공식 펀드/ETF 등급과 구분해 화면에 표시한다. */
+    public static final String GRADE_OFFICIAL="OFFICIAL";
+    public static final String GRADE_PAYDAY_RULE="PAYDAY_RULE";
+    /** 예적금·예수금 같은 원금형 현금성 자산의 표시 등급(내부 점수 1점). */
+    public static final int CASH_GRADE=6;
+    // 국내 선순위 회사채 신용등급 → 내부 점수. AA- 이상 2, A 3, BBB 4, BB 5, B+ 이하 6.
+    private static final Map<String,Integer> BOND_RATING_SCORE=bondRatingScores();
+
+    private static Map<String,Integer> bondRatingScores() {
+        Map<String,Integer> m=new HashMap<>();
+        for(var r:List.of("AAA","AA+","AA","AA-")) m.put(r,2);
+        for(var r:List.of("A+","A","A-")) m.put(r,3);
+        for(var r:List.of("BBB+","BBB","BBB-")) m.put(r,4);
+        for(var r:List.of("BB+","BB","BB-")) m.put(r,5);
+        for(var r:List.of("B+","B","B-","CCC+","CCC","CCC-","CC","C","D")) m.put(r,6);
+        return Map.copyOf(m);
+    }
+
+    /**
+     * 확인된 근거가 있는 보유상품만 분류한다. 구 STABLE/RISK 라벨은 현재 점수 근거가 아니다.
+     * 펀드/ETF는 공식 위험등급을 7-등급으로 반전하고, 보통주·국고채·국내 회사채는 서비스 규칙 점수를 쓴다.
+     */
     public Classification classify(SecuritiesHoldingRow holding,ProductScoreEvidenceRow e,LocalDate valuationDate) {
         if (e==null || holding.productId()==null || !Objects.equals(holding.productId(),e.productId())
                 || !Objects.equals(holding.scoreEvidenceId(),e.id()) || !POLICY.equals(e.policyVersion())
-                || !"CLASSIFIED".equals(e.scoreStatus()) || !"FUND_ETF".equals(e.instrumentKind())
-                || !Set.of("FUND","ETF").contains(holding.productType()==null?"":holding.productType())
-                || !"OFFICIAL".equals(e.basisType()) || e.sourceAsOf()==null || valuationDate==null
+                || !"CLASSIFIED".equals(e.scoreStatus()) || e.sourceAsOf()==null || valuationDate==null
                 || e.sourceAsOf().isAfter(valuationDate) || e.sourceUrl()==null || e.sourceUrl().isBlank()
-                || e.officialRiskGrade()==null || e.officialRiskGrade()<1 || e.officialRiskGrade()>6
-                || !Objects.equals(holding.riskGrade(),e.officialRiskGrade()) || e.internalScore()==null
-                || e.internalScore()!=7-e.officialRiskGrade())
-            return new Classification(null,null,"위험등급·종목·기준일·분류 근거 확인 필요",null);
-        return new Classification(e.internalScore().intValue(),e.officialRiskGrade(),"확인된 공식 위험등급",e.id());
+                || e.internalScore()==null || e.internalScore()<1 || e.internalScore()>6
+                || !Set.of("OFFICIAL","SERVICE_ASSUMPTION").contains(e.basisType()==null?"":e.basisType()))
+            return unclassified();
+        String type=holding.productType()==null?"":holding.productType();
+        int score=e.internalScore();
+        String kind=e.instrumentKind()==null?"":e.instrumentKind();
+        return switch(kind) {
+            case "FUND_ETF" -> Set.of("FUND","ETF").contains(type) && "OFFICIAL".equals(e.basisType())
+                    && e.officialRiskGrade()!=null && e.officialRiskGrade()>=1 && e.officialRiskGrade()<=6
+                    && Objects.equals(holding.riskGrade(),e.officialRiskGrade()) && score==7-e.officialRiskGrade()
+                    ? new Classification(score,e.officialRiskGrade(),GRADE_OFFICIAL,"확인된 공식 위험등급",e.id()) : unclassified();
+            case "DOMESTIC_STOCK" -> "STOCK".equals(type)&&score==5 ? rule(score,"국내 보통주 서비스 규칙",e.id()) : unclassified();
+            case "FOREIGN_STOCK" -> "STOCK".equals(type)&&score==6 ? rule(score,"해외 보통주 서비스 규칙",e.id()) : unclassified();
+            case "GOVERNMENT_BOND" -> "BOND".equals(type)&&score==1 ? rule(score,"국고채 서비스 규칙",e.id()) : unclassified();
+            case "DOMESTIC_BOND" -> {
+                Integer expected=bondScore(e);
+                yield "BOND".equals(type)&&expected!=null&&score==expected
+                        ? rule(score,"국내 회사채 신용등급 서비스 규칙",e.id()) : unclassified();
+            }
+            default -> unclassified();
+        };
+    }
+
+    /** 신용등급이 확인된 회사채는 등급표, 공식 무등급은 6점. 그 외(미확인·미조회)는 null. */
+    private static Integer bondScore(ProductScoreEvidenceRow e) {
+        if("RATED".equals(e.ratingStatus()) && e.ratingAgency()!=null && !e.ratingAgency().isBlank() && e.creditRating()!=null)
+            return BOND_RATING_SCORE.get(e.creditRating().trim());
+        if("OFFICIALLY_UNRATED".equals(e.ratingStatus()) && e.creditRating()==null) return 6;
+        return null;
+    }
+
+    private static Classification rule(int score,String reason,Long evidenceId) {
+        return new Classification(score,7-score,GRADE_PAYDAY_RULE,reason,evidenceId);
+    }
+
+    private static Classification unclassified() {
+        return new Classification(null,null,null,"위험등급·종목·기준일·분류 근거 확인 필요",null);
     }
 
     /** 이미 검증된 현재 조회 그룹의 원화 보유액만 사용한다. */
@@ -85,57 +131,13 @@ public class AssetCompositionCalculator {
         LocalDate day=sourceAsOf.atZoneSameInstant(SEOUL).toLocalDate();
         boolean complete=bankComplete&&securitiesComplete;
         if (bankComplete) {
-            var settings=data.paydaySettings();
-            Long living=settings.size()==1?settings.getFirst().livingAccountId():null;
-            Map<Long,Long> excludes=new HashMap<>();
-            Set<Long> seenAccounts=new HashSet<>();
-            Set<Long> uncertain=new HashSet<>();
-            // 생활비·여유금·대출/적금 대기금은 투자자산으로 새로 계상하지 않는다.
-            // 실제 확인 근거가 없는 목적성 금액은 제외액 확정도 하지 않는다.
-            Set<String> reservationKeys=new HashSet<>();
-            for(var r:data.fundReservations()) {
-                if (Set.of("USED","RELEASED").contains(r.status()==null?"":r.status())) continue;
-                if (!reservationKeys.add(r.reservationKey()) || !"ACTIVE".equals(r.status()) || !money(r.remainingAmount())
-                        || !money(r.reservedAmount()) || r.remainingAmount()>r.reservedAmount()
-                        || !Set.of("MOCK_BANK","CUSTOMER_CONFIRMED").contains(r.sourceType()==null?"":r.sourceType())
-                        || r.asOf()==null || r.asOf().isAfter(sourceAsOf)) { uncertain.add(r.accountId()); continue; }
-                boolean actual=false;
-                try { actual=r.evidenceJson()!=null && Boolean.TRUE.equals(schema.readObject(r.evidenceJson()).get("actualBankOrCustomerConfirmation")); }
-                catch (BusinessException e) { actual=false; }
-                var linked=data.allocationItemFundings().stream().anyMatch(f->Objects.equals(f.reservationId(),r.id()))
-                        || r.plannedCashflowId()!=null&&data.currentAllocationItems().stream().anyMatch(i->Objects.equals(i.plannedCashflowId(),r.plannedCashflowId()))
-                        || r.plannedCashflowId()!=null&&data.transactionMatches().stream().anyMatch(m->Objects.equals(m.plannedCashflowId(),r.plannedCashflowId())
-                                && !"REJECTED".equals(m.matchStatus()));
-                var flow=r.plannedCashflowId()==null?null:data.plannedCashflows().stream().filter(x->Objects.equals(x.id(),r.plannedCashflowId())).findFirst().orElse(null);
-                boolean purpose=Set.of("LIVING","EXTRA_CASH","DEBT","SAVING","OTHER").contains(r.purpose()==null?"":r.purpose());
-                boolean flowKnown=r.plannedCashflowId()==null?Set.of("LIVING","EXTRA_CASH","OTHER").contains(r.purpose()==null?"":r.purpose())
-                        :flow!=null&&Objects.equals(flow.paymentAccountId(),r.accountId())&&"SCHEDULED".equals(flow.status())
-                        &&"OUT".equals(flow.direction())&&flow.processedAt()==null&&flow.matchedTransactionId()==null
-                        &&money(flow.amount())&&r.remainingAmount()<=flow.amount();
-                if(!actual||linked||!purpose||!flowKnown||!seenAccounts.add(r.accountId())) {uncertain.add(r.accountId());continue;}
-                excludes.put(r.accountId(),r.remainingAmount());
-            }
-            for(var item:data.currentAllocationItems())
-                if (!Set.of("COMPLETED","CANCELLED").contains(item.status()==null?"":item.status()))
-                    uncertain.add(item.paymentAccountId());
+            // #56(12/02): 입출금 통장은 생활비·여유금·대기금 구분 없이 모두 점수 분모에서 제외한다.
+            // 예적금·증권 예수금·투자상품만 구성 점수에 들어간다. 잔액이 확인되지 않으면 점수를 보류한다.
             for(var account:data.bankAccounts()) {
                 boolean known="KRW".equals(account.currencyCode())&&account.balanceAsOf()!=null
                         && account.balanceAsOf().isEqual(sourceAsOf)&&money(account.balance());
                 if(!known) { complete=false; continue; }
-                boolean livingAccount=living!=null&&living.equals(account.id());
-                long reserved=excludes.getOrDefault(account.id(),0L);
-                boolean uncertainCash=uncertain.contains(account.id()) || reserved>account.balance()
-                        || !money(account.withdrawableAmount()) || reserved>account.withdrawableAmount();
-                // 생활비 전용 계좌는 저축투자 분모에서 제외. 목적성 분리가 모호한 계좌는 미분류.
-                if(livingAccount&&!uncertainCash) {
-                    rows.add(new Position("bank-"+account.id(),account.balance(),null,true));
-                } else if(uncertainCash) {
-                    rows.add(new Position("bank-"+account.id(),account.balance(),null,false));
-                } else {
-                    if(reserved>0) rows.add(new Position("excluded-bank-"+account.id(),reserved,null,true));
-                    boolean free=living!=null&&"ACTIVE".equals(account.accountStatus())&&Boolean.FALSE.equals(account.isMinus());
-                    rows.add(new Position("bank-"+account.id(),account.balance()-reserved,free?1:null,false));
-                }
+                rows.add(new Position("bank-"+account.id(),account.balance(),null,true));
             }
             for(var saving:data.savingsContracts()) {
                 boolean known=saving.balanceAsOf()!=null&&saving.balanceAsOf().isEqual(sourceAsOf)&&money(saving.balance());
@@ -172,17 +174,30 @@ public class AssetCompositionCalculator {
         return new SnapshotScore(aggregate(rows,complete),Map.copyOf(classifications));
     }
 
-    /** 검증된 이전 분류자산에서 현금 1점만 이동하는 단독 시나리오. 총자산 신규 유입/매수 혼용 금지. */
-    public Result hypotheticalTransfer(Result current,long transfer,Integer purchaseScore,boolean alreadyClassifiedCash) {
+    /** 입금 재원이 현재 점수 계산에서 어디에 있었는지. 모르면 계산하지 않는다. */
+    public enum TransferSource {
+        /** 이미 1점 분류액(예적금·예수금)에 포함된 현금 */
+        CLASSIFIED_CASH,
+        /** 점수 분모에서 제외된 입출금 통장 잔액 */
+        EXCLUDED_BANK_CASH
+    }
+
+    /** 검증된 기존 자산 안에서 현금만 이동하는 단독 시나리오. 총자산 신규 유입/매수 혼용 금지. */
+    public Result hypotheticalTransfer(Result current,long transfer,Integer purchaseScore,TransferSource source) {
         if(current==null||current.classified()==null||current.unclassified()==null||current.excluded()==null
-                || !money(transfer)||purchaseScore!=null&&(purchaseScore<1||purchaseScore>6)) return aggregate(List.of(),false);
+                || source==null || !money(transfer)||purchaseScore!=null&&(purchaseScore<1||purchaseScore>6))
+            return aggregate(List.of(),false);
         Map<Integer,Long> bins=new LinkedHashMap<>();
         for(var b:current.distribution()) bins.put(b.score(),b.amount());
-        // 기존 자산에 포함되지 않았는지 모르는 돈은 추가하지 않는다. 호출자가 명시적으로 검증한 경우만.
-        if (alreadyClassifiedCash) {
+        long excluded=current.excluded();
+        if (source==TransferSource.CLASSIFIED_CASH) {
             long cash=bins.getOrDefault(1,0L);
             if(transfer>cash)return aggregate(List.of(),false);
             bins.put(1,cash-transfer);
+        } else {
+            // 입출금 통장에서 증권 예수금으로 옮기면 제외액이 줄고 분류액이 늘어난다.
+            if(transfer>excluded)return aggregate(List.of(),false);
+            excluded-=transfer;
         }
         int destination=purchaseScore==null?1:purchaseScore;
         Long amount=sum(bins.getOrDefault(destination,0L),transfer);
@@ -191,7 +206,7 @@ public class AssetCompositionCalculator {
         List<Position> positions=new ArrayList<>();
         bins.forEach((k,v)->positions.add(new Position("bin-"+k,v,k,false)));
         positions.add(new Position("unclassified",current.unclassified(),null,false));
-        positions.add(new Position("excluded",current.excluded(),null,true));
+        positions.add(new Position("excluded",excluded,null,true));
         return aggregate(positions,true);
     }
 }

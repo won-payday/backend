@@ -319,6 +319,20 @@ class MockMydataPostgresIntegrationTest {
         long excluded=((Number)assets.get("excludedKrw")).longValue();
         assertEquals(((Number)assets.get("financialAssetsKrw")).longValue(),classified+unclassified+excluded);
         assertTrue(classified>0);
+        // #56(12/02): 입출금 통장은 모두 제외액에 들어가고, 현금성 계좌는 서비스 규칙 6등급으로 표시한다.
+        var accounts=((List<?>)assets.get("accounts")).stream().map(v->(Map<?,?>)v).toList();
+        long bankBalance=accounts.stream().filter(a->"BANK".equals(a.get("kind")))
+                .mapToLong(a->((Number)a.get("balanceKrw")).longValue()).sum();
+        assertTrue(bankBalance>0);
+        assertEquals(bankBalance,excluded);
+        for(var account:accounts) {
+            assertEquals(6,account.get("riskGrade"));
+            assertEquals("PAYDAY_RULE",account.get("gradeSource"));
+        }
+        for(var holding:((List<?>)assets.get("holdings")).stream().map(v->(Map<?,?>)v).toList()) {
+            assertEquals("OFFICIAL",holding.get("gradeSource"));
+            assertEquals(holding.get("officialRiskGrade"),holding.get("riskGrade"));
+        }
         assertFalse(JSON.writeValueAsString(assets).contains("P02-"));
         read(p02,"/syncs/"+id,404);
         assertEquals("CONSENT_REQUIRED",error(send(p02,"/syncs","foreign",Map.of("consentIds",ids),409)));
@@ -519,10 +533,12 @@ class MockMydataPostgresIntegrationTest {
         var original=data(read(p01,"/expenses",200));
         var rows=(List<?>)original.get("schedules");
         assertFalse(rows.isEmpty());
-        Map<?,?> rent=rows.stream().map(x->(Map<?,?>)x).filter(x->"월세".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
-        Map<String,Object> edit=new java.util.HashMap<>();
-        for(String name:List.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
-            edit.put(name,rent.get(name));
+        Map<?,?> rent=rows.stream().map(x->(Map<?,?>)x).filter(x->"월세".equals(x.get("itemName"))).findFirst().orElseThrow();
+        // 기존 Seed 일정은 세부 항목과 거래처가 비어 있다.
+        assertNull(rent.get("itemType"));
+        assertNull(rent.get("counterpartyLabel"));
+        Map<String,Object> edit=expenseEdit(rent);
+        edit.put("itemType","RENT");
         // P02의 적격 본인 계좌를 사용하고 일정 ID만 P01의 값으로 남겨 일정 소유권 검사를 직접 검증한다.
         var foreignSchedule = new java.util.HashMap<>(edit);
         foreignSchedule.put("paymentAccountRef", "P02-B001");
@@ -530,15 +546,33 @@ class MockMydataPostgresIntegrationTest {
         var before=jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id());
         var flowBefore=jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id());
         // 기존 확정 일정의 이름 수정은 동일 예정 지급을 유지한다.
-        edit.put("counterpartyLabel","월세 확인");
+        edit.put("itemName","월세 확인");
         var renamed = data(write(p01,"/expenses","edit-rent",Map.of("changes",List.of(edit)),200,true));
         var renamedRent = ((List<?>) renamed.get("schedules")).stream().map(x -> (Map<?,?>) x)
                 .filter(x -> rent.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
         assertEquals("CONFIRMED", renamedRent.get("certainty"));
         assertEquals(rent.get("expectedProcessingDate"), renamedRent.get("expectedProcessingDate"));
         assertEquals(rent.get("amountKrw"), renamedRent.get("amountKrw"));
+        assertEquals("RENT", renamedRent.get("itemType"));
+        assertEquals("월세 확인", renamedRent.get("itemName"));
         assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id()));
         assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 거래처만 바꾸면 예정 지급·확실성·처리일은 그대로 두고 표시 정보만 저장한다.
+        edit.put("counterpartyLabel","테스트 집주인");
+        var labeled = data(write(p01,"/expenses","edit-rent-counterparty",Map.of("changes",List.of(edit)),200,true));
+        var labeledRent = ((List<?>) labeled.get("schedules")).stream().map(x -> (Map<?,?>) x)
+                .filter(x -> rent.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
+        assertEquals("테스트 집주인", labeledRent.get("counterpartyLabel"));
+        assertEquals("CONFIRMED", labeledRent.get("certainty"));
+        assertEquals(rent.get("expectedProcessingDate"), labeledRent.get("expectedProcessingDate"));
+        assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 세부 항목과 목적이 서로 다르면 저장하지 않는다.
+        var mismatch = new java.util.HashMap<>(edit);
+        mismatch.put("itemType","LOAN_INSTALLMENT");
+        assertEquals("INVALID_SCHEDULE",error(write(p01,"/expenses","edit-rent-mismatch",Map.of("changes",List.of(mismatch)),422,true)));
+        var missingItem = new java.util.HashMap<>(edit);
+        missingItem.remove("itemType");
+        assertEquals("COMMON_400",error(write(p01,"/expenses","edit-rent-missing-item",Map.of("changes",List.of(missingItem)),400,true)));
         // 테스트 전용 고객 금액 변경. 독립 금융 기대값은 변경하지 않는다.
         long changedAmount = ((Number) rent.get("amountKrw")).longValue() + 1L;
         edit.put("amountKrw", changedAmount);
@@ -550,7 +584,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(rent.get("expectedProcessingDate"), changedRent.get("expectedProcessingDate"));
         assertEquals(flowBefore,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         edit.remove("scheduleId");
-        edit.put("counterpartyLabel","테스트용 정기 생활비");
+        edit.put("itemName","테스트용 정기 생활비");
         var body=Map.of("changes",List.of(edit));
         var created=data(write(p01,"/expenses","new-expense",body,200,true));
         var again=data(write(p01,"/expenses","new-expense",body,200,true));
@@ -558,7 +592,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(before+1,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=?",Long.class,p01.id()));
         assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         var row=((List<?>)created.get("schedules")).stream().map(x->(Map<?,?>)x)
-            .filter(x->"테스트용 정기 생활비".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
+            .filter(x->"테스트용 정기 생활비".equals(x.get("itemName"))).findFirst().orElseThrow();
         edit.put("scheduleId",row.get("scheduleId"));
         edit.put("active",false);
         assertEquals("IDEMPOTENCY_CONFLICT",error(write(p01,"/expenses","new-expense",Map.of("changes",List.of(edit)),409,true)));
@@ -569,7 +603,7 @@ class MockMydataPostgresIntegrationTest {
                 """,Long.class,p01.id()));
         assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         // 팀 합의: 고객이 별도 키로 명시적으로 등록한 같은 지출은 각각 저장한다.
-        edit.remove("scheduleId"); edit.put("active",true); edit.put("purpose","DEBT");
+        edit.remove("scheduleId"); edit.put("active",true); edit.put("purpose","DEBT"); edit.put("itemType","DEBT_OTHER");
         var debtBody=Map.of("changes",List.of(edit));
         data(write(p01,"/expenses","debt-copy",debtBody,200,true));
         data(write(p01,"/expenses","debt-copy",debtBody,200,true));
@@ -578,12 +612,13 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(flowBefore+3,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         // 5일 신규 → 10일 변경 → 비활성 → 5일 재활성 → 취소된 10일 회차 재사용.
         edit.remove("scheduleId");
-        edit.put("counterpartyLabel","발생 키 회귀 검증");
+        edit.put("itemName","발생 키 회귀 검증");
         edit.put("purpose","LIVING");
+        edit.put("itemType","LIVING_OTHER");
         edit.put("dueDay",5);
         var first=data(write(p01,"/expenses","key-day5",Map.of("changes",List.of(edit)),200,true));
         var item=((List<?>)first.get("schedules")).stream().map(x->(Map<?,?>)x)
-                .filter(x->"발생 키 회귀 검증".equals(x.get("counterpartyLabel"))).findFirst().orElseThrow();
+                .filter(x->"발생 키 회귀 검증".equals(x.get("itemName"))).findFirst().orElseThrow();
         edit.put("scheduleId",item.get("scheduleId"));
         edit.put("dueDay",10);
         data(write(p01,"/expenses","key-day10",Map.of("changes",List.of(edit)),200,true));
@@ -640,6 +675,7 @@ class MockMydataPostgresIntegrationTest {
         for(var original:List.of(sourceCard,sourceDebt,sourceSaving)) {
             var override=after.stream().filter(x->original.get("scheduleId").equals(x.get("scheduleId"))).findFirst().orElseThrow();
             assertEquals("CUSTOMER_OVERRIDE",override.get("sourceType"));
+            assertEquals(original.get("itemType"),override.get("itemType"));
             assertEquals("ESTIMATED",override.get("certainty"));
             assertEquals(original.get("amountKrw"),override.get("sourceAmountKrw"));
             assertEquals(original.get("expectedProcessingDate"),override.get("sourceExpectedProcessingDate"));
@@ -649,8 +685,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(fundDigest,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.id)::text) FROM fund_reservation f WHERE user_id=?",String.class,p01.id()));
         assertEquals(3L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND origin_cashflow_id IS NOT NULL",Long.class,p01.id()));
         var manual=new ArrayList<Map<String,Object>>();
+        var items=Map.of("LIVING","LIVING_OTHER","DEBT","DEBT_OTHER","SAVING_INVESTMENT","SAVING_INVESTMENT_OTHER","CARD","CARD_BILL","OTHER","OTHER");
         for(String purpose:List.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER")) {
-            manual.add(Map.of("counterpartyLabel","테스트 고객 "+purpose,"amountKrw",1000L,"dueDay",31,
+            manual.add(Map.of("itemType",items.get(purpose),"itemName","테스트 고객 "+purpose,"amountKrw",1000L,"dueDay",31,
                     "paymentMethod",purpose.equals("CARD")?"CARD":"BANK","paymentAccountRef","P01-B001","purpose",purpose,"active",true));
         }
         var added=data(write(p01,"/expenses","all-purposes",Map.of("changes",manual),200,true));
@@ -658,6 +695,8 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(5,addedRows.size());
         assertEquals(Set.of("LIVING","DEBT","SAVING_INVESTMENT","CARD","OTHER"),addedRows.stream().map(x->x.get("purpose")).collect(java.util.stream.Collectors.toSet()));
         for(var row:addedRows) {
+            assertEquals(items.get(row.get("purpose")),row.get("itemType"));
+            assertNull(row.get("counterpartyLabel"));
             assertEquals("2026-11-30",row.get("expectedProcessingDate"));
             assertEquals("ESTIMATED",row.get("certainty"));
         }
@@ -733,7 +772,7 @@ class MockMydataPostgresIntegrationTest {
 
     private static Map<String,Object> expenseEdit(Map<?,?> row) {
         var edit=new java.util.HashMap<String,Object>();
-        for(String name:List.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
+        for(String name:List.of("scheduleId","itemType","itemName","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
             edit.put(name,row.get(name));
         return edit;
     }
@@ -757,7 +796,14 @@ class MockMydataPostgresIntegrationTest {
         em.clear();
         String ref=SetupReferences.ref(p01.id(),"bank-txn",tx);
         var unclear=(List<?>)data(read(p01,"/expenses",200)).get("needsClassification");
-        assertTrue(unclear.stream().map(x->(Map<?,?>)x).anyMatch(x->ref.equals(x.get("transactionId"))));
+        var target=unclear.stream().map(x->(Map<?,?>)x).filter(x->ref.equals(x.get("transactionId"))).findFirst().orElseThrow();
+        // 출금 통장은 API-05와 같은 accountRef, 선택지는 반복 여부에 따른 고정 목록이다.
+        assertEquals(jdbc.queryForObject("SELECT a.source_account_key FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id WHERE t.id=?",String.class,tx),
+                target.get("accountRef"));
+        assertEquals(target.get("recurringDay")==null
+                        ?List.of("VARIABLE_INCLUDED","VARIABLE_EXCLUDED","TRANSFER_DUPLICATE")
+                        :List.of("FIXED_LIVING","FIXED_SAVING_INVESTMENT","FIXED_DEBT","TRANSFER_DUPLICATE"),
+                target.get("candidateCategories"));
         assertEquals("COMMON_404",error(write(p02,"/transactions/"+ref+"/classification",null,Map.of("category","UNKNOWN"),404,false)));
         assertEquals("UNKNOWN",data(write(p01,"/transactions/"+ref+"/classification",null,Map.of("category","UNKNOWN"),200,false)).get("category"));
         assertEquals(originalAmount,jdbc.queryForObject("SELECT amount FROM bank_transaction WHERE id=?",Long.class,tx));
@@ -877,6 +923,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(unknown.get("holdingRef"), remaining.getFirst().get("holdingRef"));
         assertEquals("UNCLASSIFIED", remaining.getFirst().get("classification"));
         assertNull(remaining.getFirst().get("internalScore"));
+        assertNull(remaining.getFirst().get("riskGrade"));
+        assertNull(remaining.getFirst().get("officialRiskGrade"));
+        assertNull(remaining.getFirst().get("gradeSource"));
         // TODO: 기대값 팀 확인 필요 — 새 정책의 절대 점수는 독립 정답이 아직 없다.
         // 실제 API에서 가정 매수 제외 및 미분류 이동의 보존 관계를 확인한다.
         assertEquals(((Number) before.get("financialAssetsKrw")).longValue() - hypotheticalValue,

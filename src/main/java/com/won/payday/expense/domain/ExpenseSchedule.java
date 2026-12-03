@@ -3,6 +3,7 @@ package com.won.payday.expense.domain;
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.domain.Card;
 import com.won.payday.global.domain.FinanceEnums.ExpenseConfirmationStatus;
+import com.won.payday.global.domain.FinanceEnums.ExpenseItemType;
 import com.won.payday.global.domain.FinanceEnums.ExpenseScheduleType;
 import com.won.payday.global.domain.FinanceEnums.ExpensePurpose;
 import com.won.payday.global.domain.FinanceEnums.ExpenseSourceType;
@@ -113,6 +114,16 @@ public class ExpenseSchedule {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "origin_cashflow_id", insertable = false, updatable = false)
     private PlannedCashflow originCashflowRef;
+
+    // 화면의 세부 항목(월세·통신비·적금 자동납입 등). 기존 데이터는 NULL(세부 항목 미지정)로 둔다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "item_type", length = 32)
+    private ExpenseItemType itemType;
+
+    // 받는 분·거래처 표시명. 고객 화면 전용이며 AI 입력에 넣지 않는다. name은 항목명이다.
+    @Column(name = "counterparty_label", length = 100)
+    private String counterpartyLabel;
 
     @Column(name = "active", nullable = false)
     private Boolean active;

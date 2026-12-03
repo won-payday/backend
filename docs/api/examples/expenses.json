@@ -4,7 +4,9 @@
     "schedules": [
       {
         "scheduleId": "P01-EXP-RENT",
-        "counterpartyLabel": "월세",
+        "itemType": null,
+        "itemName": "월세",
+        "counterpartyLabel": null,
         "amountKrw": 650000,
         "dueDay": 26,
         "paymentMethod": "BANK",
@@ -19,7 +21,9 @@
       },
       {
         "scheduleId": "P01-EXP-TEL",
-        "counterpartyLabel": "통신비",
+        "itemType": null,
+        "itemName": "통신비",
+        "counterpartyLabel": null,
         "amountKrw": 100000,
         "dueDay": 27,
         "paymentMethod": "BANK",
@@ -34,7 +38,9 @@
       },
       {
         "scheduleId": "example-card-source",
-        "counterpartyLabel": "카드대금",
+        "itemType": "CARD_BILL",
+        "itemName": "카드대금",
+        "counterpartyLabel": null,
         "amountKrw": 300000,
         "dueDay": 20,
         "paymentMethod": "CARD",
@@ -49,7 +55,9 @@
       },
       {
         "scheduleId": "example-loan-source",
-        "counterpartyLabel": "대출 상환금",
+        "itemType": "LOAN_INSTALLMENT",
+        "itemName": "대출 상환금",
+        "counterpartyLabel": null,
         "amountKrw": 500000,
         "dueDay": 15,
         "paymentMethod": "BANK",
@@ -64,7 +72,9 @@
       },
       {
         "scheduleId": "example-saving-source",
-        "counterpartyLabel": "저축·투자 납입금",
+        "itemType": "SAVINGS_AUTO_DEPOSIT",
+        "itemName": "저축·투자 납입금",
+        "counterpartyLabel": null,
         "amountKrw": 300000,
         "dueDay": 5,
         "paymentMethod": "BANK",
@@ -78,7 +88,22 @@
         "sourceExpectedProcessingDate": "2026-12-07"
       }
     ],
-    "needsClassification": []
+    "needsClassification": [
+      {
+        "transactionId": "example-unclear-transfer",
+        "date": "2026-11-12",
+        "label": "용도 확인 필요",
+        "amountKrw": 30000,
+        "accountRef": "P01-B001",
+        "recurringDay": 12,
+        "candidateCategories": [
+          "FIXED_LIVING",
+          "FIXED_SAVING_INVESTMENT",
+          "FIXED_DEBT",
+          "TRANSFER_DUPLICATE"
+        ]
+      }
+    ]
   },
   "error": null
 }

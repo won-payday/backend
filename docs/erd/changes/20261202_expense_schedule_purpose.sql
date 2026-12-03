@@ -1,4 +1,4 @@
--- #81: 기존 생활비 일정에 목적과 원천 지급 연결 추가.
+-- #81: 기존 생활비 일정에 목적과 원천 지급 연결 추가. #17: 세부 항목·거래처 표시 컬럼 추가.
 -- 승인된 scripts/expand_expense_schedule.py 경로만 사용. 앱 자동 실행 금지.
 \set ON_ERROR_STOP on
 DO $guard$ BEGIN
@@ -20,6 +20,9 @@ LOCK TABLE public.expense_schedule, public.planned_cashflow IN ACCESS EXCLUSIVE 
 CREATE TEMP TABLE payday_expense_expected (LIKE public.expense_schedule) ON COMMIT DROP;
 ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS purpose varchar(32);
 ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS origin_cashflow_id bigint;
+-- #17 후속: 세부 항목·거래처 컬럼이 이미 있는 DB에서도 같은 허용 CHECK를 비교할 수 있게 한다. 없으면 파일 끝에서 추가한다.
+ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS item_type varchar(32);
+ALTER TABLE pg_temp.payday_expense_expected ADD COLUMN IF NOT EXISTS counterparty_label varchar(100);
 ALTER TABLE pg_temp.payday_expense_expected ADD CONSTRAINT ck_expected_old CHECK (
     (amount >= 0) AND
     (schedule_type IN ('RECURRING', 'ONE_TIME')) AND
@@ -43,7 +46,10 @@ ALTER TABLE pg_temp.payday_expense_expected
     ADD CHECK (source_type IN ('HISTORY_INFERRED','MOCK','USER_INPUT')),
     ADD CHECK (confirmation_status IN ('CONFIRMED','ESTIMATED','UNKNOWN')),
     ADD CHECK (purpose IN ('LIVING','SAVING_INVESTMENT','DEBT','CARD','OTHER')),
-    ADD CHECK (purpose IN ('CARD','DEBT','LIVING','OTHER','SAVING_INVESTMENT'));
+    ADD CHECK (purpose IN ('CARD','DEBT','LIVING','OTHER','SAVING_INVESTMENT')),
+    -- #17 후속: Hibernate가 item_type enum 컬럼에 만드는 단일 컬럼 CHECK(선언 순서·정렬 순서)만 추가로 허용한다.
+    ADD CHECK (item_type IN ('RENT','MAINTENANCE_FEE','GAS','ELECTRICITY','WATER','TELECOM','INSURANCE','LIVING_TRANSFER','LIVING_OTHER','CARD_BILL','SAVINGS_AUTO_DEPOSIT','SECURITIES_TRANSFER','SAVING_INVESTMENT_OTHER','LOAN_INSTALLMENT','DEBT_OTHER','OTHER')),
+    ADD CHECK (item_type IN ('CARD_BILL','DEBT_OTHER','ELECTRICITY','GAS','INSURANCE','LIVING_OTHER','LIVING_TRANSFER','LOAN_INSTALLMENT','MAINTENANCE_FEE','OTHER','RENT','SAVINGS_AUTO_DEPOSIT','SAVING_INVESTMENT_OTHER','SECURITIES_TRANSFER','TELECOM','WATER'));
 
 DO $upgrade$
 DECLARE old_expr text; new_expr text; actual_expr text; column_count integer; original_count bigint;
@@ -97,3 +103,10 @@ BEGIN
     RAISE EXCEPTION 'Expense schedule upgrade did not preserve old rows';
   END IF;
 END $upgrade$;
+
+-- #17 후속: 세부 항목·거래처 표시 컬럼(둘 다 NULL 허용). 기존 행은 NULL로 유지하고, 이미 있으면 변경하지 않는다.
+-- item_type CHECK는 Hibernate가 enum 컬럼에 만드는 선언 순서 표현식과 같다. 이후 schema_checks가 최신 기준 전체 컬럼 수로 대조한다.
+ALTER TABLE public.expense_schedule
+  ADD COLUMN IF NOT EXISTS item_type varchar(32)
+    CHECK (item_type IN ('RENT','MAINTENANCE_FEE','GAS','ELECTRICITY','WATER','TELECOM','INSURANCE','LIVING_TRANSFER','LIVING_OTHER','CARD_BILL','SAVINGS_AUTO_DEPOSIT','SECURITIES_TRANSFER','SAVING_INVESTMENT_OTHER','LOAN_INSTALLMENT','DEBT_OTHER','OTHER')),
+  ADD COLUMN IF NOT EXISTS counterparty_label varchar(100);
