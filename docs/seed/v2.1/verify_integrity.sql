@@ -13,7 +13,7 @@ DECLARE t record; n bigint;
 BEGIN
   FOR t IN SELECT * FROM (VALUES
     ('invalid login id', '23514', $stmt$UPDATE users SET login_id='bad@id' WHERE login_id='P01'$stmt$),
-    ('failed sync count', '23514', $stmt$UPDATE finance_sync SET result_count=0 WHERE lookup_status='FAILED'$stmt$),
+    ('failed sync count', '23514', $stmt$UPDATE finance_sync SET lookup_status='FAILED',result_count=0 WHERE id=(SELECT MIN(id) FROM finance_sync)$stmt$),
     ('mixed planned source', '23514', $stmt$UPDATE planned_cashflow SET source_kind='SAVINGS' WHERE source_kind='AUTO_TRANSFER' AND savings_contract_id IS NOT NULL$stmt$),
     ('estimated inflow', '23514', $stmt$UPDATE planned_cashflow SET direction='IN' WHERE certainty='ESTIMATED'$stmt$),
     ('wrong match target', '23514', $stmt$UPDATE transaction_match SET match_type='DEBIT_CARD' WHERE match_type='CARD_SETTLEMENT'$stmt$),

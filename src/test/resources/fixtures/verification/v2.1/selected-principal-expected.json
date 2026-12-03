@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-03-selected-principal-v2",
-  "source": "P01~P05 합성 원천 예정 현금흐름 및 독립 검산 시트 06_배분합계!A10:K16",
+  "version": "2026-12-03-normal-demo",
+  "source": "정상 시연용 합성 Seed 5명과 선택 원금 기준 독립 산술",
   "neverSendToLlm": true,
   "scope": "예정 금액의 독립 산술 검산. 실제 API, 정규화, 금융기관 동의, 견적 재검증 또는 AI 실행 성공을 의미하지 않는다.",
   "policy": {
@@ -41,17 +41,17 @@
     },
     {
       "id": "P03",
-      "salary": 2000000,
+      "salary": 2600000,
       "opening": 300000,
       "living": 1400000,
       "debt": 700000,
       "saving": 0,
       "securities": 0,
       "mandatory": 2100000,
-      "selected": 2000000,
-      "discretionary": 0,
-      "shortfall": 100000,
-      "status": "INSUFFICIENT_FUNDS"
+      "selected": 2600000,
+      "discretionary": 500000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL"
     },
     {
       "id": "P04",
@@ -60,26 +60,26 @@
       "living": 1100000,
       "debt": 0,
       "saving": 300000,
-      "securities": null,
-      "mandatory": null,
+      "securities": 0,
+      "mandatory": 1400000,
       "selected": 2600000,
-      "discretionary": null,
-      "shortfall": null,
-      "status": "SECURITIES_NOT_CONNECTED"
+      "discretionary": 1200000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL"
     },
     {
       "id": "P05",
       "salary": 3000000,
       "opening": 5800000,
-      "living": null,
-      "debt": null,
-      "saving": null,
-      "securities": null,
-      "mandatory": null,
+      "living": 1200000,
+      "debt": 0,
+      "saving": 0,
+      "securities": 0,
+      "mandatory": 1200000,
       "selected": 3000000,
-      "discretionary": null,
-      "shortfall": null,
-      "status": "LOOKUP_INCOMPLETE"
+      "discretionary": 1800000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL"
     }
   ],
   "boundaries": [
@@ -152,5 +152,15 @@
       }
     ]
   },
-  "executionStatus": "NOT_RUN"
+  "executionStatus": "NOT_RUN",
+  "exceptionCases": {
+    "referenceCommit": "1e5a840fe30753a7ab17f2533c5fbf146e05e230",
+    "P03": {
+      "selected": 2000000,
+      "mandatory": 2100000,
+      "shortfall": 100000
+    },
+    "P04": "NOT_CONNECTED",
+    "P05": "LOOKUP_INCOMPLETE"
+  }
 }
