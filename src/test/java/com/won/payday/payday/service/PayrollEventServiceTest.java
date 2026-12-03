@@ -7,17 +7,27 @@ import static com.won.payday.payday.dto.SalaryDtos.Match.UNCONFIRMED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.domain.PaydayUser;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.SetupReceipts;
+import com.won.payday.mydata.repository.FinanceAccessRequestRepository;
+import com.won.payday.mydata.repository.FinanceConnectionRepository;
+import com.won.payday.mydata.service.MockAssetReader;
+import com.won.payday.mydata.service.MockMydataPolicy;
 import com.won.payday.mydata.service.MockMydataService;
+import com.won.payday.mydata.service.MockSourceReplay;
 import com.won.payday.notification.repository.PaydayNotificationRepository;
 import com.won.payday.payday.domain.PayrollEventReceipt;
 import com.won.payday.payday.dto.SalaryDtos.Event;
@@ -33,6 +43,9 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 class PayrollEventServiceTest {
     private static final String ID = "event-1";
@@ -65,6 +78,43 @@ class PayrollEventServiceTest {
         assertEquals(UNCONFIRMED, service.receive(event).state());
         verify(accounts).findByInstitutionCodeAndSourceAccountKey("0010001", event.accountRef());
         verifyNoInteractions(transactions, notifications);
+    }
+
+    @Test
+    @DisplayName("기관 조회의 일시 장애 후 같은 이벤트를 다시 판정할 수 있다")
+    void retriesSameEventAfterTemporaryOutage() {
+        var event = event(SALARY, NOW.toInstant(), 3_200_000);
+        long owner = 7L;
+        var account = mock(BankAccount.class);
+        when(account.getUserId()).thenReturn(owner);
+        when(accounts.findByInstitutionCodeAndSourceAccountKey("0010001", event.accountRef()))
+                .thenReturn(List.of(account));
+        var users = mock(PaydayUserRepository.class);
+        var user = mock(PaydayUser.class);
+        when(users.lockAuthenticatedCustomer(owner)).thenReturn(Optional.of(user));
+        var jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),
+                ArgumentMatchers.<RowMapper<OffsetDateTime>>any())).thenReturn(NOW);
+        var policy = mock(MockMydataPolicy.class);
+        doThrow(new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE)).doNothing()
+                .when(policy).requireEnabled(NOW);
+        var mydata = new MockMydataService(users, mock(FinanceConnectionRepository.class),
+                mock(FinanceAccessRequestRepository.class), jdbc, policy,
+                mock(MockSourceReplay.class), mock(MockAssetReader.class));
+        var payroll = new PayrollEventService(receipts, accounts, transactions, mock(PaydaySettingRepository.class),
+                users, mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+        String key = SetupReceipts.keyHash(ID);
+
+        var unavailable = assertThrows(BusinessException.class, () -> payroll.receive(event));
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, unavailable.getErrorCode());
+        verify(receipts).findByEventKeyHash(key);
+        verifyNoMoreInteractions(receipts);
+
+        // 조회 서비스는 복구됐지만 현재 동의가 없어, 같은 ID에 첫 업무 판정을 기록한다.
+        when(receipts.insertIfAbsent(key, fingerprint(event), "UNCONFIRMED", null, NOW)).thenReturn(1);
+        assertEquals(UNCONFIRMED, payroll.receive(event).state());
+        verify(receipts).insertIfAbsent(key, fingerprint(event), "UNCONFIRMED", null, NOW);
+        verifyNoInteractions(notifications);
     }
 
     @Test

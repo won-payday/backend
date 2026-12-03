@@ -1863,7 +1863,7 @@
         ],
         "operationId": "receivePayrollEvent",
         "summary": "모의 급여 입금 이벤트 수신",
-        "description": "모의 은행 서버 전용. 기존 급여 원천·설정·회사·금액·KST 급여일을 검증한다. 성과급·출장비·일반 송금은 IGNORED, 검증 불충분은 UNCONFIRMED. 같은 이벤트 ID·본문은 최초 결과, 본문이 다르면 EVENT_CONFLICT. 매칭 및 알림 의사 확인 시 거래별 PENDING 한 건만 등록하며 notificationSent는 false다. 브라우저 및 고객 JWT 호출 금지.",
+        "description": "모의 은행 서버 전용. 기존 급여 원천·설정·회사·금액·KST 급여일을 검증한다. 성과급·출장비·일반 송금은 IGNORED, 검증 불충분은 UNCONFIRMED. 같은 이벤트 ID·본문은 최초 결과, 본문이 다르면 EVENT_CONFLICT. 기관 검증 일시 중단은 503을 반환하고 판정을 저장하지 않으므로 같은 이벤트 ID·본문으로 재시도한다. 매칭 및 알림 의사 확인 시 거래별 PENDING 한 건만 등록하며 notificationSent는 false다. 브라우저 및 고객 JWT 호출 금지.",
         "x-api-id": "API-12",
         "x-feature-id": "F10",
         "x-priority": "P0",

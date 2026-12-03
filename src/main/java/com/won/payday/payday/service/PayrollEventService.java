@@ -71,7 +71,7 @@ public class PayrollEventService {
         if (found.size() != 1) return Assessment.withoutMatch(Match.UNCONFIRMED);
         var account = found.getFirst();
         long owner = account.getUserId();
-        var sync = mydata.findVerifiedSync(owner);
+        var sync = mydata.findVerifiedSyncOrThrowIfUnavailable(owner);
         if (sync.isEmpty() || !PayrollSettingsService.eligible(account, sync.orElseThrow()))
             return Assessment.withoutMatch(Match.UNCONFIRMED);
         var matching = transactions.findOwnedByReference(owner, event.transactionRef());
