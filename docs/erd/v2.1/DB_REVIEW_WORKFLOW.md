@@ -1,6 +1,6 @@
 # DB 검증 및 기존 DEV 최초 적용 (#13)
 
-> 검토 기준: #48 ERD v2.1 및 #16/#17 추가 제안(40개 테이블/654개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
+> 검토 기준: #48 ERD v2.1 및 #16/#17/#54 추가 제안(41개 테이블/660개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
 
 ## 1. 무엇이 다른가요?
 
@@ -14,7 +14,7 @@
 
 ### 카탈로그 대조
 
-- 40개 테이블, 654개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 9개), PK 40개, 단일 FK 116개, UNIQUE 49개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 39개를 확인한다. #66의 Hibernate 생성 테스트는 230개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 230개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
+- 41개 테이블, 660개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 9개), PK 41개, 단일 FK 116개, UNIQUE 50개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 40개를 확인한다. #66의 Hibernate 생성 테스트는 234개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 234개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
 - 복합 FK 12개(계좌/고객·상품/약정·계획/버전 소유 관계), 부분 UNIQUE INDEX 4개(유효 승인/진행 중 실행/확보금 연결/이전 항목 연결)는 별도 보완 SQL을 사용한다. 정확히 존재하는 것은 생략한다. 잘못된 동일 이름/제약, 기존 데이터, 권한 불일치 시 실패·롤백한다. 참고 DDL 전체 재실행, 제약 임의 삭제 금지.
 - 일반 인덱스 11개 및 부분 인덱스 4개는 최신 참고 DDL의 15개 인덱스 기준이다. DB에서 실제로 생성된 것인지 검증한다. 새 확장/의존성은 설치하지 않는다.
 
@@ -92,7 +92,7 @@ Remove-Item Env:PAYDAY_DEV_SYSTEM_IDENTIFIER -ErrorAction SilentlyContinue
 Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 ```
 
-- `inventory`는 `BEGIN READ ONLY`로 테이블·컬럼·행 수만 조회한다. `inspect`/`check`/`verify`는 public 업무 테이블을 조회하고 기대 제약 파싱용 세션 TEMP 테이블·인덱스만 생성/삭제하며 마지막에 ROLLBACK한다(엄밀한 READ ONLY 트랜잭션은 아님). TEMP 권한 및 인프라 승인 없이 DEV에서 실행하지 않는다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 40개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
+- `inventory`는 `BEGIN READ ONLY`로 테이블·컬럼·행 수만 조회한다. `inspect`/`check`/`verify`는 public 업무 테이블을 조회하고 기대 제약 파싱용 세션 TEMP 테이블·인덱스만 생성/삭제하며 마지막에 ROLLBACK한다(엄밀한 READ ONLY 트랜잭션은 아님). TEMP 권한 및 인프라 승인 없이 DEV에서 실행하지 않는다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 41개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
 - 대상 확인값과 별도 TEMP/DDL 확인값에 더해 PostgreSQL 17·Primary·DB명/role 및 인프라가 독립 확인한 클러스터 system_identifier·DB OID를 대조한다(inventory 제외). pg_control_system() 실행 권한이 없거나 값이 다르면 중단하며 이 PR에서 권한을 자동 부여하지 않는다. 직접 원격 접속은 PGSSLMODE=verify-full 및 승인 CA가 필요하고 루프백/승인된 SSH 터널은 유지한다. 이 값들은 오입력 방지용이며 실제 승인이나 서버 권한 자체의 증명이 아니다. 식별값의 신뢰 가능한 제공/실행 주체 및 권한 확인은 #70의 실제 적용 선행 조건이다. PRD에서 쓰지 않는다. `review`는 로컬 전용 DB만 허용한다.
 - `verify`는 활성화 전 초기 Seed 전용이다. 활성화/시연 후에는 초기 행 수와 상태를 강제하지 않는다. 반복 시연의 고객 단위 복원은 #67, 실제 인증은 #15에서 별도 구현한다.
 - 승인된 원격 접속에서는 첫 inventory 이전에 verify-full과 승인 CA 파일의 실제 경로를 설정한다. 위 PowerShell 예시는 새 전용 터미널에서 사용하고 작업 종료 시 임시 접속/인증 설정을 제거하거나 터미널을 닫는다.
@@ -129,8 +129,12 @@ Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
    python scripts/expand_finance_access_request_operation.py --mode dev
    python scripts/expand_expense_schedule.py --mode dev
    ```
-   기존 #78의 정확한 CHECK만 단일 트랜잭션에서 변경하고 새 정의 및 기존 행 수를 확인한다. 5초 잠금 제한/120초 문장 제한, 예기치 않은 정의·허용 목록 외 추가 CHECK·권한·대상 불일치 시 중단, 이미 확장되어 있으면 변경하지 않는다. 다음 [지출 컬럼 변경 SQL](../changes/20261202_expense_schedule_purpose.sql)은 기존 지출 CHECK의 정확한 정의를 확인하고 purpose·origin_cashflow_id와 FK/UNIQUE/CHECK, #17의 item_type·counterparty_label(NULL 허용, 이미 있으면 유지)을 추가한다. 40개/654개 최신 기본 스키마 전체 및 원천 소유권 검증까지 한 트랜잭션으로 수행한다. 두 명령은 각각 원자적이며 첫 명령 성공 후 두 번째 명령에 실패하면 실제 상태를 확인하고 보완한다. 부분 적용/예상 밖 정의는 중단한다. 전체 업무 테이블이 아직 없는 빈 DB라면 승인된 최신 스키마 최초 생성 경로를 사용한다. 일부 테이블만 존재하면 자동 초기화하지 말고 인프라와 별도 변경 순서를 합의한다.
+   기존 #78의 정확한 CHECK만 단일 트랜잭션에서 변경하고 새 정의 및 기존 행 수를 확인한다. 5초 잠금 제한/120초 문장 제한, 예기치 않은 정의·허용 목록 외 추가 CHECK·권한·대상 불일치 시 중단, 이미 확장되어 있으면 변경하지 않는다. 다음 [지출 컬럼 변경 SQL](../changes/20261202_expense_schedule_purpose.sql)은 기존 지출 CHECK의 정확한 정의를 확인하고 purpose·origin_cashflow_id와 FK/UNIQUE/CHECK, #17의 item_type·counterparty_label(NULL 허용, 이미 있으면 유지)을 추가한다. 41개/660개 최신 기본 스키마 전체 및 원천 소유권 검증까지 한 트랜잭션으로 수행한다. 두 명령은 각각 원자적이며 첫 명령 성공 후 두 번째 명령에 실패하면 실제 상태를 확인하고 보완한다. 부분 적용/예상 밖 정의는 중단한다. 전체 업무 테이블이 아직 없는 빈 DB라면 승인된 최신 스키마 최초 생성 경로를 사용한다. 일부 테이블만 존재하면 자동 초기화하지 말고 인프라와 별도 변경 순서를 합의한다.
 3. 적용 후 승인된 경로에서 `pg_get_constraintdef` 및 `convalidated`를 확인하고 최신 기준 `python scripts/dev_seed_v21.py --mode dev --action check`로 실제 스키마를 대조한다. 초기 Seed 상태가 아닌 DB에 `seed` 또는 초기화용 `verify`를 적용하지 않는다. 기존 증빙 행 보존 여부는 승인된 백업/카탈로그·건수 확인으로 대조한다. 적용 확인 후 CI/리뷰 승인 및 작성자 머지, 배포 후 API-09/11과 로그인·기존 동의/조회의 정상 동작을 확인한다.
 4. 오류/잠금 초과 시 트랜잭션 롤백. 연결 단절 등 커밋 여부가 불확실하면 먼저 실제 제약 상태를 확인한다. 새 유형의 행이 존재하는 경우 기존 CHECK로 되돌리면 실패하므로 자동 역변경·행 삭제를 금지한다. 복구는 승인된 백업과 배포/데이터 상태에 따라 인프라 담당자와 결정한다. 확장 제약 자체는 기존 유형과 호환되지만 **애플리케이션 롤백의 금융 계산 의미까지 호환되지는 않는다.** #81이 고객 원천 수정안/예상 지급을 저장한 뒤 이전 #78/#79 코드로 돌아가면 수정안을 일반 지출로 합산해 원래 의무와 이중 집계할 수 있다. 원천 수정안이 있으면 이전 버전에서 분석/실행을 차단하고, 쓰기 중단 상태에서 영향 고객·기존 계획·참조를 검토한다. 승인된 호환 코드의 forward-fix 또는 검증된 백업/복원·데이터 전환 계획만 사용한다. 임의 행 삭제·실제 지급 롤백 금지.
 
 격리 CI에서는 새 스키마에 #78의 정확한 CHECK와 기존 합성 CONSENT/SYNC 증빙 두 건을 재현한 후 변경 도구를 실행한다. 신규 유형 허용, 기존 행 보존, 재실행, 기존 제한 유지 및 예상 밖 CHECK 거부를 확인하고 테스트용 행만 제거한다. 지출 변경 테스트는 기존 15행·구 CHECK를 격리 DB에 재현한 뒤 원본 값 해시 보존, 기본값·FK·CHECK·재실행 및 예상 밖 정의 거부를 확인한다. 이후 기존 JPA/API 검증을 수행한다. 실제 #78 애플리케이션을 별도로 빌드/배포하는 검증은 아니다.
+
+## #54 급여 이벤트 증빙 테이블
+
+기존 DEV에는 인프라 승인 경로에서 [테이블 추가 SQL](../changes/20261202_payroll_event_receipt.sql)을 적용하고 최신 모델의 스키마와 Seed를 대조한다. 기존 데이터 변경은 없다. #81 지출 확장이 함께 필요하면 최신 모델 전체를 검사하는 #81 지출 변경 절차 전에 이 테이블을 준비한다. 기관 Bearer 설정과 모의 발송 경로는 [급여 구현 가이드](../../api/PAYROLL_IMPLEMENTATION.md)를 따른다.

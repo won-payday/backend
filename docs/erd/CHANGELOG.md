@@ -49,5 +49,11 @@
 - [지출 변경 SQL](changes/20261202_expense_schedule_purpose.sql), [기존 CHECK 변경 SQL](changes/20261202_finance_access_request_operation.sql), [적용 절차](v2.1/DB_REVIEW_WORKFLOW.md#81-기존-check-확장). 실제 DEV 변경 미수행.
 
 ### 12/02 최종 기획 반영 #17 후속 (정기지출 세부 항목·거래처)
-- 40/652 → 40/654 (기존 초기 Seed 515행 그대로). expense_schedule에 item_type(세부 항목, NULL 허용) 및 counterparty_label(받는 분·거래처, NULL 허용)을 추가한다. name은 항목명으로 사용한다. 기존 행은 두 컬럼 NULL로 유지하며 기존 금융 값·독립 기대값은 변경하지 않는다.
+- 40/652 → 40/654, #54 병합 후 41/658 → 41/660 (기존 초기 Seed 515행 그대로). expense_schedule에 item_type(세부 항목, NULL 허용) 및 counterparty_label(받는 분·거래처, NULL 허용)을 추가한다. name은 항목명으로 사용한다. 기존 행은 두 컬럼 NULL로 유지하며 기존 금융 값·독립 기대값은 변경하지 않는다.
 - 두 컬럼은 NULL 허용 추가이므로 Hibernate update로 생성된다. 복합 CHECK(`ck_expense_schedule_erd_v21`)는 바꾸지 않으며 세부 항목과 purpose의 일치는 서버에서 검증한다. Hibernate가 만드는 item_type enum 단일 컬럼 CHECK는 [지출 변경 SQL](changes/20261202_expense_schedule_purpose.sql)의 허용 목록에 추가했다(해당 SQL은 두 컬럼을 추가하지 않음). 실제 DEV 적용 미수행.
+
+## 2026-12-02 · #54 급여 이벤트 접수
+
+- 적용 버전 v2.1, 기준일 2026-12-02, 리뷰 중. DEV 미적용. 관련 #54, #85, 운영 적용 #70.
+- 급여 이벤트 최초 판정과 본문 충돌을 구분하기 위해 `payroll_event_receipt`와 6개 컬럼을 추가한다. 기존 테이블과 FK 구조를 보존한다. 모델은 41개 테이블·658개 컬럼, 초기 Seed는 515행이다.
+- `PayrollEventReceipt` Entity와 `PayrollEventReceiptRepository`를 추가한다. API-12의 중복 접수와 알림 중복 방지에 사용하며, API-13은 급여 조회와 배분 가능액을 제공한다. 금융 원천과 독립 기대값은 변경하지 않는다. [변경 SQL](changes/20261202_payroll_event_receipt.sql)

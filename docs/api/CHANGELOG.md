@@ -52,3 +52,7 @@
 - 정적 생성 검사: operationId 유일, 모든 내부 $ref 해석, 요청·응답 예시의 구조·타입·필수 필드·enum·범위 검사. 공식 OpenAPI validator, YAML parser, 실제 Swagger UI, 로컬 Gradle, 금융 검산 및 DEV 호출 미수행.
 
 - P01 원천 기반 API 화면 Mock 및 OpenAPI 예시 보완. 기획 예시 배분 수치 제거, 원천 및 기초 합계 파일 추가. 실제 계산·AI 응답 및 승인/실행은 미검증.
+
+## 2026-12-02 · 급여 입금 식별·배분 가능액 (#54)
+
+- API-12 기관 전용 이벤트·멱등·충돌 응답과 API-13 조회 기준을 구현했다. [급여 구현·연동 기준](PAYROLL_IMPLEMENTATION.md)에 기존 확보금 차감과 #21 재사용 경계를 기록한다.

@@ -7,6 +7,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.List;
 import org.springframework.dao.DataAccessException;
@@ -21,11 +23,15 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenService tokens;
     private final PaydayUserRepository users;
     private final SecurityErrorWriter errors;
+    private final byte[] payrollToken;
 
-    JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users, SecurityErrorWriter errors) {
+    JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
+                            SecurityErrorWriter errors, String payrollToken) {
         this.tokens = tokens;
         this.users = users;
         this.errors = errors;
+        this.payrollToken = payrollToken.matches("[A-Za-z0-9_-]{43,128}")
+                ? payrollToken.getBytes(StandardCharsets.US_ASCII) : new byte[0];
     }
 
     @Override
@@ -48,7 +54,16 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response, ErrorCode.UNAUTHORIZED);
             return;
         }
-        var claims = tokens.verify(headers.getFirst().substring(7));
+        String credential = headers.getFirst().substring(7);
+        if ("POST".equals(request.getMethod())
+                && request.getRequestURI().equals(request.getContextPath() + SecurityConfig.PAYROLL_EVENT_PATH)
+                && payrollToken.length > 0 && credential.length() == payrollToken.length
+                && MessageDigest.isEqual(payrollToken, credential.getBytes(StandardCharsets.UTF_8))) {
+            authenticate("mock-payroll-bank", "ROLE_MOCK_PAYROLL_BANK");
+            chain.doFilter(request, response);
+            return;
+        }
+        var claims = tokens.verify(credential);
         if (claims.isEmpty()) {
             errors.write(response, ErrorCode.UNAUTHORIZED);
             return;
@@ -65,12 +80,15 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
             return;
         }
-        var principal = new CustomerPrincipal(verified.userId());
+        authenticate(new CustomerPrincipal(verified.userId()), "ROLE_CUSTOMER");
+        chain.doFilter(request, response);
+    }
+
+    private static void authenticate(Object principal, String role) {
         var authentication = UsernamePasswordAuthenticationToken.authenticated(
-                principal, null, List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
+                principal, null, List.of(new SimpleGrantedAuthority(role)));
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
-        chain.doFilter(request, response);
     }
 }

@@ -2,10 +2,10 @@
   "schema": "v2.1 review",
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
-    "tables": 40,
-    "columns": 654,
+    "tables": 41,
+    "columns": 660,
     "singleForeignKeys": 116,
-    "checks": 230,
+    "checks": 234,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 4
   },
@@ -1043,6 +1043,18 @@
             "SUPPRESSED"
           ]
         }
+      ]
+    },
+    {
+      "table": "payroll_event_receipt",
+      "class": "com.won.payday.payday.domain.PayrollEventReceipt",
+      "repository": "com.won.payday.payday.repository.PayrollEventReceiptRepository",
+      "columns": 6,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 0,
+      "enums": [
+        "matchState"
       ]
     },
     {

@@ -105,7 +105,7 @@ BEGIN
 END $upgrade$;
 
 -- #17 후속: 세부 항목·거래처 표시 컬럼(둘 다 NULL 허용). 기존 행은 NULL로 유지하고, 이미 있으면 변경하지 않는다.
--- item_type CHECK는 Hibernate가 enum 컬럼에 만드는 선언 순서 표현식과 같다. 이후 schema_checks가 654개 컬럼 기준으로 대조한다.
+-- item_type CHECK는 Hibernate가 enum 컬럼에 만드는 선언 순서 표현식과 같다. 이후 schema_checks가 최신 기준 전체 컬럼 수로 대조한다.
 ALTER TABLE public.expense_schedule
   ADD COLUMN IF NOT EXISTS item_type varchar(32)
     CHECK (item_type IN ('RENT','MAINTENANCE_FEE','GAS','ELECTRICITY','WATER','TELECOM','INSURANCE','LIVING_TRANSFER','LIVING_OTHER','CARD_BILL','SAVINGS_AUTO_DEPOSIT','SECURITIES_TRANSFER','SAVING_INVESTMENT_OTHER','LOAN_INSTALLMENT','DEBT_OTHER','OTHER')),
