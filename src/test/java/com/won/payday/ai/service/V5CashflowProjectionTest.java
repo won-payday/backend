@@ -316,6 +316,26 @@ class V5CashflowProjectionTest {
                         false, LocalDate.parse("2026-12-21"), Set.of(999L)));
     }
 
+    @Test
+    @DisplayName("기존 확보금은 원천에 남아 있어도 선택 급여의 생활비 및 의무를 줄이지 않는다")
+    void selectedPrincipalIgnoresPriorReservation() throws Exception {
+        var baseline = project(seedCardInclusion(), false);
+        var p01 = fixture("case-inputs.json", "P01-CASH", "inputs");
+        // 기존 정답을 수정하지 않고 원천 확보금만 추가하는 불변성 테스트.
+        long amount = amount(p01, "telecom");
+        var reserve = new FundReservationRow(180L, 1L, 61L, "excluded-prior", "LIVING",
+                amount, amount, "ACTIVE", "CUSTOMER_CONFIRMED", "{}", AT);
+        var result = project(seedCardInclusion(), false, false, 1L, List.of(), List.of(), false,
+                LocalDate.parse("2026-12-21"), Set.of(), List.of(reserve));
+        assertTrue(result.selectedPrincipalOnly());
+        assertFalse(result.calculation().unresolved(), () -> String.join("; ", result.calculation().unknownReasons()));
+        assertTrue(result.existingFunds().isEmpty());
+        assertEquals(baseline.calculation().baseline().newLivingNeedKrw(), result.calculation().baseline().newLivingNeedKrw());
+        assertEquals(baseline.calculation().baseline().mandatoryNeedKrw(), result.calculation().baseline().mandatoryNeedKrw());
+        assertEquals(baseline.calculation().baseline().budgetShortfallKrw(), result.calculation().baseline().budgetShortfallKrw());
+        assertTrue(result.obligations().stream().allMatch(o -> Objects.equals(0L, o.get("existing_funded_krw"))));
+    }
+
     private Boolean seedCardInclusion() throws Exception {
         var seed = (Map<?, ?>) ((Map<?, ?>) resource("v2.1/seed-read-expected.json").get("cardBillInclusion")).get("P01");
         return (Boolean) seed.get("unpaidInConfirmedAmount");
@@ -355,6 +375,14 @@ class V5CashflowProjectionTest {
             boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
             List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate,
             Set<Long> verifiedSecuritiesFlowIds) throws Exception {
+        return project(includesUnpaid, lookupFailed, pendingMatch, livingAccountId, extraExpenses,
+                extraPayments, laterSaving, cardProcessingDate, verifiedSecuritiesFlowIds, List.of());
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+            boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
+            List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate,
+            Set<Long> verifiedSecuritiesFlowIds, List<FundReservationRow> reservations) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
         // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
@@ -437,7 +465,7 @@ class V5CashflowProjectionTest {
         if (pendingMatch) when(data.transactionMatches()).thenReturn(List.of(
                 new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,
                         60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT)));
-        when(data.fundReservations()).thenReturn(List.of());
+        when(data.fundReservations()).thenReturn(reservations);
         var run = UUID.randomUUID();
         var refs = new V5References(1, run, 1, AT);
         var verified = new V5CashflowProjection.VerifiedInputs(NEXT, AT.toLocalDate().plusDays(1),

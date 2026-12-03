@@ -134,10 +134,21 @@ public class V5RequestAssembler {
                         long depositId, V5References refs,
                         Optional<V5ReservationProjection.SyntheticScope> synthetic) {
         registerSources(scope,data,refs);
-        return reservations.project(data,salary(data,depositId),refs,synthetic);
+        return fundingForAnalysis(data,salary(data,depositId),refs,synthetic);
     }
 
-    /** 첫 호출 전 서버 사실과 기존 재원이 정확히 같은지 확인. 미확정은 예외 경로 null. */
+    // 일반 분석은 선택 급여만 사용한다. 과거 독립 검산의 명시적으로 승인된 합성 경로만 기존 정책을 보존한다.
+    private V5ReservationProjection.Result fundingForAnalysis(FinancialSnapshot data, BankTransactionRow salary,
+            V5References refs, Optional<V5ReservationProjection.SyntheticScope> synthetic) {
+        Objects.requireNonNull(synthetic);
+        if (synthetic.isEmpty()) {
+            // 원천의 예약·실제 잔액은 수정하지 않는다. 의무 차감 및 AI 재원 후보에만 포함하지 않는다.
+            return new V5ReservationProjection.Result(List.of(), List.of(), List.of(), Map.of());
+        }
+        return reservations.project(data,salary,refs,synthetic);
+    }
+
+    /** 첫 호출 전 서버 사실과 현재 재원 정책이 정확히 같은지 확인. 미확정은 예외 경로 null. */
     public Request analyze(Scope scope, FinancialSnapshot data, long depositId, long budget,
                            Map<String,Object> context, V5References refs, Sections sections,
                            List<V5InputProjection.ScopedAnswer> answers,
@@ -174,7 +185,7 @@ public class V5RequestAssembler {
         }
         require(accounts.stream().anyMatch(a -> Objects.equals(a.get("account_ref"),refs.ref("bank",salary.accountId()))),
                 "급여 계좌 소유권 확인 필요");
-        var funds = reservations.project(data,salary,refs,synthetic);
+        var funds = fundingForAnalysis(data,salary,refs,synthetic);
         var fact = sections.serverFactPack();
         if (fact != null) {
             schema.validate("wire-fact-pack",fact);

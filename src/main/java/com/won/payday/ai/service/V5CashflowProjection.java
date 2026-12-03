@@ -91,7 +91,16 @@ public class V5CashflowProjection {
                              List<Map<String, Object>> forecasts, List<Map<String, Object>> existingFunds,
                              List<Map<String, Object>> obligations, List<Map<String, Object>> optionalSavings,
                              List<Map<String, Object>> unknowns,
-                             String forecastPolicyRef) {
+                             String forecastPolicyRef, boolean selectedPrincipalOnly) {
+        // 이전 독립 검산/호출 형태를 보존한다. 운영 projection은 아래에서 명시적으로 정책을 설정한다.
+        public Projection(LivingCashflowCalculator.Result calculation, Map<String, Object> factFields,
+                          List<Map<String, Object>> forecasts, List<Map<String, Object>> existingFunds,
+                          List<Map<String, Object>> obligations, List<Map<String, Object>> optionalSavings,
+                          List<Map<String, Object>> unknowns, String forecastPolicyRef) {
+            this(calculation, factFields, forecasts, existingFunds, obligations, optionalSavings,
+                    unknowns, forecastPolicyRef, false);
+        }
+
         @Override public String toString() { return "CashflowProjection[redacted]"; }
     }
 
@@ -476,7 +485,7 @@ public class V5CashflowProjection {
                 List.of(wireForecast(baseline, refs, confirmedPlan.isPresent()),
                         wireForecast(calculation.upper(), refs, confirmedPlan.isPresent())),
                 funds.existingFunds(), List.copyOf(obligations), List.copyOf(optionalSavings),
-                List.copyOf(unknowns), LivingCashflowCalculator.POLICY);
+                List.copyOf(unknowns), LivingCashflowCalculator.POLICY, verified.synthetic().isEmpty());
     }
 
     private record History(List<Cycle> completed, Long spent, List<String> currentEvidence) {}

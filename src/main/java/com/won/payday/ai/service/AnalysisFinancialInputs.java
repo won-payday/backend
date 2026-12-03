@@ -42,6 +42,7 @@ class AnalysisFinancialInputs {
     private final PlannedCashflowRepository planned;
     private final ScheduledSecuritiesTransfers securities;
     private final LocalDate comparisonEnd;
+    static final String SELECTED_PRINCIPAL_POLICY = "selected-principal-v2";
 
     AnalysisFinancialInputs(OnboardingService onboarding, VerifiedTransactionReader verified,
                             FinancialDataQueryService query, V5RequestAssembler assembler,
@@ -110,7 +111,7 @@ class AnalysisFinancialInputs {
                 || baseline.mandatoryNeedKrw() > work.budget()) return null;
         var context = row("run_id", scope.runId().toString(), "snapshot_id", work.snapshot().toString(),
                 "revision", scope.dataVersion(), "data_version", scope.dataVersion(),
-                "contract_version", "5.0.0-review", "calculation_policy_version", LivingCashflowCalculator.POLICY,
+                "contract_version", "5.0.0-review", "calculation_policy_version", SELECTED_PRINCIPAL_POLICY,
                 "score_policy_version", AssetCompositionCalculator.POLICY, "currency", "KRW",
                 "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN", "timezone", "Asia/Seoul",
                 "next_payday", refs.day(next), "comparison_end_day", refs.day(comparisonEnd));
