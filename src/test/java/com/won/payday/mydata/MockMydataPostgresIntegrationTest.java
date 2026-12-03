@@ -273,6 +273,20 @@ class MockMydataPostgresIntegrationTest {
         long excluded=((Number)assets.get("excludedKrw")).longValue();
         assertEquals(((Number)assets.get("financialAssetsKrw")).longValue(),classified+unclassified+excluded);
         assertTrue(classified>0);
+        // #56(12/02): 입출금 통장은 모두 제외액에 들어가고, 현금성 계좌는 서비스 규칙 6등급으로 표시한다.
+        var accounts=((List<?>)assets.get("accounts")).stream().map(v->(Map<?,?>)v).toList();
+        long bankBalance=accounts.stream().filter(a->"BANK".equals(a.get("kind")))
+                .mapToLong(a->((Number)a.get("balanceKrw")).longValue()).sum();
+        assertTrue(bankBalance>0);
+        assertEquals(bankBalance,excluded);
+        for(var account:accounts) {
+            assertEquals(6,account.get("riskGrade"));
+            assertEquals("PAYDAY_RULE",account.get("gradeSource"));
+        }
+        for(var holding:((List<?>)assets.get("holdings")).stream().map(v->(Map<?,?>)v).toList()) {
+            assertEquals("OFFICIAL",holding.get("gradeSource"));
+            assertEquals(holding.get("officialRiskGrade"),holding.get("riskGrade"));
+        }
         assertFalse(JSON.writeValueAsString(assets).contains("P02-"));
         read(p02,"/syncs/"+id,404);
         assertEquals("CONSENT_REQUIRED",error(send(p02,"/syncs","foreign",Map.of("consentIds",ids),409)));
@@ -863,6 +877,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(unknown.get("holdingRef"), remaining.getFirst().get("holdingRef"));
         assertEquals("UNCLASSIFIED", remaining.getFirst().get("classification"));
         assertNull(remaining.getFirst().get("internalScore"));
+        assertNull(remaining.getFirst().get("riskGrade"));
+        assertNull(remaining.getFirst().get("officialRiskGrade"));
+        assertNull(remaining.getFirst().get("gradeSource"));
         // TODO: 기대값 팀 확인 필요 — 새 정책의 절대 점수는 독립 정답이 아직 없다.
         // 실제 API에서 가정 매수 제외 및 미분류 이동의 보존 관계를 확인한다.
         assertEquals(((Number) before.get("financialAssetsKrw")).longValue() - hypotheticalValue,
