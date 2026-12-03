@@ -19,10 +19,10 @@ public final class AnalysisRunDtos {
     public record SessionInput(@NotBlank @Size(max = 128) String salaryId,
                                @NotNull @Positive @Max(MAX_KRW) Long principalKrw) {}
 
-    public record RunInput(@NotNull @PositiveOrZero Integer planVersion) {}
+    public record RunInput(@NotNull @PositiveOrZero Integer planVersion, @Positive Long revision) {}
 
     public record Session(UUID runId, String salaryId, long principalKrw, long unallocatedKrw, int planVersion,
-                          String status, UUID selectedCandidateId, OffsetDateTime expiresAt) {}
+                          long revision, String status, UUID selectedCandidateId, OffsetDateTime expiresAt) {}
 
     public record Issue(String code, String message, boolean retryable) {}
 

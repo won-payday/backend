@@ -30,8 +30,7 @@ final class InstitutionExpenseMapper {
         return SetupReferences.ref(owner, "expense-source", id);
     }
     static String scheduleRef(long owner, ExpenseSchedule e) {
-        return e.getOriginCashflowId() == null ? SetupReferences.ref(owner, "expense", e.getId())
-                                               : sourceRef(owner, e.getOriginCashflowId());
+        return SetupReferences.ref(owner, "expense", e.getId());
     }
     static boolean sourceCandidate(PlannedCashflow f) {
         return f.getDirection() == PlannedCashflowDirection.OUT

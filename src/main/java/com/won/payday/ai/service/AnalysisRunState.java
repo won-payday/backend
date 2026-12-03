@@ -23,6 +23,10 @@ record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> creat
         startReceipts = startReceipts == null ? new HashMap<>() : new HashMap<>(startReceipts);
     }
 
+    AnalysisRunState invalidated() {
+        return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, true, null, null, null);
+    }
+
     AnalysisRunState withIssue(Issue nextIssue) {
         return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, nextIssue, setupInvalidated,
                 aliases, published, meeting);

@@ -16,12 +16,29 @@ import org.mockito.ArgumentCaptor;
 
 class AnalysisRunServiceTest {
     @Test
+    @DisplayName("실행기가 요청을 거절하면 중단 처리 후 저장된 상태를 반환한다")
+    void returnsStoredStatusOnRejection() {
+        var store = mock(AnalysisRunStore.class);
+        var id = UUID.randomUUID();
+        var input = new RunInput(0, 1L);
+        var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
+        var stopped = mock(com.won.payday.ai.dto.AnalysisRunDtos.Run.class);
+        when(store.start(1, id, "key", input)).thenReturn(new AnalysisRunStore.Started(null, lease));
+        when(store.get(1, id)).thenReturn(stopped);
+        var service = new AnalysisRunService(store, null, task -> {
+            throw new org.springframework.core.task.TaskRejectedException("busy");
+        }, null, null, null);
+        assertEquals(stopped, service.start(1, id, "key", input));
+        verify(store).stop(eq(lease), any(), eq(AnalysisSessionStatus.FAILED));
+    }
+
+    @Test
     @DisplayName("비동기 접수 후 비활성 v5 결과를 저장하고 동일 접수는 다시 실행하지 않는다")
     void recordsDisabledModelOnce() {
         var store = mock(AnalysisRunStore.class);
         var prompts = mock(V5PromptRegistry.class);
         var id = UUID.randomUUID();
-        var input = new RunInput(0);
+        var input = new RunInput(0, 1L);
         var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
         var financial = mock(AnalysisFinancialInputs.class);
         var work = new AnalysisRunStore.Work(lease, 1, 1, UUID.randomUUID(), null, null);

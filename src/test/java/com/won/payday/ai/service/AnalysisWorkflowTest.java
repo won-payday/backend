@@ -74,7 +74,12 @@ class AnalysisWorkflowTest {
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForObject(eq("SELECT clock_timestamp()"), org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
                 .thenReturn(scope.asOf());
-        var store = new AnalysisRunStore(sessions, null, null, null, null, jdbc, null,
+        var users = mock(com.won.payday.member.repository.PaydayUserRepository.class);
+        when(users.lockAuthenticatedCustomer(anyLong())).thenReturn(Optional.of(mock(com.won.payday.member.domain.PaydayUser.class)));
+        var mydata = mock(com.won.payday.mydata.service.MockMydataService.class);
+        when(mydata.findVerifiedSync(1L)).thenReturn(Optional.of(new com.won.payday.mydata.service.MockMydataService.VerifiedSync(
+                1L, "sync", scope.asOf(), Map.of())));
+        var store = new AnalysisRunStore(sessions, users, null, null, null, jdbc, mydata,
                 Duration.ofMinutes(30), Duration.ofHours(2), Duration.ofMinutes(3));
         var entity = AnalysisSession.create(1, 1, 1000, scope.asOf(), scope.asOf().plusMinutes(30), scope.asOf().plusHours(2));
         entity.setId(scope.runId());
@@ -99,6 +104,34 @@ class AnalysisWorkflowTest {
     }
 
     @Test
+    @DisplayName("검산 ID가 같은 요청에 등록되지 않으면 후보 호출을 차단한다")
+    void rejectsUnknownCalculationRef() throws Exception {
+        var input = prepared();
+        var source = input.analyze();
+        var payload = new java.util.LinkedHashMap<>(source.payload());
+        payload.put("calculation_results", List.of());
+        var bad = new V5RequestAssembler.Request(source.key(), source.runId(), source.dataVersion(), payload, source.evidenceIds());
+        var missing = new AnalysisWorkflow.Prepared(input.scope(), bad, input.budget(), input.rules(),
+                input.aliases(), input.existingFunds(), input.answers());
+        var calls = new ConcurrentLinkedQueue<String>();
+        assertThrows(IllegalStateException.class, () -> workflow.run(missing, "sync", null, r -> {
+            calls.add(r.key());
+            return reply(r, false);
+        }, () -> {}, ignored -> {}));
+        assertEquals(List.of("common.analyze"), List.copyOf(calls));
+    }
+
+    @Test
+    @DisplayName("한국 시간 자정 이후 지난 실행일을 차단한다")
+    void rejectsPastExecutionDay() {
+        var before = OffsetDateTime.parse("2026-12-03T14:59:59Z");
+        var line = Map.of("timing","WAIT","executionDate","2026-12-03");
+        var result = new AnalysisWorkflow.Published("sync", 1, before, List.of(Map.of("lines", List.of(line))), List.of());
+        assertFalse(AnalysisRunStore.pastExecution(result, before));
+        assertTrue(AnalysisRunStore.pastExecution(result, before.plusSeconds(1)));
+    }
+
+    @Test
     @DisplayName("한 역할이라도 필수금을 바꾸면 회의를 시작하지 않는다")
     void noMeetingWithInvalidCandidate() throws Exception {
         var input = prepared();
@@ -108,6 +141,30 @@ class AnalysisWorkflowTest {
             return reply(r, r.key().equals("dooji.prepare"));
         }, () -> {}, ignored -> {}));
         assertEquals(4, requests.size());
+    }
+
+    @Test
+    @DisplayName("한 역할 호출이 실패해도 검증된 두 후보를 보존하고 누락된 역할만 재호출한다")
+    void resumesIncompleteCandidateSet() throws Exception {
+        var input = prepared();
+        var saved = new AtomicReference<AnalysisWorkflow.Draft>();
+        assertThrows(IllegalStateException.class, () -> workflow.run(input, "sync", null, r -> {
+            if ("wibee.prepare".equals(r.key())) throw new IllegalStateException("일시 실패");
+            return reply(r, false);
+        }, () -> {}, saved::set));
+        var partial = saved.get();
+        assertEquals(2, partial.validated().size());
+        assertTrue(partial.speeches().isEmpty());
+        var calls = new ConcurrentLinkedQueue<String>();
+        var result = workflow.run(input, "sync", partial, r -> {
+            calls.add(r.key());
+            return reply(r, false);
+        }, () -> {}, saved::set);
+        assertEquals(List.of("wibee.prepare"), calls.stream().filter(k -> k.endsWith(".prepare")).toList());
+        var ids = result.candidates().stream().map(c -> c.get("candidateId")).toList();
+        for (var checked : partial.validated()) {
+            assertTrue(ids.contains(((Map<?,?>) checked.get("candidate")).get("plan_id")));
+        }
     }
 
     @Test
@@ -167,7 +224,7 @@ class AnalysisWorkflowTest {
         var rule = new Rule(new AllowedOptionRange("o1", null, "LIVING_RESERVE", "account-1", null,
                 null, 1000, 1000, 1, null, evidence), option, true);
         var analyze = new V5RequestAssembler.Request("common.analyze", scope.runId().toString(), 1,
-                row("context", context, "server_fact_pack", facts, "calculation_results", List.of()), evidence);
+                row("context", context, "server_fact_pack", facts, "calculation_results", List.of(row("calculation_id", "calc-1", "request_id", "calc-1", "context", context, "status", "VERIFIED", "amount_krw", 1000, "effects", List.of(), "option", null, "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", List.of("e1")))), evidence);
         return new AnalysisWorkflow.Prepared(scope, analyze, 1000, List.of(rule), null, Map.of(), List.of());
     }
 

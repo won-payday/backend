@@ -61,6 +61,8 @@ class AnalysisFinancialInputs {
         this.comparisonEnd = comparisonEnd.isBlank() ? null : LocalDate.parse(comparisonEnd);
     }
 
+    static final class MissingComparisonDate extends RuntimeException {}
+
     record Loaded(V5References.Saved aliases, AnalysisWorkflow.Prepared prepared, String syncId) {}
 
     @Transactional
@@ -72,7 +74,7 @@ class AnalysisFinancialInputs {
         var scope = new Scope(owner, work.lease().id(), work.lease().revision(), batch.sourceAsOf());
         var snapshot = query.read(owner, scope.asOf());
         var refs = new V5References(owner, scope.runId(), scope.dataVersion(), scope.asOf());
-        refs.restore(work.aliases());
+        if (work.aliases() != null && scope.asOf().isEqual(work.aliases().asOf())) refs.restore(work.aliases());
         assembler.registerSources(scope, snapshot, refs);
         var proof = mydata.requireVerifiedSync(owner);
         if (!proof.syncId().equals(batch.syncId())) return new Loaded(work.aliases(), null, null);
@@ -92,7 +94,8 @@ class AnalysisFinancialInputs {
                 .findFirst().orElse(null);
         if (setting == null || setting.livingAccountId() == null) return null;
         LocalDate next = nextPayday(today, salary.transDate(), setting);
-        if (next == null || comparisonEnd == null || comparisonEnd.isBefore(next)) return null;
+        if (comparisonEnd == null) throw new MissingComparisonDate();
+        if (next == null || comparisonEnd.isBefore(next)) return null;
         // 미확인 가용 기존 잔액과 장래 유입은 보수적으로 빼고, 합성 확보금은 일반 경로에서 인정하지 않는다.
         var inputs = new V5CashflowProjection.VerifiedInputs(next, today, batch.decisions(), Map.of(),
                 Set.of(), Set.of(), true, true, Optional.empty());

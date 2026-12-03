@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AnalysisRunStore {
     private static final int INITIAL_PLAN_VERSION = 0;
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Issue SETUP_CHANGED = new Issue("SETUP_INCOMPLETE", "최신 설정을 확인하고 새 분석을 시작해 주세요.", true);
+    private static final Issue SETUP_CHANGED = new Issue("SETUP_INCOMPLETE", "최신 금융정보와 설정을 확인하고 새 분석을 시작해 주세요.", true);
 
     private final AnalysisSessionRepository sessions;
     private final PaydayUserRepository users;
@@ -96,9 +96,9 @@ public class AnalysisRunStore {
                     now, now.plus(idleTtl), now.plus(absoluteTtl));
             state = AnalysisRunState.draft(input, null);
         } else {
-            state = read(session);
+            state = currentState(owner, session, now);
             var receipt = checkedReceipt(state.createReceipts().get(key), fingerprint, session.getDataVersion());
-            if (receipt != null) return new Created(session(session, state), false);
+            if (receipt != null && !state.setupInvalidated()) return new Created(session(session, state), false);
             if (activeWork(session, now)) throw error(ErrorCode.RUN_ALREADY_RUNNING);
             if (state.input() == null || state.setupInvalidated()
                     || session.getPrincipalAmount() != principal.selectedKrw()) {
@@ -121,10 +121,11 @@ public class AnalysisRunStore {
         lockCustomer(owner);
         var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
         requireLive(session, now());
-        var state = read(session);
+        var state = currentState(owner, session, now());
         String fingerprint = SetupReceipts.hash(List.of(id, request.planVersion()));
         Receipt receipt = checkedReceipt(state.startReceipts().get(key), fingerprint, session.getDataVersion());
-        if (state.setupInvalidated() || state.input() == null || request.planVersion() != INITIAL_PLAN_VERSION)
+        if (state.setupInvalidated() || state.input() == null || request.planVersion() != INITIAL_PLAN_VERSION
+                || (request.revision() == null ? 1L : request.revision()) != session.getDataVersion().longValue())
             throw error(ErrorCode.STALE_VERSION);
         OffsetDateTime checkTime = now();
         if (receipt != null && (activeWork(session, checkTime) || session.getStatus() != AnalysisSessionStatus.RUNNING))
@@ -151,18 +152,20 @@ public class AnalysisRunStore {
                 new Lease(owner, id, session.getDataVersion(), session.getLockVersion(), token));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Run get(long owner, UUID id) {
+        lockCustomer(owner);
         var session = sessions.findOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
         requireLive(session, now());
-        return run(session, read(session));
+        return run(session, currentState(owner, session, now()));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Candidates candidates(long owner, UUID id) {
+        lockCustomer(owner);
         var session = sessions.findOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
         requireLive(session, now());
-        var result = read(session).published();
+        var result = currentState(owner, session, now()).published();
         if (session.getStatus() != AnalysisSessionStatus.READY || result == null
                 || result.version() != session.getDataVersion() || result.candidates().size() != 3
                 || result.speeches().size() != 9
@@ -188,7 +191,7 @@ public class AnalysisRunStore {
     public Lease checkpoint(Lease lease, V5References.Saved aliases, AnalysisWorkflow.Draft draft) {
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         OffsetDateTime time = now();
-        if (!ownsWork(session, lease, time)) return null;
+        if (!currentWorker(session, lease, time)) return null;
         session.setSessionData(JSON.writeValueAsString(read(session).withMeeting(aliases, draft)));
         touch(session, time);
         session.setWorkExpiresAt(earlier(time.plus(workTtl), session.getExpiresAt()));
@@ -200,14 +203,15 @@ public class AnalysisRunStore {
     public void publish(Lease lease, String syncId, V5References.Saved aliases, AnalysisWorkflow.Published result) {
         lockCustomer(lease.owner());
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
-        if (!ownsWork(session, lease, now()) || result.version() != lease.revision()) return;
+        if (!currentWorker(session, lease, now()) || result.version() != lease.revision() || !syncId.equals(result.syncId())) return;
         var state = read(session);
         var principal = requirePrincipal(lease.owner(), state.input().salaryId(), session.getPrincipalAmount());
         if (principal.depositTxnId() != session.getDepositTxnId()
                 || principal.unallocatedKrw() != state.input().unallocatedKrw()
                 || !mydata.requireVerifiedSync(lease.owner()).syncId().equals(syncId)) throw error(ErrorCode.STALE_VERSION);
         var time = now();
-        if (!ownsWork(session, lease, time)) return;
+        if (!currentWorker(session, lease, time)) return;
+        if (pastExecution(result, time)) throw error(ErrorCode.STALE_VERSION);
         session.setSessionData(JSON.writeValueAsString(state.withResult(aliases, result)));
         session.setStatus(AnalysisSessionStatus.READY);
         clearLease(session);
@@ -218,15 +222,35 @@ public class AnalysisRunStore {
     public boolean stop(Lease lease, Issue issue, AnalysisSessionStatus status) {
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         OffsetDateTime now = now();
-        if (!ownsWork(session, lease, now)) return false;
+        if (!currentWorker(session, lease, now)) return false;
         var state = read(session);
-        if (status == AnalysisSessionStatus.BLOCKED) state = state.withMeeting(state.aliases(), null);
         session.setSessionData(JSON.writeValueAsString(state.withIssue(issue)));
         session.setStatus(status);
         clearLease(session);
         touch(session, now);
         sessions.flush();
         return true;
+    }
+
+    private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
+        var state = read(session);
+        if (session.getStatus() != AnalysisSessionStatus.READY) return state;
+        var result = state.published();
+        if (result == null || pastExecution(result, time)) return state.invalidated();
+        // 이전 세션은 발언 체크포인트에 조회 ID를 보관했다.
+        String syncId = result.syncId() != null ? result.syncId() : state.meeting() == null ? null : state.meeting().syncId();
+        var proof = mydata.findVerifiedSync(owner);
+        if (proof.isEmpty() || !proof.get().syncId().equals(syncId)
+                || !proof.get().sourceAsOf().isEqual(result.dataAsOf())) return state.invalidated();
+        return state;
+    }
+
+    static boolean pastExecution(AnalysisWorkflow.Published result, OffsetDateTime now) {
+        var today = now.atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate();
+        return result.candidates().stream().flatMap(c -> AnalysisCandidateVerifier.rows(c.get("lines")).stream())
+                .filter(line -> !"KEEP".equals(line.get("timing")))
+                .map(line -> (String) line.get("executionDate")).filter(Objects::nonNull)
+                .map(java.time.LocalDate::parse).anyMatch(day -> day.isBefore(today));
     }
 
     private void checkCreateKeyScope(long owner, String key, AnalysisSession session, OffsetDateTime now) {
@@ -273,7 +297,12 @@ public class AnalysisRunStore {
     }
 
     private static boolean ownsWork(AnalysisSession session, Lease lease, OffsetDateTime now) {
-        return session != null && session.getExpiresAt().isAfter(now) && activeWork(session, now)
+        return currentWorker(session, lease, now) && activeWork(session, now);
+    }
+
+    // 작업 기한 뒤에도 인계되지 않은 토큰만 행 잠금 안에서 결과를 저장할 수 있다.
+    private static boolean currentWorker(AnalysisSession session, Lease lease, OffsetDateTime now) {
+        return session != null && session.getStatus() == AnalysisSessionStatus.RUNNING && session.getExpiresAt().isAfter(now)
                 && Objects.equals(session.getWorkToken(), lease.token()) && session.getDataVersion() == lease.revision()
                 && session.getLockVersion() == lease.lockVersion();
     }
@@ -297,7 +326,7 @@ public class AnalysisRunStore {
 
     private static Session session(AnalysisSession entity, AnalysisRunState state) {
         return new Session(entity.getId(), state.input().salaryId(), entity.getPrincipalAmount(),
-                state.input().unallocatedKrw(), INITIAL_PLAN_VERSION, "DRAFT", null, entity.getExpiresAt());
+                state.input().unallocatedKrw(), INITIAL_PLAN_VERSION, entity.getDataVersion(), "DRAFT", null, entity.getExpiresAt());
     }
 
     private static Run run(AnalysisSession entity, AnalysisRunState state) {
@@ -307,7 +336,7 @@ public class AnalysisRunStore {
         if (state.snapshotId() == null) throw unavailable();
         var progress = state.published();
         var meeting = state.meeting();
-        String phase = progress != null ? "COMPLETE" : meeting != null ? "MEETING" : "ANALYZE";
+        String phase = progress != null ? "COMPLETE" : meeting != null && meeting.validated().size() == 3 ? "MEETING" : "ANALYZE";
         Long version = progress != null ? Long.valueOf(progress.version()) : meeting == null ? null : Long.valueOf(meeting.version());
         var asOf = progress != null ? progress.dataAsOf() : meeting == null ? null : meeting.asOf();
         var speeches = progress != null ? progress.speeches() : meeting == null ? List.of() : meeting.speeches();

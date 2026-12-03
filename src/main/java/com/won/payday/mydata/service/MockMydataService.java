@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import com.won.payday.member.service.SetupMutationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,7 @@ public class MockMydataService implements MydataOperations {
     private final MockMydataPolicy policy;
     private final MockSourceReplay replay;
     private final MockAssetReader assets;
+    private final SetupMutationService mutations;
 
     // 조회 근거와 현재 동의 세대를 함께 저장하고, 응답에는 내부 근거 ID를 포함하지 않는다.
     public record Snapshot(String syncId, String parentId, String rootId,
@@ -94,6 +96,7 @@ public class MockMydataService implements MydataOperations {
         var data=new GrantResult("consent_"+ref,input.institution(),input.accepted(),scopes,input.termsVersion(),
                 expiry==null?null:expiry.toString());
         save(owner,CONSENT,code,hash,fingerprint,ref,data,now);
+        mutations.invalidateSessions(owner);
         return new Receipt<>(data,false);
     }
 
@@ -149,6 +152,7 @@ public class MockMydataService implements MydataOperations {
         var snapshot=new Snapshot(syncId,parent,root,consentIds,cumulative);
         requireCurrent(owner,dbNow(),consentIds);
         save(owner,SYNC,null,hash,fingerprint,ref,snapshot,now);
+        mutations.invalidateSessions(owner);
         // 외부 호출 없는 짧은 모의 재생은 접수 트랜잭션 안에서 종결한다.
         // 202는 접수 확인만 의미하며 GET에서 저장된 완료/부분/실패 결과를 읽는다.
         return new Receipt<>(new Sync(syncId,State.QUEUED,List.of()),false);

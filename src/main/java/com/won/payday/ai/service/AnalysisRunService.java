@@ -51,6 +51,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 executor.execute(() -> analyze(started.lease()));
             } catch (TaskRejectedException rejected) {
                 store.stop(started.lease(), WORK_FAILED, FAILED);
+                return store.get(owner, id);
             }
         }
         return started.response();
@@ -64,7 +65,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
             var loaded = financial.load(work);
             var saved = loaded.aliases();
             var meeting = work.meeting();
-            if (meeting != null && !meeting.syncId().equals(loaded.syncId())) meeting = null;
+            if (meeting != null && (!meeting.syncId().equals(loaded.syncId()) || saved == null
+                    || !meeting.asOf().isEqual(saved.asOf()))) meeting = null;
             if (saved != null && !renew(current, saved, meeting)) return;
             if (!prompts.activationAllowed()) {
                 store.stop(current.get(), DISABLED, BLOCKED);
@@ -83,6 +85,9 @@ public class AnalysisRunService implements AnalysisRunCommands {
                         if (!renew(current, saved, draft)) throw new LeaseLost();
                     });
             store.publish(current.get(), loaded.syncId(), saved, result);
+        } catch (AnalysisFinancialInputs.MissingComparisonDate missing) {
+            store.stop(current.get(), new Issue("COMPARISON_END_DATE_REQUIRED",
+                    "비교 종료일 설정을 확인한 뒤 분석을 다시 시작해 주세요.", false), BLOCKED);
         } catch (LeaseLost obsolete) {
             // 이전 토큰으로는 결과나 오류도 저장할 수 없다.
         } catch (BusinessException rejected) {

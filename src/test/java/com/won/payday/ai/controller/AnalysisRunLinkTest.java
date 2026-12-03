@@ -24,7 +24,7 @@ class AnalysisRunLinkTest {
         var owner = new CustomerPrincipal(1L);
         var id = UUID.randomUUID();
         var request = new SessionInput("salary", 100L);
-        var session = new Session(id, "salary", 100L, 0L, 0, "DRAFT", null, null);
+        var session = new Session(id, "salary", 100L, 0L, 0, 1L, "DRAFT", null, null);
         var link = "</api/v1/runs/" + id + ">; rel=\"status\"";
         when(store.create(1L, "key", request)).thenReturn(new AnalysisRunStore.Created(session, true),
                 new AnalysisRunStore.Created(session, false));
@@ -36,7 +36,7 @@ class AnalysisRunLinkTest {
             assertEquals(link, response.getHeaders().getFirst("Link"));
         }
 
-        var started = controller.start(owner, id, "start", new RunInput(0));
+        var started = controller.start(owner, id, "start", new RunInput(0, 1L));
         assertEquals(202, started.getStatusCode().value());
         assertEquals(link, started.getHeaders().getFirst("Link"));
     }

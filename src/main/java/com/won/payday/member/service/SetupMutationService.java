@@ -16,6 +16,11 @@ public class SetupMutationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void invalidateAnalysis(long owner) {
         receipts.invalidateCompletion(owner);
+        invalidateSessions(owner);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void invalidateSessions(long owner) {
         // #22의 CAS와 동일한 업무 버전/잠금 버전 증가. 이전 작업 토큰과 후보를 폐기한다.
         // 유효기간은 연장하지 않는다. 이미 만료된 세션은 청소 경로의 책임이다.
         jdbc.update("""
@@ -26,7 +31,7 @@ public class SetupMutationService {
                     session_data=jsonb_strip_nulls(jsonb_build_object('setupInvalidated',true,
                         'input',a.session_data->'input','snapshotId',a.session_data->'snapshotId',
                         'createReceipts',a.session_data->'createReceipts',
-                        'startReceipts',a.session_data->'startReceipts','aliases',a.session_data->'aliases')),
+                        'startReceipts',a.session_data->'startReceipts')),
                     work_token=NULL, work_expires_at=NULL, updated_at=stamp.now
                 FROM stamp
                 WHERE a.user_id=? AND a.created_at<=stamp.now AND a.expires_at>stamp.now

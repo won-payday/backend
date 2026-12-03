@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -35,7 +36,7 @@ class AnalysisWorkflow {
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers) {}
-    record Published(long version, OffsetDateTime dataAsOf, List<Map<String,Object>> candidates,
+    record Published(String syncId, long version, OffsetDateTime dataAsOf, List<Map<String,Object>> candidates,
                      List<Map<String,Object>> speeches) {}
     record Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
                  List<Map<String,Object>> history, List<Map<String,Object>> speeches) {
@@ -48,13 +49,13 @@ class AnalysisWorkflow {
         Draft draft = previous != null && previous.version() == scope.dataVersion()
                 && previous.asOf().isEqual(scope.asOf()) && previous.syncId().equals(syncId)
                 ? previous : new Draft(syncId, scope.dataVersion(), scope.asOf(),
-                    validateCandidates(input, invoke, checkLease), List.of(), List.of());
-        var validated = draft.validated();
+                    List.of(), List.of(), List.of());
+        var validated = draft.validated().size() == SEATS.size() ? draft.validated()
+                : validateCandidates(input, draft, invoke, checkLease, checkpoint);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         var cards = validated.stream().map(c -> publicCard(c, day)).toList();
         var history = new ArrayList<>(draft.history());
         var speeches = new ArrayList<>(draft.speeches());
-        checkpoint.accept(draft);
         // 비공개 답변·근거 상세는 회의 또는 REST 발언에 복사하지 않는다.
         while (history.size() < 9) {
             var request = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
@@ -77,11 +78,11 @@ class AnalysisWorkflow {
             checkpoint.accept(new Draft(syncId, scope.dataVersion(), scope.asOf(), validated,
                     List.copyOf(history), List.copyOf(speeches)));
         }
-        return new Published(scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
+        return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
     }
 
-    private List<Map<String,Object>> validateCandidates(Prepared input, Function<Request,WireResult> invoke,
-                                                        Runnable checkLease) {
+    private List<Map<String,Object>> validateCandidates(Prepared input, Draft draft, Function<Request,WireResult> invoke,
+                                                        Runnable checkLease, Consumer<Draft> checkpoint) {
         Scope scope = input.scope();
         Request common = input.analyze();
         var context = object(common.payload().get("context"));
@@ -90,30 +91,60 @@ class AnalysisWorkflow {
         require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
         var facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
 
-        var preps = SEATS.stream().map(role -> assembler.prepare(scope, role, context, facts, input.answers(),
-                rows(common.payload().get("calculation_results")), null, common.evidenceIds())).toList();
-        var validated = new ArrayList<Map<String,Object>>();
+        checkpoint.accept(draft);
+        var completed = new java.util.LinkedHashMap<String, Map<String,Object>>();
+        for (var candidate : draft.validated()) {
+            completed.put((String) object(candidate.get("candidate")).get("agent_type"), candidate);
+        }
+        var calculations = rows(common.payload().get("calculation_results"));
+        var registered = calculations.stream().map(c -> c.get("calculation_id")).collect(java.util.stream.Collectors.toSet());
+        for (Rule rule : input.rules()) {
+            var refs = strings(rule.option().get("calculation_refs"));
+            require(!refs.isEmpty() && registered.containsAll(refs), "요청 범위에 없는 검산 결과");
+        }
+        var missing = SEATS.stream().filter(role -> !completed.containsKey(role)).toList();
+        RuntimeException failed = null;
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var pending = workers.invokeAll(preps.stream()
-                    .<java.util.concurrent.Callable<WireResult>>map(r -> () -> call(r, invoke, checkLease)).toList());
-            for (int i = 0; i < SEATS.size(); i++) {
-                WireResult proposal = pending.get(i).get();
-                validated.add(verifier.verify(scope, SEATS.get(i), context, proposal.response(), input.budget(),
-                        input.rules(), common.evidenceIds(), input.existingFunds()));
+            var responses = new ExecutorCompletionService<WireResult>(workers);
+            for (String role : missing) {
+                var request = assembler.prepare(scope, role, context, facts, input.answers(),
+                        calculations, null, common.evidenceIds());
+                checkLease.run();
+                responses.submit(() -> callChecked(request, invoke));
+            }
+            for (int i = 0; i < missing.size(); i++) {
+                WireResult proposal;
+                Map<String,Object> candidate;
+                try {
+                    proposal = responses.take().get();
+                    candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
+                            input.rules(), common.evidenceIds(), input.existingFunds());
+                } catch (ExecutionException e) {
+                    failed = e.getCause() instanceof RuntimeException cause ? cause
+                            : new IllegalStateException("후보 분석 호출 실패", e);
+                    continue;
+                } catch (RuntimeException e) {
+                    failed = e;
+                    continue;
+                }
+                completed.put(proposal.role(), candidate);
+                var validated = SEATS.stream().filter(completed::containsKey).map(completed::get).toList();
+                checkpoint.accept(new Draft(draft.syncId(), draft.version(), draft.asOf(), validated, List.of(), List.of()));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("분석 작업 중단", e);
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof RuntimeException failure) throw failure;
-            throw new IllegalStateException("후보 분석 호출 실패", e);
         }
-
-        return List.copyOf(validated);
+        if (failed != null) throw failed;
+        return SEATS.stream().map(completed::get).toList();
     }
 
     private static WireResult call(Request request, Function<Request,WireResult> invoke, Runnable checkLease) {
         checkLease.run();
+        return callChecked(request, invoke);
+    }
+
+    private static WireResult callChecked(Request request, Function<Request,WireResult> invoke) {
         var response = invoke.apply(request);
         require(request.key().equals(response.role() + "." + response.stage()), "모델 응답 역할 또는 단계 불일치");
         return response;

@@ -4844,7 +4844,7 @@
         ],
         "operationId": "createSession",
         "summary": "급여별 임시 분석 세션 생성",
-        "description": "세 기관 유효 연결 및 설정, SALARY 본인 거래·급여 및 가용 재원 이하 원금 검증. POST /runs는 급여 한 건에 analysis_session 한 행을 생성(201), 동일 유효 요청은 재사용(200). 응답은 Session.runId와 기존 planVersion(최초 적용 전 0). 영구 allocation_plan 생성 없음. 원금 변경은 명시 재분석/data_version 증가 및 이전 후보·회의 무효화. 미배분 월급은 생활비에 한 번 반영. 기존 성공/부분 성공/PENDING/UNKNOWN/사용 재원 또는 타 계획 의존성이 있으면 전체 재적용 금지.",
+        "description": "세 기관 유효 연결 및 설정, SALARY 본인 거래·급여 및 가용 재원 이하 원금 검증. POST /runs는 급여 한 건에 analysis_session 한 행을 생성(201), 동일 유효 요청은 재사용(200). 응답은 Session.runId와 기존 planVersion(최초 적용 전 0). 영구 allocation_plan 생성 없음. 원금 변경은 명시 재분석/data_version 증가 및 이전 후보·회의 무효화. 미배분 월급은 배분 원금에서 제외. 기존 성공/부분 성공/PENDING/UNKNOWN/사용 재원 또는 타 계획 의존성이 있으면 전체 재적용 금지.",
         "x-api-id": "API-14",
         "x-feature-id": "F11",
         "x-priority": "P0",
@@ -6771,7 +6771,7 @@
               "DEBT_OTHER",
               "OTHER"
             ],
-            "description": "정기지출 세부 항목. LIVING: RENT(월세)·MAINTENANCE_FEE(관리비)·GAS(도시가스)·ELECTRICITY(전기요금)·WATER(수도요금)·TELECOM(통신비)·INSURANCE(보험료)·LIVING_TRANSFER(정기 생활비)·LIVING_OTHER(생활비 기타) / CARD: CARD_BILL(카드대금) / SAVING_INVESTMENT: SAVINGS_AUTO_DEPOSIT(적금 자동납입)·SECURITIES_TRANSFER(증권계좌 정기이체)·SAVING_INVESTMENT_OTHER(저축·투자 기타) / DEBT: LOAN_INSTALLMENT(약정 원리금)·DEBT_OTHER(대출상환 기타) / OTHER: OTHER(기타 지출). 항목의 목적과 purpose가 다르면 422 INVALID_SCHEDULE. 기존 금융기관 일정을 수정할 때는 원천 종류(LOAN_INSTALLMENT/CARD_BILL/SAVINGS_AUTO_DEPOSIT)를 유지."
+            "description": "정기지출 세부 항목. LIVING: RENT(월세)·MAINTENANCE_FEE(관리비)·GAS(도시가스)·ELECTRICITY(전기요금)·WATER(수도요금)·TELECOM(통신비)·INSURANCE(보험료)·LIVING_TRANSFER(정기 생활비)·LIVING_OTHER(생활비 기타) / CARD: CARD_BILL(카드대금) / SAVING_INVESTMENT: SAVINGS_AUTO_DEPOSIT(적금 자동납입)·SECURITIES_TRANSFER(증권계좌 정기이체)·SAVING_INVESTMENT_OTHER(저축·투자 기타) / DEBT: LOAN_INSTALLMENT(약정 원리금)·DEBT_OTHER(대출상환 기타) / OTHER: OTHER(기타 지출). 항목의 목적과 purpose가 다르면 422 INVALID_SCHEDULE. 기관 원천은 조회 전용입니다."
           },
           "itemName": {
             "type": "string",
@@ -6837,7 +6837,56 @@
           "purpose",
           "active"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "purpose": {
+                "const": "LIVING"
+              },
+              "itemType": {
+                "enum": [
+                  "RENT",
+                  "MAINTENANCE_FEE",
+                  "GAS",
+                  "ELECTRICITY",
+                  "WATER",
+                  "TELECOM",
+                  "INSURANCE",
+                  "LIVING_TRANSFER",
+                  "LIVING_OTHER"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "purpose": {
+                "const": "OTHER"
+              },
+              "itemType": {
+                "const": "OTHER"
+              }
+            }
+          },
+          {
+            "required": [
+              "scheduleId"
+            ],
+            "properties": {
+              "active": {
+                "const": false
+              },
+              "purpose": {
+                "enum": [
+                  "CARD",
+                  "SAVING_INVESTMENT",
+                  "DEBT"
+                ]
+              }
+            }
+          }
+        ]
       },
       "Unclear": {
         "type": "object",
@@ -7260,6 +7309,11 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "API-14가 반환한 임시 분석 버전. 시작 요청에서 생략하면 최초 버전 1로 검사합니다."
           }
         },
         "required": [
@@ -10105,6 +10159,11 @@
             "type": "string",
             "format": "date-time",
             "description": "현재 세션 만료 시각."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "API-14가 반환한 임시 분석 버전. 시작 요청에서 생략하면 최초 버전 1로 검사합니다."
           }
         },
         "required": [
@@ -10115,7 +10174,8 @@
           "planVersion",
           "status",
           "selectedCandidateId",
-          "expiresAt"
+          "expiresAt",
+          "revision"
         ],
         "additionalProperties": false
       },

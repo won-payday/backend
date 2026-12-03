@@ -191,7 +191,8 @@ class MockMydataPostgresIntegrationTest {
         String salaryId = fixture.required("salaryTransactionKey").asText();
         var body = Map.of("salaryId", salaryId, "principalKrw", 2_900_000L);
         assertEquals("SETUP_INCOMPLETE", error(send(p01, "/runs", "draft", body, 409)));
-        start(p01, all(p01), "run-sync");
+        var consents = all(p01);
+        String initialSync = start(p01, consents, "run-sync");
         write(p01, "/settings/payroll", null, payroll(false), 200, false);
         send(p01, "/onboarding/complete", "run-onboarding", Map.of(), 200);
         long excess = fixture.required("salaryAmount").asLong() + 1;
@@ -204,18 +205,41 @@ class MockMydataPostgresIntegrationTest {
         String path = "/runs/" + id;
         assertEquals("RUN_NOT_AVAILABLE", error(read(p02, path, 404)));
         assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
+        assertEquals("STALE_VERSION", error(send(p01, path + "/start", "wrong-revision", Map.of("planVersion", 0, "revision", 2), 409)));
         assertEquals("STALE_VERSION", error(send(p01, path + "/start", "stale", Map.of("planVersion", 1), 409)));
-        var work = analysisRuns.start(p01.id(), id, "worker", new RunInput(0));
+        var work = analysisRuns.start(p01.id(), id, "worker", new RunInput(0, 1L));
         assertNotNull(work.lease());
         assertEquals("RUNNING", data(send(p01, path + "/start", "worker", Map.of("planVersion", 0), 202)).get("state"));
         assertEquals("RUN_ALREADY_RUNNING",
                 error(send(p01, path + "/start", "other-worker", Map.of("planVersion", 0), 409)));
+        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?", id);
+        em.clear();
+        var renewed = analysisRuns.checkpoint(work.lease(), null, null);
+        assertNotNull(renewed);
+        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?", id);
+        em.clear();
+        var replacement = analysisRuns.start(p01.id(), id, "takeover", new RunInput(0, 1L));
+        assertNotNull(replacement.lease());
+        assertNull(analysisRuns.checkpoint(renewed, null, null));
         var before = analysisRuns.get(p01.id(), id).expiresAt();
         read(p01, path, 200);
         assertEquals(before, analysisRuns.get(p01.id(), id).expiresAt());
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=? AND applied_session_id=?",
                 Long.class, p01.id(), id));
-        write(p01, "/settings/payroll", null, payroll(true), 200, false);
+        // 공개 가능한 후보를 저장한 세션에서 기존 요청 재전송과 새로운 금융조회를 구분한다.
+        var cards = List.of("PUDDING","WIBEE","DOOJI").stream().map(role -> Map.of(
+                "candidateId", role, "role", role, "validationStatus", "VALID", "selectable", true, "lines", List.of())).toList();
+        var published = Map.of("syncId", initialSync, "version", replacement.lease().revision(), "dataAsOf", "2026-11-25T12:00:00+09:00",
+                "candidates", cards, "speeches", java.util.Collections.nCopies(9, Map.of()));
+        jdbc.update("""
+                UPDATE analysis_session SET status='READY', work_token=NULL, work_expires_at=NULL,
+                session_data=jsonb_set(session_data,'{published}',CAST(? AS jsonb)) WHERE id=?
+                """, JSON.writeValueAsString(published), id);
+        em.clear();
+        read(p01, path + "/candidates", 200);
+        send(p01, "/syncs", "run-sync", Map.of("consentIds",consents), 200);
+        read(p01, path + "/candidates", 200);
+        start(p01, consents, "new-financial-sync");
         em.clear();
         assertFalse(analysisRuns.stop(work.lease(), new Issue("LATE", "지연 응답", false), AnalysisSessionStatus.BLOCKED));
         assertEquals("NEEDS_REANALYSIS", data(read(p01, path, 200)).get("state"));
