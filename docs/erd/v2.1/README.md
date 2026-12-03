@@ -13,7 +13,7 @@
 
 | 영역 | 변경 |
 |---|---|
-| 분석 중 데이터 | analysis_run / ai_analysis / ai_question / allocation_candidate / ai_meeting_message 영구 테이블 제외. PostgreSQL analysis_session 한 행에 기한부 임시 저장. 공통 자료/질문/미선택안/9턴/원안·수정 미리보기는 세션 종료 후 조회 불가. |
+| 분석 중 데이터 | analysis_run / ai_analysis / ai_question / allocation_candidate / ai_meeting_message 영구 테이블 제외. PostgreSQL analysis_session 한 행에 기한부 임시 저장. 공통 자료/질문/미선택안/첫 발표·선택 의견/원안·수정 미리보기는 세션 종료 후 조회 불가. |
 | 사용자 설정 | target_stable_ratio, target_risk_ratio, target_asset_score 및 목표 분류표 버전 제거. living_account_id를 payday_setting의 단일 기준으로 사용, 기존 bank_account.is_living_account 제거. 급여/생활비 계좌 소유권 복합 FK. |
 | 계획 | 최종 적용 시에만 급여당 하나의 allocation_plan 생성/갱신. 최신 업무 버전, 선택 역할, 적용 데이터 및 정책 버전. 분석/후보 FK 및 과거 원안/수정 JSON 제거. 최신 applied_session_id·apply_request_fingerprint만 적용 재전송 확인에 사용. |
 | 항목 | 현재 plan_version과 일치하는 적용 항목만 현재 배분으로 합산. 목적 7종, 출금계좌 및 실행일 계약. 이전 실패 실행 증빙에 필요한 항목은 CANCELLED 보존. |

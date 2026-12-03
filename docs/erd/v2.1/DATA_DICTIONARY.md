@@ -1079,7 +1079,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `source_type` | `VARCHAR(32)` | N | — | — | USER_INPUT MOCK DERIVED |
 | `matched_transaction_id` | `BIGINT` | Y | FK → bank_transaction.id | — | transaction_match의 CONFIRMED SCHEDULE_PAYMENT에서 단일 전액 납부일 때만 유지하는 파생 참조. 분할 또는 미확인 시 NULL. |
 | `retry_status` | `VARCHAR(32)` | Y | — | — | 재처리 상태 |
-| `direction` | `VARCHAR(8)` | N | — | 'OUT' | OUT: 예정 출금, IN: 확인된 가용 유입. IN은 CONFIRMED 및 금액 필수; 만기일·실제 가용 여부는 서비스 검증. |
+| `direction` | `VARCHAR(8)` | N | — | 'OUT' | OUT: 예정 출금, IN: 확인된 예정 유입(금융정보·캘린더 조회 전용). IN은 CONFIRMED 및 금액 필수; 월급 외 유입은 배분 계산에 사용하지 않는다. |
 
 **제약조건**
 - `UNIQUE (user_id, occurrence_key)`
@@ -1136,7 +1136,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `user_id` | `BIGINT` | N | FK → users.id | — | 고객 |
 | `deposit_txn_id` | `BIGINT` | N | FK → bank_transaction.id | — | 확인된 SALARY 거래 |
 | `deposit_amount` | `BIGINT` | N | — | — | 급여 입금액 스냅샷 |
-| `principal_amount` | `BIGINT` | N | — | — | 이번 신규 배분 원금. 실제 입금액 및 최신 가용재원 이하. 제외한 월급은 자유재원에 한 번만 반영. |
+| `principal_amount` | `BIGINT` | N | — | — | 확인된 급여 거래 1건 중 고객이 지정한 전액 또는 일부. 0원 초과, 실제 입금액 및 최신 출금 가능액 이하. 미배분 월급은 통장에 유지하며 배분 계산에서 제외. |
 | `this_payday` | `DATE` | N | — | — | 급여일 |
 | `next_payday` | `DATE` | N | — | — | 다음 급여일 |
 | `status` | `VARCHAR(32)` | N | — | — | READY_FOR_CONFIRMATION / CONFIRMED / PARTIALLY_EXECUTED / COMPLETED / CANCELLED. 분석 중 상태는 세션 전용. |

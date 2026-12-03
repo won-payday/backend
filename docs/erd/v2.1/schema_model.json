@@ -3751,7 +3751,7 @@
         "sql": "VARCHAR(8) NOT NULL DEFAULT 'OUT'",
         "required": true,
         "references": null,
-        "meaning": "OUT: 예정 출금, IN: 확인된 가용 유입. IN은 CONFIRMED 및 금액 필수; 만기일·실제 가용 여부는 서비스 검증."
+        "meaning": "OUT: 예정 출금, IN: 확인된 예정 유입(금융정보·캘린더 조회 전용). IN은 CONFIRMED 및 금액 필수; 월급 외 유입은 배분 계산에 사용하지 않는다."
       }
     ],
     "constraints": [
@@ -3914,7 +3914,7 @@
         "sql": "BIGINT NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "이번 신규 배분 원금. 실제 입금액 및 최신 가용재원 이하. 제외한 월급은 자유재원에 한 번만 반영."
+        "meaning": "확인된 급여 거래 1건 중 고객이 지정한 전액 또는 일부. 0원 초과, 실제 입금액 및 최신 출금 가능액 이하. 미배분 월급은 통장에 유지하며 배분 계산에서 제외."
       },
       {
         "name": "this_payday",
