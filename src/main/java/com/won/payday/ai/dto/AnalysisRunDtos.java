@@ -10,6 +10,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class AnalysisRunDtos {
@@ -24,6 +25,8 @@ public final class AnalysisRunDtos {
                           String status, UUID selectedCandidateId, OffsetDateTime expiresAt) {}
 
     public record Issue(String code, String message, boolean retryable) {}
+
+    public record Candidates(UUID runId, long revision, long factPackVersion, List<Map<String,Object>> candidates) {}
 
     public record Run(UUID runId, int planVersion, long revision, UUID snapshotId, Long factPackVersion,
                       String phase, String state, String mode, boolean isCurrent, UUID currentRunId,

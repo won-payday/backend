@@ -23,14 +23,20 @@ class AnalysisRunServiceTest {
         var id = UUID.randomUUID();
         var input = new RunInput(0);
         var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
+        var financial = mock(AnalysisFinancialInputs.class);
+        var work = new AnalysisRunStore.Work(lease, 1, 1, UUID.randomUUID(), null, null);
+        when(store.work(lease)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null, null, null));
         when(store.start(1, id, "key", input))
                 .thenReturn(new AnalysisRunStore.Started(null, lease), new AnalysisRunStore.Started(null, null));
-        var service = new AnalysisRunService(store, prompts, Runnable::run);
+        var model = mock(V5ModelGateway.class);
+        var service = new AnalysisRunService(store, prompts, Runnable::run, financial, mock(AnalysisWorkflow.class), model);
         service.start(1, id, "key", input);
         service.start(1, id, "key", input);
         var issue = ArgumentCaptor.forClass(Issue.class);
         verify(store).stop(eq(lease), issue.capture(), eq(AnalysisSessionStatus.BLOCKED));
         verify(prompts).activationAllowed();
+        verifyNoInteractions(model);
         assertEquals(ErrorCode.AI_DISABLED.getCode(), issue.getValue().code());
     }
 }

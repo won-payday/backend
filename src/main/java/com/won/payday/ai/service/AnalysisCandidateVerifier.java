@@ -1,0 +1,132 @@
+package com.won.payday.ai.service;
+
+import static com.won.payday.ai.service.V5RequestAssembler.object;
+import static com.won.payday.ai.service.V5RequestAssembler.require;
+import static com.won.payday.ai.service.V5ReservationProjection.row;
+
+import com.won.payday.ai.contract.V5WireGuard;
+import com.won.payday.ai.contract.V5WireGuard.AllowedOptionRange;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+class AnalysisCandidateVerifier {
+    private final V5WireGuard guard;
+
+    static List<Map<String,Object>> rows(Object input) {
+        return ((List<?>) input).stream().map(V5RequestAssembler::object).toList();
+    }
+
+    static List<String> strings(Object input) {
+        return ((List<?>) input).stream().map(String.class::cast).toList();
+    }
+
+    static long amount(Object input) { return ((Number) input).longValue(); }
+    private static Long nullableAmount(Object input) { return input == null ? null : amount(input); }
+
+    record Rule(AllowedOptionRange limits, Map<String,Object> option, boolean required) {}
+
+    Map<String,Object> verify(V5RequestAssembler.Scope scope, String role, Map<String,Object> context,
+                              Map<String,Object> response, long budget, List<Rule> rules,
+                              Set<String> evidence, Map<String,Map<String,Object>> existing) {
+        var matches = guard.matchPlan(response, budget, rules.stream().map(Rule::limits)
+                .filter(o -> o != null).toList(), evidence);
+        var chosen = new LinkedHashMap<String,Long>();
+        matches.forEach(m -> chosen.put(m.optionId(), m.amountKrw()));
+        var items = new ArrayList<Map<String,Object>>();
+        var usedFunds = new HashSet<>();
+        var optionalDebits = new HashSet<>();
+        var calculationRefs = new HashSet<String>();
+        var usedEvidence = new HashSet<String>();
+        for (Rule rule : rules) {
+            var source = rule.option();
+            Long selected = rule.limits() == null ? Long.valueOf(0) : chosen.get(rule.limits().optionId());
+            require(!rule.required() || selected != null, "필수금 누락");
+            if (selected == null) continue;
+            String purpose = (String) source.get("purpose");
+            var funding = rows(source.get("existing_funding"));
+            long funded = 0;
+            for (var entry : funding) {
+                Object id = entry.get("earmark_ref");
+                var fund = existing.get(id);
+                require(fund != null && usedFunds.add(id)
+                        && source.get("obligation_ref") != null
+                        && source.get("obligation_ref").equals(fund.get("obligation_ref"))
+                        && source.get("account_ref").equals(fund.get("account_ref"))
+                        && fund.get("remaining_krw") != null
+                        && amount(entry.get("amount_krw")) <= amount(fund.get("remaining_krw")),
+                        "후보의 기존 재원 사용 범위 오류");
+                funded = Math.addExact(funded, amount(entry.get("amount_krw")));
+            }
+            boolean hold = Set.of("LIVING_RESERVE", "EXTRA_CASH_RESERVE").contains(purpose);
+            Long total = nullableAmount(source.get("execution_total_krw"));
+            require(hold ? funded == 0 : total != null && total == Math.addExact(selected, funded),
+                    "실제 출금 총액 불일치");
+            if (!hold && !rule.required()) {
+                require(optionalDebits.add(source.get("account_ref")), "선택 출금의 공통 계좌 한도 미검증");
+            }
+            var refs = strings(source.get("calculation_refs"));
+            var itemEvidence = strings(source.get("evidence_ids"));
+            require(!refs.isEmpty() && evidence.containsAll(itemEvidence), "검산 근거 누락");
+            calculationRefs.addAll(refs);
+            usedEvidence.addAll(itemEvidence);
+            items.add(row("item_ref", UUID.randomUUID().toString(), "option_id", source.get("option_id"),
+                    "purpose", purpose, "target_ref", source.get("target_ref"), "account_ref", source.get("account_ref"),
+                    "obligation_ref", source.get("obligation_ref"), "new_allocation_krw", selected,
+                    "existing_funding", funding, "execution_total_krw", total, "execution_day", source.get("execution_day"),
+                    "deadline_day", source.get("deadline_day"), "quote_ref", source.get("quote_ref"),
+                    "conditions", source.get("conditions"), "calculation_refs", refs, "evidence_refs", itemEvidence));
+        }
+        var candidate = row("plan_id", UUID.randomUUID().toString(), "agent_type", role, "context", context,
+                "scenario_id", null, "total_new_allocation_krw", budget, "items", items,
+                "advantages", List.of(), "downsides", List.of(), "conditions", List.of(),
+                "post_deposit_score", null, "hypothetical_purchase_score", null,
+                "evidence_refs", usedEvidence.stream().sorted().toList());
+        var checked = row("candidate", candidate, "validation_status", "VALID", "validation_id", UUID.randomUUID().toString(),
+                "blockers", List.of(), "calculation_refs", calculationRefs.stream().sorted().toList());
+        guard.validateRecalculatedPlan(matches, checked, scope.runId().toString(), scope.dataVersion(), role);
+        return checked;
+    }
+
+    static Map<String,Object> publicCard(Map<String,Object> checked, LocalDate asOf) {
+        var c = object(checked.get("candidate"));
+        return row("candidateId", c.get("plan_id"), "role", AnalysisWorkflow.role(c.get("agent_type")),
+                "totalNewAllocationKrw", c.get("total_new_allocation_krw"),
+                "lines", rows(c.get("items")).stream().map(i -> publicLine(i, asOf)).toList(),
+                "premises", c.get("conditions"), "advantages", c.get("advantages"), "drawbacks", c.get("downsides"),
+                "validationStatus", "VALID", "selectable", true, "issues", List.of(), "postDepositScore", null,
+                "hypotheticalPurchaseScore", null, "finalReason", null);
+    }
+
+    private static Map<String,Object> publicLine(Map<String,Object> i, LocalDate asOf) {
+        String purpose = (String) i.get("purpose");
+        String category = switch (purpose) {
+            case "LIVING_RESERVE" -> "LIVING";
+            case "EXTRA_CASH_RESERVE" -> "EXTRA_CASH";
+            case "REQUIRED_PAYMENT" -> "REQUIRED_DEBT";
+            case "EXTRA_REPAYMENT" -> "EXTRA_DEBT";
+            case "SAVING_DEPOSIT" -> "SAVING";
+            case "SECURITIES_DEPOSIT" -> "INVESTMENT";
+            default -> throw new IllegalStateException("공개 후보 항목 유형 오류");
+        };
+        Long day = nullableAmount(i.get("execution_day"));
+        Long deadline = nullableAmount(i.get("deadline_day"));
+        long existing = rows(i.get("existing_funding")).stream().mapToLong(f -> amount(f.get("amount_krw"))).sum();
+        return row("lineId", i.get("item_ref"), "category", category, "purpose", purpose,
+                "targetAccountRef", i.get("account_ref"), "targetLabel", null, "targetRef", i.get("target_ref"),
+                "amountKrw", i.get("new_allocation_krw"), "existingFundingKrw", existing,
+                "executionTotalKrw", i.get("execution_total_krw"), "executionDate", day == null ? null : asOf.plusDays(day).toString(),
+                "deadline", deadline == null ? null : asOf.plusDays(deadline).toString(),
+                "timing", day == null ? "KEEP" : day == 0 ? "NOW" : "WAIT", "quoteRef", i.get("quote_ref"),
+                "conditions", i.get("conditions"), "effects", List.of(), "certainty", "CONFIRMED");
+    }
+}

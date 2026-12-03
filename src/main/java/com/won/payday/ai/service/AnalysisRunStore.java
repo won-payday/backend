@@ -11,6 +11,7 @@ import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.OnboardingService;
 import com.won.payday.member.service.SetupReceipts;
+import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.payday.service.SalaryPrincipalService;
 import com.won.payday.payday.service.SalaryPrincipalService.Principal;
 import com.won.payday.transaction.repository.BankTransactionRepository;
@@ -18,6 +19,8 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,13 +40,14 @@ public class AnalysisRunStore {
     private final BankTransactionRepository transactions;
     private final OnboardingService onboarding;
     private final JdbcTemplate jdbc;
+    private final MockMydataService mydata;
     private final Duration idleTtl;
     private final Duration absoluteTtl;
     private final Duration workTtl;
 
     public AnalysisRunStore(AnalysisSessionRepository sessions, PaydayUserRepository users,
                             SalaryPrincipalService salaries, BankTransactionRepository transactions,
-                            OnboardingService onboarding, JdbcTemplate jdbc,
+                            OnboardingService onboarding, JdbcTemplate jdbc, MockMydataService mydata,
                             @Value("${payday.analysis.idle-ttl:PT30M}") Duration idleTtl,
                             @Value("${payday.analysis.absolute-ttl:PT2H}") Duration absoluteTtl,
                             @Value("${payday.analysis.work-ttl:PT3M}") Duration workTtl) {
@@ -56,6 +60,7 @@ public class AnalysisRunStore {
         this.transactions = transactions;
         this.onboarding = onboarding;
         this.jdbc = jdbc;
+        this.mydata = mydata;
         this.idleTtl = idleTtl;
         this.absoluteTtl = absoluteTtl;
         this.workTtl = workTtl;
@@ -64,6 +69,8 @@ public class AnalysisRunStore {
     public record Created(Session response, boolean newSession) {}
     public record Lease(long owner, UUID id, long revision, long lockVersion, UUID token) {}
     public record Started(Run response, Lease lease) {}
+    record Work(Lease lease, long deposit, long budget, UUID snapshot, V5References.Saved aliases,
+                AnalysisWorkflow.Draft meeting) {}
 
     @Transactional
     public Created create(long owner, String requestKey, SessionInput request) {
@@ -151,14 +158,69 @@ public class AnalysisRunStore {
         return run(session, read(session));
     }
 
+    @Transactional(readOnly = true)
+    public Candidates candidates(long owner, UUID id) {
+        var session = sessions.findOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        requireLive(session, now());
+        var result = read(session).published();
+        if (session.getStatus() != AnalysisSessionStatus.READY || result == null
+                || result.version() != session.getDataVersion() || result.candidates().size() != 3
+                || result.speeches().size() != 9
+                || result.candidates().stream().anyMatch(c -> c.get("candidateId") == null
+                    || !"VALID".equals(c.get("validationStatus")) || !Boolean.TRUE.equals(c.get("selectable")))
+                || result.candidates().stream().map(c -> c.get("candidateId")).distinct().count() != 3
+                || !result.candidates().stream().map(c -> c.get("role")).collect(Collectors.toSet())
+                    .equals(Set.of("PUDDING", "WIBEE", "DOOJI")))
+            throw error(ErrorCode.RUN_NOT_READY);
+        return new Candidates(id, session.getDataVersion(), result.version(), result.candidates());
+    }
+
+    @Transactional(readOnly = true)
+    public Work work(Lease lease) {
+        var session = sessions.findOwnedById(lease.id(), lease.owner()).orElse(null);
+        if (!ownsWork(session, lease, now())) return null;
+        var state = read(session);
+        return new Work(lease, session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(),
+                state.aliases(), state.meeting());
+    }
+
+    @Transactional
+    public Lease checkpoint(Lease lease, V5References.Saved aliases, AnalysisWorkflow.Draft draft) {
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        OffsetDateTime time = now();
+        if (!ownsWork(session, lease, time)) return null;
+        session.setSessionData(JSON.writeValueAsString(read(session).withMeeting(aliases, draft)));
+        touch(session, time);
+        session.setWorkExpiresAt(earlier(time.plus(workTtl), session.getExpiresAt()));
+        sessions.flush();
+        return new Lease(lease.owner(), lease.id(), lease.revision(), session.getLockVersion(), lease.token());
+    }
+
+    @Transactional
+    public void publish(Lease lease, String syncId, V5References.Saved aliases, AnalysisWorkflow.Published result) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        if (!ownsWork(session, lease, now()) || result.version() != lease.revision()) return;
+        var state = read(session);
+        var principal = requirePrincipal(lease.owner(), state.input().salaryId(), session.getPrincipalAmount());
+        if (principal.depositTxnId() != session.getDepositTxnId()
+                || principal.unallocatedKrw() != state.input().unallocatedKrw()
+                || !mydata.requireVerifiedSync(lease.owner()).syncId().equals(syncId)) throw error(ErrorCode.STALE_VERSION);
+        var time = now();
+        if (!ownsWork(session, lease, time)) return;
+        session.setSessionData(JSON.writeValueAsString(state.withResult(aliases, result)));
+        session.setStatus(AnalysisSessionStatus.READY);
+        clearLease(session);
+        touch(session, time);
+    }
+
     @Transactional
     public boolean stop(Lease lease, Issue issue, AnalysisSessionStatus status) {
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         OffsetDateTime now = now();
-        if (session == null || !session.getExpiresAt().isAfter(now) || !activeWork(session, now)
-                || !Objects.equals(session.getWorkToken(), lease.token()) || session.getDataVersion() != lease.revision()
-                || session.getLockVersion() != lease.lockVersion()) return false;
+        if (!ownsWork(session, lease, now)) return false;
         var state = read(session);
+        if (status == AnalysisSessionStatus.BLOCKED) state = state.withMeeting(state.aliases(), null);
         session.setSessionData(JSON.writeValueAsString(state.withIssue(issue)));
         session.setStatus(status);
         clearLease(session);
@@ -210,6 +272,12 @@ public class AnalysisRunStore {
         return session.getWorkToken() != null && session.getWorkExpiresAt().isAfter(now);
     }
 
+    private static boolean ownsWork(AnalysisSession session, Lease lease, OffsetDateTime now) {
+        return session != null && session.getExpiresAt().isAfter(now) && activeWork(session, now)
+                && Objects.equals(session.getWorkToken(), lease.token()) && session.getDataVersion() == lease.revision()
+                && session.getLockVersion() == lease.lockVersion();
+    }
+
     private static void clearLease(AnalysisSession session) {
         session.setWorkToken(null);
         session.setWorkExpiresAt(null);
@@ -237,9 +305,17 @@ public class AnalysisRunStore {
         Issue issue = state.setupInvalidated() ? SETUP_CHANGED : state.issue();
         String runState = state.setupInvalidated() ? "NEEDS_REANALYSIS" : entity.getStatus().name();
         if (state.snapshotId() == null) throw unavailable();
-        return new Run(id, INITIAL_PLAN_VERSION, entity.getDataVersion(), state.snapshotId(), null,
-                "ANALYZE", runState, entity.getDataVersion() > 1 ? "REANALYSIS" : "INITIAL", true, id,
-                null, null, List.of(), null, issue == null ? List.of() : List.of(issue), entity.getExpiresAt());
+        var progress = state.published();
+        var meeting = state.meeting();
+        String phase = progress != null ? "COMPLETE" : meeting != null ? "MEETING" : "ANALYZE";
+        Long version = progress != null ? Long.valueOf(progress.version()) : meeting == null ? null : Long.valueOf(meeting.version());
+        var asOf = progress != null ? progress.dataAsOf() : meeting == null ? null : meeting.asOf();
+        var speeches = progress != null ? progress.speeches() : meeting == null ? List.of() : meeting.speeches();
+        return new Run(id, INITIAL_PLAN_VERSION, entity.getDataVersion(), state.snapshotId(),
+                version, phase, runState,
+                entity.getDataVersion() > 1 ? "REANALYSIS" : "INITIAL", true, id,
+                asOf, null, speeches,
+                null, issue == null ? List.of() : List.of(issue), entity.getExpiresAt());
     }
 
     private static AnalysisRunState read(AnalysisSession session) {

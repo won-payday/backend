@@ -8,7 +8,9 @@ import com.won.payday.ai.dto.AnalysisRunDtos.Run;
 import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.exception.BusinessException;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
@@ -25,12 +27,19 @@ public class AnalysisRunService {
     private final AnalysisRunStore store;
     private final V5PromptRegistry prompts;
     private final TaskExecutor executor;
+    private final AnalysisFinancialInputs financial;
+    private final AnalysisWorkflow workflow;
+    private final V5ModelGateway model;
 
     public AnalysisRunService(AnalysisRunStore store, V5PromptRegistry prompts,
-                              @Qualifier("applicationTaskExecutor") TaskExecutor executor) {
+                              @Qualifier("applicationTaskExecutor") TaskExecutor executor,
+                              AnalysisFinancialInputs financial, AnalysisWorkflow workflow, V5ModelGateway model) {
         this.store = store;
         this.prompts = prompts;
         this.executor = executor;
+        this.financial = financial;
+        this.workflow = workflow;
+        this.model = model;
     }
 
     public Run start(long owner, UUID id, String key, RunInput input) {
@@ -38,7 +47,7 @@ public class AnalysisRunService {
         var started = store.start(owner, id, key, input);
         if (started.lease() != null) {
             try {
-                executor.execute(() -> checkReadiness(started.lease()));
+                executor.execute(() -> analyze(started.lease()));
             } catch (TaskRejectedException rejected) {
                 store.stop(started.lease(), WORK_FAILED, FAILED);
             }
@@ -46,14 +55,53 @@ public class AnalysisRunService {
         return started.response();
     }
 
-    private void checkReadiness(AnalysisRunStore.Lease lease) {
-        Issue issue;
+    private void analyze(AnalysisRunStore.Lease firstLease) {
+        var current = new AtomicReference<>(firstLease);
         try {
-            issue = prompts.activationAllowed() ? INPUTS_UNVERIFIED : DISABLED;
-        } catch (IllegalStateException invalidRegistry) {
-            store.stop(lease, WORK_FAILED, FAILED);
-            return;
+            var work = store.work(firstLease);
+            if (work == null) return;
+            var loaded = financial.load(work);
+            var saved = loaded.aliases();
+            var meeting = work.meeting();
+            if (meeting != null && !meeting.syncId().equals(loaded.syncId())) meeting = null;
+            if (saved != null && !renew(current, saved, meeting)) return;
+            if (!prompts.activationAllowed()) {
+                store.stop(current.get(), DISABLED, BLOCKED);
+                return;
+            }
+            if (loaded.prepared() == null) {
+                store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
+                return;
+            }
+            var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
+                    request -> model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds()),
+                    () -> {
+                        if (store.work(current.get()) == null) throw new LeaseLost();
+                    },
+                    draft -> {
+                        if (!renew(current, saved, draft)) throw new LeaseLost();
+                    });
+            store.publish(current.get(), loaded.syncId(), saved, result);
+        } catch (LeaseLost obsolete) {
+            // 이전 토큰으로는 결과나 오류도 저장할 수 없다.
+        } catch (BusinessException rejected) {
+            switch (rejected.getErrorCode()) {
+                case AI_DISABLED -> store.stop(current.get(), DISABLED, BLOCKED);
+                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(), WORK_FAILED, FAILED);
+                default -> store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
+            }
+        } catch (RuntimeException unexpected) {
+            store.stop(current.get(), WORK_FAILED, FAILED);
         }
-        store.stop(lease, issue, BLOCKED);
     }
+
+    private boolean renew(AtomicReference<AnalysisRunStore.Lease> current, V5References.Saved aliases,
+                          AnalysisWorkflow.Draft draft) {
+        var next = store.checkpoint(current.get(), aliases, draft);
+        if (next == null) return false;
+        current.set(next);
+        return true;
+    }
+
+    private static final class LeaseLost extends RuntimeException {}
 }

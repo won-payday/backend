@@ -3,8 +3,6 @@ package com.won.payday.ai.controller;
 import com.won.payday.ai.dto.AnalysisRunDtos.*;
 import com.won.payday.ai.service.AnalysisRunService;
 import com.won.payday.ai.service.AnalysisRunStore;
-import com.won.payday.global.exception.BusinessException;
-import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.global.response.ApiResponse;
 import com.won.payday.global.security.CustomerPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
@@ -50,8 +48,7 @@ public class AnalysisRunController {
 
     @Operation(summary = "급여 분석 후보 조회")
     @GetMapping("/{runId}/candidates")
-    public ApiResponse<Void> candidates(@AuthenticationPrincipal CustomerPrincipal customer, @PathVariable UUID runId) {
-        store.get(customer.userId(), runId);
-        throw new BusinessException(ErrorCode.RUN_NOT_READY);
+    public ApiResponse<Candidates> candidates(@AuthenticationPrincipal CustomerPrincipal customer, @PathVariable UUID runId) {
+        return ApiResponse.ok(store.candidates(customer.userId(), runId));
     }
 }

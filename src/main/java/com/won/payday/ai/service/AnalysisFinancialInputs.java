@@ -1,0 +1,205 @@
+package com.won.payday.ai.service;
+
+import static com.won.payday.ai.service.AnalysisCandidateVerifier.*;
+import static com.won.payday.ai.service.V5RequestAssembler.object;
+import static com.won.payday.ai.service.V5ReservationProjection.row;
+
+import com.won.payday.ai.contract.V5WireGuard.AllowedOptionRange;
+import com.won.payday.ai.dto.FinancialSnapshot;
+import com.won.payday.ai.service.V5RequestAssembler.Scope;
+import com.won.payday.member.service.OnboardingService;
+import com.won.payday.mydata.service.VerifiedTransactionReader;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class AnalysisFinancialInputs {
+    private final OnboardingService onboarding;
+    private final VerifiedTransactionReader verified;
+    private final FinancialDataQueryService query;
+    private final V5RequestAssembler assembler;
+    private final V5CashflowProjection cashflow;
+    private final V5DebtAnalysis debts;
+    private final V5SavingInvestmentAnalysis investments;
+    private final LocalDate comparisonEnd;
+
+    AnalysisFinancialInputs(OnboardingService onboarding, VerifiedTransactionReader verified,
+                            FinancialDataQueryService query, V5RequestAssembler assembler,
+                            V5CashflowProjection cashflow, V5DebtAnalysis debts, V5SavingInvestmentAnalysis investments,
+                            @Value("${payday.analysis.comparison-end-date:}") String comparisonEnd) {
+        this.onboarding = onboarding;
+        this.verified = verified;
+        this.query = query;
+        this.assembler = assembler;
+        this.cashflow = cashflow;
+        this.debts = debts;
+        this.investments = investments;
+        this.comparisonEnd = comparisonEnd.isBlank() ? null : LocalDate.parse(comparisonEnd);
+    }
+
+    record Loaded(V5References.Saved aliases, AnalysisWorkflow.Prepared prepared, String syncId) {}
+
+    @Transactional
+    public Loaded load(AnalysisRunStore.Work work) {
+        long owner = work.lease().owner();
+        if (!onboarding.entry(owner).completed()) return new Loaded(work.aliases(), null, null);
+        var batch = verified.read(owner);
+        if (batch.sourceAsOf() == null) return new Loaded(work.aliases(), null, null);
+        var scope = new Scope(owner, work.lease().id(), work.lease().revision(), batch.sourceAsOf());
+        var snapshot = query.read(owner, scope.asOf());
+        var refs = new V5References(owner, scope.runId(), scope.dataVersion(), scope.asOf());
+        refs.restore(work.aliases());
+        assembler.registerSources(scope, snapshot, refs);
+        var prepared = prepare(work, scope, snapshot, refs, batch);
+        return new Loaded(refs.save(), prepared, batch.syncId());
+    }
+
+    private AnalysisWorkflow.Prepared prepare(AnalysisRunStore.Work work, Scope scope, FinancialSnapshot data,
+                                               V5References refs, VerifiedTransactionReader.Batch batch) {
+        var today = scope.asOf().atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate();
+        var salary = data.bankTransactions().stream().filter(t -> Objects.equals(t.id(), work.deposit()))
+                .findFirst().orElse(null);
+        if (salary == null || !V5ReservationProjection.isSalary(salary)) return null;
+        var setting = data.paydaySettings().stream().filter(s -> Objects.equals(s.salaryAccountId(), salary.accountId()))
+                .findFirst().orElse(null);
+        if (setting == null || setting.livingAccountId() == null) return null;
+        LocalDate next = nextPayday(today, salary.transDate(), setting);
+        if (next == null || comparisonEnd == null || comparisonEnd.isBefore(next)) return null;
+        // 미확인 가용 기존 잔액과 장래 유입은 보수적으로 빼고, 합성 확보금은 일반 경로에서 인정하지 않는다.
+        var inputs = new V5CashflowProjection.VerifiedInputs(next, today, batch.decisions(), Map.of(),
+                Set.of(), Set.of(), true, true, Optional.empty());
+        var living = cashflow.project(scope, data, work.deposit(), work.budget(), refs, inputs);
+        var baseline = living.calculation().baseline();
+        if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null
+                || baseline.mandatoryNeedKrw() > work.budget()) return null;
+        var context = row("run_id", scope.runId().toString(), "snapshot_id", work.snapshot().toString(),
+                "revision", scope.dataVersion(), "data_version", scope.dataVersion(),
+                "contract_version", "5.0.0-review", "calculation_policy_version", LivingCashflowCalculator.POLICY,
+                "score_policy_version", AssetCompositionCalculator.POLICY, "currency", "KRW",
+                "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN", "timezone", "Asia/Seoul",
+                "next_payday", refs.day(next), "comparison_end_day", refs.day(comparisonEnd));
+        var debt = debts.prepare(scope, data, refs, context, living);
+        var saving = investments.prepare(scope, data, refs, context, living, work.deposit());
+        var money = new LinkedHashMap<>(living.factFields());
+        money.put("available_allocation_krw", work.budget());
+        money.put("current_asset_score", saving.currentAssetScore());
+        long remaining = work.budget() - baseline.mandatoryNeedKrw();
+        var fact = row("as_of", 0, "facts", money, "forecasts", living.forecasts(), "global_constraints", List.of(),
+                "obligations", living.obligations(), "existing_funds", living.existingFunds(), "discretionary_krw", remaining,
+                "options", List.of(), "unknowns", living.unknowns(), "evidence_ids", refs.evidenceIds().stream().sorted().toList());
+        var base = new V5RequestAssembler.Sections(List.of(), List.of(), List.of(), List.of(),
+                living.forecastPolicyRef(), Map.of(), Map.of(), work.budget(), fact, List.of());
+        var sections = investments.combine(scope, refs, debts.combine(scope, refs, base, debt), saving);
+        if (sections.serverFactPack() == null) return null;
+        var combined = new LinkedHashMap<>(sections.serverFactPack());
+        var funds = rows(combined.get("existing_funds")).stream()
+                .collect(Collectors.toUnmodifiableMap(f -> (String) f.get("earmark_ref"), Function.identity()));
+        var required = requiredOptions(combined, baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
+        if (required == null) return null;
+        var options = new ArrayList<>(required);
+        if (remaining > 0) options.add(hold("EXTRA_CASH_RESERVE", refs.ref("bank", salary.accountId()), remaining,
+                1L, baseline.evidenceIds()));
+        for (var option : rows(combined.get("options"))) {
+            // 약정·호가 검산기가 정확히 계산한 금액·일자만 이 경로에서 선택할 수 있다.
+            if ("VALID".equals(option.get("validation_status")) && option.get("amount_range") != null)
+                options.add(exactOption(option));
+        }
+        combined.put("options", options.stream().filter(o -> o.get("amount_range") != null).toList());
+        var merged = new V5RequestAssembler.Sections(sections.completedSalaryCycles(), sections.plannedFlows(),
+                sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
+                sections.savingInvestment(), work.budget(), combined, sections.calculationResults());
+        var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
+        var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
+        return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of());
+    }
+
+    static LocalDate nextPayday(LocalDate today, LocalDate credited, FinancialSnapshot.PaydaySettingRow setting) {
+        Integer day = setting.paydayDayOfMonth();
+        if (!"CALENDAR_DAY".equals(setting.paydayShiftRule()) || day == null || day < 1 || day > 31) return null;
+        // 다음 회차는 이번에 확인한 급여의 다음 달이다. 회차를 이미 넘겼다면 기존 세션으로 계산하지 않는다.
+        var month = YearMonth.from(credited).plusMonths(1);
+        var due = month.atDay(Math.min(day, month.lengthOfMonth()));
+        return due.isAfter(today) ? due : null;
+    }
+
+    private static List<Map<String,Object>> requiredOptions(Map<String,Object> facts, LivingCashflowCalculator.Scenario baseline,
+                                                            String livingAccount, int nextDay) {
+        var result = new ArrayList<Map<String,Object>>();
+        long living = baseline.newLivingNeedKrw();
+        long total = living;
+        if (living > 0) result.add(hold("LIVING_RESERVE", livingAccount, living, living, baseline.evidenceIds()));
+        for (var o : rows(facts.get("obligations"))) {
+            // 나머지 생활비/카드 출금은 생활비 전망에 이미 반영된다.
+            if ("OTHER".equals(o.get("kind"))) return null;
+            if (!"LOAN".equals(o.get("kind"))) continue;
+            if (o.get("due_day") == null || o.get("new_required_krw") == null || !"confirmed".equals(o.get("certainty"))) return null;
+            long day = Math.max(0, amount(o.get("due_day")));
+            if (day >= nextDay) continue;
+            long fresh = amount(o.get("new_required_krw"));
+            long existing = amount(o.get("existing_funded_krw"));
+            if (fresh == 0 && existing == 0) continue;
+            var funds = rows(facts.get("existing_funds")).stream()
+                    .filter(f -> Objects.equals(o.get("obligation_ref"), f.get("obligation_ref"))
+                            && Objects.equals(o.get("account_ref"), f.get("account_ref"))
+                            && "confirmed".equals(f.get("certainty")) && f.get("remaining_krw") != null)
+                    .map(f -> row("earmark_ref", f.get("earmark_ref"), "amount_krw", f.get("remaining_krw"))).toList();
+            if (funds.stream().mapToLong(f -> amount(f.get("amount_krw"))).sum() != existing) return null;
+            var option = option("REQUIRED_PAYMENT", (String) o.get("account_ref"), fresh, fresh, strings(o.get("evidence_ids")));
+            option.put("option_id", "required-" + o.get("obligation_ref"));
+            option.put("target_ref", o.get("target_ref"));
+            option.put("obligation_ref", o.get("obligation_ref"));
+            option.put("existing_funding", funds);
+            option.put("execution_day", day);
+            option.put("deadline_day", day);
+            option.put("execution_total_krw", Math.addExact(fresh, existing));
+            result.add(option);
+            total = Math.addExact(total, fresh);
+        }
+        return total == baseline.mandatoryNeedKrw() ? result : null;
+    }
+
+    private static Map<String,Object> hold(String purpose, String account, long max, long min, List<String> evidence) {
+        return option(purpose, account, max, min, evidence);
+    }
+
+    private static Map<String,Object> option(String purpose, String account, long max, long min, List<String> evidence) {
+        return row("option_id", "opt-" + purpose, "alternative_group", null, "scenario_id", null, "purpose", purpose,
+                "target_ref", null, "account_ref", account, "obligation_ref", null, "new_allocation_krw", max,
+                "existing_funding", List.of(), "execution_total_krw", null, "execution_day", null, "available_from_day", 0,
+                "deadline_day", null, "quote_ref", null, "conditions", List.of(), "effects", List.of(),
+                "calculation_refs", List.of("cashflow-" + UUID.randomUUID()), "evidence_ids", evidence, "certainty", "confirmed",
+                "validation_status", "VALID", "amount_range", max == 0 ? null : row("min_krw", min, "max_krw", max, "step_krw", 1));
+    }
+
+    private static Map<String,Object> exactOption(Map<String,Object> option) {
+        long amount = amount(option.get("new_allocation_krw"));
+        var copy = new LinkedHashMap<>(option);
+        copy.put("amount_range", row("min_krw", amount, "max_krw", amount, "step_krw", 1));
+        return copy;
+    }
+
+    private static Rule rule(Map<String,Object> option) {
+        boolean required = Set.of("LIVING_RESERVE", "REQUIRED_PAYMENT").contains(option.get("purpose"));
+        if (option.get("amount_range") == null) return new Rule(null, option, required);
+        var range = object(option.get("amount_range"));
+        var limits = new AllowedOptionRange((String) option.get("option_id"), (String) option.get("alternative_group"),
+                (String) option.get("purpose"), (String) option.get("account_ref"), (String) option.get("target_ref"),
+                (String) option.get("obligation_ref"), amount(range.get("min_krw")), amount(range.get("max_krw")),
+                amount(range.get("step_krw")), option.get("execution_day") == null ? null : amount(option.get("execution_day")),
+                Set.copyOf(strings(option.get("evidence_ids"))));
+        return new Rule(limits, option, required);
+    }
+}
