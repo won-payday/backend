@@ -105,6 +105,8 @@ CREATE TABLE expense_schedule (
     confirmation_status VARCHAR(32) NOT NULL,
     purpose VARCHAR(32) NOT NULL DEFAULT 'LIVING',
     origin_cashflow_id BIGINT,
+    item_type VARCHAR(32),
+    counterparty_label VARCHAR(100),
     active BOOLEAN NOT NULL
 );
 

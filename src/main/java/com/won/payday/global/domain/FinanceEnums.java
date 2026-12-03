@@ -42,6 +42,23 @@ public final class FinanceEnums {
     public enum ClassificationStatus { CONFIRMED, CANDIDATE, NEEDS_CONFIRMATION, UNKNOWN }
     public enum ExpenseScheduleType { RECURRING, ONE_TIME }
     public enum ExpensePurpose { LIVING, SAVING_INVESTMENT, DEBT, CARD, OTHER }
+    /** 정기지출 화면의 세부 항목. 각 항목은 하나의 목적(purpose)에만 속한다. */
+    public enum ExpenseItemType {
+        RENT(ExpensePurpose.LIVING), MAINTENANCE_FEE(ExpensePurpose.LIVING), GAS(ExpensePurpose.LIVING),
+        ELECTRICITY(ExpensePurpose.LIVING), WATER(ExpensePurpose.LIVING), TELECOM(ExpensePurpose.LIVING),
+        INSURANCE(ExpensePurpose.LIVING), LIVING_TRANSFER(ExpensePurpose.LIVING), LIVING_OTHER(ExpensePurpose.LIVING),
+        CARD_BILL(ExpensePurpose.CARD),
+        SAVINGS_AUTO_DEPOSIT(ExpensePurpose.SAVING_INVESTMENT), SECURITIES_TRANSFER(ExpensePurpose.SAVING_INVESTMENT),
+        SAVING_INVESTMENT_OTHER(ExpensePurpose.SAVING_INVESTMENT),
+        LOAN_INSTALLMENT(ExpensePurpose.DEBT), DEBT_OTHER(ExpensePurpose.DEBT),
+        OTHER(ExpensePurpose.OTHER);
+
+        private final ExpensePurpose purpose;
+
+        ExpenseItemType(ExpensePurpose purpose) { this.purpose = purpose; }
+
+        public ExpensePurpose purpose() { return purpose; }
+    }
     public enum AutoTransferStatus { ACTIVE, INACTIVE, UNKNOWN }
     public enum ProductSaleStatus { ON_SALE, CLOSED, UNKNOWN }
     public enum SavingsProductType { DEPOSIT, SAVINGS }

@@ -2,7 +2,7 @@
 
 기준: develop `b57cec375f23576c10100c39316eff1e8e2353f0`의 #48 검토안. 이 작업은 실제 DEV DB 변경이나 기준선 최종 승인을 의미하지 않는다.
 
-- Entity/Repository 41개, 컬럼 658개, 단일 FK 116개를 매핑했다. 각 테이블의 대응은 [jpa_mapping.json](jpa_mapping.json) 참고.
+- Entity/Repository 41개, 컬럼 660개, 단일 FK 116개를 매핑했다. 각 테이블의 대응은 [jpa_mapping.json](jpa_mapping.json) 참고.
 - 복합 FK 12개 및 부분 UNIQUE INDEX 4개는 #13의 승인된 보완 SQL과 실제 PostgreSQL 카탈로그 검증으로 관리한다. JPA 자동 스키마 갱신만으로 구현됐다고 간주하지 않는다.
 - 참고 DDL의 DB DEFAULT 9개를 Hibernate @ColumnDefault로 매핑한다. Java 필드 초기값 및 @Version과 구분한다. 특히 planned_cashflow.direction은 SQL DEFAULT 'OUT'을 갖도록 한다. accepted_at은 DB DEFAULT CURRENT_TIMESTAMP를 유지하되 실제 접수 시각은 업무 서비스에서 명시한다. #81은 지출 목적 기본값 LIVING과 기존 예정 지급의 연결 컬럼을 추가한다. 기존 Seed 금융 원천은 변경하지 않는다.
 - 참고 DDL의 CHECK 조건 234개는 40개 테이블 수준 `@Check`에 AND로 묶어 매핑한다(조건이 없는 securities_transaction 제외). `ErdJpaMappingTest`는 모든 조건 문자열 및 UNIQUE 키 50개의 컬럼 조합을 확인한다. `HibernateSchemaCreationTest`는 PostgreSQL 자체 파서로 임시 테이블의 참고 CHECK를 정규화하여 실제 생성된 40개 CHECK 정의와 비교하고, 실제 UNIQUE 50개 및 대상 컬럼도 확인한다. Enum 등의 추가 CHECK 개수는 별도로 기록한다. 전체 CHECK 개수 223과 제약 객체 수를 동일시하지 않는다.

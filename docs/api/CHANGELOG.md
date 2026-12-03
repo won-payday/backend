@@ -1,5 +1,11 @@
 # API 변경 이력
 
+## 2026-12-02 — #17 후속: 정기지출 세부 항목·거래처 및 모호한 거래 정보 (12/02 최종 기획)
+
+- **API 변경.** API-08/09 `Expense`·`ExpenseEdit`: 기존 `counterpartyLabel` 하나를 `itemType`(세부 항목 enum 16종) · `itemName`(항목명) · `counterpartyLabel`(받는 분·거래처, 선택·null 가능)로 분리. 요청에서 `itemType`·`itemName` 필수, 항목과 `purpose` 불일치는 422 INVALID_SCHEDULE. 응답 `itemType`은 기존 데이터에서 null.
+- **API 변경.** API-08 `Unclear`: `accountRef`(카드 이용 null), `recurringDay`(반복 아니면 null), `candidateCategories`(화면 우선 선택지 검토안) 추가. API-10은 기존처럼 전체 분류 허용.
+- DB 변경: `expense_schedule.item_type`, `counterparty_label` 추가(NULL 허용, 40/654). 기존 데이터·독립 기대값 변경 없음. 실제 DEV 적용·FE 연동 미확인.
+
 ## 2026-12-02 — #56 API-05 값 채움 (PR #82)
 
 - 기존 경로·응답 스키마/필드 타입은 유지한다. 현재 구성 점수, 분류/미분류/제외액, 점수 분포와 정책 버전을 검증 완료 시 반환한다. 가정 매수 행은 실제 보유 및 투자 합계에서 제외한다. `currentScore=null` 화면 문구는 '구성 지표 확인 중'. OpenAPI 및 화면 Mock 가이드에서 기존 예시가 점수 미확정 상태임을 명시한다. DB·의존성 변경 없음.

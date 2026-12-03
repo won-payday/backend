@@ -3,7 +3,7 @@
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
     "tables": 41,
-    "columns": 658,
+    "columns": 660,
     "singleForeignKeys": 116,
     "checks": 234,
     "compositeForeignKeys": 12,
@@ -131,7 +131,7 @@
       "table": "expense_schedule",
       "class": "com.won.payday.expense.domain.ExpenseSchedule",
       "repository": "com.won.payday.expense.repository.ExpenseScheduleRepository",
-      "columns": 17,
+      "columns": 19,
       "owner": "userId",
       "audit": null,
       "foreignKeys": 4,
@@ -179,6 +179,28 @@
             "SAVING_INVESTMENT",
             "DEBT",
             "CARD",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "item_type",
+          "enum": "ExpenseItemType",
+          "values": [
+            "RENT",
+            "MAINTENANCE_FEE",
+            "GAS",
+            "ELECTRICITY",
+            "WATER",
+            "TELECOM",
+            "INSURANCE",
+            "LIVING_TRANSFER",
+            "LIVING_OTHER",
+            "CARD_BILL",
+            "SAVINGS_AUTO_DEPOSIT",
+            "SECURITIES_TRANSFER",
+            "SAVING_INVESTMENT_OTHER",
+            "LOAN_INSTALLMENT",
+            "DEBT_OTHER",
             "OTHER"
           ]
         }
