@@ -1,5 +1,5 @@
 """원본 Seed SQL을 최신 v2.1 검토용 스키마와 조회 근거로 투영한다.
-원본 SQL과 금융 금액·날짜·독립 기대값은 보존한다.
+2026-12-03: 초기 목적성 확보금 2건을 제거한 원본 SQL을 투영한다. 계좌·거래 금액과 날짜는 보존한다.
 폐기된 목표 비중, 합성 적금 조회 근거, 승인된 합성 카드 청구의 미납 포함 관계를 정합화한다.
 """
 import json
@@ -103,8 +103,8 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
             break
     elif "Seed count mismatch" in line:
         line = replace_once(
-            line, "count(*) FROM payday_seed_ids) <> 498",
-            "count(*) FROM payday_seed_ids) <> 501",
+            line, "count(*) FROM payday_seed_ids) <> 496",
+            "count(*) FROM payday_seed_ids) <> 499",
         )
     result.append(line)
 

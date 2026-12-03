@@ -20,7 +20,8 @@
       "scenario": "P01",
       "inputs": {
         "scheduledAmount": 300000,
-        "existingReserved": 250000
+        "existingReserved": 0,
+        "priorFreeBalance": 250000
       },
       "inputKind": "SCENARIO_SPEC"
     },
@@ -520,7 +521,10 @@
           200000,
           200000
         ],
-        "confirmedCardBill": 300000
+        "confirmedCardBill": 300000,
+        "priorFreeBalance": 250000,
+        "selectedSalary": 3200000,
+        "salaryAmount": 3200000
       },
       "inputKind": "SCENARIO_SPEC"
     },

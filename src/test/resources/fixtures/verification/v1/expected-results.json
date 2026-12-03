@@ -20,7 +20,7 @@
     {
       "id": "S03",
       "expected": {
-        "newAllocation": 50000
+        "newAllocation": 300000
       },
       "criterion": "EXACT",
       "tolerance": null,
@@ -427,7 +427,7 @@
     {
       "id": "P01-CASH",
       "expected": {
-        "livingReserve": 1250000
+        "livingReserve": 1000000
       },
       "criterion": "EXACT",
       "tolerance": null,

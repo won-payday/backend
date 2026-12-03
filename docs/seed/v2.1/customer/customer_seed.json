@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "datasetVersion": "2026-12-01-customer-v2.1-review",
+    "datasetVersion": "2026-12-03-customer-v2.1-initial-cash",
     "schemaRef": "4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e",
     "source": "SYNTHETIC_MOCK",
     "currency": "KRW",
@@ -27,7 +27,8 @@
       "priorSeedCommit": "86debdae2df12c187e3076b14fdf2c0dbbbd277e",
       "derivedFields": 16,
       "source": "existing applied terms/product and benefit references; no financial values changed"
-    }
+    },
+    "initialCashPolicy": "첫 분석: 기존 가용 급여계좌 잔액을 생활비 재원으로 활용. 별도 목적성 확보금 생성 금지."
   },
   "profiles": [
     {
@@ -44,23 +45,10 @@
       "priorSalaryAccountBalance": 250000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": 300000,
-        "existingReservedSavings": 250000,
+        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": true,
         "investmentTargetRisk": 0.4
       },
-      "existingReservations": [
-        {
-          "reservationId": "P01-RES-SAVE",
-          "accountId": "P01-B001",
-          "purpose": "기존 적금 납입 확보금",
-          "reservedAmount": 250000,
-          "unexecutedAmount": 250000,
-          "scheduledDate": "2026-12-07",
-          "sourceIds": [
-            "P01-RES-SAVE"
-          ]
-        }
-      ],
       "dataLookupStatus": {
         "bank": "SUCCESS",
         "card": "SUCCESS",
@@ -88,7 +76,6 @@
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": 0.3
       },
-      "existingReservations": [],
       "dataLookupStatus": {
         "bank": "SUCCESS",
         "card": "SUCCESS",
@@ -116,7 +103,6 @@
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": 0.2
       },
-      "existingReservations": [],
       "dataLookupStatus": {
         "bank": "SUCCESS",
         "card": "SUCCESS",
@@ -140,23 +126,10 @@
       "priorSalaryAccountBalance": 3700000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": 300000,
-        "existingReservedSavings": 250000,
+        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": 0.3
       },
-      "existingReservations": [
-        {
-          "reservationId": "P04-RES-SAVE",
-          "accountId": "P04-B001",
-          "purpose": "기존 적금 납입 확보금",
-          "reservedAmount": 250000,
-          "unexecutedAmount": 250000,
-          "scheduledDate": "2026-12-07",
-          "sourceIds": [
-            "P04-RES-SAVE"
-          ]
-        }
-      ],
       "dataLookupStatus": {
         "bank": "SUCCESS",
         "card": "SUCCESS",
@@ -184,7 +157,6 @@
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": null
       },
-      "existingReservations": [],
       "dataLookupStatus": {
         "bank": "SUCCESS",
         "card": "PARTIAL",
@@ -8744,58 +8716,6 @@
             "Q003"
           ]
         }
-      }
-    ],
-    "fund_reservation": [
-      {
-        "_key": "P01-RES-SAVE",
-        "user_id": "P01",
-        "account_id": "P01-B001",
-        "planned_cashflow_id": "P01-PCF-SAVE-DEC",
-        "reservation_key": "P01-RES-SAVE",
-        "purpose": "SAVING",
-        "reserved_amount": 250000,
-        "remaining_amount": 250000,
-        "status": "ACTIVE",
-        "source_type": "UNKNOWN",
-        "evidence_json": {
-          "source": "SYNTHETIC_PROFILE",
-          "snapshotId": "P01-20261125",
-          "sourceIds": [
-            "P01-RES-SAVE"
-          ],
-          "scheduledDate": "2026-12-07",
-          "matchedOccurrenceKey": "P01-SAVE-DEC",
-          "scheduledNominalDate": "2026-12-05",
-          "expectedProcessingDate": "2026-12-07",
-          "actualBankOrCustomerConfirmation": false
-        },
-        "as_of": "2026-11-25T12:00:00+09:00"
-      },
-      {
-        "_key": "P04-RES-SAVE",
-        "user_id": "P04",
-        "account_id": "P04-B001",
-        "planned_cashflow_id": "P04-PCF-SAVE-DEC",
-        "reservation_key": "P04-RES-SAVE",
-        "purpose": "SAVING",
-        "reserved_amount": 250000,
-        "remaining_amount": 250000,
-        "status": "ACTIVE",
-        "source_type": "UNKNOWN",
-        "evidence_json": {
-          "source": "SYNTHETIC_PROFILE",
-          "snapshotId": "P04-20261125",
-          "sourceIds": [
-            "P04-RES-SAVE"
-          ],
-          "scheduledDate": "2026-12-07",
-          "matchedOccurrenceKey": "P04-SAVE-DEC",
-          "scheduledNominalDate": "2026-12-05",
-          "expectedProcessingDate": "2026-12-07",
-          "actualBankOrCustomerConfirmation": false
-        },
-        "as_of": "2026-11-25T12:00:00+09:00"
       }
     ],
     "finance_connection": [

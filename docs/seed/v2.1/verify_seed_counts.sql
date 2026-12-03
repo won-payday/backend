@@ -9,8 +9,6 @@ SELECT 'allocation_execution' AS table_name, 0::bigint AS expected, COUNT(*) AS 
 UNION ALL
 SELECT 'allocation_item' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_item
 UNION ALL
-SELECT 'allocation_item_funding' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_item_funding
-UNION ALL
 SELECT 'allocation_plan' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_plan
 UNION ALL
 SELECT 'analysis_session' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.analysis_session
@@ -40,8 +38,6 @@ UNION ALL
 SELECT 'finance_sync' AS table_name, 78::bigint AS expected, COUNT(*) AS actual FROM public.finance_sync
 UNION ALL
 SELECT 'financial_product' AS table_name, 5::bigint AS expected, COUNT(*) AS actual FROM public.financial_product
-UNION ALL
-SELECT 'fund_reservation' AS table_name, 2::bigint AS expected, COUNT(*) AS actual FROM public.fund_reservation
 UNION ALL
 SELECT 'loan' AS table_name, 2::bigint AS expected, COUNT(*) AS actual FROM public.loan
 UNION ALL
@@ -88,7 +84,6 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.allocation_approval) <> 0 THEN RAISE EXCEPTION 'allocation_approval: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.allocation_execution) <> 0 THEN RAISE EXCEPTION 'allocation_execution: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.allocation_item) <> 0 THEN RAISE EXCEPTION 'allocation_item: expected 0 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.allocation_item_funding) <> 0 THEN RAISE EXCEPTION 'allocation_item_funding: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.allocation_plan) <> 0 THEN RAISE EXCEPTION 'allocation_plan: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.analysis_session) <> 0 THEN RAISE EXCEPTION 'analysis_session: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.auto_transfer) <> 2 THEN RAISE EXCEPTION 'auto_transfer: expected 2 rows'; END IF;
@@ -117,7 +112,6 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.finance_connection) <> 2 THEN RAISE EXCEPTION 'finance_connection: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.finance_sync) <> 78 THEN RAISE EXCEPTION 'finance_sync: expected 78 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.financial_product) <> 5 THEN RAISE EXCEPTION 'financial_product: expected 5 rows'; END IF;
-  IF (SELECT COUNT(*) FROM public.fund_reservation) <> 2 THEN RAISE EXCEPTION 'fund_reservation: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.loan) <> 2 THEN RAISE EXCEPTION 'loan: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.loan_repayment) <> 6 THEN RAISE EXCEPTION 'loan_repayment: expected 6 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.loan_repayment_quote) <> 3 THEN RAISE EXCEPTION 'loan_repayment_quote: expected 3 rows'; END IF;
@@ -139,9 +133,9 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.transaction_match) <> 33 THEN RAISE EXCEPTION 'transaction_match: expected 33 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.users) <> 5 THEN RAISE EXCEPTION 'users: expected 5 rows'; END IF;
   IF (SELECT count(*) FROM users WHERE login_id IN ('P01','P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!') <> 5 THEN RAISE EXCEPTION 'Fixture login ids mismatch'; END IF;
+  IF to_regclass('public.fund_reservation') IS NOT NULL OR to_regclass('public.allocation_item_funding') IS NOT NULL THEN RAISE EXCEPTION 'Removed funding tables must not exist'; END IF;
   IF EXISTS (SELECT 1 FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL) THEN RAISE EXCEPTION 'Unconfirmed customer settings invented'; END IF;
   IF EXISTS (SELECT 1 FROM finance_connection WHERE status='CONNECTED' OR consent_scopes IS NOT NULL OR consent_expires_at IS NOT NULL OR terms_version IS NOT NULL) THEN RAISE EXCEPTION 'Unconfirmed consent invented'; END IF;
-  IF (SELECT count(*) FROM fund_reservation r JOIN users u ON u.id=r.user_id JOIN bank_account a ON a.id=r.account_id JOIN planned_cashflow f ON f.id=r.planned_cashflow_id WHERE u.login_id IN ('P01','P04') AND a.user_id=u.id AND f.user_id=u.id AND f.payment_account_id=a.id AND r.reserved_amount=250000 AND r.remaining_amount=250000 AND f.amount=300000 AND f.expected_processing_date='2026-12-07' AND f.direction='OUT') <> 2 THEN RAISE EXCEPTION 'Existing fund links mismatch'; END IF;
   IF (SELECT count(*) FROM securities_holding h JOIN product_score_evidence e ON h.score_evidence_id=e.id WHERE e.internal_score=7-e.official_risk_grade AND h.risk_grade=e.official_risk_grade AND e.policy_version='PAYDAY_SCORE_20261201_REVIEW') <> 2 THEN RAISE EXCEPTION 'Fund score evidence mismatch'; END IF;
   IF (SELECT count(*) FROM finance_connection c JOIN users u ON u.id=c.user_id WHERE u.login_id IN ('P04','P05') AND c.institution_code='MOCK:SECURITIES' AND c.status='NOT_CONNECTED' AND c.consented_at IS NULL) <> 2 THEN RAISE EXCEPTION 'Explicit not connected mismatch'; END IF;
   IF EXISTS (SELECT 1 FROM savings_contract c JOIN product_terms x ON c.applied_terms_id=x.id WHERE c.product_id IS DISTINCT FROM x.product_id) THEN RAISE EXCEPTION 'savings_contract.applied_terms_id product mismatch'; END IF;
@@ -154,6 +148,5 @@ BEGIN
   IF (SELECT count(*) FROM finance_sync WHERE scope_key LIKE '%:MOCK_SAVINGS_HISTORY' AND source_system='MOCK_MYDATA' AND endpoint_code='BANK-004') <> 3 OR (SELECT count(*) FROM savings_deposit d JOIN finance_sync s ON s.id=d.sync_id WHERE s.scope_key LIKE '%:MOCK_SAVINGS_HISTORY') <> 24 THEN RAISE EXCEPTION 'Historical savings lookup coverage mismatch'; END IF;
 END $verify$;
 SELECT u.login_id,a.source_account_key,a.balance,a.withdrawable_amount FROM bank_account a JOIN users u ON u.id=a.user_id WHERE u.login_id='P01' ORDER BY a.source_account_key;
-SELECT u.login_id,r.reservation_key,r.reserved_amount,r.remaining_amount,f.occurrence_key,f.scheduled_date,f.expected_processing_date,f.amount FROM fund_reservation r JOIN users u ON u.id=r.user_id JOIN planned_cashflow f ON f.id=r.planned_cashflow_id ORDER BY u.login_id;
 SELECT e.evidence_key,e.official_risk_grade,e.internal_score,e.source_as_of,e.source_url FROM product_score_evidence e ORDER BY e.evidence_key;
 COMMIT;
