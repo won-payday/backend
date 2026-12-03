@@ -15,7 +15,7 @@
 
 - BANK/CARD/SECURITIES 세 기관 모두 현재 유효한 동의 및 연결 필요. 비동의·철회·만료·범위 밖은 조회하지 않는다. 최초 설정 완료 후에도 유효성 검사에서 실패하면 CONNECT로 안내한다. API-11은 세 기관 조회 및 필수 계좌·급여 설정·정기지출 확인 후에만 DASHBOARD/completed=true를 반환한다. 고객 목표 점수 설정(API-06)은 폐기되었으며 현재 구성 점수는 API-05에 남는다.
 - API-03 최초 조회는 consentIds. 부분 재조회는 retryOfSyncId와 이전 실패 범위 retryScopes를 함께 제출한다. 같은 고객·동의 집합·허용 범위인지 검증한다. SUCCESS/EMPTY 범위를 중복 실행하지 않는다. 신규 접수는 202 QUEUED/RUNNING, 동일 키/본문 재전송은 200 기존 상태. API-04로 완료·실패 범위를 조회한다. retryScopes는 API-04의 실패 범위에 한정하며 API-05 자산 조회의 원천 scope 값은 사용할 수 없다. 최초/재조회 모두 세 기관 consentIds 3개를 전달한다. 기관별 실제 scope 코드, 유효 기간 및 조회 그룹 저장 방식은 확인 필요.
-- API-13 creditedDate는 실제 입금 날짜, creditedAt은 필수 키이며 실제 시각 미확인 시 null을 반환한다(P01은 null). 기존 적용 계획이 있으면 existingPlanId로 안내하되, 임시 분석 세션은 API-14로 재사용한다. 미확인 selectableMaxKrw는 null이며 임의로 급여액 전체를 선택 가능액으로 표시하지 않는다.
+- API-13 creditedDate는 실제 입금 날짜, creditedAt은 필수 키이며 실제 시각 미확인 시 null을 반환한다(날짜만 알려진 원천). 기존 적용 계획이 있으면 existingPlanId로 안내하되, 임시 분석 세션은 API-14로 재사용한다. 미확인 selectableMaxKrw는 null이며 임의로 급여액 전체를 선택 가능액으로 표시하지 않는다.
 
 - 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.
 

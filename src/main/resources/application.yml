@@ -71,3 +71,5 @@ app:
       source-as-of: ${APP_MYDATA_MOCK_SOURCE_AS_OF:}
   jwt:
     secret: ${JWT_SECRET:}
+  payday:
+    mock-payroll-token: ${APP_PAYDAY_MOCK_PAYROLL_TOKEN:}

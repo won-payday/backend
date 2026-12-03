@@ -35,6 +35,12 @@ public enum ErrorCode {
     // 거래 분류 (API-10)
     CLASSIFICATION_CONFLICT(HttpStatus.CONFLICT, "CLASSIFICATION_CONFLICT", "현재 거래 상태에서는 분류를 변경할 수 없습니다."),
 
+    // 급여 식별·배분 가능액 (API-12~14)
+    EVENT_CONFLICT(HttpStatus.CONFLICT, "EVENT_CONFLICT", "동일 이벤트 ID에 다른 급여 입금 내용이 접수되었습니다."),
+    SALARY_ALREADY_PLANNED(HttpStatus.CONFLICT, "SALARY_ALREADY_PLANNED", "이미 이 급여에 적용된 배분안이 있습니다."),
+    SALARY_LIMIT_UNCONFIRMED(HttpStatus.CONFLICT, "SALARY_LIMIT_UNCONFIRMED", "급여의 배분 가능액을 아직 확인할 수 없습니다."),
+    INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_FUNDS", "선택 금액이 현재 배분 가능액을 초과합니다."),
+
     // AI 호출
     AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "AI 모델이 비활성화되어 있습니다."),
     AI_CALL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI_CALL_FAILED", "AI 모델 호출에 실패했습니다."),

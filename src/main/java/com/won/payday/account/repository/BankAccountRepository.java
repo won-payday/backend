@@ -9,6 +9,9 @@ import org.springframework.data.repository.query.Param;
 
 /** 고객 데이터는 소유권 조건이 포함된 조회 메서드를 사용한다. */
 public interface BankAccountRepository extends JpaRepository<BankAccount, Long> {
+    // 기관 인증 이벤트에서 모의 은행 원천 키로 고객을 찾는다. 중복 후보는 호출부에서 보류한다.
+    List<BankAccount> findByInstitutionCodeAndSourceAccountKey(String institutionCode, String sourceAccountKey);
+
     @Query("select e from BankAccount e where e.userId = :userId order by e.id")
     List<BankAccount> findAllOwnedByUserId(@Param("userId") Long userId);
 
