@@ -282,7 +282,7 @@ class SeedJpaReadIntegrationTest {
             var flow=data.plannedCashflows().stream().filter(f->f.loanScheduleId()!=null && "SCHEDULED".equals(f.status()))
                     .findFirst().orElseThrow();
             assertEquals(flow.amount(),((Number)obligation.get("required_krw")).longValue());
-            assertEquals("estimated",obligation.get("certainty"));
+            assertEquals("confirmed", obligation.get("certainty"));
             assertEquals(flow.amount(),result.mandatoryNewKrw());
             assertFalse(schema.writeJson(result.debt()).contains(persona+"-"));
             long other=users.findByLoginId("P01".equals(persona)?"P03":"P01").orElseThrow().getId();

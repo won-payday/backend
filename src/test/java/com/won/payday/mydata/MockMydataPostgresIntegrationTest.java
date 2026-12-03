@@ -173,6 +173,15 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    void allFiveNormalDemoCustomersCompleteInstitutionLookup() throws Exception {
+        for (String persona : List.of("P01", "P02", "P03", "P04", "P05")) {
+            Customer c = customer(persona);
+            String id = start(c, all(c), "normal-demo-" + persona);
+            assertEquals("COMPLETED", data(read(c, "/syncs/" + id, 200)).get("state"), persona);
+        }
+    }
+
+    @Test
     @DisplayName("급여 원금 세션을 재사용하고 소유권·버전·작업권을 대조한다")
     void analysisRunUsesSalaryValidationAndDiscardsInvalidatedWork() throws Exception {
         Customer p01 = customer("P01");

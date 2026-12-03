@@ -132,6 +132,13 @@
       "paidAmount": 0,
       "unpaidAmount": 240000,
       "unpaidInConfirmedAmount": true
+    },
+    "P05": {
+      "key": "P05-BILL-202612",
+      "confirmedAmount": 200000,
+      "paidAmount": 0,
+      "unpaidAmount": 200000,
+      "unpaidInConfirmedAmount": true
     }
   }
 }
