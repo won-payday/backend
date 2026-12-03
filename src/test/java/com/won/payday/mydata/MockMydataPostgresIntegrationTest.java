@@ -14,6 +14,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.won.payday.global.security.JwtTokenService;
+import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
+import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
+import com.won.payday.ai.service.AnalysisRunStore;
+import com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.payday.service.SalaryPrincipalService;
@@ -69,6 +73,7 @@ class MockMydataPostgresIntegrationTest {
     @Autowired JwtTokenService jwt;
     @Autowired VerifiedTransactionReader verifiedTransactions;
     @Autowired SalaryPrincipalService salaryPrincipal;
+    @Autowired AnalysisRunStore analysisRuns;
     private MockMvc mvc;
 
     @DynamicPropertySource
@@ -167,6 +172,47 @@ class MockMydataPostgresIntegrationTest {
                         .content(JSON.writeValueAsString(event)))
                 .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return JSON.readValue(response, Map.class);
+    }
+
+    @Test
+    @DisplayName("급여 원금 세션을 재사용하고 소유권·버전·작업권을 대조한다")
+    void analysisRunUsesSalaryValidationAndDiscardsInvalidatedWork() throws Exception {
+        Customer p01 = customer("P01");
+        Customer p02 = customer("P02");
+        var fixture = JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        String salaryId = fixture.required("salaryTransactionKey").asText();
+        var body = Map.of("salaryId", salaryId, "principalKrw", 2_900_000L);
+        assertEquals("SETUP_INCOMPLETE", error(send(p01, "/runs", "draft", body, 409)));
+        start(p01, all(p01), "run-sync");
+        write(p01, "/settings/payroll", null, payroll(false), 200, false);
+        send(p01, "/onboarding/complete", "run-onboarding", Map.of(), 200);
+        long excess = fixture.required("salaryAmount").asLong() + 1;
+        assertEquals("EXCEEDS_AVAILABLE", error(send(p01, "/runs", "over", Map.of(
+                "salaryId", salaryId, "principalKrw", excess), 422)));
+        var session = data(send(p01, "/runs", "draft", body, 201));
+        assertEquals(300_000L, ((Number) session.get("unallocatedKrw")).longValue());
+        assertEquals(session, data(send(p01, "/runs", "draft", body, 200)));
+        UUID id = UUID.fromString((String) session.get("runId"));
+        String path = "/runs/" + id;
+        assertEquals("RUN_NOT_AVAILABLE", error(read(p02, path, 404)));
+        assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
+        assertEquals("STALE_VERSION", error(send(p01, path + "/start", "stale", Map.of("planVersion", 1), 409)));
+        var work = analysisRuns.start(p01.id(), id, "worker", new RunInput(0));
+        assertNotNull(work.lease());
+        assertEquals("RUNNING", data(send(p01, path + "/start", "worker", Map.of("planVersion", 0), 202)).get("state"));
+        assertEquals("RUN_ALREADY_RUNNING",
+                error(send(p01, path + "/start", "other-worker", Map.of("planVersion", 0), 409)));
+        var before = analysisRuns.get(p01.id(), id).expiresAt();
+        read(p01, path, 200);
+        assertEquals(before, analysisRuns.get(p01.id(), id).expiresAt());
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=? AND applied_session_id=?",
+                Long.class, p01.id(), id));
+        write(p01, "/settings/payroll", null, payroll(true), 200, false);
+        em.clear();
+        assertFalse(analysisRuns.stop(work.lease(), new Issue("LATE", "지연 응답", false), AnalysisSessionStatus.BLOCKED));
+        assertEquals("NEEDS_REANALYSIS", data(read(p01, path, 200)).get("state"));
+        assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
     }
 
     @Test

@@ -104,4 +104,19 @@ public class AnalysisSession {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "deposit_txn_id", nullable = false, insertable = false, updatable = false)
     private BankTransaction depositTxnRef;
+
+    public static AnalysisSession create(long owner, long deposit, long principal, OffsetDateTime now,
+                                         OffsetDateTime expires, OffsetDateTime absoluteExpiry) {
+        var session = new AnalysisSession();
+        session.id = UUID.randomUUID();
+        session.userId = owner;
+        session.depositTxnId = deposit;
+        session.principalAmount = principal;
+        session.status = AnalysisSessionStatus.RUNNING;
+        session.createdAt = now;
+        session.updatedAt = now;
+        session.expiresAt = expires;
+        session.absoluteExpiresAt = absoluteExpiry;
+        return session;
+    }
 }

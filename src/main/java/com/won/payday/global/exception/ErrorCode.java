@@ -41,6 +41,14 @@ public enum ErrorCode {
     SALARY_LIMIT_UNCONFIRMED(HttpStatus.CONFLICT, "SALARY_LIMIT_UNCONFIRMED", "급여의 배분 가능액을 아직 확인할 수 없습니다."),
     INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_FUNDS", "선택 금액이 현재 배분 가능액을 초과합니다."),
 
+    // 임시 분석 (API-14~18)
+    EXCEEDS_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "EXCEEDS_AVAILABLE", "선택 금액이 현재 배분 가능액을 초과합니다."),
+    DUPLICATE_PLAN(HttpStatus.CONFLICT, "DUPLICATE_PLAN", "이미 이 급여에 적용된 배분안이 있습니다."),
+    STALE_VERSION(HttpStatus.CONFLICT, "STALE_VERSION", "최신 분석 상태를 확인하고 다시 요청해 주세요."),
+    RUN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "RUN_NOT_AVAILABLE", "유효한 분석 세션을 찾을 수 없습니다. 새로 분석해 주세요."),
+    RUN_ALREADY_RUNNING(HttpStatus.CONFLICT, "RUN_ALREADY_RUNNING", "이 분석이 이미 진행 중입니다."),
+    RUN_NOT_READY(HttpStatus.CONFLICT, "RUN_NOT_READY", "검증된 분석 후보가 아직 준비되지 않았습니다."),
+
     // AI 호출
     AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "AI 모델이 비활성화되어 있습니다."),
     AI_CALL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI_CALL_FAILED", "AI 모델 호출에 실패했습니다."),

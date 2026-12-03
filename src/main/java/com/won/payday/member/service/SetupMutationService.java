@@ -22,7 +22,11 @@ public class SetupMutationService {
                 WITH stamp AS (SELECT clock_timestamp() AS now)
                 UPDATE analysis_session a
                 SET data_version=a.data_version+1, lock_version=a.lock_version+1,
-                    status='BLOCKED', session_data='{"setupInvalidated":true}'::jsonb,
+                    status='BLOCKED',
+                    session_data=jsonb_strip_nulls(jsonb_build_object('setupInvalidated',true,
+                        'input',a.session_data->'input','snapshotId',a.session_data->'snapshotId',
+                        'createReceipts',a.session_data->'createReceipts',
+                        'startReceipts',a.session_data->'startReceipts')),
                     work_token=NULL, work_expires_at=NULL, updated_at=stamp.now
                 FROM stamp
                 WHERE a.user_id=? AND a.created_at<=stamp.now AND a.expires_at>stamp.now

@@ -49,7 +49,7 @@
 
 ## 최초 설정 증빙 (#17/#18 검토안)
 - `finance_access_request`의 EXPENSE 요청은 변경 요청 지문 및 적용 표식만, ONBOARDING 요청은 최신 검증된 조회 그룹 및 현재 급여 설정·정기지출·분류·매칭·예정 흐름의 해시만 남긴다. 고객 확인 버튼(API-11)은 잠금 시점의 서버 최신 상태 확인이며 브라우저 조회 시점 증명은 아니다. 실제 설정 변경 시 같은 트랜잭션에서 ONBOARDING의 별도 내부 SETUP_INVALIDATED 불변 이벤트(completed=false)를 기록하고 최신 이벤트 ID를 완료 지문에 포함한다. A→B→A, 동의 세대 변경, 조회 그룹 변경 시 이전 확인은 유효하지 않다.
-- 급여·생활비 설정, 정기지출 및 거래 분류의 실제 변경은 고객 잠금 안에서 기존 유효 `analysis_session`의 data_version 및 lock_version을 증가시키고 work_token/work_expires_at을 제거한다. status=BLOCKED, session_data={"setupInvalidated":true}; TTL 연장 없음. #21/#22는 이 표시를 검사하여 구버전 후보/회의/작업 결과를 폐기하고 새 분석 자료를 생성한다. 이미 적용된 영구 계획·승인·실행은 수정하지 않는다.
+- 급여·생활비 설정, 정기지출 및 거래 분류의 실제 변경은 고객 잠금 안에서 기존 유효 `analysis_session`의 data_version 및 lock_version을 증가시키고 work_token/work_expires_at을 제거한다. status=BLOCKED로 전환하고 session_data에 setupInvalidated=true를 적는다. 세션의 급여 참조·미배분액, 조회용 스냅샷 ID, 멱등 키 해시와 요청 지문은 남기며 파생 분석 자료는 삭제한다. TTL 연장 없음. #21/#22는 이 표시를 검사하여 구버전 후보/회의/작업 결과를 폐기하고 새 분석 자료를 생성한다. 이미 적용된 영구 계획·승인·실행은 수정하지 않는다.
 - 이 증빙은 최초 설정 완료이며 실제 분석 승인/급여 자격/모의 실행을 보장하지 않는다.
 
 ## 12/02 정기지출 고객 수정
