@@ -126,6 +126,9 @@ class AnalysisFinancialInputs {
                 "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN", "timezone", "Asia/Seoul",
                 "next_payday", refs.day(next), "comparison_end_day", refs.day(comparisonEnd));
         var debt = debts.prepare(scope, data, refs, context, living);
+        // 약정 의무의 검증된 합계가 생활비 계산의 대출 부분과 일치해야 한다.
+        if (!Objects.equals(debt.projection().mandatoryNewKrw(),
+                Math.subtractExact(baseline.mandatoryNeedKrw(), baseline.newLivingNeedKrw()))) return null;
         var saving = investments.prepare(scope, data, refs, context, living, work.deposit());
         var money = new LinkedHashMap<>(living.factFields());
         money.put("available_allocation_krw", work.budget());
@@ -275,7 +278,7 @@ class AnalysisFinancialInputs {
         return due.isAfter(today) ? due : null;
     }
 
-    private static List<Map<String,Object>> requiredOptions(Map<String,Object> facts, LivingCashflowCalculator.Scenario baseline,
+    static List<Map<String,Object>> requiredOptions(Map<String,Object> facts, LivingCashflowCalculator.Scenario baseline,
                                                             String livingAccount, int nextDay) {
         var result = new ArrayList<Map<String,Object>>();
         long living = baseline.newLivingNeedKrw();
@@ -285,8 +288,13 @@ class AnalysisFinancialInputs {
             // 나머지 생활비/카드 출금은 생활비 전망에 이미 반영된다.
             if ("OTHER".equals(o.get("kind"))) return null;
             if (!"LOAN".equals(o.get("kind"))) continue;
-            if (o.get("due_day") == null || o.get("new_required_krw") == null || !"confirmed".equals(o.get("certainty"))) return null;
-            long day = Math.max(0, amount(o.get("due_day")));
+            if (o.get("due_day") == null || o.get("new_required_krw") == null
+                    || o.get("existing_funded_krw") == null || o.get("account_ref") == null
+                    || o.get("target_ref") == null || o.get("obligation_ref") == null
+                    || !Set.of("confirmed","estimated").contains(Objects.toString(o.get("certainty"),""))) return null;
+            long day = amount(o.get("due_day"));
+            // 이미 지난 납부일을 오늘 자동처리 예정으로 위장하지 않는다.
+            if (day < 0) return null;
             if (day >= nextDay) continue;
             long fresh = amount(o.get("new_required_krw"));
             long existing = amount(o.get("existing_funded_krw"));
@@ -298,7 +306,12 @@ class AnalysisFinancialInputs {
                     .map(f -> row("earmark_ref", f.get("earmark_ref"), "amount_krw", f.get("remaining_krw"))).toList();
             if (funds.stream().mapToLong(f -> amount(f.get("amount_krw"))).sum() != existing) return null;
             var option = option("REQUIRED_PAYMENT", (String) o.get("account_ref"), fresh, fresh, strings(o.get("evidence_ids")));
-            option.put("option_id", "required-" + o.get("obligation_ref"));
+            boolean estimated = "estimated".equals(o.get("certainty"));
+            option.put("option_id", (estimated ? SCHEDULED_DEBT_ESTIMATED_PREFIX : SCHEDULED_DEBT_PREFIX)
+                    + o.get("obligation_ref"));
+            option.put("certainty", o.get("certainty"));
+            option.put("conditions", List.of("기존 약정 납부를 위한 금액 확보입니다. 별도 추가 상환을 실행하지 않습니다.",
+                    "실제 납부 처리일과 금액은 실행 전에 재확인합니다."));
             option.put("target_ref", o.get("target_ref"));
             option.put("obligation_ref", o.get("obligation_ref"));
             option.put("existing_funding", funds);

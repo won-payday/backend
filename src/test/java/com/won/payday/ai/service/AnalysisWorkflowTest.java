@@ -230,10 +230,56 @@ class AnalysisWorkflowTest {
                 "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
         assertEquals("VALID",verifier.verify(input.scope(),"pudding",context,response,1000L,rules,Set.of("e1"),
                 Map.of(),Map.of("account-1",500L)).get("validation_status"));
-        assertThrows(BusinessException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
-                Set.of("e1"),Map.of(),Map.of("account-1",499L)));
-        assertThrows(BusinessException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
-                Set.of("e1"),Map.of(),Map.of()));
+        assertEquals("선택 출금의 공통 계좌 한도 초과",
+                assertThrows(IllegalStateException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
+                        Set.of("e1"),Map.of(),Map.of("account-1",499L))).getMessage());
+        assertEquals("선택 출금의 공통 계좌 한도 미검증",
+                assertThrows(IllegalStateException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
+                        Set.of("e1"),Map.of(),Map.of())).getMessage());
+    }
+
+    @Test
+    @DisplayName("약정 대출 납부는 필수 KEEP, 추가 상환은 별도 출금으로 유지한다")
+    void scheduledDebtIsKeepNotExtraRepayment() throws Exception {
+        var input=prepared();
+        var context=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var verifier=new AnalysisCandidateVerifier(guard);
+        var baseline=new LivingCashflowCalculator.Scenario("baseline","estimated",0L,500L,800L,0L,
+                null,null,800L,List.of(),List.of("e1"));
+        var obligation=row("obligation_ref","flow-1","kind","LOAN","account_ref","account-1",
+                "target_ref","loan-1","due_day",5,"required_krw",300L,"paid_krw",0L,
+                "existing_funded_krw",0L,"new_required_krw",300L,"certainty","estimated","evidence_ids",List.of("e1"));
+        var facts=row("obligations",List.of(obligation),"existing_funds",List.of());
+        var required=AnalysisFinancialInputs.requiredOptions(facts,baseline,"account-1",10);
+        assertNotNull(required);
+        assertEquals(2,required.size());
+        var extra=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",200L,200L,List.of("e1"));
+        extra.put("target_ref","loan-1");
+        extra.put("execution_total_krw",200L);
+        extra.put("execution_day",0);
+        var rules=new java.util.ArrayList<>(required.stream().map(AnalysisFinancialInputs::rule).toList());
+        rules.add(AnalysisFinancialInputs.rule(extra));
+        var response=row("type","PLAN","payload",row("items",List.of(
+                row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                row("category","REQUIRED_PAYMENT","amount_krw",300L,"account_ref","account-1","execution_day",5,"evidence_ids",List.of("e1")),
+                row("category","EXTRA_REPAYMENT","amount_krw",200L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1"))),
+                "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
+        var checked=verifier.verify(input.scope(),"pudding",context,response,1000L,rules,Set.of("e1"),
+                Map.of(),Map.of("account-1",200L));
+        var lines=AnalysisCandidateVerifier.rows(AnalysisCandidateVerifier.publicCard(checked,input.scope().asOf().toLocalDate()).get("lines"));
+        var scheduled=lines.stream().filter(l->"REQUIRED_DEBT".equals(l.get("category"))).findFirst().orElseThrow();
+        assertEquals("KEEP",scheduled.get("timing"));
+        assertEquals("ESTIMATED",scheduled.get("certainty"));
+        assertNull(scheduled.get("executionTotalKrw"));
+        var additional=lines.stream().filter(l->"EXTRA_DEBT".equals(l.get("category"))).findFirst().orElseThrow();
+        assertEquals("NOW",additional.get("timing"));
+        assertEquals(200L,additional.get("executionTotalKrw"));
+        var unknown=new java.util.LinkedHashMap<>(obligation);
+        unknown.put("certainty","unknown");
+        assertNull(AnalysisFinancialInputs.requiredOptions(row("obligations",List.of(unknown),"existing_funds",List.of()),baseline,"account-1",10));
+        unknown.put("certainty","confirmed");
+        unknown.put("due_day",-1);
+        assertNull(AnalysisFinancialInputs.requiredOptions(row("obligations",List.of(unknown),"existing_funds",List.of()),baseline,"account-1",10));
     }
 
     private AnalysisWorkflow.Prepared prepared() throws Exception {

@@ -22,6 +22,8 @@ import org.springframework.stereotype.Component;
 class AnalysisCandidateVerifier {
     static final String SCHEDULED_SECURITIES_PREFIX = "scheduled-securities-";
     static final String SCHEDULED_SAVING_PREFIX = "scheduled-saving-";
+    static final String SCHEDULED_DEBT_PREFIX = "scheduled-debt-";
+    static final String SCHEDULED_DEBT_ESTIMATED_PREFIX = "scheduled-debt-estimated-";
     private final V5WireGuard guard;
 
     static boolean isScheduledSecurities(Map<String,Object> item) {
@@ -140,13 +142,16 @@ class AnalysisCandidateVerifier {
         Long deadline = nullableAmount(i.get("deadline_day"));
         long existing = rows(i.get("existing_funding")).stream().mapToLong(f -> amount(f.get("amount_krw"))).sum();
         boolean savingKeep = isScheduledSaving(i);
-        boolean keep = isScheduledSecurities(i) || savingKeep;
+        boolean debtKeep = "REQUIRED_PAYMENT".equals(purpose)
+                && i.get("option_id") instanceof String id && id.startsWith(SCHEDULED_DEBT_PREFIX);
+        boolean estimatedDebt = debtKeep && ((String)i.get("option_id")).startsWith(SCHEDULED_DEBT_ESTIMATED_PREFIX);
+        boolean keep = isScheduledSecurities(i) || savingKeep || debtKeep;
         return row("lineId", i.get("item_ref"), "category", category, "purpose", purpose,
                 "targetAccountRef", i.get("account_ref"), "targetLabel", null, "targetRef", i.get("target_ref"),
                 "amountKrw", i.get("new_allocation_krw"), "existingFundingKrw", existing,
                 "executionTotalKrw", keep ? null : i.get("execution_total_krw"), "executionDate", day == null ? null : asOf.plusDays(day).toString(),
                 "deadline", deadline == null ? null : asOf.plusDays(deadline).toString(),
                 "timing", keep || day == null ? "KEEP" : day == 0 ? "NOW" : "WAIT", "quoteRef", i.get("quote_ref"),
-                "conditions", i.get("conditions"), "effects", List.of(), "certainty", savingKeep ? "ESTIMATED" : "CONFIRMED");
+                "conditions", i.get("conditions"), "effects", List.of(), "certainty", savingKeep || estimatedDebt ? "ESTIMATED" : "CONFIRMED");
     }
 }
