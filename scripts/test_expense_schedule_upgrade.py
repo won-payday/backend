@@ -35,7 +35,8 @@ def main():
     run(require("(SELECT count(*) FROM public.expense_schedule)=15 AND "
                 "NOT EXISTS (SELECT 1 FROM public.expense_schedule WHERE purpose<>'LIVING' OR origin_cashflow_id IS NOT NULL)",
                 "Expected unmodified seeded schedules"))
-    digest = "SELECT count(*),md5(jsonb_agg(to_jsonb(e)-'purpose'-'origin_cashflow_id' ORDER BY id)::text) FROM public.expense_schedule e;"
+    digest = ("SELECT count(*),md5(jsonb_agg(to_jsonb(e)-'purpose'-'origin_cashflow_id'-'item_type'-'counterparty_label' ORDER BY id)::text) "
+              "FROM public.expense_schedule e;")
     original = run(digest)
     fresh = catalog()
     # Hibernate 자동 enum CHECK와 별개로 예상 밖의 추가 CHECK는 거절해야 한다.
@@ -46,7 +47,8 @@ def main():
     assert catalog() == fresh and run(digest) == original
     # 아래 DROP COLUMN은 격리 CI에서 구 정의를 재현하는 용도이며 실제 변경 SQL에는 없다.
     run("ALTER TABLE public.expense_schedule DROP CONSTRAINT ck_expense_schedule_erd_v21;"
-        "ALTER TABLE public.expense_schedule DROP COLUMN origin_cashflow_id,DROP COLUMN purpose;"
+        "ALTER TABLE public.expense_schedule DROP COLUMN origin_cashflow_id,DROP COLUMN purpose,"
+        "DROP COLUMN item_type,DROP COLUMN counterparty_label;"
         "ALTER TABLE public.expense_schedule ADD CONSTRAINT ck_expense_schedule_erd_v21 CHECK(true);", True)
     unexpected = catalog()
     reject()
@@ -55,8 +57,9 @@ def main():
         f"ALTER TABLE public.expense_schedule ADD CONSTRAINT ck_expense_schedule_erd_v21 CHECK ({OLD_CHECK});",True)
     apply()
     assert run(digest) == original
-    run(require("NOT EXISTS (SELECT 1 FROM public.expense_schedule WHERE purpose<>'LIVING' OR origin_cashflow_id IS NOT NULL)",
-                "Old rows must default to LIVING"))
+    run(require("NOT EXISTS (SELECT 1 FROM public.expense_schedule WHERE purpose<>'LIVING' OR origin_cashflow_id IS NOT NULL "
+                "OR item_type IS NOT NULL OR counterparty_label IS NOT NULL)",
+                "Old rows must default to LIVING with empty item labels"))
     upgraded = catalog()
     apply()
     assert catalog() == upgraded and run(digest) == original
@@ -72,9 +75,14 @@ def main():
             RAISE EXCEPTION 'unknown origin accepted';
           EXCEPTION WHEN foreign_key_violation THEN NULL;
           END;
+          BEGIN
+            UPDATE public.expense_schedule SET item_type='INVALID' WHERE id=(SELECT min(id) FROM public.expense_schedule);
+            RAISE EXCEPTION 'invalid item type accepted';
+          EXCEPTION WHEN check_violation THEN NULL;
+          END;
         END $check$;
     """)
-    print("기존 15행 보존, 목적 기본값, 예상 밖 CHECK 거부, FK 및 재실행 검증 완료.")
+    print("기존 15행 보존, 목적 기본값, 세부 항목·거래처 추가, 예상 밖 CHECK 거부, FK 및 재실행 검증 완료.")
 
 
 if __name__ == "__main__":

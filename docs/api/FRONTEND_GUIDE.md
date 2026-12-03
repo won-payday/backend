@@ -343,10 +343,13 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 **#17/#18 연동 순서**
 1. API-05의 실제 accountRef를 사용해 급여·생활비 계좌를 선택합니다. 같은 계좌도 허용됩니다. 회사명·급여일·알림 여부를 입력하여 API-07 저장; 휴일 이동 미확정은 UNKNOWN입니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다.
 2. API-08이 반환한 scheduleId와 transactionId를 사용합니다(예시 JSON ID나 DB PK를 직접 만들지 않습니다). 미확인 정기 금액은 null이며 0원으로 표시하지 않습니다. '잘 모르겠어요'는 API-10 category=UNKNOWN; 원거래는 유지되고 예측에서만 제외합니다.
+   - **API 변경(12/02, #17):** `needsClassification[]`에 출금 통장 `accountRef`(카드 이용은 null), 매월 반복일 `recurringDay`(반복이 아니면 null), 먼저 보여줄 선택지 `candidateCategories`가 추가됩니다. 화면 문구는 "출금 통장 / 받는 분(`label`) / 매월 N일 · 반복 또는 거래일(`date`)"로 구성하고, '잘 모르겠어요'(UNKNOWN)는 항상 마지막에 덧붙입니다. 선택지에 없는 분류도 API-10으로 보낼 수 있습니다.
 3. 정기지출 편집은 API-09에 changes 배열 및 Idempotency-Key를 전달합니다. 모든 목적(생활비 LIVING, 저축투자 SAVING_INVESTMENT, 대출 DEBT, 카드대금 CARD, 기타 OTHER)의 추가·수정·비활성화를 지원합니다. BANK/CARD와 API-05의 본인 출금계좌를 지정하고, CARD의 dueDay는 카드 사용일이 아닌 결제계좌에서 돈이 빠져나갈 예상일입니다. 기존 기관 일정은 API-08의 scheduleId를 그대로 사용하여 수정합니다. sourceType=MOCK_SOURCE/CUSTOMER_INPUT/CUSTOMER_OVERRIDE로 표시를 구분하고 sourceAmountKrw/sourceExpectedProcessingDate가 있으면 원천 정보도 함께 안내합니다. 실제 약정·청구를 바꾸는 기능은 아닙니다. 원천 일정의 종류는 유지합니다. sourceType 등 응답 전용 필드는 changes에 보내지 않습니다.
+   - **API 변경(12/02, #17):** 기존 `counterpartyLabel` 하나에 담던 이름을 **세부 항목 `itemType`(필수) · 항목명 `itemName`(필수) · 받는 분·거래처 `counterpartyLabel`(선택)**으로 나눕니다. 화면의 "정기지출 항목" 선택값을 `itemType`으로, "기타 항목명" 또는 항목 이름을 `itemName`으로, "받는 분·거래처"를 `counterpartyLabel`로 보냅니다. 항목과 목적의 짝은 생활비(LIVING): RENT 월세·MAINTENANCE_FEE 관리비·GAS 도시가스·ELECTRICITY 전기요금·WATER 수도요금·TELECOM 통신비·INSURANCE 보험료·LIVING_TRANSFER 정기 생활비·LIVING_OTHER 기타 / 카드대금(CARD): CARD_BILL / 저축·투자(SAVING_INVESTMENT): SAVINGS_AUTO_DEPOSIT 적금 자동납입·SECURITIES_TRANSFER 증권계좌 정기이체·SAVING_INVESTMENT_OTHER 기타 / 대출상환(DEBT): LOAN_INSTALLMENT 약정 원리금·DEBT_OTHER 기타 / 기타(OTHER): OTHER입니다. 짝이 맞지 않으면 422 INVALID_SCHEDULE입니다. 기존 기관 일정을 수정할 때는 API-08이 준 `itemType`을 그대로 보냅니다.
+   - API-08 응답의 `itemType`은 세부 항목을 지정하지 않은 기존 데이터(시연 Seed의 월세·통신비 등)에서 null입니다. 이때는 `purpose` 그룹의 '기타'로 보여 주고, 고객이 저장하면 선택한 항목이 기록됩니다. 금융기관 원천 일정의 `counterpartyLabel`은 null입니다.
    - 사용자가 새로 같은 지출을 등록하는 것은 허용합니다(각각 계산). 새 등록은 새 키, 응답 유실에는 원래 키와 동일 내용. 같은 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT입니다.
    - expectedProcessingDate와 certainty를 함께 표시합니다. 지정 날짜가 해당 월에 없으면 말일로 보정하며 휴일 규칙을 모르는데 실제 처리일로 확정하지 않습니다.
-   - 422 INVALID_SCHEDULE: 지출명·금액·납부일(1~31일)·결제계좌·목적을 확인하고 수정하도록 안내합니다. 409 EXPENSE_CONFLICT: 이미 납부/확보/적용된 고객 지급 건 또는 원천 상태를 확인합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다.
+   - 422 INVALID_SCHEDULE: 항목·항목명·금액·납부일(1~31일)·결제계좌·목적을 확인하고 수정하도록 안내합니다. 409 EXPENSE_CONFLICT: 이미 납부/확보/적용된 고객 지급 건 또는 원천 상태를 확인합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다.
 4. 완료 버튼 직전에 API-08 최신 목록과 설정을 다시 확인한 후 API-11(새 Idempotency-Key)을 호출합니다. API-11은 서버 최신 상태 확인이며 조회 시점 지문을 받지 않습니다. 다른 탭의 변경으로 화면 목록이 달라질 수 있으므로 최신 상태를 다시 표시합니다. 성공한 경우에만 DASHBOARD/completed=true. 설정·조회 그룹 변경 후는 다시 확인합니다. 설정을 원래 값으로 되돌려도 이전 완료 키를 재사용하지 않습니다. API-08의 종료 원천 수정안(active=false, expectedProcessingDate=null)은 미래 지출로 표시하지 않으며 비활성화는 가능하고 재활성화는 차단됩니다. 409 SETUP_INCOMPLETE면 누락된 단계로, CONSENT_REQUIRED면 연결 화면으로, SYNC_CONFLICT면 STEP 2의 재조회 절차로 이동합니다.
 
 **화면 테스트 자료:** [assets.json](examples/assets.json) (구성 지표 미확정 상태 예시; 정상 계산 응답도 별도로 확인), [expenses.json](examples/expenses.json)
@@ -378,7 +381,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 급여 알림 또는 대시보드에서 급여 확인 | API-13 · `GET /salaries/{salaryId}` | `creditedDate`, `creditedAt`, `amountKrw`, `selectableMaxKrw`, `eligibility`, `existingPlanId` |
 | 이번 월급 중 배분할 금액 확정 | API-14 · `POST /runs` | `runId`, `planVersion`, `principalKrw`, `expiresAt` |
 
-등록 회사·급여일과 대조하여 서버가 급여로 확인한 입금만 대상으로 합니다. 월급 입금액과 실제로 선택 가능한 금액은 다를 수 있습니다. 고객은 일부만 선택할 수 있고, 나누지 않은 금액은 급여통장에 남아 생활비 재원에 한 번만 반영됩니다. 출장비·성과급·일반 송금·별도 목돈 등록·특별 지출 사전 입력은 이번 범위가 아닙니다. `selectableMaxKrw`가 null이면 한도를 모르는 상태입니다. 서버가 배분 가능 여부를 확인하기 전 승인 가능한 금액으로 표시하지 않습니다. 이미 적용 계획이 있으면 `existingPlanId`로 기존 계획을 확인합니다. `creditedDate`는 실제 입금 날짜, `creditedAt`은 필수 응답 키입니다. 실제 시각을 모르면 null이며 P01도 null입니다.
+등록 회사·급여일과 대조하여 서버가 급여로 확인한 입금만 대상으로 합니다. 월급 입금액과 실제로 선택 가능한 금액은 다를 수 있습니다. 고객은 일부만 선택할 수 있고, 나누지 않은 금액은 급여통장에 남아 생활비 재원에 한 번만 반영됩니다. 출장비·성과급·일반 송금·별도 목돈 등록·특별 지출 사전 입력은 이번 범위가 아닙니다. `selectableMaxKrw`가 null이면 한도를 모르는 상태입니다. 서버가 배분 가능 여부를 확인하기 전 승인 가능한 금액으로 표시하지 않습니다. 이미 적용 계획이 있으면 `existingPlanId`로 기존 계획을 확인합니다. `creditedDate`는 실제 입금 날짜, `creditedAt`은 필수 응답 키입니다. 원천 시각이 없으면 null입니다. OpenAPI의 P01 입력 기반 예시는 날짜만 제공된 경우이며, 합성 Seed에 들어 있는 모의 시각을 실제 은행 시각으로 표시하지 않습니다.
 
 예를 들어 고객이 P01의 월급 전체를 배분하겠다고 선택하는 요청 형식은 다음과 같습니다. 실제 접수 가능 여부는 서버가 판단합니다.
 
@@ -836,3 +839,8 @@ AI 결과를 그대로 신뢰하지 말고 실제 브라우저에서 화면을 �
 기존 v0.1.0 경로와 새 경로를 동시에 구현하지 않는다. 별도 호환 경로 필요 시 팀 결정.
 
 </details>
+
+## #54 급여 API 연동
+
+- API-13에서 입금액과 `selectableMaxKrw`를 별도로 표시한다. 한도 `null`과 0원은 각각 미확인·선택 불가로 안내한다. `ALREADY_PLANNED`이면 `existingPlanId`를 사용한다. 상세 응답은 [급여 연동 기준](PAYROLL_IMPLEMENTATION.md)을 참고한다.
+- API-12는 기관 서버 전용이다. API-14에서 같은 원금 검증을 재사용할 수 있으며, 분석 세션 구현은 #21 범위다.

@@ -1,6 +1,6 @@
 # 우리WON 페이데이 API 명세 v0.2.0-review
 
-> 2026-12-01 · **리뷰용 설계안(미승인·미구현)**. 12/01 최종 기획안의 히스토리 이후 본문, [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준. API-06은 폐기하고 번호를 유지한다. API-14/15/19/20의 세션 경로 분리와 API-20의 비동기 응답 및 API-30/31의 새 경로는 프론트·백엔드 합의가 필요한 제안이다. GitHub에 아직 승인된 REST 기준선은 없다.
+> 2026-12-02 · **리뷰용 설계안(미승인·미구현)**. 12/02 최종 기획안(12/01 본문 + 12/02 결정), [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준. API-06은 폐기하고 번호를 유지한다. API-14/15/19/20의 세션 경로 분리와 API-20의 비동기 응답 및 API-30/31의 새 경로는 프론트·백엔드 합의가 필요한 제안이다. GitHub에 아직 승인된 REST 기준선은 없다.
 
 ## 먼저 확인할 것
 

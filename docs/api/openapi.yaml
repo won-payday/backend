@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.2.0-review",
-    "description": "12/01 최종 기획 본문, ERD v2.1 #48 저장 계약, AI v5 #52 기반의 REST 검토안(미승인/미구현). 세 기관 연결 필수, 장기 목표 점수 설정 제외, Java 금융 검산, 공통 AI 1회+준비 3회+검증된 세 안의 고정 9턴(기본 13회). 임시 분석 세션과 최종 적용/승인/실행 분리. P01~P05 Seed 및 독립 기대값 유지, 합성 contract-demo-*는 금융 정답 아님. 적용 전 /runs 전용 Session.runId, 적용 후 /plans 전용 Plan.planId. 역할 표기 PUDDING/WIBEE/DOOJI. 대시보드 extraCashKrw 제외. 승인 견적 확인 및 실행 차단/결과 조회 보완."
+    "description": "12/02 최종 기획(12/01 본문 + 12/02 결정), ERD v2.1 #48 저장 계약, AI v5 #52 기반의 REST 검토안(미승인/미구현). 세 기관 연결 필수, 장기 목표 점수 설정 제외, Java 금융 검산, 공통 AI 1회+준비 3회+검증된 세 안의 고정 9턴(기본 13회). 임시 분석 세션과 최종 적용/승인/실행 분리. P01~P05 Seed 및 독립 기대값 유지, 합성 contract-demo-*는 금융 정답 아님. 적용 전 /runs 전용 Session.runId, 적용 후 /plans 전용 Plan.planId. 역할 표기 PUDDING/WIBEE/DOOJI. 대시보드 extraCashKrw 제외. 승인 견적 확인 및 실행 차단/결과 조회 보완."
   },
   "servers": [
     {
@@ -1163,7 +1163,9 @@
                     "schedules": [
                       {
                         "scheduleId": "P01-EXP-RENT",
-                        "counterpartyLabel": "월세",
+                        "itemType": null,
+                        "itemName": "월세",
+                        "counterpartyLabel": null,
                         "amountKrw": 650000,
                         "dueDay": 26,
                         "paymentMethod": "BANK",
@@ -1178,7 +1180,9 @@
                       },
                       {
                         "scheduleId": "P01-EXP-TEL",
-                        "counterpartyLabel": "통신비",
+                        "itemType": null,
+                        "itemName": "통신비",
+                        "counterpartyLabel": null,
                         "amountKrw": 100000,
                         "dueDay": 27,
                         "paymentMethod": "BANK",
@@ -1193,7 +1197,9 @@
                       },
                       {
                         "scheduleId": "example-card-source",
-                        "counterpartyLabel": "카드대금",
+                        "itemType": "CARD_BILL",
+                        "itemName": "카드대금",
+                        "counterpartyLabel": null,
                         "amountKrw": 300000,
                         "dueDay": 20,
                         "paymentMethod": "CARD",
@@ -1208,7 +1214,9 @@
                       },
                       {
                         "scheduleId": "example-loan-source",
-                        "counterpartyLabel": "대출 상환금",
+                        "itemType": "LOAN_INSTALLMENT",
+                        "itemName": "대출 상환금",
+                        "counterpartyLabel": null,
                         "amountKrw": 500000,
                         "dueDay": 15,
                         "paymentMethod": "BANK",
@@ -1223,7 +1231,9 @@
                       },
                       {
                         "scheduleId": "example-saving-source",
-                        "counterpartyLabel": "저축·투자 납입금",
+                        "itemType": "SAVINGS_AUTO_DEPOSIT",
+                        "itemName": "저축·투자 납입금",
+                        "counterpartyLabel": null,
                         "amountKrw": 300000,
                         "dueDay": 5,
                         "paymentMethod": "BANK",
@@ -1237,7 +1247,22 @@
                         "sourceExpectedProcessingDate": "2026-12-07"
                       }
                     ],
-                    "needsClassification": []
+                    "needsClassification": [
+                      {
+                        "transactionId": "example-unclear-transfer",
+                        "date": "2026-11-12",
+                        "label": "용도 확인 필요",
+                        "amountKrw": 30000,
+                        "accountRef": "P01-B001",
+                        "recurringDay": 12,
+                        "candidateCategories": [
+                          "FIXED_LIVING",
+                          "FIXED_SAVING_INVESTMENT",
+                          "FIXED_DEBT",
+                          "TRANSFER_DUPLICATE"
+                        ]
+                      }
+                    ]
                   },
                   "error": null
                 }
@@ -1353,7 +1378,8 @@
                 "changes": [
                   {
                     "scheduleId": "P01-EXP-RENT",
-                    "counterpartyLabel": "월세",
+                    "itemType": "RENT",
+                    "itemName": "월세",
                     "amountKrw": 650000,
                     "dueDay": 26,
                     "paymentMethod": "BANK",
@@ -1363,7 +1389,8 @@
                   },
                   {
                     "scheduleId": "P01-EXP-TEL",
-                    "counterpartyLabel": "통신비",
+                    "itemType": "TELECOM",
+                    "itemName": "통신비",
                     "amountKrw": 100000,
                     "dueDay": 27,
                     "paymentMethod": "BANK",
@@ -1390,7 +1417,9 @@
                     "schedules": [
                       {
                         "scheduleId": "P01-EXP-RENT",
-                        "counterpartyLabel": "월세",
+                        "itemType": "RENT",
+                        "itemName": "월세",
+                        "counterpartyLabel": null,
                         "amountKrw": 650000,
                         "dueDay": 26,
                         "paymentMethod": "BANK",
@@ -1405,7 +1434,9 @@
                       },
                       {
                         "scheduleId": "P01-EXP-TEL",
-                        "counterpartyLabel": "통신비",
+                        "itemType": "TELECOM",
+                        "itemName": "통신비",
+                        "counterpartyLabel": null,
                         "amountKrw": 100000,
                         "dueDay": 27,
                         "paymentMethod": "BANK",
@@ -1420,7 +1451,9 @@
                       },
                       {
                         "scheduleId": "example-card-source",
-                        "counterpartyLabel": "카드대금",
+                        "itemType": "CARD_BILL",
+                        "itemName": "카드대금",
+                        "counterpartyLabel": null,
                         "amountKrw": 300000,
                         "dueDay": 20,
                         "paymentMethod": "CARD",
@@ -1435,7 +1468,9 @@
                       },
                       {
                         "scheduleId": "example-loan-source",
-                        "counterpartyLabel": "대출 상환금",
+                        "itemType": "LOAN_INSTALLMENT",
+                        "itemName": "대출 상환금",
+                        "counterpartyLabel": null,
                         "amountKrw": 500000,
                         "dueDay": 15,
                         "paymentMethod": "BANK",
@@ -1450,7 +1485,9 @@
                       },
                       {
                         "scheduleId": "example-saving-source",
-                        "counterpartyLabel": "저축·투자 납입금",
+                        "itemType": "SAVINGS_AUTO_DEPOSIT",
+                        "itemName": "저축·투자 납입금",
+                        "counterpartyLabel": null,
                         "amountKrw": 300000,
                         "dueDay": 5,
                         "paymentMethod": "BANK",
@@ -1875,14 +1912,15 @@
         ],
         "operationId": "receivePayrollEvent",
         "summary": "모의 급여 입금 이벤트 수신",
-        "description": "모의 은행 서버 전용; 고객 토큰 사용 금지. 회사·급여일·거래 분류·알림 동의 확인. 성과급·출장비·일반 송금 제외. eventId 중복 기존 결과, 본문 다르면 충돌. 이벤트 ID 보존 방식 확인. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n기관 서버 전용 내부 API. 프론트엔드 호출 대상이 아니며 사용자 인증 토큰으로 호출할 수 없다.",
+        "description": "모의 은행 서버 전용. 기존 급여 원천·설정·회사·금액·KST 급여일을 검증한다. 성과급·출장비·일반 송금은 IGNORED, 검증 불충분은 UNCONFIRMED. 같은 이벤트 ID·본문은 최초 결과, 본문이 다르면 EVENT_CONFLICT. 기관 검증 일시 중단은 503을 반환하고 판정을 저장하지 않으므로 같은 이벤트 ID·본문으로 재시도한다. 매칭 및 알림 의사 확인 시 거래별 PENDING 한 건만 등록하며 notificationSent는 false다. 브라우저 및 고객 JWT 호출 금지.",
         "x-api-id": "API-12",
         "x-feature-id": "F10",
         "x-priority": "P0",
         "x-erd-tables": [
           "bank_transaction",
           "payday_setting",
-          "payday_notification"
+          "payday_notification",
+          "payroll_event_receipt"
         ],
         "x-business-errors": [
           "EVENT_CONFLICT"
@@ -1966,7 +2004,7 @@
         ],
         "operationId": "getSalary",
         "summary": "이번 급여 입금액·선택 가능액 조회",
-        "description": "본인 확인 SALARY 거래·현재 가용 재원 검증. 기존 영구 적용 계획은 existingPlanId로 안내, 유효 세션은 API-14에서 재사용. P01 원천 날짜만 있고 시각 미확인: creditedAt=null, creditedDate=KST 입금 날짜. 한도 미확인 null. creditedAt은 필수 키이며 시각 미확인 시에도 null을 반환한다.",
+        "description": "본인의 검증 급여 입금과 잔액·출금 가능액·기존 확보금을 대조한다. 한도 미확인은 null, 확정 잔액 0은 0. 기존 적용안이 있으면 ALREADY_PLANNED와 existingPlanId를 반환한다. creditedDate는 원천 KST 날짜, creditedAt은 필수 키이며 실제 시각 미확인 시 null이다.",
         "x-api-id": "API-13",
         "x-feature-id": "F10, F11",
         "x-priority": "P0",
@@ -1999,12 +2037,12 @@
                 },
                 "examples": {
                   "p01": {
-                    "summary": "P01 원천: 시각·가용한도 미확인",
+                    "summary": "P01 입력 기반 · 입금 시각과 현재 가용한도 미확인 예시",
                     "value": {
                       "success": true,
                       "data": {
                         "salaryId": "P01-SAL-20261125",
-                        "employerLabel": "모의 급여 (P01)",
+                        "employerLabel": "급여 입금",
                         "creditedAt": null,
                         "amountKrw": 3200000,
                         "selectableMaxKrw": null,
@@ -6518,9 +6556,53 @@
             "minLength": 1,
             "maxLength": 128
           },
-          "counterpartyLabel": {
+          "itemType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RENT",
+                  "MAINTENANCE_FEE",
+                  "GAS",
+                  "ELECTRICITY",
+                  "WATER",
+                  "TELECOM",
+                  "INSURANCE",
+                  "LIVING_TRANSFER",
+                  "LIVING_OTHER",
+                  "CARD_BILL",
+                  "SAVINGS_AUTO_DEPOSIT",
+                  "SECURITIES_TRANSFER",
+                  "SAVING_INVESTMENT_OTHER",
+                  "LOAN_INSTALLMENT",
+                  "DEBT_OTHER",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "정기지출 세부 항목. LIVING: RENT(월세)·MAINTENANCE_FEE(관리비)·GAS(도시가스)·ELECTRICITY(전기요금)·WATER(수도요금)·TELECOM(통신비)·INSURANCE(보험료)·LIVING_TRANSFER(정기 생활비)·LIVING_OTHER(생활비 기타) / CARD: CARD_BILL(카드대금) / SAVING_INVESTMENT: SAVINGS_AUTO_DEPOSIT(적금 자동납입)·SECURITIES_TRANSFER(증권계좌 정기이체)·SAVING_INVESTMENT_OTHER(저축·투자 기타) / DEBT: LOAN_INSTALLMENT(약정 원리금)·DEBT_OTHER(대출상환 기타) / OTHER: OTHER(기타 지출). 항목의 목적과 purpose가 다르면 422 INVALID_SCHEDULE. 세부 항목을 지정하지 않은 기존 데이터는 null."
+          },
+          "itemName": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "항목명(예: 월세, 통신비, 기타 항목명)."
+          },
+          "counterpartyLabel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "받는 분·거래처. 미입력 또는 금융기관 원천 일정은 null."
           },
           "amountKrw": {
             "anyOf": [
@@ -6622,6 +6704,8 @@
         },
         "required": [
           "scheduleId",
+          "itemType",
+          "itemName",
           "counterpartyLabel",
           "amountKrw",
           "dueDay",
@@ -6645,10 +6729,45 @@
             "minLength": 1,
             "maxLength": 128
           },
-          "counterpartyLabel": {
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "RENT",
+              "MAINTENANCE_FEE",
+              "GAS",
+              "ELECTRICITY",
+              "WATER",
+              "TELECOM",
+              "INSURANCE",
+              "LIVING_TRANSFER",
+              "LIVING_OTHER",
+              "CARD_BILL",
+              "SAVINGS_AUTO_DEPOSIT",
+              "SECURITIES_TRANSFER",
+              "SAVING_INVESTMENT_OTHER",
+              "LOAN_INSTALLMENT",
+              "DEBT_OTHER",
+              "OTHER"
+            ],
+            "description": "정기지출 세부 항목. LIVING: RENT(월세)·MAINTENANCE_FEE(관리비)·GAS(도시가스)·ELECTRICITY(전기요금)·WATER(수도요금)·TELECOM(통신비)·INSURANCE(보험료)·LIVING_TRANSFER(정기 생활비)·LIVING_OTHER(생활비 기타) / CARD: CARD_BILL(카드대금) / SAVING_INVESTMENT: SAVINGS_AUTO_DEPOSIT(적금 자동납입)·SECURITIES_TRANSFER(증권계좌 정기이체)·SAVING_INVESTMENT_OTHER(저축·투자 기타) / DEBT: LOAN_INSTALLMENT(약정 원리금)·DEBT_OTHER(대출상환 기타) / OTHER: OTHER(기타 지출). 항목의 목적과 purpose가 다르면 422 INVALID_SCHEDULE. 기존 금융기관 일정을 수정할 때는 원천 종류(LOAN_INSTALLMENT/CARD_BILL/SAVINGS_AUTO_DEPOSIT)를 유지."
+          },
+          "itemName": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "description": "항목명. 앞뒤 공백 제거 후 저장."
+          },
+          "counterpartyLabel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "받는 분·거래처(선택). 생략·null·공백은 미입력."
           },
           "amountKrw": {
             "type": "integer",
@@ -6687,7 +6806,8 @@
           }
         },
         "required": [
-          "counterpartyLabel",
+          "itemType",
+          "itemName",
           "amountKrw",
           "dueDay",
           "paymentMethod",
@@ -6717,13 +6837,59 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "accountRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "출금 통장 accountRef(API-05와 동일). 카드 이용은 null."
+          },
+          "recurringDay": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 31
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "같은 통장에서 같은 상대(없으면 같은 메모)에게 같은 금액이 두 달 이상 나간 경우 가장 자주 나온 날짜. 반복이 아니면 null."
+          },
+          "candidateCategories": {
+            "type": "array",
+            "maxItems": 7,
+            "items": {
+              "type": "string",
+              "enum": [
+                "FIXED_LIVING",
+                "FIXED_SAVING_INVESTMENT",
+                "FIXED_DEBT",
+                "VARIABLE_INCLUDED",
+                "VARIABLE_EXCLUDED",
+                "TRANSFER_DUPLICATE",
+                "UNKNOWN"
+              ]
+            },
+            "description": "화면에 먼저 보여줄 선택지(검토안). '잘 모르겠어요'(UNKNOWN)는 화면이 항상 덧붙인다. API-10은 전체 분류를 허용한다."
           }
         },
         "required": [
           "transactionId",
           "date",
           "label",
-          "amountKrw"
+          "amountKrw",
+          "accountRef",
+          "recurringDay",
+          "candidateCategories"
         ],
         "additionalProperties": false
       },
@@ -6834,7 +7000,8 @@
           },
           "payerLabel": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 100
           },
           "postedAt": {
             "type": "string",

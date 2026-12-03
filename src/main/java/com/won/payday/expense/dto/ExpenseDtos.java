@@ -21,28 +21,47 @@ public final class ExpenseDtos {
     public enum Purpose { LIVING, SAVING_INVESTMENT, DEBT, CARD, OTHER }
     public enum Category { FIXED_LIVING, FIXED_SAVING_INVESTMENT, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN }
 
-    public record Expense(String scheduleId,String counterpartyLabel,Long amountKrw,int dueDay,
+    /** 화면의 세부 항목. 각 항목의 목적(purpose)은 도메인 ExpenseItemType과 같다. */
+    public enum ItemType {
+        RENT, MAINTENANCE_FEE, GAS, ELECTRICITY, WATER, TELECOM, INSURANCE, LIVING_TRANSFER, LIVING_OTHER,
+        CARD_BILL, SAVINGS_AUTO_DEPOSIT, SECURITIES_TRANSFER, SAVING_INVESTMENT_OTHER, LOAN_INSTALLMENT, DEBT_OTHER, OTHER
+    }
+
+    // itemType은 기존 데이터에서 null(세부 항목 미지정), counterpartyLabel은 미입력·금융기관 원천에서 null이다.
+    public record Expense(String scheduleId,ItemType itemType,String itemName,String counterpartyLabel,Long amountKrw,int dueDay,
                           String paymentMethod,String paymentAccountRef,Purpose purpose,boolean active,String certainty,
                           LocalDate expectedProcessingDate,String sourceType,Long sourceAmountKrw,LocalDate sourceExpectedProcessingDate) {
         @Override public String toString() { return "Expense[redacted]"; }
     }
-    public record Unclear(String transactionId,LocalDate date,String label,long amountKrw) {}
+    // accountRef는 은행 출금 통장(카드 이용은 null), recurringDay는 같은 출금이 두 달 이상 반복된 날(아니면 null)이다.
+    // candidateCategories는 화면에 먼저 보여줄 선택지이며 API-10은 전체 분류를 그대로 허용한다.
+    public record Unclear(String transactionId,LocalDate date,String label,long amountKrw,String accountRef,
+                          Integer recurringDay,List<Category> candidateCategories) {
+        public Unclear { candidateCategories=List.copyOf(candidateCategories); }
+        @Override public String toString() { return "Unclear[redacted]"; }
+    }
     public record Expenses(List<Expense> schedules,List<Unclear> needsClassification) {
         public Expenses { schedules=List.copyOf(schedules); needsClassification=List.copyOf(needsClassification); }
     }
-    public record ExpenseEdit(@Size(max=128) String scheduleId,@NotBlank @Size(max=100) String counterpartyLabel,
+    public record ExpenseEdit(@Size(max=128) String scheduleId,@NotNull ItemType itemType,@NotBlank @Size(max=100) String itemName,
+                              @Size(max=100) String counterpartyLabel,
                               @NotNull @Min(0) @Max(9007199254740991L) Long amountKrw,
                               @NotNull @Min(1) @Max(31) Integer dueDay,@NotBlank String paymentMethod,
                               @Size(max=128) String paymentAccountRef,@NotNull Purpose purpose,@NotNull Boolean active) {
+        private static final Set<String> REQUIRED=Set.of("itemType","itemName","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active");
+        private static final Set<String> ALLOWED=Set.of("scheduleId","itemType","itemName","counterpartyLabel","amountKrw","dueDay",
+            "paymentMethod","paymentAccountRef","purpose","active");
         static ExpenseEdit parse(Map<?,?> m) {
-            if(m==null || !m.keySet().containsAll(Set.of("counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active"))
-                || !Set.of("scheduleId","counterpartyLabel","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active").containsAll(m.keySet())
-                || !(m.get("counterpartyLabel") instanceof String label) || !(m.get("amountKrw") instanceof Number amount)
+            if(m==null || !m.keySet().containsAll(REQUIRED) || !ALLOWED.containsAll(m.keySet())
+                || !(m.get("itemType") instanceof String item) || !(m.get("itemName") instanceof String name)
+                || m.get("counterpartyLabel")!=null && !(m.get("counterpartyLabel") instanceof String)
+                || !(m.get("amountKrw") instanceof Number amount)
                 || !(m.get("dueDay") instanceof Number day) || !(m.get("paymentMethod") instanceof String method)
                 || !(m.get("purpose") instanceof String purpose) || !(m.get("active") instanceof Boolean active)) throw invalid();
             try {
-                return new ExpenseEdit((String)m.get("scheduleId"),label,new BigDecimal(amount.toString()).longValueExact(),
-                    new BigDecimal(day.toString()).intValueExact(),method,(String)m.get("paymentAccountRef"),Purpose.valueOf(purpose),active);
+                return new ExpenseEdit((String)m.get("scheduleId"),ItemType.valueOf(item),name,(String)m.get("counterpartyLabel"),
+                    new BigDecimal(amount.toString()).longValueExact(),new BigDecimal(day.toString()).intValueExact(),method,
+                    (String)m.get("paymentAccountRef"),Purpose.valueOf(purpose),active);
             } catch(RuntimeException e) { throw invalid(); }
         }
     }

@@ -17,7 +17,7 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 MODEL = json.loads((ROOT / "docs/erd/v2.1/schema_model.json").read_text(encoding="utf-8"))
 MAPPING = json.loads((ROOT / "docs/erd/v2.1/jpa_mapping.json").read_text(encoding="utf-8"))
 TABLES = sorted(MODEL)
-if len(TABLES) != 40 or sum(len(v["columns"]) for v in MODEL.values()) != 652:
+if len(TABLES) != 41 or sum(len(v["columns"]) for v in MODEL.values()) != 660:
     raise SystemExit("ERD가 변경되었으므로 초기 적재 도구를 먼저 검토하세요.")
 
 
@@ -224,7 +224,7 @@ def schema_checks(full):
                 "true" if col["required"] else "false", "true" if identity else "false",
                 literal(default) if default is not None else "NULL",
             ]) + ")")
-    checks.append(require("(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')=652",
+    checks.append(require("(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')=660",
                           "Unexpected column count"))
     checks.append("""DO $columns$
 DECLARE r record; actual record; d text;

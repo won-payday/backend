@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -210,6 +211,30 @@ public class MockMydataService {
     @Transactional(propagation=Propagation.MANDATORY)
     public VerifiedSync requireVerifiedSync(long owner) {
         return verifyComplete(owner,begin(owner,null));
+    }
+
+    /** 급여 상세는 일시 장애에도 한도를 미확인으로 표시할 수 있다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<VerifiedSync> findVerifiedSync(long owner) {
+        try {
+            return findVerifiedSyncOrThrowIfUnavailable(owner);
+        } catch (BusinessException e) {
+            if (e.getErrorCode() == ErrorCode.TEMPORARILY_UNAVAILABLE) return Optional.empty();
+            throw e;
+        }
+    }
+
+    /** 기관 이벤트는 검증 서비스가 일시 중단되면 판정을 저장하지 않고 재시도를 받는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<VerifiedSync> findVerifiedSyncOrThrowIfUnavailable(long owner) {
+        try {
+            return Optional.of(verifyComplete(owner, begin(owner, null)));
+        } catch (BusinessException e) {
+            return switch (e.getErrorCode()) {
+                case SETUP_INCOMPLETE, CONSENT_REQUIRED, SYNC_CONFLICT -> Optional.empty();
+                default -> throw e;
+            };
+        }
     }
 
     private VerifiedSync verifyComplete(long owner,OffsetDateTime now) {

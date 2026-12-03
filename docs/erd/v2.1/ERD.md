@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 40개 테이블 · 652개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 41개 테이블 · 660개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
 
 [실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
@@ -204,6 +204,8 @@ erDiagram
         VARCHAR_32_ confirmation_status
         VARCHAR_32_ purpose
         BIGINT origin_cashflow_id FK
+        VARCHAR_32_ item_type
+        VARCHAR_100_ counterparty_label
         BOOLEAN active
     }
     finance_connection {
@@ -225,6 +227,14 @@ erDiagram
         VARCHAR_32_ status
         TIMESTAMPTZ created_at
         TIMESTAMPTZ sent_at
+    }
+    payroll_event_receipt {
+        BIGINT id PK
+        VARCHAR_64_ event_key_hash
+        VARCHAR_64_ request_fingerprint
+        VARCHAR_32_ match_state
+        VARCHAR_128_ salary_ref
+        TIMESTAMPTZ created_at
     }
     finance_access_request {
         BIGINT id PK
