@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "우리WON 페이데이 REST API",
-    "version": "0.2.0-review",
-    "description": "12/02 최종 기획(12/01 본문 + 12/02 결정), ERD v2.1 #48 저장 계약, AI v5 #52 기반의 REST 검토안(미승인/미구현). 세 기관 연결 필수, 장기 목표 점수 설정 제외, Java 금융 검산, 공통 AI 1회+준비 3회+검증된 세 안의 고정 9턴(기본 13회). 임시 분석 세션과 최종 적용/승인/실행 분리. P01~P05 Seed 및 독립 기대값 유지, 합성 contract-demo-*는 금융 정답 아님. 적용 전 /runs 전용 Session.runId, 적용 후 /plans 전용 Plan.planId. 역할 표기 PUDDING/WIBEE/DOOJI. 대시보드 extraCashKrw 제외. 승인 견적 확인 및 실행 차단/결과 조회 보완."
+    "version": "0.3.0-review",
+    "description": "2026-12-03 최신 기능 명세 및 #88 ERD 기준의 목표 REST 계약(실제 구현/DEV 배포와 구분). 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 세 후보 VALID 및 첫 발표 3개 후 선택, 요청된 의견만 CHALLENGE/REPLY(API-32 신규 미구현). API-20/30/31/32 연동 확인 필요. 기존 실행 계약 유지, 확정 팝업·신규 재승인 UI 추가 제외."
   },
   "servers": [
     {
@@ -54,7 +54,7 @@
         ],
         "operationId": "getEntry",
         "summary": "서비스 진입·설정 진행 상태",
-        "description": "세 기관의 현재 유효한 동의·연결 및 설정 상태 확인. 어느 기관의 동의가 만료/철회/미연결이면 CONNECT. 필수 설정과 세 기관 연결을 모두 완료해야 분석 가능.\n\n모의 정책이 활성화된 경우 현재 유효 동의/조회 그룹과 명시적 API-11 완료 증빙을 대조한다. 변경된 설정/조회 그룹은 SETTINGS로 돌아간다.",
+        "description": "세 기관의 현재 유효 동의·연결 및 필수 조회·설정 확인. 무효 동의/미연결 CONNECT, 설정 미완료 SETTINGS, 완료 DASHBOARD. INTRO 서버 enum 없음; 최초 이용 소개는 FE 처리. 별도 주기적 재동의 UI는 MVP 제외, 유효성 검증 유지.",
         "x-api-id": "API-01",
         "x-feature-id": "F01, F08",
         "x-priority": "P0",
@@ -127,7 +127,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/consents": {
@@ -288,7 +289,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
       }
     },
     "/syncs": {
@@ -466,7 +468,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
       }
     },
     "/syncs/{syncId}": {
@@ -643,7 +646,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
       }
     },
     "/assets": {
@@ -979,7 +983,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
       }
     },
     "/settings/payroll": {
@@ -989,7 +994,7 @@
         ],
         "operationId": "savePayrollSettings",
         "summary": "급여·생활비 계좌와 급여일·알림 저장",
-        "description": "활성 우리은행 소유 계좌. 두 계좌는 같거나 다를 수 있음. 회사명은 서버 매칭에만 사용, AI에는 원문 전송 금지. 휴일 이동 규칙 미확정 시 UNKNOWN. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시. P01 원천의 생활비 계좌·알림 동의는 미설정이다. 예시에서 급여계좌를 생활비 계좌로 선택/알림 미동의를 가정하며 기존 데이터에 저장된 값이 아니다.\n\n회사명은 정규화한 매칭 토큰만 저장한다. 설정 변경 시 기존 임시 분석 버전을 무효화한다. 계좌 참조는 API-05가 반환한 본인 활성 원화 입출금 계좌 참조를 사용한다. 타 고객/없는 참조는 COMMON_404. employer 최대 100자.",
+        "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. payday 1~31일, 해당 월에 날짜가 없으면 말일, 실제 입금일 우선. 시연은 CALENDAR_DAY 명시; 확인되지 않은 휴일 이동 가정 금지. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
         "x-api-id": "API-07",
         "x-feature-id": "F06",
         "x-priority": "P0",
@@ -1013,7 +1018,7 @@
                 "employer": "MOCK_EMPLOYER_P01",
                 "payday": 25,
                 "notifications": false,
-                "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
+                "paydayShiftRule": "CALENDAR_DAY"
               }
             }
           }
@@ -1034,7 +1039,7 @@
                     "employer": "MOCK_EMPLOYER_P01",
                     "payday": 25,
                     "notifications": false,
-                    "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
+                    "paydayShiftRule": "CALENDAR_DAY"
                   },
                   "error": null
                 }
@@ -1127,7 +1132,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/expenses": {
@@ -1137,13 +1143,16 @@
         ],
         "operationId": "listExpenses",
         "summary": "정기지출 및 분류 확인 후보 조회",
-        "description": "반복 거래의 상대 표시명·예상 금액·날짜·결제 방법·확실성. 고객 본인 화면만. 실제 출금과 소비 통계 중복 제거. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n고객 설정은 schedules, 금융기관 일정은 institutionSchedules에 각각 반환한다. 기관 일정은 카드대금·적금 자동납입·증권계좌 정기이체·약정 원리금을 별도 조회 전용으로 표시한다. expectedProcessingDate 미확인은 null/UNKNOWN으로 표시한다. 이전에 저장된 고객 수정안은 비활성화할 수 있다.",
+        "description": "고객 정기 생활비 schedules, 금융기관 조회 전용 institutionSchedules(카드대금·적금 자동납입·증권 정기이체·약정 원리금), needsClassification 분리. 기관 일정은 정기 생활비 편집 목록과 합계에서 제외. 카드 이용/청구/출금 중복 제거, 미확인 null. 거래처 미입력 null, 화면에서만 '미입력' 표시.",
         "x-api-id": "API-08",
         "x-feature-id": "F07, F08",
         "x-priority": "P0",
         "x-erd-tables": [
           "expense_schedule",
+          "planned_cashflow",
           "auto_transfer",
+          "loan_schedule",
+          "card_bill",
           "bank_transaction",
           "card_usage",
           "transaction_match"
@@ -1337,7 +1346,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       },
       "patch": {
         "tags": [
@@ -1345,13 +1355,14 @@
         ],
         "operationId": "updateExpenses",
         "summary": "정기지출 일괄 반영",
-        "description": "ID 없으면 추가, 있으면 수정/비활성화. 실제 자동이체 해지나 과거 거래 삭제가 아님. 별도 특별지출 신규 등록 단계 제외. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n새로 추가하거나 수정할 수 있는 목적은 LIVING/OTHER이다. 금융기관 일정은 원본을 보존하고 별도 조회한다. 기존 제한 목적의 고객 설정은 비활성화할 수 있다. 고객 지정일은 해당 월의 말일을 넘지 않도록 보정한다. BANK/CARD 모두 본인의 검증된 출금계좌를 지정한다. 변경 시 임시 분석을 무효화한다.",
+        "description": "정기 생활비(LIVING)만 신규 등록·수정·비활성화. 기존 제한 목적 고객 입력은 비활성화만 호환, 기관 일정 4종은 수정 불가. counterpartyLabel 선택(생략/null/공백 미입력). 다른 필수 항목 유지. 일자 1~31 및 말일 보정. 실제 자동이체 해지·원천 거래 삭제 아님. 소유권·멱등 키 검증 및 분석 무효화.",
         "x-api-id": "API-09",
         "x-feature-id": "F07",
         "x-priority": "P0",
         "x-erd-tables": [
           "expense_schedule",
-          "auto_transfer"
+          "planned_cashflow",
+          "analysis_session"
         ],
         "x-business-errors": [
           "INVALID_SCHEDULE"
@@ -1631,7 +1642,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/transactions/{transactionId}/classification": {
@@ -1774,7 +1786,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
       }
     },
     "/onboarding/complete": {
@@ -1784,7 +1797,7 @@
         ],
         "operationId": "completeOnboarding",
         "summary": "최초 설정 완료",
-        "description": "세 기관 모두 유효 동의/연결 및 조회, 필수 계좌·급여 설정·정기지출 확인 완료 시에만 DASHBOARD/completed=true. 미연결·만료·필수 설정 미완료는 409/422. 목표 점수 설정 없음. 같은 키 재요청 기존 결과. 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.\n\nCONSENT_REQUIRED(409): 동의 화면으로 돌아간다. SETUP_INCOMPLETE(409): 유효 조회 및 필수 최초 설정을 확인한다.\n\n현재 유효 조회 그룹, 본인 급여/생활비/회사/알림 설정, 확정된 정기지출과 질문 대상 거래 확인을 검증한 후 고객 잠금 시점의 서버 최신 상태에 대한 완료 증빙을 저장한다. 브라우저 조회 목록의 지문은 받지 않는다. 같은 키·같은 현재 지문은 재사용하고 변경된 설정은 새 키로 재확인한다. 설정이 A→B→A로 되돌아가도 이전 완료 증빙을 재사용하지 않는다.",
+        "description": "세 기관 유효 동의/필수 조회 성공·EMPTY 누적, 필수 설정 완료 후 DASHBOARD/completed=true. notifications=false도 정상. 조회 실패는 0건 아님. 동일 키 기존 결과; 동의/조회 그룹/설정 변경 시 이전 완료 증빙 무효화.",
         "x-api-id": "API-11",
         "x-feature-id": "F09",
         "x-priority": "P0",
@@ -1906,7 +1919,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/internal/payroll-events": {
@@ -1916,7 +1930,7 @@
         ],
         "operationId": "receivePayrollEvent",
         "summary": "모의 급여 입금 이벤트 수신",
-        "description": "모의 은행 서버 전용. 기존 급여 원천·설정·회사·금액·KST 급여일을 검증한다. 성과급·출장비·일반 송금은 IGNORED, 검증 불충분은 UNCONFIRMED. 같은 이벤트 ID·본문은 최초 결과, 본문이 다르면 EVENT_CONFLICT. 기관 검증 일시 중단은 503을 반환하고 판정을 저장하지 않으므로 같은 이벤트 ID·본문으로 재시도한다. 매칭 및 알림 의사 확인 시 거래별 PENDING 한 건만 등록하며 notificationSent는 false다. 브라우저 및 고객 JWT 호출 금지.",
+        "description": "모의 은행 서버 전용. 실제 급여 원천·설정·회사·금액·입금일 검증. 일반 송금 등 IGNORED, 미확인 UNCONFIRMED. 같은 이벤트 ID·본문 최초 결과, 변경 EVENT_CONFLICT, 장애 503 동일 이벤트 재시도. 알림 동의 고객만 거래별 PENDING 알림 1건. notificationSent=false는 전달 미완료. 미동의 고객도 급여 매칭 및 대시보드 배너 가능. FE 호출 금지.",
         "x-api-id": "API-12",
         "x-feature-id": "F10",
         "x-priority": "P0",
@@ -1998,7 +2012,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/salaries/{salaryId}": {
@@ -2008,15 +2023,14 @@
         ],
         "operationId": "getSalary",
         "summary": "이번 급여 입금액·선택 가능액 조회",
-        "description": "본인의 검증 급여 입금과 잔액·출금 가능액·기존 확보금을 대조한다. 한도 미확인은 null, 확정 잔액 0은 0. 기존 적용안이 있으면 ALREADY_PLANNED와 existingPlanId를 반환한다. creditedDate는 원천 KST 날짜, creditedAt은 필수 키이며 실제 시각 미확인 시 null이다.",
+        "description": "본인 검증 급여 및 최신 출금 가능액·잔액을 대조. selectableMaxKrw는 이번 급여액·잔액·출금 가능액의 최솟값(0 이상), 미확인 null. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 이미 최종 적용된 급여 ALREADY_PLANNED/existingPlanId. 실제 KST creditedDate, 필수 creditedAt(미확인 null).",
         "x-api-id": "API-13",
         "x-feature-id": "F10, F11",
         "x-priority": "P0",
         "x-erd-tables": [
           "bank_transaction",
           "bank_account",
-          "allocation_plan",
-          "fund_reservation"
+          "allocation_plan"
         ],
         "x-business-errors": [],
         "parameters": [
@@ -2104,7 +2118,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/plans": {
@@ -2120,7 +2135,7 @@
         "x-priority": "P0",
         "x-erd-tables": [
           "allocation_plan",
-          "analysis_run",
+          "allocation_item",
           "allocation_execution"
         ],
         "x-business-errors": [
@@ -2191,7 +2206,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/runs/{runId}": {
@@ -2201,15 +2217,12 @@
         ],
         "operationId": "getRun",
         "summary": "분석·질문·회의 진행 조회",
-        "description": "현재 유효 세션 상태·공개 발언(최대 9)·현재 질문·수정 미리보기 조회. 세 후보 전부 VALID 전 MEETING 금지. 9턴 완료 후 READY. GET 추가 AI 호출/TTL 연장 없음. 같은 UUID로 진행 재개. 만료·삭제·본인 유효 세션 없음은 404 RUN_NOT_AVAILABLE. 공개 발언 OPENING 90자 이하, CHALLENGE/REPLY 60~120자 및 줄바꿈 포함 3~4개 비어 있지 않은 줄. 서버 검증 후 공개. #52 원문: https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/TEAM_SOURCE_CONTRACT.md",
+        "description": "유효 세션 진행·질문·공개 발언(최대 15)·opinions·수정 미리보기 조회. 세 후보 동일 버전 VALID 전 회의 금지. 첫 발표 3개 완료 후 READY; 의견 미요청/진행/실패와 독립적으로 선택 가능. GET AI 호출/TTL 연장 없음. OPENING 1~90자, CHALLENGE/REPLY 1~120자(공백·문장부호·줄바꿈 포함), 고정 줄 수 없음. 서버 검증 후 seq/messageId 공개. 자료 버전 변경 시 이전 결과 무효화, 만료/삭제/타인 404.",
         "x-api-id": "API-16",
         "x-feature-id": "F12, F16, F17, F18",
         "x-priority": "P0",
         "x-erd-tables": [
-          "analysis_run",
-          "ai_analysis",
-          "ai_question",
-          "ai_meeting_message"
+          "analysis_session"
         ],
         "x-business-errors": [],
         "parameters": [
@@ -2253,7 +2266,8 @@
                         "speeches": [],
                         "impact": null,
                         "issues": [],
-                        "expiresAt": "2026-12-01T09:30:00+09:00"
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
                       },
                       "error": null
                     }
@@ -2289,13 +2303,14 @@
                         ],
                         "impact": null,
                         "issues": [],
-                        "expiresAt": "2026-12-01T09:30:00+09:00"
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
                       },
                       "error": null
                     }
                   },
                   "ready": {
-                    "summary": "합성 9턴 완료",
+                    "summary": "첫 발표 3개 완료, 의견 없이 선택 가능(합성)",
                     "value": {
                       "success": true,
                       "data": {
@@ -2341,83 +2356,12 @@
                             "replyToMessageIds": [],
                             "candidateId": "contract-demo-duji",
                             "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-4",
-                            "seq": 4,
-                            "role": "WIBEE",
-                            "stage": "CHALLENGE",
-                            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-3"
-                            ],
-                            "candidateId": "contract-demo-wibi",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-5",
-                            "seq": 5,
-                            "role": "DOOJI",
-                            "stage": "REPLY",
-                            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-4"
-                            ],
-                            "candidateId": "contract-demo-duji",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-6",
-                            "seq": 6,
-                            "role": "PUDDING",
-                            "stage": "CHALLENGE",
-                            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-2"
-                            ],
-                            "candidateId": "contract-demo-pudding",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-7",
-                            "seq": 7,
-                            "role": "WIBEE",
-                            "stage": "REPLY",
-                            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-6"
-                            ],
-                            "candidateId": "contract-demo-wibi",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-8",
-                            "seq": 8,
-                            "role": "DOOJI",
-                            "stage": "CHALLENGE",
-                            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-1"
-                            ],
-                            "candidateId": "contract-demo-duji",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-9",
-                            "seq": 9,
-                            "role": "PUDDING",
-                            "stage": "REPLY",
-                            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-8"
-                            ],
-                            "candidateId": "contract-demo-pudding",
-                            "evidenceSummaries": []
                           }
                         ],
                         "impact": null,
                         "issues": [],
-                        "expiresAt": "2026-12-01T09:30:00+09:00"
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
                       },
                       "error": null
                     }
@@ -2468,78 +2412,6 @@
                             "message": "합성 계약 테스트 3번 발언",
                             "replyToMessageIds": [],
                             "candidateId": "contract-demo-duji",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-4",
-                            "seq": 4,
-                            "role": "WIBEE",
-                            "stage": "CHALLENGE",
-                            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-3"
-                            ],
-                            "candidateId": "contract-demo-wibi",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-5",
-                            "seq": 5,
-                            "role": "DOOJI",
-                            "stage": "REPLY",
-                            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-4"
-                            ],
-                            "candidateId": "contract-demo-duji",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-6",
-                            "seq": 6,
-                            "role": "PUDDING",
-                            "stage": "CHALLENGE",
-                            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-2"
-                            ],
-                            "candidateId": "contract-demo-pudding",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-7",
-                            "seq": 7,
-                            "role": "WIBEE",
-                            "stage": "REPLY",
-                            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-6"
-                            ],
-                            "candidateId": "contract-demo-wibi",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-8",
-                            "seq": 8,
-                            "role": "DOOJI",
-                            "stage": "CHALLENGE",
-                            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-1"
-                            ],
-                            "candidateId": "contract-demo-duji",
-                            "evidenceSummaries": []
-                          },
-                          {
-                            "messageId": "contract-demo-speech-9",
-                            "seq": 9,
-                            "role": "PUDDING",
-                            "stage": "REPLY",
-                            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                            "replyToMessageIds": [
-                              "contract-demo-speech-8"
-                            ],
-                            "candidateId": "contract-demo-pudding",
                             "evidenceSummaries": []
                           }
                         ],
@@ -2596,7 +2468,8 @@
                           "comparisonAsOf": "2026-12-01T09:00:00+09:00"
                         },
                         "issues": [],
-                        "expiresAt": "2026-12-01T09:30:00+09:00"
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
                       },
                       "error": null
                     }
@@ -2649,7 +2522,7 @@
                               "targetAccountRef": "P01-B001",
                               "targetLabel": "추가 여유금",
                               "targetRef": null,
-                              "amountKrw": 400000,
+                              "amountKrw": 150000,
                               "existingFundingKrw": 0,
                               "executionTotalKrw": null,
                               "executionDate": null,
@@ -2710,16 +2583,16 @@
                               "targetAccountRef": "P01-B001",
                               "targetLabel": "우리자유적금",
                               "targetRef": "P01-S-FREE",
-                              "amountKrw": 50000,
-                              "existingFundingKrw": 250000,
+                              "amountKrw": 300000,
+                              "existingFundingKrw": 0,
                               "executionTotalKrw": null,
                               "executionDate": "2026-12-07",
                               "deadline": "2026-12-07",
-                              "timing": "WAIT",
+                              "timing": "KEEP",
                               "quoteRef": null,
                               "conditions": [
                                 "화면용 미검증 초안",
-                                "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+                                "자동납입 예정 300000원 전액 배정; 직접 실행 제외"
                               ],
                               "effects": [],
                               "certainty": "UNKNOWN"
@@ -2773,7 +2646,7 @@
                               "targetAccountRef": "P01-B001",
                               "targetLabel": "추가 여유금",
                               "targetRef": null,
-                              "amountKrw": 450000,
+                              "amountKrw": 200000,
                               "existingFundingKrw": 0,
                               "executionTotalKrw": null,
                               "executionDate": null,
@@ -2834,16 +2707,16 @@
                               "targetAccountRef": "P01-B001",
                               "targetLabel": "우리자유적금",
                               "targetRef": "P01-S-FREE",
-                              "amountKrw": 50000,
-                              "existingFundingKrw": 250000,
+                              "amountKrw": 300000,
+                              "existingFundingKrw": 0,
                               "executionTotalKrw": null,
                               "executionDate": "2026-12-07",
                               "deadline": "2026-12-07",
-                              "timing": "WAIT",
+                              "timing": "KEEP",
                               "quoteRef": null,
                               "conditions": [
                                 "화면용 미검증 초안",
-                                "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+                                "자동납입 예정 300000원 전액 배정; 직접 실행 제외"
                               ],
                               "effects": [],
                               "certainty": "UNKNOWN"
@@ -2905,7 +2778,131 @@
                             "retryable": false
                           }
                         ],
-                        "expiresAt": "2026-12-01T09:30:00+09:00"
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
+                      },
+                      "error": null
+                    }
+                  },
+                  "opinionComplete": {
+                    "summary": "요청 의견 한 쌍 완료(합성)",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "runId": "contract-demo-run",
+                        "planVersion": 0,
+                        "revision": 1,
+                        "snapshotId": "contract-demo-snapshot",
+                        "factPackVersion": 1,
+                        "phase": "COMPLETE",
+                        "state": "READY",
+                        "mode": "INITIAL",
+                        "isCurrent": true,
+                        "currentRunId": "contract-demo-run",
+                        "dataAsOf": "2026-12-01T09:00:00+09:00",
+                        "currentQuestion": null,
+                        "speeches": [
+                          {
+                            "messageId": "contract-demo-speech-1",
+                            "seq": 1,
+                            "role": "PUDDING",
+                            "stage": "OPENING",
+                            "message": "합성 계약 테스트 1번 발언",
+                            "replyToMessageIds": [],
+                            "candidateId": "contract-demo-pudding",
+                            "evidenceSummaries": []
+                          },
+                          {
+                            "messageId": "contract-demo-speech-2",
+                            "seq": 2,
+                            "role": "WIBEE",
+                            "stage": "OPENING",
+                            "message": "합성 계약 테스트 2번 발언",
+                            "replyToMessageIds": [],
+                            "candidateId": "contract-demo-wibi",
+                            "evidenceSummaries": []
+                          },
+                          {
+                            "messageId": "contract-demo-speech-3",
+                            "seq": 3,
+                            "role": "DOOJI",
+                            "stage": "OPENING",
+                            "message": "합성 계약 테스트 3번 발언",
+                            "replyToMessageIds": [],
+                            "candidateId": "contract-demo-duji",
+                            "evidenceSummaries": []
+                          },
+                          {
+                            "messageId": "contract-demo-speech-4",
+                            "seq": 4,
+                            "role": "WIBEE",
+                            "stage": "CHALLENGE",
+                            "message": "대출 상환을 늘리는 선택은 생활비 여유를 줄일 수 있어요.",
+                            "replyToMessageIds": [
+                              "contract-demo-speech-3"
+                            ],
+                            "candidateId": "contract-demo-wibi",
+                            "evidenceSummaries": []
+                          },
+                          {
+                            "messageId": "contract-demo-speech-5",
+                            "seq": 5,
+                            "role": "DOOJI",
+                            "stage": "REPLY",
+                            "message": "필수 지출을 먼저 배정한 뒤 남은 원금에서만 상환해요.",
+                            "replyToMessageIds": [
+                              "contract-demo-speech-4"
+                            ],
+                            "candidateId": "contract-demo-duji",
+                            "evidenceSummaries": []
+                          }
+                        ],
+                        "impact": null,
+                        "issues": [],
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": [
+                          {
+                            "candidateId": "contract-demo-duji",
+                            "opponentRole": "WIBEE",
+                            "status": "COMPLETED",
+                            "challengeMessageId": "contract-demo-speech-4",
+                            "replyMessageId": "contract-demo-speech-5",
+                            "issues": []
+                          }
+                        ]
+                      },
+                      "error": null
+                    }
+                  },
+                  "insufficientPrincipal": {
+                    "summary": "P03 일부 선택 기준 합성 부족액 예시",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "runId": "contract-demo-shortfall-run",
+                        "planVersion": 0,
+                        "revision": 1,
+                        "snapshotId": "contract-demo-shortfall-snapshot",
+                        "factPackVersion": 1,
+                        "phase": "ANALYZE",
+                        "state": "BLOCKED",
+                        "mode": "INITIAL",
+                        "isCurrent": true,
+                        "currentRunId": "contract-demo-shortfall-run",
+                        "dataAsOf": "2026-12-01T09:00:00+09:00",
+                        "currentQuestion": null,
+                        "speeches": [],
+                        "impact": null,
+                        "issues": [
+                          {
+                            "code": "INSUFFICIENT_FUNDS",
+                            "message": "필수 배분액 대비 100,000원 부족합니다.",
+                            "retryable": false,
+                            "shortfallKrw": 100000
+                          }
+                        ],
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
                       },
                       "error": null
                     }
@@ -2953,7 +2950,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       },
       "delete": {
         "tags": [
@@ -2961,7 +2959,7 @@
         ],
         "operationId": "cancelSession",
         "summary": "미적용 세션 취소 (제안)",
-        "description": "API-31 제안. 본인 유효 세션 삭제·작업 토큰 무효화, 늦은 모델 응답 폐기. 기존 적용 계획·승인·실행 불변. 삭제/만료/다른 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 이후 새 분석 가능.",
+        "description": "API-31 제안. 본인 유효 세션 삭제·작업 토큰 무효화, 늦은 모델 응답 폐기. 기존 적용 계획·승인·실행 불변. 삭제/만료/다른 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 아직 미적용 급여만 새 분석 가능.",
         "parameters": [
           {
             "name": "runId",
@@ -3033,7 +3031,11 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-api-id": "API-31"
+        "x-api-id": "API-31",
+        "x-erd-tables": [
+          "analysis_session"
+        ],
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/runs/{runId}/questions/{questionId}/answers": {
@@ -3043,14 +3045,12 @@
         ],
         "operationId": "answerQuestion",
         "summary": "분석 질문 답변·건너뛰기",
-        "description": "현재 세션 ID, 질문 ID/revision/factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP=둘 다 생략. FACT/GLOBAL 변경 시 같은 세션의 data_version 증가 및 이전 후보/회의 무효화. LOCAL은 해당 성향의 입력만. 같은 UUID와 최신 버전으로 조회. 비공개 답변 원문 미노출.",
+        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출.",
         "x-api-id": "API-17",
         "x-feature-id": "F16, F17",
         "x-priority": "P0",
         "x-erd-tables": [
-          "ai_question",
-          "analysis_run",
-          "ai_analysis"
+          "analysis_session"
         ],
         "x-business-errors": [
           "STALE_VERSION",
@@ -3132,7 +3132,8 @@
                     "speeches": [],
                     "impact": null,
                     "issues": [],
-                    "expiresAt": "2026-12-01T09:30:00+09:00"
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "opinions": []
                   },
                   "error": null
                 }
@@ -3178,7 +3179,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/runs/{runId}/candidates": {
@@ -3188,13 +3190,12 @@
         ],
         "operationId": "listCandidates",
         "summary": "세 캐릭터 최종 후보 비교",
-        "description": "동일 data_version의 세 성향 후보 전부 VALID + 고정 9턴 완료 후만 200. 각 안은 동일 원금 전체를 독립 배분. 회의 중 금액·조건 불변. 하나라도 검증 실패·회의 미완료면 409, 부분 후보 선택 금지. P01 미검증 후보 파일은 비활성 UI 전용. 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.",
+        "description": "동일 최신 자료 버전 세 후보 VALID 및 OPENING 세 개 후 200. 각 후보 선택 원금 전액 독립 배분, 고유 candidateId. 필수금 하한 적용. 자동납입·정기이체 예정액은 별도 KEEP 행, 추가분만 직접 실행. 의견 완료는 선택 선행조건 아님. 미검증/첫 발표 미완료 409 RUN_NOT_READY. P01 미검증 예시는 화면 전용.",
         "x-api-id": "API-18",
         "x-feature-id": "F19",
         "x-priority": "P0",
         "x-erd-tables": [
-          "allocation_candidate",
-          "analysis_run"
+          "analysis_session"
         ],
         "x-business-errors": [
           "RUN_NOT_READY",
@@ -3383,7 +3384,7 @@
                       "data": null,
                       "error": {
                         "code": "RUN_NOT_READY",
-                        "message": "세 후보의 검증과 9턴 회의가 모두 끝나야 합니다."
+                        "message": "세 후보의 검증과 첫 발표 3개가 끝나야 합니다."
                       }
                     }
                   }
@@ -3400,7 +3401,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/plans/{planId}/approvals": {
@@ -3410,15 +3412,15 @@
         ],
         "operationId": "approvePlan",
         "summary": "최종 적용 계획 고객 승인",
-        "description": "API-30으로 최종 적용된 실제 planId 및 현재 업무 planVersion, 최신 조건, 고객 확인 검증. 세션 또는 후보 ID로 승인 불가. 승인으로 planVersion 증가하지 않음. 동일 키/본문은 200. 재승인 필요 시 기존 승인 종료 후 같은 적용 계획의 미실행 잔여액 조건에 대해 새 approvalId 발급. 완료 금액·승인 증빙 보존. 고객이 API-27 approvalQuotes에서 본 견적을 확인한 후 confirmedQuotes에 모든 견적 필요 미실행 항목의 lineId/quoteRef를 전달(필요 항목 없음=[]). 서버는 고객·현재 planVersion·항목 소유권, 견적 식별자와 원금/수수료/정산이자/총액/일자·유효 조건을 승인 트랜잭션에서 최신 견적과 대조한다. 누락·중복·만료·변경은 409 QUOTE_CHANGED/422 및 승인 미발급. 기존 멱등 요청 조회는 신규 검증보다 먼저. quoteRef만 같아도 견적 내용이 달라지지 않도록 서버는 불변 견적 ID/스냅샷을 사용한다. 승인 시 고객이 보지 않은 새 견적을 암묵적으로 적용하지 않는다. 409 후 API-27을 다시 조회하고 고객 확인 후 새 키로 요청한다. 근거: https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md",
+        "description": "API-30으로 최종 적용된 실제 planId 및 현재 업무 planVersion, 최신 조건, 고객 확인 검증. 세션 또는 후보 ID로 승인 불가. 승인으로 planVersion 증가하지 않음. 동일 키/본문은 200. 재승인 필요 시 기존 승인 종료 후 같은 적용 계획의 미실행 잔여액 조건에 대해 새 approvalId 발급. 완료 금액·승인 증빙 보존. 고객이 API-27 approvalQuotes에서 본 견적을 확인한 후 confirmedQuotes에 모든 견적 필요 미실행 항목의 lineId/quoteRef를 전달(필요 항목 없음=[]). 서버는 고객·현재 planVersion·항목 소유권, 견적 식별자와 원금/수수료/정산이자/총액/일자·유효 조건을 승인 트랜잭션에서 최신 견적과 대조한다. 누락·중복·만료·변경은 409 QUOTE_CHANGED/422 및 승인 미발급. 기존 멱등 요청 조회는 신규 검증보다 먼저. quoteRef만 같아도 견적 내용이 달라지지 않도록 서버는 불변 견적 ID/스냅샷을 사용한다. 승인 시 고객이 보지 않은 새 견적을 암묵적으로 적용하지 않는다. 409 후 API-27을 다시 조회하고 고객 확인 후 새 키로 요청한다. 근거: https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md\n12/03: 확정 계획 변경 불가; 기관 자동납입·정기이체 및 KEEP은 직접 실행 대상 아님. 기존 승인/실행 확인 계약 유지, 신규 재승인·예외 UI 추가 제외.",
         "x-api-id": "API-21",
         "x-feature-id": "F21",
         "x-priority": "P0",
         "x-erd-tables": [
           "allocation_plan",
-          "analysis_run",
           "allocation_item",
-          "allocation_item_funding"
+          "allocation_approval",
+          "loan_repayment_quote"
         ],
         "x-business-errors": [
           "STALE_VERSION",
@@ -3625,7 +3627,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/plans/{planId}/items/{itemId}/executions": {
@@ -3635,15 +3638,19 @@
         ],
         "operationId": "executeItem",
         "summary": "고객 확인 후 항목별 모의 실행",
-        "description": "API-29의 유효 checkRef와 승인 ID·금액·버전을 대조하고 실행 직전 조건을 다시 검증한다. 요청액은 총 출금액. 신규 접수는 PENDING 기록을 별도 트랜잭션에서 커밋한 뒤 202로 반환한다. 금융 실행 성공은 금융 변경 및 성공 상태를 함께 커밋하고 실패 시 롤백 완료 후 독립 트랜잭션에서 FAILED/DEFERRED와 사유를 기록한다. 소유권 확인 후 기존 멱등 키를 먼저 조회하여 같은 경로·본문이면 현재 실행 ID와 상태를 200으로 반환(PENDING 포함, 재실행 없음). 기존 결과 조회에는 신규 요청용 견적 만료·버전 재검사를 적용하지 않는다. 동일 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT(타 고객 정보 미노출). 다른 키라도 동일 항목의 처리 중 실행은 409 EXECUTION_IN_PROGRESS(본인 기존 executionId 안내). 결과 확인 불가는 UNKNOWN/503, 신규 실행 금지. 실패·보류·부분 성공 후 고객의 새 실행은 API-29 최신 잔여액·조건 확인 및 고객 확인/필요 시 재승인 후 새 키 사용. 성공 금액만 반영하며 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nitemId는 승인 이후 영구 저장된 항목의 lineId와 같다. 후보 카드의 임시 lineId를 사용하지 않는다.\n\n409 EXECUTION_IN_PROGRESS의 error.executionId는 본인 기존 실행 ID로 반드시 반환한다. 해당 ID를 API-23으로 조회하며 새 실행을 보내지 않는다.\n\n공유 PostgreSQL execution_check의 유효 지문·조건·만료 대조 및 확인행 삭제와 PENDING 접수는 같은 트랜잭션. 동일 키/본문 기존 결과 조회는 토큰 소비 검사보다 먼저 수행. 성공·부분 성공 기록 불변.",
+        "description": "API-29의 유효 checkRef와 승인 ID·금액·버전을 대조하고 실행 직전 조건을 다시 검증한다. 요청액은 총 출금액. 신규 접수는 PENDING 기록을 별도 트랜잭션에서 커밋한 뒤 202로 반환한다. 금융 실행 성공은 금융 변경 및 성공 상태를 함께 커밋하고 실패 시 롤백 완료 후 독립 트랜잭션에서 FAILED/DEFERRED와 사유를 기록한다. 소유권 확인 후 기존 멱등 키를 먼저 조회하여 같은 경로·본문이면 현재 실행 ID와 상태를 200으로 반환(PENDING 포함, 재실행 없음). 기존 결과 조회에는 신규 요청용 견적 만료·버전 재검사를 적용하지 않는다. 동일 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT(타 고객 정보 미노출). 다른 키라도 동일 항목의 처리 중 실행은 409 EXECUTION_IN_PROGRESS(본인 기존 executionId 안내). 결과 확인 불가는 UNKNOWN/503, 신규 실행 금지. 실패·보류·부분 성공 후 고객의 새 실행은 API-29 최신 잔여액·조건 확인 및 고객 확인/필요 시 재승인 후 새 키 사용. 성공 금액만 반영하며 증권 입금은 매수 아님. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nitemId는 승인 이후 영구 저장된 항목의 lineId와 같다. 후보 카드의 임시 lineId를 사용하지 않는다.\n\n409 EXECUTION_IN_PROGRESS의 error.executionId는 본인 기존 실행 ID로 반드시 반환한다. 해당 ID를 API-23으로 조회하며 새 실행을 보내지 않는다.\n\n공유 PostgreSQL execution_check의 유효 지문·조건·만료 대조 및 확인행 삭제와 PENDING 접수는 같은 트랜잭션. 동일 키/본문 기존 결과 조회는 토큰 소비 검사보다 먼저 수행. 성공·부분 성공 기록 불변.\n12/03: 확정 계획 변경 불가; 기관 자동납입·정기이체 및 KEEP은 직접 실행 대상 아님. 기존 승인/실행 확인 계약 유지, 신규 재승인·예외 UI 추가 제외.",
         "x-api-id": "API-22",
         "x-feature-id": "F22, F23",
         "x-priority": "P0",
         "x-erd-tables": [
+          "execution_check",
+          "allocation_plan",
           "allocation_item",
-          "allocation_item_funding",
+          "allocation_approval",
           "allocation_execution",
-          "loan_repayment_quote"
+          "loan_repayment_quote",
+          "bank_account",
+          "bank_transaction"
         ],
         "x-business-errors": [
           "QUOTE_CHANGED",
@@ -3820,7 +3827,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/executions/{executionId}": {
@@ -3924,7 +3932,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/dashboard": {
@@ -3934,7 +3943,7 @@
         ],
         "operationId": "getDashboard",
         "summary": "생활비·모든 미실행 항목",
-        "description": "급여별 최종 적용 계획의 현재 버전과 실제 원천·실행 성공 금액 반영. 예정/미실행/실제 완료 구분. KEEP 별도 이체 없음. 미적용 후보 제외. 요구사항 구현-24: 추가 여유금은 대시보드에 표시하거나 생활비 합계에 더하지 않으며 Home 응답에서 extraCashKrw를 제외한다. 다른 계획/재원 내부 계산에서는 유지한다.",
+        "description": "확정 계획의 생활비 배정액·사용액·잔여액 및 미실행 직접 거래만. 추가 여유금·입금 전 잔액·미배분액·만기금 생활비 제외. KEEP/기관 자동처리 예정액 수동 실행 제외. currentSalaryId=최신 확인 미적용 급여 ID, 없으면 null. 알림 동의와 무관한 배너; 해당 급여 적용 후 숨김. 이전 계획/실행 내역 보존.",
         "x-api-id": "API-24",
         "x-feature-id": "F09, F24",
         "x-priority": "P0",
@@ -3943,8 +3952,7 @@
           "allocation_item",
           "allocation_execution",
           "planned_cashflow",
-          "bank_transaction",
-          "fund_reservation"
+          "bank_transaction"
         ],
         "x-business-errors": [],
         "responses": {
@@ -3995,7 +4003,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/calendar": {
@@ -4005,7 +4014,7 @@
         ],
         "operationId": "getCalendar",
         "summary": "월간 금융 캘린더",
-        "description": "month=YYYY-MM KST, 예정·실제·추정 구분. 미선택 후보 제외. 원천/실행 중복 제거, 같은 날 입출금 시 파란 마커(IN), 상세 모두. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.",
+        "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 확인된 만기금/월급 외 유입은 기존 캘린더·금융정보 표시용으로만 활용하고 생활비·선택 예산·배분 합계에서 제외. 별도 만기 화면 추가 없음.",
         "x-api-id": "API-25",
         "x-feature-id": "F25",
         "x-priority": "P0",
@@ -4170,7 +4179,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/plans/{planId}": {
@@ -4180,15 +4190,16 @@
         ],
         "operationId": "getPlan",
         "summary": "급여별 최종 적용 계획 상세",
-        "description": "영구 계획의 현재 버전과 항목, 선택 성향, 실행 증빙만 반환. 적용 후 삭제된 임시 원안·수정 비교·회의는 조회할 수 없다. 세션 중에는 API-16/18 사용. executions는 완료/실패/보류/PENDING/UNKNOWN의 기존 실행을 모두 포함한다. API-29 BLOCKED 후 실행 ID를 모르면 해당 영구 itemId=Receipt.lineId로 최신 관련 PENDING/UNKNOWN executionId를 찾아 API-23을 호출한다. 이전 버전 증빙은 최신 실행 대상과 구분한다. approvalQuotes는 고객 승인/재승인 전에 실제 확인할 현재 견적을 제공한다. 견적 필수 항목은 최신 QuoteView의 비용·총액·일자·유효시각을 고객에게 표시. 견적 확인 불가 시 승인 차단.",
+        "description": "영구 계획의 현재 버전과 항목, 선택 성향, 실행 증빙만 반환. 적용 후 삭제된 임시 원안·수정 비교·회의는 조회할 수 없다. 세션 중에는 API-16/18 사용. executions는 완료/실패/보류/PENDING/UNKNOWN의 기존 실행을 모두 포함한다. API-29 BLOCKED 후 실행 ID를 모르면 해당 영구 itemId=Receipt.lineId로 최신 관련 PENDING/UNKNOWN executionId를 찾아 API-23을 호출한다. 이전 버전 증빙은 최신 실행 대상과 구분한다. approvalQuotes는 고객 승인/재승인 전에 실제 확인할 현재 견적을 제공한다. 견적 필수 항목은 최신 QuoteView의 비용·총액·일자·유효시각을 고객에게 표시. 견적 확인 불가 시 승인 차단.\n12/03: 확정 계획 변경 불가; 기관 자동납입·정기이체 및 KEEP은 직접 실행 대상 아님. 기존 승인/실행 확인 계약 유지, 신규 재승인·예외 UI 추가 제외.",
         "x-api-id": "API-27",
         "x-feature-id": "F20, F26",
         "x-priority": "P0",
         "x-erd-tables": [
           "allocation_plan",
           "allocation_item",
-          "analysis_run",
-          "allocation_execution"
+          "allocation_execution",
+          "allocation_approval",
+          "loan_repayment_quote"
         ],
         "x-business-errors": [],
         "parameters": [
@@ -4339,7 +4350,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/auth/login": {
@@ -4443,7 +4455,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
       }
     },
     "/plans/{planId}/items/{itemId}/execution-check": {
@@ -4453,14 +4466,15 @@
         ],
         "operationId": "checkExecution",
         "summary": "모의 실행 전 금액·견적·잔액 확인",
-        "description": "현재 버전 영구 itemId=승인 items[].lineId. KEEP/PENDING/UNKNOWN에서는 새 확인 토큰 미발급. READY만 checkRef(CSPRNG 최소 256비트 난수) 및 expiresAt 반환; PostgreSQL execution_check에 SHA-256 지문/조건 저장. 한 항목당 유효 확인값 하나, 재발급·승인 무효·계획 변경 시 이전 값 폐기. TTL 5분 초기 제안. NEEDS_REVIEW/BLOCKED 토큰·만료 null, 필요한 경우 API-21로 동일 계획 미실행액 재승인 후 API-29. 토큰 원문 로그/AI 전송 금지. API-22의 토큰 소비와 PENDING 저장 원자 처리. READY는 requestedKrw가 양수이고 remainingKrw와 currentlyExecutableKrw 각각 이하인 경우에만 반환한다. 금액 초과·미확인 또는 실행 불가이면 BLOCKED(조건 변경으로 재승인 필요하면 NEEDS_REVIEW), 토큰과 expiresAt=null. 형제 필드 수치 관계는 JSON Schema가 아닌 Java 업무 검증. 본인 기존 PENDING/UNKNOWN 실행이 확인되면 existingExecutionId 반환. ID 미확인이라면 API-27 executions의 lineId=영구 itemId로 찾아 API-23 조회. 확인 전 새 실행 금지.",
+        "description": "현재 버전 영구 itemId=승인 items[].lineId. KEEP/PENDING/UNKNOWN에서는 새 확인 토큰 미발급. READY만 checkRef(CSPRNG 최소 256비트 난수) 및 expiresAt 반환; PostgreSQL execution_check에 SHA-256 지문/조건 저장. 한 항목당 유효 확인값 하나, 재발급·승인 무효·계획 변경 시 이전 값 폐기. TTL 5분 초기 제안. NEEDS_REVIEW/BLOCKED 토큰·만료 null, 필요한 경우 API-21로 동일 계획 미실행액 재승인 후 API-29. 토큰 원문 로그/AI 전송 금지. API-22의 토큰 소비와 PENDING 저장 원자 처리. READY는 requestedKrw가 양수이고 remainingKrw와 currentlyExecutableKrw 각각 이하인 경우에만 반환한다. 금액 초과·미확인 또는 실행 불가이면 BLOCKED(조건 변경으로 재승인 필요하면 NEEDS_REVIEW), 토큰과 expiresAt=null. 형제 필드 수치 관계는 JSON Schema가 아닌 Java 업무 검증. 본인 기존 PENDING/UNKNOWN 실행이 확인되면 existingExecutionId 반환. ID 미확인이라면 API-27 executions의 lineId=영구 itemId로 찾아 API-23 조회. 확인 전 새 실행 금지.\n12/03: 확정 계획 변경 불가; 기관 자동납입·정기이체 및 KEEP은 직접 실행 대상 아님. 기존 승인/실행 확인 계약 유지, 신규 재승인·예외 UI 추가 제외.",
         "x-api-id": "API-29",
         "x-feature-id": "F22",
         "x-priority": "P0",
         "x-erd-tables": [
+          "execution_check",
+          "allocation_plan",
           "allocation_item",
-          "allocation_item_funding",
-          "analysis_run",
+          "allocation_approval",
           "loan_repayment_quote",
           "bank_account",
           "allocation_execution"
@@ -4673,7 +4687,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/runs/{runId}/apply": {
@@ -4683,7 +4698,7 @@
         ],
         "operationId": "applySession",
         "summary": "검증된 배분안 최종 적용 (제안)",
-        "description": "API-30 제안. 고객·급여·세션 UUID·현재 revision/data_version·선택/미리보기 ID·기대 업무 plan_version·최신 금융 검산/잔액/견적/재원·작업 lease 없음 확인. 최종 plan/item 저장과 세션 DELETE를 동일 트랜잭션. 최초 plan_version=1, 안전 재적용 +1. 기존 성공/부분 성공/PENDING/UNKNOWN/사용 재원/타 계획 의존성 시 전체 재적용 금지. 응답 유실 후 같은 세션 및 정규화 요청 지문 일치 시 현재 적용 결과 200(세션 삭제 후에도), 같은 세션 다른 요청/버전 불일치 409, 후속 적용된 과거 세션 복원 금지. 만료된 미적용 세션 404 RUN_NOT_AVAILABLE. 후보·원안·회의·비교 삭제. 승인 API와 분리.",
+        "description": "최종 적용 목표 계약. 고객·급여·runId·revision/factPackVersion·expectedPlanVersion·candidate/preview·최신 금융 검산·견적·잔액·활성 작업 lease 없음 검증. 최초 planVersion=1. 계획/항목 저장 및 세션 DELETE 원자 처리. 이미 확정된 급여는 재분석/재적용 불가. 동일 적용 요청 응답 유실은 applied_session_id/요청 지문 대조로 200 재반환, 다른 본문/기확정 409, 만료 404. 고객 승인/실행 별도. 새 최종 확인 팝업 추가 없음.",
         "parameters": [
           {
             "name": "runId",
@@ -4834,7 +4849,13 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-api-id": "API-30"
+        "x-api-id": "API-30",
+        "x-erd-tables": [
+          "analysis_session",
+          "allocation_plan",
+          "allocation_item"
+        ],
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/runs": {
@@ -4844,14 +4865,16 @@
         ],
         "operationId": "createSession",
         "summary": "급여별 임시 분석 세션 생성",
-        "description": "세 기관 유효 연결 및 설정, SALARY 본인 거래·급여 및 가용 재원 이하 원금 검증. POST /runs는 급여 한 건에 analysis_session 한 행을 생성(201), 동일 유효 요청은 재사용(200). 응답은 Session.runId와 기존 planVersion(최초 적용 전 0). 영구 allocation_plan 생성 없음. 원금 변경은 명시 재분석/data_version 증가 및 이전 후보·회의 무효화. 미배분 월급은 배분 원금에서 제외. 기존 성공/부분 성공/PENDING/UNKNOWN/사용 재원 또는 타 계획 의존성이 있으면 전체 재적용 금지.",
+        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.runId/revision/planVersion 최초 0; 영구 계획 없음. 적용 전 원금 변경은 자료 버전·후보·의견 무효화. 미배분액은 급여통장에 남김. 이미 확정된 급여 신규 분석/재적용 금지.",
         "x-api-id": "API-14",
         "x-feature-id": "F11",
         "x-priority": "P0",
         "x-erd-tables": [
+          "analysis_session",
           "allocation_plan",
           "bank_transaction",
-          "bank_account"
+          "bank_account",
+          "finance_connection"
         ],
         "x-business-errors": [
           "EXCEEDS_AVAILABLE",
@@ -4889,7 +4912,9 @@
             "headers": {
               "Link": {
                 "description": "이 분석 세션의 상태 조회 URI (rel=status)",
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "동일 요청의 기존 결과",
@@ -4908,7 +4933,8 @@
                     "planVersion": 0,
                     "status": "DRAFT",
                     "selectedCandidateId": null,
-                    "expiresAt": "2026-12-01T09:30:00+09:00"
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "revision": 1
                   },
                   "error": null
                 }
@@ -4919,7 +4945,9 @@
             "headers": {
               "Link": {
                 "description": "이 분석 세션의 상태 조회 URI (rel=status)",
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "생성",
@@ -4938,7 +4966,8 @@
                     "planVersion": 0,
                     "status": "DRAFT",
                     "selectedCandidateId": null,
-                    "expiresAt": "2026-12-01T09:30:00+09:00"
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "revision": 1
                   },
                   "error": null
                 }
@@ -4969,7 +4998,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/runs/{runId}/start": {
@@ -4979,15 +5009,19 @@
         ],
         "operationId": "startRun",
         "summary": "분석 시작 또는 실패·보류 후 재시도",
-        "description": "API-14의 Session.runId를 경로에 사용. 현재 planVersion 검사, Java 검증 공통 자료/공통 AI→세 PREPARE→세 후보 VALID→고정 9턴 회의→READY. 기본 13회(추가 질문/계산/재시도 제외). 활성 작업 lease 중 중복 시작 금지. 실패·보류 재시도/재개는 동일 runId와 최신 planVersion으로 같은 /start 호출; 공통 사실 변경 시 data_version 증가. 세 기관 연결 재확인. 만료 시 새 세션에서 재분석.",
+        "description": "동일 runId, planVersion/revision 검증. 서버 공통 계산 → 공통 AI → PREPARE 3개 → 세 후보 동일 버전 VALID → 푸딩·위비·두지 OPENING → READY. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 필수 배분 부족 시 BLOCKED/INSUFFICIENT_FUNDS, issues[].shortfallKrw 안내 및 후보 생성 차단. 기본 7회, 의견 최대 6쌍·12회 추가(총 7~19회, 질문/계산/재시도 제외). 활성 작업 중 중복 시작 금지. 유효 세션 재개, 공통 사실/조회 변경 시 이전 후보·발언·의견 무효화.",
         "x-api-id": "API-15",
         "x-feature-id": "F12, F13, F14, F15",
         "x-priority": "P0",
         "x-erd-tables": [
-          "analysis_run",
-          "allocation_plan",
+          "analysis_session",
           "finance_sync",
-          "product_terms"
+          "product_terms",
+          "planned_cashflow",
+          "bank_transaction",
+          "card_bill",
+          "loan_schedule",
+          "auto_transfer"
         ],
         "x-business-errors": [
           "STALE_VERSION",
@@ -5035,7 +5069,9 @@
             "headers": {
               "Link": {
                 "description": "이 분석 세션의 상태 조회 URI (rel=status)",
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "접수 (작업 완료 아님)",
@@ -5062,7 +5098,8 @@
                     "speeches": [],
                     "impact": null,
                     "issues": [],
-                    "expiresAt": "2026-12-01T09:30:00+09:00"
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "opinions": []
                   },
                   "error": null
                 }
@@ -5108,7 +5145,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
       }
     },
     "/runs/{runId}/selection": {
@@ -5118,14 +5156,12 @@
         ],
         "operationId": "selectCandidate",
         "summary": "검증된 후보 하나 선택",
-        "description": "경로의 runId는 유효 임시 세션 ID. revision/factPackVersion/기존 적용 planVersion 및 세 VALID 후보·9턴 완료 확인. 선택은 세션만 갱신, 실제 계획·항목 생성 없음. 동일 선택 멱등; 다른 후보 재선택 UX는 팀 확인. 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.",
+        "description": "같은 runId/revision/factPackVersion/planVersion, 세 VALID 및 첫 발표 3개 확인. 고유 candidateId로 선택; 의견 완료 불필요. 적용 전 동일 세션에서 다른 안 재선택 가능, 동일 선택 멱등. 임시 선택만 저장. 확정 후 변경 불가.",
         "x-api-id": "API-19",
         "x-feature-id": "F19",
         "x-priority": "P0",
         "x-erd-tables": [
-          "allocation_plan",
-          "allocation_candidate",
-          "analysis_run"
+          "analysis_session"
         ],
         "x-business-errors": [
           "STALE_VERSION",
@@ -5179,7 +5215,8 @@
                     "planVersion": 0,
                     "status": "SELECTED",
                     "selectedCandidateId": "contract-demo-wibi",
-                    "expiresAt": "2026-12-01T09:30:00+09:00"
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "revision": 1
                   },
                   "error": null
                 }
@@ -5254,7 +5291,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
       }
     },
     "/runs/{runId}/revisions": {
@@ -5264,14 +5302,12 @@
         ],
         "operationId": "revisePlan",
         "summary": "선택한 계획 수정 및 비동기 비교",
-        "description": "기존 201 Impact 대신 202+API-16 폴링은 FE 합의 전 제안. 경로 runId는 임시 세션 UUID. revision/factPackVersion/planVersion 검증 후 같은 runId에서 새 미리보기 revision을 만든다. 접수는 RUNNING/impact=null. Java 재검증과 공통 AI 비교 후 previewId 반환, 차단은 executable=false/previewId=null. 원안과 미리보기는 세션 내 임시 보존; 실제 계획 변경 없음. 최종 적용 API-30. API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.",
+        "description": "202 Run+API-16 폴링 연동 검토안. 동일 runId/revision/factPackVersion/planVersion 검증 및 새 미리보기. 선택 원금 합계·필수금 하한 유지, 기관 일정 변경 금지. 원안/수정안 임시 보관. 성공 executable=true/previewId, 차단 false/null. 동일 키·본문 기존 접수 선조회, 충돌 409, 만료/삭제 404. 적용 API-30; 수정 화면 닫기와 전체 취소 구분.",
         "x-api-id": "API-20",
         "x-feature-id": "F20",
         "x-priority": "P0",
         "x-erd-tables": [
-          "allocation_plan",
-          "analysis_run",
-          "ai_analysis"
+          "analysis_session"
         ],
         "x-business-errors": [
           "STALE_VERSION",
@@ -5376,83 +5412,12 @@
                         "replyToMessageIds": [],
                         "candidateId": "contract-demo-duji",
                         "evidenceSummaries": []
-                      },
-                      {
-                        "messageId": "contract-demo-speech-4",
-                        "seq": 4,
-                        "role": "WIBEE",
-                        "stage": "CHALLENGE",
-                        "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                        "replyToMessageIds": [
-                          "contract-demo-speech-3"
-                        ],
-                        "candidateId": "contract-demo-wibi",
-                        "evidenceSummaries": []
-                      },
-                      {
-                        "messageId": "contract-demo-speech-5",
-                        "seq": 5,
-                        "role": "DOOJI",
-                        "stage": "REPLY",
-                        "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                        "replyToMessageIds": [
-                          "contract-demo-speech-4"
-                        ],
-                        "candidateId": "contract-demo-duji",
-                        "evidenceSummaries": []
-                      },
-                      {
-                        "messageId": "contract-demo-speech-6",
-                        "seq": 6,
-                        "role": "PUDDING",
-                        "stage": "CHALLENGE",
-                        "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                        "replyToMessageIds": [
-                          "contract-demo-speech-2"
-                        ],
-                        "candidateId": "contract-demo-pudding",
-                        "evidenceSummaries": []
-                      },
-                      {
-                        "messageId": "contract-demo-speech-7",
-                        "seq": 7,
-                        "role": "WIBEE",
-                        "stage": "REPLY",
-                        "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                        "replyToMessageIds": [
-                          "contract-demo-speech-6"
-                        ],
-                        "candidateId": "contract-demo-wibi",
-                        "evidenceSummaries": []
-                      },
-                      {
-                        "messageId": "contract-demo-speech-8",
-                        "seq": 8,
-                        "role": "DOOJI",
-                        "stage": "CHALLENGE",
-                        "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-                        "replyToMessageIds": [
-                          "contract-demo-speech-1"
-                        ],
-                        "candidateId": "contract-demo-duji",
-                        "evidenceSummaries": []
-                      },
-                      {
-                        "messageId": "contract-demo-speech-9",
-                        "seq": 9,
-                        "role": "PUDDING",
-                        "stage": "REPLY",
-                        "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-                        "replyToMessageIds": [
-                          "contract-demo-speech-8"
-                        ],
-                        "candidateId": "contract-demo-pudding",
-                        "evidenceSummaries": []
                       }
                     ],
                     "impact": null,
                     "issues": [],
-                    "expiresAt": "2026-12-01T09:30:00+09:00"
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "opinions": []
                   },
                   "error": null
                 }
@@ -5498,7 +5463,301 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+      }
+    },
+    "/runs/{runId}/opinions": {
+      "post": {
+        "tags": [
+          "Allocation"
+        ],
+        "operationId": "requestOpinion",
+        "summary": "고객 요청 의견(반박·재반박) 생성",
+        "description": "신규 목표 API(미구현). 세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청. candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 202. 동일 키 다른 본문 409. 실패는 새 키로 명시 재시도, 검증 완료 발언 재사용. 한 조합 최대 2개 발언, 최대 6쌍/15발언. API-16 조회, READY 유지. 의견 미요청·진행·실패는 선택 차단 조건 아님. 적용 시 기존 활성 lease 확인, 취소·적용·만료 및 자료 변경 시 이전 작업 무효화. FE/BE 연동 확인 필요.",
+        "x-api-id": "API-32",
+        "x-feature-id": "F18",
+        "x-priority": "P0 (신규 목표 계약)",
+        "x-erd-tables": [
+          "analysis_session"
+        ],
+        "x-business-errors": [
+          "RUN_NOT_READY",
+          "STALE_VERSION",
+          "INVALID_CANDIDATE",
+          "INVALID_OPPONENT",
+          "IDEMPOTENCY_CONFLICT",
+          "RUN_NOT_AVAILABLE"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "본인 유효 analysis_session ID. 영구 계획 ID 사용 금지."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "동일 작업·동일 본문 재시도에 같은 키 사용"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpinionInput"
+              },
+              "example": {
+                "candidateId": "contract-demo-duji",
+                "opponentRole": "WIBEE",
+                "revision": 1,
+                "factPackVersion": 1,
+                "planVersion": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "headers": {
+              "Link": {
+                "description": "이 분석 세션의 상태 조회 URI (rel=status)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "기존 의견 조합 재사용",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "runId": "contract-demo-run",
+                    "planVersion": 0,
+                    "revision": 1,
+                    "snapshotId": "contract-demo-snapshot",
+                    "factPackVersion": 1,
+                    "phase": "COMPLETE",
+                    "state": "READY",
+                    "mode": "INITIAL",
+                    "isCurrent": true,
+                    "currentRunId": "contract-demo-run",
+                    "dataAsOf": "2026-12-01T09:00:00+09:00",
+                    "currentQuestion": null,
+                    "speeches": [
+                      {
+                        "messageId": "contract-demo-speech-1",
+                        "seq": 1,
+                        "role": "PUDDING",
+                        "stage": "OPENING",
+                        "message": "합성 계약 테스트 1번 발언",
+                        "replyToMessageIds": [],
+                        "candidateId": "contract-demo-pudding",
+                        "evidenceSummaries": []
+                      },
+                      {
+                        "messageId": "contract-demo-speech-2",
+                        "seq": 2,
+                        "role": "WIBEE",
+                        "stage": "OPENING",
+                        "message": "합성 계약 테스트 2번 발언",
+                        "replyToMessageIds": [],
+                        "candidateId": "contract-demo-wibi",
+                        "evidenceSummaries": []
+                      },
+                      {
+                        "messageId": "contract-demo-speech-3",
+                        "seq": 3,
+                        "role": "DOOJI",
+                        "stage": "OPENING",
+                        "message": "합성 계약 테스트 3번 발언",
+                        "replyToMessageIds": [],
+                        "candidateId": "contract-demo-duji",
+                        "evidenceSummaries": []
+                      },
+                      {
+                        "messageId": "contract-demo-speech-4",
+                        "seq": 4,
+                        "role": "WIBEE",
+                        "stage": "CHALLENGE",
+                        "message": "대출 상환을 늘리는 선택은 생활비 여유를 줄일 수 있어요.",
+                        "replyToMessageIds": [
+                          "contract-demo-speech-3"
+                        ],
+                        "candidateId": "contract-demo-wibi",
+                        "evidenceSummaries": []
+                      },
+                      {
+                        "messageId": "contract-demo-speech-5",
+                        "seq": 5,
+                        "role": "DOOJI",
+                        "stage": "REPLY",
+                        "message": "필수 지출을 먼저 배정한 뒤 남은 원금에서만 상환해요.",
+                        "replyToMessageIds": [
+                          "contract-demo-speech-4"
+                        ],
+                        "candidateId": "contract-demo-duji",
+                        "evidenceSummaries": []
+                      }
+                    ],
+                    "impact": null,
+                    "issues": [],
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "opinions": [
+                      {
+                        "candidateId": "contract-demo-duji",
+                        "opponentRole": "WIBEE",
+                        "status": "COMPLETED",
+                        "challengeMessageId": "contract-demo-speech-4",
+                        "replyMessageId": "contract-demo-speech-5",
+                        "issues": []
+                      }
+                    ]
+                  },
+                  "error": null
+                }
+              }
+            }
+          },
+          "202": {
+            "headers": {
+              "Link": {
+                "description": "이 분석 세션의 상태 조회 URI (rel=status)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "신규 의견 접수; Run.state READY 유지",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "runId": "contract-demo-run",
+                    "planVersion": 0,
+                    "revision": 1,
+                    "snapshotId": "contract-demo-snapshot",
+                    "factPackVersion": 1,
+                    "phase": "COMPLETE",
+                    "state": "READY",
+                    "mode": "INITIAL",
+                    "isCurrent": true,
+                    "currentRunId": "contract-demo-run",
+                    "dataAsOf": "2026-12-01T09:00:00+09:00",
+                    "currentQuestion": null,
+                    "speeches": [
+                      {
+                        "messageId": "contract-demo-speech-1",
+                        "seq": 1,
+                        "role": "PUDDING",
+                        "stage": "OPENING",
+                        "message": "합성 계약 테스트 1번 발언",
+                        "replyToMessageIds": [],
+                        "candidateId": "contract-demo-pudding",
+                        "evidenceSummaries": []
+                      },
+                      {
+                        "messageId": "contract-demo-speech-2",
+                        "seq": 2,
+                        "role": "WIBEE",
+                        "stage": "OPENING",
+                        "message": "합성 계약 테스트 2번 발언",
+                        "replyToMessageIds": [],
+                        "candidateId": "contract-demo-wibi",
+                        "evidenceSummaries": []
+                      },
+                      {
+                        "messageId": "contract-demo-speech-3",
+                        "seq": 3,
+                        "role": "DOOJI",
+                        "stage": "OPENING",
+                        "message": "합성 계약 테스트 3번 발언",
+                        "replyToMessageIds": [],
+                        "candidateId": "contract-demo-duji",
+                        "evidenceSummaries": []
+                      }
+                    ],
+                    "impact": null,
+                    "issues": [],
+                    "expiresAt": "2026-12-01T09:30:00+09:00",
+                    "opinions": [
+                      {
+                        "candidateId": "contract-demo-duji",
+                        "opponentRole": "WIBEE",
+                        "status": "PENDING",
+                        "challengeMessageId": null,
+                        "replyMessageId": null,
+                        "issues": []
+                      }
+                    ]
+                  },
+                  "error": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "유효한 분석 세션을 사용할 수 없습니다. 새로 분석해 주세요.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "data": null,
+                  "error": {
+                    "code": "RUN_NOT_AVAILABLE",
+                    "message": "유효한 분석 세션을 사용할 수 없습니다. 새로 분석해 주세요."
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "x-contract-status": "TARGET_NEW_NOT_IMPLEMENTED"
       }
     }
   },
@@ -6500,10 +6759,12 @@
           "payday": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 31
+            "maximum": 31,
+            "description": "1~31일, 월말 보정, 실제 입금일 우선."
           },
           "notifications": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "boolean 필수 전달. 미동의 false도 정상 설정 완료."
           },
           "paydayShiftRule": {
             "type": "string",
@@ -6512,7 +6773,8 @@
               "NEXT_BUSINESS_DAY",
               "CALENDAR_DAY",
               "UNKNOWN"
-            ]
+            ],
+            "description": "시연 CALENDAR_DAY 명시. 기존 enum 호환. 확인되지 않은 휴일 이동 가정 금지."
           }
         },
         "required": [
@@ -6545,10 +6807,12 @@
           "payday": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 31
+            "maximum": 31,
+            "description": "1~31일, 월말 보정, 실제 입금일 우선."
           },
           "notifications": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "boolean 필수 전달. 미동의 false도 정상 설정 완료."
           },
           "paydayShiftRule": {
             "type": "string",
@@ -6624,7 +6888,7 @@
                 "type": "null"
               }
             ],
-            "description": "받는 분·거래처. 미입력 또는 금융기관 원천 일정은 null."
+            "description": "미입력·기관 원천은 null. 화면 '미입력' 저장 금지."
           },
           "amountKrw": {
             "anyOf": [
@@ -6789,7 +7053,7 @@
                 "type": "null"
               }
             ],
-            "description": "받는 분·거래처(선택). 생략·null·공백은 미입력."
+            "description": "선택 입력. 생략/null/공백은 미입력; 응답 null."
           },
           "amountKrw": {
             "type": "integer",
@@ -6821,7 +7085,8 @@
               "DEBT",
               "CARD",
               "OTHER"
-            ]
+            ],
+            "description": "LIVING만 신규·수정. 기존 제한 목적 고객 입력 비활성화 호환, 기관 일정 수정 금지."
           },
           "active": {
             "type": "boolean"
@@ -6860,16 +7125,6 @@
             }
           },
           {
-            "properties": {
-              "purpose": {
-                "const": "OTHER"
-              },
-              "itemType": {
-                "const": "OTHER"
-              }
-            }
-          },
-          {
             "required": [
               "scheduleId"
             ],
@@ -6879,12 +7134,14 @@
               },
               "purpose": {
                 "enum": [
+                  "OTHER",
                   "CARD",
                   "SAVING_INVESTMENT",
                   "DEBT"
                 ]
               }
-            }
+            },
+            "description": "기존 고객 입력 비활성화만; 기관 원천 거절."
           }
         ]
       },
@@ -7192,7 +7449,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "선택 상한=min(이번 급여, 최신 잔액, 출금 가능액), 0 이상. 미확인 null."
           },
           "currency": {
             "const": "KRW"
@@ -7259,7 +7517,8 @@
           "unallocatedKrw": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "미선택 급여, 통장에 남기고 배분 계산 제외."
           },
           "version": {
             "type": "integer",
@@ -7334,6 +7593,12 @@
           },
           "retryable": {
             "type": "boolean"
+          },
+          "shortfallKrw": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Run BLOCKED/INSUFFICIENT_FUNDS의 필수액-선택 원금 양수 차액. 다른 오류에는 생략."
           }
         },
         "required": [
@@ -7457,7 +7722,7 @@
           "seq": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9
+            "maximum": 15
           },
           "role": {
             "type": "string",
@@ -7479,7 +7744,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 120,
-            "description": "공개 발언. OPENING 1~90자, CHALLENGE/REPLY 60~120자(줄바꿈 \\n 포함) 및 비어 있지 않은 3~4줄. #52 원문 계약. 백엔드가 길이/줄 수/근거/불변 후보 검증 후 공개."
+            "description": "OPENING 1~90자, CHALLENGE/REPLY 1~120자. 공백·문장부호·줄바꿈 포함, 고정 줄 수 없음."
           },
           "replyToMessageIds": {
             "type": "array",
@@ -7489,7 +7754,7 @@
               "maxLength": 128
             },
             "maxItems": 1,
-            "description": "OPENING=[]; CHALLENGE=상대 OPENING ID; REPLY=직전 CHALLENGE ID."
+            "description": "OPENING=[]; CHALLENGE=대상 안 OPENING ID; REPLY=해당 CHALLENGE ID."
           },
           "candidateId": {
             "anyOf": [
@@ -7501,7 +7766,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "발언자 소속 후보 ID. 의견 대상은 Opinion.candidateId."
           },
           "evidenceSummaries": {
             "type": "array",
@@ -7566,9 +7832,8 @@
                   "maxItems": 1
                 },
                 "message": {
-                  "minLength": 60,
-                  "maxLength": 120,
-                  "pattern": "^(?:[^\\r\\n]*[^\\s\\r\\n][^\\r\\n]*\\n){2,3}[^\\r\\n]*[^\\s\\r\\n][^\\r\\n]*$"
+                  "minLength": 1,
+                  "maxLength": 120
                 }
               }
             }
@@ -7884,20 +8149,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "이번 월급 신규 배정액"
+            "description": "선택 원금에서 배정한 금액. 자동납입/정기이체 포함."
           },
           "existingFundingKrw": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "기존 목적성 확보금 중 해당 항목에 연결한 금액"
+            "type": "integer",
+            "const": 0,
+            "deprecated": true,
+            "description": "과도기 호환용 0 고정. 신규 FE 사용 금지. 기존 확보금 개념/합산 제거."
           },
           "executionTotalKrw": {
             "anyOf": [
@@ -7910,7 +8168,7 @@
                 "type": "null"
               }
             ],
-            "description": "실제 실행 총액; KEEP 또는 미확인 시 null"
+            "description": "직접 실행 총출금액(추가 대출 비용 포함); KEEP/기관 자동처리 또는 미검증은 null."
           },
           "executionDate": {
             "anyOf": [
@@ -7940,7 +8198,8 @@
               "KEEP",
               "NOW",
               "WAIT"
-            ]
+            ],
+            "description": "KEEP=생활비/여유금·기관 자동처리 예정액, 직접 실행 없음. NOW/WAIT=직접 실행. 자동분·추가분 별도 행."
           },
           "quoteRef": {
             "anyOf": [
@@ -8016,7 +8275,8 @@
           "totalNewAllocationKrw": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "선택 원금과 동일; 모든 amountKrw 합계. 기존 잔액/미배분/만기금 제외."
           },
           "lines": {
             "type": "array",
@@ -8538,7 +8798,8 @@
               "READY",
               "BLOCKED",
               "FAILED"
-            ]
+            ],
+            "description": "첫 발표 3개 후 READY; 의견 상태는 opinions로 독립 관리."
           },
           "mode": {
             "type": "string",
@@ -8583,7 +8844,8 @@
             "items": {
               "$ref": "#/components/schemas/Speech"
             },
-            "maxItems": 9
+            "maxItems": 15,
+            "description": "첫 발표 3개 및 요청 의견 최대 6쌍(12개). 서버 seq/messageId, 자료 변경 시 무효화."
           },
           "impact": {
             "anyOf": [
@@ -8605,6 +8867,14 @@
             "type": "string",
             "format": "date-time",
             "description": "서버 세션 만료 시각; GET은 TTL 연장 없음."
+          },
+          "opinions": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/Opinion"
+            },
+            "description": "현재 자료 버전에서 요청한 조합만. 미요청은 빈 배열. 후보 ID+상대 역할 중복 금지(서버 검증)."
           }
         },
         "required": [
@@ -8623,7 +8893,8 @@
           "speeches",
           "impact",
           "issues",
-          "expiresAt"
+          "expiresAt",
+          "opinions"
         ],
         "additionalProperties": false
       },
@@ -9258,7 +9529,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Action"
-            }
+            },
+            "description": "직접 실행 미실행 잔여분만. KEEP/기관 자동처리 예정 제외."
           },
           "currentSalaryId": {
             "anyOf": [
@@ -9270,7 +9542,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "최신 확인 미적용 급여 ID, 없으면 null. 알림 동의 무관, 적용 후 배너 숨김."
           },
           "asOf": {
             "anyOf": [
@@ -10128,7 +10401,8 @@
           "unallocatedKrw": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "미선택 급여, 통장에 남기고 배분 계산 제외."
           },
           "planVersion": {
             "type": "integer",
@@ -10239,6 +10513,143 @@
           "quote"
         ],
         "additionalProperties": false
+      },
+      "OpinionInput": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "의견 대상 안의 후보 ID"
+          },
+          "opponentRole": {
+            "type": "string",
+            "enum": [
+              "PUDDING",
+              "WIBEE",
+              "DOOJI"
+            ],
+            "description": "해당 안 주인이 아닌 상대 역할"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "factPackVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "planVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "candidateId",
+          "opponentRole",
+          "revision",
+          "factPackVersion",
+          "planVersion"
+        ],
+        "additionalProperties": false
+      },
+      "Opinion": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "opponentRole": {
+            "type": "string",
+            "enum": [
+              "PUDDING",
+              "WIBEE",
+              "DOOJI"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "RUNNING",
+              "COMPLETED",
+              "FAILED"
+            ]
+          },
+          "challengeMessageId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replyMessageId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        },
+        "required": [
+          "candidateId",
+          "opponentRole",
+          "status",
+          "challengeMessageId",
+          "replyMessageId",
+          "issues"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "COMPLETED"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "challengeMessageId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "replyMessageId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {

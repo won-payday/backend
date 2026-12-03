@@ -1,5 +1,5 @@
 {
-  "note": "합성 상태 전이 테스트 전용. POST /runs 생성→/runs/{runId}/start·selection·revisions·apply; 적용 후 /plans/{planId}만 사용.",
+  "note": "합성 상태 전이 예시; 실제 P01 또는 현재 구현 성공 아님. 첫 발표 3개 이후 의견 없이도 선택.",
   "salary": {
     "success": true,
     "data": {
@@ -25,7 +25,8 @@
       "planVersion": 0,
       "status": "DRAFT",
       "selectedCandidateId": null,
-      "expiresAt": "2026-12-01T09:30:00+09:00"
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "revision": 1
     },
     "error": null
   },
@@ -47,7 +48,8 @@
       "speeches": [],
       "impact": null,
       "issues": [],
-      "expiresAt": "2026-12-01T09:30:00+09:00"
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "opinions": []
     },
     "error": null
   },
@@ -96,83 +98,12 @@
           "replyToMessageIds": [],
           "candidateId": "contract-demo-duji",
           "evidenceSummaries": []
-        },
-        {
-          "messageId": "contract-demo-speech-4",
-          "seq": 4,
-          "role": "WIBEE",
-          "stage": "CHALLENGE",
-          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-          "replyToMessageIds": [
-            "contract-demo-speech-3"
-          ],
-          "candidateId": "contract-demo-wibi",
-          "evidenceSummaries": []
-        },
-        {
-          "messageId": "contract-demo-speech-5",
-          "seq": 5,
-          "role": "DOOJI",
-          "stage": "REPLY",
-          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-          "replyToMessageIds": [
-            "contract-demo-speech-4"
-          ],
-          "candidateId": "contract-demo-duji",
-          "evidenceSummaries": []
-        },
-        {
-          "messageId": "contract-demo-speech-6",
-          "seq": 6,
-          "role": "PUDDING",
-          "stage": "CHALLENGE",
-          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-          "replyToMessageIds": [
-            "contract-demo-speech-2"
-          ],
-          "candidateId": "contract-demo-pudding",
-          "evidenceSummaries": []
-        },
-        {
-          "messageId": "contract-demo-speech-7",
-          "seq": 7,
-          "role": "WIBEE",
-          "stage": "REPLY",
-          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-          "replyToMessageIds": [
-            "contract-demo-speech-6"
-          ],
-          "candidateId": "contract-demo-wibi",
-          "evidenceSummaries": []
-        },
-        {
-          "messageId": "contract-demo-speech-8",
-          "seq": 8,
-          "role": "DOOJI",
-          "stage": "CHALLENGE",
-          "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-          "replyToMessageIds": [
-            "contract-demo-speech-1"
-          ],
-          "candidateId": "contract-demo-duji",
-          "evidenceSummaries": []
-        },
-        {
-          "messageId": "contract-demo-speech-9",
-          "seq": 9,
-          "role": "PUDDING",
-          "stage": "REPLY",
-          "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-          "replyToMessageIds": [
-            "contract-demo-speech-8"
-          ],
-          "candidateId": "contract-demo-pudding",
-          "evidenceSummaries": []
         }
       ],
       "impact": null,
       "issues": [],
-      "expiresAt": "2026-12-01T09:30:00+09:00"
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "opinions": []
     },
     "error": null
   },
@@ -312,7 +243,8 @@
         "planVersion": 0,
         "status": "SELECTED",
         "selectedCandidateId": "contract-demo-wibi",
-        "expiresAt": "2026-12-01T09:30:00+09:00"
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "revision": 1
       },
       "error": null
     }
@@ -375,83 +307,12 @@
             "replyToMessageIds": [],
             "candidateId": "contract-demo-duji",
             "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-4",
-            "seq": 4,
-            "role": "WIBEE",
-            "stage": "CHALLENGE",
-            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-3"
-            ],
-            "candidateId": "contract-demo-wibi",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-5",
-            "seq": 5,
-            "role": "DOOJI",
-            "stage": "REPLY",
-            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-4"
-            ],
-            "candidateId": "contract-demo-duji",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-6",
-            "seq": 6,
-            "role": "PUDDING",
-            "stage": "CHALLENGE",
-            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-2"
-            ],
-            "candidateId": "contract-demo-pudding",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-7",
-            "seq": 7,
-            "role": "WIBEE",
-            "stage": "REPLY",
-            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-6"
-            ],
-            "candidateId": "contract-demo-wibi",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-8",
-            "seq": 8,
-            "role": "DOOJI",
-            "stage": "CHALLENGE",
-            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-1"
-            ],
-            "candidateId": "contract-demo-duji",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-9",
-            "seq": 9,
-            "role": "PUDDING",
-            "stage": "REPLY",
-            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-8"
-            ],
-            "candidateId": "contract-demo-pudding",
-            "evidenceSummaries": []
           }
         ],
         "impact": null,
         "issues": [],
-        "expiresAt": "2026-12-01T09:30:00+09:00"
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": []
       },
       "error": null
     },
@@ -499,78 +360,6 @@
             "message": "합성 계약 테스트 3번 발언",
             "replyToMessageIds": [],
             "candidateId": "contract-demo-duji",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-4",
-            "seq": 4,
-            "role": "WIBEE",
-            "stage": "CHALLENGE",
-            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-3"
-            ],
-            "candidateId": "contract-demo-wibi",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-5",
-            "seq": 5,
-            "role": "DOOJI",
-            "stage": "REPLY",
-            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-4"
-            ],
-            "candidateId": "contract-demo-duji",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-6",
-            "seq": 6,
-            "role": "PUDDING",
-            "stage": "CHALLENGE",
-            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-2"
-            ],
-            "candidateId": "contract-demo-pudding",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-7",
-            "seq": 7,
-            "role": "WIBEE",
-            "stage": "REPLY",
-            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-6"
-            ],
-            "candidateId": "contract-demo-wibi",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-8",
-            "seq": 8,
-            "role": "DOOJI",
-            "stage": "CHALLENGE",
-            "message": "합성 예시입니다. 검산된 배분안을 기준으로 질문합니다.\n예정 지출과 남은 자금이 함께 충족되는지 확인하고 싶습니다.\n이 발언은 배분 금액과 조건을 변경하지 않습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-1"
-            ],
-            "candidateId": "contract-demo-duji",
-            "evidenceSummaries": []
-          },
-          {
-            "messageId": "contract-demo-speech-9",
-            "seq": 9,
-            "role": "PUDDING",
-            "stage": "REPLY",
-            "message": "합성 예시입니다. 앞선 질문에 검산 결과를 바탕으로 답합니다.\n확정된 배분액과 약정 조건을 그대로 유지합니다.\n고객은 회의가 끝난 뒤 원하는 안을 직접 선택할 수 있습니다.",
-            "replyToMessageIds": [
-              "contract-demo-speech-8"
-            ],
-            "candidateId": "contract-demo-pudding",
             "evidenceSummaries": []
           }
         ],
@@ -627,7 +416,8 @@
           "comparisonAsOf": "2026-12-01T09:00:00+09:00"
         },
         "issues": [],
-        "expiresAt": "2026-12-01T09:30:00+09:00"
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": []
       },
       "error": null
     }
@@ -758,5 +548,164 @@
       "investmentFollowupAvailable": false
     },
     "error": null
+  },
+  "opinion": {
+    "request": {
+      "candidateId": "contract-demo-duji",
+      "opponentRole": "WIBEE",
+      "revision": 1,
+      "factPackVersion": 1,
+      "planVersion": 0
+    },
+    "accepted": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 1,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "COMPLETE",
+        "state": "READY",
+        "mode": "INITIAL",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": null,
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": [
+          {
+            "candidateId": "contract-demo-duji",
+            "opponentRole": "WIBEE",
+            "status": "PENDING",
+            "challengeMessageId": null,
+            "replyMessageId": null,
+            "issues": []
+          }
+        ]
+      },
+      "error": null
+    },
+    "completed": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 1,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "COMPLETE",
+        "state": "READY",
+        "mode": "INITIAL",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-4",
+            "seq": 4,
+            "role": "WIBEE",
+            "stage": "CHALLENGE",
+            "message": "대출 상환을 늘리는 선택은 생활비 여유를 줄일 수 있어요.",
+            "replyToMessageIds": [
+              "contract-demo-speech-3"
+            ],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-5",
+            "seq": 5,
+            "role": "DOOJI",
+            "stage": "REPLY",
+            "message": "필수 지출을 먼저 배정한 뒤 남은 원금에서만 상환해요.",
+            "replyToMessageIds": [
+              "contract-demo-speech-4"
+            ],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": null,
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": [
+          {
+            "candidateId": "contract-demo-duji",
+            "opponentRole": "WIBEE",
+            "status": "COMPLETED",
+            "challengeMessageId": "contract-demo-speech-4",
+            "replyMessageId": "contract-demo-speech-5",
+            "issues": []
+          }
+        ]
+      },
+      "error": null
+    }
   }
 }

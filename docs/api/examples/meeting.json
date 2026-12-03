@@ -27,7 +27,8 @@
     ],
     "impact": null,
     "issues": [],
-    "expiresAt": "2026-12-01T09:30:00+09:00"
+    "expiresAt": "2026-12-01T09:30:00+09:00",
+    "opinions": []
   },
   "error": null
 }

@@ -1,8 +1,8 @@
 {
   "source": {
-    "commit": "f9be292b266e2243033347cdcd5648b0e807b0bf",
-    "path": "docs/seed/v1/customer/customer_seed.json",
-    "url": "https://github.com/won-payday/backend/blob/f9be292b266e2243033347cdcd5648b0e807b0bf/docs/seed/v1/customer/customer_seed.json",
+    "commit": "9a7edcf8d74fa31a3624f6e5f3481a761ff2f1cd",
+    "path": "docs/seed/v2.1/customer/customer_seed.json",
+    "url": "https://github.com/won-payday/backend/blob/9a7edcf8d74fa31a3624f6e5f3481a761ff2f1cd/docs/seed/v2.1/customer/customer_seed.json",
     "personaId": "P01",
     "snapshotId": "P01-20261125",
     "dataAsOf": "2026-11-25T12:00:00+09:00",
@@ -10,35 +10,21 @@
   },
   "profile": {
     "personaId": "P01",
-    "label": "대표 통합 시연",
+    "label": "대표 통합 배분",
     "source": "SYNTHETIC_MOCK",
     "snapshotId": "P01-20261125",
     "dataAsOf": "2026-11-25T12:00:00+09:00",
     "salaryAccountId": "P01-B001",
     "salaryTransactionId": "P01-SAL-20261125",
     "salaryDate": "2026-11-25",
-    "nextPayday": "2026-12-24",
+    "nextPayday": "2026-12-25",
     "salaryAmount": 3200000,
     "priorSalaryAccountBalance": 250000,
     "customerPreferences": {
       "maintainSavingsPlanAmount": 300000,
-      "existingReservedSavings": 250000,
       "otherAccountNotAvailableForSalaryAllocation": true,
       "investmentTargetRisk": 0.4
     },
-    "existingReservations": [
-      {
-        "reservationId": "P01-RES-SAVE",
-        "accountId": "P01-B001",
-        "purpose": "기존 적금 납입 확보금",
-        "reservedAmount": 250000,
-        "unexecutedAmount": 250000,
-        "scheduledDate": "2026-12-07",
-        "sourceIds": [
-          "P01-RES-SAVE"
-        ]
-      }
-    ],
     "dataLookupStatus": {
       "bank": "SUCCESS",
       "card": "SUCCESS",
@@ -46,7 +32,8 @@
       "securities": "SUCCESS"
     },
     "salaryAllocationScope": "CURRENT_SALARY_ONLY",
-    "note": null
+    "note": "정상 시연용 합성 원천. 로그인 활성화, 실제 모의 기관 동의·조회, 급여/생활비 계좌 설정은 시연 시 진행. 기존 잔액 및 미배분 원금 제외.",
+    "allocationPolicy": "SELECTED_PRINCIPAL_ONLY_20261203"
   },
   "bankAccounts": [
     {
@@ -63,7 +50,8 @@
       "withdrawable_amount": 3450000,
       "currency_code": "KRW",
       "balance_as_of": "2026-11-25T12:00:00+09:00",
-      "sync_id": "P01-SYNC-BANK-003"
+      "sync_id": "P01-SYNC-BANK-003",
+      "is_living_account": null
     },
     {
       "_key": "P01-B002",
@@ -79,7 +67,8 @@
       "withdrawable_amount": 5350000,
       "currency_code": "KRW",
       "balance_as_of": "2026-11-25T12:00:00+09:00",
-      "sync_id": "P01-SYNC-BANK-003"
+      "sync_id": "P01-SYNC-BANK-003",
+      "is_living_account": null
     }
   ],
   "savingsContracts": [
@@ -113,7 +102,11 @@
       "tax_type": "GENERAL",
       "tax_rate": null,
       "maturity_handling": null,
-      "status": "ACTIVE"
+      "status": "ACTIVE",
+      "maturity_payout_amount": null,
+      "maturity_payout_date": null,
+      "maturity_payout_status": "UNKNOWN",
+      "product_id": "PRODUCT:FREE"
     },
     {
       "_key": "P01-S-WON",
@@ -145,7 +138,11 @@
       "tax_type": "GENERAL",
       "tax_rate": null,
       "maturity_handling": null,
-      "status": "ACTIVE"
+      "status": "ACTIVE",
+      "maturity_payout_amount": null,
+      "maturity_payout_date": null,
+      "maturity_payout_status": "UNKNOWN",
+      "product_id": "PRODUCT:WON"
     }
   ],
   "loan": {
@@ -181,7 +178,8 @@
     "exemption_remaining_amount": 0,
     "next_exemption_date": "2026-12-01",
     "exemption_rule_status": "MOCK",
-    "status": "ACTIVE"
+    "status": "ACTIVE",
+    "product_id": "PRODUCT:HOME"
   },
   "plannedCashflows": [
     {
@@ -198,7 +196,8 @@
       "certainty": "CONFIRMED",
       "source_type": "MOCK",
       "matched_transaction_id": null,
-      "retry_status": null
+      "retry_status": null,
+      "direction": "OUT"
     },
     {
       "_key": "P01-PCF-TEL",
@@ -214,7 +213,8 @@
       "certainty": "CONFIRMED",
       "source_type": "MOCK",
       "matched_transaction_id": null,
-      "retry_status": null
+      "retry_status": null,
+      "direction": "OUT"
     },
     {
       "_key": "P01-PCF-VAR",
@@ -230,7 +230,8 @@
       "certainty": "ESTIMATED",
       "source_type": "MOCK",
       "matched_transaction_id": null,
-      "retry_status": null
+      "retry_status": null,
+      "direction": "OUT"
     },
     {
       "_key": "P01-PCF-CARD-DEC",
@@ -246,7 +247,8 @@
       "certainty": "CONFIRMED",
       "source_type": "MOCK",
       "matched_transaction_id": null,
-      "retry_status": null
+      "retry_status": null,
+      "direction": "OUT"
     },
     {
       "_key": "P01-PCF-L-SCH-01",
@@ -259,10 +261,11 @@
       "expected_processing_date": "2026-12-15",
       "amount": 500000,
       "status": "SCHEDULED",
-      "certainty": "ESTIMATED",
+      "certainty": "CONFIRMED",
       "source_type": "MOCK",
       "matched_transaction_id": null,
-      "retry_status": null
+      "retry_status": null,
+      "direction": "OUT"
     },
     {
       "_key": "P01-PCF-SAVE-DEC",
@@ -279,7 +282,8 @@
       "certainty": "ESTIMATED",
       "source_type": "MOCK",
       "matched_transaction_id": null,
-      "retry_status": null
+      "retry_status": null,
+      "direction": "OUT"
     }
   ],
   "securitiesAccount": {
@@ -323,7 +327,10 @@
       "classification_policy_version": "MOCK_POLICY_REVIEW_V1",
       "risk_grade": 5,
       "risk_grade_source": "공식 투자설명서",
-      "principal_guaranteed": false
+      "principal_guaranteed": false,
+      "score_evidence_id": "SCORE:SAMSUNG:2026-06-17",
+      "historical_return_ratio": null,
+      "product_id": "PRODUCT:SAMSUNG"
     },
     {
       "_key": "P01-SEC001-NH",
@@ -347,7 +354,10 @@
       "classification_policy_version": "MOCK_POLICY_REVIEW_V1",
       "risk_grade": 1,
       "risk_grade_source": "공식 투자설명서",
-      "principal_guaranteed": false
+      "principal_guaranteed": false,
+      "score_evidence_id": "SCORE:NH:2026-11-19",
+      "historical_return_ratio": null,
+      "product_id": "PRODUCT:NH"
     }
   ],
   "repaymentQuotes": [
@@ -436,9 +446,58 @@
   "calculationStatus": "NOT_RUN",
   "newTargetScore": null,
   "notes": [
-    "원본 구축 데이터의 선별 복사. 최신 정책으로 계산한 결과 아님.",
-    "기존 확보금 프로필 원천을 DB에 연결해야 함.",
-    "salaryDate는 확인되나 trans_at은 null.",
-    "독립 검산 기대값 파일은 포함하지 않음."
+    "#88 정상 시연 합성 원천; 실제 은행 약정/실행 결과 아님.",
+    "선택 원금만 배분; 기존 잔액은 조회/실행 가능 검증용.",
+    "기관 일정 조회 전용, 후보 실제 검증 별도."
+  ],
+  "loanSchedules": [
+    {
+      "_key": "P01-L001-SCH-H1",
+      "loan_id": "P01-L001",
+      "installment_no": 1,
+      "due_date": "2026-09-15",
+      "principal_due": 180000,
+      "interest_due": 320000,
+      "other_due": 0,
+      "status": "PAID",
+      "source_type": "MOCK",
+      "as_of": "2026-11-25T12:00:00+09:00"
+    },
+    {
+      "_key": "P01-L001-SCH-H2",
+      "loan_id": "P01-L001",
+      "installment_no": 2,
+      "due_date": "2026-10-15",
+      "principal_due": 180000,
+      "interest_due": 320000,
+      "other_due": 0,
+      "status": "PAID",
+      "source_type": "MOCK",
+      "as_of": "2026-11-25T12:00:00+09:00"
+    },
+    {
+      "_key": "P01-L001-SCH-H3",
+      "loan_id": "P01-L001",
+      "installment_no": 3,
+      "due_date": "2026-11-16",
+      "principal_due": 180000,
+      "interest_due": 320000,
+      "other_due": 0,
+      "status": "PAID",
+      "source_type": "MOCK",
+      "as_of": "2026-11-25T12:00:00+09:00"
+    },
+    {
+      "_key": "P01-L-SCH-01",
+      "loan_id": "P01-L001",
+      "installment_no": 4,
+      "due_date": "2026-12-15",
+      "principal_due": 180000,
+      "interest_due": 320000,
+      "other_due": 0,
+      "status": "SCHEDULED",
+      "source_type": "MOCK",
+      "as_of": "2026-11-25T12:00:00+09:00"
+    }
   ]
 }
