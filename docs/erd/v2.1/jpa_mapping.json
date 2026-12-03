@@ -2,12 +2,12 @@
   "schema": "v2.1 review",
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
-    "tables": 41,
-    "columns": 660,
-    "singleForeignKeys": 116,
-    "checks": 234,
+    "tables": 39,
+    "columns": 640,
+    "singleForeignKeys": 110,
+    "checks": 224,
     "compositeForeignKeys": 12,
-    "partialOrUnmappedIndexes": 4
+    "partialOrUnmappedIndexes": 2
   },
   "tables": [
     {
@@ -1068,57 +1068,6 @@
       "enums": []
     },
     {
-      "table": "fund_reservation",
-      "class": "com.won.payday.allocation.domain.FundReservation",
-      "repository": "com.won.payday.allocation.repository.FundReservationRepository",
-      "columns": 12,
-      "owner": "userId",
-      "audit": null,
-      "foreignKeys": 3,
-      "enums": [
-        {
-          "column": "status",
-          "enum": "ReservationStatus",
-          "values": [
-            "ACTIVE",
-            "RELEASED",
-            "USED",
-            "UNKNOWN"
-          ]
-        },
-        {
-          "column": "purpose",
-          "enum": "ReservationPurpose",
-          "values": [
-            "LIVING",
-            "EXTRA_CASH",
-            "DEBT",
-            "SAVING",
-            "OTHER"
-          ]
-        },
-        {
-          "column": "source_type",
-          "enum": "ReservationSource",
-          "values": [
-            "CUSTOMER_CONFIRMED",
-            "MOCK_BANK",
-            "UNKNOWN"
-          ]
-        }
-      ]
-    },
-    {
-      "table": "allocation_item_funding",
-      "class": "com.won.payday.allocation.domain.AllocationItemFunding",
-      "repository": "com.won.payday.allocation.repository.AllocationItemFundingRepository",
-      "columns": 8,
-      "owner": "itemRef.planRef.userId",
-      "audit": "CreatedTimeEntity",
-      "foreignKeys": 3,
-      "enums": []
-    },
-    {
       "table": "allocation_approval",
       "class": "com.won.payday.allocation.domain.AllocationApproval",
       "repository": "com.won.payday.allocation.repository.AllocationApprovalRepository",
@@ -1225,14 +1174,6 @@
     {
       "table": "allocation_execution",
       "sql": "CREATE UNIQUE INDEX ux_execution_pending_item ON allocation_execution (item_id) WHERE execution_kind = 'MOCK_APPROVED' AND status = 'PENDING';"
-    },
-    {
-      "table": "allocation_item_funding",
-      "sql": "CREATE UNIQUE INDEX ux_funding_reservation ON allocation_item_funding (item_id, reservation_id) WHERE reservation_id IS NOT NULL;"
-    },
-    {
-      "table": "allocation_item_funding",
-      "sql": "CREATE UNIQUE INDEX ux_funding_source_item ON allocation_item_funding (item_id, source_item_id) WHERE source_item_id IS NOT NULL;"
     },
     {
       "table": "allocation_approval",

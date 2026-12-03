@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-01 최종 기획·#52 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 41개 테이블 · 660개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 39개 테이블 · 640개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
 
 [실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
@@ -111,12 +111,6 @@ erDiagram
     users ||--o{ payday_notification : "user_id"
     bank_transaction ||--o| payday_notification : "deposit_txn_id"
     financial_product ||--o{ product_score_evidence : "product_id"
-    users ||--o{ fund_reservation : "user_id"
-    bank_account ||--o{ fund_reservation : "account_id"
-    planned_cashflow |o--o{ fund_reservation : "planned_cashflow_id"
-    allocation_item ||--o{ allocation_item_funding : "item_id"
-    fund_reservation |o--o{ allocation_item_funding : "reservation_id"
-    allocation_item |o--o{ allocation_item_funding : "source_item_id"
     allocation_plan ||--o{ allocation_approval : "plan_id"
     users ||--o{ analysis_session : "user_id"
     bank_transaction ||--o| analysis_session : "deposit_txn_id"
@@ -132,15 +126,13 @@ erDiagram
 flowchart LR
     A[급여 거래 및 최신 금융정보] --> B[PostgreSQL analysis_session]
     B --> C[공통 사실 및 세 후보 검산]
-    C --> D[세 후보 VALID 후 9턴 회의]
+    C --> D[세 후보 VALID 후 첫 발표·선택 의견]
     D --> E[고객 선택과 수정 미리보기]
     E -->|최종 적용 및 세션 삭제 동일 트랜잭션| F[allocation_plan + allocation_item]
     B -->|취소 또는 만료| X[세션 삭제]
     F --> G[allocation_approval]
     G --> K[execution_check]
     K -->|접수 및 1회 사용 삭제| H[allocation_execution]
-    R[fund_reservation] --> I[allocation_item_funding]
-    I --> F
     H --> J[성공 거래와 잔액]
 ```
 
@@ -871,20 +863,6 @@ erDiagram
         VARCHAR_32_ match_status
         TIMESTAMPTZ matched_at
     }
-    fund_reservation {
-        BIGINT id PK
-        BIGINT user_id FK
-        BIGINT account_id FK
-        BIGINT planned_cashflow_id FK
-        VARCHAR_128_ reservation_key
-        VARCHAR_32_ purpose
-        BIGINT reserved_amount
-        BIGINT remaining_amount
-        VARCHAR_32_ status
-        VARCHAR_32_ source_type
-        JSONB evidence_json
-        TIMESTAMPTZ as_of
-    }
     users ||--o{ planned_cashflow : "user_id"
     bank_account |o--o{ planned_cashflow : "payment_account_id"
     expense_schedule |o--o{ planned_cashflow : "expense_schedule_id"
@@ -901,9 +879,6 @@ erDiagram
     savings_deposit |o--o{ transaction_match : "savings_deposit_id"
     securities_transaction |o--o{ transaction_match : "securities_transaction_id"
     planned_cashflow |o--o{ transaction_match : "planned_cashflow_id"
-    users ||--o{ fund_reservation : "user_id"
-    bank_account ||--o{ fund_reservation : "account_id"
-    planned_cashflow |o--o{ fund_reservation : "planned_cashflow_id"
 ```
 
 ## 분석·확정·실행
@@ -984,16 +959,6 @@ erDiagram
         VARCHAR_128_ check_ref
         JSONB accepted_snapshot_json
     }
-    allocation_item_funding {
-        BIGINT id PK
-        BIGINT item_id FK
-        BIGINT reservation_id FK
-        BIGINT source_item_id FK
-        BIGINT amount
-        BIGINT consumed_amount
-        BIGINT released_amount
-        TIMESTAMPTZ created_at
-    }
     allocation_approval {
         BIGINT id PK
         BIGINT plan_id FK
@@ -1047,9 +1012,6 @@ erDiagram
     bank_transaction |o--o{ allocation_execution : "mock_transaction_id"
     allocation_plan ||--o{ allocation_execution : "plan_id"
     allocation_approval |o--o{ allocation_execution : "approval_id"
-    allocation_item ||--o{ allocation_item_funding : "item_id"
-    fund_reservation |o--o{ allocation_item_funding : "reservation_id"
-    allocation_item |o--o{ allocation_item_funding : "source_item_id"
     allocation_plan ||--o{ allocation_approval : "plan_id"
     users ||--o{ analysis_session : "user_id"
     bank_transaction ||--o| analysis_session : "deposit_txn_id"

@@ -93,18 +93,18 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.bank_transaction) <> 106 THEN RAISE EXCEPTION 'bank_transaction: expected 106 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.card) <> 5 THEN RAISE EXCEPTION 'card: expected 5 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.card_bill) <> 20 THEN RAISE EXCEPTION 'card_bill: expected 20 rows'; END IF;
-  -- 기존 시연의 12월 확정 청구 네 건만 미납 포함 관계를 명시한다.
-  IF (SELECT count(*) FROM card_bill b WHERE b.unpaid_in_confirmed_amount IS NOT NULL) <> 4
+  -- 기존 시연의 12월 확정 청구 다섯 건만 미납 포함 관계를 명시한다.
+  IF (SELECT count(*) FROM card_bill b WHERE b.unpaid_in_confirmed_amount IS NOT NULL) <> 5
      OR (SELECT count(*) FROM card_bill b JOIN users u ON u.id=b.user_id
            JOIN planned_cashflow f ON f.card_bill_id=b.id AND f.user_id=b.user_id
           WHERE b.source_bill_key=u.login_id || '-BILL-202612'
-            AND u.login_id IN ('P01','P02','P03','P04')
+            AND u.login_id IN ('P01','P02','P03','P04','P05')
             AND b.institution_code='MOCK:WOORI_CARD' AND b.status='CONFIRMED'
             AND b.unpaid_in_confirmed_amount IS TRUE AND b.paid_amount=0
             AND b.confirmed_amount=b.unpaid_amount AND b.confirmed_amount=b.principal_amount+b.fee_amount
             AND f.source_kind='CARD' AND f.direction='OUT' AND f.status='SCHEDULED' AND f.certainty='CONFIRMED'
             AND f.payment_account_id=b.settlement_account_id AND f.expected_processing_date=b.payment_due_date
-            AND f.amount=b.confirmed_amount) <> 4
+            AND f.amount=b.confirmed_amount) <> 5
   THEN RAISE EXCEPTION 'Demo card bill inclusion mismatch'; END IF;
   IF (SELECT COUNT(*) FROM public.card_bill_line) <> 60 THEN RAISE EXCEPTION 'card_bill_line: expected 60 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.card_usage) <> 80 THEN RAISE EXCEPTION 'card_usage: expected 80 rows'; END IF;
