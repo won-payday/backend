@@ -223,7 +223,7 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("검증 급여와 기존 확보금을 분리하고 기관 이벤트와 알림을 중복 접수하지 않는다")
+    @DisplayName("급여 입금액으로 원금 상한을 제한하고 기관 이벤트와 알림을 중복 접수하지 않는다")
     void payrollIdentityAndPrincipal() throws Exception {
         Customer p01 = customer("P01");
         Customer p02 = customer("P02");
@@ -232,7 +232,6 @@ class MockMydataPostgresIntegrationTest {
         var salaryInputs = fixture.required("p01ReservationInputs");
         var salaryAccount = fixture.required("salaryAccount");
         long deposit = salaryInputs.required("salaryAmount").asLong();
-        long plannedSavings = salaryInputs.required("plannedSavingsAmount").asLong();
         String salaryId = salaryInputs.required("salaryTransactionKey").asText();
         String salaryPath = "/salaries/" + salaryId;
         var event = new java.util.HashMap<String, Object>(Map.of(
@@ -255,9 +254,7 @@ class MockMydataPostgresIntegrationTest {
         var salary = data(read(p01, salaryPath, 200));
         assertEquals("ELIGIBLE", salary.get("eligibility"));
         assertEquals("2026-11-25", salary.get("creditedDate"));
-        // TODO: 기대값 팀 확인 필요 — P01 기본 상태의 독립 API-13 선택 한도.
-        long originalLimit = ((Number) salary.get("selectableMaxKrw")).longValue();
-        assertTrue(originalLimit > 0 && originalLimit <= deposit);
+        assertEquals(deposit, ((Number) salary.get("selectableMaxKrw")).longValue());
         var principal = salaryPrincipal.requirePrincipal(p01.id(), salaryId, 2_900_000);
         assertEquals(300_000L, principal.unallocatedKrw());
         assertEquals(deposit, principal.depositKrw());
@@ -282,18 +279,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(1L, jdbc.queryForObject(
                 "SELECT count(*) FROM payday_notification WHERE user_id=? AND status='PENDING'", Long.class, p01.id()));
 
-        // 예정 적금 전액을 확보한 경우를 기존 P01 입력값으로 재현한다. 기존 Seed는 테스트 종료 시 복구된다.
-        jdbc.update("UPDATE fund_reservation SET reserved_amount=?, remaining_amount=? WHERE user_id=?",
-                plannedSavings, plannedSavings, p01.id());
-        em.clear();
-        var restricted = data(read(p01, salaryPath, 200));
-        // TODO: 기대값 팀 확인 필요 — 예정 적금 전액을 확보한 상태의 독립 API-13 선택 한도.
-        assertEquals("ELIGIBLE", restricted.get("eligibility"));
-        long restrictedLimit = ((Number) restricted.get("selectableMaxKrw")).longValue();
-        assertTrue(restrictedLimit > 0 && restrictedLimit < originalLimit);
-        assertEquals(restrictedLimit, salaryPrincipal.requirePrincipal(p01.id(), salaryId, restrictedLimit).selectedKrw());
+        assertEquals(deposit, salaryPrincipal.requirePrincipal(p01.id(), salaryId, deposit).selectedKrw());
         var tooHigh = assertThrows(BusinessException.class,
-                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, restrictedLimit + 1));
+                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, deposit + 1));
         assertEquals(ErrorCode.INSUFFICIENT_FUNDS, tooHigh.getErrorCode());
     }
 
@@ -346,7 +334,8 @@ class MockMydataPostgresIntegrationTest {
         String p02Id=start(p02,all(p02),"initial");
         var p02Sync=data(read(p02,"/syncs/"+p02Id,200));
         assertEquals("EMPTY",scope(p02Sync,"BANK:LOAN").get("status"));
-        assertEquals("EMPTY",scope(p02Sync,"SECURITIES:ACCOUNT").get("status"));
+        assertEquals("SUCCESS",scope(p02Sync,"SECURITIES:ACCOUNT").get("status"));
+        assertEquals(1,scope(p02Sync,"SECURITIES:ACCOUNT").get("itemCount"));
         assertEquals(0,scope(p02Sync,"BANK:LOAN").get("itemCount"));
         assertEquals("SETUP_INCOMPLETE",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
     }

@@ -280,8 +280,7 @@ public class RecurringExpenseService implements RecurringExpenses {
         Long count=jdbc.queryForObject("""
             SELECT (SELECT count(*) FROM transaction_match WHERE planned_cashflow_id=?)
                  + (SELECT count(*) FROM allocation_item WHERE planned_cashflow_id=?)
-                 + (SELECT count(*) FROM fund_reservation WHERE planned_cashflow_id=?)
-            """,Long.class,f.getId(),f.getId(),f.getId());
+            """,Long.class,f.getId(),f.getId());
         return Objects.equals(count,0L);
     }
     static LocalDate nextOccurrence(LocalDate from,int day) {
