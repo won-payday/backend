@@ -59,7 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
     "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
     "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
     "app.mydata.mock.consent-validity-seconds=86400",
-    "app.mydata.mock.source-as-of=2026-11-25T12:00:00+09:00"
+    "app.mydata.mock.source-as-of=2026-11-25T12:00:00+09:00",
+    "payday.analysis.comparison-end-date=2027-01-05"
 })
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_MYDATA_INTEGRATION_TEST",matches="true")
@@ -179,6 +180,72 @@ class MockMydataPostgresIntegrationTest {
             String id = start(c, all(c), "normal-demo-" + persona);
             assertEquals("COMPLETED", data(read(c, "/syncs/" + id, 200)).get("state"), persona);
         }
+    }
+
+    @Test
+    @DisplayName("P01~P05 실제 금융 준비 서비스와 독립 선택 원금 기대값을 대조한다")
+    void selectedPrincipalFinancialPreparationMatchesIndependentFixture() throws Exception {
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray());
+        // 모든 고객을 검증하고 차이를 모아 보고한다. 첫 고객의 실패로 나머지 고객을 누락하지 않는다.
+        var failures=new ArrayList<org.junit.jupiter.api.function.Executable>();
+        for(var expected:fixture.required("personas")) {
+            String persona=expected.required("id").asText();
+            Customer c=customer(persona);
+            long deposit=jdbc.queryForObject("""
+                    SELECT t.id FROM bank_transaction t JOIN payday_setting s ON s.salary_account_id=t.account_id
+                    WHERE s.user_id=? AND t.category='SALARY' AND t.direction='IN'
+                    ORDER BY t.trans_date DESC,t.id DESC LIMIT 1
+                    """,Long.class,c.id());
+            long selected=expected.required("selected").asLong();
+            assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
+                    persona+" 기관 미연결");
+            String sync=start(c,all(c),"principal-sync-"+persona);
+            assertEquals("COMPLETED",data(read(c,"/syncs/"+sync,200)).get("state"),persona);
+            assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
+                    persona+" 생활비 계좌 및 온보딩 미확인");
+            var account=jdbc.queryForObject("""
+                    SELECT a.source_account_key FROM payday_setting s JOIN bank_account a ON a.id=s.salary_account_id
+                    WHERE s.user_id=?
+                    """,String.class,c.id());
+            // 합성 Seed의 CALENDAR_DAY 규칙을 유지하며 테스트 고객이 실제 설정 API로 생활비 계좌를 선택한다.
+            data(write(c,"/settings/payroll",null,Map.of("salaryAccountRef",account,"livingAccountRef",account,
+                    "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false,
+                    "paydayShiftRule","CALENDAR_DAY"),200,false));
+            data(send(c,"/onboarding/complete","principal-onboarding-"+persona,Map.of(),200));
+            failures.add(()->assertPreparedAmounts(persona,
+                    com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
+                    expected.required("mandatory").asLong(),expected.required("discretionary").asLong(),
+                    expected.required("living").asLong()));
+            if("P01".equals(persona)) {
+                for(var boundary:fixture.required("boundaries")) {
+                    long principal=boundary.required("selected").asLong();
+                    String name=boundary.required("id").asText();
+                    failures.add(()->{
+                        var fact=com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,principal);
+                        if(boundary.required("expectedShortfall").asLong()>0) assertNull(fact,name+" 부족 시 후보 금지");
+                        else assertPreparedAmounts(name,fact,boundary.required("mandatory").asLong(),
+                                boundary.required("expectedDiscretionary").asLong(),expected.required("living").asLong());
+                    });
+                }
+            }
+            if("P03".equals(persona)) {
+                var exception=fixture.required("exceptionCases").required("P03");
+                failures.add(()->assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,
+                        exception.required("selected").asLong()),"P03 부족 시 후보 금지"));
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertAll("독립 금융 기대값과 실제 준비 결과",failures);
+    }
+
+    private static void assertPreparedAmounts(String persona,Map<String,Object> fact,long mandatory,long discretionary,long living) {
+        assertNotNull(fact,persona+" 정상 금융 준비가 차단됨");
+        var amounts=(Map<?,?>)fact.get("facts");
+        assertEquals(mandatory,((Number)amounts.get("mandatory_need_krw")).longValue(),persona+" 필수 배정");
+        assertEquals(living,((Number)amounts.get("baseline_cash_need_krw")).longValue(),persona+" 생활비");
+        assertEquals(discretionary,((Number)fact.get("discretionary_krw")).longValue(),persona+" 선택 예산");
+        assertEquals(mandatory+discretionary,((Number)amounts.get("allocation_budget_krw")).longValue(),persona+" 원금");
+        assertEquals(List.of(),fact.get("existing_funds"),persona+" 기존 재원 제외");
     }
 
     @Test
