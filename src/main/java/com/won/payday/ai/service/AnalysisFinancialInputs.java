@@ -109,6 +109,16 @@ class AnalysisFinancialInputs {
         var baseline = living.calculation().baseline();
         if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null
                 || baseline.mandatoryNeedKrw() > work.budget()) return null;
+        var recurringSaving = V5SavingInvestmentAnalysis.mandatorySavings(data, refs, living, today, next, salary.accountId());
+        if (recurringSaving == null) return null;
+        var recurring = new ArrayList<>(recurringInvestment);
+        recurring.addAll(recurringSaving);
+        long remaining = work.budget() - baseline.mandatoryNeedKrw();
+        for (var transfer : recurring) {
+            long debit = amount(transfer.get("new_allocation_krw"));
+            if (debit > remaining) return null;
+            remaining -= debit;
+        }
         var context = row("run_id", scope.runId().toString(), "snapshot_id", work.snapshot().toString(),
                 "revision", scope.dataVersion(), "data_version", scope.dataVersion(),
                 "contract_version", "5.0.0-review", "calculation_policy_version", SELECTED_PRINCIPAL_POLICY,
@@ -120,9 +130,11 @@ class AnalysisFinancialInputs {
         var money = new LinkedHashMap<>(living.factFields());
         money.put("available_allocation_krw", work.budget());
         money.put("current_asset_score", saving.currentAssetScore());
-        long remaining = work.budget() - baseline.mandatoryNeedKrw();
+        money.put("mandatory_need_krw", work.budget() - remaining);
+        var obligations = new ArrayList<>(living.obligations());
+        obligations.addAll(living.optionalSavings());
         var fact = row("as_of", 0, "facts", money, "forecasts", living.forecasts(), "global_constraints", List.of(),
-                "obligations", living.obligations(), "existing_funds", living.existingFunds(), "discretionary_krw", remaining,
+                "obligations", obligations, "existing_funds", living.existingFunds(), "discretionary_krw", remaining,
                 "options", List.of(), "unknowns", living.unknowns(), "evidence_ids", refs.evidenceIds().stream().sorted().toList());
         var base = new V5RequestAssembler.Sections(List.of(), List.of(), List.of(), List.of(),
                 living.forecastPolicyRef(), Map.of(), Map.of(), work.budget(), fact, List.of());
@@ -134,15 +146,11 @@ class AnalysisFinancialInputs {
         var required = requiredOptions(combined, baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
         if (required == null) return null;
         var options = new ArrayList<>(required);
-        for (var transfer : recurringInvestment) {
-            long debit = amount(transfer.get("new_allocation_krw"));
-            if (debit > remaining) return null;
-            remaining -= debit;
-            options.add(transfer);
-        }
-        combined.put("global_constraints", recurringInvestment.stream().map(o ->
+        options.addAll(recurring);
+        combined.put("global_constraints", recurring.stream().map(o ->
                 row("constraint_id", o.get("option_id"), "scope", "GLOBAL", "owner_agent", null, "scenario_id", null,
-                        "description", "기관에 등록된 이 증권계좌 정기이체의 신규 재원을 투자 배분에 포함해야 합니다.",
+                        "description", isScheduledSaving(o) ? "기존 적금 자동납입 예정액을 필수 저축으로 확보해야 합니다."
+                                : "기관에 등록된 이 증권계좌 정기이체의 신규 재원을 투자 배분에 포함해야 합니다.",
                         "evidence_ids", o.get("evidence_ids"))).toList());
         var combinedAmounts = new LinkedHashMap<>(object(combined.get("facts")));
         combinedAmounts.put("mandatory_need_krw", work.budget() - remaining);
@@ -276,7 +284,7 @@ class AnalysisFinancialInputs {
         return option(purpose, account, max, min, evidence);
     }
 
-    private static Map<String,Object> option(String purpose, String account, long max, long min, List<String> evidence) {
+    static Map<String,Object> option(String purpose, String account, long max, long min, List<String> evidence) {
         return row("option_id", "opt-" + purpose, "alternative_group", null, "scenario_id", null, "purpose", purpose,
                 "target_ref", null, "account_ref", account, "obligation_ref", null, "new_allocation_krw", max,
                 "existing_funding", List.of(), "execution_total_krw", null, "execution_day", null, "available_from_day", 0,
@@ -292,9 +300,9 @@ class AnalysisFinancialInputs {
         return copy;
     }
 
-    private static Rule rule(Map<String,Object> option) {
+    static Rule rule(Map<String,Object> option) {
         boolean required = Set.of("LIVING_RESERVE", "REQUIRED_PAYMENT").contains(option.get("purpose"))
-                || AnalysisCandidateVerifier.isScheduledSecurities(option);
+                || isScheduledSecurities(option) || isScheduledSaving(option);
         if (option.get("amount_range") == null) return new Rule(null, option, required);
         var range = object(option.get("amount_range"));
         var limits = new AllowedOptionRange((String) option.get("option_id"), (String) option.get("alternative_group"),

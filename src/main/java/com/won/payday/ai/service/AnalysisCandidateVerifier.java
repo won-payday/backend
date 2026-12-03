@@ -21,11 +21,17 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class AnalysisCandidateVerifier {
     static final String SCHEDULED_SECURITIES_PREFIX = "scheduled-securities-";
+    static final String SCHEDULED_SAVING_PREFIX = "scheduled-saving-";
     private final V5WireGuard guard;
 
     static boolean isScheduledSecurities(Map<String,Object> item) {
         return "SECURITIES_DEPOSIT".equals(item.get("purpose"))
                 && item.get("option_id") instanceof String id && id.startsWith(SCHEDULED_SECURITIES_PREFIX);
+    }
+
+    static boolean isScheduledSaving(Map<String,Object> item) {
+        return "SAVING_DEPOSIT".equals(item.get("purpose"))
+                && item.get("option_id") instanceof String id && id.startsWith(SCHEDULED_SAVING_PREFIX);
     }
 
     static List<Map<String,Object>> rows(Object input) {
@@ -127,13 +133,14 @@ class AnalysisCandidateVerifier {
         Long day = nullableAmount(i.get("execution_day"));
         Long deadline = nullableAmount(i.get("deadline_day"));
         long existing = rows(i.get("existing_funding")).stream().mapToLong(f -> amount(f.get("amount_krw"))).sum();
-        boolean keep = isScheduledSecurities(i);
+        boolean savingKeep = isScheduledSaving(i);
+        boolean keep = isScheduledSecurities(i) || savingKeep;
         return row("lineId", i.get("item_ref"), "category", category, "purpose", purpose,
                 "targetAccountRef", i.get("account_ref"), "targetLabel", null, "targetRef", i.get("target_ref"),
                 "amountKrw", i.get("new_allocation_krw"), "existingFundingKrw", existing,
                 "executionTotalKrw", keep ? null : i.get("execution_total_krw"), "executionDate", day == null ? null : asOf.plusDays(day).toString(),
                 "deadline", deadline == null ? null : asOf.plusDays(deadline).toString(),
                 "timing", keep || day == null ? "KEEP" : day == 0 ? "NOW" : "WAIT", "quoteRef", i.get("quote_ref"),
-                "conditions", i.get("conditions"), "effects", List.of(), "certainty", "CONFIRMED");
+                "conditions", i.get("conditions"), "effects", List.of(), "certainty", savingKeep ? "ESTIMATED" : "CONFIRMED");
     }
 }

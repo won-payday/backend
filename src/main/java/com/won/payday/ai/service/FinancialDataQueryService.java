@@ -167,7 +167,9 @@ public class FinancialDataQueryService {
                 e.getStartDate(),
                 e.getEndDate(),
                 enumName(e.getStatus()),
-                enumName(e.getRuleStatus())
+                enumName(e.getRuleStatus()),
+                e.getScheduledOrgCode(),
+                e.getDestinationAccountKey()
         )).toList();
         var savingsContracts = savingsContractRepository.findAllOwnedByUserId(userId).stream().map(e -> new SavingsContractRow(
                 e.getId(),
@@ -200,7 +202,9 @@ public class FinancialDataQueryService {
                 e.getProductId(),
                 e.getMaturityPayoutAmount(),
                 e.getMaturityPayoutDate(),
-                e.getMaturityPayoutStatus()
+                e.getMaturityPayoutStatus(),
+                e.getInstitutionCode(),
+                e.getSourceAccountKey()
         )).toList();
         var savingsBenefitProgress = savingsBenefitProgressRepository.findAllOwnedByUserId(userId).stream().map(e -> new SavingsBenefitProgressRow(
                 e.getId(),
