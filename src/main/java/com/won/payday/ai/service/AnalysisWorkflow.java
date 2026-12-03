@@ -35,7 +35,16 @@ class AnalysisWorkflow {
     private final AnalysisCandidateVerifier verifier;
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
-                    Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers) {}
+                    Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
+                    Map<String,Long> optionalAccountCaps) {
+        Prepared {
+            optionalAccountCaps = Map.copyOf(optionalAccountCaps);
+        }
+        Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
+                 Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers) {
+            this(scope, analyze, budget, rules, aliases, existingFunds, answers, Map.of());
+        }
+    }
     record Published(String syncId, long version, OffsetDateTime dataAsOf, List<Map<String,Object>> candidates,
                      List<Map<String,Object>> speeches) {}
     record Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
@@ -118,7 +127,7 @@ class AnalysisWorkflow {
                 try {
                     proposal = responses.take().get();
                     candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
-                            input.rules(), common.evidenceIds(), input.existingFunds());
+                            input.rules(), common.evidenceIds(), input.existingFunds(), input.optionalAccountCaps());
                 } catch (ExecutionException e) {
                     failed = e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e);

@@ -154,7 +154,8 @@ public class FinancialDataQueryService {
                 enumName(e.getConfirmationStatus()),
                 e.getActive(),
                 enumName(e.getPurpose()),
-                e.getOriginCashflowId()
+                e.getOriginCashflowId(),
+                e.getName()
         )).toList();
         var autoTransfers = autoTransferRepository.findAllOwnedByUserId(userId).stream().map(e -> new AutoTransferRow(
                 e.getId(),

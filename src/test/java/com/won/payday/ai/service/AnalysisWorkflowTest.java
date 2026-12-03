@@ -207,6 +207,35 @@ class AnalysisWorkflowTest {
         assertThrows(IllegalStateException.class, () -> new V5References(1, UUID.randomUUID(), 2, time).restore(saved));
     }
 
+    @Test
+    @DisplayName("동일 계좌 복수 선택 출금은 검증된 합산 한도 내에서만 허용한다")
+    void combinedOptionalDebitsRespectAccountCap() throws Exception {
+        var input=prepared();
+        var context=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var verifier=new AnalysisCandidateVerifier(guard);
+        var debt=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",200L,200L,List.of("e1"));
+        debt.put("execution_total_krw",200L);
+        debt.put("execution_day",0);
+        debt.put("alternative_group","debt-test");
+        var saving=AnalysisFinancialInputs.option("SAVING_DEPOSIT","account-1",300L,300L,List.of("e1"));
+        saving.put("execution_total_krw",300L);
+        saving.put("execution_day",0);
+        saving.put("alternative_group","saving-test");
+        var hold=AnalysisFinancialInputs.option("LIVING_RESERVE","account-1",500L,500L,List.of("e1"));
+        var rules=List.of(AnalysisFinancialInputs.rule(debt),AnalysisFinancialInputs.rule(saving),AnalysisFinancialInputs.rule(hold));
+        var response=row("type","PLAN","payload",row("items",List.of(
+                row("category","EXTRA_REPAYMENT","amount_krw",200L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1")),
+                row("category","SAVING_DEPOSIT","amount_krw",300L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1")),
+                row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1"))),
+                "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
+        assertEquals("VALID",verifier.verify(input.scope(),"pudding",context,response,1000L,rules,Set.of("e1"),
+                Map.of(),Map.of("account-1",500L)).get("validation_status"));
+        assertThrows(BusinessException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
+                Set.of("e1"),Map.of(),Map.of("account-1",499L)));
+        assertThrows(BusinessException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
+                Set.of("e1"),Map.of(),Map.of()));
+    }
+
     private AnalysisWorkflow.Prepared prepared() throws Exception {
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
         var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")

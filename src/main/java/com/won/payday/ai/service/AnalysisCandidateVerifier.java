@@ -49,14 +49,15 @@ class AnalysisCandidateVerifier {
 
     Map<String,Object> verify(V5RequestAssembler.Scope scope, String role, Map<String,Object> context,
                               Map<String,Object> response, long budget, List<Rule> rules,
-                              Set<String> evidence, Map<String,Map<String,Object>> existing) {
+                              Set<String> evidence, Map<String,Map<String,Object>> existing,
+                              Map<String,Long> optionalAccountCaps) {
         var matches = guard.matchPlan(response, budget, rules.stream().map(Rule::limits)
                 .filter(o -> o != null).toList(), evidence);
         var chosen = new LinkedHashMap<String,Long>();
         matches.forEach(m -> chosen.put(m.optionId(), m.amountKrw()));
         var items = new ArrayList<Map<String,Object>>();
         var usedFunds = new HashSet<>();
-        var optionalDebits = new HashSet<>();
+        var optionalDebits = new LinkedHashMap<String,Long>();
         var calculationRefs = new HashSet<String>();
         var usedEvidence = new HashSet<String>();
         for (Rule rule : rules) {
@@ -84,7 +85,12 @@ class AnalysisCandidateVerifier {
             require(hold ? funded == 0 : total != null && total == Math.addExact(selected, funded),
                     "실제 출금 총액 불일치");
             if (!hold && !rule.required()) {
-                require(optionalDebits.add(source.get("account_ref")), "선택 출금의 공통 계좌 한도 미검증");
+                String account = (String) source.get("account_ref");
+                Long cap = optionalAccountCaps.get(account);
+                require(account != null && cap != null && cap >= 0, "선택 출금의 공통 계좌 한도 미검증");
+                long previous = optionalDebits.getOrDefault(account, 0L);
+                require(previous <= cap && total <= cap - previous, "선택 출금의 공통 계좌 한도 초과");
+                optionalDebits.put(account, Math.addExact(previous,total));
             }
             var refs = strings(source.get("calculation_refs"));
             var itemEvidence = strings(source.get("evidence_ids"));

@@ -444,7 +444,7 @@ class V5CashflowProjectionTest {
                 "CONFIRMED", true);
         var variableExpense = new ExpenseScheduleRow(52L, 1L, null,
                 ((Number) variable.getFirst()).longValue(), "ONE_TIME", null, LocalDate.parse("2026-12-04"),
-                null, null, "BANK", "MOCK", "ESTIMATED", true);
+                null, null, "BANK", "MOCK", "ESTIMATED", true, "LIVING", null, "변동 생활비 예상");
         var expenseRows=new ArrayList<>(List.of(rent,tel,variableExpense));
         expenseRows.addAll(extraExpenses);
         when(data.expenseSchedules()).thenReturn(expenseRows);
@@ -469,7 +469,7 @@ class V5CashflowProjectionTest {
         var run = UUID.randomUUID();
         var refs = new V5References(1, run, 1, AT);
         var verified = new V5CashflowProjection.VerifiedInputs(NEXT, AT.toLocalDate().plusDays(1),
-                decisions, Map.of(1L, 0L), Set.of(62L), Set.of(), true, true,
+                decisions, Map.of(1L, 0L), AnalysisFinancialInputs.verifiedVariableFlowIds(data, AT.toLocalDate(), NEXT), Set.of(), true, true,
                 Optional.empty(), verifiedSecuritiesFlowIds);
         return service.project(new V5RequestAssembler.Scope(1, run, 1, AT), data, 13L,
                 salaryAmount, refs, verified);

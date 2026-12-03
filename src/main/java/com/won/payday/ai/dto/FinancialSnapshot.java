@@ -166,8 +166,15 @@ public record FinancialSnapshot(
             String confirmationStatus,
             Boolean active,
             String purpose,
-            Long originCashflowId
+            Long originCashflowId,
+            String name
     ) {
+        public ExpenseScheduleRow(Long id, Long paymentAccountId, Long paymentCardId, Long amount, String scheduleType,
+                Integer dayOfMonth, LocalDate expenseDate, LocalDate startDate, LocalDate endDate, String paymentMethod,
+                String sourceType, String confirmationStatus, Boolean active, String purpose, Long originCashflowId) {
+            this(id,paymentAccountId,paymentCardId,amount,scheduleType,dayOfMonth,expenseDate,startDate,endDate,
+                    paymentMethod,sourceType,confirmationStatus,active,purpose,originCashflowId,null);
+        }
         // 기존 독립 생활비 fixture는 목적을 추가하기 전의 생활비 원천이다.
         public ExpenseScheduleRow(Long id, Long paymentAccountId, Long paymentCardId, Long amount, String scheduleType,
                 Integer dayOfMonth, LocalDate expenseDate, LocalDate startDate, LocalDate endDate, String paymentMethod,

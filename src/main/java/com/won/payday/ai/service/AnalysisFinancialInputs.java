@@ -104,7 +104,7 @@ class AnalysisFinancialInputs {
         if (verifiedSecurities == null) return null;
         // 미확인 가용 기존 잔액과 장래 유입은 보수적으로 빼고, 합성 확보금은 일반 경로에서 인정하지 않는다.
         var inputs = new V5CashflowProjection.VerifiedInputs(next, today, batch.decisions(), Map.of(),
-                Set.of(), Set.of(), true, true, Optional.empty(), verifiedSecurities);
+                verifiedVariableFlowIds(data, today, next), Set.of(), true, true, Optional.empty(), verifiedSecurities);
         var living = cashflow.project(scope, data, work.deposit(), work.budget(), refs, inputs);
         var baseline = living.calculation().baseline();
         if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null
@@ -178,7 +178,38 @@ class AnalysisFinancialInputs {
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
-        return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of());
+        // 이미 검산한 급여 출금계좌 한도와 전체 필수 배정 후 선택 예산 중 작은 금액만 허용한다.
+        var caps = new LinkedHashMap<String,Long>();
+        final long optionalRemaining = remaining;
+        debt.projection().accountBudgetCaps().forEach((account, cap) -> caps.put(account, Math.min(cap, optionalRemaining)));
+        return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of(), caps);
+    }
+
+    // 현재 합성 Seed의 명시된 변동생활비 전망 원천만 인정한다.
+    // 고객의 자유 입력 이름이나 일반 일회성 지출을 변동 평균에 포함시키지 않는다.
+    static Set<Long> verifiedVariableFlowIds(FinancialSnapshot data, LocalDate today, LocalDate next) {
+        var ids = new java.util.HashSet<Long>();
+        for (var f : data.plannedCashflows()) {
+            if (!"EXPENSE".equals(f.sourceKind()) || !"MOCK".equals(f.sourceType())
+                    || !"OUT".equals(f.direction()) || !"SCHEDULED".equals(f.status())
+                    || !"ESTIMATED".equals(f.certainty()) || f.expenseScheduleId()==null
+                    || f.expectedProcessingDate()==null || f.expectedProcessingDate().isBefore(today)
+                    || !f.expectedProcessingDate().isBefore(next) || f.amount()==null || f.amount()<=0
+                    || f.paymentAccountId()==null || f.matchedTransactionId()!=null || f.processedAt()!=null
+                    || f.autoTransferId()!=null || f.loanScheduleId()!=null || f.cardBillId()!=null
+                    || f.savingsContractId()!=null) continue;
+            var sources = data.expenseSchedules().stream().filter(e -> Objects.equals(e.id(),f.expenseScheduleId())).toList();
+            if (sources.size()!=1) continue;
+            var e = sources.getFirst();
+            if ("MOCK".equals(e.sourceType()) && "변동 생활비 예상".equals(e.name())
+                    && "ONE_TIME".equals(e.scheduleType()) && "ESTIMATED".equals(e.confirmationStatus())
+                    && Boolean.TRUE.equals(e.active()) && "LIVING".equals(e.purpose())
+                    && "BANK".equals(e.paymentMethod()) && e.paymentCardId()==null && e.originCashflowId()==null
+                    && Objects.equals(e.paymentAccountId(),f.paymentAccountId())
+                    && Objects.equals(e.expenseDate(),f.scheduledDate()) && Objects.equals(e.amount(),f.amount()))
+                ids.add(f.id());
+        }
+        return Set.copyOf(ids);
     }
 
     // 검증 서비스의 일정과 분석 스냅샷이 동일한 원천·회차·금액인지 대조한다.
