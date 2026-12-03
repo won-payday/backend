@@ -64,7 +64,21 @@ class AnalysisFinancialInputs {
 
     static final class MissingComparisonDate extends RuntimeException {}
 
-    record Loaded(V5References.Saved aliases, AnalysisWorkflow.Prepared prepared, String syncId) {}
+    // 내부 진단값. 후보 생성/거래 승인과 구분하며 미확인 원천은 부족액 0원으로 처리하지 않는다.
+    record BudgetShortfall(long selectedKrw, long mandatoryKrw) {
+        BudgetShortfall {
+            if (selectedKrw <= 0 || mandatoryKrw <= selectedKrw)
+                throw new IllegalArgumentException("필수 배정 부족액 범위 오류");
+        }
+        long amountKrw() { return Math.subtractExact(mandatoryKrw, selectedKrw); }
+    }
+    record Loaded(V5References.Saved aliases, AnalysisWorkflow.Prepared prepared, String syncId,
+                  BudgetShortfall shortfall) {
+        Loaded(V5References.Saved aliases, AnalysisWorkflow.Prepared prepared, String syncId) {
+            this(aliases, prepared, syncId, null);
+        }
+    }
+    private record Preparation(AnalysisWorkflow.Prepared prepared, BudgetShortfall shortfall) {}
 
     @Transactional
     public Loaded load(AnalysisRunStore.Work work) {
@@ -80,11 +94,12 @@ class AnalysisFinancialInputs {
         var proof = mydata.requireVerifiedSync(owner);
         if (!proof.syncId().equals(batch.syncId())) return new Loaded(work.aliases(), null, null);
         var scheduled = securities.read(owner, proof, planned.findAllOwnedByUserId(owner));
-        var prepared = prepare(work, scope, snapshot, refs, batch, scheduled);
-        return new Loaded(refs.save(), prepared, batch.syncId());
+        var result = prepare(work, scope, snapshot, refs, batch, scheduled);
+        return new Loaded(refs.save(), result == null ? null : result.prepared(), batch.syncId(),
+                result == null ? null : result.shortfall());
     }
 
-    private AnalysisWorkflow.Prepared prepare(AnalysisRunStore.Work work, Scope scope, FinancialSnapshot data,
+    private Preparation prepare(AnalysisRunStore.Work work, Scope scope, FinancialSnapshot data,
                                                V5References refs, VerifiedTransactionReader.Batch batch,
                                                List<ScheduledSecuritiesTransfers.Schedule> scheduled) {
         var today = scope.asOf().atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate();
@@ -107,18 +122,14 @@ class AnalysisFinancialInputs {
                 verifiedVariableFlowIds(data, today, next), Set.of(), true, true, Optional.empty(), verifiedSecurities);
         var living = cashflow.project(scope, data, work.deposit(), work.budget(), refs, inputs);
         var baseline = living.calculation().baseline();
-        if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null
-                || baseline.mandatoryNeedKrw() > work.budget()) return null;
+        if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null) return null;
         var recurringSaving = V5SavingInvestmentAnalysis.mandatorySavings(data, refs, living, today, next, salary.accountId());
         if (recurringSaving == null) return null;
         var recurring = new ArrayList<>(recurringInvestment);
         recurring.addAll(recurringSaving);
-        long remaining = work.budget() - baseline.mandatoryNeedKrw();
-        for (var transfer : recurring) {
-            long debit = amount(transfer.get("new_allocation_krw"));
-            if (debit > remaining) return null;
-            remaining -= debit;
-        }
+        // 원금 부족 여부와 관계없이 기존 필수 배정을 끝까지 검증한다.
+        long mandatory = baseline.mandatoryNeedKrw();
+        for (var transfer : recurring) mandatory = Math.addExact(mandatory, amount(transfer.get("new_allocation_krw")));
         var context = row("run_id", scope.runId().toString(), "snapshot_id", work.snapshot().toString(),
                 "revision", scope.dataVersion(), "data_version", scope.dataVersion(),
                 "contract_version", "5.0.0-review", "calculation_policy_version", SELECTED_PRINCIPAL_POLICY,
@@ -129,6 +140,13 @@ class AnalysisFinancialInputs {
         // 약정 의무의 검증된 합계가 생활비 계산의 대출 부분과 일치해야 한다.
         if (!Objects.equals(debt.projection().mandatoryNewKrw(),
                 Math.subtractExact(baseline.mandatoryNeedKrw(), baseline.newLivingNeedKrw()))) return null;
+        // 부족액을 확정하려면 정상 경로와 동일하게 대출 의무와 재원을 검증해야 한다.
+        var required = requiredOptions(row("obligations", debt.obligations(), "existing_funds", living.existingFunds()),
+                baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
+        if (required == null) return null;
+        if (mandatory > work.budget())
+            return new Preparation(null, new BudgetShortfall(work.budget(), mandatory));
+        long remaining = Math.subtractExact(work.budget(), mandatory);
         // 이미 검증한 필수 저축·투자 KEEP까지 차감한 금액으로 선택 옵션을 최초 계산한다.
         var saving = investments.prepare(scope, data, refs, context, living, work.deposit(), remaining);
         var money = new LinkedHashMap<>(living.factFields());
@@ -147,8 +165,6 @@ class AnalysisFinancialInputs {
         var combined = new LinkedHashMap<>(sections.serverFactPack());
         var funds = rows(combined.get("existing_funds")).stream()
                 .collect(Collectors.toUnmodifiableMap(f -> (String) f.get("earmark_ref"), Function.identity()));
-        var required = requiredOptions(combined, baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
-        if (required == null) return null;
         var options = new ArrayList<>(required);
         options.addAll(recurring);
         combined.put("global_constraints", recurring.stream().map(o ->
@@ -184,7 +200,7 @@ class AnalysisFinancialInputs {
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
-        return new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of(), caps);
+        return new Preparation(new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of(), caps), null);
     }
 
     // 현재 합성 Seed의 명시된 변동생활비 전망 원천만 인정한다.
