@@ -55,7 +55,7 @@ class V5ReservationProjectionTest {
         var expected = expected();
         var account = object(expected.get("salaryAccount"));
         var inputs = object(expected.get("p01ReservationInputs"));
-        var reservation = object(object(expected.get("reservations")).get("P01"));
+        var reservation = Map.<String,Object>of("key", "P01-RES-SAVE", "remainingAmount", 250000L, "sourceType", "UNKNOWN");
         long balance = amount(account, "balance");
         long reserved = amount(reservation, "remainingAmount");
         String key = (String) reservation.get("key");
@@ -110,7 +110,7 @@ class V5ReservationProjectionTest {
     void approvedSyntheticReservationIsConditional() throws Exception {
         var result = project(0, 0, false, true);
         var row = result.existingFunds().getFirst();
-        var expected = object(object(expected().get("reservations")).get("P01"));
+        var expected = Map.<String,Object>of("remainingAmount", 250000L);
         assertEquals("conditional", row.get("certainty"));
         assertEquals(amount(expected, "remainingAmount"), amount(row, "remaining_krw"));
         assertFalse(result.unresolved());

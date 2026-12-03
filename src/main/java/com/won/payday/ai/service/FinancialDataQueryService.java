@@ -35,8 +35,6 @@ import com.won.payday.product.repository.ProductTermsRepository;
 import com.won.payday.product.repository.SavingsBenefitRepository;
 import com.won.payday.product.repository.FinancialProductRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
-import com.won.payday.allocation.repository.FundReservationRepository;
-import com.won.payday.allocation.repository.AllocationItemFundingRepository;
 import com.won.payday.product.repository.ProductScoreEvidenceRepository;
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -80,8 +78,6 @@ public class FinancialDataQueryService {
     private final SavingsBenefitRepository savingsBenefitRepository;
     private final FinancialProductRepository financialProductRepository;
     private final FinanceConnectionRepository financeConnectionRepository;
-    private final FundReservationRepository fundReservationRepository;
-    private final AllocationItemFundingRepository allocationItemFundingRepository;
     private final ProductScoreEvidenceRepository productScoreEvidenceRepository;
 
     /** 로그인 고객 ID는 서버 인증에서 전달한다. 과거 시점의 잔액 복원 기능은 아니다. */
@@ -551,29 +547,9 @@ public class FinancialDataQueryService {
                 e.getTermsVersion(),
                 e.getConsentExpiresAt()
         )).toList();
-        var fundReservations = fundReservationRepository.findAllOwnedByUserId(userId).stream().map(e -> new FundReservationRow(
-                e.getId(),
-                e.getAccountId(),
-                e.getPlannedCashflowId(),
-                e.getReservationKey(),
-                enumName(e.getPurpose()),
-                e.getReservedAmount(),
-                e.getRemainingAmount(),
-                enumName(e.getStatus()),
-                enumName(e.getSourceType()),
-                e.getEvidenceJson(),
-                e.getAsOf()
-        )).toList();
-        var allocationItemFundings = allocationItemFundingRepository.findAllOwnedByUserId(userId).stream().map(e -> new AllocationItemFundingRow(
-                e.getId(),
-                e.getItemId(),
-                e.getReservationId(),
-                e.getSourceItemId(),
-                e.getAmount(),
-                e.getConsumedAmount(),
-                e.getReleasedAmount(),
-                e.getCreatedAt()
-        )).toList();
+        // Compatibility fields for old wire schema; no persistent or reusable funding.
+        List<FundReservationRow> fundReservations = List.of();
+        List<AllocationItemFundingRow> allocationItemFundings = List.of();
         var productScoreEvidence = productScoreEvidenceRepository.findAllById(securitiesHoldings.stream().map(SecuritiesHoldingRow::scoreEvidenceId).filter(Objects::nonNull).distinct().toList()).stream().map(e -> new ProductScoreEvidenceRow(
                 e.getId(),
                 e.getProductId(),
@@ -644,11 +620,6 @@ public class FinancialDataQueryService {
 
         // 최신 v2.1 참조: 고객 범위와 현재 버전, 공개 점수 근거를 원천과 대조한다.
         assertReferences("payday_setting.living_account_id", paydaySettings.stream().map(PaydaySettingRow::livingAccountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
-        assertReferences("fund_reservation.account_id", fundReservations.stream().map(FundReservationRow::accountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
-        assertReferences("fund_reservation.planned_cashflow_id", fundReservations.stream().map(FundReservationRow::plannedCashflowId).toList(), plannedCashflows.stream().map(PlannedCashflowRow::id).toList());
-        assertReferences("allocation_item_funding.item_id", allocationItemFundings.stream().map(AllocationItemFundingRow::itemId).toList(), allocationItems.stream().map(AllocationItemRow::id).toList());
-        assertReferences("allocation_item_funding.source_item_id", allocationItemFundings.stream().map(AllocationItemFundingRow::sourceItemId).toList(), allocationItems.stream().map(AllocationItemRow::id).toList());
-        assertReferences("allocation_item_funding.reservation_id", allocationItemFundings.stream().map(AllocationItemFundingRow::reservationId).toList(), fundReservations.stream().map(FundReservationRow::id).toList());
         assertReferences("securities_holding.score_evidence_id", securitiesHoldings.stream().map(SecuritiesHoldingRow::scoreEvidenceId).toList(), productScoreEvidence.stream().map(ProductScoreEvidenceRow::id).toList());
         assertReferences("allocation_execution.plan_id", allocationExecutions.stream().map(AllocationExecutionRow::planId).toList(), allocationPlans.stream().map(AllocationPlanRow::id).toList());
         var evidenceById = new HashMap<Long, ProductScoreEvidenceRow>();
@@ -759,8 +730,6 @@ public class FinancialDataQueryService {
             }
         }
         rejectFuture(financeConnections.stream().map(FinanceConnectionRow::updatedAt).toList(), dataAsOf);
-        rejectFuture(fundReservations.stream().map(FundReservationRow::asOf).toList(), dataAsOf);
-        rejectFuture(allocationItemFundings.stream().map(AllocationItemFundingRow::createdAt).toList(), dataAsOf);
         rejectFuture(allocationPlans.stream().map(AllocationPlanRow::appliedAt).toList(), dataAsOf);
         rejectFuture(allocationExecutions.stream().map(AllocationExecutionRow::acceptedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::requestedAt).toList(), dataAsOf);

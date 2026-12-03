@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 import com.won.payday.account.repository.SavingsDepositRepository;
-import com.won.payday.allocation.repository.FundReservationRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
 import com.won.payday.mydata.repository.FinanceSyncRepository;
 import com.won.payday.payday.repository.PaydaySettingRepository;
@@ -113,7 +112,6 @@ class SeedJpaReadIntegrationTest {
     @Autowired SecuritiesHoldingRepository holdings;
     @Autowired ProductTermsRepository terms;
     @Autowired SavingsDepositRepository deposits;
-    @Autowired FundReservationRepository reservations;
     @Autowired FinanceConnectionRepository connections;
     @Autowired FinanceSyncRepository syncs;
     @Autowired PaydaySettingRepository settings;
@@ -129,7 +127,7 @@ class SeedJpaReadIntegrationTest {
     @Autowired V5JsonSchemaValidator schema;
 
     @Test
-    @DisplayName("Hibernate 재기동 후 v2.1 Seed의 41개 테이블 및 총 515행 검증")
+    @DisplayName("Hibernate 재기동 후 v2.1 Seed의 39개 테이블 및 총 551행 검증")
     void seededTableCounts() {
         assertEquals("payday_seed_review", jdbc.queryForObject("SELECT current_database()", String.class));
         var tables = jdbc.queryForList(
@@ -217,22 +215,11 @@ class SeedJpaReadIntegrationTest {
     }
 
     @Test
-    @DisplayName("기존 확보금 및 위험등급 점수 근거의 소유권과 원본 상태를 보존한다")
+    @DisplayName("제거된 확보금 테이블 부재 및 위험등급 근거 소유권 검증")
     void readsExistingFundsAndScoreEvidence() {
         long p01 = users.findByLoginId("P01").orElseThrow().getId();
         long p04 = users.findByLoginId("P04").orElseThrow().getId();
-        for (String persona : EXPECTED.reservations().keySet()) {
-            long user = users.findByLoginId(persona).orElseThrow().getId();
-            var expected = EXPECTED.reservations().get(persona);
-            var funds = reservations.findAllOwnedByUserId(user);
-            assertEquals(1, funds.size());
-            var fund = funds.getFirst();
-            assertEquals(expected.key(), fund.getReservationKey());
-            assertEquals(expected.remainingAmount(), fund.getRemainingAmount().longValue());
-            assertEquals(expected.sourceType(), fund.getSourceType().name());
-            long other = user == p01 ? p04 : p01;
-            assertTrue(reservations.findOwnedById(fund.getId(), other).isEmpty());
-        }
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('fund_reservation','allocation_item_funding')", Long.class));
         assertEquals(EXPECTED.scoreEvidence().size(), scoreEvidence.count());
         var ownedHoldings = holdings.findAllOwnedByUserId(p01);
         assertEquals(EXPECTED.holdingEvidence().keySet(),
@@ -250,7 +237,7 @@ class SeedJpaReadIntegrationTest {
         }
         // TODO: 기대값 팀 확인 필요 — 신규 점수 계산 정책의 독립 검산은 #56/#58에서 수행.
         // 현재는 validation.json에 명시된 상품별 저장 점수만 대조한다.
-        assertTrue(connections.findAllOwnedByUserId(p04).stream().anyMatch(c -> "NOT_CONNECTED".equals(c.getStatus().name())));
+        assertTrue(connections.findAllOwnedByUserId(p04).isEmpty());
     }
 
     @Test
@@ -274,9 +261,8 @@ class SeedJpaReadIntegrationTest {
             var refs=new V5References(id,scope.runId(),1L,asOf);
             if ("P02".equals(persona) || "P05".equals(persona)) {
                 var result=debtProjection.project(scope,data,refs,next,null);
-                assertEquals(c09.get("P02".equals(persona)?"successEmpty":"failed"),result.lookup().name());
-                if ("P02".equals(persona)) assertEquals(0L,result.mandatoryNewKrw());
-                else assertNull(result.mandatoryNewKrw());
+                assertEquals(c09.get("successEmpty"),result.lookup().name());
+                assertEquals(0L,result.mandatoryNewKrw());
                 assertTrue(result.quotes().isEmpty());
                 continue;
             }
@@ -312,7 +298,7 @@ class SeedJpaReadIntegrationTest {
     }
 
     @Test
-    @DisplayName("P01/P04 적금 실제 원천·합성 확보금·우대 검산과 CALC 입력을 연결한다")
+    @DisplayName("P01/P04 기존 확보금 없이 적금 원천·우대 검산과 CALC 입력을 연결한다")
     void readsAndProjectsSavingInvestment() throws Exception {
         var at=OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
         var today=at.toLocalDate();
@@ -336,11 +322,11 @@ class SeedJpaReadIntegrationTest {
             var run=UUID.randomUUID();
             var scope=new V5RequestAssembler.Scope(owner,run,1L,at);
             var refs=new V5References(owner,run,1L,at);
-            var synthetic=Optional.of(new com.won.payday.ai.service.V5ReservationProjection.SyntheticScope(owner,persona+"-20261125",at));
+            var synthetic=Optional.<com.won.payday.ai.service.V5ReservationProjection.SyntheticScope>empty();
             var funds=assembler.existingFunds(scope,data,salary.id(),refs,synthetic);
             assertFalse(funds.unresolved(),persona);
-            var fund=funds.existingFunds().getFirst();
-            long reserved=((Number)fund.get("remaining_krw")).longValue();
+            assertTrue(funds.existingFunds().isEmpty());
+            long reserved=0L;
             var accountRef=refs.ref("bank",salary.accountId());
             var flowRef=refs.ref("flow",flow.id());
             long budget = salary.amount();
@@ -387,7 +373,7 @@ class SeedJpaReadIntegrationTest {
             assertEquals(expectedBonus,((Number)effect.get("amount_krw")).longValue());
             assertEquals("CONDITIONAL",keep.get("validation_status"));
             assertEquals("PRE_TAX",effect.get("tax_basis"));
-            if("P04".equals(persona))assertNull(result.currentAssetScore().get("score"));
+            // P04 now has an empty, successfully queried securities account; asset scoring is verified separately.
             assertFalse(schema.writeJson(result.savingInvestment()).contains(persona+"-"));
             // #55와 #56을 공통 FACT_PACK에 함께 결합하고 실제 analyze 조립/형식/근거 검증까지 통과한다.
             var facts = new java.util.LinkedHashMap<String,Object>();
@@ -434,9 +420,7 @@ class SeedJpaReadIntegrationTest {
             assertEquals(1, savingOptions.size(), "동일 적금 유지 후보는 한 번만 전달");
             var combinedKeep = savingOptions.getFirst();
             var funding = ((List<?>) combinedKeep.get("existing_funding")).stream().map(o -> (Map<?,?>) o).toList();
-            assertEquals(1, funding.size());
-            assertEquals(fund.get("earmark_ref"), funding.getFirst().get("earmark_ref"));
-            assertEquals(reserved, ((Number) funding.getFirst().get("amount_krw")).longValue());
+            assertTrue(funding.isEmpty());
             assertEquals(expectedNew, ((Number) combined.get("discretionary_krw")).longValue());
             assertEquals(mandatory, ((Number) ((Map<?,?>) combined.get("facts")).get("mandatory_need_krw")).longValue());
             var request = assembler.analyze(scope,data,salary.id(),budget,context,refs,sections,List.of(),synthetic);
@@ -514,10 +498,10 @@ class SeedJpaReadIntegrationTest {
             assertNull(result.savingInvestment().get("securities_orders"));
             var rawRefs=new V5References(owner,run,1L,at);
             var raw=assembler.existingFunds(scope,data,salary.id(),rawRefs,Optional.empty());
-            assertTrue(raw.unresolved(),persona);
-            assertNull(raw.existingFunds().getFirst().get("remaining_krw"));
+            assertFalse(raw.unresolved(),persona);
+            assertTrue(raw.existingFunds().isEmpty());
             var unresolved=new com.won.payday.ai.service.LivingCashflowCalculator.Scenario("baseline","unknown",null,null,null,null,null,null,null,List.of(),List.of());
-            var blocked=new V5CashflowProjection.Projection(new com.won.payday.ai.service.LivingCashflowCalculator.Result(unresolved,unresolved,List.of("테스트 미확인 확보금")),
+            var blocked=new V5CashflowProjection.Projection(new com.won.payday.ai.service.LivingCashflowCalculator.Result(unresolved,unresolved,List.of("테스트 미확인 원천")),
                     Map.of("allocation_budget_krw",budget),List.of(),raw.existingFunds(),List.of(),List.of(),List.of(),"cashflow-mean-max-v1");
             var noOption=savingAnalysis.prepare(scope,data,rawRefs,context,blocked,salary.id());
             assertTrue(noOption.options().isEmpty());

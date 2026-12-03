@@ -79,8 +79,5 @@ public final class FinanceEnums {
     public enum FinanceConnectionStatus { CONNECTED, NOT_CONNECTED, REVOKED, UNKNOWN }
     public enum AnalysisSessionStatus { RUNNING, NEEDS_INPUT, READY, BLOCKED, FAILED }
     public enum NotificationStatus { PENDING, SENT, FAILED, SUPPRESSED }
-    public enum ReservationStatus { ACTIVE, RELEASED, USED, UNKNOWN }
-    public enum ReservationPurpose { LIVING, EXTRA_CASH, DEBT, SAVING, OTHER }
-    public enum ReservationSource { CUSTOMER_CONFIRMED, MOCK_BANK, UNKNOWN }
     public enum PersonaRole { PUDDING, WIBEE, DOOJI }
 }

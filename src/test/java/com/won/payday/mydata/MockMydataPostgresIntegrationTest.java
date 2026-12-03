@@ -346,6 +346,11 @@ class MockMydataPostgresIntegrationTest {
     @DisplayName("부분 실패 재조회와 철회 이후 접근 차단을 검증한다")
     void partialRetryAndRevocation() throws Exception {
         Customer p04=customer("P04"),p05=customer("P05");
+        // Active personas are normal-demo sources. Inject old exception conditions only inside this rollback test.
+        assertEquals(4,jdbc.update("UPDATE finance_sync SET lookup_status='NOT_CONNECTED',data_as_of=NULL,result_count=NULL,all_pages_fetched=false,response_code=NULL,error_code=NULL WHERE user_id=? AND endpoint_code LIKE 'SEC-%'",p04.id()));
+        assertEquals(3,jdbc.update("UPDATE finance_sync SET lookup_status='FAILED',data_as_of=NULL,result_count=NULL,all_pages_fetched=false,response_code=NULL,error_code='MOCK_TIMEOUT' WHERE user_id=? AND endpoint_code IN ('BANK-008','BANK-009','BANK-010')",p05.id()));
+        assertEquals(1,jdbc.update("UPDATE finance_sync SET lookup_status='PARTIAL',all_pages_fetched=false,response_code='MOCK_PARTIAL' WHERE user_id=? AND endpoint_code='WOORICARD'",p05.id()));
+        em.clear();
         String p04Id=start(p04,all(p04),"initial");
         var s04=data(read(p04,"/syncs/"+p04Id,200));
         assertEquals("NOT_CONNECTED",scope(s04,"SECURITIES:ACCOUNT").get("status"));

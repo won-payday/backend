@@ -141,13 +141,7 @@ public class V5CashflowProjection {
         if (livingId == null) reasons.add("생활비 계좌 미설정");
         else if (!bank.containsKey(livingId)) throw new IllegalStateException("생활비 계좌 소유권 불일치");
 
-        // 이전 계획이 실제 해제·완료됐는지 확인되지 않으면 잔액을 자유재원으로 사용하지 않는다.
-        for (var item : snapshot.currentAllocationItems()) {
-            if (!Set.of("EXECUTED", "CANCELLED", "RELEASED").contains(item.status())) {
-                reasons.add("이전 계획의 미실행 재원 확인 필요");
-                break;
-            }
-        }
+        // 첫 급여 MVP: 이전 계획의 미실행 재원 연계는 범위 밖이다.
 
         Map<String, Long> reservedByAccount = new HashMap<>();
         Map<String, Long> reservedByFlow = new HashMap<>();
@@ -173,7 +167,6 @@ public class V5CashflowProjection {
         Set<Long> neededAccounts = new LinkedHashSet<>();
         neededAccounts.add(salary.accountId());
         if (livingId != null) neededAccounts.add(livingId);
-        neededAccounts.addAll(verified.confirmedPriorFree().keySet());
 
         Map<Long, Long> paidByFlow = matchedPayments(snapshot, transactions, planned, asOf, reasons);
         Map<Long, PlannedCashflowRow> billFlows = new HashMap<>();
@@ -203,7 +196,7 @@ public class V5CashflowProjection {
             if (f.loanScheduleId() != null && f.expectedProcessingDate() != null
                     && f.expectedProcessingDate().isBefore(verified.nextPayday()))
                 representedLoans.add(f.loanScheduleId());
-            if ("IN".equals(f.direction()) && !verified.verifiedInflowIds().contains(f.id())) continue;
+            if ("IN".equals(f.direction())) continue;
             LocalDate due = f.expectedProcessingDate();
             if (due != null && !due.isBefore(verified.nextPayday())) continue;
             if ("PAID".equals(f.status())) {
@@ -430,20 +423,9 @@ public class V5CashflowProjection {
             // #24와 같은 원천 근거를 사용하여 가명표 내 중복 정의를 방지한다.
             var ev = refs.evidence(ref, known ? "MOCK_BANK" : "UNKNOWN", refs.day(a.balanceAsOf()),
                     known ? "confirmed" : "unknown", "입출금 계좌 조회");
-            Long free = null;
-            if (known && Boolean.FALSE.equals(a.isMinus()) && a.balanceAsOf().isEqual(scope.asOf())
-                    && a.balance() != null && a.withdrawableAmount() != null) {
-                long salaryAmount = Objects.equals(id, salary.accountId()) ? salary.amount() : 0L;
-                long physical = Math.min(a.balance(), a.withdrawableAmount());
-                long remaining = Math.subtractExact(Math.subtractExact(physical, salaryAmount),
-                        reservedByAccount.getOrDefault(ref, 0L));
-                Long prior = verified.confirmedPriorFree().get(id);
-                if (prior == null && remaining == 0) prior = 0L;
-                if (remaining >= 0 && prior != null && prior >= 0 && prior <= remaining) {
-                    free = Math.addExact(prior, Objects.equals(id, salary.accountId()) ? salaryAmount - budget : 0L);
-                }
-            }
-            if (free == null) reasons.add("계좌 잔액에서 급여와 기존 목적성 재원을 분리 확인해야 합니다.");
+            // 잔액 자체는 조회·실행 검증에만 이용한다. 선택 원금 밖의 돈은 생활비 재원 0원.
+            Long free = known && Boolean.FALSE.equals(a.isMinus()) ? 0L : null;
+            if (free == null) reasons.add("전망 계좌 조회·통화·상태 미확인");
             List<String> accountEvidence = new ArrayList<>(ev);
             if (Objects.equals(id, salary.accountId())) accountEvidence.addAll(salaryEv);
             accounts.add(new Account(ref, free, accountEvidence));

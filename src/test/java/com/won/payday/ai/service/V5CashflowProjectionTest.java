@@ -71,7 +71,7 @@ class V5CashflowProjectionTest {
     }
 
     @Test
-    @DisplayName("P01 기존 확보금·카드 청구·예정 지급을 가명표로 연결하고 중복 없이 검산한다")
+    @DisplayName("P01 선택 원금·카드 청구·예정 지급을 중복 없이 검산한다")
     void p01ProjectionUsesIndependentExpectations() throws Exception {
         var result = project(seedCardInclusion(), false);
         var expected = fixture("expected-results.json", "P01-CASH", "expected");
@@ -80,8 +80,8 @@ class V5CashflowProjectionTest {
         assertEquals(amount(expected, "livingReserve"),
                 ((Number) result.factFields().get("baseline_cash_need_krw")).longValue());
         assertEquals("cashflow-mean-max-v1", result.forecastPolicyRef());
-        assertEquals("conditional", result.calculation().baseline().certainty());
-        assertEquals("conditional", result.existingFunds().getFirst().get("certainty"));
+        assertEquals("estimated", result.calculation().baseline().certainty());
+        assertTrue(result.existingFunds().isEmpty());
         assertEquals(amount(savingExpected, "newAllocation"),
                 ((Number) result.optionalSavings().getFirst().get("new_required_krw")).longValue());
         assertEquals(1L, result.obligations().stream().filter(x -> "CARD".equals(x.get("kind"))).count());
@@ -273,7 +273,7 @@ class V5CashflowProjectionTest {
     }
 
     @Test
-    @DisplayName("다음 급여일 이후의 원천 적금을 앞당겨도 확인된 확보금을 한 번만 차감한다")
+    @DisplayName("다음 급여일 이후의 원천 적금을 앞당겨도 기존 잔액을 차감하지 않는다")
     void laterSavingOverridePreservesExistingFunding() throws Exception {
         var saving=fixture("case-inputs.json","S03","inputs");
         var expected=fixture("expected-results.json","S03","expected");
@@ -292,7 +292,7 @@ class V5CashflowProjectionTest {
         assertEquals(newly,((Number)other.get("new_required_krw")).longValue());
         assertEquals(baseline.calculation().baseline().mandatoryNeedKrw()+newly,
                 result.calculation().baseline().mandatoryNeedKrw());
-        assertEquals(amount(saving,"existingReserved"),((Number)result.existingFunds().getFirst().get("remaining_krw")).longValue());
+        assertTrue(result.existingFunds().isEmpty());
     }
 
     private Boolean seedCardInclusion() throws Exception {
@@ -332,11 +332,10 @@ class V5CashflowProjectionTest {
         var seed = resource("v2.1/seed-read-expected.json");
         var inputs = (Map<?, ?>) seed.get("p01ReservationInputs");
         var balance = (Map<?, ?>) seed.get("salaryAccount");
-        var reserve = (Map<?, ?>) ((Map<?, ?>) seed.get("reservations")).get("P01");
+
         var p01 = fixture("case-inputs.json", "P01-CASH", "inputs");
-        long salaryAmount = amount(inputs, "salaryAmount"), reserved = amount(reserve, "remainingAmount");
+        long salaryAmount = amount(inputs, "salaryAmount");
         String occurrence = (String) inputs.get("plannedCashflowOccurrenceKey");
-        String key = (String) reserve.get("key");
         var data = mock(FinancialSnapshot.class);
         when(data.userId()).thenReturn(1L);
         when(data.dataAsOf()).thenReturn(AT);
@@ -409,17 +408,12 @@ class V5CashflowProjectionTest {
         if (pendingMatch) when(data.transactionMatches()).thenReturn(List.of(
                 new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,
                         60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT)));
-        when(data.fundReservations()).thenReturn(List.of(new FundReservationRow(70L, 1L, 64L,
-                key, "SAVING", reserved, reserved, "ACTIVE", laterSaving?"MOCK_BANK":(String) reserve.get("sourceType"),
-                schema.writeJson(laterSaving?Map.of("actualBankOrCustomerConfirmation",true):Map.of("source", "SYNTHETIC_PROFILE", "snapshotId", "P01-20261125",
-                        "sourceIds", List.of(key), "matchedOccurrenceKey", occurrence,
-                        "scheduledNominalDate", "2026-12-05", "scheduledDate", "2026-12-07",
-                        "expectedProcessingDate", "2026-12-07", "actualBankOrCustomerConfirmation", false)), AT)));
+        when(data.fundReservations()).thenReturn(List.of());
         var run = UUID.randomUUID();
         var refs = new V5References(1, run, 1, AT);
         var verified = new V5CashflowProjection.VerifiedInputs(NEXT, AT.toLocalDate().plusDays(1),
                 decisions, Map.of(1L, 0L), Set.of(62L), Set.of(), true, true,
-                Optional.of(new V5ReservationProjection.SyntheticScope(1L, "P01-20261125", AT)));
+                Optional.empty());
         return service.project(new V5RequestAssembler.Scope(1, run, 1, AT), data, 13L,
                 salaryAmount, refs, verified);
     }

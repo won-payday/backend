@@ -39,10 +39,10 @@ import org.hibernate.type.SqlTypes;
     "(status IN ('PENDING', 'PARTIALLY_EXECUTED', 'EXECUTED', 'DEFERRED', 'FAILED', 'CANCELLED'))" + " AND " +
     "(execution_timing IN ('KEEP', 'WAIT', 'NOW'))" + " AND " +
     "(quote_id IS NULL OR loan_id IS NOT NULL)" + " AND " +
-    "(execution_total_amount >= planned_amount)" + " AND " +
+    "(execution_total_amount = planned_amount)" + " AND " +
     "(purpose <> 'EXTRA_CASH_RESERVE' OR (category = 'CASH_BUFFER' AND payment_account_id IS NOT NULL AND execution_timing = 'KEEP'))" + " AND " +
     "(purpose <> 'SECURITIES_DEPOSIT' OR (category = 'INVESTMENT' AND securities_account_id IS NOT NULL AND loan_id IS NULL AND savings_contract_id IS NULL AND quote_id IS NULL))" + " AND " +
-    "(planned_amount >= 0 AND (planned_amount > 0 OR purpose = 'REQUIRED_PAYMENT'))" + " AND " +
+    "(planned_amount > 0)" + " AND " +
     "(execution_total_amount > 0)" + " AND " +
     "(purpose IN ('LIVING_RESERVE','REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','EXTRA_CASH_RESERVE','SECURITIES_DEPOSIT','CASH_HOLD'))" + " AND " +
     "(purpose NOT IN ('LIVING_RESERVE','EXTRA_CASH_RESERVE','CASH_HOLD') OR (execution_timing = 'KEEP' AND scheduled_date IS NULL))" + " AND " +
