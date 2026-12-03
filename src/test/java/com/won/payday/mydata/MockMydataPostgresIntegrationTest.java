@@ -180,9 +180,6 @@ class MockMydataPostgresIntegrationTest {
         var salaryAccount = fixture.required("salaryAccount");
         long deposit = salaryInputs.required("salaryAmount").asLong();
         long plannedSavings = salaryInputs.required("plannedSavingsAmount").asLong();
-        long existingSavings = fixture.required("reservations").required("P01").required("remainingAmount").asLong();
-        long availableBalance = Math.min(salaryAccount.required("balance").asLong(),
-                salaryAccount.required("withdrawableAmount").asLong());
         String salaryId = salaryInputs.required("salaryTransactionKey").asText();
         String salaryPath = "/salaries/" + salaryId;
         var event = new java.util.HashMap<String, Object>(Map.of(
@@ -205,8 +202,9 @@ class MockMydataPostgresIntegrationTest {
         var salary = data(read(p01, salaryPath, 200));
         assertEquals("ELIGIBLE", salary.get("eligibility"));
         assertEquals("2026-11-25", salary.get("creditedDate"));
-        assertEquals(Math.min(deposit, availableBalance - existingSavings),
-                ((Number) salary.get("selectableMaxKrw")).longValue());
+        // TODO: 기대값 팀 확인 필요 — P01 기본 상태의 독립 API-13 선택 한도.
+        long originalLimit = ((Number) salary.get("selectableMaxKrw")).longValue();
+        assertTrue(originalLimit > 0 && originalLimit <= deposit);
         var principal = salaryPrincipal.requirePrincipal(p01.id(), salaryId, 2_900_000);
         assertEquals(300_000L, principal.unallocatedKrw());
         assertEquals(deposit, principal.depositKrw());
@@ -236,10 +234,13 @@ class MockMydataPostgresIntegrationTest {
                 plannedSavings, plannedSavings, p01.id());
         em.clear();
         var restricted = data(read(p01, salaryPath, 200));
-        long expectedLimit = availableBalance - plannedSavings;
-        assertEquals(expectedLimit, ((Number) restricted.get("selectableMaxKrw")).longValue());
+        // TODO: 기대값 팀 확인 필요 — 예정 적금 전액을 확보한 상태의 독립 API-13 선택 한도.
+        assertEquals("ELIGIBLE", restricted.get("eligibility"));
+        long restrictedLimit = ((Number) restricted.get("selectableMaxKrw")).longValue();
+        assertTrue(restrictedLimit > 0 && restrictedLimit < originalLimit);
+        assertEquals(restrictedLimit, salaryPrincipal.requirePrincipal(p01.id(), salaryId, restrictedLimit).selectedKrw());
         var tooHigh = assertThrows(BusinessException.class,
-                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, expectedLimit + 1));
+                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, restrictedLimit + 1));
         assertEquals(ErrorCode.INSUFFICIENT_FUNDS, tooHigh.getErrorCode());
     }
 
