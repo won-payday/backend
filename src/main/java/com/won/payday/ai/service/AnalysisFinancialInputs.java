@@ -129,7 +129,8 @@ class AnalysisFinancialInputs {
         // 약정 의무의 검증된 합계가 생활비 계산의 대출 부분과 일치해야 한다.
         if (!Objects.equals(debt.projection().mandatoryNewKrw(),
                 Math.subtractExact(baseline.mandatoryNeedKrw(), baseline.newLivingNeedKrw()))) return null;
-        var saving = investments.prepare(scope, data, refs, context, living, work.deposit());
+        // 이미 검증한 필수 저축·투자 KEEP까지 차감한 금액으로 선택 옵션을 최초 계산한다.
+        var saving = investments.prepare(scope, data, refs, context, living, work.deposit(), remaining);
         var money = new LinkedHashMap<>(living.factFields());
         money.put("available_allocation_krw", work.budget());
         money.put("current_asset_score", saving.currentAssetScore());

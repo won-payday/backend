@@ -219,6 +219,12 @@ public class V5SavingInvestmentAnalysis {
 
     public Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
                             Map<String,Object> context,V5CashflowProjection.Projection cashflow,long salaryId) {
+        return prepare(scope,data,refs,context,cashflow,salaryId,null);
+    }
+
+    public Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
+                            Map<String,Object> context,V5CashflowProjection.Projection cashflow,long salaryId,
+                            Long finalOptionalBudget) {
         assembler.registerSources(scope,data,refs);
         validateContext(scope,refs,context);
         if(cashflow==null) throw new IllegalStateException("기존 현금흐름 검산 누락");
@@ -304,6 +310,7 @@ public class V5SavingInvestmentAnalysis {
         Long mandatory=cashflow.calculation().baseline().mandatoryNeedKrw();
         Long optional=!cashflow.calculation().unresolved()&&money(budget)&&budget<=salary.amount()
                 &&money(mandatory)&&mandatory<=budget?budget-mandatory:null;
+        optional = boundedOptionalBudget(optional,finalOptionalBudget,cashflow.selectedPrincipalOnly());
         // 현재 설정의 급여 출금계좌와 실제 선택 급여가 일치하는 경우에만 후보 예산을 인정한다.
         if(data.paydaySettings().size()!=1||!Objects.equals(data.paydaySettings().getFirst().salaryAccountId(),salary.accountId())) optional=null;
         List<Map<String,Object>> calculations=new ArrayList<>(),options=new ArrayList<>();
@@ -550,6 +557,14 @@ public class V5SavingInvestmentAnalysis {
         var comparison=calculator.bonusDifference(deposits,maturity,baseRate,bonusRate,basis,true);
         return comparison.bonusDifference()==null?List.of():List.of(effect("BONUS_INTEREST",comparison.bonusDifference(),
                 comparisonEndDay,"PRE_TAX","conditional",evidence));
+    }
+
+    // 최신 선택 급여 경로는 모든 필수 KEEP을 차감한 서버 예산 없이는 선택 옵션을 생성하지 않는다.
+    static Long boundedOptionalBudget(Long initial,Long finalBudget,boolean selectedPrincipalOnly) {
+        if(initial==null || initial<0) return null;
+        if(finalBudget==null) return selectedPrincipalOnly?null:initial;
+        if(finalBudget<0 || finalBudget>initial) return null;
+        return finalBudget;
     }
 
     private Long optionalBudget(FinancialSnapshot data,Long salaryAccount,Long optional,OffsetDateTime at,
