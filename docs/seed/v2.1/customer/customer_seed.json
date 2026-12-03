@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "datasetVersion": "2026-12-03-customer-v2.1-initial-cash",
+    "datasetVersion": "2026-12-03-v2.1-selected-principal",
     "schemaRef": "4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e",
     "source": "SYNTHETIC_MOCK",
     "currency": "KRW",
@@ -28,7 +28,8 @@
       "derivedFields": 16,
       "source": "existing applied terms/product and benefit references; no financial values changed"
     },
-    "initialCashPolicy": "첫 분석: 기존 가용 급여계좌 잔액을 생활비 재원으로 활용. 별도 목적성 확보금 생성 금지."
+    "initialCashPolicy": "선택한 이번 급여만 배분. 기존 잔액·미배분 급여·월급 외 유입금은 계산 제외. 기존 잔액과 거래·계약 원천 보존.",
+    "policyScope": "첫 급여 시연. 적금 자동납입·증권 정기이체 전액 필수. 조회 실패/미연결은 0건 아님. 실제 실행 검증 별도."
   },
   "profiles": [
     {
@@ -45,7 +46,6 @@
       "priorSalaryAccountBalance": 250000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": 300000,
-        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": true,
         "investmentTargetRisk": 0.4
       },
@@ -56,7 +56,8 @@
         "securities": "SUCCESS"
       },
       "salaryAllocationScope": "CURRENT_SALARY_ONLY",
-      "note": null
+      "note": "첫 설정·세 기관 연결 확인 이후 정상 시연 대상. 실제 원천 조회 검증 전 후보 확정 금지.",
+      "allocationPolicy": "SELECTED_PRINCIPAL_ONLY_20261203"
     },
     {
       "personaId": "P02",
@@ -72,7 +73,6 @@
       "priorSalaryAccountBalance": 4700000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": null,
-        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": 0.3
       },
@@ -83,7 +83,8 @@
         "securities": "SUCCESS"
       },
       "salaryAllocationScope": "CURRENT_SALARY_ONLY",
-      "note": null
+      "note": "첫 설정·세 기관 연결 확인 이후 정상 시연 대상. 실제 원천 조회 검증 전 후보 확정 금지.",
+      "allocationPolicy": "SELECTED_PRINCIPAL_ONLY_20261203"
     },
     {
       "personaId": "P03",
@@ -99,7 +100,6 @@
       "priorSalaryAccountBalance": 300000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": 50000,
-        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": 0.2
       },
@@ -110,7 +110,8 @@
         "securities": "SUCCESS"
       },
       "salaryAllocationScope": "CURRENT_SALARY_ONLY",
-      "note": "별도 잔액으로 급여 부족을 자동 보전하지 않음; 희망 저축은 필수 채무 아님"
+      "note": "필수 생활비 140만원과 약정 원리금 70만원, 적금 계약·자동납입 없음. 기존 잔액 30만원 제외. 과거 희망 저축 5만원은 필수 납부나 실제 계약이 아님.",
+      "allocationPolicy": "SELECTED_PRINCIPAL_ONLY_20261203"
     },
     {
       "personaId": "P04",
@@ -126,7 +127,6 @@
       "priorSalaryAccountBalance": 3700000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": 300000,
-        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": 0.3
       },
@@ -137,7 +137,8 @@
         "securities": "NOT_CONNECTED"
       },
       "salaryAllocationScope": "CURRENT_SALARY_ONLY",
-      "note": null
+      "note": "적금 우대 조건 검산용. 증권 미연결 상태에서 필수 합계와 세 후보를 확정하지 않음.",
+      "allocationPolicy": "SELECTED_PRINCIPAL_ONLY_20261203"
     },
     {
       "personaId": "P05",
@@ -153,7 +154,6 @@
       "priorSalaryAccountBalance": 5800000,
       "customerPreferences": {
         "maintainSavingsPlanAmount": null,
-        "existingReservedSavings": 0,
         "otherAccountNotAvailableForSalaryAllocation": false,
         "investmentTargetRisk": null
       },
@@ -164,7 +164,8 @@
         "securities": "NOT_CONNECTED"
       },
       "salaryAllocationScope": "CURRENT_SALARY_ONLY",
-      "note": "실패/미연결은 미보유가 아님"
+      "note": "실패/미연결은 미보유가 아님",
+      "allocationPolicy": "SELECTED_PRINCIPAL_ONLY_20261203"
     }
   ],
   "bankOpeningBalances": {

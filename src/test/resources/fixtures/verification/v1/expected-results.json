@@ -205,7 +205,7 @@
       "id": "C02",
       "expected": {
         "mandatoryShortfall": 100000,
-        "preferredPlanShortfall": 150000,
+        "preferredPlanShortfall": 100000,
         "optionalAllocation": 0,
         "status": "INSUFFICIENT_FUNDS"
       },
@@ -427,7 +427,7 @@
     {
       "id": "P01-CASH",
       "expected": {
-        "livingReserve": 1000000
+        "livingReserve": 1250000
       },
       "criterion": "EXACT",
       "tolerance": null,

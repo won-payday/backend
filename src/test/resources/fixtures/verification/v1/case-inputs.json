@@ -21,7 +21,7 @@
       "inputs": {
         "scheduledAmount": 300000,
         "existingReserved": 0,
-        "priorFreeBalance": 250000
+        "excludedOpeningBalance": 250000
       },
       "inputKind": "SCENARIO_SPEC"
     },
@@ -242,7 +242,9 @@
         "salary": 2000000,
         "mandatoryLiving": 1400000,
         "mandatoryDebt": 700000,
-        "optionalSaving": 50000
+        "optionalSaving": 0,
+        "historicalSavingPreference": 50000,
+        "excludedOpeningBalance": 300000
       },
       "inputKind": "SCENARIO_SPEC"
     },
@@ -522,9 +524,9 @@
           200000
         ],
         "confirmedCardBill": 300000,
-        "priorFreeBalance": 250000,
         "selectedSalary": 3200000,
-        "salaryAmount": 3200000
+        "salaryAmount": 3200000,
+        "excludedOpeningBalance": 250000
       },
       "inputKind": "SCENARIO_SPEC"
     },

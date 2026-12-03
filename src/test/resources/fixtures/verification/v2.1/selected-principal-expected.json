@@ -1,0 +1,156 @@
+{
+  "version": "2026-12-03-selected-principal-v2",
+  "source": "P01~P05 합성 원천 예정 현금흐름 및 독립 검산 시트 06_배분합계!A10:K16",
+  "neverSendToLlm": true,
+  "scope": "예정 금액의 독립 산술 검산. 실제 API, 정규화, 금융기관 동의, 견적 재검증 또는 AI 실행 성공을 의미하지 않는다.",
+  "policy": {
+    "existingOpeningBalanceIncluded": false,
+    "unselectedSalaryIncluded": false,
+    "otherInflowsIncluded": false,
+    "mandatorySavings": true,
+    "mandatoryScheduledSecurities": true
+  },
+  "personas": [
+    {
+      "id": "P01",
+      "salary": 3200000,
+      "opening": 250000,
+      "living": 1250000,
+      "debt": 500000,
+      "saving": 300000,
+      "securities": 0,
+      "mandatory": 2050000,
+      "selected": 3200000,
+      "discretionary": 1150000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL"
+    },
+    {
+      "id": "P02",
+      "salary": 2800000,
+      "opening": 4700000,
+      "living": 1000000,
+      "debt": 0,
+      "saving": 0,
+      "securities": 0,
+      "mandatory": 1000000,
+      "selected": 2800000,
+      "discretionary": 1800000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL"
+    },
+    {
+      "id": "P03",
+      "salary": 2000000,
+      "opening": 300000,
+      "living": 1400000,
+      "debt": 700000,
+      "saving": 0,
+      "securities": 0,
+      "mandatory": 2100000,
+      "selected": 2000000,
+      "discretionary": 0,
+      "shortfall": 100000,
+      "status": "INSUFFICIENT_FUNDS"
+    },
+    {
+      "id": "P04",
+      "salary": 2600000,
+      "opening": 3700000,
+      "living": 1100000,
+      "debt": 0,
+      "saving": 300000,
+      "securities": null,
+      "mandatory": null,
+      "selected": 2600000,
+      "discretionary": null,
+      "shortfall": null,
+      "status": "SECURITIES_NOT_CONNECTED"
+    },
+    {
+      "id": "P05",
+      "salary": 3000000,
+      "opening": 5800000,
+      "living": null,
+      "debt": null,
+      "saving": null,
+      "securities": null,
+      "mandatory": null,
+      "selected": 3000000,
+      "discretionary": null,
+      "shortfall": null,
+      "status": "LOOKUP_INCOMPLETE"
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "P01-PARTIAL",
+      "selected": 3000000,
+      "mandatory": 2050000,
+      "excludedUnselectedSalary": 200000,
+      "excludedOpening": 250000,
+      "excludedMaturity": 1000000,
+      "expectedDiscretionary": 950000,
+      "expectedShortfall": 0
+    },
+    {
+      "id": "P01-EXACT",
+      "selected": 2050000,
+      "mandatory": 2050000,
+      "expectedDiscretionary": 0,
+      "expectedShortfall": 0
+    },
+    {
+      "id": "P01-SHORT-ONE",
+      "selected": 2049999,
+      "mandatory": 2050000,
+      "expectedDiscretionary": 0,
+      "expectedShortfall": 1
+    }
+  ],
+  "candidates": {
+    "note": "산술 검증만. 조건부 Q001/Q002는 재조회 및 실행 검증 필요. 기존 20만원 WON 추가납입을 유지한 A/B는 예산 초과로 차단.",
+    "old": [
+      {
+        "id": "A",
+        "total": 3250000,
+        "over": 50000
+      },
+      {
+        "id": "B",
+        "total": 3254909,
+        "over": 54909
+      }
+    ],
+    "arithmeticExamples": [
+      {
+        "id": "A",
+        "mandatory": 2050000,
+        "extraLoanDebit": 1000000,
+        "additionalSaving": 0,
+        "investmentOrCash": 150000,
+        "total": 3200000,
+        "quote": "Q002"
+      },
+      {
+        "id": "B",
+        "mandatory": 2050000,
+        "extraLoanDebit": 1004909,
+        "additionalSaving": 0,
+        "investmentOrCash": 145091,
+        "total": 3200000,
+        "quote": "Q001"
+      },
+      {
+        "id": "C",
+        "mandatory": 2050000,
+        "extraLoanDebit": 0,
+        "additionalSaving": 200000,
+        "investmentOrCash": 950000,
+        "total": 3200000,
+        "quote": null
+      }
+    ]
+  },
+  "executionStatus": "NOT_RUN"
+}

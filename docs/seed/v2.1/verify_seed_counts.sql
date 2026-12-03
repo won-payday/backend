@@ -51,6 +51,8 @@ SELECT 'payday_notification' AS table_name, 0::bigint AS expected, COUNT(*) AS a
 UNION ALL
 SELECT 'payday_setting' AS table_name, 5::bigint AS expected, COUNT(*) AS actual FROM public.payday_setting
 UNION ALL
+SELECT 'payroll_event_receipt' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.payroll_event_receipt
+UNION ALL
 SELECT 'planned_cashflow' AS table_name, 23::bigint AS expected, COUNT(*) AS actual FROM public.planned_cashflow
 UNION ALL
 SELECT 'product_code' AS table_name, 8::bigint AS expected, COUNT(*) AS actual FROM public.product_code
@@ -118,6 +120,7 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.loan_schedule) <> 8 THEN RAISE EXCEPTION 'loan_schedule: expected 8 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.payday_notification) <> 0 THEN RAISE EXCEPTION 'payday_notification: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.payday_setting) <> 5 THEN RAISE EXCEPTION 'payday_setting: expected 5 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.payroll_event_receipt) <> 0 THEN RAISE EXCEPTION 'payroll_event_receipt: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.planned_cashflow) <> 23 THEN RAISE EXCEPTION 'planned_cashflow: expected 23 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.product_code) <> 8 THEN RAISE EXCEPTION 'product_code: expected 8 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.product_rate_option) <> 2 THEN RAISE EXCEPTION 'product_rate_option: expected 2 rows'; END IF;
