@@ -1,13 +1,13 @@
-# 우리WON 페이데이 API 명세 v0.2.0-review
+# 우리WON 페이데이 API 명세 v0.3.0-review
 
-> 2026-12-02 · **리뷰용 설계안(미승인·미구현)**. 12/02 최종 기획안(12/01 본문 + 12/02 결정), [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준. API-06은 폐기하고 번호를 유지한다. API-14/15/19/20의 세션 경로 분리와 API-20의 비동기 응답 및 API-30/31의 새 경로는 프론트·백엔드 합의가 필요한 제안이다. GitHub에 아직 승인된 REST 기준선은 없다.
+> 2026-12-03 · API v0.3.0-review 목표 계약. 최신 단계별 기능 명세 및 #88 ERD 기준. 기존 구현(9a7edcf)과 차이가 있으며 API-32는 신규 미구현, API-15/16/18/19의 클릭형 회의 전환 필요. 실제 서버/DEV 연동 완료를 의미하지 않습니다. API-06 폐기 유지. API-20/30/31/32는 FE/BE 연동 확인 필요.
 
 ## 먼저 확인할 것
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 30개 활성 API, 87개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (65개 모델 항목) |
+| [OpenAPI](openapi.yaml) | 31개 목표 API, 89개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (67개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -15,13 +15,13 @@
 | [Mock 사용 가이드](examples/README.md) | P01 미검증 화면 데이터와 합성 성공 계약 예시 구분 |
 | [Swagger 가이드](SWAGGER_GUIDE.md) · [변경 이력](CHANGELOG.md) | 설계와 실제 Swagger의 차이, 버전별 이력 |
 
-이 문서는 최신 기획과 이미 병합된 ERD·AI 문서를 연결하는 설계안이다. 실제 Controller/DTO, Entity, DB, 인프라, 의존성은 변경하지 않는다. Google Sheets의 이전 API 번호·경로는 추적용이며, 최신 GitHub 검토안과 차이가 있으면 담당자 합의 후 갱신한다.
+이 문서는 최신 기획과 이미 병합된 ERD·AI 문서를 연결하는 설계안이다. 실제 Controller/DTO, Entity, DB, 인프라, 의존성은 변경하지 않는다. Google Sheets API 명세와 함께 목표 계약을 관리한다. 실제 구현과 목표 계약 차이는 OpenAPI의 x-contract-status를 참고한다.
 
 ## 핵심 흐름
 
 1. ID·비밀번호 로그인 → 세 기관(BANK/CARD/SECURITIES) 유효 연결·조회 → 최초 설정 완료. 고객 목표 점수 설정은 제외.
 2. 급여 및 원금 확인 → 임시 분석 세션 생성(API-14: POST /runs) 및 시작(API-15: POST /runs/{runId}/start). Session.runId만 사용하며 영구 계획은 생성하지 않는다.
-3. Java 금융 검산 → 세 후보 모두 VALID → 읽기 전용 9턴 AI 회의 → 비교·선택 및 필요 시 수정 미리보기(API-16~20).
+3. 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. (API-15~19, API-32).
 4. 최종 적용(API-30 제안)에서만 영구 계획/항목 저장 및 임시 세션 삭제. 이때 반환된 Plan.planId만 /plans 경로에 사용한다. REST에서는 DB PK를 숫자로 가정하지 않고 불투명 문자열로 처리한다.
 5. 고객 승인(API-21) → 실행 전 확인(API-29) → 실행 접수(API-22) → 결과 조회(API-23). 적용·승인·실행 성공을 서로 구분한다.
 6. 적용 전 취소(API-31 제안)·만료 시 임시 세션 삭제. 급여별 최종 적용안과 승인·실행 증빙만 조회한다.
@@ -61,10 +61,11 @@
 | API-29 | F22 | POST | `/api/v1/plans/{planId}/items/{itemId}/execution-check` | 모의 실행 전 금액·견적·잔액 확인 | 200 ExecutionCheck | P0 |
 | API-30 | F20/F21 연계 (제안) | POST | `/api/v1/runs/{runId}/apply` | 검증된 배분안 최종 적용 (제안) | 200 Plan | P0 (경로 합의 전 제안) |
 | API-31 | F20/F21 연계 (제안) | DELETE | `/api/v1/runs/{runId}` | 미적용 세션 취소 (제안) | 200 CancelResult | P0 (경로 합의 전 제안) |
+| API-32 | F18 | POST | `/api/v1/runs/{runId}/opinions` | 요청 상대 의견 생성·재사용 | 202 Run / 200 Run | P0 (신규 목표 계약) |
 
 API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 기존 201 Impact에서 202 Run+조회로 변경하는 FE 합의 전 제안이다. 변경안 채택 시 API-16의 GET /runs/{runId}로 폴링한다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
 
-캐릭터 enum은 PUDDING / WIBEE / DOOJI(#52 철자 통일). OPENING은 90자 이하, CHALLENGE/REPLY는 줄바꿈 포함 60~120자 및 비어 있지 않은 3~4줄. 대시보드에는 추가 여유금을 노출하거나 생활비 합계에 합산하지 않는다. API-13의 creditedAt은 필수 키이고 실제 시각 미확인 시 null이다. API-06을 다른 용도로 재사용하지 않는다.
+캐릭터 enum PUDDING/WIBEE/DOOJI. 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. 이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행. API-13 creditedAt은 필수 키·미확인 null. API-06 재사용 금지.
 
 ## 추가 계약 보완
 
@@ -78,3 +79,17 @@ API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다
 명세 커밋(`36438b7`)에서 제한적 정적 검사로 요청·응답 및 공통 오류 예시 96개, 개별 Mock 13개(P01 미검증 후보는 선택 불가 별도 검사), 추가 상태·형식 검사 20개를 확인했다. 공식 OpenAPI validator, 실제 Swagger/Gradle/CI/DEV 연동·금융 검산 및 다중 WAS 테스트는 아직 확인하지 않았다.
 
 P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합성 `contract-demo-*` 예시는 금융 정답이나 실제 시연 결과가 아니다. [상세 Mock 구분](examples/README.md).
+
+## 12/03 변경 요약 및 실제 구현 차이
+
+이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행.
+
+- API-07: 급여일 1~31·말일 보정, 시연 CALENDAR_DAY, 알림 미동의 `notifications=false`로 정상 설정.
+- API-08/09: 기관 일정 4종 읽기 전용, 생활비 편집만 허용, 거래처 선택.
+- API-32 `POST /runs/{runId}/opinions`: Idempotency-Key, OpinionInput, 신규 202/재사용 200. API-16 `Run.opinions` 조회. 첫 발표 이후 바로 후보 선택 가능.
+- Line.existingFundingKrw는 FE 호환용 0 고정·폐기 예정. 실행은 NOW/WAIT 직접 거래만.
+- API-30: 같은 급여의 확정 계획 변경·재분석 금지, 동일 요청 재전송만 재사용.
+- API-24: 미적용 급여 ID를 기준으로 알림 동의와 독립된 배너 표시, 적용 후 숨김. API-25: 월급 외 만기금은 기존 금융정보·캘린더 표시용.
+- 기존 실행 승인/확인 계약 유지; 최종 확인 팝업과 신규 재승인 UI는 이번 범위 제외.
+
+이 개정의 검증은 JSON 구조·내부 참조 및 내장 예시의 제한적 스키마 대조이다. Controller/DTO 및 실제 Swagger·DB/AI/FE 통합 검증은 후속 작업이다.

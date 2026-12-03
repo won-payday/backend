@@ -4,7 +4,7 @@
 
 ## 1. P01 원천 및 미검증 화면 자료
 
-[원본 P01 금융 Seed](https://github.com/won-payday/backend/blob/f9be292b266e2243033347cdcd5648b0e807b0bf/docs/seed/v1/customer/customer_seed.json), P01-20261125. 기존 P01~P05 원천과 58건 독립 기대값은 변경하지 않았습니다.
+[원본 P01 금융 Seed](https://github.com/won-payday/backend/blob/9a7edcf8d74fa31a3624f6e5f3481a761ff2f1cd/docs/seed/v2.1/customer/customer_seed.json), P01-20261125. P01~P05 정상 시연용 원천 및 독립 검산 개정본 기준입니다.
 
 | 파일 | 사용 범위 |
 | --- | --- |
@@ -15,7 +15,7 @@
 | [editComparison](editComparison.json), [executionCheck](executionCheck.json) | 미검증 수정안·실행 차단 화면. 적용/실행 불가 |
 | [dashboardEmpty](dashboardEmpty.json), [conflict](conflict.json) | 빈 대시보드 및 오류 화면 |
 
-P01 기초 예정액: 월급 3,200,000원, 생활비 기준 1,250,000원, 예정 대출 500,000원, 적금 300,000원(기존 확보 250,000원, 신규 필요 50,000원), 단순 잔여 1,400,000원. 최신 계산기·AI를 실행한 결과가 아닙니다. P01 기반 계약 예시는 시각 미확인 응답을 보여 줍니다. 원천에 시각이 없으면 필수 키 creditedAt은 null이며 날짜는 creditedDate를 사용합니다. 합성 Seed의 시각은 모의 원천값입니다. 생활비 계좌·알림·연결 동의 등은 예시와 실제 고객 설정을 구분합니다. 목표 점수 설정은 현재 범위에서 제외입니다.
+P01 선택 원금 3,200,000원, 생활비 1,250,000원, 약정 원리금 500,000원, 적금 자동납입 300,000원, 증권 정기이체 0원, 필수 합계 2,050,000원, 선택 예산 1,150,000원. 기존 잔액 250,000원 및 월급 외 유입 제외. 미검증 후보 자동납입분 KEEP. 다음 급여일 2026-12-25. 실제 AI·계산·실행 결과 아님. creditedAt 필수 키, 실제 시각 미확인 null.
 
 ## 2. 합성 성공 계약 예시
 
@@ -24,7 +24,7 @@ P01 기초 예정액: 월급 3,200,000원, 생활비 기준 1,250,000원, 예정
 | 묶음의 키 | API | 확인 내용 |
 | --- | --- | --- |
 | salary → draft → run | 13 → 14 → 15 | Session.runId, 최초 planVersion=0; /runs 및 /runs/{runId}/start |
-| meeting → candidates → selection | 16 → 18 → 19 | 세 VALID 후보, 9턴, PUDDING/WIBEE/DOOJI, 선택 Session |
+| meeting → candidates → selection | 16 → 18 → 19 | 세 VALID 후보, 첫 발표 3개, PUDDING/WIBEE/DOOJI, 선택 Session |
 | edit | 20 → 16 | 같은 runId의 수정 미리보기 및 previewId |
 | apply | 30 (제안) | 영구 planId, version=1, READY_FOR_CONFIRMATION |
 | approval → check → execute → receipt | 21 → 29 → 22 → 23 | confirmedQuotes[]로 승인, 일회성 확인 토큰, 영구 항목 ID, 처리 중·성공 결과 |
@@ -34,3 +34,7 @@ P01 기초 예정액: 월급 3,200,000원, 생활비 기준 1,250,000원, 예정
 ## 3. 검증 범위
 
 직전 OpenAPI 개정에서 96개 요청·응답/공통 오류 예시, 개별 Mock 13개(미검증 후보의 선택 불가 포함), 상태·형식 추가 검사 20개를 제한적으로 확인했습니다. 합성 전체 흐름 파일은 그 검사에 사용한 데이터 묶음입니다. 공식 OpenAPI validator·실제 금융 계산·LLM·DB/REST 호출은 미실행이며, 화면 Mock만으로 실제 금융 실행 가능성을 판단할 수 없습니다.
+
+- [opinion.json](opinion.json): API-32 합성 요청/접수/완료, 동일 조합 재사용.
+- [insufficientPrincipal.json](insufficientPrincipal.json): P03 일부 선택 10만원 부족 BLOCKED.
+- existingFundingKrw는 호환용 0 고정. 신규 FE에서는 사용하지 않습니다.

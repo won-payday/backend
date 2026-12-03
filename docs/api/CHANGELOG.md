@@ -1,5 +1,14 @@
 # API 변경 이력
 
+## 2026-12-03 — v0.3.0-review 목표 REST 계약
+
+- API-32 클릭 의견 신규 설계; API-16 opinions, 최대 15개 발언; API-18/19 첫 발표 3개 후 선택, 7~19회, 발언 최대 90/120자.
+- 선택 원금·필수 자동납입/정기이체·직접 실행분 분리, 부족액 표시, 기존 확보금 호환 0, 최신 ERD 39개 테이블 대조.
+- 급여일 1~31 말일 보정, 알림 false, 거래처 선택, 기관 일정 조회 전용, 미적용 급여 배너, 월급 외 유입 계산 제외.
+- 같은 급여 확정 후 재분석·재적용 금지. 기존 승인·실행 계약 유지, 신규 팝업/재승인 UX 제외.
+- #88의 실제 구현과 구분하는 목표 명세 개정이며 Controller/DTO·FE 및 DEV 통합 검증은 별도.
+
+
 ## 2026-12-02 — #56 자산 구성 범위·위험등급 필드 (12/02 기획), #15 INTRO 제거
 
 - **API-05 필드 추가:** `accounts[].riskGrade`(1~6 또는 null), `accounts[].gradeSource`(`PAYDAY_RULE` 또는 null), `holdings[].riskGrade`(표시용 등급). `holdings[].gradeSource`는 자유 문구에서 `OFFICIAL`/`PAYDAY_RULE`/null로 정규화한다. `officialRiskGrade`는 공식 펀드·ETF 등급일 때만 채운다. 근거 대조 전 원천 등급은 노출하지 않는다.
