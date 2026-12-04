@@ -7,6 +7,7 @@ import com.won.payday.allocation.repository.AllocationItemRepository;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
 import com.won.payday.allocation.service.AllocationPlanReference;
 import com.won.payday.dashboard.dto.DashboardDtos.*;
+import com.won.payday.dashboard.dto.DashboardDtos.Certainty;
 import com.won.payday.execution.domain.AllocationExecution;
 import com.won.payday.execution.repository.AllocationExecutionRepository;
 import com.won.payday.expense.domain.PlannedCashflow;
@@ -100,12 +101,20 @@ public class DashboardReadService {
         var entries = new ArrayList<CalendarEntry>();
         for (var t : s.bank()) {
             var decision = s.decisions().get(t.getId());
-            if (decision == null || decision.externalMovementKrw() == null) continue;
-            long movement = decision.externalMovementKrw();
+            if (decision == null) continue;
+            // 분류 미확인과 실제 계좌 거래의 존재를 구분한다. 중복 가능 거래의 외부 흐름을
+            // 임의로 합산하지 않되, 확인된 계좌 입출금은 미확인 표시로 보존한다.
+            Long verifiedMovement = decision.externalMovementKrw();
+            if (verifiedMovement == null && t.getDedupStatus() == DedupStatus.CONFIRMED
+                    && t.getCategory() != TransactionCategory.TRANSFER_DUPLICATE
+                    && t.getReversalOfId() == null) verifiedMovement = decision.accountMovementKrw();
+            if (verifiedMovement == null) continue;
+            long movement = verifiedMovement;
             if (movement == 0 || movement > WonAmount.MAX_KRW || movement < -WonAmount.MAX_KRW) continue;
             entries.add(new CalendarEntry(ref(owner, "calendar-bank", t.getId()), t.getTransDate(),
                     movement > 0 ? Direction.IN : Direction.OUT, Math.abs(movement),
-                    bankLabel(decision.category(), movement), State.POSTED, DashboardDtosCertainty.confirmed()));
+                    bankLabel(decision.category(), movement), State.POSTED,
+                    decision.externalMovementKrw() == null ? Certainty.UNKNOWN : Certainty.CONFIRMED));
         }
         var planned = flows.findAllOwnedByUserId(owner);
         var ownedExpenses = expenses.findAllOwnedByUserId(owner);
@@ -133,8 +142,8 @@ public class DashboardReadService {
             Direction direction = f.getDirection() == PlannedCashflowDirection.IN ? Direction.IN : Direction.OUT;
             if (possiblySettled(s, f, due, direction)) continue;
             var certainty = f.getExpectedProcessingDate() == null || !WonAmount.isValid(f.getAmount())
-                    ? DashboardDtosCertainty.unknown() : DashboardDtosCertainty.of(f.getCertainty().name());
-            State state = certainty == DashboardDtosCertainty.confirmed() ? State.SCHEDULED : State.ESTIMATED;
+                    ? Certainty.UNKNOWN : Certainty.valueOf(f.getCertainty().name());
+            State state = certainty == Certainty.CONFIRMED ? State.SCHEDULED : State.ESTIMATED;
             String label = f.getExpenseScheduleId() == null ? flowLabel(f)
                     : activeExpenses.get(f.getExpenseScheduleId()).getName();
             entries.add(new CalendarEntry(ref(owner, "calendar-flow", f.getId()), due, direction,
@@ -218,7 +227,10 @@ public class DashboardReadService {
         var rows = settings.findAllOwnedByUserId(owner);
         if (rows.size() > 1) throw conflict();
         var storedSetting = rows.isEmpty() ? null : rows.getFirst();
-        var setting = storedSetting != null && ownAccounts.stream().anyMatch(a ->
+        var setting = storedSetting != null && storedSetting.getCompanyMatchToken() != null
+                && !storedSetting.getCompanyMatchToken().isBlank() && storedSetting.getSalaryNotificationEnabled() != null
+                && storedSetting.getPaydayDayOfMonth() != null && storedSetting.getPaydayDayOfMonth() >= 1
+                && storedSetting.getPaydayDayOfMonth() <= 31 && ownAccounts.stream().anyMatch(a ->
                 Objects.equals(a.getId(), storedSetting.getSalaryAccountId()) && PayrollSettingsService.eligible(a, proof))
                 ? storedSetting : null;
         final var configured = setting;
@@ -252,7 +264,7 @@ public class DashboardReadService {
             // 확인된 실제 급여가 같은 명목 회차에 있으면 날짜와 금액 모두 실제 입금만 표시한다.
             if (s.salaries().stream().anyMatch(t -> salaryCycle(t.getTransDate(), day).equals(nominal))) continue;
             entries.add(new CalendarEntry("calendar-salary-" + ownerRef(owner, nominal), due, Direction.IN,
-                    null, "급여 입금 예정", State.ESTIMATED, DashboardDtosCertainty.estimated()));
+                    null, "급여 입금 예정", State.ESTIMATED, Certainty.ESTIMATED));
         }
     }
 
@@ -287,7 +299,7 @@ public class DashboardReadService {
                     && !t.getTransDate().isBefore(c.getMaturityDate()));
             if (!settled && !uncertainOverlap)
                 entries.add(new CalendarEntry(ref(owner, "calendar-maturity", c.getId()), payout, Direction.IN,
-                        m.amount(), "예적금 만기금 지급 예정", State.SCHEDULED, DashboardDtosCertainty.confirmed()));
+                        m.amount(), "예적금 만기금 지급 예정", State.SCHEDULED, Certainty.CONFIRMED));
         }
     }
 
@@ -349,21 +361,5 @@ public class DashboardReadService {
 
     private static BusinessException conflict() {
         return new BusinessException(ErrorCode.SYNC_CONFLICT);
-    }
-
-    // DB Certainty와 REST Certainty의 이름이 같아 명시적으로 구분한다.
-    private static final class DashboardDtosCertainty {
-        static com.won.payday.dashboard.dto.DashboardDtos.Certainty confirmed() {
-            return com.won.payday.dashboard.dto.DashboardDtos.Certainty.CONFIRMED;
-        }
-        static com.won.payday.dashboard.dto.DashboardDtos.Certainty estimated() {
-            return com.won.payday.dashboard.dto.DashboardDtos.Certainty.ESTIMATED;
-        }
-        static com.won.payday.dashboard.dto.DashboardDtos.Certainty unknown() {
-            return com.won.payday.dashboard.dto.DashboardDtos.Certainty.UNKNOWN;
-        }
-        static com.won.payday.dashboard.dto.DashboardDtos.Certainty of(String value) {
-            return com.won.payday.dashboard.dto.DashboardDtos.Certainty.valueOf(value);
-        }
     }
 }

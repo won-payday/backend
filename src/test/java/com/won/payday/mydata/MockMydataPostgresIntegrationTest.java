@@ -1072,4 +1072,138 @@ class MockMydataPostgresIntegrationTest {
                 .mapToLong(v -> ((Number) v.get("amountKrw")).longValue()).sum();
         assertEquals(((Number) after.get("classifiedKrw")).longValue(), distribution);
     }
+
+    @Test
+    @DisplayName("최초 대시보드, 급여 배너, 월간 원천 일정 및 잘못된 조회 요청을 실제 HTTP로 검증한다")
+    void initialDashboardAndCalendar() throws Exception {
+        Customer p01=customer("P01");
+        mvc.perform(get("/api/v1/dashboard")).andExpect(status().isUnauthorized());
+        String sync=start(p01,all(p01),"dashboard-initial");
+        assertEquals("COMPLETED",data(read(p01,"/syncs/"+sync,200)).get("state"));
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals(Map.of("next","DASHBOARD","completed",true),
+                data(send(p01,"/onboarding/complete","dashboard-complete",Map.of(),200)));
+        long journalCount=jdbc.queryForObject("SELECT count(*) FROM finance_access_request",Long.class);
+        var home=data(read(p01,"/dashboard",200));
+        assertEquals(false,home.get("hasPlan"));
+        for (String field : List.of("reservedKrw","remainingLivingKrw","spentKrw")) {
+            assertTrue(home.containsKey(field));
+            assertNull(home.get(field));
+        }
+        assertEquals(List.of(),home.get("pending"));
+        assertEquals("P01-SAL-20261125",home.get("currentSalaryId"));
+        assertNotNull(home.get("asOf"));
+        assertEquals("ELIGIBLE",data(read(p01,"/salaries/"+home.get("currentSalaryId"),200)).get("eligibility"));
+
+        var november=data(read(p01,"/calendar?month=2026-11",200));
+        var actual=dashboardEntries(november).stream().filter(e -> "2026-11-25".equals(e.get("date"))
+                && "급여 입금".equals(e.get("label"))).toList();
+        assertEquals(1,actual.size());
+        assertEquals("POSTED",actual.getFirst().get("state"));
+        assertEquals(3200000L,((Number)actual.getFirst().get("amountKrw")).longValue());
+        assertFalse(dashboardEntries(november).stream().anyMatch(e -> "급여 입금 예정".equals(e.get("label"))));
+
+        var december=data(read(p01,"/calendar?month=2026-12",200));
+        var entries=dashboardEntries(december);
+        var salary=entries.stream().filter(e -> "급여 입금 예정".equals(e.get("label"))).toList();
+        assertEquals(1,salary.size());
+        assertEquals("2026-12-24",salary.getFirst().get("date"));
+        assertEquals("ESTIMATED",salary.getFirst().get("state"));
+        assertEquals("IN",salary.getFirst().get("direction"));
+        assertNull(salary.getFirst().get("amountKrw"));
+        // 합성 원천의 실제 처리 예정일·금액을 대조한다. 기관 일정에는 급여일 규칙 미적용.
+        for (var expected : Map.of("2026-12-04",200000L,"2026-12-07",300000L,
+                "2026-12-15",500000L,"2026-12-21",300000L).entrySet()) {
+            assertTrue(entries.stream().anyMatch(e -> expected.getKey().equals(e.get("date"))
+                    && "OUT".equals(e.get("direction")) && e.get("amountKrw") instanceof Number n
+                    && expected.getValue()==n.longValue()),expected.getKey());
+        }
+        var days=((List<?>)december.get("days")).stream().map(v->(Map<?,?>)v).toList();
+        assertEquals(entries,days.stream().flatMap(d->((List<?>)d.get("entries")).stream()).toList());
+        assertEquals(entries.size(),entries.stream().map(e->e.get("entryId")).distinct().count());
+        assertEquals("INVALID_MONTH",error(read(p01,"/calendar?month=2026-13",400)));
+        assertEquals("INVALID_MONTH",error(read(p01,"/calendar",400)));
+        var history=data(read(p01,"/plans",200));
+        assertEquals(List.of(),history.get("items"));
+        assertNull(history.get("nextCursor"));
+        assertEquals("INVALID_CURSOR",error(read(p01,"/plans?cursor=foreign",400)));
+        assertEquals("COMMON_400",error(read(p01,"/plans?limit=101",400)));
+        assertEquals(journalCount,jdbc.queryForObject("SELECT count(*) FROM finance_access_request",Long.class));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan",Long.class));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session",Long.class));
+        send(p01,"/consents","dashboard-revoke",consent("BANK",bank(),false),201);
+        assertEquals("CONSENT_REQUIRED",error(read(p01,"/calendar?month=2026-12",409)));
+    }
+
+    private static List<Map<?,?>> dashboardEntries(Map<?,?> calendar) {
+        var result=new ArrayList<Map<?,?>>();
+        for (Object row : (List<?>)calendar.get("entries")) result.add((Map<?,?>)row);
+        return result;
+    }
+
+    @Test
+    @DisplayName("확정 만기 지급일, 미확인 만기 제외, 본인 최종 적용 이력 및 커서 소유권 검증")
+    void dashboardMaturityAndHistoryOwnership() throws Exception {
+        Customer p01=customer("P01"),p02=customer("P02");
+        assertEquals(1,jdbc.update("""
+                UPDATE savings_contract SET maturity_handling='AUTO_CLOSE',maturity_payout_status='CONFIRMED',
+                    maturity_payout_date=DATE '2027-05-12',maturity_payout_amount=2123456
+                WHERE user_id=? AND source_account_key='P02-S-WON'
+                """,p02.id()));
+        em.clear();
+        String sync02=start(p02,all(p02),"calendar-maturity");
+        assertEquals("COMPLETED",data(read(p02,"/syncs/"+sync02,200)).get("state"));
+        var payout=dashboardEntries(data(read(p02,"/calendar?month=2027-05",200))).stream()
+                .filter(e->"예적금 만기금 지급 예정".equals(e.get("label"))).toList();
+        assertEquals(1,payout.size());
+        assertEquals("2027-05-12",payout.getFirst().get("date"));
+        assertEquals(2123456L,((Number)payout.getFirst().get("amountKrw")).longValue());
+        assertEquals("SCHEDULED",payout.getFirst().get("state"));
+        assertEquals("CONFIRMED",payout.getFirst().get("certainty"));
+        String sync01=start(p01,all(p01),"calendar-maturity-foreign");
+        assertEquals("COMPLETED",data(read(p01,"/syncs/"+sync01,200)).get("state"));
+        assertTrue(dashboardEntries(data(read(p01,"/calendar?month=2027-01",200))).stream()
+                .noneMatch(e->"예적금 만기금 지급 예정".equals(e.get("label"))));
+        assertTrue(dashboardEntries(data(read(p01,"/calendar?month=2027-05",200))).stream()
+                .noneMatch(e->"예적금 만기금 지급 예정".equals(e.get("label"))));
+
+        // #91 이전에 실제 계획을 생성하는 API는 없다. 격리 DB에서만 최종 적용 행을 만들어
+        // 조회의 저장 계약·순서·소유권을 검사한다. 금융 계산 기대값/원본 Seed 변경 없음.
+        for (String ref : List.of("P01-SAL-20261023","P01-SAL-20261125")) {
+            Long id=jdbc.queryForObject("""
+                    INSERT INTO allocation_plan(user_id,deposit_txn_id,deposit_amount,principal_amount,this_payday,next_payday,
+                        status,created_at,updated_at,lock_version,selected_at,plan_version,selected_role,applied_at,
+                        applied_data_version,calculation_policy_version,score_policy_version,applied_session_id,apply_request_fingerprint)
+                    SELECT ?,t.id,t.amount,100000,t.trans_date,t.trans_date+30,'READY_FOR_CONFIRMATION',
+                        CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,CURRENT_TIMESTAMP,1,'pudding',CURRENT_TIMESTAMP,1,
+                        'test-only','test-only',?,repeat('a',64)
+                    FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                    WHERE a.user_id=? AND t.source_row_key=? RETURNING id
+                    """,Long.class,p01.id(),UUID.randomUUID(),p01.id(),ref);
+            assertNotNull(id);
+            assertEquals(1,jdbc.update("""
+                    INSERT INTO allocation_item(plan_id,payment_account_id,category,purpose,planned_amount,reserved_amount,
+                        released_amount,execution_timing,status,effect_status,created_at,execution_total_amount,plan_version)
+                    SELECT p.id,t.account_id,'LIVING','LIVING_RESERVE',100000,100000,0,'KEEP','PENDING',
+                        'CONFIRMED',CURRENT_TIMESTAMP,100000,1 FROM allocation_plan p
+                        JOIN bank_transaction t ON t.id=p.deposit_txn_id WHERE p.id=? AND p.user_id=?
+                    """,id,p01.id()));
+        }
+        em.clear();
+        var first=data(read(p01,"/plans?limit=1",200));
+        var newest=(Map<?,?>)((List<?>)first.get("items")).getFirst();
+        assertEquals("P01-SAL-20261125",newest.get("salaryId"));
+        assertEquals("PUDDING",newest.get("selectedRole"));
+        assertEquals("READY_FOR_CONFIRMATION",newest.get("status"));
+        assertEquals(0L,((Number)newest.get("actualExecutedKrw")).longValue());
+        assertEquals(newest.get("planId"),first.get("nextCursor"));
+        var second=data(read(p01,"/plans?limit=1&cursor="+first.get("nextCursor"),200));
+        assertEquals("P01-SAL-20261023",((Map<?,?>)((List<?>)second.get("items")).getFirst()).get("salaryId"));
+        assertNull(second.get("nextCursor"));
+        assertEquals(List.of(),data(read(p02,"/plans",200)).get("items"));
+        assertEquals("INVALID_CURSOR",error(read(p02,"/plans?cursor="+first.get("nextCursor"),400)));
+        // 적용 후 생활비/미실행 조회는 #91/#92 연계 범위로 남긴다. 없는 계획이나 0원으로 위장하지 않는다.
+        assertEquals("PAYDAY_TEMPORARILY_UNAVAILABLE",error(read(p01,"/dashboard",503)));
+    }
+
 }
