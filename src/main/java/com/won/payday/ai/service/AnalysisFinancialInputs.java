@@ -41,6 +41,7 @@ class AnalysisFinancialInputs {
     private final MockMydataService mydata;
     private final PlannedCashflowRepository planned;
     private final ScheduledSecuritiesTransfers securities;
+    private final AnalysisCalculationRouter calculationRouter;
     private final LocalDate comparisonEnd;
     static final String SELECTED_PRINCIPAL_POLICY = "selected-principal-v2";
 
@@ -48,7 +49,7 @@ class AnalysisFinancialInputs {
                             FinancialDataQueryService query, V5RequestAssembler assembler,
                             V5CashflowProjection cashflow, V5DebtAnalysis debts, V5SavingInvestmentAnalysis investments,
                             MockMydataService mydata, PlannedCashflowRepository planned, ScheduledSecuritiesTransfers securities,
-                            @Value("${payday.analysis.comparison-end-date:}") String comparisonEnd) {
+                            AnalysisCalculationRouter calculationRouter, @Value("${payday.analysis.comparison-end-date:}") String comparisonEnd) {
         this.onboarding = onboarding;
         this.verified = verified;
         this.query = query;
@@ -59,6 +60,7 @@ class AnalysisFinancialInputs {
         this.mydata = mydata;
         this.planned = planned;
         this.securities = securities;
+        this.calculationRouter = calculationRouter;
         this.comparisonEnd = comparisonEnd.isBlank() ? null : LocalDate.parse(comparisonEnd);
     }
 
@@ -206,7 +208,9 @@ class AnalysisFinancialInputs {
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
-        return new Preparation(new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(), funds, List.of(), caps), null);
+        var calcPort = calculationRouter.bind(scope, data, refs, context, debt, saving, merged, rules);
+        return new Preparation(new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(),
+                funds, List.of(), caps, calcPort), null);
     }
 
     // 현재 합성 Seed의 명시된 변동생활비 전망 원천만 인정한다.

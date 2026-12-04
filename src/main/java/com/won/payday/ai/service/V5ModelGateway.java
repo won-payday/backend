@@ -100,7 +100,10 @@ public class V5ModelGateway {
             }
             try {
                 var response = schema.readObject(result.content());
-                guard.validateResponse(stage, response, expectedSpeechId, evidence);
+                // ANALYZE/PREPARE의 CALC는 재개 경계에서 형식·연산·대상·근거를 함께 검증한다.
+                // 잘못된 CALC도 안전한 REJECTED로 교정할 수 있도록 여기서 먼저 소모하지 않는다.
+                boolean calculation = "CALC".equals(response.get("type")) && Set.of("analyze","prepare").contains(stage);
+                if (!calculation) guard.validateResponse(stage, response, expectedSpeechId, evidence);
                 if ("FACT_PACK".equals(response.get("type"))) {
                     // 설명 수정이 허용된 경우에도 모델이 만든 사실은 사용하지 않는다.
                     var facts = guard.validateFactPack(response, object(payload.get("server_fact_pack")), evidence);

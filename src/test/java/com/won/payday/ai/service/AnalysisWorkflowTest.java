@@ -340,6 +340,76 @@ class AnalysisWorkflowTest {
         assertEquals(option.get("conditions"),line.get("conditions"));
     }
 
+    @Test
+    @DisplayName("공통 CALC는 세 역할에 전달하고 개인 CALC는 해당 역할에만 전달한다")
+    void calculationContinuationKeepsRoleBoundary() throws Exception {
+        var input = withCalculationPort();
+        var calls = new ConcurrentLinkedQueue<String>();
+        var seen = new ConcurrentLinkedQueue<String>();
+        var result = workflow.run(input, "sync", null, r -> {
+            calls.add(r.key());
+            if (r.key().equals("common.analyze") || r.key().endsWith(".prepare")) {
+                var calculations = AnalysisCandidateVerifier.rows(r.payload().get("calculation_results"));
+                var ids = calculations.stream().map(c -> c.get("request_id")).toList();
+                if (r.key().equals("common.analyze") && !ids.contains("req-common-calc"))
+                    return cashflowRequest(r, "req-common-calc");
+                if (r.key().endsWith(".prepare")) {
+                    assertTrue(ids.contains("req-common-calc"));
+                    if (r.key().equals("pudding.prepare") && !ids.contains("req-pudding-calc"))
+                        return cashflowRequest(r, "req-pudding-calc");
+                    assertEquals(r.key().equals("pudding.prepare"), ids.contains("req-pudding-calc"));
+                    seen.add(r.key());
+                }
+            }
+            return reply(r, false);
+        }, () -> {}, ignored -> {});
+        assertEquals(15, calls.size());
+        assertEquals(Set.of("pudding.prepare","wibee.prepare","dooji.prepare"), Set.copyOf(seen));
+        assertEquals(3, result.candidates().size());
+        assertEquals(9, result.speeches().size());
+    }
+
+    @Test
+    @DisplayName("동일 CALC 반복 시 추가 계산과 후보 공개를 중단한다")
+    void repeatedCalculationBlocksPublication() throws Exception {
+        var input = withCalculationPort();
+        var calls = new ConcurrentLinkedQueue<String>();
+        assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null, r -> {
+            calls.add(r.key());
+            return cashflowRequest(r, "req-repeat-" + calls.size());
+        }, () -> {}, ignored -> {}));
+        assertEquals(List.of("common.analyze","common.analyze"), List.copyOf(calls));
+    }
+
+    private AnalysisWorkflow.Prepared withCalculationPort() throws Exception {
+        var original = prepared();
+        var payload = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/analyze-input.json")
+                .getContentAsString(StandardCharsets.UTF_8));
+        payload.putAll(original.analyze().payload());
+        var context = V5RequestAssembler.object(payload.get("context"));
+        var holdings = AnalysisCandidateVerifier.rows(V5RequestAssembler.object(payload.get("saving_investment")).get("holdings"));
+        holdings.forEach(h -> h.put("classification_policy_version", context.get("score_policy_version")));
+        var request = assembler.checked("common.analyze", original.scope(), payload, original.analyze().evidenceIds());
+        var continuation = new V5Continuation(guard, schema);
+        var allowed = new V5Continuation.CalcScope(Map.of("CASHFLOW",Set.of()),Set.of("shape-test"),30,9,Set.of("account-1"));
+        AnalysisWorkflow.CalculationPort port = (r, response, previous, signatures, corrections) ->
+                continuation.handleCalculation(r,response,context,allowed,previous,signatures,corrections,() -> {
+                    // 형식 및 전달 범위 검증용 모의 결과. 금융 정답은 독립 검산 테스트에서 확인한다.
+                    var calculation = new java.util.LinkedHashMap<>(previous.getFirst());
+                    calculation.put("calculation_id","calc-"+response.requestId());
+                    calculation.put("request_id",response.requestId());
+                    return calculation;
+                });
+        return new AnalysisWorkflow.Prepared(original.scope(),request,original.budget(),original.rules(),
+                original.aliases(),original.existingFunds(),original.answers(),original.optionalAccountCaps(),port);
+    }
+
+    private WireResult cashflowRequest(V5RequestAssembler.Request r,String id) {
+        String[] key = r.key().split("\\.");
+        return new WireResult(id,key[0],key[1],row("type","CALC","payload",
+                row("operation","CASHFLOW","inputs",row("scenario_id","shape-test"),"evidence_ids",List.of("e1"))));
+    }
+
     private AnalysisWorkflow.Prepared prepared() throws Exception {
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
         var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")
