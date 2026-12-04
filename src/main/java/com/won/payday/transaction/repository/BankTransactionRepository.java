@@ -1,6 +1,7 @@
 package com.won.payday.transaction.repository;
 
 import com.won.payday.transaction.domain.BankTransaction;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +24,9 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
 
     @Query("select e from BankTransaction e where e.accountRef.userId = :userId order by e.id")
     List<BankTransaction> findAllOwnedByUserId(@Param("userId") Long userId);
+
+    @Query("select e from BankTransaction e where e.accountRef.userId = :owner and e.id in :ids")
+    List<BankTransaction> findOwnedByIds(@Param("owner") long owner, @Param("ids") Collection<Long> ids);
 
     @Query("select e from BankTransaction e where e.id = :id and e.accountRef.userId = :userId")
     Optional<BankTransaction> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);

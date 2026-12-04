@@ -1200,6 +1200,10 @@ class MockMydataPostgresIntegrationTest {
         var second=data(read(p01,"/plans?limit=1&cursor="+first.get("nextCursor"),200));
         assertEquals("P01-SAL-20261023",((Map<?,?>)((List<?>)second.get("items")).getFirst()).get("salaryId"));
         assertNull(second.get("nextCursor"));
+        var last=(Map<?,?>)((List<?>)second.get("items")).getFirst();
+        var empty=data(read(p01,"/plans?limit=1&cursor="+last.get("planId"),200));
+        assertEquals(List.of(),empty.get("items"));
+        assertNull(empty.get("nextCursor"));
         assertEquals(List.of(),data(read(p02,"/plans",200)).get("items"));
         assertEquals("INVALID_CURSOR",error(read(p02,"/plans?cursor="+first.get("nextCursor"),400)));
         // 적용 후 생활비/미실행 조회는 #91/#92 연계 범위로 남긴다. 없는 계획이나 0원으로 위장하지 않는다.

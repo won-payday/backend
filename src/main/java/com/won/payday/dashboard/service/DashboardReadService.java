@@ -2,6 +2,7 @@ package com.won.payday.dashboard.service;
 
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.account.repository.SavingsContractRepository;
+import com.won.payday.allocation.domain.AllocationItem;
 import com.won.payday.allocation.domain.AllocationPlan;
 import com.won.payday.allocation.repository.AllocationItemRepository;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
@@ -47,21 +48,22 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * #23 1차: 첫 대시보드, 원천 금융 캘린더, 영구 이력.
  * GET은 계획/실행/분석을 생성·수정하지 않으며 AI를 호출하지 않는다.
- * 동일 고객 잠금과 원천 증빙을 재사용한다. 적용 후 생활비·직접 실행 및 견적 상세는
+ * 동일 고객 잠금과 원천 증빙을 재사용한다. PostgreSQL의 SELECT FOR UPDATE가 필요해
+ * 트랜잭션은 readOnly로 지정하지 않는다(조회 자체는 데이터 변경 없음).
+ * 적용 후 생활비·직접 실행 및 견적 상세는
  * #91/#57/#92의 저장 계약과 함께 완성한다.
  */
 @Service
 @RequiredArgsConstructor
 public class DashboardReadService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-    private static final Comparator<AllocationPlan> LATEST_PLAN =
-            Comparator.comparing(AllocationPlan::getThisPayday).thenComparing(AllocationPlan::getId).reversed();
 
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verifiedTransactions;
@@ -165,29 +167,42 @@ public class DashboardReadService {
         if (cursor != null && (cursor.isBlank() || cursor.length() > 128))
             throw new BusinessException(ErrorCode.INVALID_CURSOR);
         users.lockAuthenticatedCustomer(owner).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-        var ordered = plans.findAllOwnedByUserId(owner).stream().sorted(LATEST_PLAN).toList();
-        int start = 0;
-        if (cursor != null) {
-            int index = -1;
-            for (int i = 0; i < ordered.size(); i++)
-                if (AllocationPlanReference.of(ordered.get(i)).equals(cursor)) { index = i; break; }
-            if (index < 0) throw new BusinessException(ErrorCode.INVALID_CURSOR);
-            start = index + 1;
+        // 기존 불투명 UUID 커서는 역변환할 수 없다. 커서가 있을 때만 소유 고객의
+        // 식별자·급여일 투영으로 검증하고, 계획 자체는 DB에서 limit+1개만 읽는다.
+        var pageRequest = PageRequest.of(0, limit + 1);
+        List<AllocationPlan> ordered;
+        if (cursor == null) {
+            ordered = plans.findOwnedHistoryPage(owner, pageRequest);
+        } else {
+            var anchor = plans.findOwnedCursorKeys(owner).stream()
+                    .filter(key -> AllocationPlanReference.of(key.getId(), key.getDepositTxnId()).equals(cursor))
+                    .findFirst().orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CURSOR));
+            ordered = plans.findOwnedHistoryPageAfter(owner, anchor.getThisPayday(), anchor.getId(), pageRequest);
         }
-        int end = Math.min(ordered.size(), start + limit);
-        var ownTransactions = transactions.findAllOwnedByUserId(owner).stream()
+        if (ordered.isEmpty()) return new History(List.of(), null);
+        boolean hasNext = ordered.size() > limit;
+        var page = ordered.subList(0, Math.min(ordered.size(), limit));
+        var planIds = page.stream().map(AllocationPlan::getId).toList();
+        var ownExecutions = executions.findOwnedByPlanIds(owner, planIds).stream()
+                .filter(DashboardReadService::successful).toList();
+        var executionsByPlan = ownExecutions.stream().collect(Collectors.groupingBy(AllocationExecution::getPlanId));
+        var itemIds = ownExecutions.stream().map(AllocationExecution::getItemId).collect(Collectors.toSet());
+        var ownItems = itemIds.isEmpty() ? Map.<Long, AllocationItem>of()
+                : items.findOwnedByIds(owner, itemIds).stream().collect(Collectors.toMap(i -> i.getId(), i -> i));
+        Set<Long> transactionIds = page.stream().map(AllocationPlan::getDepositTxnId)
+                .collect(Collectors.toCollection(HashSet::new));
+        ownExecutions.stream().map(AllocationExecution::getMockTransactionId)
+                .filter(Objects::nonNull).forEach(transactionIds::add);
+        var ownTransactions = transactions.findOwnedByIds(owner, transactionIds).stream()
                 .collect(Collectors.toMap(BankTransaction::getId, t -> t));
-        var ownItems = items.findAllOwnedByUserId(owner).stream().collect(Collectors.toMap(i -> i.getId(), i -> i));
-        var ownExecutions = executions.findAllOwnedByUserId(owner);
         var rows = new ArrayList<HistoryRow>();
-        for (var plan : ordered.subList(start, end)) {
+        for (var plan : page) {
             var salary = ownTransactions.get(plan.getDepositTxnId());
             if (salary == null || salary.getSourceRowKey() == null || !WonAmount.isValid(plan.getPrincipalAmount())
                     || plan.getPrincipalAmount() <= 0) throw conflict();
             long actual = 0;
             var seenTransactions = new HashSet<Long>();
-            for (var execution : ownExecutions) {
-                if (!Objects.equals(execution.getPlanId(), plan.getId()) || !successful(execution)) continue;
+            for (var execution : executionsByPlan.getOrDefault(plan.getId(), List.of())) {
                 var item = ownItems.get(execution.getItemId());
                 if (item == null || !Objects.equals(item.getPlanId(), plan.getId())
                         || !Objects.equals(item.getPlanVersion(), execution.getPlanVersion())
@@ -207,7 +222,7 @@ public class DashboardReadService {
                     plan.getStatus() == PlanStatus.CONFIRMED ? "APPROVED" : plan.getStatus().name(),
                     plan.getThisPayday()));
         }
-        return new History(List.copyOf(rows), end < ordered.size() && !rows.isEmpty() ? rows.getLast().planId() : null);
+        return new History(List.copyOf(rows), hasNext ? rows.getLast().planId() : null);
     }
 
     private Snapshot snapshot(long owner) {
@@ -233,18 +248,24 @@ public class DashboardReadService {
                 && storedSetting.getPaydayDayOfMonth() <= 31 && ownAccounts.stream().anyMatch(a ->
                 Objects.equals(a.getId(), storedSetting.getSalaryAccountId()) && PayrollSettingsService.eligible(a, proof))
                 ? storedSetting : null;
-        final var configured = setting;
+        return new Snapshot(proof, day, bank, decisions, setting, accountIds, confirmedSalaries(bank, decisions, setting));
+    }
+
+    static List<BankTransaction> confirmedSalaries(List<BankTransaction> bank, Map<Long, Decision> decisions,
+                                                   PaydaySetting configured) {
+        if (configured == null) return List.of();
         var reversed = bank.stream().map(BankTransaction::getReversalOfId).filter(Objects::nonNull).collect(Collectors.toSet());
-        var salaries = configured == null ? List.<BankTransaction>of() : bank.stream()
+        return bank.stream()
                 .filter(t -> Objects.equals(t.getAccountId(), configured.getSalaryAccountId())
                         && decisions.containsKey(t.getId()) && decisions.get(t.getId()).salaryEligible()
+                        && PayrollCalendar.matchesPayday(t.getTransDate(), configured.getPaydayDayOfMonth(),
+                                configured.getPaydayShiftRule())
                         && t.getReversalOfId() == null && !reversed.contains(t.getId())
                         && t.getSourceRowKey() != null && !t.getSourceRowKey().isBlank()
                         && (t.getCounterpartyToken() == null || Objects.equals(t.getCounterpartyToken(), configured.getCompanyMatchToken())))
                 .sorted(Comparator.comparing(BankTransaction::getTransDate)
                         .thenComparing(BankTransaction::getTransAt, Comparator.nullsFirst(Comparator.naturalOrder()))
                         .thenComparing(BankTransaction::getId).reversed()).toList();
-        return new Snapshot(proof, day, bank, decisions, setting, accountIds, salaries);
     }
 
     static String latestUnapplied(List<BankTransaction> verifiedSalary, List<AllocationPlan> applied) {

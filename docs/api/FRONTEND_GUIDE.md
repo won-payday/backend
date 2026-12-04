@@ -593,7 +593,7 @@ API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expect
 
 ### STEP 10. 대시보드·캘린더·배분 이력
 
-**#23 1차 연결 범위:** API-11에서 설정 완료 후 API-24/25를 요청하고, `currentSalaryId`가 있으면 그 값을 API-13/14 흐름에 사용하세요. 계획이 없으면 생활비 금액은 `null`(미적용), `pending=[]`이며 0원을 대신 표시하지 않습니다. 급여 예정 항목의 `amountKrw=null`은 금액 미확인입니다. API-26의 빈 이력도 실제 응답으로 연결할 수 있습니다. API-24 적용 후 생활비 및 API-25 실행 증빙 연결, API-27 상세는 후속(#91/#57/#92)이므로 아직 Mock 화면으로 개발합니다. 이미 계획/실행이 있는데 1차 범위를 벗어난 요청은 503으로 응답하므로 성공 Mock으로 대체하지 않습니다. 상세 상태 및 호출 기준: [#23 구현 범위](DASHBOARD_IMPLEMENTATION.md).
+**#23 1차 연결 범위:** API-11에서 설정 완료 후 API-24/25를 요청하고, `currentSalaryId`가 있으면 그 값을 API-13/14 흐름에 사용하세요. 계획이 없으면 생활비 금액은 `null`(미적용), `pending=[]`이며 0원을 대신 표시하지 않습니다. 급여 예정 항목의 `amountKrw=null`은 금액 미확인입니다. 급여일 외 SALARY 분류 입금은 배너 또는 예정 급여 회차의 실제 입금으로 간주하지 않습니다. API-26의 빈 이력도 실제 응답으로 연결할 수 있습니다. API-24 적용 후 생활비 및 API-25 실행 증빙 연결, API-27 상세는 후속(#91/#57/#92)이므로 아직 Mock 화면으로 개발합니다. 이미 계획/실행이 있는데 1차 범위를 벗어난 요청은 503 `PAYDAY_TEMPORARILY_UNAVAILABLE`로 응답하므로 성공 Mock으로 대체하지 않습니다. 해당 응답은 '금융 정보를 불러올 수 없어요. 잠시 후 다시 확인해 주세요.' 등 준비 중/일시 오류 화면과 재조회 버튼으로 처리하고, 계획 없음·0원·적용 실패로 표시하거나 적용/실행을 재요청하지 않습니다. 시연 전 #91 → #23 상세/홈 → #57 → #92 → #23 실행 대조를 완료하고 적용·홈·캘린더 실제 연동을 확인합니다. 상세 상태 및 호출 기준: [#23 구현 범위](DASHBOARD_IMPLEMENTATION.md).
 
 **담당 이슈:** [#9](https://github.com/won-payday/frontend/issues/9) · [#35](https://github.com/won-payday/frontend/issues/35)
 
