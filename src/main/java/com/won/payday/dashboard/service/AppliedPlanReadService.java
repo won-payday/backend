@@ -22,8 +22,11 @@ import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
+import com.won.payday.transaction.domain.BankTransaction;
 import com.won.payday.transaction.repository.BankTransactionRepository;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Decision;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -135,6 +138,74 @@ public class AppliedPlanReadService {
                 .thenComparing(Action::lineId)).toList();
     }
 
+    /**
+     * 적용된 직접 실행 계획을 예정으로 표시한다. 성공 실행은 검증된 출금 원천과 정확히
+     * 연결된 경우에만 POSTED를 제공하고 이미 표시된 은행 이벤트를 중복 추가하지 않는다.
+     * #92의 부분 기관 지급·원천 재조회 계약을 충족하지 못한 경우는 503으로 보수적으로 구분한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<CalendarEntry> calendarEntries(long owner, List<AllocationPlan> applied, YearMonth month,
+            LocalDate asOfDay, List<BankTransaction> bank, Map<Long, Decision> decisions,
+            List<PlannedCashflow> sourceFlows, Set<Long> linkedFlows, List<CalendarEntry> original) {
+        var states = load(owner, applied);
+        var bankById = bank.stream().collect(Collectors.toMap(BankTransaction::getId, t -> t));
+        var flowById = sourceFlows.stream().collect(Collectors.toMap(PlannedCashflow::getId, f -> f));
+        var reversed = bank.stream().map(BankTransaction::getReversalOfId).filter(Objects::nonNull).collect(Collectors.toSet());
+        var entryIds = original.stream().map(CalendarEntry::entryId).collect(Collectors.toCollection(HashSet::new));
+        var result = new ArrayList<CalendarEntry>();
+        for (var state : states) {
+            for (var e : state.receipts()) {
+                if (!successful(e)) continue;
+                var item = state.byId().get(e.getItemId());
+                var txn = bankById.get(e.getMockTransactionId());
+                var d = txn == null ? null : decisions.get(txn.getId());
+                if (!matchesDebit(txn, item, e) || reversed.contains(txn.getId()) || d == null
+                        || !Objects.equals(d.accountMovementKrw(), -e.getExecutedAmount()))
+                    throw unavailable();
+                if (item.getPlannedCashflowId() != null) {
+                    var f = flowById.get(item.getPlannedCashflowId());
+                    // 원천에 부분 미납이 남는 기관 지급의 정확한 잔여 일정은 #92에서 연결한다.
+                    // 성공 금액만 보고 기존 기관 예정액을 전액 완료로 바꾸지 않는다.
+                    if (f == null || state.remaining(item) != 0 || (f.getStatus() == PlannedCashflowStatus.SCHEDULED
+                            && f.getMatchedTransactionId() == null && f.getProcessedAt() == null
+                            && !linkedFlows.contains(f.getId()))) throw unavailable();
+                }
+                String entryId = SetupReferences.ref(owner, "calendar-bank", txn.getId());
+                if (YearMonth.from(txn.getTransDate()).equals(month) && entryIds.add(entryId))
+                    result.add(new CalendarEntry(entryId, txn.getTransDate(), Direction.OUT, e.getExecutedAmount(),
+                            target(owner, item).label(), State.POSTED, Certainty.CONFIRMED));
+            }
+            for (var item : state.current()) {
+                if (!active(state, item) || item.getPlannedCashflowId() != null
+                        || item.getStatus() == ItemStatus.FAILED || item.getStatus() == ItemStatus.DEFERRED) continue;
+                var due = item.getScheduledDate();
+                if (due == null || due.isBefore(asOfDay) || !YearMonth.from(due).equals(month)) continue;
+                var target = target(owner, item);
+                if (!direct(item, target.flow())) continue;
+                long remaining = state.remaining(item);
+                // 명시적인 원천 연결이 없을 때 동일 계좌·날짜·금액의 원천과 중복 가능성이 있으면
+                // 별도 계획 일정을 임의로 더하지 않는다. 실제 원천은 기존 캘린더에 남긴다.
+                boolean overlap = bank.stream().anyMatch(txn -> Objects.equals(txn.getAccountId(), item.getPaymentAccountId())
+                        && due.equals(txn.getTransDate()) && txn.getDirection() == TransactionDirection.OUT
+                        && Objects.equals(txn.getAmount(), remaining))
+                        || sourceFlows.stream().anyMatch(f -> Objects.equals(f.getPaymentAccountId(), item.getPaymentAccountId())
+                        && f.getDirection() == PlannedCashflowDirection.OUT && f.getStatus() == PlannedCashflowStatus.SCHEDULED
+                        && due.equals(f.getExpectedProcessingDate() == null ? f.getScheduledDate() : f.getExpectedProcessingDate())
+                        && Objects.equals(f.getAmount(), remaining));
+                if (!overlap) result.add(new CalendarEntry(AllocationPlanReference.line(owner, item.getId()), due,
+                        Direction.OUT, remaining, target.label() + " 예정", State.ESTIMATED,
+                        state.pending().contains(item.getId()) ? Certainty.UNKNOWN : Certainty.ESTIMATED));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean matchesDebit(BankTransaction txn, AllocationItem item, AllocationExecution e) {
+        return txn != null && txn.getDirection() == TransactionDirection.OUT && txn.getReversalOfId() == null
+                && Objects.equals(txn.getAccountId(), item.getPaymentAccountId())
+                && Objects.equals(txn.getAmount(), e.getExecutedAmount());
+    }
+
     private List<Stored> load(long owner, List<AllocationPlan> selected) {
         if (selected.isEmpty()) return List.of();
         if (selected.stream().anyMatch(p -> !Objects.equals(p.getUserId(), owner))) throw conflict();
@@ -145,8 +216,8 @@ public class AppliedPlanReadService {
         var executionsByPlan = allExecutions.stream().collect(Collectors.groupingBy(AllocationExecution::getPlanId));
         var txIds = allExecutions.stream().filter(AppliedPlanReadService::successful)
                 .map(AllocationExecution::getMockTransactionId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> ownedTx = txIds.isEmpty() ? Set.of() : transactions.findOwnedByIds(owner, txIds).stream()
-                .map(t -> t.getId()).collect(Collectors.toSet());
+        Map<Long, BankTransaction> ownedTx = txIds.isEmpty() ? Map.of() : transactions.findOwnedByIds(owner, txIds).stream()
+                .collect(Collectors.toMap(BankTransaction::getId, t -> t));
         var seenTransactions = new HashSet<Long>();
         var result = new ArrayList<Stored>();
         for (var plan : selected) {
@@ -181,8 +252,10 @@ public class AppliedPlanReadService {
                             || (e.getStatus() == ExecutionStatus.PARTIALLY_EXECUTED && e.getExecutedAmount() >= e.getRequestedAmount()))
                         throw conflict();
                     if (e.getExecutionKind() == ExecutionKind.OBSERVED_SETTLEMENT && e.getMockTransactionId() == null) throw conflict();
-                    if (e.getMockTransactionId() != null && (!ownedTx.contains(e.getMockTransactionId())
-                            || !seenTransactions.add(e.getMockTransactionId()))) throw conflict();
+                    if (e.getMockTransactionId() != null) {
+                        var txn = ownedTx.get(e.getMockTransactionId());
+                        if (!matchesDebit(txn, i, e) || !seenTransactions.add(e.getMockTransactionId())) throw conflict();
+                    }
                     long total = add(succeeded.getOrDefault(i.getId(), 0L), e.getExecutedAmount());
                     if (total > i.getPlannedAmount()) throw conflict();
                     succeeded.put(i.getId(), total);
@@ -321,4 +394,5 @@ public class AppliedPlanReadService {
     }
     private static BusinessException conflict() { return new BusinessException(ErrorCode.SYNC_CONFLICT); }
     private static BusinessException notFound() { return new BusinessException(ErrorCode.NOT_FOUND); }
+    private static BusinessException unavailable() { return new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE); }
 }

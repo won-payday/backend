@@ -154,10 +154,10 @@ public class DashboardReadService {
         }
         addEstimatedSalary(owner, month, s, entries);
         addMaturities(owner, s, planned, linkedFlows, entries);
-        // 원천·실행 결합은 #92와 별도 확인한다. 실행 증빙이 있는데 아직 원천 연계가
-        // 완성되지 않았다면 조회 성공으로 가장하거나 실제/예정 중복을 반환하지 않는다.
-        if (executions.hasOwnedExecution(owner))
-            throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        // 영구 직접 실행 예정 및 검증된 출금 원천과 연결된 성공 실행만 대조한다.
+        // #92의 원천 저장/부분 기관 지급이 불완전할 때는 상세 투영에서 503으로 차단한다.
+        entries.addAll(appliedPlans.calendarEntries(owner, plans.findAllOwnedByUserId(owner), month,
+                s.asOfDay(), s.bank(), s.decisions(), planned, linkedFlows, entries));
         recheck(owner, s.proof());
         return CalendarProjection.project(month, entries);
     }

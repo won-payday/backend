@@ -16,9 +16,6 @@ public interface AllocationExecutionRepository extends JpaRepository<AllocationE
     @Query("select e from AllocationExecution e where e.itemRef.planRef.userId = :owner and e.planId in :planIds")
     List<AllocationExecution> findOwnedByPlanIds(@Param("owner") long owner, @Param("planIds") Collection<Long> planIds);
 
-    @Query("select count(e) > 0 from AllocationExecution e where e.itemRef.planRef.userId = :owner")
-    boolean hasOwnedExecution(@Param("owner") long owner);
-
     @Query("select e from AllocationExecution e where e.id = :id and e.itemRef.planRef.userId = :userId")
     Optional<AllocationExecution> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
 }
