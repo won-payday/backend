@@ -397,6 +397,73 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("실제 금융 자료에서 생성한 공통 질문은 현재 버전에서 한 번만 답변하고 새 자료 버전으로 재개한다")
+    void verifiedQuestionAnswerResumesAndInvalidatesOldVersion() throws Exception {
+        Customer p01=customer("P01"), p02=customer("P02");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray()).required("personas").get(0);
+        var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        long selected=fixture.required("selected").asLong();
+        var consents=all(p01);
+        start(p01,consents,"question-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","question-onboarding",Map.of(),200);
+        var session=data(send(p01,"/runs","question-run",Map.of(
+                "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
+        UUID id=UUID.fromString((String)session.get("runId"));
+        String path="/runs/"+id;
+        var lease=analysisRuns.start(p01.id(),id,"question-start",new RunInput(0,1L)).lease();
+        assertNotNull(lease);
+        var question=com.won.payday.ai.service.FinancialPreparationProbe.pauseVerifiedQuestion(context,analysisRuns,lease);
+        var waiting=data(read(p01,path,200));
+        assertEquals("NEEDS_INPUT",waiting.get("state"));
+        assertNull(waiting.get("factPackVersion"));
+        assertEquals(question.questionId(),((Map<?,?>)waiting.get("currentQuestion")).get("questionId"));
+        assertFalse(JSON.writeValueAsString(waiting).contains("모의 원문"));
+        assertNull(analysisRuns.checkpoint(lease,null,null));
+        String answerPath=path+"/questions/"+question.questionId()+"/answers";
+        var body=new java.util.LinkedHashMap<String,Object>();
+        body.put("revision",1L);body.put("factPackVersion",null);body.put("answerType","OPTION");
+        body.put("optionId",question.choices().getFirst().optionId());body.put("globalApplicationConfirmed",true);
+        assertEquals("RUN_NOT_AVAILABLE",error(send(p02,answerPath,"foreign-question",body,404)));
+        var invalid=new java.util.LinkedHashMap<>(body);invalid.put("globalApplicationConfirmed",false);
+        assertEquals("INVALID_ANSWER",error(send(p01,answerPath,"unconfirmed",invalid,422)));
+        invalid=new java.util.LinkedHashMap<>(body);invalid.put("optionId","foreign-option");
+        assertEquals("INVALID_ANSWER",error(send(p01,answerPath,"foreign-option",invalid,422)));
+        invalid=new java.util.LinkedHashMap<>(body);invalid.put("amountKrw",null);
+        assertEquals("INVALID_ANSWER",error(send(p01,answerPath,"mixed-answer",invalid,422)));
+        invalid=new java.util.LinkedHashMap<>(body);invalid.put("revision",2L);
+        assertEquals("STALE_VERSION",error(send(p01,answerPath,"stale-question",invalid,409)));
+        // 같은 트랜잭션의 실제 store에서 접수한다. HTTP 동일 요청은 새 worker를 실행하지 않는다.
+        var accepted=analysisRuns.answer(p01.id(),id,question.questionId(),"answer-key",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(body));
+        assertNotNull(accepted.lease());
+        assertEquals(2L,accepted.lease().revision());
+        assertEquals("RUNNING",accepted.response().state());
+        assertNull(accepted.response().currentQuestion());
+        assertNull(analysisRuns.answer(p01.id(),id,question.questionId(),"answer-key",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(body)).lease());
+        assertEquals(2L,((Number)data(send(p01,answerPath,"answer-key",body,202)).get("revision")).longValue());
+        invalid=new java.util.LinkedHashMap<>(body);invalid.put("optionId",question.choices().getLast().optionId());
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,answerPath,"answer-key",invalid,409)));
+        assertEquals("STALE_VERSION",error(send(p01,answerPath,"different-key",body,409)));
+        var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        var common=(List<?>)payload.get("common_answers");
+        assertEquals(1,common.size());
+        assertEquals(question.choices().getFirst().amountKrw().longValue(),
+                ((Number)((Map<?,?>)common.getFirst()).get("answer")).longValue());
+        var fact=(Map<String,Object>)payload.get("server_fact_pack");
+        assertPreparedAmounts("P01",fact,fixture.required("mandatory").asLong(),
+                fixture.required("discretionary").asLong(),fixture.required("living").asLong());
+        assertTrue(((List<?>)fact.get("global_constraints")).stream().map(x->(Map<?,?>)x)
+                .anyMatch(x->question.questionId().equals(x.get("constraint_id"))));
+        start(p01,consents,"question-new-sync");
+        em.clear();
+        assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));
+    }
+
+    @Test
     @DisplayName("급여 입금액으로 원금 상한을 제한하고 기관 이벤트와 알림을 중복 접수하지 않는다")
     void payrollIdentityAndPrincipal() throws Exception {
         Customer p01 = customer("P01");

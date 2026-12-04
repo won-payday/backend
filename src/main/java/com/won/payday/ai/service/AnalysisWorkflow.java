@@ -117,6 +117,8 @@ class AnalysisWorkflow {
         var serverFacts = object(common.payload().get("server_fact_pack"));
         var commonCall = callWithCalculations(input, common, invoke, checkLease);
         var factResponse = commonCall.response();
+        if ("QUESTION".equals(factResponse.response().get("type")))
+            throw new AnalysisQuestionState.Waiting(AnalysisQuestionPolicy.accept(guard, input, common, factResponse, draft.syncId()));
         require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
         var facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
 
@@ -133,11 +135,14 @@ class AnalysisWorkflow {
         }
         var missing = SEATS.stream().filter(role -> !completed.containsKey(role)).toList();
         RuntimeException failed = null;
+        var questions = new LinkedHashMap<String,AnalysisQuestionState.Pending>();
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var responses = new ExecutorCompletionService<WireResult>(workers);
+            var requests = new LinkedHashMap<String,Request>();
             for (String role : missing) {
                 var request = assembler.prepare(scope, role, context, facts, input.answers(),
-                        calculations, null, common.evidenceIds());
+                        calculations, AnalysisQuestionPolicy.localContext(role, context, input.answers()), common.evidenceIds());
+                requests.put(role, request);
                 checkLease.run();
                 // 각 역할의 추가 CALC 결과는 이 역할 요청 안에서만 유지한다.
                 responses.submit(() -> callWithCalculations(input, request, invoke, checkLease).response());
@@ -147,8 +152,14 @@ class AnalysisWorkflow {
                 Map<String,Object> candidate;
                 try {
                     proposal = responses.take().get();
+                    if ("QUESTION".equals(proposal.response().get("type"))) {
+                        var request = requests.get(proposal.role());
+                        questions.put(proposal.role(), AnalysisQuestionPolicy.accept(guard, input, request, proposal, draft.syncId()));
+                        continue;
+                    }
                     candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
                             input.rules(), common.evidenceIds(), input.existingFunds(), input.optionalAccountCaps());
+                    AnalysisQuestionPolicy.verifyPreference(proposal.role(), candidate, input.answers());
                 } catch (ExecutionException e) {
                     failed = e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e);
@@ -165,6 +176,9 @@ class AnalysisWorkflow {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("분석 작업 중단", e);
         }
+        // 병렬 질문 중 하나만 좌석 순서로 공개한다. 이미 검증한 다른 역할은 체크포인트에 보존한다.
+        for (String role : SEATS) if (questions.containsKey(role))
+            throw new AnalysisQuestionState.Waiting(questions.get(role));
         if (failed != null) throw failed;
         return SEATS.stream().map(completed::get).toList();
     }

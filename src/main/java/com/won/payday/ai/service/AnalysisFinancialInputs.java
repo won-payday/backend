@@ -88,6 +88,8 @@ class AnalysisFinancialInputs {
         if (!onboarding.entry(owner).completed()) return new Loaded(work.aliases(), null, null);
         var batch = verified.read(owner);
         if (batch.sourceAsOf() == null) return new Loaded(work.aliases(), null, null);
+        if (!work.questions().matches(batch.syncId(), batch.sourceAsOf()))
+            return new Loaded(work.aliases(), null, null);
         var scope = new Scope(owner, work.lease().id(), work.lease().revision(), batch.sourceAsOf());
         var proof = mydata.requireVerifiedSync(owner);
         if (!proof.syncId().equals(batch.syncId()) || !proof.sourceAsOf().isEqual(batch.sourceAsOf()))
@@ -206,11 +208,13 @@ class AnalysisFinancialInputs {
         var merged = new V5RequestAssembler.Sections(sections.completedSalaryCycles(), sections.plannedFlows(),
                 sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
-        var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, List.of(), Optional.empty());
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
+        var answers = AnalysisQuestionPolicy.restore(work.questions(), scope, context, rules, funds, caps, refs.evidenceIds(), work.budget());
+        AnalysisQuestionPolicy.applyGlobalConstraints(combined, answers);
+        var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, answers, Optional.empty());
         var calcPort = calculationRouter.bind(scope, data, refs, context, debt, saving, merged, rules);
         return new Preparation(new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(),
-                funds, List.of(), caps, calcPort), null);
+                funds, answers, caps, calcPort), null);
     }
 
     // 현재 합성 Seed의 명시된 변동생활비 전망 원천만 인정한다.

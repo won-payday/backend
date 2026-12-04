@@ -7,7 +7,10 @@ import java.util.UUID;
 
 record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> createReceipts,
                         Map<String, Receipt> startReceipts, Issue issue, boolean setupInvalidated,
-                        V5References.Saved aliases, AnalysisWorkflow.Published published, AnalysisWorkflow.Draft meeting) {
+                        V5References.Saved aliases, AnalysisWorkflow.Published published, AnalysisWorkflow.Draft meeting,
+                        AnalysisQuestionState questions) {
+    @Override public String toString() { return "AnalysisRunState[redacted]"; }
+
     record Input(String salaryId, long unallocatedKrw) {}
     record Receipt(String fingerprint, long revision) {}
 
@@ -15,30 +18,36 @@ record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> creat
         return new AnalysisRunState(input, UUID.randomUUID(),
                 previous == null ? new HashMap<>() : new HashMap<>(previous.createReceipts()),
                 previous == null ? new HashMap<>() : new HashMap<>(previous.startReceipts()), null, false,
-                previous == null ? null : previous.aliases(), null, null);
+                previous == null ? null : previous.aliases(), null, null, AnalysisQuestionState.empty());
     }
 
     AnalysisRunState {
         createReceipts = createReceipts == null ? new HashMap<>() : new HashMap<>(createReceipts);
         startReceipts = startReceipts == null ? new HashMap<>() : new HashMap<>(startReceipts);
+        questions = questions == null ? AnalysisQuestionState.empty() : questions;
     }
 
     AnalysisRunState invalidated() {
-        return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, true, null, null, null);
+        return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, true, null, null, null, AnalysisQuestionState.empty());
     }
 
     AnalysisRunState withIssue(Issue nextIssue) {
         return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, nextIssue, setupInvalidated,
-                aliases, published, meeting);
+                aliases, published, meeting, questions);
     }
 
     AnalysisRunState withResult(V5References.Saved saved, AnalysisWorkflow.Published result) {
         return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, setupInvalidated,
-                saved, result, meeting);
+                saved, result, meeting, questions);
+    }
+
+    AnalysisRunState withQuestions(AnalysisQuestionState next, boolean globalChanged) {
+        return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, setupInvalidated,
+                aliases, globalChanged ? null : published, globalChanged ? null : meeting, next);
     }
 
     AnalysisRunState withMeeting(V5References.Saved saved, AnalysisWorkflow.Draft draft) {
         return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, setupInvalidated,
-                saved, published, draft);
+                saved, published, draft, questions);
     }
 }

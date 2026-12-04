@@ -27,7 +27,14 @@ public class V5InputProjection {
 
     /** Server-retained question and its submitted value; owner is never taken from the response. */
     public record ScopedAnswer(String runId, long dataVersion, String owner,
-                               Map<String,Object> question, Map<String,Object> answer) {
+                               Map<String,Object> question, Map<String,Object> answer,
+                               Set<Long> verifiedDirectAmounts) {
+        public ScopedAnswer {
+            verifiedDirectAmounts = verifiedDirectAmounts == null ? Set.of() : Set.copyOf(verifiedDirectAmounts);
+        }
+        public ScopedAnswer(String runId, long dataVersion, String owner, Map<String,Object> question, Map<String,Object> answer) {
+            this(runId, dataVersion, owner, question, answer, Set.of());
+        }
         @Override public String toString() { return "ScopedAnswer[redacted]"; }
     }
 
@@ -42,7 +49,7 @@ public class V5InputProjection {
         for (ScopedAnswer row : stored) {
             require(Objects.equals(runId, row.runId()) && row.dataVersion() == dataVersion,
                     "Stale or different analysis answer.");
-            guard.validateAnswerValue(row.question(), row.answer());
+            guard.validateAnswerValue(row.question(), row.answer(), row.verifiedDirectAmounts());
             require(seen.add(row.question().get("question_id")), "Duplicate answered question.");
             String scope = (String) row.question().get("scope");
             if ("local_preference".equals(scope)) {
