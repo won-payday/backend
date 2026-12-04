@@ -87,12 +87,14 @@ class AnalysisFinancialInputs {
         var batch = verified.read(owner);
         if (batch.sourceAsOf() == null) return new Loaded(work.aliases(), null, null);
         var scope = new Scope(owner, work.lease().id(), work.lease().revision(), batch.sourceAsOf());
-        var snapshot = query.read(owner, scope.asOf());
+        var proof = mydata.requireVerifiedSync(owner);
+        if (!proof.syncId().equals(batch.syncId()) || !proof.sourceAsOf().isEqual(batch.sourceAsOf()))
+            return new Loaded(work.aliases(), null, null);
+        var snapshot = query.readVerified(proof);
         var refs = new V5References(owner, scope.runId(), scope.dataVersion(), scope.asOf());
         if (work.aliases() != null && scope.asOf().isEqual(work.aliases().asOf())) refs.restore(work.aliases());
         assembler.registerSources(scope, snapshot, refs);
-        var proof = mydata.requireVerifiedSync(owner);
-        if (!proof.syncId().equals(batch.syncId())) return new Loaded(work.aliases(), null, null);
+        if (!proof.equals(mydata.requireVerifiedSync(owner))) return new Loaded(work.aliases(), null, null);
         var scheduled = securities.read(owner, proof, planned.findAllOwnedByUserId(owner));
         var result = prepare(work, scope, snapshot, refs, batch, scheduled);
         return new Loaded(refs.save(), result == null ? null : result.prepared(), batch.syncId(),
