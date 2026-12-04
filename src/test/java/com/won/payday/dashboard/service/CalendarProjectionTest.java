@@ -83,6 +83,7 @@ class CalendarProjectionTest {
         when(txn.getId()).thenReturn(id);
         when(txn.getAccountId()).thenReturn(10L);
         when(txn.getTransDate()).thenReturn(LocalDate.parse(date));
+        when(txn.getReversalOfId()).thenReturn(null);
         when(txn.getSourceRowKey()).thenReturn(ref);
         return txn;
     }
