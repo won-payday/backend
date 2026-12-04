@@ -1,23 +1,26 @@
-# 페이데이 AI 내부 계약 v5.0.0-review (2026-12-01 최종 기획)
+# 페이데이 AI v5 — 최신 목표 및 현행 구현 안내 (2026-12-04)
 
-**쉽게 이해하기:** 세 친구가 각자 월급 전체를 어떻게 나눌지 정하고, 서버가 세 안을 모두 검산한 뒤에만 회의를 시작합니다. 회의는 이미 정해진 안의 장단점을 설명하는 9개 발언으로 끝납니다. 회의 내용으로 돈의 금액이나 조건을 바꾸지 않습니다. 고객이 고르거나 직접 수정할 때에만 계획 저장 경로가 열립니다.
+**쉽게 이해하기:** 푸딩·위비·두지가 각각 고객이 선택한 이번 월급을 배분하고 Java가 세 안을 모두 검산한다. 세 첫 발표를 확인한 뒤 고객은 바로 선택하거나 다른 친구의 의견을 요청할 수 있다. 회의에서는 고정된 안의 금액·조건을 바꾸지 않는다.
 
-## 확정된 기준
-- 최종 기획안의 히스토리 이후 본문과 요구사항 정의서, 기능 명세 F12~F20 및 F24~26.
-- 12/01 사용자 확정: **기존 구축 P0/P01 대표 시연 데이터, P01~P05 및 58건 독립 기대값 유지.** 새 기획안 설명용 배분 수치를 기존 Seed에 넣거나 테스트 정답으로 사용하지 않는다. [Seed #60](https://github.com/won-payday/backend/pull/60) 참고.
-- 분석 중 PostgreSQL analysis_session의 현재 JSONB에 최소 입력·계산·질문·구조화 답변·후보·대화·원안/수정 비교 임시 보관. 적용·취소·만료 시 삭제. 급여별 마지막 고객 적용안 및 승인·실행 근거만 영구 보관. [저장 계약](../../erd/v2.1/STORAGE_CONTRACT.md). 완료 거래 있는 계획 단순 덮어쓰기 금지. 세 후보 전부 VALID 전 회의 시작 보류.
-- Java 계산/검증, AI 전략·설명. 같은 모델 엔드포인트를 서버가 호출. 목표 점수 입력 및 비교 제거, 현재 구성 지표는 내부 계산으로 유지.
+## 확정된 목표
+- Java 계산/검증, AI 전략·비교·설명. 공통 분석 하나와 성향별 준비 세 개, 별도 총괄 없음. 목표 점수 설정 없음, 현재 자산 구성 지표 유지.
+- 선택 원금만 배분. 기존 잔액·미배분 급여·기존 목적성 확보금·월급 외 유입 제외. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체 우선 배정. 자동처리분 KEEP, 추가분만 모의 직접 실행. 만기 지급 정보는 조회/캘린더 전용.
+- 세 후보 VALID 및 푸딩→위비→두지 OPENING 3개 후 선택 가능. 고객 요청 후보/상대 조합에만 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문/CALC/재시도/수정 비교 제외). 첫 발표 최대 90자, 이후 각각 최대 120자, 줄 수 제한 없음.
+- 임시 분석·질문·후보·발언·수정 비교는 PostgreSQL analysis_session. 적용·취소·만료 시 삭제. 급여별 최종 적용안·승인·실행 증빙 영구 보존, 완료 거래 단순 덮어쓰기 금지. [저장 계약](../../erd/v2.1/STORAGE_CONTRACT.md).
+- 정상 P01~P05 최신 Seed 및 독립 선택 원금 기대값 기준. 이전 P0/58건 및 예외 입력은 보존한다. 설명 예시·화면 Mock을 시연 정답으로 사용하지 않는다.
 
-## 파일 및 적용 경계
-- [호출 흐름](ORCHESTRATION.md), [데이터 매핑](DATA_MAPPING.md), [확정/남은 결정](DECISIONS.md), [검증 기록](VALIDATION.md).
-- [프롬프트 등록표](../../../src/main/resources/prompts/personas-v5/registry.json), [JSON Schema](../../../src/main/resources/schemas/ai/v5), [형식·상태 테스트 사례](../../../src/test/resources/fixtures/ai/personas-v5).
-- 기존 v3/v4 프롬프트·스키마·AI 형식 예시는 [문서 보관소](../archive/README.md)로 원본 그대로 이동했다. v5만 실행 리소스에 남기며 아직 실제 호출은 비활성이다.
-- **팀 서버 프롬프트 ZIP 확보·15개 파일 해시 대조 완료.** [원문 계약](TEAM_SOURCE_CONTRACT.md)이 모델 I/O 기준이다. [AI별 입력 데이터 원문](source/AI-input-data.md)도 확보했다. 논리 항목의 [매핑](INPUT_MAPPING.md)은 작성했으며 상세 JSON 타입은 [백엔드 개발 계약](WIRE_CONTRACT.md)으로 정의했으며 어댑터와 실제 검산 연결은 미구현, 실제 호출 비활성 유지.
-- 계약의 요청 봉투: run_id, data_version, stage, role, request_id, payload. role은 common/pudding/wibee/dooji로 통일. 상세 금융 payload는 기존 v4 스키마에서 목표 점수 제거, 동일 run_id/data_version으로 이름 정리. candidate_id는 계획의 plan_id(세션용 가명 참조)로 변경. REST camelCase 매핑은 #50에서 정의하고 프론트와 공유하며 DB PK와 혼용 금지.
-- 모델 응답은 wire-* 스키마, 기존 v5는 서버 내부 정규화 제안. 모델이 plan_id·점수·검증 상태를 발급하지 않는다.
-- JSON Schema는 형식 검증이다. 동일 버전, role/요청 매칭, 범위·권한, 문장 숫자 근거, 날짜·금액 합계·조건·중복·저장 잠금은 백엔드 검증 필수. 실제 계산 기대값을 모델에 전달하지 않는다.
+## 현행 실행 계약과 전환 작업
+| 대상 | develop 점검 상태 / 후속 |
+|---|---|
+| 팀 원문/등록표/입력 MD | 12/01 제공본 대조 기록은 당시 기준. 12/04 제공본과 동일하다고 가정하지 않음. #24에서 원문·부록·스키마·실제 입력/검증기 동기화 |
+| 호출 및 상태 | 공통/세 준비와 세 후보 검산 기반, 현재 고정 9턴 및 13회 정상 경로. #21 첫 발표 기준 READY, #90 요청형 의견 |
+| 질문/CALC·금융 입력 | #24에서 재개, 입력 항목별 실제 자료·근거 및 부족액 REST 응답을 연결. 전체 금융 검산·보안은 #58/#68 |
+| 선택/적용/실행 | #22/#91/#57/#92 후속; 회의·모델 설명은 금융 실행 권한 아님 |
 
-## 최신 리뷰 반영 기준
-모델 계약은 wire-*; 내부 계약은 schemas/ai/v5/internal/. 등록표는 팀 원문 + 공통 부록 + 단계별 출력 부록 순서로 결합한다. 상세 출력 규칙, 범위형 배분 및 실제 호출 전 조건은 [WIRE_CONTRACT.md](WIRE_CONTRACT.md). 원본을 변경하지 않았다. 실제 금융 검산·로더 연결 및 통합 테스트 전 활성화 금지.
+등록표는 activation_allowed=false. 최신 계약 동기화, 통합 검증, 승인 전 실제 모델 호출 금지. 문서 정합화는 코드/프롬프트/스키마의 실제 변경이나 검증 완료가 아니다.
 
-기본 13회는 Java가 첫 공통 분석 호출 전에 검증된 `server_fact_pack`을 완성하고, 공통 1회·준비 3회·회의 9회가 추가 질문/계산 요청/재시도 없이 성공하는 정상 경로의 LLM 요청 횟수다. 공통 AI는 사실의 산술 생성보다 의미 검토, 고객 확인 및 추가 계산 필요성 판단을 담당한다. 실제 역할 경계와 경량 응답 개선안은 [호출 흐름](ORCHESTRATION.md#공통-분석-첫-호출과-기본-호출-횟수) 참조.
+## 관련 문서
+- [호출 흐름](ORCHESTRATION.md), [데이터 매핑](DATA_MAPPING.md), [입력 매핑](INPUT_MAPPING.md), [확정/남은 결정](DECISIONS.md), [검증 기록](VALIDATION.md).
+- [팀 원문 계약 및 변경 경계](TEAM_SOURCE_CONTRACT.md), [wire 계약](WIRE_CONTRACT.md), [등록표](../../../src/main/resources/prompts/personas-v5/registry.json), [JSON Schema](../../../src/main/resources/schemas/ai/v5), [형식·상태 fixture](../../../src/test/resources/fixtures/ai/personas-v5).
+- 모델 I/O는 wire-*, 서버 내부 정규화/검산/세션은 internal/, REST는 camelCase. 모델은 서버 ID·점수·VALID 상태를 발급하지 않는다. JSON Schema 통과만으로 금융 검산이나 실행 승인하지 않는다.
+- 이전 v3/v4 리소스는 [보관소](../archive/README.md), 최초 v5 계약은 [이전 기록](https://github.com/won-payday/backend/blob/4f54f95beb52baa8c9232004aa294daa20893b58/docs/ai/personas-v5/README.md) 참조.

@@ -2,12 +2,13 @@
 
 우리은행 급여 거래를 기준으로 다음 급여일까지 생활비·필수 납부를 확보하고 대출 추가 상환 및 저축·투자 배분안을 제안하는 모의 금융 서비스입니다.
 
-- MVP는 월급만 분석합니다. 최근 3개 완료 급여 주기, 공통 분석 및 푸딩·위비·두지의 독립 배분안, 세 안 검증 뒤 9턴 회의를 사용합니다. 대출 미보유와 조회 실패를 구분합니다. [최신 AI 계약 검토안](docs/ai/personas-v5/README.md).
-- 금융 계산·검증은 Java 백엔드, AI는 검증된 사실에 기반한 전략 판단·설명 담당입니다. 승인 전 실제 거래를 하지 않으며 실행은 모의입니다. 중간 분석은 세션에만 유지하고 급여별 최종 선택·적용안과 승인·실행 결과만 DB에 저장합니다.
+- MVP는 이번 급여 중 고객 선택 원금만 배분합니다. 기존 잔액·미배분 월급·목적성 확보금·월급 외 유입은 배분 재원에서 제외합니다. 최근 3개 완료 급여 주기, 필수 생활비·약정 원리금·적금 자동납입·증권 정기이체를 먼저 확인합니다. 대출 미보유와 조회 실패를 구분합니다.
+- 최신 AI 목표는 공통 분석 및 세 친구의 독립 배분안 검산 후 첫 발표 3개, 고객 요청 조합별 의견(기본 7회, 최대 19회)입니다. 현재 실행 코드는 고정 9턴 기반이며 전환·통합 검증은 후속입니다. [AI 계약 및 구현 경계](docs/ai/personas-v5/README.md).
+- 금융 계산·검증은 Java 백엔드, AI는 검증된 사실에 기반한 전략 판단·설명 담당입니다. 실제 금융거래를 수행하지 않으며 고객 승인 후 실행도 모의입니다. 중간 분석은 세션에만 유지하고 급여별 최종 선택·적용안과 승인·실행 결과만 DB에 저장합니다.
 - [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
 - [#13 DB 검증 및 기존 DEV 최초 적용](docs/erd/v2.1/DB_REVIEW_WORKFLOW.md): 참고 DDL과 실제 Hibernate 생성/보완·Seed 적재를 구분합니다. 실제 DEV는 승인된 대상·권한·복구 절차 확인 후에만 적용합니다.
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
-- 팀 컨벤션: [GitHub (조직 PR #4 병합 후)](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md)
+- 팀 컨벤션: [GitHub](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md)
 
 ---
 
@@ -310,4 +311,4 @@ GitHub(develop) → Jenkins → Docker Hub → deploy.sh was <image-digest> → 
 
 리뷰어는 `.github/workflows/auto-reviewer.yml`이 PR 작성자를 보고 자동으로 지정합니다.
 
-공통 개발 컨벤션: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md) (조직 PR #4 병합 후). 병합 전에는 기존 Notion 합의와 최신 팀 결정을 따른다.
+공통 개발 컨벤션: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md). 이미 확정된 최신 정책과 실제 구현·배포 상태는 [개발 기준](docs/README.md)에서 구분합니다.

@@ -1,20 +1,23 @@
 # #24 AI 호출/입력 조립 기반 (v5)
 
-이 변경은 최신 develop의 v2.1 DB 및 v5 데이터 계약 위에 기존 #24 작업 브랜치의 금융 조회/프롬프트 로더를 이관한다. 이전 브랜치는 보존하고 Entity/Repository/DDL을 되돌리지 않는다.
+> 2026-12-04 현행 develop 기준과 후속 작업을 구분한다. 최초 조립 기반 작업의 원본 문서는 [이전 기록](https://github.com/won-payday/backend/blob/4f54f95beb52baa8c9232004aa294daa20893b58/docs/ai/INPUT_ASSEMBLY.md)에 보존한다. 이 문서 변경은 모델/DTO/프롬프트 변경이 아니다.
 
 | 구성 | 책임 |
 |---|---|
 | FinancialDataQueryService / FinancialSnapshot | 고객 소유 금융정보 조회 및 내부 스냅샷; AI 요청 자체가 아님 |
 | V5PromptRegistry | 14개 등록 키에 대해 팀 원문 → 공통 부록 → 단계별 부록 조립 |
-| V5InputProjection | 질문 응답의 공통/개인 범위 분리, 기존 확보금 evidence_refs → evidence_ids 변환, 준비용 FACT_PACK에 문맥 추가 |
-| V5ModelGateway | 활성화 확인 → 요청 JSON 검증 → LlmClient → 응답 검증. FACT_PACK은 검증된 서버 원본만 반환, 회의는 공개 근거 제한, 비교는 서버 항목 ID 대조 |
+| V5InputProjection | 공통/개인 답변 범위 분리 및 FACT_PACK 정규화. 기존 확보금 변환은 구정책 호환 구조이며 최신 배분 재원으로 사용하지 않음 |
+| V5RequestAssembler / AnalysisFinancialInputs | 서버 선계산과 가명 참조를 ANALYZE/PREPARE 입력으로 투영 |
+| V5ModelGateway | 활성화 확인 → 요청 JSON 검증 → LlmClient → 응답 검증. FACT_PACK 서버 원본, 공개 근거 범위, 비교 항목 ID 검증 |
 
-## 사용 전제
-- 실제 모델 활성화는 그대로 금지한다(activation_allowed=false). 이 코드에는 REST API, 임의 활성화 우회, 실제 금융 거래 실행이 없다.
-- 호출자는 인증된 고객 소유의 동일 run/version 서버 스냅샷에서 완성한 마스킹 payload와 근거 집합을 전달해야 한다. 조회 DTO 전체 직렬화 금지.
-- WireResult는 계약 형식 검증을 통과한 내부 응답일 뿐이다. 질문 4조건 및 중복 질문 확인, CALC 대상/금액/일정/조건 검증 후 Java 계산, PLAN 전체 금액/의무/한도 재검산, 세 후보 VALID 및 공개 발언 의미 검증 후에만 세션 상태를 전이한다.
-- 형식 불일치/공급자 실패는 같은 요청 ID·동일 JSON으로 최대 한 번 재시도하는 초안이다. SDK 재시도와 별도로 계산하며 BLOCKED/비활성/요청 자체 오류는 재시도하지 않는다. 통합 시 호출 예산/타임아웃 정책 확정 필요.
-- 확보금 키 변환은 자료의 사실성을 변경하지 않는다. ACTIVE/사용액/잔액/증빙 및 P01/P04 UNKNOWN 조건부 데이터 판단은 Java 금융 계산과 연계해야 한다. UNKNOWN을 자동으로 가용금 또는 차감액으로 사용하지 않는다.
+## 현행 정책 및 구현 경계
 
-## 남은 통합
-#21/#22/#20/#56 및 #64/#58/#68과 연계: 실제 DB 기반 가명 참조 투영, 선계산 FACT_PACK, 권한/세션 버전 동시성 검증, 질문/CALC 재개 상태 전이, PLAN 전체 재검산, 9턴 회의, 보안 회귀 및 승인된 격리 모델 호출. 제공된 ZIP/MD 원문 일치 확인은 완료했으나 Notion 최신 첨부 HTML/ZIP 별도 다운로드 대조는 미완료다. 실제 모델 및 DB 테스트를 완료한 것으로 간주하지 않는다.
+- 선택 원금만 배분. 기존 잔액·미배분 월급·기존 목적성 확보금·월급 외 유입은 생활비/선택 예산/계획 합계에서 제외한다. 호환용 existing_funds/earmarks 및 금액 필드는 최신 경로에서 빈 배열/0 또는 검증된 호환 형태로 제한하고 실제 재원으로 계산하지 않는다.
+- 동일 고객/run/data_version의 최신 동의·조회·설정과 원천 증빙, 마스킹된 payload 및 가명 근거 집합만 사용. DTO 전체 직렬화 및 실제 고객 식별자·적요·검산 기대값·비공개 답변 누출 금지. 만기 지급액/일자/상태는 자산 조회·캘린더 전용이며 AI 입력의 기존 노출 경계는 #24에서 제거/비재원 처리 및 검증한다.
+- [AnalysisFinancialInputs](../../src/main/java/com/won/payday/ai/service/AnalysisFinancialInputs.java)의 ANALYZE 조립은 completed_salary_cycles, planned_flows, card_bills, prior_unexecuted가 빈 배열로 시작한다. #24에서 최신 논리 명세에 필요한 항목별 서버 출처/가명 투영과 검증을 연결한다. 비어 있다고 자료가 0건 또는 조회 성공이라고 단정하지 않으며, 불필요한 원시 자료를 무조건 추가하지 않는다.
+- WireResult는 형식 검증을 통과한 내부 응답이지 금융 검산/승인 완료가 아니다. 질문의 필요성·ID·범위, CALC 허용 연산·대상·금액·일정·근거를 검증하고 Java가 계산한다. 세 후보 전체 PLAN 검산·VALID 및 첫 발표 3개 후 선택은 목표 계약이다. 현재 기반은 고정 9턴이며 질문/CALC 재개 및 선택형 회의는 미구현 후속.
+- 공급자 오류·형식 불일치와 서버 금융 검증 오류를 구분한다. 기존 재시도/타임아웃/lease 정책의 실제 동작과 새로운 호출 예산은 #24/#21/#58에서 대조한다. 미확인 값을 0원으로 확정하지 않는다.
+
+## 남은 통합 및 활성화 조건
+
+#24에서 12/04 제공 AI 입력 MD·프롬프트 14종·등록표 원문을 저장소와 대조하고, 서버 부록/스키마/검증기/실제 조립/fixture를 함께 정합화한다. 12/01 원문 대조 기록은 그 버전에 한정한다. #21 첫 발표 기준 READY, #90 선택형 의견, #22 수정 비교, #58 독립 검산/실제 모델·세션 회귀, #68 보안 검증과 연결한다. 원본 첨부·실제 실행 미확인 사항을 남기고 임의 승인하지 않는다. 등록표 activation_allowed=false 유지, 승인 전 실제 모델/거래 호출 금지.

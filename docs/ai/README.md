@@ -41,7 +41,7 @@ String response = result.content(); // 응답 본문은 로그에 남기지 않�
 
 위 코드는 서버 내부 호출 예제이며 공개 API를 만들지 않는다. 실제 호출은 비용이 발생한다. 모델 가용성과 API 키 권한은 팀 API 프로젝트에서 확인한다.
 
-금융 분석은 [v5 등록표와 내부 계약](personas-v5/README.md)을 기준으로 #65에서 통합한다. `loadWithCommon`은 제거했으며 등록표의 순서대로 프롬프트를 결합하는 작업은 #65의 범위다. JSON 중괄호가 템플릿으로 해석되지 않도록 원문을 그대로 전달한다. 등록표는 아직 `activation_allowed: false`이므로 금융 분석 실제 호출은 승인·통합 검증 전 금지한다. 일반 문자열 응답은 금융 분석 성공을 의미하지 않으며 실제 금융거래는 수행하지 않는다.
+금융 분석의 [v5 등록표와 내부 계약](personas-v5/README.md)은 현재 실행 계약과 최신 목표를 구분한다. `loadWithCommon`은 제거했고 등록표 기반 조립 및 분석 기반은 머지되었다. #24/#21/#90에서 최신 12/04 원문, 부록, 검증기, 입력 및 선택형 회의로 전환한다. JSON 중괄호가 템플릿으로 해석되지 않도록 원문을 그대로 전달한다. 등록표는 아직 `activation_allowed: false`이므로 금융 분석 실제 호출은 승인·통합 검증 전 금지한다. 일반 문자열 응답은 금융 분석 성공을 의미하지 않으며 실제 금융거래는 수행하지 않는다.
 
 ### 실패 처리
 
@@ -55,7 +55,7 @@ String response = result.content(); // 응답 본문은 로그에 남기지 않�
 
 ### 호출 제한과 측정
 
-[Spring AI 2.0 OpenAI 연결 설정](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html)의 `spring.ai.openai.timeout` 및 `spring.ai.openai.max-retries`를 사용한다(현재 60초, 최대 재시도 1회). SDK 재시도 대기 및 전체 분석의 여러 호출을 포함하면 120초나 세션 lease 180초 내 종료를 보장할 수 없다. `elapsedMillis`는 SDK 내부 재시도·대기 포함 호출 경과 시간이며 실제 재시도 횟수는 반환하지 않는다. #65에서 호출별 토큰·소요시간과 전체 분석 시간을 합성 데이터로 측정하고, 재시도 관측 및 lease 갱신/CAS를 확인한 뒤 설정을 조정한다. 키 없이 실제 모델 호출·타임아웃 동작을 검증했다고 간주하지 않는다.
+[Spring AI 2.0 OpenAI 연결 설정](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html)의 `spring.ai.openai.timeout` 및 `spring.ai.openai.max-retries`를 사용한다(현재 60초, 최대 재시도 1회). SDK 재시도 대기 및 전체 분석의 여러 호출을 포함하면 120초나 세션 lease 180초 내 종료를 보장할 수 없다. `elapsedMillis`는 SDK 내부 재시도·대기 포함 호출 경과 시간이며 실제 재시도 횟수는 반환하지 않는다. #58에서 승인된 합성 데이터의 호출별 토큰·소요시간과 전체 분석 시간을 측정하고, 재시도 관측 및 lease 갱신/CAS를 확인한 뒤 설정을 조정한다. 키 없이 실제 모델 호출·타임아웃 동작을 검증했다고 간주하지 않는다.
 
 ## 테스트
 ```powershell

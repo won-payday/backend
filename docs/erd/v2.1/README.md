@@ -1,10 +1,10 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-04 선택 원금 기준 검토안: 39개 테이블 / 640개 컬럼. PR #89의 구조 기준. 기존 목적성 확보금 2종 제거. 격리 스키마/Seed 검증과 실제 서비스 통합 테스트 및 공유 DEV 적용은 별도.
+> 2026-12-04 선택 원금 기준 검토안: 39개 테이블 / 640개 컬럼. 머지된 #89/#93/#96의 구조 기준. 기존 목적성 확보금 2종 제거. 격리 스키마/Seed 검증과 실제 서비스 통합 테스트 및 공유 DEV 적용은 별도.
 
 ## 기준 및 파일
 
-- 최종 기획안 최신 본문 및 담당자 결정, [AI 계약 #52](https://github.com/won-payday/backend/pull/52). 기존 HTML 미대조, 원본 프롬프트 ZIP/입력 MD는 #52의 제공본 기준.
+- 최종 기획안 최신 본문 및 담당자 결정, [AI 계약 #52](https://github.com/won-payday/backend/pull/52). 기존 HTML 미대조, 원본 프롬프트 ZIP/입력 MD의 기존 대조는 #52 당시 제공본 기준. 최신 12/04 원문 및 AI 계약 전환은 #24 후속.
 - [ERD](ERD.md) · [데이터 사전](DATA_DICTIONARY.md) · [참고 SQL](schema.sql) · [모델 원본](schema_model.json) · [실제 PK/FK 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg).
 - [저장 방식 결정](SESSION_DECISION.md) · [저장/적용 계약](STORAGE_CONTRACT.md) · [무결성 및 실행 규칙](INTEGRITY_RULES.md) · [계산 계약](CALCULATION_CONTRACT.md) · [리뷰 내역](REVIEW_RESPONSE.md) · [진단 SQL](INTEGRITY_AUDIT.sql).
 - [참고 SQL/사전/ERD 생성기](render_reference.mjs): node docs/erd/v2.1/render_reference.mjs --check. --write는 파일 재생성만 하며 DB에 연결하지 않는다. [이전 금융 API 매핑](../archive/v2.0/MYDATA_MAPPING.md), [ID 로그인](LOGIN_ID.md).
@@ -27,21 +27,21 @@
 - 상품 약정은 product_terms.rules_json 및 고객 적용 약정 ID를 통해 읽고 공식 출처·조항·버전과 확인 상태를 유지. 적용 금리·절사·중도해지·과세·한도 및 위험등급·거래 상태는 [계산 계약](CALCULATION_CONTRACT.md) 참조. 미확인 주문은 null, 확인된 0건만 [].
 - #66의 v2.1 Entity/Repository 매핑 및 #60 최신 Seed는 develop에 병합되었다. #13의 [DB 최초 적용·검증 및 복구 절차](DB_REVIEW_WORKFLOW.md)는 자동 생성과 명시적 보완 제약을 분리하고, 실제 DEV 적용 승인과 별도로 격리 검증한다. #65의 이전 v2.0 통합/AI 조립기는 보존 이력이며 #24에서 최신 AI 입력으로 연결한다. #50 API/Mock/프론트 가이드도 DB 버전·승인·실행 규칙에 맞춰 개정. 문서용 SQL을 실행 리소스에 복사하지 않는다. Flyway 미사용, 공유 DB 초기화 및 자동 삭제 금지. 기존 DB에 적용하려면 백업·참조/기존 거래 확인·변경 SQL 및 복구 검증을 별도 준비한다.
 - P0에서는 확정된 급여의 재분석 및 전체 재적용을 금지. 남은 항목 변경 별도 기능은 P1. 실패/보류와 실행 재확인·재승인은 계약대로 처리. 대시보드에서 EXTRA_CASH_RESERVE를 생활비와 별도로 계산하고 최신 기획의 대시보드에서는 표시/합산하지 않는다.
-- 공통 AGENTS/README/DB_RULES는 #52 기준에서 이번 저장 결정만 개정.
+- 현행 정책은 [개발 기준](../../README.md) 및 계산/저장 계약을 참조한다. 과거 승인·검증 기록과 실제 최신 구현을 구분한다.
 
 ## 검증
 
-모델·SQL·사전·ERD를 동일 생성기로 재생성. 39개 테이블, 640개 컬럼, 110개 단일 FK + 12개 복합 FK, 13개 인덱스. 격리 PostgreSQL 스키마/Seed는 이전 HEAD에서 검증했고 현재 변경 후 CI 재검증 중. 신규 P01~P05 금융 준비 통합 검증 및 공용 DEV 적용 미확인.
+모델·SQL·사전·ERD를 동일 생성기로 재생성. 39개 테이블, 640개 컬럼, 110개 단일 FK + 12개 복합 FK, 13개 인덱스. 격리 PostgreSQL 스키마/Seed는 이전 HEAD에서 검증했고 최신 커밋의 CI·실제 환경 결과는 별도로 확인한다. 신규 P01~P05 금융 준비 통합 검증 및 공용 DEV 적용 미확인.
 
 - 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md).
 
 - F02/F03 동의 범위·약관·만료 3컬럼, execution_check 공유 1회용 확인행 추가. [저장 계약](STORAGE_CONTRACT.md). 약관 효력/전체 동의 이력 정책 후속 확인, 약정 버전 선택은 계산 계약 및 #53/#58 테스트. SVG는 참조 엔티티를 반복 표기한 PK/FK 관계도, 전체 컬럼 및 복합 FK는 데이터 사전·SQL 참조.
 
-## #16 추가 저장 설계 검토안 (12/02)
+## 이전 #16 추가 저장 설계 이력 (12/02, 과거 기준)
 
-기존 #69/초기 적재 기준선(39/641)은 [고정 커밋](https://github.com/won-payday/backend/tree/a506baf1a44334cc69e3fcf3611db122ee8a5aba/docs/erd/v2.1)으로 보존한다. `finance_access_request` 1개 테이블(9개 컬럼)을 추가 제안하여 동의 세대·멱등 키 및 조회 그룹 누적 결과를 금융 원천과 분리한다. 기존 39개 테이블·515행 및 승인 상태는 변경하지 않는다. [#16 구현 및 승인 경계](../../api/MYDATA_IMPLEMENTATION.md). 실제 DEV는 #70 및 인프라 승인된 변경 계획 전에 이 스키마로 WAS를 기동하지 않는다.
+기존 #69/초기 적재 기준선(39/641)은 [고정 커밋](https://github.com/won-payday/backend/tree/a506baf1a44334cc69e3fcf3611db122ee8a5aba/docs/erd/v2.1)으로 보존한다. `finance_access_request` 1개 테이블(9개 컬럼)을 추가 제안하여 동의 세대·멱등 키 및 조회 그룹 누적 결과를 금융 원천과 분리한다. 당시 39개 테이블·515행과 승인 상태의 기록이며 현재 정상 시연 551행과 구분한다. [#16 구현 및 승인 경계](../../api/MYDATA_IMPLEMENTATION.md). 실제 DEV는 #70 및 인프라 승인된 변경 계획 전에 이 스키마로 WAS를 기동하지 않는다.
 
 ## 12/04 추가 확정 업무 의미
 
-[12/04 확정 계약 및 현재 연동 기준](../../api/DECISIONS.md#1204-확정-계약)을 단일 정책 원문으로 사용한다. #93 작업 브랜치 API-07은 PREVIOUS_BUSINESS_DAY 고정·생략 허용으로 구현되며 머지·DEV 배포 전 실제 서버 지원을 가정하지 않는다.
+[12/04 확정 계약 및 현재 연동 기준](../../api/DECISIONS.md#1204-확정-계약)을 단일 정책 원문으로 사용한다. #93 머지 코드 API-07은 PREVIOUS_BUSINESS_DAY 고정·생략 허용으로 구현되었다. #96 대문자 ID CHECK도 머지되었다. 공유 DEV 배포 전 실제 서버/DB 지원을 가정하지 않는다.
 39개 테이블·640개 컬럼·FK·인덱스 유지. #15에서 login_id CHECK만 대문자 영문·숫자로 강화하고 모델·참고 SQL·데이터 사전·Entity를 동기화했다. 관계 그림 구조와 급여 enum 유지. 기존 공유 DB 변경은 승인된 별도 작업이며 DEV 미변경.
