@@ -9,7 +9,6 @@ import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import com.won.payday.mydata.repository.FinanceSyncRepository;
-import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
@@ -83,7 +82,6 @@ public class FinancialDataQueryService {
     private final FinancialProductRepository financialProductRepository;
     private final FinanceConnectionRepository financeConnectionRepository;
     private final ProductScoreEvidenceRepository productScoreEvidenceRepository;
-    private final MockMydataService mydata;
     private final JdbcTemplate jdbc;
 
     /** 로그인 고객 ID는 서버 인증에서 전달한다. 과거 시점의 잔액 복원 기능은 아니다. */
@@ -94,21 +92,19 @@ public class FinancialDataQueryService {
 
     /**
      * 최신 동의·설정의 업무 시각과 합성 금융 원천의 기준시각은 서로 다르다.
-     * 호출자의 고객 잠금 트랜잭션에서 현재 검증 조회를 재대조하고, 동의/설정만 DB 현재시각을 상한으로 삼는다.
+     * 호출자가 고객 잠금 트랜잭션에서 조회 증빙을 전후 대조한다. 동의/설정만 DB 현재시각을 상한으로 삼는다.
+     * 원천 조회 서비스가 마이데이터 서비스를 역참조하면 순환 의존이 생기므로 재검증은 호출자 책임이다.
      * 금융 잔액·견적·거래 연결·실행 증빙에는 기존 sourceAsOf 제한을 그대로 적용한다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public FinancialSnapshot readVerified(VerifiedSync proof) {
-        if (proof == null || proof.sourceAsOf() == null || !proof.equals(mydata.requireVerifiedSync(proof.owner())))
+    FinancialSnapshot readVerified(VerifiedSync proof) {
+        if (proof == null || proof.owner() <= 0 || proof.sourceAsOf() == null)
             throw new BusinessException(ErrorCode.SYNC_CONFLICT);
         OffsetDateTime observedAt = jdbc.queryForObject("SELECT clock_timestamp()",
                 (rs, n) -> rs.getObject(1, OffsetDateTime.class));
         if (observedAt == null || proof.sourceAsOf().isAfter(observedAt))
             throw new BusinessException(ErrorCode.SYNC_CONFLICT);
-        var snapshot = readSnapshot(proof.owner(), proof.sourceAsOf(), observedAt);
-        if (!proof.equals(mydata.requireVerifiedSync(proof.owner())))
-            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
-        return snapshot;
+        return readSnapshot(proof.owner(), proof.sourceAsOf(), observedAt);
     }
 
     private FinancialSnapshot readSnapshot(long userId, OffsetDateTime dataAsOf, OffsetDateTime observedAt) {
