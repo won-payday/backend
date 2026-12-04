@@ -92,11 +92,11 @@ public class RecurringExpenseService implements RecurringExpenses {
             if(edit.scheduleId()!=null && !seen.add(edit.scheduleId())) throw invalid();
             PaymentMethod method = paymentMethod(edit.paymentMethod());
             ExpensePurpose purpose = ExpensePurpose.valueOf(edit.purpose().name());
-            ExpenseItemType itemType = ExpenseItemType.valueOf(edit.itemType().name());
+            ExpenseItemType itemType = edit.itemType()==null?null:ExpenseItemType.valueOf(edit.itemType().name());
             if (edit.active() && purpose != ExpensePurpose.LIVING && purpose != ExpensePurpose.OTHER)
                 throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "금융기관 일정은 조회 전용입니다. 생활비 또는 기타를 선택해 주세요.");
             // 세부 항목과 목적이 서로 다른 분류를 가리키면 저장하지 않는다.
-            if(itemType.purpose()!=purpose) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
+            if(itemType!=null && itemType.purpose()!=purpose) throw new BusinessException(ErrorCode.INVALID_SCHEDULE,
                 "정기지출 항목과 목적이 맞지 않아요. 항목을 다시 선택해 주세요.");
             BankAccount account=PayrollSettingsService.resolve(accounts,verified,edit.paymentAccountRef());
             String label=edit.itemName().strip();
@@ -121,6 +121,13 @@ public class RecurringExpenseService implements RecurringExpenses {
                     origin=allFlows.stream().filter(p->Objects.equals(p.getId(),originId)).findFirst().orElseThrow(()->conflict());
                 }
             }
+            // 기존 세부 항목 미지정 일정만 기존 값 그대로 비활성화한다. 임의 분류·금액 변경 및 기관 원천 변경은 금지.
+            if(itemType==null && (schedule.getId()==null || edit.active() || origin!=null || schedule.getItemType()!=null
+                    || schedule.getPurpose()!=purpose || !Objects.equals(schedule.getAmount(),edit.amountKrw())
+                    || !Objects.equals(schedule.getDayOfMonth(),edit.dueDay()) || !Objects.equals(schedule.getPaymentAccountId(),account.getId())
+                    || schedule.getPaymentMethod()!=method || !Objects.equals(schedule.getName(),label)
+                    || !Objects.equals(schedule.getCounterpartyLabel(),counterparty)))
+                throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "세부 항목 미지정 일정은 기존 내용 그대로 비활성화해 주세요.");
             if (schedule.getId()!=null && !manualPurpose(schedule.getPurpose())
                     && (edit.active() || schedule.getPurpose()!=purpose))
                 throw new BusinessException(ErrorCode.INVALID_SCHEDULE, "이전 금융 일정은 저장된 분류를 유지한 채 비활성화할 수 있습니다.");
@@ -290,7 +297,7 @@ public class RecurringExpenseService implements RecurringExpenses {
         return date;
     }
     private static void validate(ExpenseEdit e) {
-        if(e==null || e.itemType()==null || e.itemName()==null || e.itemName().isBlank() || e.itemName().length()>100
+        if(e==null || (e.itemType()==null && (e.scheduleId()==null || !Boolean.FALSE.equals(e.active()))) || e.itemName()==null || e.itemName().isBlank() || e.itemName().length()>100
             || e.counterpartyLabel()!=null && e.counterpartyLabel().length()>100
             || e.amountKrw()==null || e.amountKrw()<0 || e.amountKrw()>WonAmount.MAX_KRW
             || e.dueDay()==null || e.dueDay()<1 || e.dueDay()>31 || e.active()==null || e.purpose()==null

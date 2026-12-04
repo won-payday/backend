@@ -143,7 +143,7 @@
       "response": "200 Expenses (data)",
       "responseModel": "Expenses",
       "errors": "INVALID_SCHEDULE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT, IDEMPOTENCY_CONFLICT, EXPENSE_CONFLICT, ACCOUNT_INELIGIBLE",
-      "description": "정기 생활비(LIVING)만 신규 등록·수정·비활성화. 기존 제한 목적 고객 입력은 비활성화만 호환, 기관 일정 4종은 수정 불가. counterpartyLabel 선택(생략/null/공백 미입력). 다른 필수 항목 유지. 일자 1~31 및 말일 보정. 실제 자동이체 해지·원천 거래 삭제 아님. 소유권·멱등 키 검증 및 분석 무효화.",
+      "description": "정기 생활비(LIVING)만 신규 등록·수정·비활성화. 기존 제한 목적 고객 입력은 비활성화만 호환, 기관 일정 4종은 수정 불가. counterpartyLabel 선택(생략/null/공백 미입력). 다른 필수 항목 유지. 일자 1~31 및 말일 보정. 실제 자동이체 해지·원천 거래 삭제 아님. 소유권·멱등 키 검증 및 분석 무효화. 기존 itemType=null인 고객 일정은 scheduleId, active=false, itemType=null(명시) 및 기존 값으로 비활성화만 허용한다.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -233,7 +233,7 @@
       "response": "201 Session (신규), 200 Session (재사용)",
       "responseModel": "Session",
       "errors": "EXCEEDS_AVAILABLE, DUPLICATE_PLAN",
-      "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.runId/revision/planVersion 최초 0; 영구 계획 없음. 적용 전 원금 변경은 자료 버전·후보·의견 무효화. 미배분액은 급여통장에 남김. 이미 확정된 급여 신규 분석/재적용 금지.",
+      "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. 적용 전 원금 변경은 자료 버전·후보·의견 무효화. 미배분액은 급여통장에 남김. 이미 확정된 급여 신규 분석/재적용 금지.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -1884,26 +1884,33 @@
             "maxLength": 128
           },
           "itemType": {
-            "type": "string",
-            "enum": [
-              "RENT",
-              "MAINTENANCE_FEE",
-              "GAS",
-              "ELECTRICITY",
-              "WATER",
-              "TELECOM",
-              "INSURANCE",
-              "LIVING_TRANSFER",
-              "LIVING_OTHER",
-              "CARD_BILL",
-              "SAVINGS_AUTO_DEPOSIT",
-              "SECURITIES_TRANSFER",
-              "SAVING_INVESTMENT_OTHER",
-              "LOAN_INSTALLMENT",
-              "DEBT_OTHER",
-              "OTHER"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RENT",
+                  "MAINTENANCE_FEE",
+                  "GAS",
+                  "ELECTRICITY",
+                  "WATER",
+                  "TELECOM",
+                  "INSURANCE",
+                  "LIVING_TRANSFER",
+                  "LIVING_OTHER",
+                  "CARD_BILL",
+                  "SAVINGS_AUTO_DEPOSIT",
+                  "SECURITIES_TRANSFER",
+                  "SAVING_INVESTMENT_OTHER",
+                  "LOAN_INSTALLMENT",
+                  "DEBT_OTHER",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
-            "description": "정기지출 세부 항목. LIVING: RENT(월세)·MAINTENANCE_FEE(관리비)·GAS(도시가스)·ELECTRICITY(전기요금)·WATER(수도요금)·TELECOM(통신비)·INSURANCE(보험료)·LIVING_TRANSFER(정기 생활비)·LIVING_OTHER(생활비 기타) / CARD: CARD_BILL(카드대금) / SAVING_INVESTMENT: SAVINGS_AUTO_DEPOSIT(적금 자동납입)·SECURITIES_TRANSFER(증권계좌 정기이체)·SAVING_INVESTMENT_OTHER(저축·투자 기타) / DEBT: LOAN_INSTALLMENT(약정 원리금)·DEBT_OTHER(대출상환 기타) / OTHER: OTHER(기타 지출). 항목의 목적과 purpose가 다르면 422 INVALID_SCHEDULE. 기관 원천은 조회 전용입니다."
+            "description": "정기지출 세부 항목. LIVING: RENT(월세)·MAINTENANCE_FEE(관리비)·GAS(도시가스)·ELECTRICITY(전기요금)·WATER(수도요금)·TELECOM(통신비)·INSURANCE(보험료)·LIVING_TRANSFER(정기 생활비)·LIVING_OTHER(생활비 기타) / CARD: CARD_BILL(카드대금) / SAVING_INVESTMENT: SAVINGS_AUTO_DEPOSIT(적금 자동납입)·SECURITIES_TRANSFER(증권계좌 정기이체)·SAVING_INVESTMENT_OTHER(저축·투자 기타) / DEBT: LOAN_INSTALLMENT(약정 원리금)·DEBT_OTHER(대출상환 기타) / OTHER: OTHER(기타 지출). 항목의 목적과 purpose가 다르면 422 INVALID_SCHEDULE. 기관 원천은 조회 전용입니다. 기존 세부 항목 미지정 고객 일정은 scheduleId와 active=false 및 명시적 null로 비활성화만 허용. 기존 값 유지."
           },
           "itemName": {
             "type": "string",
@@ -1988,7 +1995,8 @@
                   "INSURANCE",
                   "LIVING_TRANSFER",
                   "LIVING_OTHER"
-                ]
+                ],
+                "type": "string"
               }
             }
           },
@@ -2010,6 +2018,20 @@
               }
             },
             "description": "기존 고객 입력 비활성화만; 기관 원천 거절."
+          },
+          {
+            "required": [
+              "scheduleId"
+            ],
+            "properties": {
+              "active": {
+                "const": false
+              },
+              "itemType": {
+                "type": "null"
+              }
+            },
+            "description": "기존 itemType=null 고객 일정 비활성화만. 기존 목적·금액·계좌·날짜·표시값 유지. 기관 원천 불가."
           }
         ]
       }
@@ -2470,7 +2492,8 @@
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "description": "API-14가 반환한 임시 분석 버전. 시작 요청에서 생략하면 최초 버전 1로 검사합니다."
+            "description": "API-14가 반환한 임시 분석 버전. 시작 요청에서 생략하면 최초 버전 1로 검사합니다.",
+            "maximum": 2147483647
           }
         },
         "required": [
@@ -5017,7 +5040,8 @@
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "description": "API-14가 반환한 임시 분석 버전. 시작 요청에서 생략하면 최초 버전 1로 검사합니다."
+            "description": "API-14가 반환한 임시 분석 버전. 시작 요청에서 생략하면 최초 버전 1로 검사합니다.",
+            "maximum": 2147483647
           }
         },
         "required": [

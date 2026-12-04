@@ -282,6 +282,7 @@ class MockMydataPostgresIntegrationTest {
         String path = "/runs/" + id;
         assertEquals("RUN_NOT_AVAILABLE", error(read(p02, path, 404)));
         assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
+        assertEquals("COMMON_400", error(send(p01, path + "/start", "revision-overflow", Map.of("planVersion", 0, "revision", 2147483648L), 400)));
         assertEquals("STALE_VERSION", error(send(p01, path + "/start", "wrong-revision", Map.of("planVersion", 0, "revision", 2), 409)));
         assertEquals("STALE_VERSION", error(send(p01, path + "/start", "stale", Map.of("planVersion", 1), 409)));
         var work = analysisRuns.start(p01.id(), id, "worker", new RunInput(0, 1L));
@@ -289,15 +290,18 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("RUNNING", data(send(p01, path + "/start", "worker", Map.of("planVersion", 0), 202)).get("state"));
         assertEquals("RUN_ALREADY_RUNNING",
                 error(send(p01, path + "/start", "other-worker", Map.of("planVersion", 0), 409)));
-        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?", id);
-        em.clear();
         var renewed = analysisRuns.checkpoint(work.lease(), null, null);
         assertNotNull(renewed);
         jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?", id);
         em.clear();
+        assertNull(analysisRuns.checkpoint(renewed, null, null));
+        assertFalse(analysisRuns.stop(renewed, new Issue("LATE", "만료된 작업", false), AnalysisSessionStatus.BLOCKED));
+        com.won.payday.ai.service.FinancialPreparationProbe.publishEmpty(analysisRuns, renewed, initialSync);
+        assertEquals("RUNNING", data(read(p01, path, 200)).get("state"));
         var replacement = analysisRuns.start(p01.id(), id, "takeover", new RunInput(0, 1L));
         assertNotNull(replacement.lease());
         assertNull(analysisRuns.checkpoint(renewed, null, null));
+        assertNotNull(analysisRuns.checkpoint(replacement.lease(), null, null));
         var before = analysisRuns.get(p01.id(), id).expiresAt();
         read(p01, path, 200);
         assertEquals(before, analysisRuns.get(p01.id(), id).expiresAt());
@@ -445,24 +449,50 @@ class MockMydataPostgresIntegrationTest {
     @DisplayName("부분 실패 재조회와 철회 이후 접근 차단을 검증한다")
     void partialRetryAndRevocation() throws Exception {
         Customer p04=customer("P04"),p05=customer("P05");
-        // Active personas are normal-demo sources. Inject old exception conditions only inside this rollback test.
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray());
+        // 동일 고객이 정상 조회·설정·온보딩을 완료했을 때 실제 분석 준비가 성공하는지 먼저 확인한다.
+        var consent04=all(p04);
+        List<String> ids=all(p05);
+        for(var expected:fixture.required("personas")) {
+            String persona=expected.required("id").asText();
+            if(!"P04".equals(persona)&&!"P05".equals(persona)) continue;
+            Customer customer="P04".equals(persona)?p04:p05;
+            String normal=start(customer,"P04".equals(persona)?consent04:ids,"normal");
+            assertEquals("COMPLETED",data(read(customer,"/syncs/"+normal,200)).get("state"),persona);
+            var account=jdbc.queryForObject("""
+                    SELECT a.source_account_key FROM payday_setting s JOIN bank_account a ON a.id=s.salary_account_id
+                    WHERE s.user_id=?
+                    """,String.class,customer.id());
+            write(customer,"/settings/payroll",null,Map.of("salaryAccountRef",account,"livingAccountRef",account,
+                    "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false,
+                    "paydayShiftRule","CALENDAR_DAY"),200,false);
+            send(customer,"/onboarding/complete","normal-onboarding",Map.of(),200);
+            assertEquals(true,data(read(customer,"/entry",200)).get("completed"),persona);
+            long deposit=jdbc.queryForObject("""
+                    SELECT t.id FROM bank_transaction t JOIN payday_setting s ON s.salary_account_id=t.account_id
+                    WHERE s.user_id=? AND t.category='SALARY' AND t.direction='IN'
+                    ORDER BY t.trans_date DESC,t.id DESC LIMIT 1
+                    """,Long.class,customer.id());
+            assertPreparedAmounts(persona,com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,
+                    customer.id(),deposit,expected.required("selected").asLong()),expected.required("mandatory").asLong(),
+                    expected.required("discretionary").asLong(),expected.required("living").asLong());
+        }
+        // 정상 분석 준비를 확인한 후에만 격리 DB에서 예외 원천을 주입한다.
         assertEquals(4,jdbc.update("UPDATE finance_sync SET lookup_status='NOT_CONNECTED',data_as_of=NULL,result_count=NULL,all_pages_fetched=false,response_code=NULL,error_code=NULL WHERE user_id=? AND endpoint_code LIKE 'SEC-%'",p04.id()));
         assertEquals(3,jdbc.update("UPDATE finance_sync SET lookup_status='FAILED',data_as_of=NULL,result_count=NULL,all_pages_fetched=false,response_code=NULL,error_code='MOCK_TIMEOUT' WHERE user_id=? AND endpoint_code IN ('BANK-008','BANK-009','BANK-010')",p05.id()));
         assertEquals(1,jdbc.update("UPDATE finance_sync SET lookup_status='PARTIAL',all_pages_fetched=false,response_code='MOCK_PARTIAL' WHERE user_id=? AND endpoint_code='WOORICARD'",p05.id()));
         em.clear();
-        String p04Id=start(p04,all(p04),"initial");
+        String p04Id=start(p04,consent04,"initial");
         var s04=data(read(p04,"/syncs/"+p04Id,200));
         assertEquals("NOT_CONNECTED",scope(s04,"SECURITIES:ACCOUNT").get("status"));
-        List<String> ids=all(p05);
         String parent=start(p05,ids,"initial");
         var s05=data(read(p05,"/syncs/"+parent,200));
         assertEquals("PARTIAL",s05.get("state"));
         assertEquals("FAILED",scope(s05,"BANK:LOAN").get("status"));
         assertNull(scope(s05,"BANK:LOAN").get("itemCount"));
         assertEquals("PARTIAL",scope(s05,"CARD:TRANSACTION").get("status"));
-        // 독립 예외 시나리오의 미연결/부분 조회를 분석 진입까지 검증한다.
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
-                .getContentAsByteArray());
+        // 정상 분석이 가능했던 고객에게 조회 실패를 주입한 뒤 분석 진입 차단을 검증한다.
         for(var expected:fixture.required("personas")) {
             String persona=expected.required("id").asText();
             if(!"P04".equals(persona)&&!"P05".equals(persona)) continue;
@@ -720,6 +750,19 @@ class MockMydataPostgresIntegrationTest {
                 SELECT count(*) FROM planned_cashflow f JOIN expense_schedule e ON e.id=f.expense_schedule_id
                 WHERE e.user_id=? AND e.name='테스트용 정기 생활비' AND e.active=false AND f.status='CANCELLED'
                 """,Long.class,p01.id()));
+        assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
+        // 기존 세부 유형 미지정 고객 일정은 null 그대로 비활성화. 활성 수정/새 등록 및 임의 금액 변경은 금지.
+        var legacy=((List<?>)data(read(p01,"/expenses",200)).get("schedules")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"통신비".equals(x.get("itemName"))).findFirst().orElseThrow();
+        assertNull(legacy.get("itemType"));
+        var disableLegacy=expenseEdit(legacy);
+        assertEquals("COMMON_400",error(write(p01,"/expenses","legacy-active-null",Map.of("changes",List.of(disableLegacy)),400,true)));
+        disableLegacy.put("active",false);
+        var changedLegacy=new java.util.HashMap<>(disableLegacy);
+        changedLegacy.put("amountKrw",((Number)legacy.get("amountKrw")).longValue()+1L);
+        assertEquals("INVALID_SCHEDULE",error(write(p01,"/expenses","legacy-change",Map.of("changes",List.of(changedLegacy)),422,true)));
+        data(write(p01,"/expenses","legacy-disable",Map.of("changes",List.of(disableLegacy)),200,true));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM expense_schedule WHERE user_id=? AND name='통신비' AND active=false AND item_type IS NULL",Long.class,p01.id()));
         assertEquals(flowBefore+1,jdbc.queryForObject("SELECT count(*) FROM planned_cashflow WHERE user_id=?",Long.class,p01.id()));
         // 대출 기타는 신규 등록으로 중복 출금을 만들지 않는다.
         edit.remove("scheduleId"); edit.put("active",true); edit.put("purpose","DEBT"); edit.put("itemType","DEBT_OTHER");

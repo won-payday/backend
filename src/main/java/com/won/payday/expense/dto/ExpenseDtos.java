@@ -49,7 +49,7 @@ public final class ExpenseDtos {
             needsClassification=List.copyOf(needsClassification);
         }
     }
-    public record ExpenseEdit(@Size(max=128) String scheduleId,@NotNull ItemType itemType,@NotBlank @Size(max=100) String itemName,
+    public record ExpenseEdit(@Size(max=128) String scheduleId,ItemType itemType,@NotBlank @Size(max=100) String itemName,
                               @Size(max=100) String counterpartyLabel,
                               @NotNull @Min(0) @Max(WonAmount.MAX_KRW) Long amountKrw,
                               @NotNull @Min(1) @Max(31) Integer dueDay,@NotBlank String paymentMethod,
@@ -59,13 +59,15 @@ public final class ExpenseDtos {
             "paymentMethod","paymentAccountRef","purpose","active");
         static ExpenseEdit parse(Map<?,?> m) {
             if(!RequestFields.allowed(m, REQUIRED, ALLOWED)
-                || !(m.get("itemType") instanceof String item) || !(m.get("itemName") instanceof String name)
+                || m.get("itemType")!=null && !(m.get("itemType") instanceof String)
+                || !(m.get("itemName") instanceof String name)
                 || m.get("counterpartyLabel")!=null && !(m.get("counterpartyLabel") instanceof String)
                 || !(m.get("amountKrw") instanceof Number amount)
                 || !(m.get("dueDay") instanceof Number day) || !(m.get("paymentMethod") instanceof String method)
                 || !(m.get("purpose") instanceof String purpose) || !(m.get("active") instanceof Boolean active)) throw invalid();
             try {
-                return new ExpenseEdit((String)m.get("scheduleId"),ItemType.valueOf(item),name,(String)m.get("counterpartyLabel"),
+                if(m.get("itemType")==null && (active || !(m.get("scheduleId") instanceof String id) || id.isBlank())) throw invalid();
+                return new ExpenseEdit((String)m.get("scheduleId"),m.get("itemType")==null?null:ItemType.valueOf((String)m.get("itemType")),name,(String)m.get("counterpartyLabel"),
                     new BigDecimal(amount.toString()).longValueExact(),new BigDecimal(day.toString()).intValueExact(),method,
                     (String)m.get("paymentAccountRef"),Purpose.valueOf(purpose),active);
             } catch(RuntimeException e) { throw invalid(); }

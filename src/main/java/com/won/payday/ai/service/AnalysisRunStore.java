@@ -293,17 +293,17 @@ public class AnalysisRunStore {
     }
 
     private static boolean activeWork(AnalysisSession session, OffsetDateTime now) {
-        return session.getWorkToken() != null && session.getWorkExpiresAt().isAfter(now);
+        return session.getWorkToken() != null && session.getWorkExpiresAt() != null && session.getWorkExpiresAt().isAfter(now);
     }
 
     private static boolean ownsWork(AnalysisSession session, Lease lease, OffsetDateTime now) {
-        return currentWorker(session, lease, now) && activeWork(session, now);
+        return currentWorker(session, lease, now);
     }
 
     // 작업 기한 뒤에도 인계되지 않은 토큰만 행 잠금 안에서 결과를 저장할 수 있다.
     private static boolean currentWorker(AnalysisSession session, Lease lease, OffsetDateTime now) {
         return session != null && session.getStatus() == AnalysisSessionStatus.RUNNING && session.getExpiresAt().isAfter(now)
-                && Objects.equals(session.getWorkToken(), lease.token()) && session.getDataVersion() == lease.revision()
+                && activeWork(session, now) && Objects.equals(session.getWorkToken(), lease.token()) && session.getDataVersion() == lease.revision()
                 && session.getLockVersion() == lease.lockVersion();
     }
 

@@ -136,6 +136,18 @@ for key in sorted(included_unpaid_bills):
             or flow["source_kind"] != "CARD" or flow["direction"] != "OUT"
             or flow["status"] != "SCHEDULED" or flow["certainty"] != "CONFIRMED"):
         raise SystemExit("기존 합성 카드 청구·예정 출금 근거 불일치")
+# 취소일은 JSON 원천과 원본/생성 SQL이 정확히 일치해야 한다.
+canceled_rows = [row for row in tables["card_usage"] if row["_key"].startswith("P05-BILL-")
+                 and row["_key"].endswith("-CANCEL")]
+if len(canceled_rows) != 4:
+    raise SystemExit("P05 취소 원천 건수 불일치")
+for row in canceled_rows:
+    lines = [line for line in output.splitlines() if f"SELECT '{row['_key']}', id FROM inserted;" in line]
+    expected = f"'{row['approval_date']}', '{row['canceled_date']}', {row['amount']}, 'CANCELLED'"
+    if (len(lines) != 1 or "approval_date, canceled_date, amount, status" not in lines[0]
+            or expected not in lines[0] or row["status"] != "CANCELLED"
+            or row["consumption_included"] is not False or not lines[0].endswith(f"SELECT '{row['_key']}', id FROM inserted;")):
+        raise SystemExit("P05 취소일 JSON/SQL 불일치")
 syncs = {row["_key"]: row for row in tables["finance_sync"]}
 deposits = tables["savings_deposit"]
 bank_transactions = tables["bank_transaction"]
