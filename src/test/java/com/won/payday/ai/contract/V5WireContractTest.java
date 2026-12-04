@@ -48,7 +48,7 @@ class V5WireContractTest {
             """);
         guard.validateResponse("prepare",q,null,Set.of("e1"));
         var payload = obj(q.get("payload"));
-        var choices = new ArrayList<>((List<?>)payload.get("choices"));
+        var choices = new ArrayList<Object>((List<?>)payload.get("choices"));
         choices.add(Map.of("label","셋째","value",2,"effect","2원"));
         payload.put("choices",choices);
         assertThrows(BusinessException.class, () -> guard.validateResponse("prepare",q,null,Set.of("e1")));

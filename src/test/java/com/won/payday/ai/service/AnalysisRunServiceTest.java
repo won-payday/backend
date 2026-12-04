@@ -33,6 +33,39 @@ class AnalysisRunServiceTest {
     }
 
     @Test
+    @DisplayName("검산된 선택 원금 부족은 AI 호출 없이 부족액 저장 경로로 전달한다")
+    void verifiedShortfallDoesNotCallModel() throws Exception {
+        var store = mock(AnalysisRunStore.class);
+        var prompts = mock(V5PromptRegistry.class);
+        var model = mock(V5ModelGateway.class);
+        var financial = mock(AnalysisFinancialInputs.class);
+        var id = UUID.randomUUID();
+        var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
+        var renewed = new AnalysisRunStore.Lease(1, id, 1, 2, lease.token());
+        var input = new RunInput(0, 1L);
+        var schema = new com.won.payday.ai.contract.V5JsonSchemaValidator();
+        java.util.Map<String,Object> fixture;
+        try (var stream = getClass().getResourceAsStream("/fixtures/verification/v2.1/selected-principal-expected.json")) {
+            fixture = schema.readObject(new String(java.util.Objects.requireNonNull(stream).readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var p03 = V5RequestAssembler.object(V5RequestAssembler.object(fixture.get("exceptionCases")).get("P03"));
+        long selected = ((Number)p03.get("selected")).longValue(), mandatory = ((Number)p03.get("mandatory")).longValue();
+        var shortfall = new AnalysisFinancialInputs.BudgetShortfall(selected, mandatory);
+        assertEquals(((Number)p03.get("shortfall")).longValue(), shortfall.amountKrw());
+        var aliases = new V5References.Saved(1, id, 1, java.time.OffsetDateTime.parse("2026-11-25T12:00:00+09:00"), java.util.List.of());
+        var work = new AnalysisRunStore.Work(lease, 1, selected, UUID.randomUUID(), null, null);
+        when(store.work(lease)).thenReturn(work);
+        when(store.checkpoint(lease, aliases, null)).thenReturn(renewed);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases, null, "sync", shortfall));
+        when(store.start(1, id, "key", input)).thenReturn(new AnalysisRunStore.Started(null, lease));
+        var workflow = mock(AnalysisWorkflow.class);
+        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, model).start(1, id, "key", input);
+        verify(store).stopShortfall(renewed, "sync", aliases, shortfall);
+        verifyNoInteractions(prompts, model, workflow);
+    }
+
+    @Test
     @DisplayName("비동기 접수 후 비활성 v5 결과를 저장하고 동일 접수는 다시 실행하지 않는다")
     void recordsDisabledModelOnce() {
         var store = mock(AnalysisRunStore.class);

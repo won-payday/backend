@@ -218,6 +218,33 @@ public class AnalysisRunStore {
         touch(session, time);
     }
 
+    /** 부족액은 동일 고객·원금·조회 버전의 검산 결과일 때만 저장한다. */
+    @Transactional
+    public boolean stopShortfall(Lease lease, String syncId, V5References.Saved aliases,
+                                 AnalysisFinancialInputs.BudgetShortfall shortfall) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        if (!currentWorker(session, lease, now())) return false;
+        var state = read(session);
+        var principal = requirePrincipal(lease.owner(), state.input().salaryId(), session.getPrincipalAmount());
+        var proof = mydata.requireVerifiedSync(lease.owner());
+        if (principal.depositTxnId() != session.getDepositTxnId()
+                || principal.unallocatedKrw() != state.input().unallocatedKrw()
+                || shortfall.selectedKrw() != session.getPrincipalAmount()
+                || aliases == null || !Objects.equals(syncId, proof.syncId())
+                || !proof.sourceAsOf().isEqual(aliases.asOf())) throw error(ErrorCode.STALE_VERSION);
+        OffsetDateTime time = now();
+        if (!currentWorker(session, lease, time)) return false;
+        var issue = new Issue(ErrorCode.INSUFFICIENT_FUNDS.getCode(),
+                "필수 배정액이 선택한 월급 원금보다 큽니다.", false, shortfall.amountKrw());
+        session.setSessionData(JSON.writeValueAsString(state.withMeeting(aliases, null).withIssue(issue)));
+        session.setStatus(AnalysisSessionStatus.BLOCKED);
+        clearLease(session);
+        touch(session, time);
+        sessions.flush();
+        return true;
+    }
+
     @Transactional
     public boolean stop(Lease lease, Issue issue, AnalysisSessionStatus status) {
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
