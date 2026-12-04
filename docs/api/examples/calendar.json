@@ -27,8 +27,8 @@
         "direction": "OUT",
         "amountKrw": 500000,
         "label": "우리 플랫폼WON주택대출",
-        "state": "ESTIMATED",
-        "certainty": "ESTIMATED"
+        "state": "SCHEDULED",
+        "certainty": "CONFIRMED"
       },
       {
         "entryId": "P01-PCF-SAVE-DEC",
@@ -81,8 +81,8 @@
             "direction": "OUT",
             "amountKrw": 500000,
             "label": "우리 플랫폼WON주택대출",
-            "state": "ESTIMATED",
-            "certainty": "ESTIMATED"
+            "state": "SCHEDULED",
+            "certainty": "CONFIRMED"
           }
         ]
       },
