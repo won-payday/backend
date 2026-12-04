@@ -389,7 +389,16 @@ class MockMydataPostgresIntegrationTest {
         assertNull(beforeSync.get("selectableMaxKrw"));
         String sync = start(p01, all(p01), "payroll-sync");
         assertEquals("COMPLETED", data(read(p01, "/syncs/" + sync, 200)).get("state"));
-        write(p01, "/settings/payroll", null, payroll(true), 200, false);
+        // 알림을 거절해도 정상 급여 매칭과 원금 조회는 가능해야 한다.
+        write(p01, "/settings/payroll", null, payroll(false), 200, false);
+        var withoutNotification = new java.util.HashMap<>(event);
+        withoutNotification.put("eventId", "payroll-event-no-notification");
+        var silentMatch = data(payrollEvent(institution, withoutNotification, 200));
+        assertEquals("MATCHED", silentMatch.get("state"));
+        assertEquals(salaryId, silentMatch.get("salaryId"));
+        assertEquals(false, silentMatch.get("notificationSent"));
+        assertEquals(0L, jdbc.queryForObject(
+                "SELECT count(*) FROM payday_notification WHERE user_id=?", Long.class, p01.id()));
 
         var salary = data(read(p01, salaryPath, 200));
         assertEquals("ELIGIBLE", salary.get("eligibility"));
@@ -400,6 +409,11 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(deposit, principal.depositKrw());
         read(p01, "/salaries/P01-BONUS-20261125", 404);
 
+        // 동의한 뒤 새 이벤트를 접수할 때만 알림 후보를 한 건 등록한다.
+        write(p01, "/settings/payroll", null, payroll(true), 200, false);
+        assertEquals(silentMatch, data(payrollEvent(institution, withoutNotification, 200)));
+        assertEquals(0L, jdbc.queryForObject(
+                "SELECT count(*) FROM payday_notification WHERE user_id=?", Long.class, p01.id()));
         var matched = data(payrollEvent(institution, event, 200));
         assertEquals("MATCHED", matched.get("state"));
         assertEquals(salaryId, matched.get("salaryId"));
@@ -712,9 +726,30 @@ class MockMydataPostgresIntegrationTest {
         Customer p01=customer("P01");
         assertEquals("CONSENT_REQUIRED",error(write(p01,"/settings/payroll",null,payroll(false),409,false)));
         start(p01,all(p01),"initial");
-        var foreign=new java.util.HashMap<>(payroll(false));
-        foreign.put("livingAccountRef","P02-B001");
-        assertEquals("COMMON_404",error(write(p01,"/settings/payroll",null,foreign,404,false)));
+        // 두 계좌 필드 각각에서 타 고객 계좌 참조를 차단한다.
+        for (String field : List.of("salaryAccountRef", "livingAccountRef")) {
+            var foreign = new java.util.HashMap<>(payroll(false));
+            foreign.put(field, "P02-B001");
+            assertEquals("COMMON_404", error(write(p01, "/settings/payroll", null, foreign, 404, false)));
+        }
+        // P01-B002는 동일 고객의 별도 활성 원화 입출금 계좌다.
+        var separate = new java.util.HashMap<>(payroll(false));
+        separate.put("livingAccountRef", "P01-B002");
+        separate.put("payday", 1);
+        var separateSettings = data(write(p01, "/settings/payroll", null, separate, 200, false));
+        assertEquals("P01-B001", separateSettings.get("salaryAccountRef"));
+        assertEquals("P01-B002", separateSettings.get("livingAccountRef"));
+        assertEquals(1, ((Number) separateSettings.get("payday")).intValue());
+        assertEquals("P01-B002", jdbc.queryForObject("""
+                SELECT a.source_account_key FROM payday_setting s
+                JOIN bank_account a ON a.id=s.living_account_id AND a.user_id=s.user_id
+                WHERE s.user_id=?
+                """, String.class, p01.id()));
+        separate.put("payday", 31);
+        assertEquals(31, ((Number) data(write(p01, "/settings/payroll", null, separate, 200, false))
+                .get("payday")).intValue());
+        assertEquals(31, jdbc.queryForObject(
+                "SELECT payday_day_of_month FROM payday_setting WHERE user_id=?", Integer.class, p01.id()));
         var settings=data(write(p01,"/settings/payroll",null,payroll(false),200,false));
         assertEquals("P01-B001",settings.get("salaryAccountRef"));
         assertEquals(settings.get("salaryAccountRef"),settings.get("livingAccountRef"));
@@ -730,9 +765,22 @@ class MockMydataPostgresIntegrationTest {
             oldShift.put("paydayShiftRule",oldRule);
             write(p01,"/settings/payroll",null,oldShift,400,false);
         }
-        var invalid=new java.util.HashMap<>(payroll(false));
-        invalid.put("payday",32);
-        write(p01,"/settings/payroll",null,invalid,400,false);
+        for (int day : List.of(0, 32)) {
+            var invalid = new java.util.HashMap<>(payroll(false));
+            invalid.put("payday", day);
+            write(p01, "/settings/payroll", null, invalid, 400, false);
+        }
+        var invalidEmployer = new java.util.HashMap<>(payroll(false));
+        invalidEmployer.put("employer", " ");
+        write(p01, "/settings/payroll", null, invalidEmployer, 400, false);
+        // 알림 자체는 선택이지만 요청 계약상 true/false 값은 명시해야 한다.
+        var missingNotification = new java.util.HashMap<>(payroll(false));
+        missingNotification.remove("notifications");
+        write(p01, "/settings/payroll", null, missingNotification, 400, false);
+        assertEquals(25, jdbc.queryForObject(
+                "SELECT payday_day_of_month FROM payday_setting WHERE user_id=?", Integer.class, p01.id()));
+        assertEquals(false, jdbc.queryForObject(
+                "SELECT salary_notification_enabled FROM payday_setting WHERE user_id=?", Boolean.class, p01.id()));
         var retired=new java.util.HashMap<>(payroll(false));
         retired.put("targetScore",3);
         write(p01,"/settings/payroll",null,retired,400,false);
