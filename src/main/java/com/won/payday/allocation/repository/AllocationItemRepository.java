@@ -16,6 +16,9 @@ public interface AllocationItemRepository extends JpaRepository<AllocationItem, 
     @Query("select e from AllocationItem e where e.planRef.userId = :owner and e.id in :ids")
     List<AllocationItem> findOwnedByIds(@Param("owner") long owner, @Param("ids") Collection<Long> ids);
 
+    @Query("select e from AllocationItem e where e.planRef.userId = :owner and e.planId in :planIds order by e.id")
+    List<AllocationItem> findOwnedByPlanIds(@Param("owner") long owner, @Param("planIds") Collection<Long> planIds);
+
     @Query("select e from AllocationItem e where e.id = :id and e.planRef.userId = :userId")
     Optional<AllocationItem> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
 }

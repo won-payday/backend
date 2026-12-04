@@ -12,6 +12,9 @@ public interface AllocationApprovalRepository extends JpaRepository<AllocationAp
     @Query("select e from AllocationApproval e where e.planRef.userId = :userId order by e.id")
     List<AllocationApproval> findAllOwnedByUserId(@Param("userId") Long userId);
 
+    @Query("select e from AllocationApproval e where e.planRef.userId = :owner and e.planId = :planId order by e.id")
+    List<AllocationApproval> findOwnedByPlanId(@Param("owner") long owner, @Param("planId") long planId);
+
     @Query("select e from AllocationApproval e where e.id = :id and e.planRef.userId = :userId")
     Optional<AllocationApproval> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
 }
