@@ -458,6 +458,17 @@ class MockMydataPostgresIntegrationTest {
                 fixture.required("discretionary").asLong(),fixture.required("living").asLong());
         assertTrue(((List<?>)fact.get("global_constraints")).stream().map(x->(Map<?,?>)x)
                 .anyMatch(x->question.questionId().equals(x.get("constraint_id"))));
+        // 실제 금융 계산을 저장한 뒤 작업권 만료를 모의하고 새 작업권에서 복원한다.
+        var checkpointed=com.won.payday.ai.service.FinancialPreparationProbe.saveCommonCalculation(context,analysisRuns,accepted.lease());
+        assertNotNull(checkpointed);
+        assertNull(analysisRuns.get(p01.id(),id).factPackVersion());
+        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?",id);
+        em.clear();
+        var takeover=analysisRuns.start(p01.id(),id,"question-calc-takeover",new RunInput(0,2L)).lease();
+        assertNotNull(takeover);
+        assertNull(analysisRuns.checkpoint(checkpointed,null,null));
+        assertEquals(fixture.required("living").asLong(),
+                com.won.payday.ai.service.FinancialPreparationProbe.restoreCommonCalculation(context,analysisRuns,takeover));
         start(p01,consents,"question-new-sync");
         em.clear();
         assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));

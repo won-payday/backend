@@ -74,14 +74,12 @@ class AnalysisWorkflow {
             history = List.copyOf(history);
             speeches = List.copyOf(speeches);
             calculations = calculations == null ? Map.of() : Map.copyOf(calculations);
-            // 구버전 JSONB에는 공통 완료 표지가 없으므로 이미 검증된 후보가 있을 때만 복원한다.
-            commonAccepted = commonAccepted || !validated.isEmpty();
             if (!Set.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare")
                     .containsAll(calculations.keySet())) throw new IllegalStateException("계산 체크포인트 역할 오류");
         }
         Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
               List<Map<String,Object>> history, List<Map<String,Object>> speeches) {
-            this(syncId,version,asOf,validated,history,speeches,Map.of(),false);
+            this(syncId,version,asOf,validated,history,speeches,Map.of(),!validated.isEmpty());
         }
         Draft withCalculation(String key, AnalysisCalcCheckpoint saved) {
             var next = new LinkedHashMap<>(calculations);
@@ -133,6 +131,8 @@ class AnalysisWorkflow {
                 ? previous : new Draft(syncId, scope.dataVersion(), scope.asOf(),
                     List.of(), List.of(), List.of());
         var progress = new Progress(draft,checkpoint);
+        if (draft.commonAccepted() && draft.calculations().containsKey(input.analyze().key()))
+            AnalysisCalcCheckpoint.restore(input.analyze(),draft.calculations().get(input.analyze().key()));
         var validated = draft.validated().size() == SEATS.size() ? draft.validated()
                 : validateCandidates(input, progress, invoke, checkLease);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
@@ -185,7 +185,11 @@ class AnalysisWorkflow {
             require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
             facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
             calculations=commonCall.calculations();
-            progress.update(Draft::withCommonAccepted);
+            var existing=progress.current().calculations().get(common.key());
+            if(existing==null) {
+                var accepted=AnalysisCalcCheckpoint.capture(common,calculations,Set.of(),CALC_CORRECTIONS,0,false);
+                progress.update(d -> d.withCalculation(common.key(),accepted).withCommonAccepted());
+            } else progress.update(Draft::withCommonAccepted);
         }
         var completed = new java.util.LinkedHashMap<String, Map<String,Object>>();
         for (var candidate : draft.validated()) {

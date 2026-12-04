@@ -27,7 +27,7 @@ record AnalysisCalcCheckpoint(String baseHash, List<Map<String,Object>> addition
     AnalysisCalcCheckpoint {
         additional=List.copyOf(additional);
         signatures=Set.copyOf(signatures);
-        if (baseHash==null || !baseHash.matches("[a-f0-9]{64}") || steps<1
+        if (baseHash==null || !baseHash.matches("[a-f0-9]{64}") || steps<0
                 || steps>AnalysisWorkflow.MAX_CALC_STEPS || additional.size()!=steps
                 || remainingCorrections<0 || remainingCorrections>AnalysisWorkflow.CALC_CORRECTIONS
                 || signatures.size()>steps || signatures.stream().anyMatch(v->!v.matches("[a-f0-9]{64}")))

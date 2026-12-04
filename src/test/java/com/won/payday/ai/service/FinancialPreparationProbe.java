@@ -42,6 +42,41 @@ public final class FinancialPreparationProbe {
         return pending.question();
     }
 
+    /** 실제 Java CASHFLOW 결과를 세션에 저장한다. 모델 호출 대신 검산 요청 형식만 합성한다. */
+    public static AnalysisRunStore.Lease saveCommonCalculation(ApplicationContext context,AnalysisRunStore store,
+                                                               AnalysisRunStore.Lease lease) {
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
+        var prepared=java.util.Objects.requireNonNull(loaded.prepared());
+        var request=prepared.analyze();
+        var facts=V5RequestAssembler.object(request.payload().get("server_fact_pack"));
+        var forecast=AnalysisCandidateVerifier.rows(facts.get("forecasts")).stream()
+                .filter(f->"baseline".equals(f.get("scenario_id"))).findFirst().orElseThrow();
+        var evidence=AnalysisCandidateVerifier.strings(forecast.get("evidence_ids"));
+        var response=new V5ModelGateway.WireResult("checkpoint-test-cashflow","common","analyze",
+                V5ReservationProjection.row("type","CALC","payload",V5ReservationProjection.row(
+                        "operation","CASHFLOW","inputs",V5ReservationProjection.row("scenario_id","baseline"),
+                        "evidence_ids",evidence)));
+        var step=prepared.calculationPort().calculate(request,response,
+                AnalysisCandidateVerifier.rows(request.payload().get("calculation_results")),java.util.Set.of(),2);
+        org.junit.jupiter.api.Assertions.assertEquals(V5Continuation.CalculationAction.RESUME,step.action());
+        var saved=AnalysisCalcCheckpoint.capture(request,step.calculations(),step.seenSignatures(),step.remainingCorrections(),1,false);
+        var draft=new AnalysisWorkflow.Draft(loaded.syncId(),lease.revision(),prepared.scope().asOf(),List.of(),List.of(),List.of())
+                .withCalculation(request.key(),saved);
+        return store.checkpoint(lease,loaded.aliases(),draft);
+    }
+
+    public static long restoreCommonCalculation(ApplicationContext context,AnalysisRunStore store,
+                                                 AnalysisRunStore.Lease lease) {
+        var work=store.work(lease);
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var request=java.util.Objects.requireNonNull(loaded.prepared()).analyze();
+        var saved=work.meeting().calculations().get(request.key());
+        org.junit.jupiter.api.Assertions.assertEquals(1,saved.steps());
+        var last=AnalysisCalcCheckpoint.restore(request,saved).getLast();
+        org.junit.jupiter.api.Assertions.assertEquals("checkpoint-test-cashflow",last.get("request_id"));
+        return AnalysisCandidateVerifier.amount(last.get("amount_krw"));
+    }
+
     public static Map<String,Object> resumedPayload(ApplicationContext context, AnalysisRunStore store,
                                                     AnalysisRunStore.Lease lease) {
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));

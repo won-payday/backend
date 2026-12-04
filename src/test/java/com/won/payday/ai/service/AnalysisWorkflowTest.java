@@ -381,6 +381,86 @@ class AnalysisWorkflowTest {
         assertEquals(List.of("common.analyze","common.analyze"), List.copyOf(calls));
     }
 
+    @Test
+    @DisplayName("중단된 공통·개인 CALC를 JSONB 형태로 복원하고 다른 역할에 노출하지 않는다")
+    void resumesPersistedCalculations() throws Exception {
+        var input=withCalculationPort();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",null,r->{
+            var key=r.key();
+            if(key.equals("common.analyze")) {
+                var ids=AnalysisCandidateVerifier.rows(r.payload().get("calculation_results")).stream()
+                        .map(c->c.get("request_id")).toList();
+                if(!ids.contains("req-common-calc")) return cashflowRequest(r,"req-common-calc");
+            }
+            if(key.equals("pudding.prepare")) {
+                var ids=AnalysisCandidateVerifier.rows(r.payload().get("calculation_results")).stream()
+                        .map(c->c.get("request_id")).toList();
+                if(!ids.contains("req-pudding-calc")) return cashflowRequest(r,"req-pudding-calc");
+                throw new IllegalStateException("체크포인트 저장 후 중단");
+            }
+            return reply(r,false);
+        },()->{},saved::set));
+        var mapper=JsonMapper.builder().build();
+        var restored=mapper.readValue(mapper.writeValueAsString(saved.get()),AnalysisWorkflow.Draft.class);
+        assertTrue(restored.commonAccepted());
+        assertEquals(Set.of("common.analyze","pudding.prepare"),restored.calculations().keySet());
+        assertEquals(2,restored.validated().size());
+        var called=new ConcurrentLinkedQueue<String>();
+        var result=workflow.run(input,"sync",restored,r->{
+            called.add(r.key());
+            if(r.key().endsWith(".prepare")) {
+                var ids=AnalysisCandidateVerifier.rows(r.payload().get("calculation_results")).stream()
+                        .map(c->c.get("request_id")).toList();
+                assertEquals("pudding.prepare",r.key());
+                assertTrue(ids.containsAll(List.of("req-common-calc","req-pudding-calc")));
+            }
+            return reply(r,false);
+        },()->{},saved::set);
+        assertFalse(called.contains("common.analyze"));
+        assertFalse(called.contains("wibee.prepare"));
+        assertFalse(called.contains("dooji.prepare"));
+        assertEquals(3,result.candidates().size());
+    }
+
+    @Test
+    @DisplayName("복원 후 동일 계산의 반복과 교정 한도 우회를 막는다")
+    void restoredRepeatedCalculationCannotRestart() throws Exception {
+        var input=withCalculationPort();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",null,r->{
+            if(calls.incrementAndGet()==1) return cashflowRequest(r,"req-original");
+            throw new IllegalStateException("중단");
+        },()->{},saved::set));
+        assertEquals(1,saved.get().calculations().get("common.analyze").steps());
+        assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
+                r->cashflowRequest(r,"req-repeated"),()->{},saved::set));
+        assertTrue(saved.get().calculations().get("common.analyze").blocked());
+        assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
+                r->{throw new AssertionError("차단 계산을 재호출하면 안 됨");},()->{},saved::set));
+    }
+
+    @Test
+    @DisplayName("재조립한 검산 ID는 허용하되 금융값 및 역할이 바뀐 체크포인트는 거절한다")
+    void fingerprintRejectsChangedFactsButAllowsRegeneratedIds() throws Exception {
+        var initial=withCalculationPort().analyze();
+        var base=AnalysisCandidateVerifier.rows(initial.payload().get("calculation_results"));
+        var captured=AnalysisCalcCheckpoint.capture(initial,base,Set.of(),2,0,false);
+        var altered=new java.util.LinkedHashMap<>(initial.payload());
+        var calc=new java.util.LinkedHashMap<>(base.getFirst());
+        calc.put("calculation_id","regenerated-id");
+        calc.put("request_id","regenerated-id");
+        altered.put("calculation_results",List.of(calc));
+        var changedId=new V5RequestAssembler.Request(initial.key(),initial.runId(),initial.dataVersion(),altered,initial.evidenceIds());
+        assertEquals("regenerated-id",AnalysisCalcCheckpoint.restore(changedId,captured).getFirst().get("calculation_id"));
+        calc.put("amount_krw",999);
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                ()->AnalysisCalcCheckpoint.restore(changedId,captured)).getErrorCode());
+        assertThrows(BusinessException.class,()->AnalysisCalcCheckpoint.restore(
+                new V5RequestAssembler.Request("pudding.prepare",initial.runId(),initial.dataVersion(),initial.payload(),initial.evidenceIds()),captured));
+    }
+
     private AnalysisWorkflow.Prepared withCalculationPort() throws Exception {
         var original = prepared();
         var payload = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/analyze-input.json")
