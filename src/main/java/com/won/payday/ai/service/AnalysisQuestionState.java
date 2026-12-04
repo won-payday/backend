@@ -34,8 +34,11 @@ record AnalysisQuestionState(Pending pending, List<Decision> answers, Map<String
                                    AnalysisRunState.Receipt receipt, boolean changed) {
         if (!Objects.equals(pending, question)) throw new IllegalStateException("현재 질문 불일치");
         var next = new ArrayList<Decision>();
-        // 공통 선택 변경 시 모든 과거 개인 선택과 후보를 무효화한다.
+        // 전체 적용 조건 변경 시 개인 답변은 무효화하되 다른 주제의 기존 공통 답변은 보존한다.
+        // 같은 주제의 중복 질문은 발급 단계에서 차단하고 보존한 답변은 새 버전에서 다시 검증한다.
         if (!changed) next.addAll(answers);
+        else answers.stream().filter(a->a.pending().global() && !Objects.equals(
+                a.pending().wireQuestion().get("context"),question.wireQuestion().get("context"))).forEach(next::add);
         next.add(new Decision(question, value, type));
         var keys = new HashMap<>(receipts);
         keys.put(key, receipt);

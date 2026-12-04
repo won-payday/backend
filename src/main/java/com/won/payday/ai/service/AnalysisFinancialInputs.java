@@ -126,13 +126,23 @@ class AnalysisFinancialInputs {
         // 미확인 가용 기존 잔액과 장래 유입은 보수적으로 빼고, 합성 확보금은 일반 경로에서 인정하지 않는다.
         var inputs = new V5CashflowProjection.VerifiedInputs(next, today, batch.decisions(), Map.of(),
                 verifiedVariableFlowIds(data, today, next), Set.of(), true, true, Optional.empty(), verifiedSecurities);
-        var living = cashflow.project(scope, data, work.deposit(), work.budget(), refs, inputs);
-        var baseline = living.calculation().baseline();
-        if (living.calculation().unresolved() || baseline.mandatoryNeedKrw() == null) return null;
-        var recurringSaving = V5SavingInvestmentAnalysis.mandatorySavings(data, refs, living, today, next, salary.accountId());
+        var observed = cashflow.project(scope, data, work.deposit(), work.budget(), refs, inputs);
+        if (observed.calculation().unresolved() || observed.calculation().baseline().mandatoryNeedKrw() == null) return null;
+        var recurringSaving = V5SavingInvestmentAnalysis.mandatorySavings(data, refs, observed, today, next, salary.accountId());
         if (recurringSaving == null) return null;
         var recurring = new ArrayList<>(recurringInvestment);
         recurring.addAll(recurringSaving);
+        long recurringTotal=0;
+        for (var transfer:recurring)
+            recurringTotal=Math.addExact(recurringTotal,amount(transfer.get("new_allocation_krw")));
+        var observedChoices=VariableSpendingQuestion.choices(observed.calculation(),recurringTotal,work.budget());
+        // 서버가 발급했던 관측 기준 두 개를 현재 원천으로 다시 검증한 뒤 고객 계획을 반영한다.
+        var confirmedPlan=VariableSpendingQuestion.confirmedPlan(work.questions(),scope,observedChoices,refs);
+        var living=confirmedPlan.isPresent()
+                ?cashflow.project(scope,data,work.deposit(),work.budget(),refs,inputs,confirmedPlan):observed;
+        var baseline=living.calculation().baseline();
+        if(living.calculation().unresolved() || baseline.mandatoryNeedKrw()==null) return null;
+        // 변동생활비 전망만 바뀐다. 자동 납입·정기이체 원천은 동일하다.
         // 원금 부족 여부와 관계없이 기존 필수 배정을 끝까지 검증한다.
         long mandatory = baseline.mandatoryNeedKrw();
         for (var transfer : recurring) mandatory = Math.addExact(mandatory, amount(transfer.get("new_allocation_krw")));
@@ -150,6 +160,17 @@ class AnalysisFinancialInputs {
         var required = requiredOptions(row("obligations", debt.obligations(), "existing_funds", living.existingFunds()),
                 baseline, refs.ref("bank", setting.livingAccountId()), refs.day(next));
         if (required == null) return null;
+        // 두 전망 모두 같은 대출 약정 및 필수 배정을 충족해야 질문 선택지로 사용할 수 있다.
+        if (!observedChoices.isEmpty()) {
+            var obligationFacts=row("obligations",debt.obligations(),"existing_funds",living.existingFunds());
+            String account=refs.ref("bank",setting.livingAccountId());
+            if (requiredOptions(obligationFacts,observed.calculation().baseline(),account,refs.day(next))==null
+                    || requiredOptions(obligationFacts,observed.calculation().upper(),account,refs.day(next))==null) {
+                if(VariableSpendingQuestion.answered(work.questions()))
+                    throw new com.won.payday.global.exception.BusinessException(com.won.payday.global.exception.ErrorCode.STALE_VERSION);
+                observedChoices=List.of();
+            }
+        }
         if (mandatory > work.budget())
             return new Preparation(null, new BudgetShortfall(work.budget(), mandatory));
         long remaining = Math.subtractExact(work.budget(), mandatory);
@@ -209,9 +230,15 @@ class AnalysisFinancialInputs {
                 sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
-        var answers = AnalysisQuestionPolicy.restore(work.questions(), scope, context, rules, funds, caps, refs.evidenceIds(), work.budget());
+        var answers = AnalysisQuestionPolicy.restore(work.questions(), scope, context, rules, funds, caps, refs.evidenceIds(), work.budget(),observedChoices);
         AnalysisQuestionPolicy.applyGlobalConstraints(combined, answers);
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, answers, Optional.empty());
+        // 실제로 선택 가능한 두 관측 기준만 공통 분석에 전달한다. 역할별 PREPARE에는 전달하지 않는다.
+        var payload=new LinkedHashMap<>(request.payload());
+        var cashflowPayload=new LinkedHashMap<>(object(payload.get("cashflow")));
+        cashflowPayload.put("variable_plan_choices",VariableSpendingQuestion.mayAsk(answers)?observedChoices:List.of());
+        payload.put("cashflow",cashflowPayload);
+        request=assembler.checked("common.analyze",scope,payload,request.evidenceIds());
         var calcPort = calculationRouter.bind(scope, data, refs, context, debt, saving, merged, rules);
         return new Preparation(new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(),
                 funds, answers, caps, calcPort), null);

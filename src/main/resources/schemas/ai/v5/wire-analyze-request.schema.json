@@ -631,6 +631,56 @@
                       "type": "null"
                     }
                   ]
+                },
+                "variable_plan_choices": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "basis": {
+                        "enum": [
+                          "OBSERVED_AVERAGE",
+                          "OBSERVED_MAXIMUM"
+                        ]
+                      },
+                      "total_variable_krw": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "new_living_need_krw": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "mandatory_need_krw": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "evidence_ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "basis",
+                      "total_variable_krw",
+                      "new_living_need_krw",
+                      "mandatory_need_krw",
+                      "evidence_ids"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [

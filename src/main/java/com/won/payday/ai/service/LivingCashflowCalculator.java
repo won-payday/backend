@@ -147,7 +147,14 @@ public class LivingCashflowCalculator {
         }
     }
 
-    public record Result(Scenario baseline, Scenario upper, List<String> unknownReasons) {
+    /** 현재 주기 사용액을 빼기 전, 완료 세 주기의 실제 변동생활비 관측 기준. */
+    public record VariableBasis(long averageTotalKrw, long maxTotalKrw) {}
+
+    public record Result(Scenario baseline, Scenario upper, List<String> unknownReasons, VariableBasis observedBasis) {
+        public Result(Scenario baseline, Scenario upper, List<String> unknownReasons) {
+            this(baseline,upper,unknownReasons,null);
+        }
+
         public Result {
             unknownReasons = List.copyOf(unknownReasons);
         }
@@ -206,6 +213,7 @@ public class LivingCashflowCalculator {
         BigDecimal total = variable.stream().map(BigDecimal::valueOf).reduce(BigDecimal.ZERO, BigDecimal::add);
         long mean = total.divide(BigDecimal.valueOf(3), 0, RoundingMode.CEILING).longValueExact();
         long upper = variable.stream().mapToLong(Long::longValue).max().orElseThrow();
+        var observedBasis = new VariableBasis(mean, upper);
         // 확인된 고객 선택은 기본 전망을 다시 계산한다. 상단이 기본보다 낮아지지 않게 한다.
         if (confirmedPlan.isPresent()) {
             mean = confirmedPlan.get().totalKrw();
@@ -229,7 +237,7 @@ public class LivingCashflowCalculator {
             return unknown(in, accounts, evidence, reasons);
         }
         return new Result(scenario(in, accounts, evidence, "baseline", mean, scheduled),
-                scenario(in, accounts, evidence, "upper", upper, scheduled), List.of());
+                scenario(in, accounts, evidence, "upper", upper, scheduled), List.of(), observedBasis);
     }
 
     private Result unknown(Input in, Map<String, Account> accounts, Set<String> evidence, List<String> reasons) {
