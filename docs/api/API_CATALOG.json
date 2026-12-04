@@ -89,7 +89,7 @@
       "response": "200 Assets (data)",
       "responseModel": "Assets",
       "errors": "CONSENT_REQUIRED, SYNC_CONFLICT",
-      "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다.",
+      "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다. 기존 예적금 조회 정보에 accounts[].maturity(계약 만기일 date, 확인된 지급 예정 금액 amount, 지급 예정일 payoutDate)를 선택적으로 제공. 지급 미확인·재예치·수동 해지는 금액과 지급일 null. 기존 자산 합계와 배분에는 합산하지 않음.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
@@ -431,7 +431,7 @@
       "response": "200 Calendar (data)",
       "responseModel": "Calendar",
       "errors": "INVALID_MONTH",
-      "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. MVP에서 만기 지급 예정 이벤트와 만기금 전용 표시는 제외한다. 만기금은 생활비·선택 예산·배분 합계에 반영하지 않는다.",
+      "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 구현은 #23.",
       "priority": "P0",
       "review": null,
       "queryParams": [
@@ -1205,6 +1205,56 @@
                 "type": "null"
               }
             ]
+          },
+          "maturity": {
+            "anyOf": [
+              {
+                "type": "object",
+                "description": "보유 중인 예적금의 조회 전용 만기 정보. date는 계약 만기일, payoutDate는 확인된 실제 가용 지급 예정일. 자동해지·확정 원천만 금액/지급일을 제공. 월급 배분에는 미반영.",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "계약 만기일"
+                  },
+                  "amount": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "확인된 지급 예정 금액(원), 미확인 null"
+                  },
+                  "payoutDate": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "실제 가용 지급 예정일, 미확인 null"
+                  }
+                },
+                "required": [
+                  "date",
+                  "amount",
+                  "payoutDate"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SAVING 중 활성 계약의 만기일이 확인된 경우만 제공. 기타 계좌나 만기일 미확인은 null 또는 생략."
           }
         },
         "required": [

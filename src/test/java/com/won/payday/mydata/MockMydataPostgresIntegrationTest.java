@@ -425,6 +425,14 @@ class MockMydataPostgresIntegrationTest {
                 .mapToLong(a->((Number)a.get("balanceKrw")).longValue()).sum();
         assertTrue(bankBalance>0);
         assertEquals(bankBalance,excluded);
+        // 기존 P01 원천은 계약 만기일만 확인되며 지급액/지급일은 미확인이다.
+        var free=accounts.stream().filter(a->"P01-S-FREE".equals(a.get("accountRef"))).findFirst().orElseThrow();
+        var maturity=(Map<?,?>)free.get("maturity");
+        assertNotNull(maturity);
+        assertEquals("2027-01-05",maturity.get("date"));
+        assertNull(maturity.get("amount"));
+        assertNull(maturity.get("payoutDate"));
+        assertTrue(accounts.stream().filter(a->!"SAVING".equals(a.get("kind"))).allMatch(a->a.get("maturity")==null));
         for(var account:accounts) {
             assertEquals(6,account.get("riskGrade"));
             assertEquals("PAYDAY_RULE",account.get("gradeSource"));
@@ -436,12 +444,29 @@ class MockMydataPostgresIntegrationTest {
         assertFalse(JSON.writeValueAsString(assets).contains("P02-"));
         read(p02,"/syncs/"+id,404);
         assertEquals("CONSENT_REQUIRED",error(send(p02,"/syncs","foreign",Map.of("consentIds",ids),409)));
+        // 테스트 전용 모의 지급 원천을 조회 접수 전에 설정한다. 실제 Seed/기대값은 변경하지 않는다.
+        assertEquals(1,jdbc.update("""
+                UPDATE savings_contract SET maturity_handling='AUTO_CLOSE', maturity_payout_status='CONFIRMED',
+                    maturity_payout_date=DATE '2027-05-12', maturity_payout_amount=2123456
+                WHERE user_id=? AND source_account_key='P02-S-WON'
+                """,p02.id()));
+        em.clear();
         String p02Id=start(p02,all(p02),"initial");
         var p02Sync=data(read(p02,"/syncs/"+p02Id,200));
         assertEquals("EMPTY",scope(p02Sync,"BANK:LOAN").get("status"));
         assertEquals("SUCCESS",scope(p02Sync,"SECURITIES:ACCOUNT").get("status"));
         assertEquals(1,scope(p02Sync,"SECURITIES:ACCOUNT").get("itemCount"));
         assertEquals(0,scope(p02Sync,"BANK:LOAN").get("itemCount"));
+        var p02Assets=data(read(p02,"/assets",200));
+        var won=((List<?>)p02Assets.get("accounts")).stream().map(v->(Map<?,?>)v)
+                .filter(a->"P02-S-WON".equals(a.get("accountRef"))).findFirst().orElseThrow();
+        var confirmed=(Map<?,?>)won.get("maturity");
+        assertNotNull(confirmed);
+        assertEquals("2027-05-11",confirmed.get("date"));
+        assertEquals("2027-05-12",confirmed.get("payoutDate"));
+        assertEquals(2123456L,((Number)confirmed.get("amount")).longValue());
+        assertEquals(2100000L,((Number)won.get("balanceKrw")).longValue());
+        assertFalse(JSON.writeValueAsString(p02Assets).contains("P01-"));
         assertEquals("SETUP_INCOMPLETE",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
     }
 

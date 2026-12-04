@@ -65,7 +65,17 @@ public final class MydataDtos {
     public record Account(String accountRef, String label, String maskedNumber, Institution institution,
                           String kind, Long balanceKrw, Long withdrawableKrw, String asOf,
                           boolean isSalaryAccount, boolean isLivingAccount, String certainty,
-                          Integer riskGrade, String gradeSource) {}
+                          Integer riskGrade, String gradeSource, Maturity maturity) {
+        public Account(String accountRef, String label, String maskedNumber, Institution institution,
+                       String kind, Long balanceKrw, Long withdrawableKrw, String asOf,
+                       boolean isSalaryAccount, boolean isLivingAccount, String certainty,
+                       Integer riskGrade, String gradeSource) {
+            this(accountRef, label, maskedNumber, institution, kind, balanceKrw, withdrawableKrw, asOf,
+                    isSalaryAccount, isLivingAccount, certainty, riskGrade, gradeSource, null);
+        }
+    }
+    /** 계약 만기일과 확인된 가용 지급일/금액은 별개. 미확인 금액은 null. */
+    public record Maturity(String date, Long amount, String payoutDate) {}
     public record Holding(String holdingRef, String accountRef, String label, String currency,
                           Long valuationKrw, Integer internalScore, Integer riskGrade, Integer officialRiskGrade,
                           String gradeSource, String classification, BigDecimal pastReturn, String asOf) {}

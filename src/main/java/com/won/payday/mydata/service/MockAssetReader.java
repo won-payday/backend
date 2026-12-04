@@ -84,7 +84,7 @@ public class MockAssetReader {
                     boolean cashLike=a.getStatus()==ContractStatus.ACTIVE&&a.getProductType()!=null;
                     accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),null,Institution.BANK,"SAVING",
                             money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),false,false,certainty(a.getBalance()),
-                            cashLike?CASH_GRADE:null,cashLike?GRADE_PAYDAY_RULE:null));
+                            cashLike?CASH_GRADE:null,cashLike?GRADE_PAYDAY_RULE:null, SavingsMaturityDisplay.fromVerifiedContract(a)));
                 }
                 cash=sum(banks.stream().map(BankAccount::getBalance).toList());
                 savings=sum(saves.stream().map(SavingsContract::getBalance).toList());

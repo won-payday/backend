@@ -45,7 +45,12 @@
         "isLivingAccount": false,
         "certainty": "CONFIRMED",
         "riskGrade": 6,
-        "gradeSource": "PAYDAY_RULE"
+        "gradeSource": "PAYDAY_RULE",
+        "maturity": {
+          "date": "2027-01-05",
+          "amount": null,
+          "payoutDate": null
+        }
       },
       {
         "accountRef": "P01-S-WON",
@@ -60,7 +65,12 @@
         "isLivingAccount": false,
         "certainty": "CONFIRMED",
         "riskGrade": 6,
-        "gradeSource": "PAYDAY_RULE"
+        "gradeSource": "PAYDAY_RULE",
+        "maturity": {
+          "date": "2027-05-11",
+          "amount": null,
+          "payoutDate": null
+        }
       },
       {
         "accountRef": "P01-SEC001",
