@@ -27,6 +27,14 @@ class SavingsMaturityDisplayTest {
     }
 
     @Test
+    @DisplayName("최소 양수 지급액은 확정 지급 정보로 제공한다")
+    void acceptsOneWonPayout() {
+        assertEquals(new Maturity("2027-01-05", 1L, "2027-01-06"),
+                SavingsMaturityDisplay.fromFields(ContractStatus.ACTIVE, MATURITY, PAYOUT, 1L,
+                        "CONFIRMED", MaturityHandling.AUTO_CLOSE, AS_OF));
+    }
+
+    @Test
     @DisplayName("자동 재예치, 수동 해지, 미확인, 기간·금액 오류는 지급 예정액으로 확정하지 않는다")
     void hidesUnverifiedPayout() {
         var unknown = new Maturity("2027-01-05", null, null);
@@ -41,7 +49,7 @@ class SavingsMaturityDisplayTest {
         }
         assertEquals(unknown, SavingsMaturityDisplay.fromFields(ContractStatus.ACTIVE, MATURITY, null,
                 AMOUNT, "CONFIRMED", MaturityHandling.AUTO_CLOSE, AS_OF));
-        for (Long amount : new Long[]{null, -1L, WonAmount.MAX_KRW + 1L}) {
+        for (Long amount : new Long[]{null, -1L, 0L, WonAmount.MAX_KRW + 1L}) {
             assertEquals(unknown, SavingsMaturityDisplay.fromFields(ContractStatus.ACTIVE, MATURITY, PAYOUT,
                     amount, "CONFIRMED", MaturityHandling.AUTO_CLOSE, AS_OF));
         }

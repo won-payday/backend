@@ -28,7 +28,7 @@ public final class SavingsMaturityDisplay {
         // 자동해지로 실제 지급되는 원천만 예정 수입으로 표시할 수 있다.
         // 잔액·계약 만기일에서 지급액/일을 추정하지 않는다.
         boolean confirmed = sourceDate != null && payout != null && !payout.isBefore(maturity)
-                && !payout.isBefore(sourceDate) && amount != null && amount >= 0 && amount <= WonAmount.MAX_KRW
+                && !payout.isBefore(sourceDate) && amount != null && amount > 0 && amount <= WonAmount.MAX_KRW
                 && "CONFIRMED".equals(payoutStatus) && handling == MaturityHandling.AUTO_CLOSE;
         return new Maturity(maturity.toString(), confirmed ? amount : null, confirmed ? payout.toString() : null);
     }
