@@ -17,6 +17,7 @@ on:
       - 'scripts/dev_seed_v21.py'
       - 'scripts/project_seed_v21.py'
       - 'scripts/activate_demo_account.py'
+      - 'scripts/activate_demo_accounts.py'
       - '.github/workflows/jpa-review.yml'
 
 permissions:
@@ -79,7 +80,7 @@ jobs:
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/dev_seed_v21.py scripts/activate_demo_account.py scripts/project_seed_v21.py
+          python3 -m py_compile scripts/dev_seed_v21.py scripts/activate_demo_account.py scripts/activate_demo_accounts.py scripts/project_seed_v21.py
           python3 -m unittest discover -s scripts -p 'test_dev_seed_v21.py'
           # 격리 CI의 실제 PostgreSQL에서 식별값 일치/불일치 SQL을 검증한다.
           # DEV 명령 경로 자체를 허용하는 것이 아니라 begin()의 DB 가드만 테스트한다.
@@ -281,17 +282,40 @@ jobs:
             echo '잘못된 해시가 허용되었습니다'; exit 1
           fi
           python3 scripts/activate_demo_account.py --review
-          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='PAYDAY' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
           retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
           test "$retry_hash" != "$PAYDAY_DEMO_PASSWORD_HASH"
           if PAYDAY_DEMO_PASSWORD_HASH="$retry_hash" python3 scripts/activate_demo_account.py --review; then
             echo '중복 계정 활성화가 허용되었습니다'; exit 1
           fi
-          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='PAYDAY' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
           unset retry_hash PAYDAY_DEMO_PASSWORD_HASH
-          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='payday' AND email='p01@example.invalid'")" = "$p01_id"
+          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='PAYDAY' AND email='p01@example.invalid'")" = "$p01_id"
           test "$(psql -X -w -Atc "SELECT count(*) FROM users")" = 5
           test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id IN ('P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 4
           test "$(psql -X -w -Atc "SELECT count(*) FROM finance_connection WHERE status='CONNECTED'")" = 0
           test "$(psql -X -w -Atc "SELECT count(*) FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL")" = 0
+          # 동일한 격리 CI DB에서만 단일 계정 검증을 되돌리고 5인 원자적 활성화를 검사한다.
+          psql -X -w -q -v ON_ERROR_STOP=1 -c "UPDATE users SET login_id='P01', password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!' WHERE login_id='PAYDAY' AND email='p01@example.invalid' AND id=$p01_id"
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+          ids="$(psql -X -w -Atc "SELECT string_agg(id::text, ',' ORDER BY email) FROM users")"
+          for persona in P01 P02 P03 P04 P05; do
+            export "PAYDAY_DEMO_PASSWORD_HASH_$persona=$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
+          done
+          if PAYDAY_DEMO_PASSWORD_HASH_P05=invalid python3 scripts/activate_demo_accounts.py --review; then
+            echo '5인 활성화 중 잘못된 해시가 허용되었습니다'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 5
+          python3 scripts/activate_demo_accounts.py --review
+          test "$(psql -X -w -Atc "SELECT string_agg(id::text, ',' ORDER BY email) FROM users")" = "$ids"
+          for persona in P01 P02 P03 P04 P05; do
+            login="PAYDAY"
+            if [ "$persona" != P01 ]; then login="PAYDAY${persona#P}"; fi
+            hash_var="PAYDAY_DEMO_PASSWORD_HASH_$persona"
+            test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='$login' AND email=lower('$persona') || '@example.invalid'")" = "${!hash_var}"
+          done
+          if python3 scripts/activate_demo_accounts.py --review; then
+            echo '5인 중복 활성화가 허용되었습니다'; exit 1
+          fi
+          unset PAYDAY_DEMO_PASSWORD_HASH_P01 PAYDAY_DEMO_PASSWORD_HASH_P02 PAYDAY_DEMO_PASSWORD_HASH_P03 PAYDAY_DEMO_PASSWORD_HASH_P04 PAYDAY_DEMO_PASSWORD_HASH_P05
           psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'

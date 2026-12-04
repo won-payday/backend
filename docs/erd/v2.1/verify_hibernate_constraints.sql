@@ -29,6 +29,15 @@ BEGIN
   END;
 
   SELECT id INTO STRICT u FROM users WHERE login_id='P01';
+  -- DB도 API와 동일하게 소문자 로그인을 거절한다.
+  BEGIN
+    UPDATE users SET login_id='payday' WHERE id=u;
+    RAISE EXCEPTION 'FAIL: lowercase login ID accepted';
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS violated=CONSTRAINT_NAME;
+    IF violated <> 'ck_users_erd_v21' THEN RAISE; END IF;
+    RAISE NOTICE 'PASS: lowercase login ID rejected';
+  END;
   SELECT id INTO STRICT account FROM bank_account WHERE user_id=u AND source_account_key='P01-B001';
   SELECT min(a.id) INTO other_account FROM bank_account a WHERE a.user_id<>u;
   IF other_account IS NULL THEN RAISE EXCEPTION 'Missing other-customer account'; END IF;
