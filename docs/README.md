@@ -1,6 +1,6 @@
 # 페이데이 개발 기준
 
-> 2026-12-04 정합화 안내. 이 문서는 현행 작업의 진입점이다. 목표 정책, 머지된 코드, 리뷰 중 PR, 실제 DEV/PRD 검증을 구분한다. 기준 브랜치 점검: [develop 4f54f95](https://github.com/won-payday/backend/tree/4f54f95beb52baa8c9232004aa294daa20893b58).
+> 이 문서는 현행 작업의 진입점이다. 정책 개정일(12/04)과 구현·병합·배포·검증 상태는 별개다. 작업 시점에 [최신 develop](https://github.com/won-payday/backend/tree/develop), [열린 PR](https://github.com/won-payday/backend/pulls), [CI 기록](https://github.com/won-payday/backend/actions)을 확인한다. 문서에 인용된 고정 커밋은 변경 이력 또는 특정 검증의 재현 근거로만 사용한다.
 
 ## 기준 우선순위
 
@@ -22,18 +22,20 @@
 - 현재 분석·질문·후보·발언·수정 비교는 PostgreSQL 기한부 세션만 사용. 적용·취소·만료 시 임시 정보 삭제; 최종 적용안·승인·실행 증빙 영구 보존. 완료 또는 처리 중 거래가 있는 계획 단순 덮어쓰기 금지. [저장 계약](erd/v2.1/STORAGE_CONTRACT.md).
 - 시연은 정상 P01~P05 합성 Seed와 최신 독립 기대값 기준. 과거 58건의 원본 및 구정책/예외 fixture 보존, 기획 설명용 숫자나 FE 화면 Mock은 실검산 정답이 아님. [Seed](seed/v2.1/README.md), [선택 원금 독립 기대값](../src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json).
 
-## 실제 구현 상태 (점검 기준 브랜치)
+## 기능별 확인 경로 및 변경 이력
 
-| 구분 | 현재 상태 / 다음 작업 |
+아래 표는 기능과 관련 자료를 찾기 위한 안내다. PR 번호는 변경 이력·추적 근거이지 현재 진행 상태나 실제 서비스 가용성을 뜻하지 않는다. 작업 전 해당 PR과 Issue, 최신 대상 브랜치의 코드 및 테스트를 조회하여 최신 상태를 확인한다.
+
+| 구분 | 확인할 구현·변경 근거 |
 | --- | --- |
-| 기반 | [#89](https://github.com/won-payday/backend/pull/89) 머지: 선택 원금 금융 계산, 검산·세션 기반. 실제 모델/DEV 성공과 별개 |
-| 급여일·만기 / 로그인 | [#93](https://github.com/won-payday/backend/pull/93), [#96](https://github.com/won-payday/backend/pull/96) 머지: 직전 영업일·만기 조회, 대문자 영문/숫자 ID 1~10자. 시연 계정 활성화/DEV 별도 |
-| ERD·Seed | v2.1 39테이블·640컬럼, 551행 정상 Seed. 정식 승인·공유 DB 변경/적재 및 실검증 별도 |
-| AI | 모델 비활성. 현재 실행 고정 9턴(13회 정상 경로), 목표 선택형 회의와 질문/CALC 재개·최신 원문/입력 계약은 #24/#21/#90 후속. #58/#68 검산·보안 및 승인 전 활성화 금지 |
-| 조회 | [#97](https://github.com/won-payday/backend/pull/97) 머지: API-24 최초 홈, API-25 원천 캘린더, API-26 이력 1차. [#99](https://github.com/won-payday/backend/pull/99)는 추가 상세/적용 후 조회 리뷰 중이며 완료로 간주하지 않음 |
-| 적용·실행 | #22/#91/#57/#92/#23: 선택·수정·최종 적용·승인·실행/복구와 실제 조회 연결. #70 DEV DB 및 FE 통합 검증 별도 |
+| 기반 | [#89](https://github.com/won-payday/backend/pull/89): 선택 원금 금융 계산, 검산·세션 기반 변경. 실제 모델/DEV 검증은 별개 |
+| 급여일·만기 / 로그인 | [#93](https://github.com/won-payday/backend/pull/93), [#96](https://github.com/won-payday/backend/pull/96): 직전 영업일·만기 조회, 대문자 영문/숫자 ID 1~10자. 시연 계정 활성화와 배포 확인 |
+| ERD·Seed | [현행 ERD](erd/README.md), [정상 시연 Seed](seed/v2.1/README.md). 실제 버전·개수·승인 상태·공유 DB 적용은 각각 확인 |
+| AI | [AI 계약](ai/personas-v5/README.md) 및 #24/#21/#90. 최신 원문·등록표·질문/CALC 재개·선택형 회의 구현을 코드/테스트와 대조. #58/#68 검산·보안 및 승인 전 모델 활성화 금지 |
+| 조회 | [#97](https://github.com/won-payday/backend/pull/97), [#99](https://github.com/won-payday/backend/pull/99): 최초 홈·원천 캘린더·이력·영구 상세 및 적용 후 조회 변경 이력. [조회 구현](api/DASHBOARD_IMPLEMENTATION.md)에서 실제 저장·실행 연결 및 제한을 확인 |
+| 적용·실행 | #22/#91/#57/#92/#23: 선택·수정·최종 적용·승인·실행/복구 및 조회 연결. #70 DEV DB 및 FE 통합 검증 확인 |
 
-API/DB/AI의 세부 계약과 최신 진행 상태는 해당 문서를 확인한다. 문서 개정만으로 미구현 코드·테스트가 완료되거나 등록표가 활성화되지 않는다.
+[API 계약](api/README.md)의 x-contract-status, 카탈로그, Controller/DTO/테스트 및 대상 환경의 Swagger/실제 응답을 함께 확인한다. 문서만으로 완료 여부를 단정하지 않고, 고정 시점의 검증을 이후 커밋이나 다른 환경에 확대 적용하지 않는다.
 
 ## 저장소 내 관리 문서
 

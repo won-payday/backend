@@ -16,6 +16,6 @@ API-15/16: ANALYZE → PREPARE → 세 VALID → OPENING 3개 → READY. API-17 
 
 ## Java 연계와 실제 구현 경계
 
-기존 FinancialSnapshot/V5PromptRegistry/V5ModelGateway/AnalysisFinancialInputs/AnalysisWorkflow 기반을 재사용한다. 모델 snake_case ↔ REST camelCase를 구분하고 원문 필드/서버 가명 ID/검증 상태를 섞지 않는다. 현재 고정 9턴·13회 기반을 #24/#21/#90에서 전환하며 원문/스키마/검증기와 회귀 테스트를 함께 바꾼다. #97 최초 조회 구현은 머지되었으나 #99 상세·적용 후 조회는 별도 진행 중이다. 미구현 API나 실제 DEV 성공을 가정하지 않는다.
+기존 FinancialSnapshot/V5PromptRegistry/V5ModelGateway/AnalysisFinancialInputs/AnalysisWorkflow 기반을 재사용한다. 모델 snake_case ↔ REST camelCase를 구분하고 원문 필드/서버 가명 ID/검증 상태를 섞지 않는다. 이전 고정 9턴·13회 기반의 전환은 #24/#21/#90과 원문/스키마/검증기·회귀 테스트를 대조한다. #97 최초 조회 및 #99 상세·적용 후 조회는 관련 변경 이력이다. 최신 PR·브랜치·Controller/DTO/테스트를 조회하여 구현 상태를 확인하며 실제 DEV 성공을 가정하지 않는다.
 
 [입력 매핑](INPUT_MAPPING.md) · [저장 계약](../../erd/v2.1/STORAGE_CONTRACT.md) · [이전 기록](https://github.com/won-payday/backend/blob/4f54f95beb52baa8c9232004aa294daa20893b58/docs/ai/personas-v5/DATA_MAPPING.md) (구정책/기존 PR 설명).

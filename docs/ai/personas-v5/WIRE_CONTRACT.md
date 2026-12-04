@@ -19,7 +19,7 @@
 - QUESTION은 질문 4조건 모두 충족 시만, scope 3종. value는 원화 정수(0 허용), 상대일을 표현하는 서버 발급 문자열 토큰, 기타 짧은 서버 확인 문자열/boolean, null(모름). 실제 입력은 서버가 기존 선택지 값과 대응시키며 임의 금액은 재계산·확인. 로컬 scope는 역할 하나에만 반영. 모델의 effect 문장을 서버 계산 근거로 쓰지 않는다.
 - PLAN category는 LIVING_RESERVE, REQUIRED_PAYMENT, EXTRA_REPAYMENT, SAVING_DEPOSIT, EXTRA_CASH_RESERVE, SECURITIES_DEPOSIT, CASH_HOLD. amount_krw=이번 선택 원금에서 새로 배정한 금액, 기존 확보금을 합산하지 않는다. account_ref는 서버 제공 가명 계좌, execution_day는 기준일 이후 상대일(최대 36500) 또는 KEEP/유보 등 실행 없음에 한해 null. premises 문자열 배열, benefit/tradeoff 문자열. 각 행은 category/account/date/근거로 유일한 서버 허용 옵션과 매칭하고 min_krw ≤ amount_krw ≤ max_krw, (amount_krw-min_krw)%step_krw=0을 확인한다. amount_range=null은 선택 금지. 생활비/필수납부 min=max. 0원 모델 항목은 생략(서버 거절). 기존 재원으로 의무를 충당하는 설명은 구정책으로, 최신 경로에서는 기납부/중복을 제거한 필수 예정액을 이번 선택 원금에서 확보한다. 대안 그룹은 하나만 선택. 기준 금액은 유연한 옵션에서 정답이 아니다. 선택한 실제 금액으로 약정·견적·한도·의무·잔액·총액을 재검산하고 VALID 결과와 항목을 대조하기 전 고정/선택/회의 금지. 모호하거나 근거 부족이면 재요청/BLOCKED, 임의 target/quote 생성 금지. 원금 전액·잔액·필수 의무·한도·견적은 서버 검산. 내부 plan_id/score/validation_status는 서버 발급·계산. 중복 성공 거래 덮어쓰기 금지.
 - COMPARE changes={item_ref,explanation,evidence_ids}[], benefits/tradeoffs={text,evidence_ids}[], execution_issues={issue_ref,explanation,evidence_ids}[]. 항목 ID/issue ID는 서버가 제공한다. 원금과 날짜 및 금융 차이는 서버 값으로 표시하며 모델 설명은 실행 여부를 결정하지 않는다.
-- 발언 ID는 서버 발급 문자열 또는 양의 정수(턴 번호와 독립). 현행 코드 OPEN 최대 90자, 태클·즉답 60~120자/3~4줄 및 고정 순서. 이는 전환 전 제약이다. 목표에서는 첫 발표 순서만 고정하고 요청 상대를 검증한다. 세 역할 각각 VALID 전 회의 금지.
+- 발언 ID는 서버 발급 문자열 또는 양의 정수(턴 번호와 독립). 이전 코드의 OPEN 최대 90자, 태클·즉답 60~120자/3~4줄 및 고정 순서. 이는 전환 전 제약이다. 현재 적용 여부는 실제 스키마·검증기·테스트에서 확인한다. 목표에서는 첫 발표 순서만 고정하고 요청 상대를 검증한다. 세 역할 각각 VALID 전 회의 금지.
 
 ## CALC 연산 whitelist
 | operation | inputs | 검증 결과 |

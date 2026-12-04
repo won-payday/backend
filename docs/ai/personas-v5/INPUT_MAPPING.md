@@ -13,7 +13,7 @@
 | 푸딩 (54~56행) | 공통 예측·earmarks·local_context | 기존 잔액/유보액/미배분액은 생활비 필요액 차감에 사용하지 않음. 검증된 소비 변동 및 선택 예산을 활용. 신중하다는 이유로 질문하지 않는다 |
 | 위비 (57~58행) | 계산 결과 effects, 현재 구성·local_context | 같은 기간·과세 기준·혜택·수수료·유동성. 의례적 우대 질문 금지 |
 | 두지 (59~61행) | local_context.constraints/forecast_scenarios/options, 검증 계산값 | 고객 명시 한도와 조건부 계획. 조건부 절감은 해당 안만 재계산. 신규 투자계좌 입금이 실제로 갈릴 때만 질문 |
-| 회의 (62~65행) | meeting-state/public-card/speech, wire-meeting-request/wire-public-speech | 세 역할 모두 동일 버전 VALID 이후 서버 고정 ID 발급. 공개 카드·발언·근거만 투영. 원문 payload 7개 필드 외 개인 답변·원본 후보·검증 오류 원문은 전송 금지. 내부 permitted_candidate_ids는 서버가 확인. 발언 ID↔순번 구분, 첫 발표 3개 후 고객 요청 후보/상대 조합만 의견 생성·재사용(현재 고정 9턴 전환 대상) |
+| 회의 (62~65행) | meeting-state/public-card/speech, wire-meeting-request/wire-public-speech | 세 역할 모두 동일 버전 VALID 이후 서버 고정 ID 발급. 공개 카드·발언·근거만 투영. 원문 payload 7개 필드 외 개인 답변·원본 후보·검증 오류 원문은 전송 금지. 내부 permitted_candidate_ids는 서버가 확인. 발언 ID↔순번 구분, 첫 발표 3개 후 고객 요청 후보/상대 조합만 의견 생성·재사용(고정 9턴 이전 계약의 전환 여부는 실제 코드로 확인) |
 | 수정·실행 (66~69행) | compare-request 내부 selected_original/edited/calculation_results/validation/changes; 승인·실행 DB | 수정 전후 검증값과 동일 기준 견적만 비교. 모의 실행 전 최신 잔액·견적·완료 거래 검증. AI 설명 결과를 실행 권한으로 사용하지 않음 |
 
 ## 원문과 논리 문서의 표현 차이
@@ -24,7 +24,7 @@
 
 ## 상세 계약 및 구현 경계
 
-상세 타입과 허용 연산은 [WIRE_CONTRACT.md](WIRE_CONTRACT.md)를 따른다. 이 매핑은 실제 기관 필드 확인을 대신하지 않는다. #24에서 최신 원문·서버 소유권·근거·계약·일정·금액 검증 및 실제 역할별 투영을 대조한다. 현재 AnalysisFinancialInputs의 4개 원천 배열(completed_salary_cycles, planned_flows, card_bills, prior_unexecuted)이 비어 있는 경로 및 만기 지급 정보 AI 노출을 확인한다. 빈 배열을 조회 완료/0건으로 임의 확정하지 않는다. 기존 DB/API 저장 경계를 적용하며 최신 정상 기대값과 이전 58건을 구분한다.
+상세 타입과 허용 연산은 [WIRE_CONTRACT.md](WIRE_CONTRACT.md)를 따른다. 이 매핑은 실제 기관 필드 확인을 대신하지 않는다. #24에서 최신 원문·서버 소유권·근거·계약·일정·금액 검증 및 실제 역할별 투영을 대조한다. AnalysisFinancialInputs의 4개 원천 배열(completed_salary_cycles, planned_flows, card_bills, prior_unexecuted)이 비어 있었던 경로 및 만기 지급 정보 AI 노출 이력은 실제 대상 브랜치의 조립 코드와 테스트로 다시 검증한다. 빈 배열을 조회 완료/0건으로 임의 확정하지 않는다. 기존 DB/API 저장 경계를 적용하며 최신 정상 기대값과 이전 58건을 구분한다.
 
 ## 실제 호출 전 점검 (필수)
 - 등록표의 원문 + 공통 부록 + 단계별 부록 전체를 로더가 결합해야 한다. 부록의 확장 응답 스키마와 실제 검증기가 일치하는지 테스트한다. 팀 원문 의도는 변경하지 않는다.

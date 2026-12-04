@@ -3,14 +3,14 @@
 이 파일은 이 레포에서 일하는 AI 코딩 도구(Claude Code, Cursor, Copilot, Codex 등)가 따를 규칙입니다.
 사람용 설명은 README.md, 공통 규칙은 조직 CONTRIBUTING.md에 있습니다.
 
-공통 기준: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [공통 AGENTS.md](https://github.com/won-payday/.github/blob/main/AGENTS.md). 조직 PR #4는 병합되었다. 공통 규칙 개정은 [조직 PR #8](https://github.com/won-payday/.github/pull/8)에서 검토 중이며, 이미 확정된 최신 팀 정책은 이전 문구보다 우선한다.
+공통 기준: [CONTRIBUTING.md](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [공통 AGENTS.md](https://github.com/won-payday/.github/blob/main/AGENTS.md). 공통 개발 규칙은 조직 기본 브랜치의 문서를 작업 시점에 조회한다. 이미 확정된 최신 팀 정책은 이전 버전의 문구보다 우선한다. 관련 조직 PR은 변경 이력으로 확인하되, 리뷰·병합 상태를 이 지침에 고정하지 않는다.
 
 ## 작업 시작 전 필수 확인 (모든 AI 도구 및 GitHub API 작업)
 
 - 반드시 현재 저장소의 AGENTS.md, 적용 경로의 추가 지침, [팀 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), 최신 develop 및 기존 Issue/PR을 조회한다. 접근 불가 시 확인하지 못한 항목을 보고하고 임의의 양식으로 대체하지 않는다.
 - Issue 생성·수정 전 [조직 Issue 템플릿](https://github.com/won-payday/.github/tree/main/.github/ISSUE_TEMPLATE)의 해당 YAML을 실제로 읽고 제목 말머리, 필수 항목, WBS 옵션, 라벨, 담당자를 반영한다. 마일스톤·Projects·Development 연결은 실제 설정을 확인하고 미지원 사항을 보고한다.
 - PR 생성·수정 전 [조직 PR 템플릿](https://github.com/won-payday/.github/blob/main/pull_request_template.md)을 실제로 읽고 모든 공통 섹션과 해당 조건부 체크리스트를 채운다. 검증하지 않은 항목을 체크하지 않는다. 제목·브랜치·관련 Issue 번호를 대조한다. 다른 사람의 Issue/PR을 임의 수정하지 않는다.
-- 최신 확정 결정 → 팀 지정 기능 명세·기획/AI 원문 → 현행 저장소 계약·코드 순으로 기획 정합성을 판단한다. 구현 사실은 해당 브랜치와 커밋, 실제 배포/테스트로 확인하며 과거/미병합 자료를 완료 기준으로 사용하지 않는다.
+- 최신 확정 결정 → 팀 지정 기능 명세·기획/AI 원문 → 현행 저장소 계약·코드 순으로 기획 정합성을 판단한다. 작업마다 실제 develop HEAD와 대상 브랜치, 관련 Issue/PR의 현재 상태 및 변경 파일·테스트를 다시 조회한다. 문서의 고정 커밋·PR 상태·검증 결과는 해당 시점의 이력일 뿐 현재 상태가 아니다. 구현·병합·배포·검증을 구분하고 접근 불가 시 미확인으로 보고한다.
 - 기존 승인 범위, 브랜치/커밋/PR 컨벤션, 리뷰·CI 통과 후 병합 규칙을 그대로 적용한다. 최종 보고에 사용한 템플릿과 확인하지 못한 검증을 명시한다.
 - 파일 지침 자동 로딩 여부와 무관하게 위 절차를 수행한다. GitHub API/CLI에서 자동으로 템플릿이 채워진다고 가정하지 않는다.
 
@@ -56,7 +56,7 @@
 
 ## AI 내부 계약 참조 규칙
 
-- AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. [v5 성향별 계약](docs/ai/personas-v5/README.md)은 12/04 목표와 현재 실행 계약의 차이를 안내합니다. 12/01 원문 해시 대조 기록은 당시 기준이며 12/04 제공본과 현행 원문·등록표·부록·스키마·검증기는 동일하다고 가정하지 않습니다. 실제 코드는 고정 9턴이며 #24/#21/#90 전환과 #58/#68 통합·보안 검증 및 승인 전 모델 활성화 금지입니다. 내부 AI snake_case, REST camelCase. v3/v4는 이전 이력입니다.
+- AI 작업 전 [프롬프트 관리](src/main/resources/prompts/README.md), [AI 계약](docs/ai/CONTRACT_README.md), ERD 및 API 승인 상태를 확인합니다. [v5 성향별 계약](docs/ai/personas-v5/README.md)은 12/04 목표와 현재 실행 계약의 차이를 안내합니다. 12/01 원문 해시 대조 기록은 당시 기준이며 12/04 제공본과 현행 원문·등록표·부록·스키마·검증기는 동일하다고 가정하지 않습니다. 고정 9턴·13회 구현 기록은 이전 계약입니다. #24/#21/#90의 최신 PR과 대상 브랜치의 실제 호출 흐름·원문·등록표·검증기 및 테스트를 조회하여 전환 상태를 확인합니다. #58/#68 통합·보안 검증 및 승인 전 모델 활성화 금지입니다. 내부 AI snake_case, REST camelCase. v3/v4는 이전 이력입니다.
 - 미승인 계약 제안은 프롬프트·JSON Schema·형식 테스트와 미확정 사항을 함께 리뷰합니다. 승인 후 실제 호출 구현에서 Java DTO·검증·독립 검산 fixture까지 정합화합니다. 형식 예시는 금융 정답이 아닙니다. AI 원본 응답을 바로 API로 전달하거나 실행 승인으로 간주하지 않습니다. 새 의존성/실제 모델 호출은 별도 승인 범위에서 수행합니다.
 
 ## 인프라 연동
