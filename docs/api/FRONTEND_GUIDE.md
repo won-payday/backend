@@ -593,7 +593,7 @@ API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expect
 
 ### STEP 10. 대시보드·캘린더·배분 이력
 
-**#23 2차 연결 범위:** API-11 설정 완료 후 API-24/25를 요청하고, currentSalaryId가 있으면 API-13/14로 진입합니다. 계획이 없으면 생활비 금액 null, pending=[]입니다. 적용된 계획은 hasPlan=true 및 현재 업무 버전의 직접 미실행 항목을 조회할 수 있습니다. KEEP·기관 자동처리 항목은 수동 실행 카드가 아니며 성공액만 차감합니다. 생활비 세 금액은 적용 당시 금융 원천과 사용액 귀속이 검증되기 전 null(미확인)이며 0으로 채우지 않습니다. API-26의 planId로 API-27 상세·견적·기존 실행 증빙을 조회합니다. 견적이 필요한 항목의 approvalQuotes가 UNKNOWN이거나 총액/유효 조건 미확인이면 승인하지 않습니다. API-25는 직접 예정 항목을 ESTIMATED, 검증된 출금과 연결된 성공만 POSTED로 제공합니다. 원천 연결 불일치·기관 지급 부분 잔여 미확인은 503 PAYDAY_TEMPORARILY_UNAVAILABLE입니다. 503은 준비 중/일시 장애 안내와 재조회로 처리하고 적용·실행을 재요청하지 않습니다. #91/#57/#92 실제 저장·승인·실행 및 생활비 집계·기관 부분 지급 회귀는 시연 전 필수입니다. 상세: [#23 구현 범위](DASHBOARD_IMPLEMENTATION.md).
+**#23 2차 연결 범위:** API-11 설정 완료 후 API-24/25를 요청하고, currentSalaryId가 있으면 API-13/14로 진입합니다. 계획이 없으면 생활비 금액 null, pending=[]입니다. 적용된 계획은 hasPlan=true 및 현재 업무 버전의 직접 미실행 항목을 조회할 수 있습니다. KEEP·기관 자동처리 항목은 수동 실행 카드가 아니며 성공액만 차감합니다. 생활비 세 금액은 적용 당시 금융 원천과 사용액 귀속이 검증되기 전 null(미확인)이며 0으로 채우지 않습니다. API-26의 planId로 API-27 상세·견적·기존 실행 증빙을 조회합니다. 견적이 필요한 항목의 approvalQuotes가 UNKNOWN이거나 총액/유효 조건 미확인이면 승인하지 않습니다. API-25는 직접 예정 항목을 ESTIMATED, 검증된 출금과 연결된 성공만 POSTED로 제공합니다. 성공 출금 대조는 조회 월과 해당 월의 연계 기관 일정에 한정하며, 취소 계획의 예정/실행 투영은 제외하되 실제 원천 거래는 보존합니다. 당월 예정 잔여액은 과거 성공액도 차감합니다. 해당 월 원천 연결 불일치·기관 지급 부분 잔여 미확인은 503 PAYDAY_TEMPORARILY_UNAVAILABLE입니다. #92의 실행 성공 후 금융 원천 기준시각 및 조회 증빙 갱신이 검증되기 전에는 성공 영수증만으로 실제 출금을 표시하지 않습니다. 503은 준비 중/일시 장애 안내와 재조회로 처리하고 적용·실행을 재요청하지 않습니다. #91/#57/#92 실제 저장·승인·실행 및 생활비 집계·기관 부분 지급 회귀는 시연 전 필수입니다. 상세: [#23 구현 범위](DASHBOARD_IMPLEMENTATION.md).
 
 **담당 이슈:** [#9](https://github.com/won-payday/frontend/issues/9) · [#35](https://github.com/won-payday/frontend/issues/35)
 
@@ -884,3 +884,6 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - API-08/09: counterpartyName 전송 금지, institutionSchedules 읽기 전용, schedules 생활비만 편집. itemName을 제목으로 표시.
 - API-25: 서버가 보정한 예정 급여와 실제 거래를 구별. 만기금 payoutDate 기준, 계약 만기일 대체 금지. 날짜·금액 null은 미확인.
 - 기존 P01 CALENDAR_DAY 예시·검산(12/25)은 과거 검산용. 새 정책의 12/25 예정 급여는 12/24; #93 새 경계 테스트 추가, 실제 입금 및 독립 금융 검산·DEV 검증 별도.
+
+
+**홈 미실행 목록:** 지난 급여의 FAILED/DEFERRED 등 실제 미완료 항목도 취소되지 않은 계획이라면 계속 노출합니다. 기간 경과만으로 완료 또는 취소 처리하지 않습니다. 생활비 세 값이 null이면 0원 막대를 그리지 말고 확인 중으로 표시합니다. 계획 상세의 생활비 배분액은 사용액 또는 잔여액의 대체값이 아닙니다.
