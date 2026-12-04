@@ -1254,8 +1254,71 @@ class MockMydataPostgresIntegrationTest {
         assertNull(empty.get("nextCursor"));
         assertEquals(List.of(),data(read(p02,"/plans",200)).get("items"));
         assertEquals("INVALID_CURSOR",error(read(p02,"/plans?cursor="+first.get("nextCursor"),400)));
-        // 적용 후 생활비/미실행 조회는 #91/#92 연계 범위로 남긴다. 없는 계획이나 0원으로 위장하지 않는다.
-        assertEquals("PAYDAY_TEMPORARILY_UNAVAILABLE",error(read(p01,"/dashboard",503)));
+        // 실제 적용 API 대신 위의 격리 저장 행을 읽는다. 본인만 상세 접근 가능하다.
+        var planId=String.valueOf(newest.get("planId"));
+        var detail=data(read(p01,"/plans/"+planId,200));
+        var plan=(Map<?,?>)detail.get("plan");
+        assertEquals(planId,plan.get("planId"));
+        assertEquals("P01-SAL-20261125",plan.get("salaryId"));
+        assertEquals(100000L,((Number)plan.get("principalKrw")).longValue());
+        assertEquals(3100000L,((Number)plan.get("unallocatedKrw")).longValue());
+        assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
+        assertNull(plan.get("approvalId"));
+        assertEquals("PUDDING",detail.get("selectedRole"));
+        var lines=(List<?>)detail.get("latest");
+        assertEquals(1,lines.size());
+        var line=(Map<?,?>)lines.getFirst();
+        assertEquals("LIVING",line.get("category"));
+        assertEquals("KEEP",line.get("timing"));
+        assertEquals(100000L,((Number)line.get("amountKrw")).longValue());
+        assertNull(line.get("executionTotalKrw"));
+        assertEquals(0L,((Number)line.get("existingFundingKrw")).longValue());
+        assertEquals(List.of(),detail.get("approvalQuotes"));
+        assertEquals(List.of(),detail.get("executions"));
+        assertEquals(detail,data(read(p01,"/plans/"+planId,200)));
+        assertEquals("COMMON_404",error(read(p02,"/plans/"+planId,404)));
+        assertEquals("COMMON_404",error(read(p01,"/plans/not-a-plan",404)));
+        var appliedHome=data(read(p01,"/dashboard",200));
+        assertEquals(true,appliedHome.get("hasPlan"));
+        assertEquals(List.of(),appliedHome.get("pending"));
+        for (String field : List.of("reservedKrw","remainingLivingKrw","spentKrw"))
+            assertNull(appliedHome.get(field));
+        // 최신 계획에 합성 직접 적금 납입 항목을 저장한다. 원천 적금 계약을 변경하지 않는다.
+        Long appliedId=jdbc.queryForObject("""
+                SELECT p.id FROM allocation_plan p JOIN bank_transaction t ON t.id=p.deposit_txn_id
+                WHERE p.user_id=? AND t.source_row_key='P01-SAL-20261125'
+                """,Long.class,p01.id());
+        assertEquals(1,jdbc.update("""
+                UPDATE allocation_item SET planned_amount=60000,reserved_amount=60000,execution_total_amount=60000
+                WHERE plan_id=? AND purpose='LIVING_RESERVE'
+                """,appliedId));
+        assertEquals(1,jdbc.update("""
+                INSERT INTO allocation_item(plan_id,payment_account_id,savings_contract_id,category,purpose,planned_amount,
+                    reserved_amount,released_amount,execution_timing,scheduled_date,status,effect_status,
+                    created_at,execution_total_amount,plan_version)
+                SELECT p.id,s.payment_account_id,s.id,'SAVING','SAVING_DEPOSIT',40000,40000,0,'WAIT',
+                    DATE '2026-12-22','PENDING','ESTIMATED',CURRENT_TIMESTAMP,40000,1
+                FROM allocation_plan p JOIN savings_contract s ON s.user_id=p.user_id
+                WHERE p.id=? AND s.payment_account_id IS NOT NULL ORDER BY s.id LIMIT 1
+                """,appliedId));
+        em.clear();
+        var withDirect=data(read(p01,"/plans/"+planId,200));
+        var direct=((List<?>)withDirect.get("latest")).stream().map(v->(Map<?,?>)v)
+                .filter(v->"SAVING_DEPOSIT".equals(v.get("purpose"))).findFirst().orElseThrow();
+        assertEquals("WAIT",direct.get("timing"));
+        assertEquals(40000L,((Number)direct.get("executionTotalKrw")).longValue());
+        var actions=(List<?>)data(read(p01,"/dashboard",200)).get("pending");
+        assertEquals(1,actions.size());
+        var action=(Map<?,?>)actions.getFirst();
+        assertEquals(direct.get("lineId"),action.get("lineId"));
+        assertEquals(planId,action.get("planId"));
+        assertEquals(40000L,((Number)action.get("remainingKrw")).longValue());
+        var scheduled=dashboardEntries(data(read(p01,"/calendar?month=2026-12",200))).stream()
+                .filter(v->direct.get("lineId").equals(v.get("entryId"))).toList();
+        assertEquals(1,scheduled.size());
+        assertEquals("ESTIMATED",scheduled.getFirst().get("state"));
+        assertEquals("2026-12-22",scheduled.getFirst().get("date"));
+        assertEquals(40000L,((Number)scheduled.getFirst().get("amountKrw")).longValue());
     }
 
 }
