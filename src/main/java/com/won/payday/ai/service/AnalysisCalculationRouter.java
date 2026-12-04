@@ -38,7 +38,8 @@ class AnalysisCalculationRouter {
         payments.addAll(ids(obligations,"target_ref"));
         var forecasts=rows(facts.get("forecasts"));
         Set<String> accounts=new HashSet<>();
-        for(var rule:rules) accounts.add(rule.limits().accountRef());
+        for(var rule:rules) if(rule.limits()!=null && rule.limits().accountRef()!=null)
+            accounts.add(rule.limits().accountRef());
         var allowed=new V5Continuation.CalcScope(Map.of(
                 "CASHFLOW",Set.of(),"REQUIRED_PAYMENT",Set.copyOf(payments),
                 "DEBT_QUOTE",loans,"DEBT_EFFECT",loans,"SAVING_CAPACITY",savings,

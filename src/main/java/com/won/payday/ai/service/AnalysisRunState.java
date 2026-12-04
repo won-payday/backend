@@ -43,7 +43,9 @@ record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> creat
 
     AnalysisRunState withQuestions(AnalysisQuestionState next, boolean globalChanged) {
         return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, setupInvalidated,
-                aliases, globalChanged ? null : published, globalChanged ? null : meeting, next);
+                aliases, globalChanged ? null : published,
+                globalChanged ? null : meeting == null || questions.pending() == null || next.pending() != null
+                        ? meeting : meeting.afterAnswer(questions.pending()), next);
     }
 
     AnalysisRunState withMeeting(V5References.Saved saved, AnalysisWorkflow.Draft draft) {

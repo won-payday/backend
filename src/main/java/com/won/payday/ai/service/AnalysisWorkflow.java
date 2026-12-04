@@ -67,8 +67,62 @@ class AnalysisWorkflow {
     record Published(String syncId, long version, OffsetDateTime dataAsOf, List<Map<String,Object>> candidates,
                      List<Map<String,Object>> speeches) {}
     record Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
-                 List<Map<String,Object>> history, List<Map<String,Object>> speeches) {
+                 List<Map<String,Object>> history, List<Map<String,Object>> speeches,
+                 Map<String,AnalysisCalcCheckpoint> calculations, boolean commonAccepted) {
+        Draft {
+            validated = List.copyOf(validated);
+            history = List.copyOf(history);
+            speeches = List.copyOf(speeches);
+            calculations = calculations == null ? Map.of() : Map.copyOf(calculations);
+            // 구버전 JSONB에는 공통 완료 표지가 없으므로 이미 검증된 후보가 있을 때만 복원한다.
+            commonAccepted = commonAccepted || !validated.isEmpty();
+            if (!Set.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare")
+                    .containsAll(calculations.keySet())) throw new IllegalStateException("계산 체크포인트 역할 오류");
+        }
+        Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
+              List<Map<String,Object>> history, List<Map<String,Object>> speeches) {
+            this(syncId,version,asOf,validated,history,speeches,Map.of(),false);
+        }
+        Draft withCalculation(String key, AnalysisCalcCheckpoint saved) {
+            var next = new LinkedHashMap<>(calculations);
+            next.put(key,saved);
+            return new Draft(syncId,version,asOf,validated,history,speeches,next,commonAccepted);
+        }
+        Draft withCommonAccepted() {
+            return new Draft(syncId,version,asOf,validated,history,speeches,calculations,true);
+        }
+        Draft withCandidates(List<Map<String,Object>> next) {
+            return new Draft(syncId,version,asOf,next,history,speeches,calculations,commonAccepted);
+        }
+        Draft withMeeting(List<Map<String,Object>> candidates, List<Map<String,Object>> turns,
+                          List<Map<String,Object>> publicSpeeches) {
+            return new Draft(syncId,version,asOf,candidates,turns,publicSpeeches,calculations,commonAccepted);
+        }
+        Draft afterAnswer(AnalysisQuestionState.Pending pending) {
+            // 답변이 들어간 요청의 지문은 바뀐다. 해당 계산 기록은 새 요청으로 넘기지 않는다.
+            var next = new LinkedHashMap<>(calculations);
+            if (pending.global()) next.clear();
+            else next.remove(pending.asker()+".prepare");
+            return new Draft(syncId,version,asOf,validated,history,speeches,next,
+                    commonAccepted && !pending.global());
+        }
         @Override public String toString() { return "Draft[redacted]"; }
+    }
+
+    /** 병렬 역할 계산·후보 체크포인트를 하나의 순서로 병합한다. */
+    private static final class Progress {
+        private Draft draft;
+        private final Consumer<Draft> checkpoint;
+        Progress(Draft draft, Consumer<Draft> checkpoint) { this.draft=draft; this.checkpoint=checkpoint; }
+        synchronized Draft current() { return draft; }
+        synchronized void update(Function<Draft,Draft> change) {
+            Draft next=change.apply(draft);
+            checkpoint.accept(next);
+            draft=next;
+        }
+        synchronized void calculation(String key,AnalysisCalcCheckpoint saved) {
+            update(d -> d.withCalculation(key,saved));
+        }
     }
 
     Published run(Prepared input, String syncId, Draft previous, Function<Request,WireResult> invoke,
@@ -78,8 +132,9 @@ class AnalysisWorkflow {
                 && previous.asOf().isEqual(scope.asOf()) && previous.syncId().equals(syncId)
                 ? previous : new Draft(syncId, scope.dataVersion(), scope.asOf(),
                     List.of(), List.of(), List.of());
+        var progress = new Progress(draft,checkpoint);
         var validated = draft.validated().size() == SEATS.size() ? draft.validated()
-                : validateCandidates(input, draft, invoke, checkLease, checkpoint);
+                : validateCandidates(input, progress, invoke, checkLease);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         var cards = validated.stream().map(c -> publicCard(c, day)).toList();
         var history = new ArrayList<>(draft.history());
@@ -103,31 +158,39 @@ class AnalysisWorkflow {
                     "stage", "open".equals(stage) ? "OPENING" : role(stage), "message", frozen.get("text"),
                     "replyToMessageIds", reference == null ? List.of() : List.of(reference), "candidateId",
                     card.get("candidateId"), "evidenceSummaries", List.of()));
-            checkpoint.accept(new Draft(syncId, scope.dataVersion(), scope.asOf(), validated,
-                    List.copyOf(history), List.copyOf(speeches)));
+            progress.update(d -> d.withMeeting(validated,List.copyOf(history),List.copyOf(speeches)));
         }
         return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
     }
 
-    private List<Map<String,Object>> validateCandidates(Prepared input, Draft draft, Function<Request,WireResult> invoke,
-                                                        Runnable checkLease, Consumer<Draft> checkpoint) {
+    private List<Map<String,Object>> validateCandidates(Prepared input, Progress progress, Function<Request,WireResult> invoke,
+                                                        Runnable checkLease) {
+        Draft draft=progress.current();
         Scope scope = input.scope();
         Request common = input.analyze();
         var context = object(common.payload().get("context"));
         var serverFacts = object(common.payload().get("server_fact_pack"));
-        var commonCall = callWithCalculations(input, common, invoke, checkLease);
-        var factResponse = commonCall.response();
-        if ("QUESTION".equals(factResponse.response().get("type")))
-            throw new AnalysisQuestionState.Waiting(AnalysisQuestionPolicy.accept(guard, input, common, factResponse, draft.syncId()));
-        require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
-        var facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
-
-        checkpoint.accept(draft);
+        // 공통 분석이 이미 확정되었다면 서버 확정 사실과 검산 결과만 복원한다.
+        List<Map<String,Object>> calculations;
+        Map<String,Object> facts;
+        if (draft.commonAccepted()) {
+            calculations=AnalysisCalcCheckpoint.restore(common,draft.calculations().get(common.key()));
+            facts=serverFacts;
+            guard.validateFactPack(row("type","FACT_PACK","payload",facts),serverFacts,common.evidenceIds());
+        } else {
+            var commonCall = callWithCalculations(input, common, invoke, checkLease,progress);
+            var factResponse = commonCall.response();
+            if ("QUESTION".equals(factResponse.response().get("type")))
+                throw new AnalysisQuestionState.Waiting(AnalysisQuestionPolicy.accept(guard, input, common, factResponse, draft.syncId()));
+            require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
+            facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
+            calculations=commonCall.calculations();
+            progress.update(Draft::withCommonAccepted);
+        }
         var completed = new java.util.LinkedHashMap<String, Map<String,Object>>();
         for (var candidate : draft.validated()) {
             completed.put((String) object(candidate.get("candidate")).get("agent_type"), candidate);
         }
-        var calculations = commonCall.calculations();
         var registered = calculations.stream().map(c -> c.get("calculation_id")).collect(java.util.stream.Collectors.toSet());
         for (Rule rule : input.rules()) {
             var refs = strings(rule.option().get("calculation_refs"));
@@ -145,7 +208,7 @@ class AnalysisWorkflow {
                 requests.put(role, request);
                 checkLease.run();
                 // 각 역할의 추가 CALC 결과는 이 역할 요청 안에서만 유지한다.
-                responses.submit(() -> callWithCalculations(input, request, invoke, checkLease).response());
+                responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response());
             }
             for (int i = 0; i < missing.size(); i++) {
                 WireResult proposal;
@@ -170,7 +233,7 @@ class AnalysisWorkflow {
                 }
                 completed.put(proposal.role(), candidate);
                 var validated = SEATS.stream().filter(completed::containsKey).map(completed::get).toList();
-                checkpoint.accept(new Draft(draft.syncId(), draft.version(), draft.asOf(), validated, List.of(), List.of()));
+                progress.update(d -> d.withCandidates(validated));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -186,13 +249,15 @@ class AnalysisWorkflow {
     record CompletedCall(WireResult response, List<Map<String,Object>> calculations) {}
 
     /** 같은 run/version/role/stage에 서버 계산 결과를 누적하고 동일 프롬프트를 재호출한다. */
-    CompletedCall callWithCalculations(Prepared input, Request initial, Function<Request,WireResult> invoke,
-                                       Runnable checkLease) {
-        var request = initial;
-        var results = rows(initial.payload().get("calculation_results"));
-        Set<String> seen = Set.of();
-        int corrections = CALC_CORRECTIONS;
-        for (int count = 0; ; count++) {
+    private CompletedCall callWithCalculations(Prepared input, Request initial, Function<Request,WireResult> invoke,
+                                       Runnable checkLease, Progress progress) {
+        var saved=progress.current().calculations().get(initial.key());
+        var results=AnalysisCalcCheckpoint.restore(initial,saved);
+        Set<String> seen=saved==null?Set.of():saved.signatures();
+        int corrections=saved==null?CALC_CORRECTIONS:saved.remainingCorrections();
+        int start=saved==null?0:saved.steps();
+        var request = saved==null?initial:withCalculations(input,initial,results);
+        for (int count = start; ; count++) {
             var response = call(request, invoke, checkLease);
             String type = (String)response.response().get("type");
             if ("BLOCKED".equals(type))
@@ -203,16 +268,23 @@ class AnalysisWorkflow {
             if (count >= MAX_CALC_STEPS)
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 요청 한도에 도달했습니다.");
             var step = input.calculationPort().calculate(request,response,results,seen,corrections);
-            if (step.action() == V5Continuation.CalculationAction.BLOCKED)
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 조건을 확인할 수 없습니다.");
             results = step.calculations();
             seen = step.seenSignatures();
             corrections = step.remainingCorrections();
-            var payload = new LinkedHashMap<>(request.payload());
-            payload.put("calculation_results",results);
-            // 서버 원본 fact_pack/답변/옵션은 변경하지 않는다. 모든 재호출도 같은 요청 스키마를 검증한다.
-            request = assembler.checked(initial.key(),input.scope(),payload,initial.evidenceIds());
+            boolean blocked=step.action()==V5Continuation.CalculationAction.BLOCKED;
+            // 서버 계산 결과/해시/횟수만 저장하고 모델 원문은 남기지 않는다.
+            progress.calculation(initial.key(),AnalysisCalcCheckpoint.capture(initial,results,seen,corrections,count+1,blocked));
+            if (blocked)
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 조건을 확인할 수 없습니다.");
+            request=withCalculations(input,initial,results);
         }
+    }
+
+    private Request withCalculations(Prepared input,Request initial,List<Map<String,Object>> results) {
+        var payload=new LinkedHashMap<>(initial.payload());
+        payload.put("calculation_results",results);
+        // 서버 원본 fact_pack/답변/옵션은 변경하지 않는다. 모든 재호출도 같은 요청 스키마를 검증한다.
+        return assembler.checked(initial.key(),input.scope(),payload,initial.evidenceIds());
     }
 
     private static WireResult call(Request request, Function<Request,WireResult> invoke, Runnable checkLease) {
