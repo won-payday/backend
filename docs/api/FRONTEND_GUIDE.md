@@ -207,7 +207,7 @@ function AssetSummary({ amountKrw }: AssetViewProps) {
 
 ### 2-3. 우리가 사용하는 시연 고객 데이터
 
-기획안의 숫자는 설명용 가상 예시입니다. **실제 금융 시연 기대값은 독립 검산 시나리오**, 원천 자료는 기존 구축 데이터인 [Seed v2.1의 P01](https://github.com/won-payday/backend/blob/9a7edcf8d74fa31a3624f6e5f3481a761ff2f1cd/docs/seed/v2.1/customer/customer_seed.json)을 참고합니다. 화면용 합성 성공 응답과 구분합니다. 현재 #88의 정상 시연 5인 원천과 독립 검산을 기준으로 예시를 갱신했습니다.
+기획안의 숫자는 설명용 가상 예시입니다. **실제 금융 시연 기대값은 독립 검산 시나리오**, 원천 자료는 기존 구축 데이터인 [Seed v2.1의 P01](https://github.com/won-payday/backend/blob/9a7edcf8d74fa31a3624f6e5f3481a761ff2f1cd/docs/seed/v2.1/customer/customer_seed.json)을 참고합니다. 화면용 합성 성공 응답과 구분합니다. #88의 정상 시연 5인 원천과 독립 검산을 기준으로 예시를 갱신했습니다. 단, 다음 급여일 12/24는 새 급여일 규칙(직전 영업일)에 따른 값으로 새 정책 독립 검산 전이며, 기존 독립 검산은 12/25 기준입니다.
 
 | 항목 | P01 원천 기준 |
 | --- | ---: |
