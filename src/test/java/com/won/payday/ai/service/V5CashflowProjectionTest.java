@@ -102,6 +102,41 @@ class V5CashflowProjectionTest {
     }
 
     @Test
+    @DisplayName("납부 완료 상태라도 청구액과 실제 납부액이 다르면 생활비를 확정하지 않는다")
+    void inconsistentPaidBillBlocksForecast() throws Exception {
+        var result = projectCardPayment("PAID", false, false);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+    }
+
+    @Test
+    @DisplayName("확정 출금이 카드 청구의 기납부액에 반영되지 않으면 보류한다")
+    void unreflectedCardPaymentBlocksForecast() throws Exception {
+        var result = projectCardPayment("CONFIRMED", false, true);
+        assertTrue(result.calculation().unresolved());
+        assertNull(result.factFields().get("baseline_cash_need_krw"));
+        assertTrue(result.calculation().unknownReasons().contains("카드 실제 납부와 청구서 기납부액 대조 필요"));
+    }
+
+    @Test
+    @DisplayName("전액 납부가 확인된 카드 청구와 연결 출금은 생활비에서 한 번만 제외한다")
+    void settledCardBillIsExcludedOnce() throws Exception {
+        var normal = project(seedCardInclusion(), false);
+        var paid = projectCardPayment("PAID", true, true);
+        var values = fixture("case-inputs.json", "P01-CASH", "inputs");
+        assertFalse(paid.calculation().unresolved(), () -> String.join("; ", paid.calculation().unknownReasons()));
+        // 기존 독립 검산 입력의 카드 청구액만큼의 변화만 검증한다.
+        assertEquals(amount(values, "confirmedCardBill"),
+                normal.calculation().baseline().newLivingNeedKrw() - paid.calculation().baseline().newLivingNeedKrw());
+        assertTrue(paid.obligations().stream().noneMatch(o -> "CARD".equals(o.get("kind"))));
+    }
+
+    private V5CashflowProjection.Projection projectCardPayment(String status, boolean paid, boolean matched) throws Exception {
+        return project(seedCardInclusion(), false, false, 1L, List.of(), List.of(), false,
+                LocalDate.parse("2026-12-21"), Set.of(), List.of(), status, paid, matched);
+    }
+
+    @Test
     @DisplayName("카드 조회 실패는 미보유나 0원 청구로 처리하지 않는다")
     void failedCardLookupBlocksForecast() throws Exception {
         var result = project(true, true);
@@ -383,6 +418,15 @@ class V5CashflowProjectionTest {
             boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
             List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate,
             Set<Long> verifiedSecuritiesFlowIds, List<FundReservationRow> reservations) throws Exception {
+        return project(includesUnpaid, lookupFailed, pendingMatch, livingAccountId, extraExpenses, extraPayments,
+                laterSaving, cardProcessingDate, verifiedSecuritiesFlowIds, reservations, "CONFIRMED", false, false);
+    }
+
+    private V5CashflowProjection.Projection project(Boolean includesUnpaid, boolean lookupFailed,
+            boolean pendingMatch, Long livingAccountId, List<ExpenseScheduleRow> extraExpenses,
+            List<PlannedCashflowRow> extraPayments, boolean laterSaving, LocalDate cardProcessingDate,
+            Set<Long> verifiedSecuritiesFlowIds, List<FundReservationRow> reservations,
+            String billStatus, boolean billPaid, boolean cardPaymentMatched) throws Exception {
         // 독립 검산 시트의 SHEET_P01을 축소한 테스트 전용 입력이다.
         // 실제 시연 데이터가 아니다. 생활비 계좌 선택과 청구 포함 여부가 확인된 경로를 별도 검증한다.
         // 기본 검산은 시연 원천에 명시한 미납 포함 관계를 사용한다. null은 일반 원천의 실패 경로 검증용이다.
@@ -425,10 +469,18 @@ class V5CashflowProjectionTest {
                         true, amount, -amount, -amount, false, false));
             }
         }
-        when(data.bankTransactions()).thenReturn(transactions);
         long cardAmount = amount(p01, "confirmedCardBill");
+        if (cardPaymentMatched) {
+            LocalDate day = AT.toLocalDate();
+            transactions.add(new BankTransactionRow(24L, 1L, 3L, "CONFIRMED", day, null,
+                    "OUT", cardAmount, null, "TRANSFER_DUPLICATE", "CONFIRMED", false, false, null, null, null));
+            decisions.add(new Decision(new Ref(Source.BANK, 24L), 1L, day, TransactionCategory.TRANSFER_DUPLICATE,
+                    ClassificationStatus.CONFIRMED, false, 0L, -cardAmount, -cardAmount, false, false));
+        }
+        when(data.bankTransactions()).thenReturn(transactions);
         var bill = new CardBillRow(30L, 3L, 1L, "202612", cardProcessingDate,
-                null, null, cardAmount, null, cardAmount, 0L, 0L, cardAmount, "CONFIRMED", AT, includesUnpaid);
+                null, null, cardAmount, null, cardAmount, 0L, billPaid ? cardAmount : 0L,
+                "PAID".equals(billStatus) ? 0L : cardAmount, billStatus, AT, includesUnpaid);
         when(data.cardBills()).thenReturn(List.of(bill));
         var saving = mock(SavingsContractRow.class);
         when(saving.id()).thenReturn(40L);
@@ -462,9 +514,14 @@ class V5CashflowProjectionTest {
                         amount(inputs, "plannedSavingsAmount"), "ESTIMATED")));
         planned.addAll(extraPayments);
         when(data.plannedCashflows()).thenReturn(planned);
-        if (pendingMatch) when(data.transactionMatches()).thenReturn(List.of(
+        var matches = new ArrayList<FinancialSnapshot.TransactionMatchRow>();
+        if (pendingMatch) matches.add(
                 new FinancialSnapshot.TransactionMatchRow(90L, 20L, null, null, null, null, null, null,
-                        60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT)));
+                        60L, "SCHEDULE_PAYMENT", amount(p01, "fixedRent"), "CANDIDATE", AT));
+        if (cardPaymentMatched) matches.add(
+                new FinancialSnapshot.TransactionMatchRow(91L, 24L, null, null, null, null, null, null,
+                        63L, "SCHEDULE_PAYMENT", cardAmount, "CONFIRMED", AT));
+        when(data.transactionMatches()).thenReturn(matches);
         when(data.fundReservations()).thenReturn(reservations);
         var run = UUID.randomUUID();
         var refs = new V5References(1, run, 1, AT);

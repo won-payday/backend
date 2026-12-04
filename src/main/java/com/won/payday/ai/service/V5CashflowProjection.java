@@ -287,14 +287,21 @@ public class V5CashflowProjection {
             var f = billFlows.get(b.id());
             LocalDate due = f == null ? b.paymentDueDate() : f.expectedProcessingDate();
             if (due != null && !due.isBefore(verified.nextPayday())) continue;
-            if ("PAID".equals(b.status()) && Objects.equals(b.unpaidAmount(), 0L)) continue;
-            if (b.settlementAccountId() != null) neededAccounts.add(b.settlementAccountId());
             String ref = refs.ref("bill", b.id());
             String flowRef = f == null ? ref : refs.ref("flow", f.id());
             Long remaining = cardRemaining(b);
             if (f != null && (!Objects.equals(f.paymentAccountId(), b.settlementAccountId())
                     || !"OUT".equals(f.direction()) || "CANCELLED".equals(f.status())))
                 throw new IllegalStateException("청구서와 예정 지급 계좌 불일치");
+            // 연결된 실제 출금은 청구서의 누적 기납부액과 대조만 한다. 두 번 차감하지 않는다.
+            Long matchedPayment = f == null ? null : paidByFlow.get(f.id());
+            if (matchedPayment != null && (b.paidAmount() == null || matchedPayment > b.paidAmount())) {
+                remaining = null;
+                reasons.add("카드 실제 납부와 청구서 기납부액 대조 필요");
+            }
+            // 상태 문자열만으로 완료 처리하지 않고 청구·납부·미납 금액이 모두 일치해야 제외한다.
+            if ("PAID".equals(b.status()) && Objects.equals(remaining, 0L)) continue;
+            if (b.settlementAccountId() != null) neededAccounts.add(b.settlementAccountId());
             if (remaining != null && f != null && f.amount() != null
                     && remaining > f.amount()) {
                 remaining = null;
@@ -626,6 +633,12 @@ public class V5CashflowProjection {
 
     static Long cardRemaining(CardBillRow b) {
         if ("UNKNOWN".equals(b.status())) return null;
+        if ("PAID".equals(b.status())) {
+            // 미납액 0원만으로 전액 납부를 확정할 수 없다.
+            Long confirmed = b.confirmedAmount();
+            return confirmed != null && confirmed >= 0 && Objects.equals(confirmed, b.paidAmount())
+                    && Objects.equals(b.unpaidAmount(), 0L) ? 0L : null;
+        }
         if ("ESTIMATED".equals(b.status())) {
             // 예상 청구액과 기존 미납액의 중복 여부가 불명확하면 확정하지 않는다.
             return Objects.equals(b.paidAmount(), 0L) && Objects.equals(b.unpaidAmount(), 0L)
