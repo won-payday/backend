@@ -38,6 +38,8 @@
 - API-30(제안)은 salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source와 PREVIEW일 경우 previewId를 검증한다. 최신 금융 조건을 검증하고 유효 작업 lease가 없는 상태에서 최종 계획/항목 저장과 세션 DELETE를 같은 DB 트랜잭션으로 처리한다. 응답은 실제 영구 planId, version 및 READY_FOR_CONFIRMATION. 적용 후 임시 후보 ID·원안·질문·대화·수정 비교는 조회할 수 없다.
 - API-30 응답 유실 시 같은 runId와 원래 요청으로 재전송한다. 최신 계획의 applied_session_id 및 정규화 요청 지문 일치 시 이미 적용된 현재 결과 200을 반환한다. 같은 세션의 다른 요청·버전 변경은 409 APPLY_CONFLICT, 후속 적용으로 대체된 과거 세션은 복원 불가. 만료된 미적용 세션은 404 RUN_NOT_AVAILABLE.
 - API-31(제안) 또는 TTL 만료로 미적용 세션을 삭제하고 작업 토큰을 무효화한다. 기존 영구 계획은 그대로 유지한다. 삭제·만료·타 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 유휴 TTL 30분/최대 2시간/청소 60초/작업 lease 180초는 ERD 초기 설정 제안. GET은 AI를 새로 호출하지 않고 만료를 연장하지 않는다. 늦은 응답은 버전·작업 토큰 대조 후 폐기한다. 재시작·다중 WAS 검증은 #65.
+
+- FE [PR #60](https://github.com/won-payday/frontend/pull/60) 공통 헤더: 홈 아이콘/뒤로가기는 화면 전환이며 유효 JWT·서버 저장 상태를 유지한다. 재진입은 API-01, 기존 유효 runId는 API-16 조회. 홈 이동·화면 닫기·FE 대기 중단으로 API-31을 호출하지 않는다. API-31은 고객의 명시적 전체 분석 취소만 처리하며 기존 TTL·적용 시 삭제 정책은 변경하지 않는다. 접수된 적용·승인·실행은 화면 이탈로 취소/롤백하지 않고 API-27/23으로 상태를 확인한다. PENDING/UNKNOWN은 신규 실행 금지. 미완료 분석 복귀 화면은 별도 합의.
 - 이미 최종 적용된 급여의 계획은 변경·재분석·재적용할 수 없다. 동일 적용 요청 재전송만 기존 결과로 반환한다. 승인·실행 증빙과 성공·부분 성공/PENDING/UNKNOWN 기록을 보존하고 중복 실행을 방지한다.
 
 - API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.
