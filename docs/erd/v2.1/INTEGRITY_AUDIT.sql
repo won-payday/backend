@@ -29,13 +29,8 @@ GROUP BY g.terms_id,g.bonus_group_code;
 -- Compare applicable versions of the same source/contract context before concluding that there is ambiguity.
 SELECT a.id AS first_terms_id,b.id AS second_terms_id,a.product_id FROM product_terms a JOIN product_terms b ON a.product_id=b.product_id AND a.id<b.id
 WHERE daterange(a.effective_from,a.effective_to,'[]') && daterange(b.effective_from,b.effective_to,'[]');
-SELECT i.id FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id AND p.plan_version=i.plan_version LEFT JOIN allocation_item_funding f ON f.item_id=i.id
-GROUP BY i.id HAVING i.execution_total_amount IS NOT NULL
-AND i.execution_total_amount <> i.planned_amount + COALESCE(SUM(f.amount),0);
-SELECT r.id FROM fund_reservation r JOIN allocation_item_funding f ON f.reservation_id=r.id
-GROUP BY r.id HAVING SUM(f.amount-f.consumed_amount-f.released_amount)>r.remaining_amount;
-SELECT r.id FROM fund_reservation r JOIN allocation_item_funding f ON f.reservation_id=r.id
-WHERE r.remaining_amount IS NULL GROUP BY r.id HAVING SUM(f.amount-f.consumed_amount-f.released_amount)>0;
+SELECT i.id FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id AND p.plan_version=i.plan_version
+WHERE i.planned_amount <= 0 OR i.execution_total_amount IS DISTINCT FROM i.planned_amount;
 
 -- Current plan totals and active approval/version consistency (zero rows expected).
 SELECT p.id FROM allocation_plan p LEFT JOIN allocation_item i ON i.plan_id=p.id AND i.plan_version=p.plan_version

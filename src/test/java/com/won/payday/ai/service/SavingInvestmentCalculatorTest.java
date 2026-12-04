@@ -27,6 +27,18 @@ class SavingInvestmentCalculatorTest {
     private Map<?,?> expected(String id)throws Exception{return field("expected-results.json",id,"expected");}
     private static long n(Map<?,?> m,String k){return ((Number)m.get(k)).longValue();}
     private static BigDecimal decimal(Map<?,?> m,String k){return new BigDecimal(m.get(k).toString());}
+    @Test
+    @DisplayName("최신 선택 급여의 저축·증권 후보 예산은 모든 필수 배정 이후의 한도만 사용한다")
+    void optionalBudgetIncludesAllMandatoryReservations() {
+        assertEquals(1150000L,V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,1150000L,true));
+        assertEquals(0L,V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,0L,true));
+        assertNull(V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,null,true));
+        assertNull(V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,1650001L,true));
+        assertNull(V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,-1L,true));
+        assertNull(V5SavingInvestmentAnalysis.boundedOptionalBudget(null,1150000L,true));
+        assertEquals(1650000L,V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,null,false));
+    }
+
     @Test @DisplayName("S01/S07 실제 인정과 예정 인정 분리")
     void recognition() throws Exception {
         var i=input("S01");var e=expected("S01");

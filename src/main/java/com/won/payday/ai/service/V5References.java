@@ -100,6 +100,25 @@ public final class V5References {
 
     public synchronized Mapping serverMapping() { return new Mapping(userId, runId, version, dataAsOf, refs); }
 
+    record Alias(String kind, long id, String token) {}
+    record Saved(long owner, UUID runId, long version, OffsetDateTime asOf, List<Alias> aliases) {
+        @Override public String toString() { return "Saved[redacted]"; }
+    }
+
+    synchronized Saved save() {
+        return new Saved(userId, runId, version, dataAsOf, refs.entrySet().stream()
+                .map(e -> new Alias(e.getKey().kind(), e.getKey().id(), e.getValue())).toList());
+    }
+
+    void restore(Saved saved) {
+        if (saved == null) return;
+        var values = new LinkedHashMap<Source, String>();
+        for (Alias a : saved.aliases()) {
+            if (values.putIfAbsent(new Source(a.kind(), a.id()), a.token()) != null) invalid();
+        }
+        restoreMapping(new Mapping(saved.owner(), saved.runId(), saved.version(), saved.asOf(), values));
+    }
+
     /** 같은 run의 새 버전에도 참조를 유지하되 근거는 다시 생성한다. 저장/복원은 세션 CAS 안에서 수행. */
     public synchronized void restoreMapping(Mapping mapping) {
         if (mapping == null || mapping.userId() != userId || !runId.equals(mapping.runId())

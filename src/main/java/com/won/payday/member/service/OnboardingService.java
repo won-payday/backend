@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** API-01/11: 실제 고객 확인을 현재 동의·조회·설정 지문과 함께 검증한다. */
 @Service
 @RequiredArgsConstructor
-public class OnboardingService {
+public class OnboardingService implements OnboardingCompletion {
     private final MockMydataService mydata;
     private final PayrollSettingsService payroll;
     private final RecurringExpenseService expenses;
@@ -41,6 +41,7 @@ public class OnboardingService {
     }
 
     @Transactional
+    @Override
     public EntryData complete(long owner,String key) {
         SetupReceipts.keyHash(key);
         var verified=mydata.requireVerifiedSync(owner);

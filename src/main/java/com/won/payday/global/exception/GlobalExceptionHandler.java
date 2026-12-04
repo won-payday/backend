@@ -9,8 +9,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -40,16 +42,15 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail(ErrorCode.INVALID_INPUT, message));
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException e) {
-        return ResponseEntity.status(ErrorCode.INVALID_INPUT.getStatus())
-                .body(ApiResponse.fail(ErrorCode.INVALID_INPUT));
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+            MissingRequestHeaderException.class})
+    public ResponseEntity<ApiResponse<Void>> handleMalformedRequest() {
+        return failure(ErrorCode.INVALID_INPUT);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> handleNotFound(NoResourceFoundException e) {
-        return ResponseEntity.status(ErrorCode.NOT_FOUND.getStatus())
-                .body(ApiResponse.fail(ErrorCode.NOT_FOUND));
+    public ResponseEntity<ApiResponse<Void>> handleNotFound() {
+        return failure(ErrorCode.NOT_FOUND);
     }
 
     @ExceptionHandler(Exception.class)
@@ -62,7 +63,9 @@ public class GlobalExceptionHandler {
                 .collect(Collectors.joining(" <- "));
         log.error("처리되지 않은 예외 유형: {}, 발생 위치: {}",
                 e.getClass().getName(), locations.isEmpty() ? "확인 불가" : locations);
-        return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.getStatus())
-                .body(ApiResponse.fail(ErrorCode.INTERNAL_ERROR));
+        return failure(ErrorCode.INTERNAL_ERROR);
+    }
+    private ResponseEntity<ApiResponse<Void>> failure(ErrorCode code) {
+        return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(code));
     }
 }

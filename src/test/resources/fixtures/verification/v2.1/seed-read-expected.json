@@ -8,31 +8,30 @@
     "customerSeedBlob": "be1aba1355bf728f35630fa9a3d92b634d71e626",
     "description": "#60에서 병합된 합성 원천/validation의 고정 값 전사. DB 적재와 조회 검증용이며 58건 독립 금융 계산 기대값과 별도. 실제 모델 입력 금지.",
     "cardBillInclusion": "12/02 #20 기존 합성 12월 청구 및 연결 예정 출금 기준. 이전 고정 원천 blob 및 독립 금융 기대값 보존.",
-    "payrollEventReceipt": "#54 급여 이벤트 접수 테이블은 최초 적재 직후 0행이다."
+    "payrollEventReceipt": "#54 급여 이벤트 접수 테이블은 최초 적재 직후 0행이다.",
+    "initialCashPolicy": "12/03 normal demo all 5; separate historical exception replay"
   },
-  "totalTables": 41,
-  "totalRows": 515,
+  "totalTables": 39,
+  "totalRows": 551,
   "tableCounts": {
     "allocation_approval": 0,
     "allocation_execution": 0,
     "allocation_item": 0,
-    "allocation_item_funding": 0,
     "allocation_plan": 0,
     "analysis_session": 0,
     "auto_transfer": 2,
     "bank_account": 6,
     "bank_transaction": 106,
     "card": 5,
-    "card_bill": 16,
-    "card_bill_line": 48,
-    "card_usage": 64,
+    "card_bill": 20,
+    "card_bill_line": 60,
+    "card_usage": 80,
     "execution_check": 0,
     "expense_schedule": 15,
     "finance_access_request": 0,
-    "finance_connection": 2,
+    "finance_connection": 0,
     "finance_sync": 78,
     "financial_product": 5,
-    "fund_reservation": 2,
     "loan": 2,
     "loan_repayment": 6,
     "loan_repayment_quote": 3,
@@ -40,7 +39,7 @@
     "payday_notification": 0,
     "payday_setting": 5,
     "payroll_event_receipt": 0,
-    "planned_cashflow": 23,
+    "planned_cashflow": 24,
     "product_code": 8,
     "product_rate_option": 2,
     "product_score_evidence": 2,
@@ -49,10 +48,10 @@
     "savings_benefit_progress": 8,
     "savings_contract": 4,
     "savings_deposit": 36,
-    "securities_account": 1,
+    "securities_account": 5,
     "securities_holding": 2,
     "securities_transaction": 1,
-    "transaction_match": 33,
+    "transaction_match": 36,
     "users": 5
   },
   "loginIds": [
@@ -87,20 +86,10 @@
     "salaryTransactionKey": "P01-SAL-20261125",
     "salaryAmount": 3200000,
     "plannedCashflowOccurrenceKey": "P01-SAVE-DEC",
-    "plannedSavingsAmount": 300000
+    "plannedSavingsAmount": 300000,
+    "excludedOpeningBalance": 250000
   },
-  "reservations": {
-    "P01": {
-      "key": "P01-RES-SAVE",
-      "remainingAmount": 250000,
-      "sourceType": "UNKNOWN"
-    },
-    "P04": {
-      "key": "P04-RES-SAVE",
-      "remainingAmount": 250000,
-      "sourceType": "UNKNOWN"
-    }
-  },
+  "reservations": {},
   "scoreEvidence": {
     "SCORE:SAMSUNG:2026-06-17": {
       "grade": 5,
@@ -142,6 +131,13 @@
       "confirmedAmount": 240000,
       "paidAmount": 0,
       "unpaidAmount": 240000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P05": {
+      "key": "P05-BILL-202612",
+      "confirmedAmount": 200000,
+      "paidAmount": 0,
+      "unpaidAmount": 200000,
       "unpaidInConfirmedAmount": true
     }
   }

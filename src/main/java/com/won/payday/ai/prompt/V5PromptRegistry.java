@@ -59,7 +59,11 @@ public class V5PromptRegistry {
     }
 
     public void requireActivationAllowed() {
-        if (!Boolean.TRUE.equals(registry().get("activation_allowed")))
+        if (!activationAllowed())
             throw new IllegalStateException("v5 실제 모델 호출은 통합 검증 전까지 비활성입니다.");
+    }
+
+    public boolean activationAllowed() {
+        return Boolean.TRUE.equals(registry().get("activation_allowed"));
     }
 }

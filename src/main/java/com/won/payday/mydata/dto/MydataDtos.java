@@ -1,5 +1,6 @@
 package com.won.payday.mydata.dto;
 
+import com.won.payday.global.validation.RequestFields;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -27,7 +28,7 @@ public final class MydataDtos {
                         @NotNull Boolean accepted, @NotBlank @Size(max=128) String termsVersion) {
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static Grant fromJson(Map<String, Object> values) {
-            if (values == null || !values.keySet().equals(Set.of("institution","scopes","accepted","termsVersion"))
+            if (!RequestFields.exactly(values, Set.of("institution","scopes","accepted","termsVersion"))
                     || !(values.get("institution") instanceof String name)
                     || !(values.get("accepted") instanceof Boolean accepted)
                     || !(values.get("termsVersion") instanceof String terms)) throw bad();

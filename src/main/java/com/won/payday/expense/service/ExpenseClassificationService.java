@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class ExpenseClassificationService {
+public class ExpenseClassificationService implements TransactionClassification {
     private final VerifiedTransactionReader verified;
     private final MockMydataService mydata;
     private final BankTransactionRepository bank;
@@ -109,6 +109,7 @@ public class ExpenseClassificationService {
     }
 
     @Transactional
+    @Override
     public Classification classify(long owner,String transactionRef,Category answer) {
         if(answer==null || transactionRef==null || transactionRef.isBlank()) throw new BusinessException(ErrorCode.INVALID_INPUT);
         var batch=verified.read(owner);

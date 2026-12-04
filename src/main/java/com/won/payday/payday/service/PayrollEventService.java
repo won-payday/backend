@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class PayrollEventService {
+public class PayrollEventService implements PayrollEvents {
     private final PayrollEventReceiptRepository receipts;
     private final BankAccountRepository accounts;
     private final BankTransactionRepository transactions;
@@ -48,6 +48,7 @@ public class PayrollEventService {
     }
 
     @Transactional
+    @Override
     public Matched receive(Event event) {
         String key = SetupReceipts.keyHash(event.eventId());
         String fingerprint = SetupReceipts.hash(List.of(event.transactionRef(), event.accountRef(),

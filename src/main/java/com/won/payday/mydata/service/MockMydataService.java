@@ -1,5 +1,6 @@
 package com.won.payday.mydata.service;
 
+import com.won.payday.global.validation.IdempotencyKey;
 import com.won.payday.global.domain.FinanceEnums.FinanceConnectionStatus;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import com.won.payday.member.service.SetupMutationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -40,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** #16 모의 연결·조회 접수. 동일 고객 잠금 아래 변경 및 멱등 기록을 함께 저장한다. */
 @Service
 @RequiredArgsConstructor
-public class MockMydataService {
+public class MockMydataService implements MydataOperations {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONSENT = "CONSENT";
     private static final String SYNC = "SYNC";
@@ -51,12 +53,14 @@ public class MockMydataService {
     private final MockMydataPolicy policy;
     private final MockSourceReplay replay;
     private final MockAssetReader assets;
+    private final SetupMutationService mutations;
 
     // 조회 근거와 현재 동의 세대를 함께 저장하고, 응답에는 내부 근거 ID를 포함하지 않는다.
     public record Snapshot(String syncId, String parentId, String rootId,
                            List<String> consentIds, Map<String,Proof> proofs) {}
 
     @Transactional
+    @Override
     public Receipt<GrantResult> grant(long owner, String key, Grant input) {
         OffsetDateTime now=begin(owner,key);
         if(input==null || input.accepted()==null) throw bad(ErrorCode.INVALID_INPUT);
@@ -92,10 +96,12 @@ public class MockMydataService {
         var data=new GrantResult("consent_"+ref,input.institution(),input.accepted(),scopes,input.termsVersion(),
                 expiry==null?null:expiry.toString());
         save(owner,CONSENT,code,hash,fingerprint,ref,data,now);
+        mutations.invalidateSessions(owner);
         return new Receipt<>(data,false);
     }
 
     @Transactional
+    @Override
     public Receipt<Sync> sync(long owner,String key,SyncInput input) {
         OffsetDateTime now=begin(owner,key);
         if(input==null || input.consentIds()==null || input.consentIds().size()!=3
@@ -146,12 +152,14 @@ public class MockMydataService {
         var snapshot=new Snapshot(syncId,parent,root,consentIds,cumulative);
         requireCurrent(owner,dbNow(),consentIds);
         save(owner,SYNC,null,hash,fingerprint,ref,snapshot,now);
+        mutations.invalidateSessions(owner);
         // 외부 호출 없는 짧은 모의 재생은 접수 트랜잭션 안에서 종결한다.
         // 202는 접수 확인만 의미하며 GET에서 저장된 완료/부분/실패 결과를 읽는다.
         return new Receipt<>(new Sync(syncId,State.QUEUED,List.of()),false);
     }
 
     @Transactional
+    @Override
     public Sync getSync(long owner,String id) {
         OffsetDateTime now=begin(owner,null);
         Snapshot snap=read(findSync(owner,id),Snapshot.class);
@@ -162,6 +170,7 @@ public class MockMydataService {
     }
 
     @Transactional
+    @Override
     public Assets getAssets(long owner) {
         OffsetDateTime now=begin(owner,null);
         var active=currentConsentIds(owner,now);
@@ -340,7 +349,7 @@ public class MockMydataService {
         if(!row.getRequestFingerprint().equals(expected)) throw bad(ErrorCode.IDEMPOTENCY_CONFLICT);
     }
     private static String keyHash(String key) {
-        if(key==null || key.isBlank() || key.length()>128) throw bad(ErrorCode.INVALID_INPUT);
+        IdempotencyKey.requireValid(key);
         return MockSourceReplay.sha256(key);
     }
     private static String fingerprint(Object object) { return MockSourceReplay.sha256(JSON.writeValueAsString(object)); }

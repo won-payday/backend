@@ -1,5 +1,7 @@
 package com.won.payday.expense.dto;
 
+import com.won.payday.global.validation.RequestFields;
+import com.won.payday.global.domain.WonAmount;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -40,26 +42,32 @@ public final class ExpenseDtos {
         public Unclear { candidateCategories=List.copyOf(candidateCategories); }
         @Override public String toString() { return "Unclear[redacted]"; }
     }
-    public record Expenses(List<Expense> schedules,List<Unclear> needsClassification) {
-        public Expenses { schedules=List.copyOf(schedules); needsClassification=List.copyOf(needsClassification); }
+    public record Expenses(List<Expense> schedules,List<Expense> institutionSchedules,List<Unclear> needsClassification) {
+        public Expenses {
+            schedules=List.copyOf(schedules);
+            institutionSchedules=List.copyOf(institutionSchedules);
+            needsClassification=List.copyOf(needsClassification);
+        }
     }
-    public record ExpenseEdit(@Size(max=128) String scheduleId,@NotNull ItemType itemType,@NotBlank @Size(max=100) String itemName,
+    public record ExpenseEdit(@Size(max=128) String scheduleId,ItemType itemType,@NotBlank @Size(max=100) String itemName,
                               @Size(max=100) String counterpartyLabel,
-                              @NotNull @Min(0) @Max(9007199254740991L) Long amountKrw,
+                              @NotNull @Min(0) @Max(WonAmount.MAX_KRW) Long amountKrw,
                               @NotNull @Min(1) @Max(31) Integer dueDay,@NotBlank String paymentMethod,
                               @Size(max=128) String paymentAccountRef,@NotNull Purpose purpose,@NotNull Boolean active) {
         private static final Set<String> REQUIRED=Set.of("itemType","itemName","amountKrw","dueDay","paymentMethod","paymentAccountRef","purpose","active");
         private static final Set<String> ALLOWED=Set.of("scheduleId","itemType","itemName","counterpartyLabel","amountKrw","dueDay",
             "paymentMethod","paymentAccountRef","purpose","active");
         static ExpenseEdit parse(Map<?,?> m) {
-            if(m==null || !m.keySet().containsAll(REQUIRED) || !ALLOWED.containsAll(m.keySet())
-                || !(m.get("itemType") instanceof String item) || !(m.get("itemName") instanceof String name)
+            if(!RequestFields.allowed(m, REQUIRED, ALLOWED)
+                || m.get("itemType")!=null && !(m.get("itemType") instanceof String)
+                || !(m.get("itemName") instanceof String name)
                 || m.get("counterpartyLabel")!=null && !(m.get("counterpartyLabel") instanceof String)
                 || !(m.get("amountKrw") instanceof Number amount)
                 || !(m.get("dueDay") instanceof Number day) || !(m.get("paymentMethod") instanceof String method)
                 || !(m.get("purpose") instanceof String purpose) || !(m.get("active") instanceof Boolean active)) throw invalid();
             try {
-                return new ExpenseEdit((String)m.get("scheduleId"),ItemType.valueOf(item),name,(String)m.get("counterpartyLabel"),
+                if(m.get("itemType")==null && (active || !(m.get("scheduleId") instanceof String id) || id.isBlank())) throw invalid();
+                return new ExpenseEdit((String)m.get("scheduleId"),m.get("itemType")==null?null:ItemType.valueOf((String)m.get("itemType")),name,(String)m.get("counterpartyLabel"),
                     new BigDecimal(amount.toString()).longValueExact(),new BigDecimal(day.toString()).intValueExact(),method,
                     (String)m.get("paymentAccountRef"),Purpose.valueOf(purpose),active);
             } catch(RuntimeException e) { throw invalid(); }
@@ -68,7 +76,7 @@ public final class ExpenseDtos {
     public record ExpensesInput(@NotNull @Size(min=1,max=100) List<@Valid ExpenseEdit> changes) {
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static ExpensesInput fromJson(Map<String,Object> values) {
-            if(values==null || !values.keySet().equals(Set.of("changes")) || !(values.get("changes") instanceof List<?> rows)) throw invalid();
+            if(!RequestFields.exactly(values, Set.of("changes")) || !(values.get("changes") instanceof List<?> rows)) throw invalid();
             List<ExpenseEdit> edits=new ArrayList<>();
             for(Object row:rows) {
                 if(!(row instanceof Map<?,?> m)) throw invalid();
@@ -80,7 +88,7 @@ public final class ExpenseDtos {
     public record Classify(@NotNull Category category) {
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static Classify fromJson(Map<String,Object> values) {
-            if(values==null || !values.keySet().equals(Set.of("category")) || !(values.get("category") instanceof String category)) throw invalid();
+            if(!RequestFields.exactly(values, Set.of("category")) || !(values.get("category") instanceof String category)) throw invalid();
             try { return new Classify(Category.valueOf(category)); }
             catch(IllegalArgumentException e) { throw invalid(); }
         }

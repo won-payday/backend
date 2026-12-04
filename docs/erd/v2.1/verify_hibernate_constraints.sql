@@ -15,7 +15,7 @@ END $guard$;
 DO $tests$
 DECLARE
   u bigint; account bigint; other_account bigint; salary bigint; salary_amount bigint; salary_date date;
-  plan bigint; item bigint; source_item bigint; approval bigint; reservation bigint;
+  plan bigint; item bigint; source_item bigint; approval bigint;
   violated text;
 BEGIN
   -- 실제 금리 조건은 PostgreSQL에서 4.5를 거절해야 한다.
@@ -41,10 +41,6 @@ BEGIN
 
   SELECT id, amount, trans_date INTO STRICT salary,salary_amount,salary_date
     FROM bank_transaction WHERE account_id=account AND source_row_key='P01-SAL-20260825';
-  SELECT min(id) INTO reservation FROM fund_reservation WHERE user_id=u AND account_id=account;
-  -- 기존 확보금의 실제 연결 계좌가 급여계좌와 다를 수 있으므로 소유 고객 기준으로만 선택한다.
-  IF reservation IS NULL THEN SELECT min(id) INTO reservation FROM fund_reservation WHERE user_id=u; END IF;
-  IF reservation IS NULL THEN RAISE EXCEPTION 'Missing P01 reservation'; END IF;
 
   -- 금액은 금융 계산 검산값이 아니라 제약 검증용 합성 값이다.
   INSERT INTO allocation_plan(user_id,deposit_txn_id,deposit_amount,principal_amount,this_payday,next_payday,
@@ -94,28 +90,13 @@ BEGIN
     RAISE NOTICE 'PASS: duplicate pending execution rejected';
   END;
 
-  INSERT INTO allocation_item_funding(item_id,reservation_id,amount,created_at)
-  VALUES(item,reservation,100,CURRENT_TIMESTAMP);
   BEGIN
-    INSERT INTO allocation_item_funding(item_id,reservation_id,amount,created_at)
-    VALUES(item,reservation,100,CURRENT_TIMESTAMP);
-    RAISE EXCEPTION 'FAIL: duplicate reservation funding accepted';
-  EXCEPTION WHEN unique_violation THEN
+    UPDATE allocation_item SET execution_total_amount=planned_amount+1 WHERE id=item;
+    RAISE EXCEPTION 'FAIL: external funding accepted';
+  EXCEPTION WHEN check_violation THEN
     GET STACKED DIAGNOSTICS violated=CONSTRAINT_NAME;
-    IF violated <> 'ux_funding_reservation' THEN RAISE; END IF;
-    RAISE NOTICE 'PASS: duplicate reservation funding rejected';
-  END;
-
-  INSERT INTO allocation_item_funding(item_id,source_item_id,amount,created_at)
-  VALUES(item,source_item,100,CURRENT_TIMESTAMP);
-  BEGIN
-    INSERT INTO allocation_item_funding(item_id,source_item_id,amount,created_at)
-    VALUES(item,source_item,100,CURRENT_TIMESTAMP);
-    RAISE EXCEPTION 'FAIL: duplicate source-item funding accepted';
-  EXCEPTION WHEN unique_violation THEN
-    GET STACKED DIAGNOSTICS violated=CONSTRAINT_NAME;
-    IF violated <> 'ux_funding_source_item' THEN RAISE; END IF;
-    RAISE NOTICE 'PASS: duplicate source-item funding rejected';
+    IF violated <> 'ck_allocation_item_erd_v21' THEN RAISE; END IF;
+    RAISE NOTICE 'PASS: external funding rejected';
   END;
 END $tests$;
 ROLLBACK;

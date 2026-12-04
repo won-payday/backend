@@ -20,7 +20,7 @@
     {
       "id": "S03",
       "expected": {
-        "newAllocation": 50000
+        "newAllocation": 300000
       },
       "criterion": "EXACT",
       "tolerance": null,
@@ -205,7 +205,7 @@
       "id": "C02",
       "expected": {
         "mandatoryShortfall": 100000,
-        "preferredPlanShortfall": 150000,
+        "preferredPlanShortfall": 100000,
         "optionalAllocation": 0,
         "status": "INSUFFICIENT_FUNDS"
       },

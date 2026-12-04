@@ -5,8 +5,8 @@ import com.won.payday.global.security.CustomerPrincipal;
 import com.won.payday.payday.dto.SalaryDtos.Event;
 import com.won.payday.payday.dto.SalaryDtos.Matched;
 import com.won.payday.payday.dto.SalaryDtos.Salary;
-import com.won.payday.payday.service.PayrollEventService;
-import com.won.payday.payday.service.SalaryPrincipalService;
+import com.won.payday.payday.service.PayrollEvents;
+import com.won.payday.payday.service.SalaryLookup;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class SalaryController {
-    private final SalaryPrincipalService salaries;
-    private final PayrollEventService events;
+    private final SalaryLookup salaries;
+    private final PayrollEvents events;
 
     @Operation(summary = "모의 급여 입금 이벤트 수신")
     @SecurityRequirement(name = "mockInstitutionAuth")
@@ -36,8 +36,8 @@ public class SalaryController {
     @Operation(summary = "급여 입금액 및 배분 가능액 조회")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/salaries/{salaryId}")
-    public ApiResponse<Salary> get(@AuthenticationPrincipal CustomerPrincipal customer,
-                                   @PathVariable String salaryId) {
+    public ApiResponse<Salary> get(
+        @AuthenticationPrincipal CustomerPrincipal customer, @PathVariable String salaryId) {
         return ApiResponse.ok(salaries.get(customer.userId(), salaryId));
     }
 }

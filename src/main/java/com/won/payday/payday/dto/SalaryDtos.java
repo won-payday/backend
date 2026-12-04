@@ -1,5 +1,6 @@
 package com.won.payday.payday.dto;
 
+import com.won.payday.global.domain.WonAmount;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -9,7 +10,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 public final class SalaryDtos {
-    public static final long MAX_KRW = 9_007_199_254_740_991L;
+    public static final long MAX_KRW = WonAmount.MAX_KRW;
 
     private SalaryDtos() {}
 

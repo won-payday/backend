@@ -1,5 +1,6 @@
 package com.won.payday.mydata.service;
 
+import com.won.payday.global.domain.WonAmount;
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.ai.service.AssetCompositionCalculator;
 import com.won.payday.ai.service.FinancialDataQueryService;
@@ -42,7 +43,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MockAssetReader {
-    private static final long MAX_KRW=9_007_199_254_740_991L;
+    private static final long MAX_KRW=WonAmount.MAX_KRW;
     private final BankAccountRepository bank;
     private final SavingsContractRepository saving;
     private final LoanRepository loan;

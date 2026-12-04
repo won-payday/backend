@@ -1,0 +1,378 @@
+package com.won.payday.ai.service;
+
+import static com.won.payday.ai.service.V5ReservationProjection.row;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.won.payday.ai.contract.V5ContractGuard;
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
+import com.won.payday.ai.contract.V5WireGuard;
+import com.won.payday.ai.contract.V5WireGuard.AllowedOptionRange;
+import com.won.payday.ai.controller.AnalysisRunController;
+import com.won.payday.ai.domain.AnalysisSession;
+import com.won.payday.ai.repository.AnalysisSessionRepository;
+import com.won.payday.ai.service.AnalysisCandidateVerifier.Rule;
+import com.won.payday.ai.service.V5ModelGateway.WireResult;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.security.CustomerPrincipal;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+class AnalysisWorkflowTest {
+    private final V5JsonSchemaValidator schema = new V5JsonSchemaValidator();
+    private final V5WireGuard guard = new V5WireGuard(schema);
+    private final V5RequestAssembler assembler = new V5RequestAssembler(schema, guard, new V5InputProjection(schema, guard),
+            mock(V5ReservationProjection.class));
+    private final AnalysisWorkflow workflow = new AnalysisWorkflow(assembler, guard,
+            new V5MeetingProjection(new V5ContractGuard(schema), guard, assembler), new AnalysisCandidateVerifier(guard));
+
+    @Test
+    @DisplayName("모의 13회 응답으로 세 후보의 원금과 고정 9턴 및 참조 관계를 검증한다")
+    void runsThreeVerifiedCandidatesAndNineFixedTurns() throws Exception {
+        var requests = new ConcurrentLinkedQueue<String>();
+        var input = prepared();
+        var result = workflow.run(input, "sync", null, r -> {
+            requests.add(r.key());
+            return reply(r, false);
+        }, () -> {}, ignored -> {});
+        assertEquals(13, requests.size());
+        var calls = List.copyOf(requests);
+        assertEquals("common.analyze", calls.getFirst());
+        assertEquals(Set.of("pudding.prepare", "wibee.prepare", "dooji.prepare"), Set.copyOf(calls.subList(1, 4)));
+        assertEquals(List.of("pudding.open", "wibee.open", "dooji.open", "wibee.challenge", "dooji.reply",
+                "pudding.challenge", "wibee.reply", "dooji.challenge", "pudding.reply"), calls.subList(4, 13));
+        assertEquals(3, result.candidates().stream().map(c -> c.get("candidateId")).distinct().count());
+        for (var candidate : result.candidates()) {
+            assertEquals("VALID", candidate.get("validationStatus"));
+            assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
+        }
+        assertEquals(9, result.speeches().size());
+        assertEquals(List.of(result.speeches().get(2).get("messageId")), result.speeches().get(3).get("replyToMessageIds"));
+        assertEquals(List.of(result.speeches().get(3).get("messageId")), result.speeches().get(4).get("replyToMessageIds"));
+        assertTrue(result.speeches().stream().noneMatch(s -> s.get("message").toString().contains("비공개")));
+        assertCandidatesEndpoint(input.scope(), result);
+    }
+
+    private void assertCandidatesEndpoint(V5RequestAssembler.Scope scope, AnalysisWorkflow.Published result) {
+        var sessions = mock(AnalysisSessionRepository.class);
+        var jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForObject(eq("SELECT clock_timestamp()"), org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
+                .thenReturn(scope.asOf());
+        var users = mock(com.won.payday.member.repository.PaydayUserRepository.class);
+        when(users.lockAuthenticatedCustomer(anyLong())).thenReturn(Optional.of(mock(com.won.payday.member.domain.PaydayUser.class)));
+        var mydata = mock(com.won.payday.mydata.service.MockMydataService.class);
+        when(mydata.findVerifiedSync(1L)).thenReturn(Optional.of(new com.won.payday.mydata.service.MockMydataService.VerifiedSync(
+                1L, "sync", scope.asOf(), Map.of())));
+        var store = new AnalysisRunStore(sessions, users, null, null, null, jdbc, mydata,
+                Duration.ofMinutes(30), Duration.ofHours(2), Duration.ofMinutes(3));
+        var entity = AnalysisSession.create(1, 1, 1000, scope.asOf(), scope.asOf().plusMinutes(30), scope.asOf().plusHours(2));
+        entity.setId(scope.runId());
+        when(sessions.findOwnedById(scope.runId(), 1L)).thenReturn(Optional.of(entity));
+        when(sessions.findOwnedById(scope.runId(), 2L)).thenReturn(Optional.empty());
+        var state = AnalysisRunState.draft(new AnalysisRunState.Input("salary", 0), null);
+        var json = JsonMapper.builder().build();
+        entity.setSessionData(json.writeValueAsString(state.withResult(null, result)));
+        var endpoint = new AnalysisRunController(store, null);
+        var customer = new CustomerPrincipal(1);
+        assertEquals(ErrorCode.RUN_NOT_READY,
+                assertThrows(BusinessException.class, () -> endpoint.candidates(customer, scope.runId())).getErrorCode());
+        entity.setStatus(AnalysisSessionStatus.READY);
+        var response = endpoint.candidates(customer, scope.runId()).data();
+        assertEquals(3, response.candidates().size());
+        assertEquals(1L, response.factPackVersion());
+        assertEquals(result.candidates().stream().map(c -> c.get("candidateId")).toList(),
+                endpoint.candidates(customer, scope.runId()).data().candidates().stream().map(c -> c.get("candidateId")).toList());
+        assertEquals(ErrorCode.RUN_NOT_AVAILABLE,
+                assertThrows(BusinessException.class,
+                        () -> endpoint.candidates(new CustomerPrincipal(2), scope.runId())).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("검산 ID가 같은 요청에 등록되지 않으면 후보 호출을 차단한다")
+    void rejectsUnknownCalculationRef() throws Exception {
+        var input = prepared();
+        var source = input.analyze();
+        var payload = new java.util.LinkedHashMap<>(source.payload());
+        payload.put("calculation_results", List.of());
+        var bad = new V5RequestAssembler.Request(source.key(), source.runId(), source.dataVersion(), payload, source.evidenceIds());
+        var missing = new AnalysisWorkflow.Prepared(input.scope(), bad, input.budget(), input.rules(),
+                input.aliases(), input.existingFunds(), input.answers());
+        var calls = new ConcurrentLinkedQueue<String>();
+        assertThrows(IllegalStateException.class, () -> workflow.run(missing, "sync", null, r -> {
+            calls.add(r.key());
+            return reply(r, false);
+        }, () -> {}, ignored -> {}));
+        assertEquals(List.of("common.analyze"), List.copyOf(calls));
+    }
+
+    @Test
+    @DisplayName("한국 시간 자정 이후 지난 실행일을 차단한다")
+    void rejectsPastExecutionDay() {
+        var before = OffsetDateTime.parse("2026-12-03T14:59:59Z");
+        var line = Map.of("timing","WAIT","executionDate","2026-12-03");
+        var result = new AnalysisWorkflow.Published("sync", 1, before, List.of(Map.of("lines", List.of(line))), List.of());
+        assertFalse(AnalysisRunStore.pastExecution(result, before));
+        assertTrue(AnalysisRunStore.pastExecution(result, before.plusSeconds(1)));
+    }
+
+    @Test
+    @DisplayName("한 역할이라도 필수금을 바꾸면 회의를 시작하지 않는다")
+    void noMeetingWithInvalidCandidate() throws Exception {
+        var input = prepared();
+        var requests = new ConcurrentLinkedQueue<String>();
+        assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null, r -> {
+            requests.add(r.key());
+            return reply(r, r.key().equals("dooji.prepare"));
+        }, () -> {}, ignored -> {}));
+        assertEquals(4, requests.size());
+    }
+
+    @Test
+    @DisplayName("한 역할 호출이 실패해도 검증된 두 후보를 보존하고 누락된 역할만 재호출한다")
+    void resumesIncompleteCandidateSet() throws Exception {
+        var input = prepared();
+        var saved = new AtomicReference<AnalysisWorkflow.Draft>();
+        assertThrows(IllegalStateException.class, () -> workflow.run(input, "sync", null, r -> {
+            if ("wibee.prepare".equals(r.key())) throw new IllegalStateException("일시 실패");
+            return reply(r, false);
+        }, () -> {}, saved::set));
+        var partial = saved.get();
+        assertEquals(2, partial.validated().size());
+        assertTrue(partial.speeches().isEmpty());
+        var calls = new ConcurrentLinkedQueue<String>();
+        var result = workflow.run(input, "sync", partial, r -> {
+            calls.add(r.key());
+            return reply(r, false);
+        }, () -> {}, saved::set);
+        assertEquals(List.of("wibee.prepare"), calls.stream().filter(k -> k.endsWith(".prepare")).toList());
+        var ids = result.candidates().stream().map(c -> c.get("candidateId")).toList();
+        for (var checked : partial.validated()) {
+            assertTrue(ids.contains(((Map<?,?>) checked.get("candidate")).get("plan_id")));
+        }
+    }
+
+    @Test
+    @DisplayName("저장한 후보와 공개 발언 ID를 복원하고 미완료 회의 턴부터 이어간다")
+    void resumesWithoutDuplicatingTurns() throws Exception {
+        var input = prepared();
+        var checkpoint = new AtomicReference<AnalysisWorkflow.Draft>();
+        assertThrows(IllegalStateException.class, () -> workflow.run(input, "sync", null, r -> {
+            if (r.key().equals("pudding.challenge")) throw new IllegalStateException("테스트 중단");
+            return reply(r, false);
+        }, () -> {}, checkpoint::set));
+        var json = JsonMapper.builder().build();
+        var saved = json.readValue(json.writeValueAsString(checkpoint.get()), AnalysisWorkflow.Draft.class);
+        var pending = new java.util.ArrayList<String>();
+        var result = workflow.run(input, "sync", saved, r -> {
+            pending.add(r.key());
+            return reply(r, false);
+        }, () -> {}, ignored -> {});
+        assertEquals(List.of("pudding.challenge", "wibee.reply", "dooji.challenge", "pudding.reply"), pending);
+        assertEquals(saved.speeches(), result.speeches().subList(0, 5));
+        assertEquals(9, result.speeches().size());
+    }
+
+    @Test
+    @DisplayName("가명표를 JSON으로 다시 읽어도 같은 세션의 참조만 유지한다")
+    void restoresAliasAcrossRevisionAndRejectsForeignRun() {
+        var time = OffsetDateTime.parse("2026-12-03T09:00:00+09:00");
+        var id = UUID.randomUUID();
+        var refs = new V5References(1, id, 1, time);
+        String bank = refs.register("bank", 7L);
+        String txn = refs.register("transaction", 7L);
+        var json = JsonMapper.builder().build();
+        var saved = json.readValue(json.writeValueAsString(refs.save()), V5References.Saved.class);
+        var restored = new V5References(1, id, 2, time.plusMinutes(1));
+        restored.restore(saved);
+        assertEquals(txn, restored.register("transaction", 7L));
+        assertEquals(bank, restored.register("bank", 7L));
+        assertNotEquals(bank, restored.register("bank", 8L));
+        assertThrows(IllegalStateException.class, () -> new V5References(2, id, 2, time).restore(saved));
+        assertThrows(IllegalStateException.class, () -> new V5References(1, UUID.randomUUID(), 2, time).restore(saved));
+    }
+
+    @Test
+    @DisplayName("동일 계좌 복수 선택 출금은 검증된 합산 한도 내에서만 허용한다")
+    void combinedOptionalDebitsRespectAccountCap() throws Exception {
+        var input=prepared();
+        var context=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var verifier=new AnalysisCandidateVerifier(guard);
+        var debt=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",200L,200L,List.of("e1"));
+        debt.put("execution_total_krw",200L);
+        debt.put("execution_day",0);
+        debt.put("alternative_group","debt-test");
+        var saving=AnalysisFinancialInputs.option("SAVING_DEPOSIT","account-1",300L,300L,List.of("e1"));
+        saving.put("execution_total_krw",300L);
+        saving.put("execution_day",0);
+        saving.put("alternative_group","saving-test");
+        var hold=AnalysisFinancialInputs.option("LIVING_RESERVE","account-1",500L,500L,List.of("e1"));
+        var rules=List.of(AnalysisFinancialInputs.rule(debt),AnalysisFinancialInputs.rule(saving),AnalysisFinancialInputs.rule(hold));
+        var response=row("type","PLAN","payload",row("items",List.of(
+                row("category","EXTRA_REPAYMENT","amount_krw",200L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1")),
+                row("category","SAVING_DEPOSIT","amount_krw",300L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1")),
+                row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1"))),
+                "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
+        assertEquals("VALID",verifier.verify(input.scope(),"pudding",context,response,1000L,rules,Set.of("e1"),
+                Map.of(),Map.of("account-1",500L)).get("validation_status"));
+        assertEquals("선택 출금의 공통 계좌 한도 초과",
+                assertThrows(IllegalStateException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
+                        Set.of("e1"),Map.of(),Map.of("account-1",499L))).getMessage());
+        assertEquals("선택 출금의 공통 계좌 한도 미검증",
+                assertThrows(IllegalStateException.class,()->verifier.verify(input.scope(),"pudding",context,response,1000L,rules,
+                        Set.of("e1"),Map.of(),Map.of())).getMessage());
+    }
+
+    @Test
+    @DisplayName("약정 대출 납부는 필수 KEEP, 추가 상환은 별도 출금으로 유지한다")
+    void scheduledDebtIsKeepNotExtraRepayment() throws Exception {
+        var input=prepared();
+        var context=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var verifier=new AnalysisCandidateVerifier(guard);
+        var baseline=new LivingCashflowCalculator.Scenario("baseline","estimated",0L,500L,800L,0L,
+                null,null,800L,List.of(),List.of("e1"));
+        var obligation=row("obligation_ref","flow-1","kind","LOAN","account_ref","account-1",
+                "target_ref","loan-1","due_day",5,"required_krw",300L,"paid_krw",0L,
+                "existing_funded_krw",0L,"new_required_krw",300L,"certainty","estimated","evidence_ids",List.of("e1"));
+        var facts=row("obligations",List.of(obligation),"existing_funds",List.of());
+        var required=AnalysisFinancialInputs.requiredOptions(facts,baseline,"account-1",10);
+        assertNotNull(required);
+        assertEquals(2,required.size());
+        var extra=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",200L,200L,List.of("e1"));
+        extra.put("target_ref","loan-1");
+        extra.put("execution_total_krw",200L);
+        extra.put("execution_day",0);
+        var rules=new java.util.ArrayList<>(required.stream().map(AnalysisFinancialInputs::rule).toList());
+        rules.add(AnalysisFinancialInputs.rule(extra));
+        var response=row("type","PLAN","payload",row("items",List.of(
+                row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                row("category","REQUIRED_PAYMENT","amount_krw",300L,"account_ref","account-1","execution_day",5,"evidence_ids",List.of("e1")),
+                row("category","EXTRA_REPAYMENT","amount_krw",200L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1"))),
+                "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
+        var checked=verifier.verify(input.scope(),"pudding",context,response,1000L,rules,Set.of("e1"),
+                Map.of(),Map.of("account-1",200L));
+        var lines=AnalysisCandidateVerifier.rows(AnalysisCandidateVerifier.publicCard(checked,input.scope().asOf().toLocalDate()).get("lines"));
+        var scheduled=lines.stream().filter(l->"REQUIRED_DEBT".equals(l.get("category"))).findFirst().orElseThrow();
+        assertEquals("KEEP",scheduled.get("timing"));
+        assertEquals("ESTIMATED",scheduled.get("certainty"));
+        assertNull(scheduled.get("executionTotalKrw"));
+        var additional=lines.stream().filter(l->"EXTRA_DEBT".equals(l.get("category"))).findFirst().orElseThrow();
+        assertEquals("NOW",additional.get("timing"));
+        assertEquals(200L,additional.get("executionTotalKrw"));
+        var unknown=new java.util.LinkedHashMap<>(obligation);
+        unknown.put("certainty","unknown");
+        assertNull(AnalysisFinancialInputs.requiredOptions(row("obligations",List.of(unknown),"existing_funds",List.of()),baseline,"account-1",10));
+        unknown.put("certainty","confirmed");
+        unknown.put("due_day",-1);
+        assertNull(AnalysisFinancialInputs.requiredOptions(row("obligations",List.of(unknown),"existing_funds",List.of()),baseline,"account-1",10));
+    }
+
+    @Test
+    @DisplayName("조건부 추가 상환은 정확한 선계산 견적과 계좌 한도가 있는 경우에만 배분 후보에 포함한다")
+    void conditionalQuoteAdmissionDoesNotApproveExecution() throws Exception {
+        var input=prepared();
+        var context=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var option=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",200L,200L,List.of("e1"));
+        option.put("target_ref","loan-1");
+        option.put("quote_ref","quote-1");
+        option.put("alternative_group","debt-1");
+        option.put("execution_total_krw",200L);
+        option.put("execution_day",0);
+        option.put("validation_status","CONDITIONAL");
+        option.put("certainty","conditional");
+        option.put("conditions",List.of("실행 전 견적 및 출금 가능액 재확인"));
+        var raw=new java.util.LinkedHashMap<>(option);
+        raw.put("evidence_refs",raw.remove("evidence_ids"));
+        var result=row("calculation_id",AnalysisCandidateVerifier.strings(option.get("calculation_refs")).getFirst(),
+                "context",context,"status","CONDITIONAL","amount_krw",200L,"option",raw,"blockers",List.of(),
+                "evidence_refs",List.of("e1"));
+        var calculations=List.of(result);
+        var admitted=AnalysisFinancialInputs.admissibleOptional(option,calculations,context,Map.of("account-1",200L),200L,10);
+        assertNotNull(admitted);
+        assertEquals("CONDITIONAL",admitted.get("validation_status"));
+        assertEquals("conditional",admitted.get("certainty"));
+        assertEquals("quote-1",admitted.get("quote_ref"));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,calculations,context,Map.of("account-1",199L),200L,10));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,calculations,context,Map.of("account-1",200L),199L,10));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,List.of(),context,Map.of("account-1",200L),200L,10));
+        var invalid=new java.util.LinkedHashMap<>(option);
+        invalid.put("quote_ref","another-quote");
+        assertNull(AnalysisFinancialInputs.admissibleOptional(invalid,calculations,context,Map.of("account-1",200L),200L,10));
+        var wrongContext=new java.util.LinkedHashMap<>(context);
+        wrongContext.put("data_version",2L);
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,calculations,wrongContext,Map.of("account-1",200L),200L,10));
+        var blocked=new java.util.LinkedHashMap<>(result);
+        blocked.put("blockers",List.of(Map.of("code","UNKNOWN")));
+        assertNull(AnalysisFinancialInputs.admissibleOptional(option,List.of(blocked),context,Map.of("account-1",200L),200L,10));
+        // 최소 납입액이 확인되지 않은 조건부 적금 후보는 상환 후보처럼 승격하지 않는다.
+        var saving=new java.util.LinkedHashMap<>(option);
+        saving.put("purpose","SAVING_DEPOSIT");
+        saving.put("quote_ref",null);
+        assertNull(AnalysisFinancialInputs.admissibleOptional(saving,calculations,context,Map.of("account-1",200L),200L,10));
+        // 계획이 검산을 통과하더라도 공개 실행 항목의 확실성은 추정이며 별도 승인 필요.
+        var hold=AnalysisFinancialInputs.option("LIVING_RESERVE","account-1",800L,800L,List.of("e1"));
+        var response=row("type","PLAN","payload",row("items",List.of(
+                row("category","LIVING_RESERVE","amount_krw",800L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                row("category","EXTRA_REPAYMENT","amount_krw",200L,"account_ref","account-1","execution_day",0,"evidence_ids",List.of("e1"))),
+                "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1")));
+        var checked=new AnalysisCandidateVerifier(guard).verify(input.scope(),"pudding",context,response,1000L,
+                List.of(AnalysisFinancialInputs.rule(hold),AnalysisFinancialInputs.rule(admitted)),Set.of("e1"),Map.of(),Map.of("account-1",200L));
+        var line=AnalysisCandidateVerifier.rows(AnalysisCandidateVerifier.publicCard(checked,input.scope().asOf().toLocalDate()).get("lines"))
+                .stream().filter(l->"EXTRA_DEBT".equals(l.get("category"))).findFirst().orElseThrow();
+        assertEquals("ESTIMATED",line.get("certainty"));
+        assertEquals("quote-1",line.get("quoteRef"));
+        assertEquals("NOW",line.get("timing"));
+        assertEquals(option.get("conditions"),line.get("conditions"));
+    }
+
+    private AnalysisWorkflow.Prepared prepared() throws Exception {
+        var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
+        var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")
+                .getContentAsString(StandardCharsets.UTF_8));
+        var facts = V5RequestAssembler.object(fixture.get("payload"));
+        var context = row("run_id", scope.runId().toString(), "snapshot_id", "shape-test", "revision", 1,
+                "data_version", 1, "contract_version", "5.0.0-review", "calculation_policy_version", "test",
+                "score_policy_version", "test", "currency", "KRW", "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN",
+                "timezone", "Asia/Seoul", "next_payday", 10, "comparison_end_day", 30);
+        var evidence = Set.of("e1");
+        facts.put("evidence_ids", List.of("e1"));
+        var option = row("option_id", "o1", "purpose", "LIVING_RESERVE", "account_ref", "account-1",
+                "existing_funding", List.of(), "conditions", List.of(), "calculation_refs", List.of("calc-1"),
+                "evidence_ids", List.of("e1"));
+        var rule = new Rule(new AllowedOptionRange("o1", null, "LIVING_RESERVE", "account-1", null,
+                null, 1000, 1000, 1, null, evidence), option, true);
+        var analyze = new V5RequestAssembler.Request("common.analyze", scope.runId().toString(), 1,
+                row("context", context, "server_fact_pack", facts, "calculation_results", List.of(row("calculation_id", "calc-1", "request_id", "calc-1", "context", context, "status", "VERIFIED", "amount_krw", 1000, "effects", List.of(), "option", null, "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", List.of("e1")))), evidence);
+        return new AnalysisWorkflow.Prepared(scope, analyze, 1000, List.of(rule), null, Map.of(), List.of());
+    }
+
+    private WireResult reply(V5RequestAssembler.Request r, boolean bad) {
+        String[] key = r.key().split("\\.");
+        var response = switch (key[1]) {
+            case "analyze" -> row("type", "FACT_PACK", "payload", r.payload().get("server_fact_pack"));
+            case "prepare" -> row("type", "PLAN", "payload", row("items", List.of(row("category", "LIVING_RESERVE",
+                    "amount_krw", bad ? 999 : 1000, "account_ref", "account-1", "execution_day", null,
+                    "evidence_ids", List.of("e1"))), "premises", List.of(), "benefit", "형식",
+                    "tradeoff", "형식", "evidence_ids", List.of("e1")));
+            default -> row("text", key[1].equals("open") ? "비공개 소개" : AnalysisWorkflow.publicText(key[1]),
+                    "responds_to", r.payload().get("referenced_speech") instanceof Map<?,?> speech ? speech.get("speech_id") : null,
+                    "evidence_ids", List.of());
+        };
+        return new WireResult("mock", key[0], key[1], response);
+    }
+}

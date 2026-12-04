@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
-public class EntryService {
+public class EntryService implements CustomerEntry {
     // #60 합성 원천의 기관 코드와 대조한 내부 코드. API enum과 혼용하지 않는다.
     private static final Set<String> REQUIRED_INSTITUTIONS =
             Set.of("0010001", "MOCK:WOORI_CARD", "MOCK:SECURITIES");
@@ -31,6 +31,7 @@ public class EntryService {
     private final OnboardingService onboarding;
 
     @Transactional
+    @Override
     public EntryData getEntry(long userId) {
         try {
             if (mockMydata.enabled()) return onboarding.entry(userId);

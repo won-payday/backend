@@ -1,15 +1,13 @@
 package com.won.payday.payday.service;
 
-import static com.won.payday.payday.dto.SalaryDtos.MAX_KRW;
+import com.won.payday.global.domain.WonAmount;
 
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
-import com.won.payday.allocation.repository.FundReservationRepository;
 import com.won.payday.allocation.service.AllocationPlanReference;
 import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
-import com.won.payday.global.domain.FinanceEnums.ReservationStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
 import com.won.payday.global.exception.BusinessException;
@@ -25,7 +23,6 @@ import com.won.payday.transaction.service.TransactionClassificationPolicy.Source
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.HashSet;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class SalaryPrincipalService {
+public class SalaryPrincipalService implements SalaryLookup {
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final String WOORI_BANK = "0010001";
 
@@ -42,7 +39,6 @@ public class SalaryPrincipalService {
     private final BankAccountRepository accounts;
     private final PaydaySettingRepository settings;
     private final AllocationPlanRepository plans;
-    private final FundReservationRepository reservations;
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verifiedTransactions;
 
@@ -53,6 +49,7 @@ public class SalaryPrincipalService {
     private record AvailableSalary(BankTransaction transaction, Salary response) {}
 
     @Transactional
+    @Override
     public Salary get(long owner, String salaryId) {
         return inspect(owner, salaryId).response();
     }
@@ -93,7 +90,7 @@ public class SalaryPrincipalService {
                 && Objects.equals(setting.getFirst().getSalaryAccountId(), account.getId())
                 && PayrollSettingsService.eligible(account, verified.orElseThrow())
                 && isVerifiedSalary(owner, txn.getId())) {
-            available = maximum(owner, account, txn);
+            available = maximum(account, txn);
         }
         var status = plan.isPresent() ? Eligibility.ALREADY_PLANNED
                 : available == null ? Eligibility.UNCONFIRMED
@@ -108,25 +105,13 @@ public class SalaryPrincipalService {
                 .anyMatch(d -> d.ref().source() == Source.BANK && d.ref().id() == id && d.salaryEligible());
     }
 
-    private Long maximum(long owner, BankAccount account, BankTransaction txn) {
+    private Long maximum(BankAccount account, BankTransaction txn) {
         OffsetDateTime asOf = account.getBalanceAsOf();
         if (asOf == null || asOf.atZoneSameInstant(KST).toLocalDate().isBefore(txn.getTransDate())
                 || txn.getTransAt() != null && asOf.isBefore(txn.getTransAt())
                 || !money(account.getBalance()) || !money(account.getWithdrawableAmount()))
             return null;
         long free = Math.min(account.getBalance(), account.getWithdrawableAmount());
-        var scheduled = new HashSet<Long>();
-        for (var reserve : reservations.findByUserIdAndAccountId(owner, account.getId())) {
-            if (reserve.getStatus() == ReservationStatus.RELEASED || reserve.getStatus() == ReservationStatus.USED)
-                continue;
-            // 기존 확보금 출처가 불확실해도 신규 원금으로 끌어오지 않는다.
-            if (reserve.getStatus() != ReservationStatus.ACTIVE || !money(reserve.getRemainingAmount())
-                    || !money(reserve.getReservedAmount()) || reserve.getRemainingAmount() > reserve.getReservedAmount()
-                    || reserve.getAsOf() == null || reserve.getAsOf().isAfter(asOf)
-                    || reserve.getPlannedCashflowId() != null && !scheduled.add(reserve.getPlannedCashflowId()))
-                return null;
-            free = Math.max(0, free - reserve.getRemainingAmount());
-        }
         return Math.min(txn.getAmount(), free);
     }
 
@@ -145,7 +130,7 @@ public class SalaryPrincipalService {
     }
 
     private static boolean money(Long value) {
-        return value != null && value >= 0 && value <= MAX_KRW;
+        return WonAmount.isValid(value);
     }
 
     private static BusinessException notFound() {

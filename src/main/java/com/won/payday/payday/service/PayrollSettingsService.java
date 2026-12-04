@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** #18: 인증 고객·현재 유효 조회의 우리은행 입출금 계좌만 사용한다. */
 @Service
 @RequiredArgsConstructor
-public class PayrollSettingsService {
+public class PayrollSettingsService implements PayrollSettings {
     private final MockMydataService mydata;
     private final BankAccountRepository bank;
     private final PaydaySettingRepository settings;
@@ -32,6 +32,7 @@ public class PayrollSettingsService {
     private final SetupMutationService mutation;
 
     @Transactional
+    @Override
     public Settings save(long owner, SettingsInput input) {
         var verified=mydata.requireVerifiedSync(owner);
         if(input==null || input.employer()==null || input.employer().isBlank() || input.employer().length()>100

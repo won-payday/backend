@@ -9,6 +9,9 @@ import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import com.won.payday.mydata.repository.FinanceSyncRepository;
+import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.expense.repository.ExpenseScheduleRepository;
 import com.won.payday.transaction.repository.AutoTransferRepository;
@@ -35,8 +38,6 @@ import com.won.payday.product.repository.ProductTermsRepository;
 import com.won.payday.product.repository.SavingsBenefitRepository;
 import com.won.payday.product.repository.FinancialProductRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
-import com.won.payday.allocation.repository.FundReservationRepository;
-import com.won.payday.allocation.repository.AllocationItemFundingRepository;
 import com.won.payday.product.repository.ProductScoreEvidenceRepository;
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -80,13 +81,33 @@ public class FinancialDataQueryService {
     private final SavingsBenefitRepository savingsBenefitRepository;
     private final FinancialProductRepository financialProductRepository;
     private final FinanceConnectionRepository financeConnectionRepository;
-    private final FundReservationRepository fundReservationRepository;
-    private final AllocationItemFundingRepository allocationItemFundingRepository;
     private final ProductScoreEvidenceRepository productScoreEvidenceRepository;
+    private final JdbcTemplate jdbc;
 
     /** 로그인 고객 ID는 서버 인증에서 전달한다. 과거 시점의 잔액 복원 기능은 아니다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FinancialSnapshot read(long userId, OffsetDateTime dataAsOf) {
+        return readSnapshot(userId, dataAsOf, dataAsOf);
+    }
+
+    /**
+     * 최신 동의·설정의 업무 시각과 합성 금융 원천의 기준시각은 서로 다르다.
+     * 호출자가 고객 잠금 트랜잭션에서 조회 증빙을 전후 대조한다. 동의/설정만 DB 현재시각을 상한으로 삼는다.
+     * 원천 조회 서비스가 마이데이터 서비스를 역참조하면 순환 의존이 생기므로 재검증은 호출자 책임이다.
+     * 금융 잔액·견적·거래 연결·실행 증빙에는 기존 sourceAsOf 제한을 그대로 적용한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    FinancialSnapshot readVerified(VerifiedSync proof) {
+        if (proof == null || proof.owner() <= 0 || proof.sourceAsOf() == null)
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        OffsetDateTime observedAt = jdbc.queryForObject("SELECT clock_timestamp()",
+                (rs, n) -> rs.getObject(1, OffsetDateTime.class));
+        if (observedAt == null || proof.sourceAsOf().isAfter(observedAt))
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        return readSnapshot(proof.owner(), proof.sourceAsOf(), observedAt);
+    }
+
+    private FinancialSnapshot readSnapshot(long userId, OffsetDateTime dataAsOf, OffsetDateTime observedAt) {
         if (userId <= 0 || dataAsOf == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
         if (!users.existsById(userId)) throw new BusinessException(ErrorCode.NOT_FOUND);
         var bankAccounts = bankAccountRepository.findAllOwnedByUserId(userId).stream().map(e -> new BankAccountRow(
@@ -158,7 +179,8 @@ public class FinancialDataQueryService {
                 enumName(e.getConfirmationStatus()),
                 e.getActive(),
                 enumName(e.getPurpose()),
-                e.getOriginCashflowId()
+                e.getOriginCashflowId(),
+                e.getName()
         )).toList();
         var autoTransfers = autoTransferRepository.findAllOwnedByUserId(userId).stream().map(e -> new AutoTransferRow(
                 e.getId(),
@@ -171,7 +193,9 @@ public class FinancialDataQueryService {
                 e.getStartDate(),
                 e.getEndDate(),
                 enumName(e.getStatus()),
-                enumName(e.getRuleStatus())
+                enumName(e.getRuleStatus()),
+                e.getScheduledOrgCode(),
+                e.getDestinationAccountKey()
         )).toList();
         var savingsContracts = savingsContractRepository.findAllOwnedByUserId(userId).stream().map(e -> new SavingsContractRow(
                 e.getId(),
@@ -204,7 +228,9 @@ public class FinancialDataQueryService {
                 e.getProductId(),
                 e.getMaturityPayoutAmount(),
                 e.getMaturityPayoutDate(),
-                e.getMaturityPayoutStatus()
+                e.getMaturityPayoutStatus(),
+                e.getInstitutionCode(),
+                e.getSourceAccountKey()
         )).toList();
         var savingsBenefitProgress = savingsBenefitProgressRepository.findAllOwnedByUserId(userId).stream().map(e -> new SavingsBenefitProgressRow(
                 e.getId(),
@@ -551,29 +577,9 @@ public class FinancialDataQueryService {
                 e.getTermsVersion(),
                 e.getConsentExpiresAt()
         )).toList();
-        var fundReservations = fundReservationRepository.findAllOwnedByUserId(userId).stream().map(e -> new FundReservationRow(
-                e.getId(),
-                e.getAccountId(),
-                e.getPlannedCashflowId(),
-                e.getReservationKey(),
-                enumName(e.getPurpose()),
-                e.getReservedAmount(),
-                e.getRemainingAmount(),
-                enumName(e.getStatus()),
-                enumName(e.getSourceType()),
-                e.getEvidenceJson(),
-                e.getAsOf()
-        )).toList();
-        var allocationItemFundings = allocationItemFundingRepository.findAllOwnedByUserId(userId).stream().map(e -> new AllocationItemFundingRow(
-                e.getId(),
-                e.getItemId(),
-                e.getReservationId(),
-                e.getSourceItemId(),
-                e.getAmount(),
-                e.getConsumedAmount(),
-                e.getReleasedAmount(),
-                e.getCreatedAt()
-        )).toList();
+        // Compatibility fields for old wire schema; no persistent or reusable funding.
+        List<FundReservationRow> fundReservations = List.of();
+        List<AllocationItemFundingRow> allocationItemFundings = List.of();
         var productScoreEvidence = productScoreEvidenceRepository.findAllById(securitiesHoldings.stream().map(SecuritiesHoldingRow::scoreEvidenceId).filter(Objects::nonNull).distinct().toList()).stream().map(e -> new ProductScoreEvidenceRow(
                 e.getId(),
                 e.getProductId(),
@@ -644,11 +650,6 @@ public class FinancialDataQueryService {
 
         // 최신 v2.1 참조: 고객 범위와 현재 버전, 공개 점수 근거를 원천과 대조한다.
         assertReferences("payday_setting.living_account_id", paydaySettings.stream().map(PaydaySettingRow::livingAccountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
-        assertReferences("fund_reservation.account_id", fundReservations.stream().map(FundReservationRow::accountId).toList(), bankAccounts.stream().map(BankAccountRow::id).toList());
-        assertReferences("fund_reservation.planned_cashflow_id", fundReservations.stream().map(FundReservationRow::plannedCashflowId).toList(), plannedCashflows.stream().map(PlannedCashflowRow::id).toList());
-        assertReferences("allocation_item_funding.item_id", allocationItemFundings.stream().map(AllocationItemFundingRow::itemId).toList(), allocationItems.stream().map(AllocationItemRow::id).toList());
-        assertReferences("allocation_item_funding.source_item_id", allocationItemFundings.stream().map(AllocationItemFundingRow::sourceItemId).toList(), allocationItems.stream().map(AllocationItemRow::id).toList());
-        assertReferences("allocation_item_funding.reservation_id", allocationItemFundings.stream().map(AllocationItemFundingRow::reservationId).toList(), fundReservations.stream().map(FundReservationRow::id).toList());
         assertReferences("securities_holding.score_evidence_id", securitiesHoldings.stream().map(SecuritiesHoldingRow::scoreEvidenceId).toList(), productScoreEvidence.stream().map(ProductScoreEvidenceRow::id).toList());
         assertReferences("allocation_execution.plan_id", allocationExecutions.stream().map(AllocationExecutionRow::planId).toList(), allocationPlans.stream().map(AllocationPlanRow::id).toList());
         var evidenceById = new HashMap<Long, ProductScoreEvidenceRow>();
@@ -758,15 +759,13 @@ public class FinancialDataQueryService {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "고객 적금의 적용 약정과 우대 실적이 일치하지 않습니다.");
             }
         }
-        rejectFuture(financeConnections.stream().map(FinanceConnectionRow::updatedAt).toList(), dataAsOf);
-        rejectFuture(fundReservations.stream().map(FundReservationRow::asOf).toList(), dataAsOf);
-        rejectFuture(allocationItemFundings.stream().map(AllocationItemFundingRow::createdAt).toList(), dataAsOf);
+        rejectFuture(financeConnections.stream().map(FinanceConnectionRow::updatedAt).toList(), observedAt);
         rejectFuture(allocationPlans.stream().map(AllocationPlanRow::appliedAt).toList(), dataAsOf);
         rejectFuture(allocationExecutions.stream().map(AllocationExecutionRow::acceptedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::requestedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::dataAsOf).toList(), dataAsOf);
         rejectFuture(bankAccounts.stream().map(BankAccountRow::balanceAsOf).toList(), dataAsOf);
-        rejectFuture(paydaySettings.stream().map(PaydaySettingRow::updatedAt).toList(), dataAsOf);
+        rejectFuture(paydaySettings.stream().map(PaydaySettingRow::updatedAt).toList(), observedAt);
         rejectFuture(savingsContracts.stream().map(SavingsContractRow::balanceAsOf).toList(), dataAsOf);
         rejectFuture(loans.stream().map(LoanRow::balanceAsOf).toList(), dataAsOf);
         rejectFuture(loanSchedules.stream().map(LoanScheduleRow::asOf).toList(), dataAsOf);

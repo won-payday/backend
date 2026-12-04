@@ -136,30 +136,6 @@ DO $idx$ BEGIN
 END $idx$;
 DROP TABLE pg_temp.payday_v21_pred_probe;
 
-CREATE TEMP TABLE payday_v21_pred_probe (LIKE public.allocation_item_funding) ON COMMIT DROP;
-CREATE UNIQUE INDEX payday_v21_pred_probe_idx ON pg_temp.payday_v21_pred_probe (item_id, reservation_id) WHERE reservation_id IS NOT NULL;
-DO $idx$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class ix ON ix.oid=i.indexrelid JOIN pg_index e ON e.indexrelid='pg_temp.payday_v21_pred_probe_idx'::regclass JOIN pg_class ex ON ex.oid=e.indexrelid WHERE i.indrelid='public.allocation_item_funding'::regclass AND ix.relname='ux_funding_reservation' AND i.indisunique AND i.indisvalid AND i.indisready AND i.indpred IS NOT NULL AND i.indnkeyatts=2 AND i.indnatts=2 AND (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM unnest(i.indkey::smallint[]) WITH ORDINALITY AS k(num,ord) JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.num)=ARRAY['item_id','reservation_id']::text[] AND NOT i.indnullsnotdistinct AND ix.relam=ex.relam AND i.indclass=e.indclass AND i.indcollation=e.indcollation AND i.indoption=e.indoption AND pg_get_expr(i.indpred,i.indrelid)=pg_get_expr(e.indpred,e.indrelid)) THEN
-    IF to_regclass('public.ux_funding_reservation') IS NOT NULL THEN
-      RAISE EXCEPTION 'Unexpected partial unique index definition: ux_funding_reservation';
-    END IF;
-    CREATE UNIQUE INDEX ux_funding_reservation ON public.allocation_item_funding (item_id, reservation_id) WHERE reservation_id IS NOT NULL;
-  END IF;
-END $idx$;
-DROP TABLE pg_temp.payday_v21_pred_probe;
-
-CREATE TEMP TABLE payday_v21_pred_probe (LIKE public.allocation_item_funding) ON COMMIT DROP;
-CREATE UNIQUE INDEX payday_v21_pred_probe_idx ON pg_temp.payday_v21_pred_probe (item_id, source_item_id) WHERE source_item_id IS NOT NULL;
-DO $idx$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class ix ON ix.oid=i.indexrelid JOIN pg_index e ON e.indexrelid='pg_temp.payday_v21_pred_probe_idx'::regclass JOIN pg_class ex ON ex.oid=e.indexrelid WHERE i.indrelid='public.allocation_item_funding'::regclass AND ix.relname='ux_funding_source_item' AND i.indisunique AND i.indisvalid AND i.indisready AND i.indpred IS NOT NULL AND i.indnkeyatts=2 AND i.indnatts=2 AND (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM unnest(i.indkey::smallint[]) WITH ORDINALITY AS k(num,ord) JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.num)=ARRAY['item_id','source_item_id']::text[] AND NOT i.indnullsnotdistinct AND ix.relam=ex.relam AND i.indclass=e.indclass AND i.indcollation=e.indcollation AND i.indoption=e.indoption AND pg_get_expr(i.indpred,i.indrelid)=pg_get_expr(e.indpred,e.indrelid)) THEN
-    IF to_regclass('public.ux_funding_source_item') IS NOT NULL THEN
-      RAISE EXCEPTION 'Unexpected partial unique index definition: ux_funding_source_item';
-    END IF;
-    CREATE UNIQUE INDEX ux_funding_source_item ON public.allocation_item_funding (item_id, source_item_id) WHERE source_item_id IS NOT NULL;
-  END IF;
-END $idx$;
-DROP TABLE pg_temp.payday_v21_pred_probe;
-
 CREATE TEMP TABLE payday_v21_pred_probe (LIKE public.allocation_approval) ON COMMIT DROP;
 CREATE UNIQUE INDEX payday_v21_pred_probe_idx ON pg_temp.payday_v21_pred_probe (plan_id) WHERE revoked_at IS NULL;
 DO $idx$ BEGIN

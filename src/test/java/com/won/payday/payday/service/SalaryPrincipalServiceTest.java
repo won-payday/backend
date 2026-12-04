@@ -1,7 +1,6 @@
 package com.won.payday.payday.service;
 
 import static com.won.payday.global.domain.FinanceEnums.ClassificationStatus.CONFIRMED;
-import static com.won.payday.global.domain.FinanceEnums.ReservationStatus.ACTIVE;
 import static com.won.payday.global.domain.FinanceEnums.TransactionCategory.SALARY;
 import static com.won.payday.global.domain.FinanceEnums.TransactionDirection.IN;
 import static com.won.payday.payday.dto.SalaryDtos.Eligibility.ELIGIBLE;
@@ -15,9 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
-import com.won.payday.allocation.domain.FundReservation;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
-import com.won.payday.allocation.repository.FundReservationRepository;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -51,66 +48,38 @@ class SalaryPrincipalServiceTest {
     private final BankAccountRepository accounts = mock(BankAccountRepository.class);
     private final PaydaySettingRepository settings = mock(PaydaySettingRepository.class);
     private final AllocationPlanRepository plans = mock(AllocationPlanRepository.class);
-    private final FundReservationRepository reservations = mock(FundReservationRepository.class);
     private final MockMydataService mydata = mock(MockMydataService.class);
     private final VerifiedTransactionReader verifiedTransactions = mock(VerifiedTransactionReader.class);
     private final SalaryPrincipalService service = new SalaryPrincipalService(transactions, accounts, settings, plans,
-            reservations, mydata, verifiedTransactions);
+            mydata, verifiedTransactions);
 
     @Test
-    @DisplayName("입금액·출금가능액·확보금으로 조회와 세션의 동일 원금 상한을 검증한다")
+    @DisplayName("급여 입금액과 출금가능액으로 조회와 세션의 동일 원금 상한을 검증한다")
     void verifiesSharedCapAndUnallocatedAmount() {
         ownedSalary();
         verifiedSalary();
-        var reserved = reservation(9L);
-        when(reservations.findByUserIdAndAccountId(OWNER, ACCOUNT)).thenReturn(List.of(reserved));
 
         var detail = service.get(OWNER, REFERENCE);
         assertEquals(ELIGIBLE, detail.eligibility());
         assertNull(detail.creditedAt());
-        assertEquals(3_050_000L, detail.selectableMaxKrw());
+        assertEquals(3_200_000L, detail.selectableMaxKrw());
         assertEquals(150_000L, service.requirePrincipal(OWNER, REFERENCE, 3_050_000L).unallocatedKrw());
         assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
-                () -> service.requirePrincipal(OWNER, REFERENCE, 3_050_001L)).getErrorCode());
+                () -> service.requirePrincipal(OWNER, REFERENCE, 3_200_001L)).getErrorCode());
     }
 
     @Test
-    @DisplayName("확인된 확보금이 가용액을 초과하면 0원이며 이후의 미확인은 계속 확인한다")
-    void separatesKnownZeroFromUnknownReservations() {
+    @DisplayName("출금가능액이 0원인 경우와 확인되지 않은 경우를 구분한다")
+    void separatesKnownZeroFromUnknownBalance() {
         ownedSalary();
         verifiedSalary();
-        var overdrawn = reservation(9L);
-        when(overdrawn.getReservedAmount()).thenReturn(3_400_000L);
-        when(overdrawn.getRemainingAmount()).thenReturn(3_400_000L);
-        when(reservations.findByUserIdAndAccountId(OWNER, ACCOUNT)).thenReturn(List.of(overdrawn));
-        var detail = service.get(OWNER, REFERENCE);
-        assertEquals(UNAVAILABLE, detail.eligibility());
-        assertEquals(0L, detail.selectableMaxKrw());
-        assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
-                () -> service.requirePrincipal(OWNER, REFERENCE, 1L)).getErrorCode());
-
-        var unknown = reservation(10L);
-        when(unknown.getRemainingAmount()).thenReturn(null);
-        when(reservations.findByUserIdAndAccountId(OWNER, ACCOUNT)).thenReturn(List.of(overdrawn, unknown));
+        var account = accounts.findOwnedById(ACCOUNT, OWNER).orElseThrow();
+        when(account.getWithdrawableAmount()).thenReturn(0L);
+        assertEquals(UNAVAILABLE, service.get(OWNER, REFERENCE).eligibility());
+        assertEquals(0L, service.get(OWNER, REFERENCE).selectableMaxKrw());
+        when(account.getWithdrawableAmount()).thenReturn(null);
         assertEquals(UNCONFIRMED, service.get(OWNER, REFERENCE).eligibility());
         assertNull(service.get(OWNER, REFERENCE).selectableMaxKrw());
-    }
-
-    @Test
-    @DisplayName("같은 예정지출에 확보금이 중복 연결되면 한도를 미확인으로 보류한다")
-    void holdsDuplicatedReservations() {
-        ownedSalary();
-        verifiedSalary();
-        var first = reservation(9L);
-        var second = reservation(9L);
-        when(reservations.findByUserIdAndAccountId(OWNER, ACCOUNT))
-                .thenReturn(List.of(first, second));
-
-        var detail = service.get(OWNER, REFERENCE);
-        assertEquals(UNCONFIRMED, detail.eligibility());
-        assertNull(detail.selectableMaxKrw());
-        assertEquals(ErrorCode.SALARY_LIMIT_UNCONFIRMED, assertThrows(BusinessException.class,
-                () -> service.requirePrincipal(OWNER, REFERENCE, 1L)).getErrorCode());
     }
 
     @Test
@@ -167,15 +136,5 @@ class SalaryPrincipalServiceTest {
                 CONFIRMED, false, 0L, 3_200_000L, 3_200_000L, false, true);
         when(verifiedTransactions.read(OWNER)).thenReturn(
                 new VerifiedTransactionReader.Batch(OWNER, "sync", AS_OF, List.of(decision)));
-    }
-
-    private FundReservation reservation(long cashflowId) {
-        var reserve = mock(FundReservation.class);
-        when(reserve.getStatus()).thenReturn(ACTIVE);
-        when(reserve.getReservedAmount()).thenReturn(250_000L);
-        when(reserve.getRemainingAmount()).thenReturn(250_000L);
-        when(reserve.getPlannedCashflowId()).thenReturn(cashflowId);
-        when(reserve.getAsOf()).thenReturn(AS_OF);
-        return reserve;
     }
 }

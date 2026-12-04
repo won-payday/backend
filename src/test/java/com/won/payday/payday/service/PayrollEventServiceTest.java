@@ -100,7 +100,7 @@ class PayrollEventServiceTest {
                 .when(policy).requireEnabled(NOW);
         var mydata = new MockMydataService(users, mock(FinanceConnectionRepository.class),
                 mock(FinanceAccessRequestRepository.class), jdbc, policy,
-                mock(MockSourceReplay.class), mock(MockAssetReader.class));
+                mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(com.won.payday.member.service.SetupMutationService.class));
         var payroll = new PayrollEventService(receipts, accounts, transactions, mock(PaydaySettingRepository.class),
                 users, mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
         String key = SetupReceipts.keyHash(ID);

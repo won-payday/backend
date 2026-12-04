@@ -2,9 +2,27 @@
 
 > **프론트엔드를 처음 개발하는 분도 이 문서부터 읽어 주세요!** 담당 이슈를 확인하고, 가상 응답(Mock)으로 화면을 먼저 구현한 뒤 실제 서버에 연결하는 방법을 단계별로 안내합니다.
 >
-> 기능·서비스 동작은 **2026/12/02 최종 노션 기획안을 최우선**으로 합니다. 최신 시연 HTML은 화면 디자인 참고용이며 기능이 충돌하면 기획안을 따릅니다. 금융 시연의 기대값은 [독립 검산 시나리오](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116)를 기준으로 합니다.
+> 기능·서비스 동작은 12/03 [단계별 기능 명세](https://docs.google.com/spreadsheets/d/1Gf4Wqilk05Qh7mGK6tSJEo0yVaSzQFUvJO39HcyDdCM/edit?gid=433101#gid=433101), 최종 HTML과 팀 최신 확정 정책을 우선합니다. 금융 시연 기대값은 [독립 검산](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116)을 참고합니다.
 >
-> API 계약 기준: API v0.2.0-review, ERD v2.1, AI v5. API-14/15/19/20의 세션 경로와 API-20/30/31의 변경 경로·응답은 합의 전 제안입니다. 명세 존재·코드 구현·실제 DEV 연동 확인은 서로 다릅니다. 이 가이드는 실제 서버 검증 완료를 보장하지 않습니다. 기획과 API 계약이 다르면 백엔드 담당자에게 알려 주세요. 프론트에서 임의의 요청 필드나 API를 만들지 않습니다.
+> 2026-12-04 · API v0.3.0-review 목표 계약. PR #89 코드 기준 Controller 17개(기관 전용 API-12 포함), 미구현 14개, API-06 폐기. 실제 응답의 완전한 계약 일치·DEV 배포·P01~P05 통합 검증은 별도. 분석 API-14/15/16/18은 기반 구현이며 질문·선택형 회의·선택/수정/적용·실행은 후속 PR. 미구현은 Mock으로 개발.
+
+## 지금 실제 API 연결 가능한 범위 (12/04)
+
+코드 확인 기준: `ebfb051532f2857b5746e5cba76385e4ed627689`. 목표 계약의 경로·필드·타입은 그대로 유지하고, 구현·배포 여부를 분리한다. 현재 공유 DEV의 호출 가능 여부는 미확인이다.
+
+| 구분 | API | 프론트 작업 기준 |
+| --- | --- | --- |
+| Controller 존재 | 01~05, 07~11, 13, 28 | 실제 DEV 응답 확인 후 연결. 실패/미확인과 0을 구분 |
+| 기관 서버 전용 | 12 | FE 직접 호출 금지 |
+| 분석 기반 구현 | 14, 15, 16, 18 | 세션/시작/조회/후보 경로 존재. 전체 AI 흐름 및 성공 후보 실검증 미완료; 성공 화면은 Mock |
+| 목표 계약만 존재 | 17, 19~27, 29~32 | Mock 유지; 후속 PR에서 연결 |
+| 폐기 | 06 | 호출 금지 |
+
+- `Run.opinions`은 목표 필수 배열이지만 현재 Java 응답에 없음. Mock은 배열을 제공하고 실제 응답 누락 시 화면은 빈 배열로 안전하게 표시한다. 누락을 회의 완료로 해석하지 않는다.
+- `Issue.shortfallKrw`는 목표 필드이며 실제 REST 미구현. 금융 준비 내부의 부족액 계산과 구분한다. FE가 임의 부족액을 산출하지 않는다.
+- 자동 처리 예정분은 KEEP으로 별도 직접 실행하지 않는다. 직접 거래의 ESTIMATED/CONDITIONAL은 계획 검산이며 실행 가능 확정이 아니다.
+- 분석 `runId`와 최종 적용 후 `planId`를 구분한다. 이미 확정된 같은 급여 재분석/재적용 금지. 고객이 요청한 상대 의견만 생성하는 방식은 목표 계약이며 현재 고정 회의 코드와 다르다.
+- 합성 정상 성공 JSON은 UI 전용. 신규 P01~P05 통합 회귀는 재검증 중이며 CI 성공, 실제 DEV 배포와 별도로 표시한다.
 
 ## 목차
 
@@ -29,7 +47,7 @@
 | 신영 | 기존 로그인·은행 홈·메뉴·약관 [#8](https://github.com/won-payday/frontend/issues/8), 동의서 오류 [#39](https://github.com/won-payday/frontend/issues/39) | [STEP 1](#step-1-로그인-및-서비스-진입) · [STEP 2](#step-2-금융정보-연결) |
 | 은비 | 서비스 소개·기관 연결 [#42](https://github.com/won-payday/frontend/issues/42), 자산·최초 설정 [#43](https://github.com/won-payday/frontend/issues/43) | [STEP 1](#step-1-로그인-및-서비스-진입) · [STEP 2](#step-2-금융정보-연결) · [STEP 3](#step-3-자산-조회-및-최초-설정) |
 | 은비 | 대시보드·생활비·캘린더·이력 [#9](https://github.com/won-payday/frontend/issues/9), 시연 초기화 [#35](https://github.com/won-payday/frontend/issues/35) | [STEP 10](#step-10-대시보드캘린더배분-이력) |
-| 낙준 | 공통 UI/API 기반 [#7](https://github.com/won-payday/frontend/issues/7), 급여 확인·원금 [#26](https://github.com/won-payday/frontend/issues/26), 분석·질문 [#10](https://github.com/won-payday/frontend/issues/10), 9턴 회의 [#44](https://github.com/won-payday/frontend/issues/44) | [STEP 4](#step-4-급여-확인-및-배분할-금액-선택) ~ [STEP 6](#step-6-푸딩위비두지-회의) |
+| 낙준 | 공통 UI/API 기반 [#7](https://github.com/won-payday/frontend/issues/7), 급여 확인·원금 [#26](https://github.com/won-payday/frontend/issues/26), 분석·질문 [#10](https://github.com/won-payday/frontend/issues/10), 클릭형 회의 [#44](https://github.com/won-payday/frontend/issues/44) | [STEP 4](#step-4-급여-확인-및-배분할-금액-선택) ~ [STEP 6](#step-6-푸딩위비두지-회의) |
 | 낙준 | 선택·수정·적용 [#45](https://github.com/won-payday/frontend/issues/45), 승인·모의 실행 [#27](https://github.com/won-payday/frontend/issues/27) | [STEP 7](#step-7-배분안-비교-및-선택) ~ [STEP 9](#step-9-최종-적용-고객-승인-및-모의-실행) |
 | 루비 · 프론트 공통 | 개발/배포 환경 [#6](https://github.com/won-payday/frontend/issues/6), 전체 연동 [#28](https://github.com/won-payday/frontend/issues/28) | [2장](#2-프론트-실행-및-mock-사용-방법), [7장](#7-개발-완료-전-체크리스트) |
 
@@ -57,7 +75,7 @@
 | 코드 구현 | 기능 코드가 저장소에 있음 | 배포·접속 환경 확인. 구현만으로 실제 연동 완료 아님 |
 | 실제 DEV 확인 | DEV에서 실제 요청과 응답을 확인함 | 정상/오류 화면 및 결과를 기록 |
 
-각 API의 현재 상태는 아래 STEP의 관련 백엔드 이슈, [팀 논의 사항](DECISIONS.md) 및 실제 DEV 응답으로 확인하세요. **12/2 현재 문서의 계약을 실제 호출 성공으로 간주하지 않습니다.** 자세한 연동 결과는 [#28](https://github.com/won-payday/frontend/issues/28)에 기록합니다.
+각 API의 현재 상태는 아래 STEP의 관련 백엔드 이슈, [팀 논의 사항](DECISIONS.md) 및 실제 DEV 응답으로 확인하세요. **목표 계약을 실제 호출 성공으로 간주하지 않습니다.** 자세한 연동 결과는 [#28](https://github.com/won-payday/frontend/issues/28)에 기록합니다.
 
 ---
 
@@ -189,23 +207,24 @@ function AssetSummary({ amountKrw }: AssetViewProps) {
 
 ### 2-3. 우리가 사용하는 시연 고객 데이터
 
-기획안의 숫자는 설명용 가상 예시입니다. **실제 금융 시연 기대값은 [독립 검산 시나리오](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116)**, 원천 자료는 기존 구축 데이터인 [Seed v2.1의 P01](https://github.com/won-payday/backend/blob/86debdae2df12c187e3076b14fdf2c0dbbbd277e/docs/seed/v2.1/customer/customer_seed.json)을 참고합니다. 화면용 합성 성공 응답과 구분합니다. 현재 API JSON은 같은 P01의 v1.1 원천을 바탕으로 만들었으며, v2.1은 그 금융 수치를 보존하고 로그인 ID·확보금 등 구조를 추가한 버전입니다.
+기획안의 숫자는 설명용 가상 예시입니다. **실제 금융 시연 기대값은 [독립 검산 시나리오](https://docs.google.com/spreadsheets/d/1ro8j6A5Z97ZHQNy4pKDMZrVyMqScQaqyo8TqqXtM9lI/edit?gid=260116#gid=260116)**, 원천 자료는 기존 구축 데이터인 [Seed v2.1의 P01](https://github.com/won-payday/backend/blob/9a7edcf8d74fa31a3624f6e5f3481a761ff2f1cd/docs/seed/v2.1/customer/customer_seed.json)을 참고합니다. 화면용 합성 성공 응답과 구분합니다. 현재 #88의 정상 시연 5인 원천과 독립 검산을 기준으로 예시를 갱신했습니다.
 
 | 항목 | P01 원천 기준 |
 | --- | ---: |
-| 데이터 기준일 / 다음 급여일 | 2026-11-25 / 2026-12-24 |
+| 데이터 기준일 / 다음 급여일 | 2026-11-25 / 2026-12-25 |
 | 이번 월급 | 3,200,000원 |
 | 급여 계좌 잔액 | 3,450,000원 |
 | 기타 은행 계좌 잔액 | 5,350,000원 |
 | 기존 생활비 기준액 | 1,250,000원 |
 | 대출 상환 예정액 | 500,000원 |
 | 유지 예정 적금 | 300,000원 |
-| 이미 확보한 적금 자금 | 250,000원 |
+| 입금 전 잔액(계산 제외) | 250,000원 |
+| 필수 배분 합계 / 선택 예산 | 2,050,000원 / 1,150,000원 |
 | 총 금융자산 / 대출 원금 잔액 | 23,200,000원 / 85,000,000원 |
 
 [기초 금액 JSON](examples/p01-baseline.json)과 [원천 선별 JSON](examples/p01-source-facts.json)은 데이터를 확인하기 위한 참고 파일입니다. 화면 응답 JSON과 구조가 다르므로 API의 응답처럼 사용하지 않습니다.
 
-> **중요:** 아직 최신 금융 계산과 AI 호출을 실행하지 않았습니다. 세 배분안은 P01을 이용한 화면 테스트 초안이며 선택·승인·실행할 수 없습니다. 생활비 계좌 선택, 알림 동의 등은 새로 고객이 설정할 내용이지 기존 P01의 확정값이 아닙니다. 시연 로그인 ID는 P01이며 Seed 비밀번호는 비활성 상태라 실제 로그인이 성공한다는 뜻도 아닙니다. 성공 흐름 테스트는 별도의 명시적인 테스트용 가정으로 작성하고 실제 검증 결과와 섞지 않습니다.
+> **중요:** 아직 최신 금융 계산과 AI 호출을 실행하지 않았습니다. 세 배분안은 P01을 이용한 화면 테스트 초안이며 선택·승인·실행할 수 없습니다. 생활비 계좌 선택, 알림 동의 등은 새로 고객이 설정할 내용이지 기존 P01의 확정값이 아닙니다. 시연 로그인 ID는 활성화 시 payday, payday02~payday05입니다. Seed 계정은 비활성 상태이며 실제 로그인/온보딩은 별도 검증합니다. 성공 흐름 테스트는 별도의 명시적인 테스트용 가정으로 작성하고 실제 검증 결과와 섞지 않습니다.
 
 ---
 
@@ -223,7 +242,7 @@ flowchart TD
     E --> F["AI 분석 및 필요한 질문"]
     F --> G{"세 후보 모두 VALID?"}
     G -->|아니오| X["실패 사유 · 재분석 또는 종료"]
-    G -->|예| M["읽기 전용 9턴 회의"]
+    G -->|예| M["첫 발표 3개 → 선택 의견"]
     M --> H["배분안 비교 · 선택"]
     H --> I["선택 원안 확인 · 필요하면 수정"]
     I --> P["최종 적용 · 영구 ID 발급"]
@@ -341,12 +360,12 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 - 등급 기준표 화면은 `PAYDAY_RULE`이면 '페이데이 기준', `OFFICIAL`이면 '공식 등급'으로 출처를 구분해 주세요.
 
 **#17/#18 연동 순서**
-1. API-05의 실제 accountRef를 사용해 급여·생활비 계좌를 선택합니다. 같은 계좌도 허용됩니다. 회사명·급여일·알림 여부를 입력하여 API-07 저장; 휴일 이동 미확정은 UNKNOWN입니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다.
+1. API-05의 실제 accountRef를 사용해 급여·생활비 계좌를 선택합니다. 같은 계좌도 허용됩니다. 회사명·급여일·알림 여부를 입력하여 API-07 저장; 급여일 1~31일, 월말 보정. 시연 CALENDAR_DAY를 명시합니다. 알림 미동의는 notifications=false로 저장해도 설정을 완료할 수 있습니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다.
 2. API-08이 반환한 scheduleId와 transactionId를 사용합니다(예시 JSON ID나 DB PK를 직접 만들지 않습니다). 미확인 정기 금액은 null이며 0원으로 표시하지 않습니다. '잘 모르겠어요'는 API-10 category=UNKNOWN; 원거래는 유지되고 예측에서만 제외합니다.
-   - **API 변경(12/02, #17):** `needsClassification[]`에 출금 통장 `accountRef`(카드 이용은 null), 매월 반복일 `recurringDay`(반복이 아니면 null), 먼저 보여줄 선택지 `candidateCategories`가 추가됩니다. 화면 문구는 "출금 통장 / 받는 분(`label`) / 매월 N일 · 반복 또는 거래일(`date`)"로 구성하고, '잘 모르겠어요'(UNKNOWN)는 항상 마지막에 덧붙입니다. 선택지에 없는 분류도 API-10으로 보낼 수 있습니다.
-3. 정기지출 편집은 API-09에 changes 배열 및 Idempotency-Key를 전달합니다. 모든 목적(생활비 LIVING, 저축투자 SAVING_INVESTMENT, 대출 DEBT, 카드대금 CARD, 기타 OTHER)의 추가·수정·비활성화를 지원합니다. BANK/CARD와 API-05의 본인 출금계좌를 지정하고, CARD의 dueDay는 카드 사용일이 아닌 결제계좌에서 돈이 빠져나갈 예상일입니다. 기존 기관 일정은 API-08의 scheduleId를 그대로 사용하여 수정합니다. sourceType=MOCK_SOURCE/CUSTOMER_INPUT/CUSTOMER_OVERRIDE로 표시를 구분하고 sourceAmountKrw/sourceExpectedProcessingDate가 있으면 원천 정보도 함께 안내합니다. 실제 약정·청구를 바꾸는 기능은 아닙니다. 원천 일정의 종류는 유지합니다. sourceType 등 응답 전용 필드는 changes에 보내지 않습니다.
-   - **API 변경(12/02, #17):** 기존 `counterpartyLabel` 하나에 담던 이름을 **세부 항목 `itemType`(필수) · 항목명 `itemName`(필수) · 받는 분·거래처 `counterpartyLabel`(선택)**으로 나눕니다. 화면의 "정기지출 항목" 선택값을 `itemType`으로, "기타 항목명" 또는 항목 이름을 `itemName`으로, "받는 분·거래처"를 `counterpartyLabel`로 보냅니다. 항목과 목적의 짝은 생활비(LIVING): RENT 월세·MAINTENANCE_FEE 관리비·GAS 도시가스·ELECTRICITY 전기요금·WATER 수도요금·TELECOM 통신비·INSURANCE 보험료·LIVING_TRANSFER 정기 생활비·LIVING_OTHER 기타 / 카드대금(CARD): CARD_BILL / 저축·투자(SAVING_INVESTMENT): SAVINGS_AUTO_DEPOSIT 적금 자동납입·SECURITIES_TRANSFER 증권계좌 정기이체·SAVING_INVESTMENT_OTHER 기타 / 대출상환(DEBT): LOAN_INSTALLMENT 약정 원리금·DEBT_OTHER 기타 / 기타(OTHER): OTHER입니다. 짝이 맞지 않으면 422 INVALID_SCHEDULE입니다. 기존 기관 일정을 수정할 때는 API-08이 준 `itemType`을 그대로 보냅니다.
-   - API-08 응답의 `itemType`은 세부 항목을 지정하지 않은 기존 데이터(시연 Seed의 월세·통신비 등)에서 null입니다. 이때는 `purpose` 그룹의 '기타'로 보여 주고, 고객이 저장하면 선택한 항목이 기록됩니다. 금융기관 원천 일정의 `counterpartyLabel`은 null입니다.
+   - API-10은 거래별 `candidateCategories`를 선택지로 표시합니다. 고정 저축·투자, 대출, 중복 이체 분류도 서버가 제시하면 선택할 수 있습니다.
+3. API-08의 `institutionSchedules`를 정기지출 위에 조회 전용으로 표시합니다. 해당 ID는 API-09에 보내지 않습니다. `schedules`의 생활비(LIVING)만 추가·수정합니다. 받는 분·거래처는 선택이며 미입력은 null(화면에서 '미입력')입니다. 이전에 등록된 제한 목적의 고객 설정은 비활성화할 수 있습니다.
+   - 신규 편집 선택지는 월세·관리비·도시가스·전기요금·수도요금·통신비·보험료·정기 생활비·생활비 기타(`LIVING`)입니다. 기타 생활비는 LIVING_OTHER로 등록합니다. 카드대금·적금 자동납입·증권계좌 정기이체·약정 원리금·저축투자 기타·대출상환 기타는 추가 선택지에서 제외합니다.
+   - API-08 응답의 `itemType`은 세부 항목을 지정하지 않은 기존 데이터(시연 Seed의 월세·통신비 등)에서 null입니다. 이때는 `purpose` 그룹의 '기타'로 보여 주고, 고객이 저장하면 선택한 항목이 기록됩니다. 금융기관 원천 일정의 `counterpartyLabel`은 null입니다. 기존 `itemType=null` 일정의 비활성화는 `scheduleId`, `active:false`, `itemType:null`과 기존 조회값 그대로 전송합니다. 신규/활성 수정에는 세부 항목 필수이며 임의 분류는 금지합니다.
    - 사용자가 새로 같은 지출을 등록하는 것은 허용합니다(각각 계산). 새 등록은 새 키, 응답 유실에는 원래 키와 동일 내용. 같은 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT입니다.
    - expectedProcessingDate와 certainty를 함께 표시합니다. 지정 날짜가 해당 월에 없으면 말일로 보정하며 휴일 규칙을 모르는데 실제 처리일로 확정하지 않습니다.
    - 422 INVALID_SCHEDULE: 항목·항목명·금액·납부일(1~31일)·결제계좌·목적을 확인하고 수정하도록 안내합니다. 409 EXPENSE_CONFLICT: 이미 납부/확보/적용된 고객 지급 건 또는 원천 상태를 확인합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다.
@@ -381,7 +400,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 급여 알림 또는 대시보드에서 급여 확인 | API-13 · `GET /salaries/{salaryId}` | `creditedDate`, `creditedAt`, `amountKrw`, `selectableMaxKrw`, `eligibility`, `existingPlanId` |
 | 이번 월급 중 배분할 금액 확정 | API-14 · `POST /runs` | `runId`, `planVersion`, `principalKrw`, `expiresAt` |
 
-등록 회사·급여일과 대조하여 서버가 급여로 확인한 입금만 대상으로 합니다. 월급 입금액과 실제로 선택 가능한 금액은 다를 수 있습니다. 고객은 일부만 선택할 수 있고, 나누지 않은 금액은 급여통장에 남아 생활비 재원에 한 번만 반영됩니다. 출장비·성과급·일반 송금·별도 목돈 등록·특별 지출 사전 입력은 이번 범위가 아닙니다. `selectableMaxKrw`가 null이면 한도를 모르는 상태입니다. 서버가 배분 가능 여부를 확인하기 전 승인 가능한 금액으로 표시하지 않습니다. 이미 적용 계획이 있으면 `existingPlanId`로 기존 계획을 확인합니다. `creditedDate`는 실제 입금 날짜, `creditedAt`은 필수 응답 키입니다. 원천 시각이 없으면 null입니다. OpenAPI의 P01 입력 기반 예시는 날짜만 제공된 경우이며, 합성 Seed에 들어 있는 모의 시각을 실제 은행 시각으로 표시하지 않습니다.
+등록 회사·급여일과 대조하여 서버가 급여로 확인한 입금만 대상으로 합니다. 월급 입금액과 실제로 선택 가능한 금액은 다를 수 있습니다. 고객은 일부만 선택할 수 있고, 나누지 않은 금액은 급여통장에 남고 생활비·선택 예산·배분 계산에는 반영하지 않습니다. 입금 전 잔액과 만기금 등 월급 외 유입도 제외합니다. 출장비·성과급·일반 송금·별도 목돈 등록·특별 지출 사전 입력은 이번 범위가 아닙니다. `selectableMaxKrw`가 null이면 한도를 모르는 상태입니다. 서버가 배분 가능 여부를 확인하기 전 승인 가능한 금액으로 표시하지 않습니다. 이미 적용 계획이 있으면 `existingPlanId`로 기존 계획을 확인합니다. `creditedDate`는 실제 입금 날짜, `creditedAt`은 필수 응답 키입니다. 원천 시각이 없으면 null입니다. OpenAPI의 P01 입력 기반 예시는 날짜만 제공된 경우이며, 합성 Seed에 들어 있는 모의 시각을 실제 은행 시각으로 표시하지 않습니다.
 
 예를 들어 고객이 P01의 월급 전체를 배분하겠다고 선택하는 요청 형식은 다음과 같습니다. 실제 접수 가능 여부는 서버가 판단합니다.
 
@@ -445,12 +464,12 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 
 **담당 이슈:** [#44](https://github.com/won-payday/frontend/issues/44)
 
-**화면 흐름:** 세 친구의 검증된 고정안 → 푸딩·위비·두지 소개 3회 → 반박·즉답 3쌍(6회) → 9턴 완료 → 선택. 회의 중 고객 질문이나 배분안 변경은 없습니다.
+**화면 흐름:** 세 후보 검증 → 푸딩·위비·두지 소개 3회 → 선택 가능. 고객이 상대 의견을 열 때만 반박·재반박 생성. 회의 중 금액·조건 고정.
 
-**완료 전 확인:** 발언 순서, 중복 표시 방지, 다시 보기, 미완료 회의의 선택 차단을 확인합니다.
+**완료 전 확인:** 발언 순서, 중복 표시 방지, 다시 보기, 첫 발표 미완료의 선택 차단 및 의견 미요청·실패 시 선택 가능을 확인합니다.
 
 
-별도의 회의 실행 API를 만들거나 프론트에서 AI를 직접 호출하지 않습니다. API-16의 `speeches` 배열에 들어오는 공개 발언을 보여줍니다.
+프론트에서 AI를 직접 호출하지 않습니다. 신규 목표 API-32 `POST /runs/{runId}/opinions`에 `candidateId`, `opponentRole`, `revision`, `factPackVersion`, `planVersion` 및 Idempotency-Key를 보냅니다. 신규 202, 동일 조합 200. API-16의 `opinions`와 `speeches`로 진행·결과를 표시합니다. API-32는 아직 미구현입니다.
 
 | 응답 필드 | 화면에서의 의미 |
 | --- | --- |
@@ -460,7 +479,7 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 | `messageId` | 같은 발언 중복 표시 방지 |
 | `stage` | 첫 입장(OPENING), 상대 입장 질문(CHALLENGE), 직전 질문 답변(REPLY) |
 
-세 후보 모두 동일 공통 자료 버전으로 VALID일 때만 MEETING 단계에 진입합니다. 고정 9턴 발언을 seq 순서로 표시하고 같은 messageId는 중복 추가하지 않습니다. OPENING은 참조 없음, CHALLENGE는 상대 OPENING, REPLY는 직전 CHALLENGE를 참조합니다. 회의는 읽기 전용이며 금액·조건은 바뀌지 않습니다. 기본 모델 호출은 공통 1회+준비 3회+회의 9회=13회(추가 질문/재시도 제외)입니다. 최신 기획안의 발언 길이 기준은 소개 90자 이하, 반박 85자 이하, 즉답 80자 이하입니다. **현재 API v0.2.0-review는** OPENING 90자 이하, CHALLENGE/REPLY 줄바꿈(\n) 포함 60~120자, 비어 있지 않은 3~4줄로 규정하여 차이가 있습니다. 백엔드가 기획안 우선으로 계약·프롬프트·검증 기준을 맞춰야 하는 사항이며 이 가이드에서 API 스키마를 변경하지 않습니다. 프론트 말풍선은 서버 발언의 줄바꿈을 보존하고 임의로 자르지 않습니다.
+같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. `messageId` 중복 표시 방지, `seq` 순서. 의견 대상은 `Opinion.candidateId`, 상대는 `opponentRole`, 발언자는 `Speech.role`입니다. 첫 발표 완료 시 READY, 의견 상태는 별도로 관리합니다. 자료 버전 변경 시 이전 결과는 버립니다.
 
 **화면 테스트 자료:** [meeting.json](examples/meeting.json)
 
@@ -468,7 +487,7 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 
 **담당 이슈:** [#45](https://github.com/won-payday/frontend/issues/45)
 
-**화면 흐름:** 9턴 회의 완료 후 서버가 선택을 허용하면 세 안 비교 → 한 친구 선택. 각 안은 고객이 고른 배분 원금 전액에 대한 독립적인 대안입니다.
+**화면 흐름:** 첫 발표 3개 완료 후 서버가 선택을 허용하면 세 안 비교 → 한 친구 선택. 각 안은 고객이 고른 배분 원금 전액에 대한 독립적인 대안입니다.
 
 **완료 전 확인:** 세 안 모두 VALID/selectable=true인지 확인하고 미검증 P01 후보를 선택 가능한 실제 응답으로 사용하지 않습니다.
 
@@ -488,13 +507,7 @@ P01 예시에서 '기존 납입 계획 유지'를 선택했을 때 API-17에 보
 | `hypotheticalPurchaseScore` | 가상 매수 시 예상 구성의 내부 지표. 실제 매수 후 지표가 아니며, 실제 매수 완료로 표시하지 않습니다. |
 | `validationStatus`, `selectable`, `issues` | 검증 결과, 선택 가능 여부, 제한 사유 |
 
-**금액 세 가지를 구분해 주세요.** 예를 들어 P01은 기존 적금 확보금 250,000원과 유지 예정 납입액 300,000원이 있습니다.
-
-- `amountKrw`: 이번 월급에서 새로 배정할 금액. 화면 예시에서는 50,000원.
-- `existingFundingKrw`: 기존에 확보한 돈. 화면 예시에서는 250,000원.
-- `executionTotalKrw`: 실제 실행할 총액. 최신 계산·조건 검증 전에는 null.
-
-기존 확보금을 월급에서 다시 빼거나 신규 배정액 합계에 더하지 않습니다. 실제 실행 총액은 서버가 확정합니다. API-18 정상 응답은 세 성향 후보 모두 VALID/selectable=true이고 9턴 회의도 완료된 경우입니다. 하나라도 실패하거나 회의가 미완료면 409로 비교·선택을 차단합니다. P01 화면 Mock은 모두 selectable=false이며 API-18 성공 응답으로 사용하지 않습니다. API-19는 URL의 runId와 본문의 candidateId, revision, factPackVersion, planVersion을 사용합니다. 본문에 runId를 중복 보내지 않습니다. 선택 결과는 Session이며 영구 계획이 아닙니다.
+**배분액과 직접 실행액을 구분해 주세요.** P01은 이번 급여에서 적금 자동납입 300,000원 전액을 배정합니다. `amountKrw=300000`, `timing=KEEP`, `executionTotalKrw=null`(기관 자동 처리분). 추가 적금은 별도 NOW/WAIT 행입니다. 카테고리별 금액은 합산하되 직접 실행은 KEEP 제외. `existingFundingKrw`는 호환용 0 고정, 사용하지 않습니다. 이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행. API-18/19는 세 VALID·첫 발표 3개 완료 후 가능. P01 Mock은 selectable=false. API-19는 runId 경로와 candidateId/revision/factPackVersion/planVersion 본문을 사용합니다.
 
 **화면 테스트 자료:** [candidates.json](examples/candidates.json)
 
@@ -534,7 +547,7 @@ API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방
 
 API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source를 보냅니다. 원안은 CANDIDATE이며 previewId를 생략하고, 수정안은 PREVIEW와 최신 previewId를 보냅니다. [합성 요청/응답 예시](examples/contract-success.json)를 참고하세요.
 
-적용 성공(200)은 실제 planId, version(최초 1), READY_FOR_CONFIRMATION을 반환합니다. 이후 /plans 호출에는 반환된 실제 Plan.planId를 사용하며, 임시 세션 화면 상태를 폐기하고, 이전 후보·대화·미리보기를 버립니다. 네트워크 응답 유실 시 원래 runId와 동일한 본문으로만 재전송합니다. 서버가 같은 적용 요청의 현재 결과를 반환합니다. 409이면 최신 상태를 확인하고, 404 RUN_NOT_AVAILABLE이면 만료/삭제된 세션을 다시 사용하지 않습니다. 적용 전 취소는 API-31 `DELETE /runs/{runId}`를 호출합니다. 기존 영구 계획에는 영향이 없습니다. 성공·부분 성공/PENDING/UNKNOWN/재원 의존성 계획의 전체 재적용은 차단됩니다.
+적용 성공(200)은 실제 planId, version(최초 1), READY_FOR_CONFIRMATION을 반환합니다. 이후 /plans 호출에는 반환된 실제 Plan.planId를 사용하며, 임시 세션 화면 상태를 폐기하고, 이전 후보·대화·미리보기를 버립니다. 네트워크 응답 유실 시 원래 runId와 동일한 본문으로만 재전송합니다. 서버가 같은 적용 요청의 현재 결과를 반환합니다. 409이면 최신 상태를 확인하고, 404 RUN_NOT_AVAILABLE이면 만료/삭제된 세션을 다시 사용하지 않습니다. 적용 전 취소는 API-31 `DELETE /runs/{runId}`를 호출합니다. 기존 영구 계획에는 영향이 없습니다. 같은 급여에 이미 확정된 계획은 재분석·재적용할 수 없습니다. 동일 적용 요청 재전송은 기존 결과를 반환합니다.
 
 #### 승인 및 항목별 모의 실행
 
@@ -740,7 +753,7 @@ Session.planVersion/Run.planVersion은 기존 적용 업무 버전(최초 0), Pl
 | 기타 404 / 500 / 503 | 대상 없음 또는 일시 장애 안내. 알 수 없는 오류 코드도 일반 안내 표시 |
 | 실행 결과 미확인 | 기존 executionId로 결과를 확인합니다. ID를 못 받았으면 원래 키·본문을 재사용합니다. PENDING/UNKNOWN에서는 새로운 키로 실행하지 않습니다. |
 
-Idempotency-Key는 API-02, 03, 09, 11, 14, 15, 17, 20, 21, 22의 요청 헤더에 필요합니다. API-30은 같은 세션 UUID와 동일 적용 요청 지문으로 응답 유실을 처리합니다. 동일 작업의 키 관리, 분석 재시도 제한과 세 후보 검증 실패 처리는 [공통 API 규칙](API_RULES.md) 및 [팀 논의 사항](DECISIONS.md)을 참고합니다. 실제 인증·요청 함수·타임아웃 및 재승인 방식은 구현과 함께 검토하며 임의로 확정하지 않습니다.
+Idempotency-Key는 API-02, 03, 09, 11, 14, 15, 17, 20, 21, 22, 32의 요청 헤더에 필요합니다. API-30은 같은 세션 UUID와 동일 적용 요청 지문으로 응답 유실을 처리합니다. 동일 작업의 키 관리, 분석 재시도 제한과 세 후보 검증 실패 처리는 [공통 API 규칙](API_RULES.md) 및 [팀 논의 사항](DECISIONS.md)을 참고합니다. 실제 인증·요청 함수·타임아웃 및 재승인 방식은 구현과 함께 검토하며 임의로 확정하지 않습니다.
 
 ## 7. 개발 완료 전 체크리스트
 
@@ -844,3 +857,14 @@ AI 결과를 그대로 신뢰하지 말고 실제 브라우저에서 화면을 �
 
 - API-13에서 입금액과 `selectableMaxKrw`를 별도로 표시한다. 한도 `null`과 0원은 각각 미확인·선택 불가로 안내한다. `ALREADY_PLANNED`이면 `existingPlanId`를 사용한다. 상세 응답은 [급여 연동 기준](PAYROLL_IMPLEMENTATION.md)을 참고한다.
 - API-12는 기관 서버 전용이다. API-14에서 같은 원금 검증을 재사용할 수 있으며, 분석 세션 구현은 #21 범위다.
+
+API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함께 보냅니다. `STALE_VERSION`이면 고객이 확인한 금액과 최신 세션을 다시 대조합니다.
+기존 고객 수정안은 `schedules`의 고객 일정 ID를 비활성화 요청에 사용합니다. 연결된 기관 원천은 `institutionSchedules`에 자체 ID로 표시합니다. 고객 수정안의 원천 금액은 비교 표시용입니다.
+
+## 12/03 추가 연동 확인
+
+- 대시보드 currentSalaryId가 null이 아니면 아직 배분하지 않은 확인 급여의 배너 표시. 알림 동의와 독립, 해당 급여 적용 후 숨김. 기존 계획 조회는 계속 가능.
+- 필수금 부족은 Run BLOCKED + issues[].shortfallKrw(원). 조회 실패는 0원으로 처리하지 않음.
+- 금융상품 만기금 등 월급 외 유입은 기존 금융정보/캘린더 표시용; 별도 화면 추가 없음.
+- [의견 요청 Mock](examples/opinion.json), [부족액 Mock](examples/insufficientPrincipal.json). API-32 및 목표 상태는 구현·CI 확인 전 Mock으로 사용.
+- 최종 확인 팝업 및 신규 재승인 UX는 이번 변경 범위 제외. 기존 승인·실행 확인 유지.

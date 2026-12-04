@@ -1,5 +1,5 @@
 """원본 Seed SQL을 최신 v2.1 검토용 스키마와 조회 근거로 투영한다.
-원본 SQL과 금융 금액·날짜·독립 기대값은 보존한다.
+2026-12-03: 초기 목적성 확보금 2건을 제거한 원본 SQL을 투영한다. 정상 시연 P03 급여 인상 및 P05 카드 원천 보완을 포함한다.
 폐기된 목표 비중, 합성 적금 조회 근거, 승인된 합성 카드 청구의 미납 포함 관계를 정합화한다.
 """
 import json
@@ -28,7 +28,7 @@ history_specs = {
 # 12/02 #20 시연 데이터 보완: 기존 확정 청구와 연결 예정 출금에 근거한 네 건만 명시.
 # 금액 일치 자체로 임의 고객의 미납 포함 관계를 추론하는 규칙이 아니다.
 included_unpaid_bills = {
-    "P01-BILL-202612", "P02-BILL-202612", "P03-BILL-202612", "P04-BILL-202612",
+    "P01-BILL-202612", "P02-BILL-202612", "P03-BILL-202612", "P04-BILL-202612", "P05-BILL-202612",
 }
 
 
@@ -103,8 +103,8 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
             break
     elif "Seed count mismatch" in line:
         line = replace_once(
-            line, "count(*) FROM payday_seed_ids) <> 498",
-            "count(*) FROM payday_seed_ids) <> 501",
+            line, "count(*) FROM payday_seed_ids) <> 534",
+            "count(*) FROM payday_seed_ids) <> 537",
         )
     result.append(line)
 
@@ -136,6 +136,18 @@ for key in sorted(included_unpaid_bills):
             or flow["source_kind"] != "CARD" or flow["direction"] != "OUT"
             or flow["status"] != "SCHEDULED" or flow["certainty"] != "CONFIRMED"):
         raise SystemExit("기존 합성 카드 청구·예정 출금 근거 불일치")
+# 취소일은 JSON 원천과 원본/생성 SQL이 정확히 일치해야 한다.
+canceled_rows = [row for row in tables["card_usage"] if row["_key"].startswith("P05-BILL-")
+                 and row["_key"].endswith("-CANCEL")]
+if len(canceled_rows) != 4:
+    raise SystemExit("P05 취소 원천 건수 불일치")
+for row in canceled_rows:
+    lines = [line for line in output.splitlines() if f"SELECT '{row['_key']}', id FROM inserted;" in line]
+    expected = f"'{row['approval_date']}', '{row['canceled_date']}', {row['amount']}, 'CANCELLED'"
+    if (len(lines) != 1 or "approval_date, canceled_date, amount, status" not in lines[0]
+            or expected not in lines[0] or row["status"] != "CANCELLED"
+            or row["consumption_included"] is not False or not lines[0].endswith(f"SELECT '{row['_key']}', id FROM inserted;")):
+        raise SystemExit("P05 취소일 JSON/SQL 불일치")
 syncs = {row["_key"]: row for row in tables["finance_sync"]}
 deposits = tables["savings_deposit"]
 bank_transactions = tables["bank_transaction"]

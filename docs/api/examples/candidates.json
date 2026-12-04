@@ -37,7 +37,7 @@
             "targetAccountRef": "P01-B001",
             "targetLabel": "추가 여유금",
             "targetRef": null,
-            "amountKrw": 1400000,
+            "amountKrw": 1150000,
             "existingFundingKrw": 0,
             "executionTotalKrw": null,
             "executionDate": null,
@@ -97,16 +97,16 @@
             "targetAccountRef": "P01-B001",
             "targetLabel": "우리자유적금",
             "targetRef": "P01-S-FREE",
-            "amountKrw": 50000,
-            "existingFundingKrw": 250000,
+            "amountKrw": 300000,
+            "existingFundingKrw": 0,
             "executionTotalKrw": null,
             "executionDate": "2026-12-07",
             "deadline": "2026-12-07",
-            "timing": "WAIT",
+            "timing": "KEEP",
             "quoteRef": null,
             "conditions": [
               "화면용 미검증 초안",
-              "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+              "자동납입 예정 300000원 전액 배정; 직접 실행 제외"
             ],
             "effects": [],
             "certainty": "UNKNOWN"
@@ -186,7 +186,7 @@
             "targetAccountRef": "P01-B001",
             "targetLabel": "추가 여유금",
             "targetRef": null,
-            "amountKrw": 400000,
+            "amountKrw": 150000,
             "existingFundingKrw": 0,
             "executionTotalKrw": null,
             "executionDate": null,
@@ -247,16 +247,16 @@
             "targetAccountRef": "P01-B001",
             "targetLabel": "우리자유적금",
             "targetRef": "P01-S-FREE",
-            "amountKrw": 50000,
-            "existingFundingKrw": 250000,
+            "amountKrw": 300000,
+            "existingFundingKrw": 0,
             "executionTotalKrw": null,
             "executionDate": "2026-12-07",
             "deadline": "2026-12-07",
-            "timing": "WAIT",
+            "timing": "KEEP",
             "quoteRef": null,
             "conditions": [
               "화면용 미검증 초안",
-              "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+              "자동납입 예정 300000원 전액 배정; 직접 실행 제외"
             ],
             "effects": [],
             "certainty": "UNKNOWN"
@@ -336,7 +336,7 @@
             "targetAccountRef": "P01-B001",
             "targetLabel": "추가 여유금",
             "targetRef": null,
-            "amountKrw": 400000,
+            "amountKrw": 150000,
             "existingFundingKrw": 0,
             "executionTotalKrw": null,
             "executionDate": null,
@@ -396,16 +396,16 @@
             "targetAccountRef": "P01-B001",
             "targetLabel": "우리자유적금",
             "targetRef": "P01-S-FREE",
-            "amountKrw": 50000,
-            "existingFundingKrw": 250000,
+            "amountKrw": 300000,
+            "existingFundingKrw": 0,
             "executionTotalKrw": null,
             "executionDate": "2026-12-07",
             "deadline": "2026-12-07",
-            "timing": "WAIT",
+            "timing": "KEEP",
             "quoteRef": null,
             "conditions": [
               "화면용 미검증 초안",
-              "P01 기존 확보금 250000원은 신규 원금 합계와 별개"
+              "자동납입 예정 300000원 전액 배정; 직접 실행 제외"
             ],
             "effects": [],
             "certainty": "UNKNOWN"

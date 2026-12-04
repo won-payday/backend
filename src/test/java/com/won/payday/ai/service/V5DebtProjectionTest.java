@@ -318,6 +318,12 @@ class V5DebtProjectionTest {
         assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,fund.remainingAmount()));
         when(cashflow.existingFunds()).thenReturn(List.of());
         assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,0L));
+        // 최신 선택 원금에서는 원천 예약이 있어도 의무의 기존 재원은 0원이다.
+        when(cashflow.selectedPrincipalOnly()).thenReturn(true);
+        assertTrue(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,0L));
+        assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,fund.remainingAmount()));
+        when(cashflow.existingFunds()).thenReturn(List.of(wire));
+        assertFalse(V5DebtProjection.verifiedDebtFunding(data,cashflow,refs,flow,account,0L));
     }
     private void assertRejected(Map<String,Object> result,String requestId,String code) {
         schema.validate("internal/calculation-result",result);

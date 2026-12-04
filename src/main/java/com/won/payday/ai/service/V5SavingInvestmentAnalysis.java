@@ -106,8 +106,125 @@ public class V5SavingInvestmentAnalysis {
                 &&data.savingsDeposits().stream().allMatch(d->sync(data,"BANK-004",d.syncId()));
     }
 
+    /**
+     * 최신 선택 급여 정책: 기존 자동납입의 재원 확보는 필수이며 이자 혜택의 선택 계산과 분리한다.
+     * null은 원천 또는 회차 미확인이다. 조회 실패/누락을 0원으로 대체하지 않는다.
+     */
+    static List<Map<String,Object>> mandatorySavings(FinancialSnapshot data, V5References refs,
+            V5CashflowProjection.Projection cashflow, LocalDate today, LocalDate next, long salaryAccountId) {
+        if (!cashflow.selectedPrincipalOnly() || !cashflow.existingFunds().isEmpty()
+                || !bankComplete(data) || !count(data,"BANK-014",data.autoTransfers().size())
+                || !data.autoTransfers().stream().allMatch(t -> sync(data,"BANK-014",t.syncId()))) return null;
+        var options = new ArrayList<Map<String,Object>>();
+        Set<List<Object>> occurrences = new HashSet<>();
+        Set<Long> checked = new HashSet<>();
+        // 회차가 누락된 활성 적금 이체가 있으면 선택 예산을 확정하지 않는다.
+        for (var transfer : data.autoTransfers()) {
+            if (!"ACTIVE".equals(transfer.status())) continue;
+            var targets = data.savingsContracts().stream()
+                    .filter(c -> c.institutionCode()!=null && c.sourceAccountKey()!=null
+                            && Objects.equals(c.institutionCode(),transfer.scheduledOrgCode())
+                            && Objects.equals(c.sourceAccountKey(),transfer.destinationAccountKey())).toList();
+            if (targets.isEmpty()) continue; // 다른 상품/증권 이체는 기존 별도 검증 경로.
+            if (targets.size()!=1 || !Set.of("VERIFIED","MOCK").contains(Objects.toString(transfer.ruleStatus(),""))
+                    || !"MONTHLY".equals(transfer.cycleCode()) || transfer.cycleDetailCode()==null
+                    || !transfer.cycleDetailCode().matches("[0-9]{1,2}") || transfer.startDate()==null) return null;
+            int nominalDay=Integer.parseInt(transfer.cycleDetailCode());
+            if (nominalDay<1 || nominalDay>31) return null;
+            var contract=targets.getFirst();
+            for (YearMonth m=YearMonth.from(today); !m.isAfter(YearMonth.from(next)); m=m.plusMonths(1)) {
+                LocalDate nominal=m.atDay(Math.min(nominalDay,m.lengthOfMonth()));
+                if (nominal.isBefore(today) || !nominal.isBefore(next)
+                        || nominal.isBefore(transfer.startDate()) || transfer.endDate()!=null && nominal.isAfter(transfer.endDate())) continue;
+                var rows=data.plannedCashflows().stream().filter(f -> Objects.equals(f.autoTransferId(),transfer.id())
+                        && Objects.equals(f.scheduledDate(),nominal) && !"CANCELLED".equals(f.status())).toList();
+                if (rows.size()!=1 || !Objects.equals(rows.getFirst().savingsContractId(),contract.id())
+                        || rows.getFirst().expectedProcessingDate()==null) return null;
+            }
+        }
+        for (var obligation : cashflow.optionalSavings()) {
+            String flowRef=(String)obligation.get("obligation_ref");
+            var matches=data.plannedCashflows().stream().filter(f -> Objects.equals(flowRef,refs.ref("flow",f.id()))).toList();
+            if (matches.size()!=1) return null;
+            var flow=matches.getFirst();
+            if (!checked.add(flow.id()) || !"AUTO_TRANSFER".equals(flow.sourceKind()) || !"OUT".equals(flow.direction())
+                    || !"SCHEDULED".equals(flow.status()) || flow.autoTransferId()==null || flow.savingsContractId()==null
+                    || flow.expenseScheduleId()!=null || flow.loanScheduleId()!=null || flow.cardBillId()!=null
+                    || flow.scheduledDate()==null || flow.expectedProcessingDate()==null
+                    || flow.expectedProcessingDate().isBefore(today) || !flow.expectedProcessingDate().isBefore(next)
+                    || !Set.of("CONFIRMED","ESTIMATED").contains(Objects.toString(flow.certainty(),""))
+                    || flow.processedAt()!=null || flow.matchedTransactionId()!=null
+                    || !Objects.equals(flow.paymentAccountId(),salaryAccountId) || !positive(flow.amount())
+                    || !occurrences.add(List.of(flow.autoTransferId(),flow.scheduledDate()))
+                    || data.transactionMatches().stream().anyMatch(m -> Objects.equals(m.plannedCashflowId(),flow.id())
+                            && !"REJECTED".equals(m.matchStatus()))
+                    || !Objects.equals(number(obligation.get("required_krw")),flow.amount())
+                    || !Objects.equals(number(obligation.get("paid_krw")),0L)
+                    || !Objects.equals(number(obligation.get("existing_funded_krw")),0L)
+                    || !Objects.equals(number(obligation.get("new_required_krw")),flow.amount())
+                    || !Objects.equals(number(obligation.get("due_day")),Long.valueOf(refs.day(flow.expectedProcessingDate())))) return null;
+            var contracts=data.savingsContracts().stream().filter(c -> Objects.equals(c.id(),flow.savingsContractId())).toList();
+            var transfers=data.autoTransfers().stream().filter(t -> Objects.equals(t.id(),flow.autoTransferId())).toList();
+            if (contracts.size()!=1 || transfers.size()!=1) return null;
+            var contract=contracts.getFirst();
+            var transfer=transfers.getFirst();
+            if (!"ACTIVE".equals(contract.status()) || !"SAVINGS".equals(contract.productType())
+                    || contract.institutionCode()==null || contract.sourceAccountKey()==null
+                    || !Objects.equals(contract.institutionCode(),transfer.scheduledOrgCode())
+                    || !Objects.equals(contract.sourceAccountKey(),transfer.destinationAccountKey())
+                    || !Objects.equals(contract.paymentAccountId(),flow.paymentAccountId())
+                    || contract.subscribedAt()==null || flow.scheduledDate().isBefore(contract.subscribedAt())
+                    || contract.maturityDate()==null || !flow.expectedProcessingDate().isBefore(contract.maturityDate())
+                    || !Objects.equals(transfer.sourceAccountId(),flow.paymentAccountId()) || !Objects.equals(transfer.amount(),flow.amount())
+                    || !"ACTIVE".equals(transfer.status()) || !Set.of("VERIFIED","MOCK").contains(Objects.toString(transfer.ruleStatus(),""))
+                    || !"MONTHLY".equals(transfer.cycleCode()) || transfer.startDate()==null
+                    || flow.scheduledDate().isBefore(transfer.startDate())
+                    || transfer.endDate()!=null && flow.scheduledDate().isAfter(transfer.endDate())
+                    || transfer.cycleDetailCode()==null || !transfer.cycleDetailCode().matches("[0-9]{1,2}")) return null;
+            int nominalDay=Integer.parseInt(transfer.cycleDetailCode());
+            if (nominalDay<1 || nominalDay>31 || flow.scheduledDate().getDayOfMonth()!=Math.min(nominalDay,YearMonth.from(flow.scheduledDate()).lengthOfMonth())
+                    || !Objects.equals(obligation.get("target_ref"),refs.ref("saving",contract.id()))
+                    || !Objects.equals(obligation.get("account_ref"),refs.ref("bank",salaryAccountId))) return null;
+            // 완료 납입은 예정 이체로 다시 배정하지 않는다. 연결이 불명확하면 보류한다.
+            if (!historyComplete(data) || data.savingsDeposits().stream().anyMatch(d -> Objects.equals(d.contractId(),contract.id())
+                    && "COMPLETED".equals(d.status()) && "DEPOSIT".equals(d.transactionType())
+                    && "AUTO_TRANSFER".equals(d.transferMethod()) && d.reversalOfId()==null
+                    && d.transactionDate()!=null && (d.transactionDate().equals(flow.scheduledDate())
+                            || d.transactionDate().equals(flow.expectedProcessingDate())))) return null;
+            var evidence=new LinkedHashSet<>(strings(obligation.get("evidence_ids")));
+            evidence.addAll(refs.evidence(refs.ref("transfer",transfer.id()),"MOCK_BANK",
+                    refs.day(flow.scheduledDate()),"conditional","모의 예정 자동이체"));
+            if (evidence.isEmpty() || !refs.evidenceIds().containsAll(evidence)) return null;
+            var option=AnalysisFinancialInputs.option("SAVING_DEPOSIT",refs.ref("bank",salaryAccountId),
+                    flow.amount(),flow.amount(),List.copyOf(evidence));
+            option.put("option_id",AnalysisCandidateVerifier.SCHEDULED_SAVING_PREFIX+flowRef);
+            option.put("target_ref",refs.ref("saving",contract.id()));
+            option.put("obligation_ref",flowRef);
+            option.put("execution_day",refs.day(flow.expectedProcessingDate()));
+            option.put("deadline_day",refs.day(flow.expectedProcessingDate()));
+            option.put("execution_total_krw",flow.amount());
+            option.put("certainty","estimated"); // 금액 확보와 실제 자동이체 처리 성공은 별개다.
+            option.put("conditions",List.of("기존 기관 자동납입 예정액을 확보합니다. 별도 추가 납입을 실행하지 않습니다.",
+                    "실제 처리일·잔액·약정 조건은 실행 전에 재확인합니다."));
+            options.add(option);
+        }
+        // 이번 주기에 살아 있는 적금 예정 지급이 투영에서 사라져 필수액이 줄어드는 것을 막는다.
+        for (var f : data.plannedCashflows()) {
+            if (f.savingsContractId()==null || "CANCELLED".equals(f.status()) || "PAID".equals(f.status())
+                    || !"OUT".equals(f.direction())) continue;
+            if (f.expectedProcessingDate()==null || f.expectedProcessingDate().isBefore(next) && !checked.contains(f.id())) return null;
+        }
+        return List.copyOf(options);
+    }
+
     public Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
                             Map<String,Object> context,V5CashflowProjection.Projection cashflow,long salaryId) {
+        return prepare(scope,data,refs,context,cashflow,salaryId,null);
+    }
+
+    public Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
+                            Map<String,Object> context,V5CashflowProjection.Projection cashflow,long salaryId,
+                            Long finalOptionalBudget) {
         assembler.registerSources(scope,data,refs);
         validateContext(scope,refs,context);
         if(cashflow==null) throw new IllegalStateException("기존 현금흐름 검산 누락");
@@ -193,13 +310,15 @@ public class V5SavingInvestmentAnalysis {
         Long mandatory=cashflow.calculation().baseline().mandatoryNeedKrw();
         Long optional=!cashflow.calculation().unresolved()&&money(budget)&&budget<=salary.amount()
                 &&money(mandatory)&&mandatory<=budget?budget-mandatory:null;
+        optional = boundedOptionalBudget(optional,finalOptionalBudget,cashflow.selectedPrincipalOnly());
         // 현재 설정의 급여 출금계좌와 실제 선택 급여가 일치하는 경우에만 후보 예산을 인정한다.
         if(data.paydaySettings().size()!=1||!Objects.equals(data.paydaySettings().getFirst().salaryAccountId(),salary.accountId())) optional=null;
         List<Map<String,Object>> calculations=new ArrayList<>(),options=new ArrayList<>();
         for(var c:contracts) {
             Long available=Objects.equals(c.source().paymentAccountId(),salary.accountId())
                     ? optionalBudget(data,salary.accountId(),optional,scope.asOf(),today,next,refs,cashflow):null;
-            for(var flow:cashflow.optionalSavings()) {
+            // 최신 경로의 예정 납입은 별도 필수 KEEP 옵션이다. 선택 납입으로 다시 만들지 않는다.
+            for(var flow:cashflow.selectedPrincipalOnly()?List.<Map<String,Object>>of():cashflow.optionalSavings()) {
                 if(!Objects.equals(c.ref(),flow.get("target_ref")))continue;
                 var keep=keepOption(data,refs,context,c,flow,cashflow.existingFunds(),today,next,available);
                 if(keep!=null) addOption(keep,calculations,options);
@@ -438,6 +557,14 @@ public class V5SavingInvestmentAnalysis {
         var comparison=calculator.bonusDifference(deposits,maturity,baseRate,bonusRate,basis,true);
         return comparison.bonusDifference()==null?List.of():List.of(effect("BONUS_INTEREST",comparison.bonusDifference(),
                 comparisonEndDay,"PRE_TAX","conditional",evidence));
+    }
+
+    // 최신 선택 급여 경로는 모든 필수 KEEP을 차감한 서버 예산 없이는 선택 옵션을 생성하지 않는다.
+    static Long boundedOptionalBudget(Long initial,Long finalBudget,boolean selectedPrincipalOnly) {
+        if(initial==null || initial<0) return null;
+        if(finalBudget==null) return selectedPrincipalOnly?null:initial;
+        if(finalBudget<0 || finalBudget>initial) return null;
+        return finalBudget;
     }
 
     private Long optionalBudget(FinancialSnapshot data,Long salaryAccount,Long optional,OffsetDateTime at,

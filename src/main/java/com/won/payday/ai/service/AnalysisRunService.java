@@ -1,0 +1,113 @@
+package com.won.payday.ai.service;
+
+import static com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.BLOCKED;
+import static com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.FAILED;
+
+import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
+import com.won.payday.ai.dto.AnalysisRunDtos.Run;
+import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
+import com.won.payday.ai.prompt.V5PromptRegistry;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.exception.BusinessException;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AnalysisRunService implements AnalysisRunCommands {
+    private static final Issue DISABLED = new Issue(ErrorCode.AI_DISABLED.getCode(), ErrorCode.AI_DISABLED.getMessage(), false);
+    private static final Issue INPUTS_UNVERIFIED = new Issue("ANALYSIS_INPUTS_UNVERIFIED",
+            "공통 재무 자료와 후보 검증에 필요한 계산 기준을 확인할 수 없습니다.", false);
+    private static final Issue WORK_FAILED = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
+            "분석 작업을 처리할 수 없습니다. 다시 시도해 주세요.", true);
+
+    private final AnalysisRunStore store;
+    private final V5PromptRegistry prompts;
+    private final TaskExecutor executor;
+    private final AnalysisFinancialInputs financial;
+    private final AnalysisWorkflow workflow;
+    private final V5ModelGateway model;
+
+    public AnalysisRunService(AnalysisRunStore store, V5PromptRegistry prompts,
+                              @Qualifier("applicationTaskExecutor") TaskExecutor executor,
+                              AnalysisFinancialInputs financial, AnalysisWorkflow workflow, V5ModelGateway model) {
+        this.store = store;
+        this.prompts = prompts;
+        this.executor = executor;
+        this.financial = financial;
+        this.workflow = workflow;
+        this.model = model;
+    }
+
+    @Override
+    public Run start(long owner, UUID id, String key, RunInput input) {
+        // 작업은 세션 및 토큰 커밋 이후 시작한다.
+        var started = store.start(owner, id, key, input);
+        if (started.lease() != null) {
+            try {
+                executor.execute(() -> analyze(started.lease()));
+            } catch (TaskRejectedException rejected) {
+                store.stop(started.lease(), WORK_FAILED, FAILED);
+                return store.get(owner, id);
+            }
+        }
+        return started.response();
+    }
+
+    private void analyze(AnalysisRunStore.Lease firstLease) {
+        var current = new AtomicReference<>(firstLease);
+        try {
+            var work = store.work(firstLease);
+            if (work == null) return;
+            var loaded = financial.load(work);
+            var saved = loaded.aliases();
+            var meeting = work.meeting();
+            if (meeting != null && (!meeting.syncId().equals(loaded.syncId()) || saved == null
+                    || !meeting.asOf().isEqual(saved.asOf()))) meeting = null;
+            if (saved != null && !renew(current, saved, meeting)) return;
+            if (!prompts.activationAllowed()) {
+                store.stop(current.get(), DISABLED, BLOCKED);
+                return;
+            }
+            if (loaded.prepared() == null) {
+                store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
+                return;
+            }
+            var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
+                    request -> model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds()),
+                    () -> {
+                        if (store.work(current.get()) == null) throw new LeaseLost();
+                    },
+                    draft -> {
+                        if (!renew(current, saved, draft)) throw new LeaseLost();
+                    });
+            store.publish(current.get(), loaded.syncId(), saved, result);
+        } catch (AnalysisFinancialInputs.MissingComparisonDate missing) {
+            store.stop(current.get(), new Issue("COMPARISON_END_DATE_REQUIRED",
+                    "비교 종료일 설정을 확인한 뒤 분석을 다시 시작해 주세요.", false), BLOCKED);
+        } catch (LeaseLost obsolete) {
+            // 이전 토큰으로는 결과나 오류도 저장할 수 없다.
+        } catch (BusinessException rejected) {
+            switch (rejected.getErrorCode()) {
+                case AI_DISABLED -> store.stop(current.get(), DISABLED, BLOCKED);
+                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(), WORK_FAILED, FAILED);
+                default -> store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
+            }
+        } catch (RuntimeException unexpected) {
+            store.stop(current.get(), WORK_FAILED, FAILED);
+        }
+    }
+
+    private boolean renew(AtomicReference<AnalysisRunStore.Lease> current, V5References.Saved aliases,
+                          AnalysisWorkflow.Draft draft) {
+        var next = store.checkpoint(current.get(), aliases, draft);
+        if (next == null) return false;
+        current.set(next);
+        return true;
+    }
+
+    private static final class LeaseLost extends RuntimeException {}
+}

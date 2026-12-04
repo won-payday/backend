@@ -5,8 +5,8 @@ import com.won.payday.global.security.CustomerPrincipal;
 import com.won.payday.member.dto.EntryData;
 import com.won.payday.member.dto.LoginData;
 import com.won.payday.member.dto.LoginInput;
-import com.won.payday.member.service.AuthService;
-import com.won.payday.member.service.EntryService;
+import com.won.payday.member.service.CustomerLogin;
+import com.won.payday.member.service.CustomerEntry;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -22,19 +22,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class AuthController {
-    private final AuthService auth;
-    private final EntryService entry;
+    private final CustomerLogin authService;
+    private final CustomerEntry entryService;
 
     @Operation(summary = "모의 고객 ID 로그인")
     @PostMapping("/auth/login")
     public ApiResponse<LoginData> login(@Valid @RequestBody LoginInput input) {
-        return ApiResponse.ok(auth.login(input));
+        return ApiResponse.ok(authService.login(input));
     }
 
     @Operation(summary = "서비스 진입 상태")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/entry")
     public ApiResponse<EntryData> getEntry(@AuthenticationPrincipal CustomerPrincipal customer) {
-        return ApiResponse.ok(entry.getEntry(customer.userId()));
+        return ApiResponse.ok(entryService.getEntry(customer.userId()));
     }
 }

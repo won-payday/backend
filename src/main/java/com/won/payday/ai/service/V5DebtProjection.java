@@ -484,6 +484,10 @@ public class V5DebtProjection {
     static boolean verifiedDebtFunding(FinancialSnapshot data,V5CashflowProjection.Projection cashflow,
             V5References refs,PlannedCashflowRow flow,String accountRef,Long expected) {
         if (!money(expected) || flow==null || accountRef==null) return false;
+        // 선택 급여 정책에서는 원천에 예약이 있더라도 이번 의무를 줄이는 기존 재원으로 인정하지 않는다.
+        // 실제 납부 및 회차 연결은 호출부에서 별도로 검증한다.
+        if (cashflow.selectedPrincipalOnly())
+            return expected == 0L && cashflow.existingFunds().isEmpty();
         String flowRef=refs.ref("flow",flow.id());
         Set<String> seen=new HashSet<>();
         Long total=0L;

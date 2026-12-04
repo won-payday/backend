@@ -166,8 +166,15 @@ public record FinancialSnapshot(
             String confirmationStatus,
             Boolean active,
             String purpose,
-            Long originCashflowId
+            Long originCashflowId,
+            String name
     ) {
+        public ExpenseScheduleRow(Long id, Long paymentAccountId, Long paymentCardId, Long amount, String scheduleType,
+                Integer dayOfMonth, LocalDate expenseDate, LocalDate startDate, LocalDate endDate, String paymentMethod,
+                String sourceType, String confirmationStatus, Boolean active, String purpose, Long originCashflowId) {
+            this(id,paymentAccountId,paymentCardId,amount,scheduleType,dayOfMonth,expenseDate,startDate,endDate,
+                    paymentMethod,sourceType,confirmationStatus,active,purpose,originCashflowId,null);
+        }
         // 기존 독립 생활비 fixture는 목적을 추가하기 전의 생활비 원천이다.
         public ExpenseScheduleRow(Long id, Long paymentAccountId, Long paymentCardId, Long amount, String scheduleType,
                 Integer dayOfMonth, LocalDate expenseDate, LocalDate startDate, LocalDate endDate, String paymentMethod,
@@ -188,8 +195,26 @@ public record FinancialSnapshot(
             LocalDate startDate,
             LocalDate endDate,
             String status,
-            String ruleStatus
-    ) {}
+            String ruleStatus,
+            String scheduledOrgCode,
+            String destinationAccountKey
+    ) {
+        // 이전 단위 검산 호출의 생성자 호환성. 신규 원천 식별자 없이는 자동납입을 인정하지 않는다.
+        public AutoTransferRow(
+                Long id,
+                Long sourceAccountId,
+                Long syncId,
+                Long destinationBankAccountId,
+                Long amount,
+                String cycleCode,
+                String cycleDetailCode,
+                LocalDate startDate,
+                LocalDate endDate,
+                String status,
+                String ruleStatus) {
+            this(id, sourceAccountId, syncId, destinationBankAccountId, amount, cycleCode, cycleDetailCode, startDate, endDate, status, ruleStatus, null, null);
+        }
+    }
 
     public record SavingsContractRow(
             Long id,
@@ -222,8 +247,46 @@ public record FinancialSnapshot(
             Long productId,
             Long maturityPayoutAmount,
             LocalDate maturityPayoutDate,
-            String maturityPayoutStatus
-    ) {}
+            String maturityPayoutStatus,
+            String institutionCode,
+            String sourceAccountKey
+    ) {
+        // 이전 단위 검산 호출의 생성자 호환성. 신규 원천 식별자 없이는 자동납입을 인정하지 않는다.
+        public SavingsContractRow(
+                Long id,
+                Long paymentAccountId,
+                Long syncId,
+                Long appliedTermsId,
+                String productName,
+                String productType,
+                String accumulationType,
+                LocalDate subscribedAt,
+                LocalDate maturityDate,
+                Long balance,
+                Long withdrawableAmount,
+                OffsetDateTime balanceAsOf,
+                BigDecimal appliedBaseRate,
+                BigDecimal reportedOfferedRate,
+                Long reportedCommitAmount,
+                Long reportedMonthlyAmount,
+                Long requiredMonthlyAmount,
+                Long plannedMonthlyAmount,
+                Long monthlyDepositLimit,
+                Boolean additionalDepositAllowed,
+                Boolean catchUpAllowed,
+                Integer lastPaidInCount,
+                Integer missedCount,
+                String taxType,
+                BigDecimal taxRate,
+                String maturityHandling,
+                String status,
+                Long productId,
+                Long maturityPayoutAmount,
+                LocalDate maturityPayoutDate,
+                String maturityPayoutStatus) {
+            this(id, paymentAccountId, syncId, appliedTermsId, productName, productType, accumulationType, subscribedAt, maturityDate, balance, withdrawableAmount, balanceAsOf, appliedBaseRate, reportedOfferedRate, reportedCommitAmount, reportedMonthlyAmount, requiredMonthlyAmount, plannedMonthlyAmount, monthlyDepositLimit, additionalDepositAllowed, catchUpAllowed, lastPaidInCount, missedCount, taxType, taxRate, maturityHandling, status, productId, maturityPayoutAmount, maturityPayoutDate, maturityPayoutStatus, null, null);
+        }
+    }
 
     public record SavingsBenefitProgressRow(
             Long id,

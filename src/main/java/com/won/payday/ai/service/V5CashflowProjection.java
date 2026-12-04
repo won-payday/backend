@@ -61,13 +61,24 @@ public class V5CashflowProjection {
                                  List<Decision> decisions, Map<Long, Long> confirmedPriorFree,
                                  Set<Long> variableFlowIds, Set<Long> verifiedInflowIds,
                                  boolean historyComplete, boolean schedulesComplete,
-                                 Optional<V5ReservationProjection.SyntheticScope> synthetic) {
+                                 Optional<V5ReservationProjection.SyntheticScope> synthetic,
+                                 Set<Long> verifiedSecuritiesFlowIds) {
+        public VerifiedInputs(LocalDate nextPayday, LocalDate residualVariableDay,
+                              List<Decision> decisions, Map<Long, Long> confirmedPriorFree,
+                              Set<Long> variableFlowIds, Set<Long> verifiedInflowIds,
+                              boolean historyComplete, boolean schedulesComplete,
+                              Optional<V5ReservationProjection.SyntheticScope> synthetic) {
+            this(nextPayday, residualVariableDay, decisions, confirmedPriorFree, variableFlowIds,
+                    verifiedInflowIds, historyComplete, schedulesComplete, synthetic, Set.of());
+        }
+
         public VerifiedInputs {
             decisions = List.copyOf(decisions);
             confirmedPriorFree = Map.copyOf(confirmedPriorFree);
             variableFlowIds = Set.copyOf(variableFlowIds);
             verifiedInflowIds = Set.copyOf(verifiedInflowIds);
             Objects.requireNonNull(synthetic);
+            verifiedSecuritiesFlowIds = Set.copyOf(verifiedSecuritiesFlowIds);
         }
         @Override public String toString() { return "CashflowInputs[redacted]"; }
     }
@@ -80,7 +91,16 @@ public class V5CashflowProjection {
                              List<Map<String, Object>> forecasts, List<Map<String, Object>> existingFunds,
                              List<Map<String, Object>> obligations, List<Map<String, Object>> optionalSavings,
                              List<Map<String, Object>> unknowns,
-                             String forecastPolicyRef) {
+                             String forecastPolicyRef, boolean selectedPrincipalOnly) {
+        // 이전 독립 검산/호출 형태를 보존한다. 운영 projection은 아래에서 명시적으로 정책을 설정한다.
+        public Projection(LivingCashflowCalculator.Result calculation, Map<String, Object> factFields,
+                          List<Map<String, Object>> forecasts, List<Map<String, Object>> existingFunds,
+                          List<Map<String, Object>> obligations, List<Map<String, Object>> optionalSavings,
+                          List<Map<String, Object>> unknowns, String forecastPolicyRef) {
+            this(calculation, factFields, forecasts, existingFunds, obligations, optionalSavings,
+                    unknowns, forecastPolicyRef, false);
+        }
+
         @Override public String toString() { return "CashflowProjection[redacted]"; }
     }
 
@@ -141,13 +161,7 @@ public class V5CashflowProjection {
         if (livingId == null) reasons.add("생활비 계좌 미설정");
         else if (!bank.containsKey(livingId)) throw new IllegalStateException("생활비 계좌 소유권 불일치");
 
-        // 이전 계획이 실제 해제·완료됐는지 확인되지 않으면 잔액을 자유재원으로 사용하지 않는다.
-        for (var item : snapshot.currentAllocationItems()) {
-            if (!Set.of("EXECUTED", "CANCELLED", "RELEASED").contains(item.status())) {
-                reasons.add("이전 계획의 미실행 재원 확인 필요");
-                break;
-            }
-        }
+        // 첫 급여 MVP: 이전 계획의 미실행 재원 연계는 범위 밖이다.
 
         Map<String, Long> reservedByAccount = new HashMap<>();
         Map<String, Long> reservedByFlow = new HashMap<>();
@@ -173,7 +187,6 @@ public class V5CashflowProjection {
         Set<Long> neededAccounts = new LinkedHashSet<>();
         neededAccounts.add(salary.accountId());
         if (livingId != null) neededAccounts.add(livingId);
-        neededAccounts.addAll(verified.confirmedPriorFree().keySet());
 
         Map<Long, Long> paidByFlow = matchedPayments(snapshot, transactions, planned, asOf, reasons);
         Map<Long, PlannedCashflowRow> billFlows = new HashMap<>();
@@ -184,11 +197,24 @@ public class V5CashflowProjection {
         List<Flow> flows = new ArrayList<>();
         List<Map<String, Object>> obligations = new ArrayList<>();
         List<Map<String, Object>> optionalSavings = new ArrayList<>();
+        // 별도 필수 투자로 검산하는 증권 정기이체만 생활비 전망에서 제외한다.
+        for (Long id : verified.verifiedSecuritiesFlowIds()) {
+            var f = planned.get(id);
+            if (f == null || !"AUTO_TRANSFER".equals(f.sourceKind()) || !"OUT".equals(f.direction())
+                    || !"SCHEDULED".equals(f.status()) || !"CONFIRMED".equals(f.certainty())
+                    || f.autoTransferId() == null || f.savingsContractId() != null || f.expenseScheduleId() != null
+                    || f.cardBillId() != null || f.loanScheduleId() != null || f.paymentAccountId() == null
+                    || f.amount() == null || f.amount() <= 0 || f.matchedTransactionId() != null || f.processedAt() != null
+                    || f.expectedProcessingDate() == null || f.expectedProcessingDate().isBefore(asOf)
+                    || !f.expectedProcessingDate().isBefore(verified.nextPayday()) || paidByFlow.containsKey(id))
+                throw new IllegalStateException("검증된 증권 정기이체 원천 불일치");
+        }
         List<PlannedCashflowRow> customerOverrides = new ArrayList<>();
         for (var f : snapshot.plannedCashflows()) {
             if ("CANCELLED".equals(f.status())) continue;
             if (f.occurrenceKey() == null || !occurrenceKeys.add(f.occurrenceKey()))
                 throw new IllegalStateException("예정 지급 원천 키 중복");
+            if (verified.verifiedSecuritiesFlowIds().contains(f.id())) continue;
             if (f.cardBillId() != null) {
                 if (!bills.containsKey(f.cardBillId()) || billFlows.putIfAbsent(f.cardBillId(), f) != null)
                     throw new IllegalStateException("카드 예정 지급 연결 오류");
@@ -203,7 +229,7 @@ public class V5CashflowProjection {
             if (f.loanScheduleId() != null && f.expectedProcessingDate() != null
                     && f.expectedProcessingDate().isBefore(verified.nextPayday()))
                 representedLoans.add(f.loanScheduleId());
-            if ("IN".equals(f.direction()) && !verified.verifiedInflowIds().contains(f.id())) continue;
+            if ("IN".equals(f.direction())) continue;
             LocalDate due = f.expectedProcessingDate();
             if (due != null && !due.isBefore(verified.nextPayday())) continue;
             if ("PAID".equals(f.status())) {
@@ -430,20 +456,9 @@ public class V5CashflowProjection {
             // #24와 같은 원천 근거를 사용하여 가명표 내 중복 정의를 방지한다.
             var ev = refs.evidence(ref, known ? "MOCK_BANK" : "UNKNOWN", refs.day(a.balanceAsOf()),
                     known ? "confirmed" : "unknown", "입출금 계좌 조회");
-            Long free = null;
-            if (known && Boolean.FALSE.equals(a.isMinus()) && a.balanceAsOf().isEqual(scope.asOf())
-                    && a.balance() != null && a.withdrawableAmount() != null) {
-                long salaryAmount = Objects.equals(id, salary.accountId()) ? salary.amount() : 0L;
-                long physical = Math.min(a.balance(), a.withdrawableAmount());
-                long remaining = Math.subtractExact(Math.subtractExact(physical, salaryAmount),
-                        reservedByAccount.getOrDefault(ref, 0L));
-                Long prior = verified.confirmedPriorFree().get(id);
-                if (prior == null && remaining == 0) prior = 0L;
-                if (remaining >= 0 && prior != null && prior >= 0 && prior <= remaining) {
-                    free = Math.addExact(prior, Objects.equals(id, salary.accountId()) ? salaryAmount - budget : 0L);
-                }
-            }
-            if (free == null) reasons.add("계좌 잔액에서 급여와 기존 목적성 재원을 분리 확인해야 합니다.");
+            // 잔액 자체는 조회·실행 검증에만 이용한다. 선택 원금 밖의 돈은 생활비 재원 0원.
+            Long free = known && Boolean.FALSE.equals(a.isMinus()) ? 0L : null;
+            if (free == null) reasons.add("전망 계좌 조회·통화·상태 미확인");
             List<String> accountEvidence = new ArrayList<>(ev);
             if (Objects.equals(id, salary.accountId())) accountEvidence.addAll(salaryEv);
             accounts.add(new Account(ref, free, accountEvidence));
@@ -470,7 +485,7 @@ public class V5CashflowProjection {
                 List.of(wireForecast(baseline, refs, confirmedPlan.isPresent()),
                         wireForecast(calculation.upper(), refs, confirmedPlan.isPresent())),
                 funds.existingFunds(), List.copyOf(obligations), List.copyOf(optionalSavings),
-                List.copyOf(unknowns), LivingCashflowCalculator.POLICY);
+                List.copyOf(unknowns), LivingCashflowCalculator.POLICY, verified.synthetic().isEmpty());
     }
 
     private record History(List<Cycle> completed, Long spent, List<String> currentEvidence) {}

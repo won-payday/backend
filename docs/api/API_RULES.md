@@ -1,6 +1,6 @@
-# 페이데이 REST API 공통 규칙 (v0.2.0-review)
+# 페이데이 REST API 공통 규칙 (v0.3.0-review)
 
-> 12/02 최종 기획안(12/01 본문 + 12/02 결정), [ERD v2.1 저장 계약](https://github.com/won-payday/backend/blob/develop/docs/erd/v2.1/STORAGE_CONTRACT.md) (#48), [AI v5 계약](https://github.com/won-payday/backend/blob/develop/docs/ai/personas-v5/README.md) (#52) 기준의 검토안. 실제 구현은 #65 및 후속 리뷰에서 확인한다.
+> 2026-12-03 · API v0.3.0-review 목표 계약. 최신 단계별 기능 명세 및 #88 ERD 기준. 기존 구현(9a7edcf)과 차이가 있으며 API-32는 신규 미구현, API-15/16/18/19의 클릭형 회의 전환 필요. 실제 서버/DEV 연동 완료를 의미하지 않습니다.
 
 ## 1. 공통 약속
 
@@ -25,20 +25,20 @@
 | --- | --- |
 | runId | API-14 POST /runs가 생성·재사용한 Session.runId. /runs/{runId}/start·selection·revisions·apply와 조회·취소에 사용. 영구 planId와 별개 |
 | planId | API-30이 반환한 영구 Plan.planId. /plans/{planId} 상세·승인·실행에만 사용. REST 불투명 문자열이며 DB 숫자 PK로 가정하지 않음 |
-| Session.planVersion / Run.planVersion / Plan.version | 기존 영구 적용 업무 plan_version. 최초 세션은 0, 실제 Plan.version은 최초 1 이상. 안전 재적용 +1, 승인·실행만으로 증가하지 않음. JPA lock_version 아님 |
+| Session.planVersion / Run.planVersion / Plan.version | 기존 영구 적용 업무 plan_version. 최초 세션은 0, 실제 Plan.version은 최초 1 이상. 같은 급여 최종 적용 후 재적용 금지, 승인·실행만으로 증가하지 않음. JPA lock_version 아님 |
 | revision | 현재 세션의 요청/수정 미리보기 세대. 오래된 요청·응답 방지 |
 | factPackVersion | 공통 자료 data_version(자료 확정 전 null). 공통 사실이 바뀌면 증가하고 이전 카드·회의·미리보기 무효화 |
 | candidateId / previewId | 현재 세션의 선택 후보 / 검증된 수정 미리보기 식별자 |
 | expiresAt | 유효 세션 만료시각. GET은 TTL을 늘리지 않음 |
 
 - API-14(POST /runs)는 고객·본인 SALARY 거래·가용 재원과 세 기관 연결을 검증하여 급여 한 건당 하나의 임시 세션을 생성한다(201), 같은 유효 요청은 재사용(200). 영구 allocation_plan을 생성하지 않는다. 원금 변경은 명시 재분석, 기존 후보 무효화. API-15(POST /runs/{runId}/start)/16/17의 시작·조회·답변은 같은 runId를 유지하고, 최신 revision/data_version을 검증한다.
-- Java 검산 공통 자료 → 공통 AI → 세 PREPARE → 세 후보 검증(COMPARE) → 읽기 전용 MEETING(9턴) → COMPLETE/READY. 기본 13회 호출은 추가 질문·계산·재시도가 없는 경우다. 세 후보 전부 동일 버전 VALID 및 9턴 완료 전 API-18/19 차단. 일부 후보만 선택하는 방식은 허용하지 않는다. 회의에서는 금액·조건을 변경하지 않는다.
+- 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음.
 - 질문은 현재 질문 한 개만 공개한다. OPTION은 optionId만, DIRECT_AMOUNT는 amountKrw만, SKIP은 둘 다 생략한다(null 대체 불가). API-17은 최신 revision/factPackVersion·질문 ID를 확인한다. FACT/GLOBAL 변경은 같은 세션 data_version 증가 및 후보·회의 무효화; LOCAL은 해당 성향 입력만 변경.
 - API-19(PUT /runs/{runId}/selection) 선택은 세션만 갱신하고 Session을 반환한다. Select 본문에는 runId를 중복 전송하지 않는다. API-20(POST /runs/{runId}/revisions)은 같은 세션을 사용한다. API-20은 202 RUNNING/impact=null → API-16 폴링으로 비교를 확인하는 제안(프론트 합의 전). 검증된 수정 미리보기는 impact.previewId, 차단이면 executable=false/previewId=null. 최초 선택 원안·미리보기는 세션 안에서만 보존한다.
 - API-30(제안)은 salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source와 PREVIEW일 경우 previewId를 검증한다. 최신 금융 조건을 검증하고 유효 작업 lease가 없는 상태에서 최종 계획/항목 저장과 세션 DELETE를 같은 DB 트랜잭션으로 처리한다. 응답은 실제 영구 planId, version 및 READY_FOR_CONFIRMATION. 적용 후 임시 후보 ID·원안·질문·대화·수정 비교는 조회할 수 없다.
 - API-30 응답 유실 시 같은 runId와 원래 요청으로 재전송한다. 최신 계획의 applied_session_id 및 정규화 요청 지문 일치 시 이미 적용된 현재 결과 200을 반환한다. 같은 세션의 다른 요청·버전 변경은 409 APPLY_CONFLICT, 후속 적용으로 대체된 과거 세션은 복원 불가. 만료된 미적용 세션은 404 RUN_NOT_AVAILABLE.
 - API-31(제안) 또는 TTL 만료로 미적용 세션을 삭제하고 작업 토큰을 무효화한다. 기존 영구 계획은 그대로 유지한다. 삭제·만료·타 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 유휴 TTL 30분/최대 2시간/청소 60초/작업 lease 180초는 ERD 초기 설정 제안. GET은 AI를 새로 호출하지 않고 만료를 연장하지 않는다. 늦은 응답은 버전·작업 토큰 대조 후 폐기한다. 재시작·다중 WAS 검증은 #65.
-- 성공·부분 성공(관측 완료 포함), PENDING, UNKNOWN, 사용 재원 또는 다른 계획의 활성 재원 의존성이 있는 영구 계획은 전체 재적용/삭제 금지. 기존 성공이 없고 안전한 경우에만 승인 무효화·미사용 재원 해제·새 업무 버전 저장. 실패·보류·승인·실행 증빙을 보존한다. 남은 금액에 대한 조건 재확인·재승인은 가능하나 완료액을 유지한 채 구조를 바꾸는 별도 API는 P1이다.
+- 이미 최종 적용된 급여의 계획은 변경·재분석·재적용할 수 없다. 동일 적용 요청 재전송만 기존 결과로 반환한다. 승인·실행 증빙과 성공·부분 성공/PENDING/UNKNOWN 기록을 보존하고 중복 실행을 방지한다.
 
 - API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.
 - 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.
@@ -49,14 +49,14 @@
 | 모델 | 외부 상태 | 의미 |
 | --- | --- | --- |
 | Run.state | RUNNING / NEEDS_INPUT / NEEDS_CALCULATION / NEEDS_REANALYSIS / READY / BLOCKED / FAILED | READY는 회의 종료 또는 수정 검증 완료. BLOCKED/FAILED는 적용 불가 |
-| Run.phase | ANALYZE / PREPARE / COMPARE / MEETING / USER_EDIT / EXECUTION_RECHECK / COMPLETE | COMPARE는 세 후보 검산, MEETING은 9턴 공개 발언 |
-| Speech.stage | OPENING / CHALLENGE / REPLY | 첫 입장(90자 이하), 상대 질문·직전 질문 답변(줄바꿈 포함 60~120자, 비어 있지 않은 3~4줄). seq 1~9, 중복 표시 금지 |
+| Run.phase | ANALYZE / PREPARE / COMPARE / MEETING / USER_EDIT / EXECUTION_RECHECK / COMPLETE | COMPARE는 세 후보 검산, MEETING은 첫 발표 공개; 요청 의견은 Run.opinions 상태로 별도 관리 |
+| Speech.stage | OPENING / CHALLENGE / REPLY | 첫 입장 ≤90자, 반박·재반박 ≤120자(공백·문장부호·줄바꿈 포함). seq 1~15, 중복 표시 금지 |
 | Session.status | DRAFT / SELECTED | 임시 세션 전용 |
 | Plan.status | READY_FOR_CONFIRMATION / APPROVED / PARTIALLY_EXECUTED / COMPLETED / BLOCKED / CANCELLED | READY_FOR_CONFIRMATION은 실제 적용 완료; APPROVED는 고객 승인(DB CONFIRMED), 실행 성공 아님 |
 | Candidate.validationStatus | PENDING / VALID / INVALID / CONDITIONAL | API-18 정상 응답은 세 성향 각각 VALID 및 selectable=true; 미검증 UI 예시는 별개 |
 | Receipt.status | PENDING / SUCCEEDED / PARTIALLY_SUCCEEDED / FAILED / DEFERRED / UNKNOWN | SUCCEEDED=EXECUTED, PARTIALLY_SUCCEEDED=PARTIALLY_EXECUTED, UNKNOWN은 DB 신규 상태가 아닌 결과 미확인 |
 
-역할 enum은 PUDDING / WIBEE / DOOJI(#52의 pudding/wibee/dooji에 대응)로 통일한다. 후보별 신규 배정 합계는 이번 원금과 같다. Line.amountKrw는 신규 배정액, existingFundingKrw는 연결 기존 재원, executionTotalKrw는 실제 실행 총액(KEEP·미확인은 null). 중복 의무·재원, 날짜별 잔액, 상품 한도, 견적 유효성 등은 서버가 검증한다.
+이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행. 역할 PUDDING/WIBEE/DOOJI. Line.amountKrw=선택 원금 배정액, existingFundingKrw=호환용 0 고정, executionTotalKrw=직접 실행 총출금액(KEEP/미확인은 null). 합계·필수 하한·소유권·한도·견적은 서버 검증.
 
 ## 5. 고객 승인과 실행 전 확인
 
@@ -87,3 +87,11 @@
 대시보드/캘린더/이력은 급여별 마지막 적용 계획의 현재 버전 및 실제 원천 거래·승인·실행 증빙을 기준으로 한다. 미선택안·미적용 초안을 실제 자산이나 지출에 합치지 않는다. 대시보드는 추가 여유금을 응답에서 제외하며 생활비 합계에도 포함하지 않는다(구현-24). API-27은 plan/latest/selectedRole/executions/approvalQuotes를 제공한다. executions에는 완료·실패/보류·PENDING·UNKNOWN도 포함하며 lineId로 조회한다. 적용 전 original/impact는 세션 조회로만 확인한다.
 
 P01 금융 원천과 독립 검산 기대값은 그대로 유지한다. [합성 성공 계약](examples/contract-success.json)은 구조·상태 예시이지 실제 금융 검산이나 실행 결과가 아니다. [확정 및 미확정 항목](DECISIONS.md).
+
+## 12/03 API-32 의견 요청(목표 계약)
+
+신규 목표 API(미구현). 세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청. candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 202. 동일 키 다른 본문 409. 실패는 새 키로 명시 재시도, 검증 완료 발언 재사용. 한 조합 최대 2개 발언, 최대 6쌍/15발언. API-16 조회, READY 유지. 의견 미요청·진행·실패는 선택 차단 조건 아님. 적용 시 기존 활성 lease 확인, 취소·적용·만료 및 자료 변경 시 이전 작업 무효화. FE/BE 연동 확인 필요.
+
+`Run.opinions`는 현재 자료 버전에 요청된 조합만 제공한다. READY와 의견 상태 분리, 동일 버전·후보·상대 조합 유일성 서버 보장. `Speech.candidateId`는 발언자 소속 후보, `Opinion.candidateId`는 의견 대상 후보. 검증된 발언만 공개하며 GET에는 AI 호출 없음. 최종 적용·취소·만료 시 임시 세션 삭제.
+
+알림=false 정상, 거래처 선택, 급여일 말일 보정, 기관 일정 조회 전용. 월급 외 만기금은 기존 금융정보/캘린더 표시용. 확정 팝업·신규 재승인 UX 제외.
