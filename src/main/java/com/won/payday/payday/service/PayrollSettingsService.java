@@ -43,7 +43,8 @@ public class PayrollSettingsService implements PayrollSettings {
         BankAccount living=resolve(accounts,verified,input.livingAccountRef());
         var login=users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED)).getLoginId();
         String token=CompanyMatchToken.of(input.employer(),login);
-        var shift=input.paydayShiftRule()==null?PaydayShiftRule.UNKNOWN:input.paydayShiftRule();
+        var shift=input.paydayShiftRule()==null?PayrollCalendar.RULE:input.paydayShiftRule();
+        if (shift != PayrollCalendar.RULE) throw new BusinessException(ErrorCode.INVALID_INPUT);
         var rows=settings.findAllOwnedByUserId(owner);
         if(rows.size()>1) throw new IllegalStateException("고객 급여 설정 중복");
         var setting=rows.isEmpty()?PaydaySetting.forCustomer(owner):rows.getFirst();
@@ -76,7 +77,8 @@ public class PayrollSettingsService implements PayrollSettings {
         if(s.getCompanyMatchToken()==null || s.getCompanyMatchToken().isBlank()
             || s.getSalaryAccountId()==null || s.getLivingAccountId()==null
             || s.getPaydayDayOfMonth()==null || s.getPaydayDayOfMonth()<1 || s.getPaydayDayOfMonth()>31
-            || s.getSalaryNotificationEnabled()==null || s.getPaydayShiftRule()==null) return false;
+            || s.getSalaryNotificationEnabled()==null
+            || (s.getPaydayShiftRule()!=PayrollCalendar.RULE && s.getPaydayShiftRule()!=PaydayShiftRule.CALENDAR_DAY)) return false;
         var accounts=bank.findAllOwnedByUserId(owner);
         return accounts.stream().anyMatch(a->Objects.equals(a.getId(),s.getSalaryAccountId())&&eligible(a,verified))
             && accounts.stream().anyMatch(a->Objects.equals(a.getId(),s.getLivingAccountId())&&eligible(a,verified));

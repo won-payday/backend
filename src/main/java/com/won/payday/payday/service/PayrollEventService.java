@@ -101,10 +101,7 @@ public class PayrollEventService implements PayrollEvents {
     }
 
     private static boolean matchesPayday(LocalDate day, PaydaySetting setting) {
-        Integer registered = setting.getPaydayDayOfMonth();
-        // 공휴일 달력 근거가 없으므로 앞당김·늦춤 날짜를 추정해 승인하지 않는다.
-        return registered != null && registered >= 1 && registered <= 31
-                && day.getDayOfMonth() == Math.min(registered, day.lengthOfMonth());
+        return PayrollCalendar.matchesPayday(day, setting.getPaydayDayOfMonth(), setting.getPaydayShiftRule());
     }
 
     private static Matched replay(Event event, String fingerprint, PayrollEventReceipt receipt) {
