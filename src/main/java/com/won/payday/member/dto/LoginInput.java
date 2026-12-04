@@ -12,7 +12,8 @@ import java.util.Set;
 
 /** OpenAPI LoginInput: 이메일/추가 고객 ID를 받지 않는다. */
 public record LoginInput(
-        @NotNull @Pattern(regexp = "^[A-Za-z0-9]{1,10}$") String loginId,
+        @NotNull @Pattern(regexp = "^[A-Z0-9]{1,10}$")
+        @Schema(pattern = "^[A-Z0-9]{1,10}$", description = "대문자 영문·숫자 1~10자. 서버 자동 변환 없음.") String loginId,
         @NotNull @Size(min = 1, max = 128)
         @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
         @Schema(accessMode = Schema.AccessMode.WRITE_ONLY) String password) {

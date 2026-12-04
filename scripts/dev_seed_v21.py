@@ -93,6 +93,8 @@ def run_psql(connection, sql, *, show_review_errors=False):
     host, port, db, user = connection
     env = dict(os.environ)
     env.pop("PAYDAY_DEMO_PASSWORD_HASH", None)
+    for persona in ("P01", "P02", "P03", "P04", "P05"):
+        env.pop(f"PAYDAY_DEMO_PASSWORD_HASH_{persona}", None)
     env.pop("PAYDAY_DEV_SEED_CONFIRM", None)
     env.pop("PAYDAY_DEV_DDL_CONFIRM", None)
     env.pop("PAYDAY_DEMO_DB_CONFIRM", None)

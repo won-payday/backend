@@ -75,7 +75,7 @@
 | API-25 | F25 | GET | `/api/v1/calendar` | 월간 금융 캘린더 | 200 Calendar | P0 |
 | API-26 | F26 | GET | `/api/v1/plans` | 확정 월급 배분 이력 | 200 History | P0 |
 | API-27 | F20, F26 | GET | `/api/v1/plans/{planId}` | 급여별 최종 적용 계획 상세 | 200 Detail (영구 적용 계획) | P0 |
-| API-28 | F01 | POST | `/api/v1/auth/login` | 모의 고객 ID·비밀번호 로그인 | 200 LoginData | P0 |
+| API-28 | F01 | POST | `/api/v1/auth/login` | 모의 고객 대문자 영문·숫자 ID(1~10자)·비밀번호 로그인 | 200 LoginData | P0 |
 | API-29 | F22 | POST | `/api/v1/plans/{planId}/items/{itemId}/execution-check` | 모의 실행 전 금액·견적·잔액 확인 | 200 ExecutionCheck | P0 |
 | API-30 | F20/F21 연계 (제안) | POST | `/api/v1/runs/{runId}/apply` | 검증된 배분안 최종 적용 (제안) | 200 Plan | P0 (경로 합의 전 제안) |
 | API-31 | F20/F21 연계 (제안) | DELETE | `/api/v1/runs/{runId}` | 미적용 세션 취소 (제안) | 200 CancelResult | P0 (경로 합의 전 제안) |

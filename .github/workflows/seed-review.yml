@@ -8,6 +8,7 @@ on:
       - 'docs/erd/v2.1/schema.sql'
       - 'scripts/project_seed_v21.py'
       - 'scripts/activate_demo_account.py'
+      - 'scripts/activate_demo_accounts.py'
       - '.github/workflows/seed-review.yml'
 
 permissions:
@@ -44,7 +45,7 @@ jobs:
           python3 scripts/project_seed_v21.py > /tmp/payday-v21-customers.sql
           cmp /tmp/payday-v21-customers.sql docs/seed/v2.1/customer/seed_customers.sql
           docker exec -i "$PG_CONTAINER" psql -U wlp -d payday_seed_review -v ON_ERROR_STOP=1 < docs/seed/v2.1/customer/seed_customers.sql
-      - name: 40개 테이블·515행 및 부정 데이터 검증
+      - name: 39개 테이블·551행 및 부정 데이터 검증
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -77,19 +78,19 @@ jobs:
           fi
           python3 scripts/activate_demo_account.py
           # 입력값과 저장값의 일치 여부만 확인하고 해시는 출력하지 않는다.
-          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='PAYDAY' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
           retry_hash="$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
           test "$retry_hash" != "$PAYDAY_DEMO_PASSWORD_HASH"
           if PAYDAY_DEMO_PASSWORD_HASH="$retry_hash" python3 scripts/activate_demo_account.py; then
             echo '중복 활성화가 허용되었습니다'; exit 1
           fi
           # 다른 합성 해시로 재시도해도 최초 값이 그대로 유지되어야 한다.
-          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='payday' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
+          test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='PAYDAY' AND id=$p01_id")" = "$PAYDAY_DEMO_PASSWORD_HASH"
           unset retry_hash PAYDAY_DEMO_PASSWORD_HASH
-          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='payday' AND email='p01@example.invalid'")" = "$p01_id"
+          test "$(psql -X -w -Atc "SELECT id FROM users WHERE login_id='PAYDAY' AND email='p01@example.invalid'")" = "$p01_id"
           test "$(psql -X -w -Atc "SELECT count(*) FROM users")" = 5
           test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id IN ('P02','P03','P04','P05') AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 4
-          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id='payday' AND password_hash <> '!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 1
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id='PAYDAY' AND password_hash <> '!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 1
           test "$(psql -X -w -Atc "SELECT count(*) FROM finance_connection WHERE status='CONNECTED'")" = 0
           test "$(psql -X -w -Atc "SELECT count(*) FROM payday_setting WHERE living_account_id IS NOT NULL OR salary_notification_enabled IS NOT NULL")" = 0
           psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'

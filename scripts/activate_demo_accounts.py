@@ -19,7 +19,7 @@ if mode == "review" and os.environ.get("PAYDAY_DEMO_DB_CONFIRM") != "payday_seed
 credentials = []
 for i in range(1, 6):
     persona = f"P{i:02d}"
-    login = "payday" if i == 1 else f"payday{i:02d}"
+    login = "PAYDAY" if i == 1 else f"PAYDAY{i:02d}"
     password_hash = os.environ.get(f"PAYDAY_DEMO_PASSWORD_HASH_{persona}", "")
     if not re.fullmatch(r"\$2[aby]\$12\$[./A-Za-z0-9]{53}", password_hash):
         raise SystemExit(f"{persona}: raw BCrypt hash (cost 12) required")

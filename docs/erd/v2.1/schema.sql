@@ -800,7 +800,7 @@ CREATE TABLE finance_access_request (
 -- Keys and checks first: referenced UNIQUE keys must exist before composite FKs.
 ALTER TABLE users ADD UNIQUE (email);
 ALTER TABLE users ADD UNIQUE (login_id);
-ALTER TABLE users ADD CHECK (login_id ~ '^[A-Za-z0-9]{1,10}$');
+ALTER TABLE users ADD CHECK (login_id ~ '^[A-Z0-9]{1,10}$');
 ALTER TABLE bank_account ADD UNIQUE (user_id, institution_code, source_account_key);
 ALTER TABLE bank_account ADD CHECK (currency_code = 'KRW');
 ALTER TABLE bank_account ADD UNIQUE (user_id, id);

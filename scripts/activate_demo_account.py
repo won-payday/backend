@@ -54,11 +54,11 @@ COPY pg_temp.demo_credential (password_hash) FROM STDIN;
 DECLARE p01_id bigint; changed bigint;
 BEGIN
   SELECT id INTO STRICT p01_id FROM users WHERE login_id='P01' AND email='p01@example.invalid';
-  UPDATE users SET login_id='payday',
+  UPDATE users SET login_id='PAYDAY',
     password_hash=(SELECT password_hash FROM pg_temp.demo_credential)
     WHERE id=p01_id AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!';
   GET DIAGNOSTICS changed = ROW_COUNT;
-  IF changed <> 1 OR NOT EXISTS (SELECT 1 FROM users WHERE id=p01_id AND login_id='payday') THEN
+  IF changed <> 1 OR NOT EXISTS (SELECT 1 FROM users WHERE id=p01_id AND login_id='PAYDAY') THEN
     RAISE EXCEPTION 'Demo account activation failed';
   END IF;
 END $activate$;
@@ -76,4 +76,4 @@ payload = (begin(connection, "activate", mode=mode) + lock_all()
            + (schema_checks(full=True) if full_schema else "")
            + verify_seed(connection) + body + "\nCOMMIT;\n")
 run_psql(connection, payload)
-print("시연 계정 활성화 완료: P01 → payday (동일 내부 ID 유지).")
+print("시연 계정 활성화 완료: P01 → PAYDAY (동일 내부 ID 유지).")

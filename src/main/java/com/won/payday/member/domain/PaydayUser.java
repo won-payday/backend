@@ -15,7 +15,7 @@ import org.hibernate.annotations.Check;
         @UniqueConstraint(columnNames = {"login_id"})
     })
 @Check(name = "ck_users_erd_v21", constraints =
-    "(login_id ~ '^[A-Za-z0-9]{1,10}$')")
+    "(login_id ~ '^[A-Z0-9]{1,10}$')")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
