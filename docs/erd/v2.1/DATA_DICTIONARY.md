@@ -79,7 +79,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `salary_account_id` | `BIGINT` | N | FK → bank_account.id | — | 급여 계좌 |
 | `company_match_token` | `VARCHAR(128)` | Y | — | — | 백엔드 급여 식별용 가명 토큰; AI 금지 |
 | `payday_day_of_month` | `INTEGER` | N | — | — | 급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선. |
-| `payday_shift_rule` | `VARCHAR(32)` | N | — | — | 목표 PREVIOUS_BUSINESS_DAY 고정. 기존 저장 enum은 이력·검산 호환 유지; 신규 저장/분석/캘린더 전환 후속. |
+| `payday_shift_rule` | `VARCHAR(32)` | N | — | — | 신규 API-07 저장은 PREVIOUS_BUSINESS_DAY 고정(생략 시 동일). 기존 저장 enum과 CALENDAR_DAY 구정책 검산 호환 유지; UNKNOWN/NEXT_BUSINESS_DAY 신규 저장·분석 미지원. API-25 캘린더 구현 후속, DEV 미검증. |
 | `updated_at` | `TIMESTAMPTZ` | N | — | — | 설정 수정 시각 |
 | `salary_notification_enabled` | `BOOLEAN` | Y | — | — | 선택 사항. TRUE만 알림; FALSE/NULL 미발송. 분석·급여 배너 진입에 영향 없음. |
 | `living_account_id` | `BIGINT` | Y | FK → bank_account.id | — | 고객 확인 생활비 계좌. 미설정 NULL; 급여계좌와 동일 계좌 선택 가능. 분석 시작 전 소유권·설정 확인. |

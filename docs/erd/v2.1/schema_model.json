@@ -208,7 +208,7 @@
         "sql": "VARCHAR(32) NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "목표 PREVIOUS_BUSINESS_DAY 고정. 기존 저장 enum은 이력·검산 호환 유지; 신규 저장/분석/캘린더 전환 후속."
+        "meaning": "신규 API-07 저장은 PREVIOUS_BUSINESS_DAY 고정(생략 시 동일). 기존 저장 enum과 CALENDAR_DAY 구정책 검산 호환 유지; UNKNOWN/NEXT_BUSINESS_DAY 신규 저장·분석 미지원. API-25 캘린더 구현 후속, DEV 미검증."
       },
       {
         "name": "updated_at",
