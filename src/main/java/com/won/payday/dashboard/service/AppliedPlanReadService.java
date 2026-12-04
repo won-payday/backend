@@ -171,9 +171,18 @@ public class AppliedPlanReadService {
                             && !linkedFlows.contains(f.getId()))) throw unavailable();
                 }
                 String entryId = SetupReferences.ref(owner, "calendar-bank", txn.getId());
-                if (YearMonth.from(txn.getTransDate()).equals(month) && entryIds.add(entryId))
-                    result.add(new CalendarEntry(entryId, txn.getTransDate(), Direction.OUT, e.getExecutedAmount(),
-                            target(owner, item).label(), State.POSTED, Certainty.CONFIRMED));
+                if (YearMonth.from(txn.getTransDate()).equals(month)) {
+                    if (entryIds.add(entryId)) {
+                        result.add(new CalendarEntry(entryId, txn.getTransDate(), Direction.OUT, e.getExecutedAmount(),
+                                target(owner, item).label(), State.POSTED, Certainty.CONFIRMED));
+                    } else {
+                        var existing = original.stream().filter(v -> v.entryId().equals(entryId)).findFirst()
+                                .orElseThrow(AppliedPlanReadService::unavailable);
+                        if (existing.state() != State.POSTED || existing.direction() != Direction.OUT
+                                || !Objects.equals(existing.date(), txn.getTransDate())
+                                || !Objects.equals(existing.amountKrw(), e.getExecutedAmount())) throw unavailable();
+                    }
+                }
             }
             for (var item : state.current()) {
                 if (!active(state, item) || item.getPlannedCashflowId() != null

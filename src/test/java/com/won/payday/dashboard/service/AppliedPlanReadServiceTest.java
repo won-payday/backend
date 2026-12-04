@@ -1,0 +1,145 @@
+package com.won.payday.dashboard.service;
+
+import com.won.payday.account.domain.BankAccount;
+import com.won.payday.account.domain.SavingsContract;
+import com.won.payday.account.repository.*;
+import com.won.payday.allocation.domain.AllocationItem;
+import com.won.payday.allocation.domain.AllocationPlan;
+import com.won.payday.allocation.repository.*;
+import com.won.payday.allocation.service.AllocationPlanReference;
+import com.won.payday.dashboard.dto.DashboardDtos.CalendarEntry;
+import com.won.payday.dashboard.dto.DashboardDtos.Certainty;
+import com.won.payday.dashboard.dto.DashboardDtos.Direction;
+import com.won.payday.dashboard.dto.DashboardDtos.State;
+import com.won.payday.execution.domain.AllocationExecution;
+import com.won.payday.execution.repository.AllocationExecutionRepository;
+import com.won.payday.expense.repository.PlannedCashflowRepository;
+import com.won.payday.expense.service.SetupReferences;
+import com.won.payday.global.domain.FinanceEnums.*;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.mydata.service.MockMydataService;
+import com.won.payday.transaction.domain.BankTransaction;
+import com.won.payday.transaction.repository.BankTransactionRepository;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.*;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class AppliedPlanReadServiceTest {
+    @Test
+    @DisplayName("부분 성공액만 미실행액에서 차감하고 캘린더의 원천 거래를 중복 합산하지 않는다")
+    void partialSuccessAndVerifiedCalendar() {
+        long owner = 7L;
+        var items = mock(AllocationItemRepository.class);
+        var executions = mock(AllocationExecutionRepository.class);
+        var transactions = mock(BankTransactionRepository.class);
+        var accounts = mock(BankAccountRepository.class);
+        var savings = mock(SavingsContractRepository.class);
+        var service = new AppliedPlanReadService(mock(PaydayUserRepository.class),
+                mock(AllocationPlanRepository.class), items, executions, mock(AllocationApprovalRepository.class),
+                transactions, accounts, mock(LoanRepository.class), savings, mock(SecuritiesAccountRepository.class),
+                mock(PlannedCashflowRepository.class), mock(LoanRepaymentQuoteRepository.class),
+                mock(MockMydataService.class));
+        var plan = mock(AllocationPlan.class);
+        when(plan.getId()).thenReturn(1L);
+        when(plan.getUserId()).thenReturn(owner);
+        when(plan.getDepositTxnId()).thenReturn(2L);
+        when(plan.getDepositAmount()).thenReturn(150000L);
+        when(plan.getPrincipalAmount()).thenReturn(100000L);
+        when(plan.getPlanVersion()).thenReturn(1L);
+        when(plan.getSelectedRole()).thenReturn("pudding");
+        when(plan.getStatus()).thenReturn(PlanStatus.PARTIALLY_EXECUTED);
+
+        var item = mock(AllocationItem.class);
+        when(item.getId()).thenReturn(3L);
+        when(item.getPlanId()).thenReturn(1L);
+        when(item.getPlanVersion()).thenReturn(1L);
+        when(item.getPlannedAmount()).thenReturn(100000L);
+        when(item.getExecutionTotalAmount()).thenReturn(100000L);
+        when(item.getPurpose()).thenReturn(AllocationPurpose.SAVING_DEPOSIT);
+        when(item.getStatus()).thenReturn(ItemStatus.PARTIALLY_EXECUTED);
+        when(item.getExecutionTiming()).thenReturn(ExecutionTiming.WAIT);
+        when(item.getEffectStatus()).thenReturn(EffectStatus.ESTIMATED);
+        when(item.getScheduledDate()).thenReturn(LocalDate.of(2026, 12, 24));
+        when(item.getPaymentAccountId()).thenReturn(10L);
+        when(item.getSavingsContractId()).thenReturn(11L);
+        when(item.getLoanId()).thenReturn(null);
+        when(item.getSecuritiesAccountId()).thenReturn(null);
+        when(item.getPlannedCashflowId()).thenReturn(null);
+        when(items.findOwnedByPlanIds(owner, List.of(1L))).thenReturn(List.of(item));
+        var account = mock(BankAccount.class);
+        when(account.getSourceAccountKey()).thenReturn("bank-owned");
+        when(accounts.findOwnedById(10L, owner)).thenReturn(Optional.of(account));
+        var saving = mock(SavingsContract.class);
+        when(saving.getSourceAccountKey()).thenReturn("savings-owned");
+        when(saving.getProductName()).thenReturn("적금");
+        when(savings.findOwnedById(11L, owner)).thenReturn(Optional.of(saving));
+
+        var receipt = mock(AllocationExecution.class);
+        when(receipt.getId()).thenReturn(4L);
+        when(receipt.getItemId()).thenReturn(3L);
+        when(receipt.getPlanId()).thenReturn(1L);
+        when(receipt.getPlanVersion()).thenReturn(1L);
+        when(receipt.getRequestedAmount()).thenReturn(100000L);
+        when(receipt.getExecutedAmount()).thenReturn(40000L);
+        when(receipt.getStatus()).thenReturn(ExecutionStatus.PARTIALLY_EXECUTED);
+        when(receipt.getExecutionKind()).thenReturn(ExecutionKind.MOCK_APPROVED);
+        var executedAt = OffsetDateTime.parse("2026-12-21T12:00:00+09:00");
+        when(receipt.getAcceptedAt()).thenReturn(executedAt);
+        when(receipt.getExecutedAt()).thenReturn(executedAt);
+        when(receipt.getMockResultKey()).thenReturn("result");
+        when(receipt.getMockTransactionId()).thenReturn(12L);
+        when(executions.findOwnedByPlanIds(owner, List.of(1L))).thenReturn(List.of(receipt));
+
+        var txn = mock(BankTransaction.class);
+        var postedDate = LocalDate.of(2026, 12, 21);
+        when(txn.getId()).thenReturn(12L);
+        when(txn.getAccountId()).thenReturn(10L);
+        when(txn.getAmount()).thenReturn(40000L);
+        when(txn.getDirection()).thenReturn(TransactionDirection.OUT);
+        when(txn.getReversalOfId()).thenReturn(null);
+        when(txn.getTransDate()).thenReturn(postedDate);
+        when(transactions.findOwnedByIds(eq(owner), anyCollection())).thenReturn(List.of(txn));
+        var decision = new Decision(new Ref(Source.BANK, 12L), 10L, postedDate, TransactionCategory.FIXED_SAVING,
+                ClassificationStatus.CONFIRMED, false, 0L, -40000L, -40000L, false, false);
+        var existing = new CalendarEntry(SetupReferences.ref(owner, "calendar-bank", 12L), postedDate,
+                Direction.OUT, 40000L, "적금 출금", State.POSTED, Certainty.CONFIRMED);
+        var month = YearMonth.of(2026, 12);
+        var asOf = LocalDate.of(2026, 12, 22);
+
+        var pending = service.pending(owner, List.of(plan));
+        assertEquals(1, pending.size());
+        assertEquals(60000L, pending.getFirst().remainingKrw());
+        var additions = service.calendarEntries(owner, List.of(plan), month, asOf, List.of(txn),
+                Map.of(12L, decision), List.of(), Set.of(), List.of(existing));
+        assertEquals(1, additions.size());
+        assertEquals(pending.getFirst().lineId(), additions.getFirst().entryId());
+        assertEquals(60000L, additions.getFirst().amountKrw());
+        assertEquals(State.ESTIMATED, additions.getFirst().state());
+        var all = service.calendarEntries(owner, List.of(plan), month, asOf, List.of(txn),
+                Map.of(12L, decision), List.of(), Set.of(), List.of());
+        assertEquals(2, all.size());
+        assertEquals(existing.entryId(), all.getFirst().entryId());
+        assertEquals(40000L, all.getFirst().amountKrw());
+        assertEquals(State.POSTED, all.getFirst().state());
+
+        var missing = assertThrows(BusinessException.class, () -> service.calendarEntries(owner, List.of(plan), month,
+                asOf, List.of(txn), Map.of(), List.of(), Set.of(), List.of(existing)));
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, missing.getErrorCode());
+        var inconsistent = new CalendarEntry(existing.entryId(), postedDate, Direction.OUT, 39999L,
+                "적금 출금", State.POSTED, Certainty.CONFIRMED);
+        var mismatch = assertThrows(BusinessException.class, () -> service.calendarEntries(owner, List.of(plan), month,
+                asOf, List.of(txn), Map.of(12L, decision), List.of(), Set.of(), List.of(inconsistent)));
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, mismatch.getErrorCode());
+    }
+}
