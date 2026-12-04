@@ -16,7 +16,7 @@
         "sql": "VARCHAR(10) NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "고객 로그인 ID. 영문·숫자 1~10자, 중복 금지. 이메일 로그인 미지원. 내부 고객 식별자 id와 구분."
+        "meaning": "목표 대문자 영문·숫자 1~10자, 소문자 불허·중복 금지. 물리 CHECK는 기존 호환 유지; 코드/기존 ID 충돌·전환 검증 후 별도 변경. 이메일 미지원, 내부 id 유지."
       },
       {
         "name": "email",
@@ -201,14 +201,14 @@
         "sql": "INTEGER NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "월 급여일"
+        "meaning": "급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선."
       },
       {
         "name": "payday_shift_rule",
         "sql": "VARCHAR(32) NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "휴일 이동 규칙; UNKNOWN 허용"
+        "meaning": "목표 PREVIOUS_BUSINESS_DAY 고정. 기존 저장 enum은 이력·검산 호환 유지; 신규 저장/분석/캘린더 전환 후속."
       },
       {
         "name": "updated_at",
@@ -222,7 +222,7 @@
         "sql": "BOOLEAN",
         "required": false,
         "references": null,
-        "meaning": "급여 알림 동의 여부; 명시 동의만 발송"
+        "meaning": "선택 사항. TRUE만 알림; FALSE/NULL 미발송. 분석·급여 배너 진입에 영향 없음."
       },
       {
         "name": "living_account_id",
@@ -663,7 +663,7 @@
         "sql": "VARCHAR(100)",
         "required": false,
         "references": null,
-        "meaning": "고객이 입력한 받는 분·거래처 표시명. 고객 화면 전용이며 AI 입력·로그 금지. 미입력·금융기관 원천 NULL."
+        "meaning": "받는 분·거래처 선택 입력. 미입력 및 기관 원천 NULL. 고객 화면 전용; AI 입력·로그 금지."
       },
       {
         "name": "active",
@@ -1243,7 +1243,7 @@
         "sql": "DATE",
         "required": false,
         "references": null,
-        "meaning": "만기일"
+        "meaning": "계약상 만기일(자산 정보). 캘린더 지급 예정일의 대체값 사용 금지."
       },
       {
         "name": "balance",
@@ -1376,14 +1376,14 @@
         "sql": "BIGINT",
         "required": false,
         "references": null,
-        "meaning": "확정 가용 만기 지급액; 미확인 NULL"
+        "meaning": "확인된 자동해지 지급 예정액. 미확인 NULL; 조회·캘린더 전용, 월급 배분·생활비 계산 제외."
       },
       {
         "name": "maturity_payout_date",
         "sql": "DATE",
         "required": false,
         "references": null,
-        "meaning": "실제 가용 지급일"
+        "meaning": "확인된 실제 가용 지급 예정일. API-05 payoutDate 및 API-25 예정 수입 기준. 계약 만기일과 구별; 미확인 NULL."
       },
       {
         "name": "maturity_payout_status",
@@ -3681,14 +3681,14 @@
         "sql": "DATE NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "지정일"
+        "meaning": "지정일; 계약 만기일과 실제 지급 예정일 구분. 월급 외 유입은 조회·캘린더 전용."
       },
       {
         "name": "expected_processing_date",
         "sql": "DATE",
         "required": false,
         "references": null,
-        "meaning": "예상 처리일 (가정/확인)"
+        "meaning": "예상 처리일(가정/확인). 기관 원천 우선; 확인된 만기 지급일 기준 예정 유입 표시, 중복 제거; 월급 외 유입 배분 제외."
       },
       {
         "name": "processed_at",
@@ -3709,7 +3709,7 @@
         "sql": "BIGINT",
         "required": false,
         "references": null,
-        "meaning": "예정 총액"
+        "meaning": "예정 총액; 월급 외 유입은 조회·캘린더 전용, 배분·생활비 계산 제외."
       },
       {
         "name": "status",
@@ -3914,7 +3914,7 @@
         "sql": "BIGINT NOT NULL",
         "required": true,
         "references": null,
-        "meaning": "확인된 급여 거래 1건 중 고객이 지정한 전액 또는 일부. 0원 초과, 실제 입금액 및 최신 출금 가능액 이하. 미배분 월급은 통장에 유지하며 배분 계산에서 제외."
+        "meaning": "검증된 급여 거래 1건에서 선택한 전액 또는 일부(0원 초과, 입금액·최신 가용액 이하). 입금 전 잔액·미배분 급여·기존 확보금·월급 외 유입은 배분 및 생활비 계산 제외."
       },
       {
         "name": "this_payday",

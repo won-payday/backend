@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.3.0-review",
-    "description": "2026-12-04 · API v0.3.0-review 목표 계약. PR #89 코드 기준 Controller 17개(기관 전용 API-12 포함), 미구현 14개, API-06 폐기. 실제 응답의 완전한 계약 일치·DEV 배포·P01~P05 통합 검증은 별도. 분석 API-14/15/16/18은 기반 구현이며 질문·선택형 회의·선택/수정/적용·실행은 후속 PR. 미구현은 Mock으로 개발. 기존 요청·응답 스키마 및 오류 계약 유지. 세 후보 VALID 및 첫 발표 3개 이후 요청된 의견만 CHALLENGE/REPLY. Run.opinions 및 Issue.shortfallKrw는 목표 필드, 실제 DTO 미반영."
+    "description": "2026-12-04 · API v0.3.0-review 목표 계약. PR #89 코드 기준 Controller 17개(기관 전용 API-12 포함), 미구현 14개, API-06 폐기. 실제 응답의 완전한 계약 일치·DEV 배포·P01~P05 통합 검증은 별도. 분석 API-14/15/16/18은 기반 구현이며 질문·선택형 회의·선택/수정/적용·실행은 후속 PR. 미구현은 Mock으로 개발. 기존 요청·응답 스키마 및 오류 계약 유지. 세 후보 VALID 및 첫 발표 3개 이후 요청된 의견만 CHALLENGE/REPLY. Run.opinions 및 Issue.shortfallKrw는 목표 필드, 실제 DTO 미반영. 12/04 확정 목표(런타임 전환 대기): 로그인 대문자 영문·숫자 1~10자(소문자 불허), 급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선. 목표 PREVIOUS_BUSINESS_DAY 고정. 요청 생략 시 서버가 동일 값 적용; 명시 시 해당 값만 허용. 기존 저장 enum 및 CALENDAR_DAY 검산은 보존; 실제 전환 후속. 만기금은 지급 예정일(payoutDate) 기준 캘린더 예정 수입; 미확인 날짜/금액·재예치·수동해지는 예정 수입 제외. 배분·생활비 계산 제외. 현재 API/DEV 구현 완료를 뜻하지 않는다."
   },
   "servers": [
     {
@@ -661,7 +661,7 @@
         ],
         "operationId": "getAssets",
         "summary": "계좌·개별 보유 상품·현재 구성 점수",
-        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다. 기존 예적금 조회 정보에 accounts[].maturity(계약 만기일 date, 확인된 지급 예정 금액 amount, 지급 예정일 payoutDate)를 선택적으로 제공. 지급 미확인·재예치·수동 해지는 금액과 지급일 null. 기존 자산 합계와 배분에는 합산하지 않음.",
+        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다. 기존 예적금 조회 정보에 accounts[].maturity(계약 만기일 date, 확인된 지급 예정 금액 amount, 지급 예정일 payoutDate)를 선택적으로 제공. 지급 미확인·재예치·수동 해지는 금액과 지급일 null. 기존 자산 합계와 배분에는 합산하지 않음. 자산 상세에 계약 만기일과 지급 예정일 구분. 지급 예정일 미확인 시 캘린더 예정 수입 생성 금지.",
         "x-api-id": "API-05",
         "x-feature-id": "F04, F05",
         "x-priority": "P0",
@@ -1009,7 +1009,7 @@
         ],
         "operationId": "savePayrollSettings",
         "summary": "급여·생활비 계좌와 급여일·알림 저장",
-        "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. payday 1~31일, 해당 월에 날짜가 없으면 말일, 실제 입금일 우선. 시연은 CALENDAR_DAY 명시; 확인되지 않은 휴일 이동 가정 금지. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
+        "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. 급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선. 목표 PREVIOUS_BUSINESS_DAY 고정. 요청 생략 시 서버가 동일 값 적용; 명시 시 해당 값만 허용. 기존 저장 enum 및 CALENDAR_DAY 검산은 보존; 실제 전환 후속. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
         "x-api-id": "API-07",
         "x-feature-id": "F06",
         "x-priority": "P0",
@@ -1033,7 +1033,7 @@
                 "employer": "MOCK_EMPLOYER_P01",
                 "payday": 25,
                 "notifications": false,
-                "paydayShiftRule": "CALENDAR_DAY"
+                "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
               }
             }
           }
@@ -1054,7 +1054,7 @@
                     "employer": "MOCK_EMPLOYER_P01",
                     "payday": 25,
                     "notifications": false,
-                    "paydayShiftRule": "CALENDAR_DAY"
+                    "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
                   },
                   "error": null
                 }
@@ -1372,7 +1372,7 @@
         ],
         "operationId": "updateExpenses",
         "summary": "정기지출 일괄 반영",
-        "description": "정기 생활비(LIVING)만 신규 등록·수정·비활성화. 기존 제한 목적 고객 입력은 비활성화만 호환, 기관 일정 4종은 수정 불가. counterpartyLabel 선택(생략/null/공백 미입력). 다른 필수 항목 유지. 일자 1~31 및 말일 보정. 실제 자동이체 해지·원천 거래 삭제 아님. 소유권·멱등 키 검증 및 분석 무효화. 기존 itemType=null인 고객 일정은 scheduleId, active=false, itemType=null(명시) 및 기존 값으로 비활성화만 허용한다.",
+        "description": "정기 생활비(LIVING)만 신규 등록·수정·비활성화. 기존 제한 목적 고객 입력은 비활성화만 호환, 기관 일정 4종은 수정 불가. counterpartyLabel 선택(생략/null/공백 미입력). 다른 필수 항목 유지. 일자 1~31 및 말일 보정. 실제 자동이체 해지·원천 거래 삭제 아님. 소유권·멱등 키 검증 및 분석 무효화. 기존 itemType=null인 고객 일정은 scheduleId, active=false, itemType=null(명시) 및 기존 값으로 비활성화만 허용한다. itemType(세부 코드), itemName(항목명) 필수; counterpartyLabel(받는 분·거래처) 선택. 정의되지 않은 counterpartyName 전송 금지.",
         "x-api-id": "API-09",
         "x-feature-id": "F07",
         "x-priority": "P0",
@@ -1950,7 +1950,7 @@
         ],
         "operationId": "receivePayrollEvent",
         "summary": "모의 급여 입금 이벤트 수신",
-        "description": "모의 은행 서버 전용. 실제 급여 원천·설정·회사·금액·입금일 검증. 일반 송금 등 IGNORED, 미확인 UNCONFIRMED. 같은 이벤트 ID·본문 최초 결과, 변경 EVENT_CONFLICT, 장애 503 동일 이벤트 재시도. 알림 동의 고객만 거래별 PENDING 알림 1건. notificationSent=false는 전달 미완료. 미동의 고객도 급여 매칭 및 대시보드 배너 가능. FE 호출 금지.",
+        "description": "모의 은행 서버 전용. 실제 급여 원천·설정·회사·금액·입금일 검증. 일반 송금 등 IGNORED, 미확인 UNCONFIRMED. 같은 이벤트 ID·본문 최초 결과, 변경 EVENT_CONFLICT, 장애 503 동일 이벤트 재시도. 알림 동의 고객만 거래별 PENDING 알림 1건. notificationSent=false는 전달 미완료. 미동의 고객도 급여 매칭 및 대시보드 배너 가능. FE 호출 금지. 급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선. 예상일과 실제 급여 원천을 대조하고 이전 달로 넘어가는 보정일 고려. 휴일 달력 미확보 시 확정 금지. 후속 구현.",
         "x-api-id": "API-12",
         "x-feature-id": "F10",
         "x-priority": "P0",
@@ -4045,7 +4045,7 @@
         ],
         "operationId": "getCalendar",
         "summary": "월간 금융 캘린더",
-        "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 구현은 #23.",
+        "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 구현은 #23. 예정 급여는 말일 보정 후 휴일이면 직전 영업일에 ESTIMATED, 실제 입금 시 POSTED로 대체(중복 금지). 만기금 예정 수입은 반드시 payoutDate 기준, 계약 만기일(date) 대체 금지.",
         "x-api-id": "API-25",
         "x-feature-id": "F25",
         "x-priority": "P0",
@@ -4394,7 +4394,7 @@
         ],
         "operationId": "login",
         "summary": "모의 고객 ID·비밀번호 로그인",
-        "description": "영문·숫자 1~10자 ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 실제 인증 구현·기존 합성 고객 ID 채우기는 후속 통합 개발. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
+        "description": "대문자 영문·숫자 1~10자(소문자 불허) ID(loginId)와 비밀번호로 로그인한다. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증 API 구현됨. 대문자 검증·시연 계정 ID 전환·DB 제약 검증은 후속. 서버 자동 대문자 변환 금지. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
         "x-api-id": "API-28",
         "x-feature-id": "F01",
         "x-priority": "P0",
@@ -4413,7 +4413,7 @@
                 "$ref": "#/components/schemas/LoginInput"
               },
               "example": {
-                "loginId": "demo",
+                "loginId": "DEMO",
                 "password": "DEMO_PLACEHOLDER_ONLY"
               }
             }
@@ -4489,7 +4489,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
         "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
@@ -5046,7 +5046,7 @@
         ],
         "operationId": "startRun",
         "summary": "분석 시작 또는 실패·보류 후 재시도",
-        "description": "동일 runId, planVersion/revision 검증. 서버 공통 계산 → 공통 AI → PREPARE 3개 → 세 후보 동일 버전 VALID → 푸딩·위비·두지 OPENING → READY. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 필수 배분 부족 시 BLOCKED/INSUFFICIENT_FUNDS, issues[].shortfallKrw 안내 및 후보 생성 차단. 기본 7회, 의견 최대 6쌍·12회 추가(총 7~19회, 질문/계산/재시도 제외). 활성 작업 중 중복 시작 금지. 유효 세션 재개, 공통 사실/조회 변경 시 이전 후보·발언·의견 무효화.",
+        "description": "동일 runId, planVersion/revision 검증. 서버 공통 계산 → 공통 AI → PREPARE 3개 → 세 후보 동일 버전 VALID → 푸딩·위비·두지 OPENING → READY. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 필수 배분 부족 시 BLOCKED/INSUFFICIENT_FUNDS, issues[].shortfallKrw 안내 및 후보 생성 차단. 기본 7회, 의견 최대 6쌍·12회 추가(총 7~19회, 질문/계산/재시도 제외). 활성 작업 중 중복 시작 금지. 유효 세션 재개, 공통 사실/조회 변경 시 이전 후보·발언·의견 무효화. 다음 급여일은 API-07과 같은 서버 보정 정책 사용. 실제 급여 원천 우선, 급여 주기 변경 독립 검산 후속.",
         "x-api-id": "API-15",
         "x-feature-id": "F12, F13, F14, F15",
         "x-priority": "P0",
@@ -5950,8 +5950,8 @@
         "properties": {
           "loginId": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9]{1,10}$",
-            "description": "고객이 입력하는 로그인 ID. 영문·숫자 1~10자, 이메일 아님."
+            "pattern": "^[A-Z0-9]{1,10}$",
+            "description": "목표 대문자 영문·숫자 1~10자. 소문자 불허, 자동 대문자 변환 금지, 이메일 아님."
           },
           "password": {
             "type": "string",
@@ -6851,7 +6851,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 31,
-            "description": "1~31일, 월말 보정, 실제 입금일 우선."
+            "description": "급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선."
           },
           "notifications": {
             "type": "boolean",
@@ -6860,12 +6860,10 @@
           "paydayShiftRule": {
             "type": "string",
             "enum": [
-              "PREVIOUS_BUSINESS_DAY",
-              "NEXT_BUSINESS_DAY",
-              "CALENDAR_DAY",
-              "UNKNOWN"
+              "PREVIOUS_BUSINESS_DAY"
             ],
-            "description": "시연 CALENDAR_DAY 명시. 기존 enum 호환. 확인되지 않은 휴일 이동 가정 금지."
+            "description": "목표 PREVIOUS_BUSINESS_DAY 고정. 요청 생략 시 서버가 동일 값 적용; 명시 시 해당 값만 허용. 기존 저장 enum 및 CALENDAR_DAY 검산은 보존; 실제 전환 후속.",
+            "default": "PREVIOUS_BUSINESS_DAY"
           }
         },
         "required": [
@@ -6899,7 +6897,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 31,
-            "description": "1~31일, 월말 보정, 실제 입금일 우선."
+            "description": "급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선."
           },
           "notifications": {
             "type": "boolean",
@@ -6908,11 +6906,9 @@
           "paydayShiftRule": {
             "type": "string",
             "enum": [
-              "PREVIOUS_BUSINESS_DAY",
-              "NEXT_BUSINESS_DAY",
-              "CALENDAR_DAY",
-              "UNKNOWN"
-            ]
+              "PREVIOUS_BUSINESS_DAY"
+            ],
+            "description": "목표 PREVIOUS_BUSINESS_DAY 고정. 요청 생략 시 서버가 동일 값 적용; 명시 시 해당 값만 허용. 기존 저장 enum 및 CALENDAR_DAY 검산은 보존; 실제 전환 후속."
           }
         },
         "required": [
@@ -9692,7 +9688,8 @@
           },
           "date": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "description": "KST 업무일. 예정 급여는 보정된 지급 예상일, 만기금은 확인된 실제 지급 예정일(payoutDate), 실제 거래는 실제 거래일. 계약 만기일 대체 금지."
           },
           "direction": {
             "type": "string",
