@@ -55,7 +55,8 @@ public class AppliedPlanReadService {
     private final MockMydataService mydata;
 
     private record Stored(AllocationPlan plan, List<AllocationItem> current, Map<Long, AllocationItem> byId,
-                          List<AllocationExecution> receipts, Map<Long, Long> succeeded, Set<Long> pending) {
+                          List<AllocationExecution> receipts, Map<Long, Long> succeeded, Set<Long> pending,
+                          Map<Long, LocalDate> receiptDates) {
         long remaining(AllocationItem i) { return i.getPlannedAmount() - succeeded.getOrDefault(i.getId(), 0L); }
     }
     private record Target(String accountRef, String ref, String label, PlannedCashflow flow) {}
@@ -147,7 +148,9 @@ public class AppliedPlanReadService {
     public List<CalendarEntry> calendarEntries(long owner, List<AllocationPlan> applied, YearMonth month,
             LocalDate asOfDay, List<BankTransaction> bank, Map<Long, Decision> decisions,
             List<PlannedCashflow> sourceFlows, Set<Long> linkedFlows, List<CalendarEntry> original) {
-        var states = load(owner, applied);
+        // 취소 계획의 예정/실행 투영은 제외한다. 실제 출금 원천(original)은 삭제하지 않는다.
+        var states = load(owner, applied.stream().filter(p -> p.getStatus() != PlanStatus.CANCELLED).toList(),
+                month, sourceFlows);
         var bankById = bank.stream().collect(Collectors.toMap(BankTransaction::getId, t -> t));
         var flowById = sourceFlows.stream().collect(Collectors.toMap(PlannedCashflow::getId, f -> f));
         var reversed = bank.stream().map(BankTransaction::getReversalOfId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -157,9 +160,15 @@ public class AppliedPlanReadService {
             for (var e : state.receipts()) {
                 if (!successful(e)) continue;
                 var item = state.byId().get(e.getItemId());
+                LocalDate postedDay = state.receiptDates().get(e.getId());
+                var linked = flowById.get(item.getPlannedCashflowId());
+                boolean postedThisMonth = inMonth(postedDay, month);
+                // 과거 실행이라도 이 달의 연결된 기관 예정액에 영향을 주면 검증한다.
+                if (!postedThisMonth && !inMonth(flowDate(linked), month)) continue;
                 var txn = bankById.get(e.getMockTransactionId());
                 var d = txn == null ? null : decisions.get(txn.getId());
-                if (!matchesDebit(txn, item, e) || reversed.contains(txn.getId()) || d == null
+                if (!matchesDebit(txn, item, e) || !Objects.equals(postedDay, txn.getTransDate())
+                        || reversed.contains(txn.getId()) || d == null
                         || !Objects.equals(d.accountMovementKrw(), -e.getExecutedAmount()))
                     throw unavailable();
                 if (item.getPlannedCashflowId() != null) {
@@ -171,7 +180,7 @@ public class AppliedPlanReadService {
                             && !linkedFlows.contains(f.getId()))) throw unavailable();
                 }
                 String entryId = SetupReferences.ref(owner, "calendar-bank", txn.getId());
-                if (YearMonth.from(txn.getTransDate()).equals(month)) {
+                if (postedThisMonth) {
                     if (entryIds.add(entryId)) {
                         result.add(new CalendarEntry(entryId, txn.getTransDate(), Direction.OUT, e.getExecutedAmount(),
                                 target(owner, item).label(), State.POSTED, Certainty.CONFIRMED));
@@ -185,10 +194,10 @@ public class AppliedPlanReadService {
                 }
             }
             for (var item : state.current()) {
-                if (!active(state, item) || item.getPlannedCashflowId() != null
-                        || item.getStatus() == ItemStatus.FAILED || item.getStatus() == ItemStatus.DEFERRED) continue;
                 var due = item.getScheduledDate();
-                if (due == null || due.isBefore(asOfDay) || !YearMonth.from(due).equals(month)) continue;
+                if (!inMonth(due, month) || due.isBefore(asOfDay) || !active(state, item)
+                        || item.getPlannedCashflowId() != null
+                        || item.getStatus() == ItemStatus.FAILED || item.getStatus() == ItemStatus.DEFERRED) continue;
                 var target = target(owner, item);
                 if (!direct(item, target.flow())) continue;
                 long remaining = state.remaining(item);
@@ -215,8 +224,30 @@ public class AppliedPlanReadService {
                 && Objects.equals(txn.getAmount(), e.getExecutedAmount());
     }
 
+    private static boolean inMonth(LocalDate date, YearMonth month) {
+        return date != null && YearMonth.from(date).equals(month);
+    }
+
+    private static LocalDate flowDate(PlannedCashflow f) {
+        return f == null ? null : f.getExpectedProcessingDate() == null ? f.getScheduledDate() : f.getExpectedProcessingDate();
+    }
+
+    // 실제 거래일이 조회 월 판단의 원천이다. DB 행은 이 단계에서 범위 판단에만 쓰며
+    // 캘린더 POSTED의 근거로 사용하지 않는다. 연결 행이 없으면 실행 KST 날짜로 범위를 잡는다.
+    private static LocalDate receiptDate(AllocationExecution e, Map<Long, BankTransaction> ownedTx) {
+        var txn = ownedTx.get(e.getMockTransactionId());
+        if (txn != null && txn.getTransDate() != null) return txn.getTransDate();
+        return e.getExecutedAt() == null ? null : e.getExecutedAt().atZoneSameInstant(KST).toLocalDate();
+    }
+
     private List<Stored> load(long owner, List<AllocationPlan> selected) {
+        return load(owner, selected, null, List.of());
+    }
+
+    private List<Stored> load(long owner, List<AllocationPlan> selected, YearMonth calendarMonth,
+                              List<PlannedCashflow> sourceFlows) {
         if (selected.isEmpty()) return List.of();
+        var flowById = sourceFlows.stream().collect(Collectors.toMap(PlannedCashflow::getId, f -> f));
         if (selected.stream().anyMatch(p -> !Objects.equals(p.getUserId(), owner))) throw conflict();
         var planIds = selected.stream().map(AllocationPlan::getId).toList();
         var allItems = items.findOwnedByPlanIds(owner, planIds);
@@ -225,7 +256,7 @@ public class AppliedPlanReadService {
         var executionsByPlan = allExecutions.stream().collect(Collectors.groupingBy(AllocationExecution::getPlanId));
         var txIds = allExecutions.stream().filter(AppliedPlanReadService::successful)
                 .map(AllocationExecution::getMockTransactionId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, BankTransaction> ownedTx = txIds.isEmpty() ? Map.of() : transactions.findOwnedByIds(owner, txIds).stream()
+        Map<Long, BankTransaction> ownedTx = txIds.isEmpty() ? new HashMap<>() : transactions.findOwnedByIds(owner, txIds).stream()
                 .collect(Collectors.toMap(BankTransaction::getId, t -> t));
         var seenTransactions = new HashSet<Long>();
         var result = new ArrayList<Stored>();
@@ -249,6 +280,22 @@ public class AppliedPlanReadService {
             var pending = new HashSet<Long>();
             var receipts = executionsByPlan.getOrDefault(plan.getId(), List.of()).stream()
                     .sorted(Comparator.comparing(AllocationExecution::getId)).toList();
+            var receiptDates = new HashMap<Long, LocalDate>();
+            if (calendarMonth != null) {
+                // 이 달에 출금되었거나 이 달의 예정액 계산에 영향을 주는 항목만 대조한다.
+                // 같은 항목의 과거 성공액은 잔여액 계산에 필요하므로 함께 유지한다.
+                Set<Long> relevant = current.stream().filter(i -> inMonth(i.getScheduledDate(), calendarMonth)
+                                || inMonth(flowDate(flowById.get(i.getPlannedCashflowId())), calendarMonth))
+                        .map(AllocationItem::getId).collect(Collectors.toSet());
+                for (var e : receipts) {
+                    if (successful(e)) {
+                        LocalDate day = receiptDate(e, ownedTx);
+                        // 날짜 자체가 없으면 다른 달이라고 단정할 수 없다.
+                        if (day == null || inMonth(day, calendarMonth)) relevant.add(e.getItemId());
+                    }
+                }
+                receipts = receipts.stream().filter(e -> relevant.contains(e.getItemId())).toList();
+            }
             for (var e : receipts) {
                 var i = byId.get(e.getItemId());
                 if (i == null || !Objects.equals(i.getPlanVersion(), e.getPlanVersion())
@@ -261,9 +308,17 @@ public class AppliedPlanReadService {
                             || (e.getStatus() == ExecutionStatus.PARTIALLY_EXECUTED && e.getExecutedAmount() >= e.getRequestedAmount()))
                         throw conflict();
                     if (e.getExecutionKind() == ExecutionKind.OBSERVED_SETTLEMENT && e.getMockTransactionId() == null) throw conflict();
+                    LocalDate day = receiptDate(e, ownedTx);
+                    if (day == null) throw conflict();
+                    receiptDates.put(e.getId(), day);
                     if (e.getMockTransactionId() != null) {
                         var txn = ownedTx.get(e.getMockTransactionId());
-                        if (!matchesDebit(txn, i, e) || !seenTransactions.add(e.getMockTransactionId())) throw conflict();
+                        // 상세/홈은 기존 엄격한 원천 대조를 유지한다. 캘린더의 당월
+                        // 출금은 검증된 snapshot 단계에서 확인하여 미확인 시 503으로 구분한다.
+                        if (calendarMonth == null && !matchesDebit(txn, i, e)) throw conflict();
+                        if (calendarMonth != null && !inMonth(day, calendarMonth)
+                                && !matchesDebit(txn, i, e)) throw conflict();
+                        if (!seenTransactions.add(e.getMockTransactionId())) throw conflict();
                     }
                     long total = add(succeeded.getOrDefault(i.getId(), 0L), e.getExecutedAmount());
                     if (total > i.getPlannedAmount()) throw conflict();
@@ -273,7 +328,7 @@ public class AppliedPlanReadService {
                     if (e.getStatus() == ExecutionStatus.PENDING) pending.add(i.getId());
                 }
             }
-            result.add(new Stored(plan, current, byId, receipts, succeeded, pending));
+            result.add(new Stored(plan, current, byId, receipts, succeeded, pending, receiptDates));
         }
         return List.copyOf(result);
     }

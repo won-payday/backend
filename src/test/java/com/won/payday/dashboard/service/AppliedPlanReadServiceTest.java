@@ -141,5 +141,24 @@ class AppliedPlanReadServiceTest {
         var mismatch = assertThrows(BusinessException.class, () -> service.calendarEntries(owner, List.of(plan), month,
                 asOf, List.of(txn), Map.of(12L, decision), List.of(), Set.of(), List.of(inconsistent)));
         assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, mismatch.getErrorCode());
+
+        // 12월 성공 출금이 아직 원천 snapshot에 없더라도 관계없는 1월 조회는 막지 않는다.
+        assertEquals(List.of(), service.calendarEntries(owner, List.of(plan), YearMonth.of(2027, 1),
+                asOf, List.of(), Map.of(), List.of(), Set.of(), List.of()));
+
+        // 취소 계획의 실행 투영은 제외하고 이미 존재하는 원천 이벤트는 그대로 보존한다.
+        when(plan.getStatus()).thenReturn(PlanStatus.CANCELLED);
+        assertEquals(List.of(), service.calendarEntries(owner, List.of(plan), month,
+                asOf, List.of(), Map.of(), List.of(), Set.of(), List.of(existing)));
+        when(plan.getStatus()).thenReturn(PlanStatus.PARTIALLY_EXECUTED);
+
+        // 전월 출금은 이번 달 예정 잔여액의 산정에는 필요하지만 이번 달의 실제 거래로
+        // 중복 표시하지 않는다. 원천 행은 존재하고 날짜/계좌/금액이 일치한다.
+        when(txn.getTransDate()).thenReturn(LocalDate.of(2026, 11, 30));
+        var carried = service.calendarEntries(owner, List.of(plan), month,
+                asOf, List.of(), Map.of(), List.of(), Set.of(), List.of());
+        assertEquals(1, carried.size());
+        assertEquals(60000L, carried.getFirst().amountKrw());
+        assertEquals(State.ESTIMATED, carried.getFirst().state());
     }
 }
