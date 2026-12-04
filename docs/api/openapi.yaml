@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.3.0-review",
-    "description": "2026-12-04 · API v0.3.0-review 목표 계약. PR #89 코드 기준 Controller 17개(기관 전용 API-12 포함), 미구현 14개, API-06 폐기. 실제 응답의 완전한 계약 일치·DEV 배포·P01~P05 통합 검증은 별도. 분석 API-14/15/16/18은 기반 구현이며 질문·선택형 회의·선택/수정/적용·실행은 후속 PR. 미구현은 Mock으로 개발. 기존 요청·응답 스키마 및 오류 계약 유지. 세 후보 VALID 및 첫 발표 3개 이후 요청된 의견만 CHALLENGE/REPLY. Run.opinions 및 Issue.shortfallKrw는 목표 필드, 실제 DTO 미반영. 12/04 확정 정책과 현재 서버 지원은 구분한다. API-07 직전 영업일 고정·생략 허용 구현(작업 브랜치, DEV 미검증), API-28 #15 대문자 영문·숫자 전용 형식 및 신규 DB CHECK 반영(DEV 미검증). API-05 만기 조회는 양수 지급액·확정 지급일만 제공. 머지·DEV 배포 확인 전 현재 서비스에서 신규 계약 지원을 가정하지 않는다. 정책 원문: docs/api/DECISIONS.md."
+    "description": "2026-12-04 · API v0.3.0-review 목표 계약. #23 1차 작업 브랜치 기준 Controller 경로 20개(기관 전용 API-12 포함), 목표 전용 11개, API-06 폐기. API-24/25는 최초 대시보드·원천 캘린더 범위, API-26은 최종 적용 이력 조회 구현. 적용 후 생활비·실행 연결 및 API-27은 후속. 실제 응답의 완전한 계약 일치·DEV 배포·P01~P05 통합 검증은 별도. 분석 API-14/15/16/18은 기반 구현이며 질문·선택형 회의·선택/수정/적용·실행은 후속 PR. 미구현은 Mock으로 개발. 기존 요청·응답 스키마 및 오류 계약 유지. 세 후보 VALID 및 첫 발표 3개 이후 요청된 의견만 CHALLENGE/REPLY. Run.opinions 및 Issue.shortfallKrw는 목표 필드, 실제 DTO 미반영. 12/04 확정 정책과 현재 서버 지원은 구분한다. API-07 직전 영업일 고정·생략 허용 구현(#93 머지, DEV 미검증), API-28 #15 대문자 영문·숫자 전용 형식 및 신규 DB CHECK 반영(#96 머지, DEV 미검증). API-05 만기 조회는 양수 지급액·확정 지급일만 제공. 머지·DEV 배포 확인 전 현재 서비스에서 신규 계약 지원을 가정하지 않는다. 정책 원문: docs/api/DECISIONS.md."
   },
   "servers": [
     {
@@ -2151,7 +2151,7 @@
         ],
         "operationId": "listPlanHistory",
         "summary": "확정 월급 배분 이력",
-        "description": "급여별 최종 적용 계획 최신순, 커서 페이지. 과거 분석·미선택안 미노출. 성공 실행만 actualExecutedKrw 반영; 현재 업무 버전과 과거 승인/실행 증빙 구분.",
+        "description": "급여별 최종 적용 계획 최신순, 커서 페이지. 과거 분석·미선택안 미노출. 성공 실행만 actualExecutedKrw 반영; 현재 업무 버전과 과거 승인/실행 증빙 구분. 1차 구현: 인증 고객의 영구 적용 계획만 급여일·계획 식별자 최신순, limit 기본 20(1~100), nextCursor 사용, 외부 고객/알 수 없는 cursor는 INVALID_CURSOR(400). 계획 없음 items=[], nextCursor=null. 현재 계획 버전의 검증된 성공 실행액만 합산한다. 실제 적용·실행 경로 연결 및 회귀는 #91/#92 이후.",
         "x-api-id": "API-26",
         "x-feature-id": "F26",
         "x-priority": "P0",
@@ -2229,8 +2229,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/runs/{runId}": {
@@ -3973,7 +3973,7 @@
         ],
         "operationId": "getDashboard",
         "summary": "생활비·모든 미실행 항목",
-        "description": "확정 계획의 생활비 배정액·사용액·잔여액 및 미실행 직접 거래만. 추가 여유금·입금 전 잔액·미배분액·만기금 생활비 제외. KEEP/기관 자동처리 예정액 수동 실행 제외. currentSalaryId=최신 확인 미적용 급여 ID, 없으면 null. 알림 동의와 무관한 배너; 해당 급여 적용 후 숨김. 이전 계획/실행 내역 보존.",
+        "description": "확정 계획의 생활비 배정액·사용액·잔여액 및 미실행 직접 거래만. 추가 여유금·입금 전 잔액·미배분액·만기금 생활비 제외. KEEP/기관 자동처리 예정액 수동 실행 제외. currentSalaryId=최신 확인 미적용 급여 ID, 없으면 null. 알림 동의와 무관한 배너; 해당 급여 적용 후 숨김. 이전 계획/실행 내역 보존. 1차 구현: 유효 최신 금융 조회 근거가 있는 고객의 최초 화면(계획 없음)은 hasPlan=false, 생활비 3개 금액 null, pending=[] 및 확인된 최신 미적용 급여 ID를 반환한다. 최신 급여가 적용된 경우 과거 급여 배너를 되살리지 않는다. 적용 후 계획 집계·미실행 항목 조회는 #91/#92 연결 전까지 503 PAYDAY_TEMPORARILY_UNAVAILABLE로 구분한다.",
         "x-api-id": "API-24",
         "x-feature-id": "F09, F24",
         "x-priority": "P0",
@@ -4034,8 +4034,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/calendar": {
@@ -4045,7 +4045,7 @@
         ],
         "operationId": "getCalendar",
         "summary": "월간 금융 캘린더",
-        "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 구현은 #23. 예정 급여는 #23에서 공통 PayrollCalendar.expectedPayday 재사용하여 말일 보정 후 휴일이면 직전 영업일에 ESTIMATED, 실제 입금 시 POSTED로 대체(중복 금지). 만기금 예정 수입은 반드시 payoutDate 기준, 계약 만기일(date) 대체 금지.",
+        "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 1차 원천 조회 구현. 예정 급여는 공통 PayrollCalendar.expectedPayday 재사용하여 말일 보정 후 휴일이면 직전 영업일에 ESTIMATED, 실제 입금 시 POSTED로 대체(중복 금지). 만기금 예정 수입은 반드시 payoutDate 기준, 계약 만기일(date) 대체 금지. 1차 구현: 검증된 계좌 원천 거래와 유효 미처리 예정 일정, 급여 예정일, 확인된 만기금 조회. 급여 예정액 미확인은 null, 실제 거래는 실제 날짜. 중복 가능성이나 부분 처리 근거가 불명확한 예정 건은 제외한다. 동일 days/entries를 날짜순 정렬하고 같은 날 IN 우선. 실행 증빙이 있는 고객은 #92 실제 거래 대조 연결 전 503 PAYDAY_TEMPORARILY_UNAVAILABLE로 구분한다.",
         "x-api-id": "API-25",
         "x-feature-id": "F25",
         "x-priority": "P0",
@@ -4091,13 +4091,13 @@
                         "certainty": "ESTIMATED"
                       },
                       {
-                        "entryId": "P01-PCF-CARD-DEC",
-                        "date": "2026-12-21",
+                        "entryId": "P01-PCF-SAVE-DEC",
+                        "date": "2026-12-07",
                         "direction": "OUT",
                         "amountKrw": 300000,
-                        "label": "카드 결제",
-                        "state": "SCHEDULED",
-                        "certainty": "CONFIRMED"
+                        "label": "우리자유적금",
+                        "state": "ESTIMATED",
+                        "certainty": "ESTIMATED"
                       },
                       {
                         "entryId": "P01-PCF-L-SCH-01",
@@ -4109,11 +4109,20 @@
                         "certainty": "CONFIRMED"
                       },
                       {
-                        "entryId": "P01-PCF-SAVE-DEC",
-                        "date": "2026-12-07",
+                        "entryId": "P01-PCF-CARD-DEC",
+                        "date": "2026-12-21",
                         "direction": "OUT",
                         "amountKrw": 300000,
-                        "label": "우리자유적금",
+                        "label": "카드 결제",
+                        "state": "SCHEDULED",
+                        "certainty": "CONFIRMED"
+                      },
+                      {
+                        "entryId": "example-salary-20261224",
+                        "date": "2026-12-24",
+                        "direction": "IN",
+                        "amountKrw": null,
+                        "label": "급여 입금 예정",
                         "state": "ESTIMATED",
                         "certainty": "ESTIMATED"
                       }
@@ -4178,6 +4187,21 @@
                             "certainty": "CONFIRMED"
                           }
                         ]
+                      },
+                      {
+                        "date": "2026-12-24",
+                        "marker": "IN",
+                        "entries": [
+                          {
+                            "entryId": "example-salary-20261224",
+                            "date": "2026-12-24",
+                            "direction": "IN",
+                            "amountKrw": null,
+                            "label": "급여 입금 예정",
+                            "state": "ESTIMATED",
+                            "certainty": "ESTIMATED"
+                          }
+                        ]
                       }
                     ]
                   },
@@ -4211,8 +4235,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/plans/{planId}": {
