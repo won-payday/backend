@@ -9,6 +9,10 @@ import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import com.won.payday.mydata.repository.FinanceSyncRepository;
+import com.won.payday.mydata.service.MockMydataService;
+import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.expense.repository.ExpenseScheduleRepository;
 import com.won.payday.transaction.repository.AutoTransferRepository;
@@ -79,10 +83,35 @@ public class FinancialDataQueryService {
     private final FinancialProductRepository financialProductRepository;
     private final FinanceConnectionRepository financeConnectionRepository;
     private final ProductScoreEvidenceRepository productScoreEvidenceRepository;
+    private final MockMydataService mydata;
+    private final JdbcTemplate jdbc;
 
     /** 로그인 고객 ID는 서버 인증에서 전달한다. 과거 시점의 잔액 복원 기능은 아니다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FinancialSnapshot read(long userId, OffsetDateTime dataAsOf) {
+        return readSnapshot(userId, dataAsOf, dataAsOf);
+    }
+
+    /**
+     * 최신 동의·설정의 업무 시각과 합성 금융 원천의 기준시각은 서로 다르다.
+     * 호출자의 고객 잠금 트랜잭션에서 현재 검증 조회를 재대조하고, 동의/설정만 DB 현재시각을 상한으로 삼는다.
+     * 금융 잔액·견적·거래 연결·실행 증빙에는 기존 sourceAsOf 제한을 그대로 적용한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FinancialSnapshot readVerified(VerifiedSync proof) {
+        if (proof == null || proof.sourceAsOf() == null || !proof.equals(mydata.requireVerifiedSync(proof.owner())))
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        OffsetDateTime observedAt = jdbc.queryForObject("SELECT clock_timestamp()",
+                (rs, n) -> rs.getObject(1, OffsetDateTime.class));
+        if (observedAt == null || proof.sourceAsOf().isAfter(observedAt))
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        var snapshot = readSnapshot(proof.owner(), proof.sourceAsOf(), observedAt);
+        if (!proof.equals(mydata.requireVerifiedSync(proof.owner())))
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        return snapshot;
+    }
+
+    private FinancialSnapshot readSnapshot(long userId, OffsetDateTime dataAsOf, OffsetDateTime observedAt) {
         if (userId <= 0 || dataAsOf == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
         if (!users.existsById(userId)) throw new BusinessException(ErrorCode.NOT_FOUND);
         var bankAccounts = bankAccountRepository.findAllOwnedByUserId(userId).stream().map(e -> new BankAccountRow(
@@ -734,13 +763,13 @@ public class FinancialDataQueryService {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "고객 적금의 적용 약정과 우대 실적이 일치하지 않습니다.");
             }
         }
-        rejectFuture(financeConnections.stream().map(FinanceConnectionRow::updatedAt).toList(), dataAsOf);
+        rejectFuture(financeConnections.stream().map(FinanceConnectionRow::updatedAt).toList(), observedAt);
         rejectFuture(allocationPlans.stream().map(AllocationPlanRow::appliedAt).toList(), dataAsOf);
         rejectFuture(allocationExecutions.stream().map(AllocationExecutionRow::acceptedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::requestedAt).toList(), dataAsOf);
         rejectFuture(financeSyncs.stream().map(FinanceSyncRow::dataAsOf).toList(), dataAsOf);
         rejectFuture(bankAccounts.stream().map(BankAccountRow::balanceAsOf).toList(), dataAsOf);
-        rejectFuture(paydaySettings.stream().map(PaydaySettingRow::updatedAt).toList(), dataAsOf);
+        rejectFuture(paydaySettings.stream().map(PaydaySettingRow::updatedAt).toList(), observedAt);
         rejectFuture(savingsContracts.stream().map(SavingsContractRow::balanceAsOf).toList(), dataAsOf);
         rejectFuture(loans.stream().map(LoanRow::balanceAsOf).toList(), dataAsOf);
         rejectFuture(loanSchedules.stream().map(LoanScheduleRow::asOf).toList(), dataAsOf);
