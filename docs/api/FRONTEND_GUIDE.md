@@ -449,14 +449,14 @@ API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션�
 
 **질문 화면:** 공통 분석 또는 질문을 만든 캐릭터의 질문을 한 번에 하나씩 보여줍니다(전체 질문은 여러 개 가능). 회의 중에는 고객에게 질문하지 않습니다. `currentQuestion.text`를 보여주고, `choices`를 선택 버튼으로 표시합니다. `allowDirectAmount`가 true일 때만 직접 금액 입력, `allowSkip`가 true일 때만 건너뛰기를 제공합니다. `requiresGlobalConfirmation`에 따라 전체 배분안에 적용할 조건인지 확인합니다.
 
-API-17 목표 예시에서 선택지를 골랐을 때 보내는 JSON (예시 ID이며 실제 현금 질문의 선택값과 다름):
+합성 화면 예시에서 추가 현금 확보액을 고를 때 API-17에 보내는 JSON (화면용 금액이며 독립 금융 검산값이 아님):
 
 ```json
 {
   "revision": 1,
   "factPackVersion": null,
   "answerType": "OPTION",
-  "optionId": "maintain",
+  "optionId": "cash-choice-a",
   "globalApplicationConfirmed": true
 }
 ```
