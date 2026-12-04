@@ -18,4 +18,4 @@
 
 `payroll_event_receipt` 한 테이블과 컬럼 6개가 추가된다. Seed와 독립 금융 기대값은 유지된다. [DB 변경 SQL](../erd/changes/20261202_payroll_event_receipt.sql)은 승인된 DEV 경로에서만 적용한다. 반복 시연에는 새로운 이벤트 ID를 사용한다.
 
-12/03 목표: 급여일 1~31, 말일 보정, 시연 CALENDAR_DAY. notifications=false도 설정/급여 매칭 가능, 배너는 동의와 독립. 실제 입금일/출금 가능액 검증 유지.
+API-07은 급여일 1~31을 저장하며 API-12는 등록일이 없는 달에 말일로 입금일을 대조한다. 다음 급여일을 계산하는 시연 분석에는 `CALENDAR_DAY`를 명시한다. 영업일 이동은 원천 근거와 연동이 준비될 때까지 보류한다. `notifications=false`여도 설정 완료와 급여 매칭이 가능하다. 알림 동의와 독립된 미적용 급여 배너는 API-24의 목표 계약이다.

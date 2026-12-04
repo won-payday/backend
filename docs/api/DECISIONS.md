@@ -70,5 +70,5 @@ API-13의 creditedDate는 실제 입금 날짜이며 creditedAt은 필수 응답
 
 - API-32 경로/OpinionInput/Run.opinions는 클릭형 의견을 위한 신규 목표 계약 설계, FE/BE 확인 필요. 현행 Controller에 없음.
 - Line.existingFundingKrw는 기존 FE 타입 호환을 위해 0 고정 deprecated; 추후 제거.
-- 급여일 1~31, 말일 보정, 알림 false 가능, 거래처 선택, 만기 유입 조회/캘린더 한정.
+- 급여일 1~31, 말일 보정, 알림 false 가능, 거래처 선택. MVP에서는 만기금을 배분 계산에서 제외하고 금융정보·캘린더에 별도 만기 항목을 두지 않는다.
 - 최종 확정 팝업과 신규 재승인 UX 추가 제안은 제외. 기존 거래 승인·실행 확인 및 중복 방지 유지.
