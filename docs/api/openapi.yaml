@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.3.0-review",
-    "description": "2026-12-03 최신 기능 명세 및 #88 ERD 기준의 목표 REST 계약(실제 구현/DEV 배포와 구분). 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 세 후보 VALID 및 첫 발표 3개 후 선택, 요청된 의견만 CHALLENGE/REPLY(API-32 신규 미구현). API-20/30/31/32 연동 확인 필요. 기존 실행 계약 유지, 확정 팝업·신규 재승인 UI 추가 제외."
+    "description": "2026-12-04 · API v0.3.0-review 목표 계약. PR #89 코드 기준 Controller 17개(기관 전용 API-12 포함), 미구현 14개, API-06 폐기. 실제 응답의 완전한 계약 일치·DEV 배포·P01~P05 통합 검증은 별도. 분석 API-14/15/16/18은 기반 구현이며 질문·선택형 회의·선택/수정/적용·실행은 후속 PR. 미구현은 Mock으로 개발. 기존 요청·응답 스키마 및 오류 계약 유지. 세 후보 VALID 및 첫 발표 3개 이후 요청된 의견만 CHALLENGE/REPLY. Run.opinions 및 Issue.shortfallKrw는 목표 필드, 실제 DTO 미반영."
   },
   "servers": [
     {
@@ -128,7 +128,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/consents": {
@@ -290,7 +291,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/syncs": {
@@ -469,7 +471,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/syncs/{syncId}": {
@@ -647,7 +650,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/assets": {
@@ -984,7 +988,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/settings/payroll": {
@@ -1133,7 +1138,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/expenses": {
@@ -1347,7 +1353,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       },
       "patch": {
         "tags": [
@@ -1643,7 +1650,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/transactions/{transactionId}/classification": {
@@ -1787,7 +1795,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/onboarding/complete": {
@@ -1920,7 +1929,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/internal/payroll-events": {
@@ -2013,7 +2023,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "INTERNAL_CONTROLLER_PRESENT"
       }
     },
     "/salaries/{salaryId}": {
@@ -2119,7 +2130,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/plans": {
@@ -2207,7 +2219,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs/{runId}": {
@@ -2951,7 +2964,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       },
       "delete": {
         "tags": [
@@ -3035,7 +3049,8 @@
         "x-erd-tables": [
           "analysis_session"
         ],
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs/{runId}/questions/{questionId}/answers": {
@@ -3180,7 +3195,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs/{runId}/candidates": {
@@ -3402,7 +3418,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/plans/{planId}/approvals": {
@@ -3628,7 +3645,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/plans/{planId}/items/{itemId}/executions": {
@@ -3828,7 +3846,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/executions/{executionId}": {
@@ -3933,7 +3952,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/dashboard": {
@@ -4004,7 +4024,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/calendar": {
@@ -4180,7 +4201,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/plans/{planId}": {
@@ -4351,7 +4373,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/auth/login": {
@@ -4456,7 +4479,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME"
+        "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
       }
     },
     "/plans/{planId}/items/{itemId}/execution-check": {
@@ -4688,7 +4712,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs/{runId}/apply": {
@@ -4855,7 +4880,8 @@
           "allocation_plan",
           "allocation_item"
         ],
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs": {
@@ -4999,7 +5025,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/runs/{runId}/start": {
@@ -5146,7 +5173,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING"
+        "x-contract-status": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/runs/{runId}/selection": {
@@ -5292,7 +5320,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs/{runId}/revisions": {
@@ -5464,7 +5493,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf"
+        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
+        "x-implementation-status": "TARGET_ONLY"
       }
     },
     "/runs/{runId}/opinions": {
@@ -5757,7 +5787,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NEW_NOT_IMPLEMENTED"
+        "x-contract-status": "TARGET_NEW_NOT_IMPLEMENTED",
+        "x-implementation-status": "TARGET_ONLY"
       }
     }
   },
