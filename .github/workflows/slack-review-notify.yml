@@ -1,0 +1,82 @@
+name: Slack 댓글 및 리뷰 알림
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [created]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 댓글 정리 및 Slack 전송
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_REVIEW_WEBHOOK_URL }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, html, urllib.request, urllib.error
+          from urllib.parse import urlsplit
+
+          def clean(value, limit):
+              value = re.sub(r'<!--.*?-->', '', value or '', flags=re.S)
+              value = re.sub(r'!\[[^\]]*\]\([^\n]*?\)', '', value)
+              value = re.sub(r'<img\b[^>]*>', '', value, flags=re.I)
+              value = re.sub(r'https?://camo\.githubusercontent\.com/[^\s<>\])]+', '', value, flags=re.I)
+              value = re.sub(r'<[^>]+>', '', value)
+              value = html.unescape(value)
+              value = re.sub(r'https?://[^\s<>]+', '[링크]', value)
+              value = re.sub(r'\n{3,}', '\n\n', value).strip()
+              return value[:limit] + ('…' if len(value) > limit else '')
+
+          assert 'camo.' not in clean('![Minor](https://camo.githubusercontent.com/abc)\nMinor', 500)
+          assert clean('<img src="https://example.com/a">본문', 500) == '본문'
+          assert clean('a' * 600, 500).endswith('…')
+          assert clean('<!-- hidden -->본문', 500) == '본문'
+          webhook = os.environ.get('SLACK_WEBHOOK_URL', '')
+          if not webhook:
+              print('::warning::SLACK_REVIEW_WEBHOOK_URL 미설정: 알림 전송 생략')
+              raise SystemExit(0)
+          parsed = urlsplit(webhook)
+          if parsed.scheme != 'https' or parsed.hostname not in ('hooks.slack.com', 'hooks.slack-gov.com') or not parsed.path.startswith('/services/'):
+              raise SystemExit('Invalid Slack webhook configuration')
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as f:
+              event = json.load(f)
+          kind = os.environ['GITHUB_EVENT_NAME']
+          repo = os.environ['GITHUB_REPOSITORY']
+          item = event.get('pull_request') or event.get('issue') or {}
+          entry = event.get('review') or event.get('comment') or {}
+          actor = entry.get('user', {}).get('login', 'unknown')
+          label = {'issue_comment': '댓글', 'pull_request_review': 'PR 리뷰', 'pull_request_review_comment': '인라인 리뷰', 'workflow_dispatch': '연동 테스트'}[kind]
+          if actor.lower() == 'coderabbitai[bot]':
+              actor = 'CodeRabbit'
+          state = entry.get('state', '')
+          number = item.get('number', '')
+          title = clean(item.get('title', 'Slack 알림 연결 확인'), 180)
+          body = clean(entry.get('body') or ('리뷰 상태: ' + state if state else '본문 없음'), 650)
+          if kind == 'workflow_dispatch':
+              body = 'Slack 알림 연결 테스트입니다.'
+          link = entry.get('html_url') or item.get('html_url') or 'https://github.com/' + repo
+          # Only allow GitHub event URLs; untrusted comment text uses plain_text blocks.
+          if not link.startswith('https://github.com/' + repo + '/'):
+              link = 'https://github.com/' + repo
+          header = f'[{repo.split("/")[-1]}] {label} #{number}' if number else f'[{repo.split("/")[-1]}] {label}'
+          payload = {'text': header, 'unfurl_links': False, 'unfurl_media': False, 'blocks': [
+              {'type': 'header', 'text': {'type': 'plain_text', 'text': header[:150]}},
+              {'type': 'section', 'text': {'type': 'plain_text', 'text': f'{title}\n작성자: {actor}' + (f' · {state}' if state else '')}},
+              {'type': 'section', 'text': {'type': 'plain_text', 'text': body or '본문 없음'}},
+              {'type': 'section', 'text': {'type': 'mrkdwn', 'text': f'<{link}|GitHub 원문 보기>'}}
+          ]}
+          req = urllib.request.Request(webhook, data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'}, method='POST')
+          try:
+              with urllib.request.urlopen(req, timeout=15) as response:
+                  if response.read().strip() != b'ok':
+                      raise SystemExit('Slack returned an unexpected response')
+          except (urllib.error.URLError, TimeoutError):
+              raise SystemExit('Slack notification failed; check webhook and network')
+          print('Slack notification delivered')
+          PY
