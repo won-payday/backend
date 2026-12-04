@@ -208,10 +208,12 @@ class MockMydataPostgresIntegrationTest {
                     SELECT a.source_account_key FROM payday_setting s JOIN bank_account a ON a.id=s.salary_account_id
                     WHERE s.user_id=?
                     """,String.class,c.id());
-            // 합성 Seed의 CALENDAR_DAY 규칙을 유지하며 테스트 고객이 실제 설정 API로 생활비 계좌를 선택한다.
+            // 이전 독립 검산(CALENDAR_DAY)은 그대로 보존한다. 신규 API로 계좌를 저장한 뒤 격리 DB에서만 구정책을 복원한다.
             data(write(c,"/settings/payroll",null,Map.of("salaryAccountRef",account,"livingAccountRef",account,
                     "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false,
-                    "paydayShiftRule","CALENDAR_DAY"),200,false));
+                    "paydayShiftRule","PREVIOUS_BUSINESS_DAY"),200,false));
+            assertEquals(1,jdbc.update("UPDATE payday_setting SET payday_shift_rule='CALENDAR_DAY' WHERE user_id=?",c.id()));
+            em.clear();
             data(send(c,"/onboarding/complete","principal-onboarding-"+persona,Map.of(),200));
             failures.add(()->assertPreparedAmounts(persona,
                     com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
@@ -246,6 +248,39 @@ class MockMydataPostgresIntegrationTest {
             }
         }
         org.junit.jupiter.api.Assertions.assertAll("독립 금융 기대값과 실제 준비 결과",failures);
+    }
+
+    @Test
+    @DisplayName("새 급여일 규칙으로 P01~P05 분석 준비 및 12/24 경계를 검증한다")
+    void previousBusinessDayFinancialPreparation() throws Exception {
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray());
+        for (var expected : fixture.required("personas")) {
+            String persona=expected.required("id").asText();
+            Customer c=customer(persona);
+            String sync=start(c,all(c),"business-payday-"+persona);
+            assertEquals("COMPLETED",data(read(c,"/syncs/"+sync,200)).get("state"),persona);
+            var account=jdbc.queryForObject("""
+                    SELECT a.source_account_key FROM payday_setting s JOIN bank_account a ON a.id=s.salary_account_id
+                    WHERE s.user_id=?
+                    """,String.class,c.id());
+            var input=new java.util.HashMap<String,Object>(Map.of("salaryAccountRef",account,"livingAccountRef",account,
+                    "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false));
+            // 명시 요청과 생략 요청을 모두 실제 API로 검증한다.
+            if (!"P01".equals(persona)) input.put("paydayShiftRule","PREVIOUS_BUSINESS_DAY");
+            assertEquals("PREVIOUS_BUSINESS_DAY",data(write(c,"/settings/payroll",null,input,200,false)).get("paydayShiftRule"));
+            data(send(c,"/onboarding/complete","business-onboarding-"+persona,Map.of(),200));
+            long deposit=jdbc.queryForObject("""
+                    SELECT t.id FROM bank_transaction t JOIN payday_setting s ON s.salary_account_id=t.account_id
+                    WHERE s.user_id=? AND t.category='SALARY' AND t.direction='IN'
+                    ORDER BY t.trans_date DESC,t.id DESC LIMIT 1
+                    """,Long.class,c.id());
+            var result=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,expected.required("selected").asLong());
+            // 11/25 기준 29일 후 = 12/24. 원천 예정 출금은 모두 12/21 이전이므로 기존 금액을 그대로 대조한다.
+            assertEquals(29,result.nextPaydayOffset(),persona+" 실제 분석 입력의 다음 급여일");
+            assertPreparedAmounts(persona,result.fact(),expected.required("mandatory").asLong(),
+                    expected.required("discretionary").asLong(),expected.required("living").asLong());
+        }
     }
 
     private static void assertPreparedAmounts(String persona,Map<String,Object> fact,long mandatory,long discretionary,long living) {
@@ -425,6 +460,14 @@ class MockMydataPostgresIntegrationTest {
                 .mapToLong(a->((Number)a.get("balanceKrw")).longValue()).sum();
         assertTrue(bankBalance>0);
         assertEquals(bankBalance,excluded);
+        // 기존 P01 원천은 계약 만기일만 확인되며 지급액/지급일은 미확인이다.
+        var free=accounts.stream().filter(a->"P01-S-FREE".equals(a.get("accountRef"))).findFirst().orElseThrow();
+        var maturity=(Map<?,?>)free.get("maturity");
+        assertNotNull(maturity);
+        assertEquals("2027-01-05",maturity.get("date"));
+        assertNull(maturity.get("amount"));
+        assertNull(maturity.get("payoutDate"));
+        assertTrue(accounts.stream().filter(a->!"SAVING".equals(a.get("kind"))).allMatch(a->a.get("maturity")==null));
         for(var account:accounts) {
             assertEquals(6,account.get("riskGrade"));
             assertEquals("PAYDAY_RULE",account.get("gradeSource"));
@@ -436,12 +479,29 @@ class MockMydataPostgresIntegrationTest {
         assertFalse(JSON.writeValueAsString(assets).contains("P02-"));
         read(p02,"/syncs/"+id,404);
         assertEquals("CONSENT_REQUIRED",error(send(p02,"/syncs","foreign",Map.of("consentIds",ids),409)));
+        // 테스트 전용 모의 지급 원천을 조회 접수 전에 설정한다. 실제 Seed/기대값은 변경하지 않는다.
+        assertEquals(1,jdbc.update("""
+                UPDATE savings_contract SET maturity_handling='AUTO_CLOSE', maturity_payout_status='CONFIRMED',
+                    maturity_payout_date=DATE '2027-05-12', maturity_payout_amount=2123456
+                WHERE user_id=? AND source_account_key='P02-S-WON'
+                """,p02.id()));
+        em.clear();
         String p02Id=start(p02,all(p02),"initial");
         var p02Sync=data(read(p02,"/syncs/"+p02Id,200));
         assertEquals("EMPTY",scope(p02Sync,"BANK:LOAN").get("status"));
         assertEquals("SUCCESS",scope(p02Sync,"SECURITIES:ACCOUNT").get("status"));
         assertEquals(1,scope(p02Sync,"SECURITIES:ACCOUNT").get("itemCount"));
         assertEquals(0,scope(p02Sync,"BANK:LOAN").get("itemCount"));
+        var p02Assets=data(read(p02,"/assets",200));
+        var won=((List<?>)p02Assets.get("accounts")).stream().map(v->(Map<?,?>)v)
+                .filter(a->"P02-S-WON".equals(a.get("accountRef"))).findFirst().orElseThrow();
+        var confirmed=(Map<?,?>)won.get("maturity");
+        assertNotNull(confirmed);
+        assertEquals("2027-05-11",confirmed.get("date"));
+        assertEquals("2027-05-12",confirmed.get("payoutDate"));
+        assertEquals(2123456L,((Number)confirmed.get("amount")).longValue());
+        assertEquals(2100000L,((Number)won.get("balanceKrw")).longValue());
+        assertFalse(JSON.writeValueAsString(p02Assets).contains("P01-"));
         assertEquals("SETUP_INCOMPLETE",error(send(p01,"/onboarding/complete","complete",Map.of(),409)));
     }
 
@@ -466,7 +526,7 @@ class MockMydataPostgresIntegrationTest {
                     """,String.class,customer.id());
             write(customer,"/settings/payroll",null,Map.of("salaryAccountRef",account,"livingAccountRef",account,
                     "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false,
-                    "paydayShiftRule","CALENDAR_DAY"),200,false);
+                    "paydayShiftRule","PREVIOUS_BUSINESS_DAY"),200,false);
             send(customer,"/onboarding/complete","normal-onboarding",Map.of(),200);
             assertEquals(true,data(read(customer,"/entry",200)).get("completed"),persona);
             long deposit=jdbc.queryForObject("""
@@ -663,7 +723,13 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(true,jdbc.queryForObject("SELECT living_account_id=salary_account_id AND salary_notification_enabled=false FROM payday_setting WHERE user_id=?",Boolean.class,p01.id()));
         var unknownShift=new java.util.HashMap<>(payroll(false));
         unknownShift.remove("paydayShiftRule");
-        assertEquals("UNKNOWN",data(write(p01,"/settings/payroll",null,unknownShift,200,false)).get("paydayShiftRule"));
+        assertEquals("PREVIOUS_BUSINESS_DAY",data(write(p01,"/settings/payroll",null,unknownShift,200,false)).get("paydayShiftRule"));
+        assertEquals("PREVIOUS_BUSINESS_DAY",jdbc.queryForObject("SELECT payday_shift_rule FROM payday_setting WHERE user_id=?",String.class,p01.id()));
+        for (String oldRule : List.of("CALENDAR_DAY","NEXT_BUSINESS_DAY","UNKNOWN")) {
+            var oldShift=new java.util.HashMap<>(payroll(false));
+            oldShift.put("paydayShiftRule",oldRule);
+            write(p01,"/settings/payroll",null,oldShift,400,false);
+        }
         var invalid=new java.util.HashMap<>(payroll(false));
         invalid.put("payday",32);
         write(p01,"/settings/payroll",null,invalid,400,false);

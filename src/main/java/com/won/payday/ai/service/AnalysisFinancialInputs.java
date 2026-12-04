@@ -14,7 +14,7 @@ import com.won.payday.member.service.OnboardingService;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import java.time.LocalDate;
-import java.time.YearMonth;
+import com.won.payday.payday.service.PayrollCalendar;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -287,12 +287,7 @@ class AnalysisFinancialInputs {
     }
 
     static LocalDate nextPayday(LocalDate today, LocalDate credited, FinancialSnapshot.PaydaySettingRow setting) {
-        Integer day = setting.paydayDayOfMonth();
-        if (!"CALENDAR_DAY".equals(setting.paydayShiftRule()) || day == null || day < 1 || day > 31) return null;
-        // 다음 회차는 이번에 확인한 급여의 다음 달이다. 회차를 이미 넘겼다면 기존 세션으로 계산하지 않는다.
-        var month = YearMonth.from(credited).plusMonths(1);
-        var due = month.atDay(Math.min(day, month.lengthOfMonth()));
-        return due.isAfter(today) ? due : null;
+        return PayrollCalendar.nextPayday(today, credited, setting.paydayDayOfMonth(), setting.paydayShiftRule()).orElse(null);
     }
 
     static List<Map<String,Object>> requiredOptions(Map<String,Object> facts, LivingCashflowCalculator.Scenario baseline,

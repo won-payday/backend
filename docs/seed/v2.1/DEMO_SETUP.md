@@ -81,3 +81,9 @@ ORDER BY table_name;
 - 새 초기 Seed의 P01~P05는 각각 `payday`, `payday02`, `payday03`, `payday04`, `payday05`로 활성화한다. `PAYDAY_DEMO_PASSWORD_HASH_P01`~`PAYDAY_DEMO_PASSWORD_HASH_P05`에 개별 raw BCrypt(cost 12) 해시를 승인된 로컬 환경에서만 주입한다. 기존 1인 스크립트와 혼용하지 않는다.
 - `python scripts/activate_demo_accounts.py --review` 또는 승인된 DEV에서 `python scripts/activate_demo_accounts.py --dev`를 사용한다. 초기 Seed/스키마 가드, 소유 고객 내부 ID 유지, 5인 원자적 변경을 적용하며 임의 동의·생활비 계좌 설정은 하지 않는다. 이미 활성화된 DB에는 재실행하지 않는다.
 - 급여일은 매월 25일(CALENDAR_DAY), 다음 예정 급여일은 2026-12-25이다. 과거 실제 모의 입금일은 변경하지 않았다. P01/P03의 12월 15일 원리금 구성은 기존 합성 납부내역과 같은 구성으로 확정한 **시연용 가정**이며 실제 은행 약정이 아니다.
+
+## 12/04 변경 목표 (기존 검산 기록 보존)
+
+- 로그인 목표 PAYDAY, PAYDAY02~PAYDAY05. 기존 소문자 활성화는 구정책, 새 계정 전환 전 공유 DB 실행 금지.
+- 예정 급여일 말일 보정 후 휴일이면 직전 영업일. 2026-12-25 예정은 12/24. 기존 모의 실제 거래 및 독립 기대값 변경 금지. #93 신규 API 저장은 PREVIOUS_BUSINESS_DAY로 전환, 격리 회귀 테스트에서만 기존 CALENDAR_DAY를 복원해 비교. 신규 날짜와 금액 검증, DEV 미적용.
+- Seed/스크립트/DEV 실제 변경 없음.

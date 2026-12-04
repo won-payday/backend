@@ -8,7 +8,7 @@ import org.springframework.context.ApplicationContext;
 public final class FinancialPreparationProbe {
     private FinancialPreparationProbe() {}
 
-    public record Result(Map<String,Object> fact, Long shortfallKrw) {}
+    public record Result(Map<String,Object> fact, Long shortfallKrw, Integer nextPaydayOffset) {}
 
     // 만료 작업권이 publish 경계에서 무시되는지 검증하는 빈 결과. 유효 작업의 성공 후보를 뜻하지 않는다.
     public static void publishEmpty(AnalysisRunStore store, AnalysisRunStore.Lease lease, String syncId) {
@@ -26,6 +26,9 @@ public final class FinancialPreparationProbe {
         var result = context.getBean(AnalysisFinancialInputs.class).load(work);
         var fact = result.prepared() == null ? null
                 : V5RequestAssembler.object(result.prepared().analyze().payload().get("server_fact_pack"));
-        return new Result(fact, result.shortfall() == null ? null : result.shortfall().amountKrw());
+        var contextFields = result.prepared() == null ? null
+                : V5RequestAssembler.object(result.prepared().analyze().payload().get("context"));
+        Integer nextPaydayOffset = contextFields == null ? null : ((Number) contextFields.get("next_payday")).intValue();
+        return new Result(fact, result.shortfall() == null ? null : result.shortfall().amountKrw(), nextPaydayOffset);
     }
 }
