@@ -1206,8 +1206,35 @@ class MockMydataPostgresIntegrationTest {
         assertNull(empty.get("nextCursor"));
         assertEquals(List.of(),data(read(p02,"/plans",200)).get("items"));
         assertEquals("INVALID_CURSOR",error(read(p02,"/plans?cursor="+first.get("nextCursor"),400)));
-        // 적용 후 생활비/미실행 조회는 #91/#92 연계 범위로 남긴다. 없는 계획이나 0원으로 위장하지 않는다.
-        assertEquals("PAYDAY_TEMPORARILY_UNAVAILABLE",error(read(p01,"/dashboard",503)));
+        // 실제 적용 API 대신 위의 격리 저장 행을 읽는다. 본인만 상세 접근 가능하다.
+        var planId=String.valueOf(newest.get("planId"));
+        var detail=data(read(p01,"/plans/"+planId,200));
+        var plan=(Map<?,?>)detail.get("plan");
+        assertEquals(planId,plan.get("planId"));
+        assertEquals("P01-SAL-20261125",plan.get("salaryId"));
+        assertEquals(100000L,((Number)plan.get("principalKrw")).longValue());
+        assertEquals(3100000L,((Number)plan.get("unallocatedKrw")).longValue());
+        assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
+        assertNull(plan.get("approvalId"));
+        assertEquals("PUDDING",detail.get("selectedRole"));
+        var lines=(List<?>)detail.get("latest");
+        assertEquals(1,lines.size());
+        var line=(Map<?,?>)lines.getFirst();
+        assertEquals("LIVING",line.get("category"));
+        assertEquals("KEEP",line.get("timing"));
+        assertEquals(100000L,((Number)line.get("amountKrw")).longValue());
+        assertNull(line.get("executionTotalKrw"));
+        assertEquals(0L,((Number)line.get("existingFundingKrw")).longValue());
+        assertEquals(List.of(),detail.get("approvalQuotes"));
+        assertEquals(List.of(),detail.get("executions"));
+        assertEquals(detail,data(read(p01,"/plans/"+planId,200)));
+        assertEquals("COMMON_404",error(read(p02,"/plans/"+planId,404)));
+        assertEquals("COMMON_404",error(read(p01,"/plans/not-a-plan",404)));
+        var appliedHome=data(read(p01,"/dashboard",200));
+        assertEquals(true,appliedHome.get("hasPlan"));
+        assertEquals(List.of(),appliedHome.get("pending"));
+        for (String field : List.of("reservedKrw","remainingLivingKrw","spentKrw"))
+            assertNull(appliedHome.get(field));
     }
 
 }

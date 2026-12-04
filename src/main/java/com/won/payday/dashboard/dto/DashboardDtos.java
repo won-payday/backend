@@ -26,4 +26,21 @@ public final class DashboardDtos {
     public record HistoryRow(String planId, String salaryId, String selectedRole, long principalKrw,
                              long actualExecutedKrw, String status, LocalDate salaryDate) {}
     public record History(List<HistoryRow> items, String nextCursor) {}
+
+    public record Plan(String planId, String salaryId, long principalKrw, long unallocatedKrw,
+                       long version, String status, String approvalId) {}
+    public record Line(String lineId, String category, String purpose, String targetAccountRef,
+                       String targetLabel, String targetRef, long amountKrw, long existingFundingKrw,
+                       Long executionTotalKrw, LocalDate executionDate, LocalDate deadline,
+                       String timing, String quoteRef, List<String> conditions, List<Object> effects,
+                       Certainty certainty) {}
+    public record Receipt(String executionId, String lineId, String status, long requestedKrw,
+                          Long executedKrw, Long remainingKrw, OffsetDateTime asOf, String reason,
+                          boolean investmentFollowupAvailable) {}
+    public record QuoteView(String quoteRef, long principalKrw, Long feeKrw, Long settlementInterestKrw,
+                            Long otherCostKrw, Long totalDebitKrw, LocalDate executionDate,
+                            OffsetDateTime validUntil, String source, Certainty certainty) {}
+    public record ApprovalQuote(String lineId, QuoteView quote) {}
+    public record Detail(Plan plan, List<Line> latest, String selectedRole, List<Receipt> executions,
+                         List<ApprovalQuote> approvalQuotes) {}
 }

@@ -78,6 +78,7 @@ public class DashboardReadService {
     private final AllocationItemRepository items;
     private final AllocationExecutionRepository executions;
     private final PaydayUserRepository users;
+    private final AppliedPlanReadService appliedPlans;
 
     private record Snapshot(VerifiedSync proof, LocalDate asOfDay, List<BankTransaction> bank,
                             Map<Long, Decision> decisions, PaydaySetting setting,
@@ -88,12 +89,11 @@ public class DashboardReadService {
         var s = snapshot(owner);
         var applied = plans.findAllOwnedByUserId(owner);
         String currentSalaryId = latestUnapplied(s.salaries(), applied);
-        // #91 이전에는 영구 계획이 없어야 한다. 존재하는 계획을 없는 계획 또는 0원 사용으로
-        // 표시하지 않는다. 적용/실행 연결 PR에서 이 분기를 실제 생활비·미실행 투영으로 대체한다.
-        if (!applied.isEmpty())
-            throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        // 적용 당시 금융 원천 기준시각과 사용액 귀속은 #91/#92 저장 경로에서 검증해야 한다.
+        // 적용 전 지출이나 계좌 전체 잔액을 생활비 사용액으로 임의 환산하지 않는다.
+        var pending = appliedPlans.pending(owner, applied);
         recheck(owner, s.proof());
-        return new Home(false, null, null, null, List.of(), currentSalaryId, s.proof().sourceAsOf());
+        return new Home(!applied.isEmpty(), null, null, null, pending, currentSalaryId, s.proof().sourceAsOf());
     }
 
     @Transactional
@@ -102,6 +102,7 @@ public class DashboardReadService {
         var s = snapshot(owner);
         var entries = new ArrayList<CalendarEntry>();
         for (var t : s.bank()) {
+            if (!YearMonth.from(t.getTransDate()).equals(month)) continue;
             var decision = s.decisions().get(t.getId());
             if (decision == null) continue;
             // 분류 미확인과 실제 계좌 거래의 존재를 구분한다. 중복 가능 거래의 외부 흐름을
@@ -139,7 +140,7 @@ public class DashboardReadService {
                     || f.getExpenseScheduleId() != null && !activeExpenses.containsKey(f.getExpenseScheduleId()))
                 continue;
             LocalDate due = f.getExpectedProcessingDate() == null ? f.getScheduledDate() : f.getExpectedProcessingDate();
-            if (due == null || due.isBefore(s.asOfDay())) continue;
+            if (due == null || due.isBefore(s.asOfDay()) || !YearMonth.from(due).equals(month)) continue;
             // 같은 날·계좌·방향·금액의 실제 원천이 있으면 미연결 예정 건을 중복 표시하지 않는다.
             Direction direction = f.getDirection() == PlannedCashflowDirection.IN ? Direction.IN : Direction.OUT;
             if (possiblySettled(s, f, due, direction)) continue;
@@ -155,7 +156,7 @@ public class DashboardReadService {
         addMaturities(owner, s, planned, linkedFlows, entries);
         // 원천·실행 결합은 #92와 별도 확인한다. 실행 증빙이 있는데 아직 원천 연계가
         // 완성되지 않았다면 조회 성공으로 가장하거나 실제/예정 중복을 반환하지 않는다.
-        if (!executions.findAllOwnedByUserId(owner).isEmpty())
+        if (executions.hasOwnedExecution(owner))
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         recheck(owner, s.proof());
         return CalendarProjection.project(month, entries);
@@ -164,7 +165,7 @@ public class DashboardReadService {
     @Transactional
     public History history(long owner, String cursor, int limit) {
         if (limit < 1 || limit > 100) throw new BusinessException(ErrorCode.INVALID_INPUT);
-        if (cursor != null && (cursor.isBlank() || cursor.length() > 128))
+        if (cursor != null && !AllocationPlanReference.isPlanRef(cursor))
             throw new BusinessException(ErrorCode.INVALID_CURSOR);
         users.lockAuthenticatedCustomer(owner).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         // 기존 불투명 UUID 커서는 역변환할 수 없다. 커서가 있을 때만 소유 고객의
