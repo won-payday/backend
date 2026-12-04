@@ -49,6 +49,10 @@ public enum ErrorCode {
     RUN_ALREADY_RUNNING(HttpStatus.CONFLICT, "RUN_ALREADY_RUNNING", "이 분석이 이미 진행 중입니다."),
     RUN_NOT_READY(HttpStatus.CONFLICT, "RUN_NOT_READY", "검증된 분석 후보가 아직 준비되지 않았습니다."),
 
+    // 대시보드·캘린더·이력 (#23)
+    INVALID_MONTH(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "조회 월을 YYYY-MM 형식으로 입력해 주세요."),
+    INVALID_CURSOR(HttpStatus.BAD_REQUEST, "INVALID_CURSOR", "배분 이력 조회 위치를 다시 확인해 주세요."),
+
     // AI 호출
     AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "AI 모델이 비활성화되어 있습니다."),
     AI_CALL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI_CALL_FAILED", "AI 모델 호출에 실패했습니다."),
