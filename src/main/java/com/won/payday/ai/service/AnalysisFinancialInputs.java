@@ -146,6 +146,8 @@ class AnalysisFinancialInputs {
         // 원금 부족 여부와 관계없이 기존 필수 배정을 끝까지 검증한다.
         long mandatory = baseline.mandatoryNeedKrw();
         for (var transfer : recurring) mandatory = Math.addExact(mandatory, amount(transfer.get("new_allocation_krw")));
+        if(confirmedPlan.isPresent()) VariableSpendingQuestion.verifyRecalculated(
+                confirmedPlan.get(),baseline,mandatory,observedChoices);
         var context = row("run_id", scope.runId().toString(), "snapshot_id", work.snapshot().toString(),
                 "revision", scope.dataVersion(), "data_version", scope.dataVersion(),
                 "contract_version", "5.0.0-review", "calculation_policy_version", SELECTED_PRINCIPAL_POLICY,

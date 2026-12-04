@@ -667,7 +667,15 @@
               "evidence_ids"
             ],
             "additionalProperties": false
-          }
+          },
+          "oneOf": [
+            {
+              "maxItems": 0
+            },
+            {
+              "minItems": 2
+            }
+          ]
         }
       },
       "required": [

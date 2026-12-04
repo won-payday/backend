@@ -185,11 +185,14 @@ final class AnalysisQuestionPolicy {
         var constraints=new ArrayList<>(rows(facts.get("global_constraints")));
         for (var answer:answers) if (answer.owner()==null && answer.answer().get("answer")!=null) {
             long value=integer(answer.answer().get("answer"));
+            boolean variable=VariableSpendingQuestion.TOPIC.equals(answer.question().get("context"));
+            var evidence=new java.util.TreeSet<>(strings(answer.question().get("evidence_ids")));
+            if(variable) rows(facts.get("forecasts")).stream().filter(f->"baseline".equals(f.get("scenario_id")))
+                    .forEach(f->evidence.addAll(strings(f.get("evidence_ids"))));
             constraints.add(row("constraint_id",answer.question().get("question_id"),"scope","GLOBAL",
                     "owner_agent",null,"scenario_id",null,"description",
-                    VariableSpendingQuestion.TOPIC.equals(answer.question().get("context"))
-                            ?VariableSpendingQuestion.constraintDescription(value):label(value)+"을 반드시 적용합니다.",
-                    "evidence_ids",answer.question().get("evidence_ids")));
+                    variable?VariableSpendingQuestion.constraintDescription(value):label(value)+"을 반드시 적용합니다.",
+                    "evidence_ids",List.copyOf(evidence)));
         }
         facts.put("global_constraints",List.copyOf(constraints));
     }

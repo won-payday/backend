@@ -133,6 +133,16 @@ final class VariableSpendingQuestion {
         return Optional.of(new LivingCashflowCalculator.ConfirmedVariablePlan(decision.amount(),evidence));
     }
 
+    static void verifyRecalculated(LivingCashflowCalculator.ConfirmedVariablePlan plan,
+                                   LivingCashflowCalculator.Scenario baseline,long mandatory,List<Map<String,Object>> choices) {
+        var chosen=choices.stream().filter(c->integer(c.get("total_variable_krw"))==plan.totalKrw()).toList();
+        if(chosen.size()!=1 || baseline.newLivingNeedKrw()==null
+                || baseline.newLivingNeedKrw()!=integer(chosen.getFirst().get("new_living_need_krw"))
+                || mandatory!=integer(chosen.getFirst().get("mandatory_need_krw"))
+                || !baseline.evidenceIds().containsAll(plan.evidenceIds()))
+            throw new IllegalStateException("고객 확인 전망 재검산 불일치");
+    }
+
     static String constraintDescription(long value) {
         return String.format(Locale.KOREA,"고객이 확인한 전체 변동생활비 %,d원 기준으로 재계산된 생활비 전망을 적용합니다.",value);
     }
