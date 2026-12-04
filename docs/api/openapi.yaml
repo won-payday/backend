@@ -3120,7 +3120,7 @@
         ],
         "operationId": "answerQuestion",
         "summary": "분석 질문 답변·건너뛰기",
-        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 질문에 한해 연결. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. 다른 질문 유형·실제 모델 활성화는 별도 검증 전 미지원.",
+        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 및 공통 변동생활비 관측 기준 질문을 부분 연결. 공통 변동생활비 질문은 allowDirectAmount=false이며 OPTION/SKIP만 허용. 전체 적용 선택 시 Java가 현재 원천에서 생활비·필수 합계·선택 예산 및 후보 옵션을 재계산한다. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. 다른 질문 유형·실제 모델 활성화는 별도 검증 전 미지원.",
         "x-api-id": "API-17",
         "x-feature-id": "F16, F17",
         "x-priority": "P0",

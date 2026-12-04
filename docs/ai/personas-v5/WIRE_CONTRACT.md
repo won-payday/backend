@@ -32,7 +32,7 @@
 | SAVING_EFFECT | target_ref, amount_krw, execution_day, comparison_end_day | 약정 조건·세후 효과 |
 | ASSET_SCORE | items (wire-plan-item 배열) | 검증된 이체 직후/매수 가정 점수 |
 
-서버만 request_id/calculation_id 발급. CANDIDATE_VALIDATION은 서버 내부 전용이며 모델 CALC로 실행할 수 없다. 모든 참조는 현재 고객·run·data_version·허용 근거 범위 안에서 확인하고 비교 종료일 >= 실행일. 실제 계산은 서버의 calculation-result(VERIFIED/CONDITIONAL/UNKNOWN/REJECTED)로 반환한다. 미등록 연산·잘못된 필드·소수·허용되지 않은 ID는 실행 전 거절. #24 작업 브랜치에서 7종을 기존 계산기/서버 확정 현금흐름·의무에 연결한다. 같은 역할에서 최대 8개 CALC, 오류 교정 2회(작업 내 안전 상한), 반복 차단. 결과는 기존 확정 옵션을 확장하지 않으며 추가 검산 결과만 누적한다. 체크포인트 복구·질문 및 최신 선택 원금 독립 검산/실제 모델 검증은 #24/#58 후속.
+서버만 request_id/calculation_id 발급. CANDIDATE_VALIDATION은 서버 내부 전용이며 모델 CALC로 실행할 수 없다. 모든 참조는 현재 고객·run·data_version·허용 근거 범위 안에서 확인하고 비교 종료일 >= 실행일. 실제 계산은 서버의 calculation-result(VERIFIED/CONDITIONAL/UNKNOWN/REJECTED)로 반환한다. 미등록 연산·잘못된 필드·소수·허용되지 않은 ID는 실행 전 거절. #24 작업 브랜치에서 7종을 기존 계산기/서버 확정 현금흐름·의무에 연결한다. 같은 역할에서 최대 8개 CALC, 오류 교정 2회(작업 내 안전 상한), 반복 차단. 결과는 기존 확정 옵션을 확장하지 않으며 추가 검산 결과만 누적한다. 역할별 체크포인트 저장·복구를 연결했다. 전체 질문 유형과 최신 선택 원금 독립 검산/실제 모델 검증은 #24/#58 후속.
 
 ## 유지 조건
 최신 P01~P05 선택 원금 독립 기대값 사용, 이전 P0/58개 원본 보존. 진행 세션만 중간 저장, 최종 적용안 및 승인·실행 결과만 DB 저장, 세 안 전부 VALID 후 첫 발표. #24/#21/#90 및 #58/#68 연계 필요. 실제 모델 호출은 activation_allowed=false 상태 유지. 별도의 프론트 API 변경은 담당자에게 공유해야 한다.
@@ -45,4 +45,6 @@
 - 공통 분석의 전체 FACT_PACK 재출력은 원문 호환성 때문에 MVP에서 유지한다. 질문/추가 계산 판단과 설명 정리에 한정하며 서버가 작성한 사실을 직접 교체하지 않는다. 경량 진행 가능 응답은 성능 측정 후 검토할 별도 계약 변경으로, 현재 스키마·등록표에는 추가하지 않는다.
 
 ### 현재 서버 지원 질문 의미 (#24 작업 브랜치)
-`context=extra_cash_reserve_krw`, scope `global_constraint` 또는 `local_preference`, 서로 다른 검산된 추가 현금 금액 두 개만 허용한다. 원금 전액·필수 배정·계좌 한도·고정 선택 옵션을 검증한 완전한 대안을 사용하며 모델 effect/label/질문 원문은 권위가 아니다. 서버가 발급한 `q-extra-cash-global-...`/`q-extra-cash-{role}-...` 질문 ID와 정수 답변으로 의미를 전달한다. 고객 직접 입력은 별도 검산 가능 금액이 있을 때만 허용한다. SKIP은 null이며 조건을 적용하지 않는다. 공통 조건은 새 자료 버전으로, 개인 조건은 local_context 및 해당 후보 검증으로 연결한다. FACT 및 기타 주제는 안전한 실제 재계산/의미 검증이 연결되기 전 고객에게 표시하지 않는다. 이는 전체 목표 질문 지원 완료가 아니다.
+`context=extra_cash_reserve_krw`, scope `global_constraint` 또는 `local_preference`, 서로 다른 검산된 추가 현금 금액 두 개를 허용한다. 원금 전액·필수 배정·계좌 한도·고정 선택 옵션을 검증한 완전한 대안을 사용하며 모델 effect/label/질문 원문은 권위가 아니다. 서버가 발급한 `q-extra-cash-global-...`/`q-extra-cash-{role}-...` 질문 ID와 정수 답변으로 의미를 전달한다. 고객 직접 입력은 별도 검산 가능 금액이 있을 때만 허용한다. SKIP은 null이며 조건을 적용하지 않는다. 공통 조건은 새 자료 버전으로, 개인 조건은 local_context 및 해당 후보 검증으로 연결한다. 아래 공통 소비계획 외 FACT 및 기타 주제는 실제 재계산/의미 검증이 연결되기 전 고객에게 표시하지 않는다. 이는 전체 목표 질문 지원 완료가 아니다.
+
+`context=variable_living_total_krw`는 공통 ANALYZE의 `global_constraint` 전용이다. 공통 입력의 `cashflow.variable_plan_choices`는 원천에서 검증된 0개 또는 정확히 2개 관측 기준이고, 선택값은 두 `total_variable_krw`이다. 전체 적용 OPTION 확인 후 `q-variable-living-global-...` 답변을 적용한 Java `ConfirmedVariablePlan`으로 생활비 및 전체 필수·선택 예산과 옵션을 재검산한다. 신용카드·고정비·약정은 별도 원천 그대로 사용하고, 모델 원문/효과는 반영하지 않는다. SKIP은 기본 전망 유지, 직접 금액 입력은 지원하지 않는다. 공통 제약이 바뀌면 자료 버전 증가·구버전 후보/계산/개인 답변 무효화, 이미 확정한 다른 공통 조건은 보존 후 검증한다. 두지의 역할별 소비 절감은 별도 시나리오 계약을 구현하기 전 지원하지 않는다.
