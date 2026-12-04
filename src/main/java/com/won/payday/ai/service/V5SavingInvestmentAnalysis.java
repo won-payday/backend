@@ -442,8 +442,6 @@ public class V5SavingInvestmentAnalysis {
                     "balance_krw",balance,"contract_rate",known?c.appliedBaseRate():null,"monthly_limit_krw",known?c.monthlyDepositLimit():null,
                     "completed_this_month_krw",validHistory?paid:null,"required_installment_krw",c.requiredMonthlyAmount(),
                     "maintained_plan_krw",c.plannedMonthlyAmount(),"min_deposit_krw",null,"additional_deposit_allowed",known?c.additionalDepositAllowed():null,
-                    "maturity_payout_krw",c.maturityPayoutAmount(),"maturity_available_day",refs.day(c.maturityPayoutDate()),
-                    "maturity_status",Set.of("CONFIRMED","CONDITIONAL").contains(c.maturityPayoutStatus()==null?"":c.maturityPayoutStatus())?c.maturityPayoutStatus():"UNKNOWN",
                     "terms_evidence_refs",termEv,"deposit_history",depositRows,"benefits",benefits,
                     "interest_calculation",known?row("day_count_basis",basis,"rounding_rule","FLOOR_KRW_AFTER_SUM",
                             "tax_rate",rate(c.taxRate())?c.taxRate():null,"tax_type",c.taxType(),"evidence_refs",termEv):null,"early_termination",null);
