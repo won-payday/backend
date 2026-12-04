@@ -18,9 +18,17 @@
 
 `payroll_event_receipt` 한 테이블과 컬럼 6개가 추가된다. Seed와 독립 금융 기대값은 유지된다. [DB 변경 SQL](../erd/changes/20261202_payroll_event_receipt.sql)은 승인된 DEV 경로에서만 적용한다. 반복 시연에는 새로운 이벤트 ID를 사용한다.
 
-API-07은 급여일 1~31을 저장하며 API-12는 등록일이 없는 달에 말일로 입금일을 대조한다. 다음 급여일을 계산하는 시연 분석에는 `CALENDAR_DAY`를 명시한다. 영업일 이동은 원천 근거와 연동이 준비될 때까지 보류한다. `notifications=false`여도 설정 완료와 급여 매칭이 가능하다. 알림 동의와 독립된 미적용 급여 배너는 API-24의 목표 계약이다.
+API-07 신규 저장은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 같은 값, 다른 규칙/명시 null은 400. API-12 및 API-15는 공통 PayrollCalendar를 사용한다. 기존 CALENDAR_DAY 행은 과거 검산 호환용. `notifications=false`여도 설정 완료와 급여 매칭이 가능하다. API-24/25는 #23 구현 대기.
 
-## 12/04 변경 목표 (런타임 미반영)
+## 12/04 급여일 코드 전환 (DEV 미검증)
 
-[12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약)의 목표 급여일 정책은 #18/#54 전환 후 적용한다. **현재 연동:** CALENDAR_DAY 명시, 생략 UNKNOWN, 다른 값은 분석 미지원.
+[12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약) 참조. #93에서 급여일 계산 공통 로직 추가; 머지·DEV 배포 및 독립 검산은 별도.
 API-12/15/25 공통 서버 날짜 규칙. 실제 입금 우선, 휴일 원천 미확보 시 확정 금지. 과거 검산 보존.
+
+### 휴일 원천 및 운영 범위
+
+- `PayrollCalendar`는 급여 예정일에 한해 2026~2027년 대한민국 공휴일·대체공휴일과 토·일요일을 사용합니다. 2026/2027 공식 월력요항 및 2026년 노동절·제헌절 공휴일 추가를 반영했습니다.
+- 출처: [2026년 월력요항 발표](https://www.kasa.go.kr/prog/plcyBrf/brief/kor/sub01_01_04/view.do?plcyBrfNo=202), [2027년 월력요항 발표](https://m.korea.kr/briefing/pressReleaseView.do?newsId=156768474), [인사혁신처 2026년 노동절·제헌절 공휴일 지정](https://www.mpm.go.kr/mpm/comm/newsPress/newsPressRelease/?cntId=4250&mode=view), [공휴일 상세 날짜 2027](https://astro.kasi.re.kr/kor/life/post/calendarData?search_year=2027). 확인 기준 2026-12-04.
+- 지원 연도 밖 또는 연도 경계에서 검증 범위를 벗어나면 예정일 미확인으로 처리합니다. 새 임시공휴일·연도 추가는 공적 근거 확인 후 달력 데이터 및 경계 테스트를 갱신해야 합니다. 외부 API 키·네트워크 호출·추가 DB 테이블은 필요하지 않습니다.
+- 실제 입금 거래의 원본 날짜는 수정하지 않습니다. API-12는 기존 원천/회사/계좌/금액/시각 검증과 함께 보정된 지급 예상일 또는 확인된 명목 지정일을 대조하며 그 외 불일치는 UNCONFIRMED입니다. 이전 달로 앞당겨진 회차는 다음 명목 월을 구분합니다. API-25는 #23에서 `PayrollCalendar.expectedPayday` 재사용 및 실제 거래 중복 제거.
+- P01~P05 기존 CALENDAR_DAY 독립 기대값은 수정하지 않았습니다. 별도 새 정책 회귀 테스트는 동일한 원천의 예정 출금(최종 12/21)과 12/24 경계 및 금액 불변성을 대조합니다. 실제 새 독립 검산 및 DEV는 별도.

@@ -107,10 +107,10 @@
       "response": "200 Settings (data)",
       "responseModel": "Settings",
       "errors": "ACCOUNT_INELIGIBLE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
-      "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. 현재 서버: 급여일 1~31일, 해당 월에 지정일이 없으면 말일. 실제 분석 연동·기존 검산에는 CALENDAR_DAY를 반드시 명시한다. 생략 시 UNKNOWN으로 저장되며, CALENDAR_DAY 외 값은 현재 다음 급여일 계산·분석에서 지원하지 않는다. 확정 목표(#18/#54): 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일(PREVIOUS_BUSINESS_DAY), 실제 입금일 우선. 급여에 한정하며 기관 자동납부·만기 지급은 원천 일정 우선. 아직 런타임 미반영. 전환·독립 검산 및 배포 확인 후 FE 요청값 변경. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
+      "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
       "priority": "P0",
       "review": null,
-      "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
+      "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
       "implementationStatus": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
     },
     {
@@ -197,7 +197,7 @@
       "response": "200 Matched (data)",
       "responseModel": "Matched",
       "errors": "EVENT_CONFLICT",
-      "description": "모의 은행 서버 전용. 실제 급여 원천·설정·회사·금액·입금일 검증. 일반 송금 등 IGNORED, 미확인 UNCONFIRMED. 같은 이벤트 ID·본문 최초 결과, 변경 EVENT_CONFLICT, 장애 503 동일 이벤트 재시도. 알림 동의 고객만 거래별 PENDING 알림 1건. notificationSent=false는 전달 미완료. 미동의 고객도 급여 매칭 및 대시보드 배너 가능. FE 호출 금지. 현재 서버: 급여일 1~31일, 해당 월에 지정일이 없으면 말일. 실제 분석 연동·기존 검산에는 CALENDAR_DAY를 반드시 명시한다. 생략 시 UNKNOWN으로 저장되며, CALENDAR_DAY 외 값은 현재 다음 급여일 계산·분석에서 지원하지 않는다. 확정 목표(#18/#54): 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일(PREVIOUS_BUSINESS_DAY), 실제 입금일 우선. 급여에 한정하며 기관 자동납부·만기 지급은 원천 일정 우선. 아직 런타임 미반영. 전환·독립 검산 및 배포 확인 후 FE 요청값 변경. 예상일과 실제 급여 원천을 대조하고 이전 달로 넘어가는 보정일 고려. 휴일 달력 미확보 시 확정 금지. 후속 구현.",
+      "description": "모의 은행 서버 전용. 실제 급여 원천·설정·회사·금액·입금일 검증. 일반 송금 등 IGNORED, 미확인 UNCONFIRMED. 같은 이벤트 ID·본문 최초 결과, 변경 EVENT_CONFLICT, 장애 503 동일 이벤트 재시도. 알림 동의 고객만 거래별 PENDING 알림 1건. notificationSent=false는 전달 미완료. 미동의 고객도 급여 매칭 및 대시보드 배너 가능. FE 호출 금지. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. 공통 PayrollCalendar 기준으로 예정 지급일 및 실제 확인된 지정일을 대조하며 월경계 앞당김을 인식한다. 원본 날짜·회사·금액·소유권 검증 유지, 예정/지정일과 불일치하거나 달력 근거 없으면 UNCONFIRMED.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -251,7 +251,7 @@
       "response": "202 Run (data)",
       "responseModel": "Run",
       "errors": "STALE_VERSION, RUN_ALREADY_RUNNING",
-      "description": "동일 runId, planVersion/revision 검증. 서버 공통 계산 → 공통 AI → PREPARE 3개 → 세 후보 동일 버전 VALID → 푸딩·위비·두지 OPENING → READY. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 필수 배분 부족 시 BLOCKED/INSUFFICIENT_FUNDS, issues[].shortfallKrw 안내 및 후보 생성 차단. 기본 7회, 의견 최대 6쌍·12회 추가(총 7~19회, 질문/계산/재시도 제외). 활성 작업 중 중복 시작 금지. 유효 세션 재개, 공통 사실/조회 변경 시 이전 후보·발언·의견 무효화. 현재 분석은 CALENDAR_DAY만 지원하고 다른 규칙/UNKNOWN은 다음 급여일 미확정으로 차단한다. 목표 직전 영업일은 API-07 공통 규칙 전환 및 독립 검산 후속.",
+      "description": "동일 runId, planVersion/revision 검증. 서버 공통 계산 → 공통 AI → PREPARE 3개 → 세 후보 동일 버전 VALID → 푸딩·위비·두지 OPENING → READY. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 필수 배분 부족 시 BLOCKED/INSUFFICIENT_FUNDS, issues[].shortfallKrw 안내 및 후보 생성 차단. 기본 7회, 의견 최대 6쌍·12회 추가(총 7~19회, 질문/계산/재시도 제외). 활성 작업 중 중복 시작 금지. 유효 세션 재개, 공통 사실/조회 변경 시 이전 후보·발언·의견 무효화. API-07/12와 동일 PayrollCalendar로 다음 급여 회차를 계산한다. PREVIOUS_BUSINESS_DAY 지원, 기존 CALENDAR_DAY DB 행은 과거 독립 검산 호환, UNKNOWN/NEXT_BUSINESS_DAY 및 미지원 연도·이미 도래한 다음 급여일은 분석 차단. 실제 입금일 보존, 날짜 경계 회귀 및 독립 검산·DEV 확인 후 연동.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -431,7 +431,7 @@
       "response": "200 Calendar (data)",
       "responseModel": "Calendar",
       "errors": "INVALID_MONTH",
-      "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 구현은 #23. 예정 급여는 #18/#54 공통 규칙 전환 이후 말일 보정 후 휴일이면 직전 영업일에 ESTIMATED, 실제 입금 시 POSTED로 대체(중복 금지). 만기금 예정 수입은 반드시 payoutDate 기준, 계약 만기일(date) 대체 금지.",
+      "description": "month=YYYY-MM KST, 예정·실제·추정 구분, 미적용 후보 제외, 원천·실행 중복 제거. 같은 날 IN 우선 마커. 만기금은 기존 금융정보·캘린더에서 조회 전용. 검증된 활성 예적금의 자동해지 지급일과 양수 지급액이 모두 확정된 경우에만 지급 예정일 기준 IN/SCHEDULED/CONFIRMED. 미확인·수동 해지·재예치·중복 가능성 미확인 예정 이벤트 제외. 실제 입금은 기존 POSTED 거래로 표시하고 동일 지급 예정 이벤트와 중복 금지. 생활비·선택 예산·배분 합계 제외, 전용 화면/실행 없음. API-25 구현은 #23. 예정 급여는 #23에서 공통 PayrollCalendar.expectedPayday 재사용하여 말일 보정 후 휴일이면 직전 영업일에 ESTIMATED, 실제 입금 시 POSTED로 대체(중복 금지). 만기금 예정 수입은 반드시 payoutDate 기준, 계약 만기일(date) 대체 금지.",
       "priority": "P0",
       "review": null,
       "queryParams": [
@@ -1669,7 +1669,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 31,
-            "description": "현재 서버: 급여일 1~31일, 해당 월에 지정일이 없으면 말일. 실제 분석 연동·기존 검산에는 CALENDAR_DAY를 반드시 명시한다. 생략 시 UNKNOWN으로 저장되며, CALENDAR_DAY 외 값은 현재 다음 급여일 계산·분석에서 지원하지 않는다. 확정 목표(#18/#54): 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일(PREVIOUS_BUSINESS_DAY), 실제 입금일 우선. 급여에 한정하며 기관 자동납부·만기 지급은 원천 일정 우선. 아직 런타임 미반영. 전환·독립 검산 및 배포 확인 후 FE 요청값 변경."
+            "description": "급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도."
           },
           "notifications": {
             "type": "boolean",
@@ -1678,12 +1678,10 @@
           "paydayShiftRule": {
             "type": "string",
             "enum": [
-              "PREVIOUS_BUSINESS_DAY",
-              "NEXT_BUSINESS_DAY",
-              "CALENDAR_DAY",
-              "UNKNOWN"
+              "PREVIOUS_BUSINESS_DAY"
             ],
-            "description": "현재 분석 연동은 CALENDAR_DAY 명시 필수. 생략하면 UNKNOWN으로 저장하며 다른 값은 저장 enum 호환용으로 허용되나 다음 급여일 분석 미지원. 확정 목표 PREVIOUS_BUSINESS_DAY는 #18/#54 전환 완료 후 사용."
+            "description": "PREVIOUS_BUSINESS_DAY 고정. 생략 시 서버가 같은 값 저장. 다른 값·명시 null은 400. 기존 DB의 CALENDAR_DAY는 구정책 검산 호환용이며 신규 API 저장 불가.",
+            "default": "PREVIOUS_BUSINESS_DAY"
           }
         },
         "required": [
@@ -1720,7 +1718,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 31,
-            "description": "현재 서버: 급여일 1~31일, 해당 월에 지정일이 없으면 말일. 실제 분석 연동·기존 검산에는 CALENDAR_DAY를 반드시 명시한다. 생략 시 UNKNOWN으로 저장되며, CALENDAR_DAY 외 값은 현재 다음 급여일 계산·분석에서 지원하지 않는다. 확정 목표(#18/#54): 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일(PREVIOUS_BUSINESS_DAY), 실제 입금일 우선. 급여에 한정하며 기관 자동납부·만기 지급은 원천 일정 우선. 아직 런타임 미반영. 전환·독립 검산 및 배포 확인 후 FE 요청값 변경."
+            "description": "급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도."
           },
           "notifications": {
             "type": "boolean",
@@ -1729,12 +1727,9 @@
           "paydayShiftRule": {
             "type": "string",
             "enum": [
-              "PREVIOUS_BUSINESS_DAY",
-              "NEXT_BUSINESS_DAY",
-              "CALENDAR_DAY",
-              "UNKNOWN"
+              "PREVIOUS_BUSINESS_DAY"
             ],
-            "description": "현재 분석 연동은 CALENDAR_DAY 명시 필수. 생략하면 UNKNOWN으로 저장하며 다른 값은 저장 enum 호환용으로 허용되나 다음 급여일 분석 미지원. 확정 목표 PREVIOUS_BUSINESS_DAY는 #18/#54 전환 완료 후 사용."
+            "description": "PREVIOUS_BUSINESS_DAY 고정. 생략 시 서버가 같은 값 저장. 다른 값·명시 null은 400. 기존 DB의 CALENDAR_DAY는 구정책 검산 호환용이며 신규 API 저장 불가."
           }
         },
         "required": [
@@ -4626,7 +4621,7 @@
           "date": {
             "type": "string",
             "format": "date",
-            "description": "KST 업무일. 예정 급여는 공통 급여일 정책 구현 후 보정된 지급 예상일, 만기금은 확인된 실제 지급 예정일(payoutDate), 실제 거래는 실제 거래일. 계약 만기일 대체 금지."
+            "description": "KST 업무일. 예정 급여는 공통 PayrollCalendar의 보정된 지급 예상일(#23 구현 후), 만기금은 확인된 실제 지급 예정일(payoutDate), 실제 거래는 실제 거래일. 계약 만기일 대체 금지."
           },
           "direction": {
             "type": "string",

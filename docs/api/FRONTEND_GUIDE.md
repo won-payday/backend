@@ -211,7 +211,7 @@ function AssetSummary({ amountKrw }: AssetViewProps) {
 
 | 항목 | P01 원천 기준 |
 | --- | ---: |
-| 데이터 기준일 / 다음 급여일 | 2026-11-25 / 2026-12-25 |
+| 데이터 기준일 / 다음 급여일 | 2026-11-25 / 2026-12-24 (새 규칙; 과거 독립 검산은 12/25) |
 | 이번 월급 | 3,200,000원 |
 | 급여 계좌 잔액 | 3,450,000원 |
 | 기타 은행 계좌 잔액 | 5,350,000원 |
@@ -364,7 +364,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 - 등급 기준표 화면은 `PAYDAY_RULE`이면 '페이데이 기준', `OFFICIAL`이면 '공식 등급'으로 출처를 구분해 주세요.
 
 **#17/#18 연동 순서**
-1. API-05의 실제 accountRef로 본인 급여·생활비 계좌를 선택합니다(동일 계좌 가능). 회사명·급여일(1~31일)·알림 여부를 API-07로 저장합니다. **현재 실제 분석 연동에는 `paydayShiftRule: "CALENDAR_DAY"`를 반드시 전송합니다.** 생략하면 UNKNOWN이며 PREVIOUS_BUSINESS_DAY를 포함한 다른 값은 분석을 차단합니다. [12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약)에 정의한 직전 영업일 UI/Mock 목표는 유지하되 BE 전환·검증 및 배포 후에 실제 요청값을 변경합니다. `notifications`는 항상 포함하고 미동의는 `false`입니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다.
+1. API-05의 실제 accountRef로 본인 급여·생활비 계좌를 선택합니다(동일 계좌 가능). 회사명·급여일(1~31일)·알림 여부를 API-07로 저장합니다. #93 코드에서는 `paydayShiftRule: "PREVIOUS_BUSINESS_DAY"`로 보내거나 생략하면 동일하게 저장합니다. 다른 값/명시 null은 400입니다. 휴일 선택 UI 대신 고정 안내를 유지하고, 실제 API 연결은 머지·DEV 배포 확인 이후 진행합니다. `notifications`는 항상 포함하며 미동의는 `false`입니다. 타 고객 계좌는 404, 부적격 계좌는 422 ACCOUNT_INELIGIBLE입니다. [12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약) 참조.
 2. API-08이 반환한 scheduleId와 transactionId를 사용합니다(예시 JSON ID나 DB PK를 직접 만들지 않습니다). 미확인 정기 금액은 null이며 0원으로 표시하지 않습니다. '잘 모르겠어요'는 API-10 category=UNKNOWN; 원거래는 유지되고 예측에서만 제외합니다.
    - API-10은 거래별 `candidateCategories`를 선택지로 표시합니다. 고정 저축·투자, 대출, 중복 이체 분류도 서버가 제시하면 선택할 수 있습니다.
 3. API-08의 `institutionSchedules`를 정기지출 위에 조회 전용으로 표시합니다. 해당 ID는 API-09에 보내지 않습니다. `schedules`의 생활비(LIVING)만 추가·수정합니다. `itemType`(세부 코드), `itemName`(항목명) 필수, `counterpartyLabel`(받는 분·거래처)은 선택이며 미입력은 `null`(화면에서 '미입력')입니다. 기존 일정을 수정할 때도 `counterpartyLabel` 생략·`null`·공백은 미입력으로 저장됩니다. 기존 거래처를 유지하려면 현재 값을 다시 보냅니다. 이전에 등록된 제한 목적의 고객 설정은 비활성화할 수 있습니다.
@@ -877,7 +877,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 
 ## 12/04 프론트 연동 우선 계약
 
-[12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약)을 단일 정책 원문으로 사용한다. 현재 API-07 분석 연동은 CALENDAR_DAY 명시(생략 UNKNOWN)이며 목표 전환 전 신규 규칙을 전송하지 않는다.
+[12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약)을 단일 정책 원문으로 사용한다. #93 작업 브랜치 API-07은 PREVIOUS_BUSINESS_DAY 고정·생략 허용으로 구현되며 머지·DEV 배포 전 실제 서버 지원을 가정하지 않는다.
 - API-08/09: counterpartyName 전송 금지, institutionSchedules 읽기 전용, schedules 생활비만 편집. itemName을 제목으로 표시.
 - API-25: 서버가 보정한 예정 급여와 실제 거래를 구별. 만기금 payoutDate 기준, 계약 만기일 대체 금지. 날짜·금액 null은 미확인.
-- 기존 P01 CALENDAR_DAY 예시·검산(12/25)은 현재 연동 기준. 새 정책 2026-12-25 예정 급여는 12/24; 실제 입금 및 새 금융 기대값 별도 검증.
+- 기존 P01 CALENDAR_DAY 예시·검산(12/25)은 과거 검산용. 새 정책의 12/25 예정 급여는 12/24; #93 새 경계 테스트 추가, 실제 입금 및 독립 금융 검산·DEV 검증 별도.
