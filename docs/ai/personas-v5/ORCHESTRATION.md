@@ -1,6 +1,6 @@
 # 호출 및 상태 계약
 
-> 12/04 목표. AnalysisWorkflow/V5MeetingProjection/V5WireGuard/AnalysisRunStore의 이전 고정 9턴·13회 계약과 구분하며, 작업 시점의 실제 코드·PR·테스트를 조회한다. 원래 상세 설계 및 검증 이력은 [이전 기록](https://github.com/won-payday/backend/blob/4f54f95beb52baa8c9232004aa294daa20893b58/docs/ai/personas-v5/ORCHESTRATION.md)에 보존한다.
+> 12/04 목표. AnalysisWorkflow/V5MeetingProjection/V5WireGuard/AnalysisRunStore의 실행 코드에 남아 있는 고정 9턴·13회 계약(12/04 확인 기준 전환 대상)과 구분하며, 작업 시점의 실제 코드·PR·테스트를 조회한다. 원래 상세 설계 및 검증 이력은 [이전 기록](https://github.com/won-payday/backend/blob/4f54f95beb52baa8c9232004aa294daa20893b58/docs/ai/personas-v5/ORCHESTRATION.md)에 보존한다.
 
 ## 기본 경로 (7회, 최대 19회)
 
@@ -30,6 +30,6 @@
 - PostgreSQL 현재 세션에 동일 버전 후보·발언·의견 상태를 저장하고 TTL/lease/CAS·중복·재시작을 검증한다. GET/다시 보기/동일 조합은 추가 LLM 호출 없이 저장된 결과 사용. 자료 버전 변경 시 이전 결과 무효화. [저장 계약](../../erd/v2.1/STORAGE_CONTRACT.md).
 - 선택 및 수정 비교는 세션만 사용, 최종 적용 시 영구 계획 저장. 완료/처리 중 거래의 단순 교체 금지. 고객 승인·실행 전 재검증·멱등성 별도; 적용/선택/설명은 실행 성공이 아니다.
 
-## 이전 코드 및 전환 확인
+## 전환 대상 코드 및 확인 방법
 
-이전 등록표/서버 부록/스키마/검증기는 고정 순서와 이전 발언 형식을 전제로 했으며 API-18은 9개 발언 완료를 검사했다. 최신 구현에서는 실제 등록표·검증기·Controller/DTO·테스트를 다시 확인한다. 기존 고정 순서와 13회 테스트는 구정책 회귀의 기록으로 보존하고 신규 목표의 합격 조건으로 쓰지 않는다. #24 최신 입력/프롬프트/계약, #21 첫 발표 기준 READY, #90 의견 요청·재사용 및 동시성, #22 수정 비교, #58/#68 통합 검산·보안에서 코드와 테스트를 같이 변경한다. activation_allowed=false 유지. 이 문서는 실행 계약을 변경하거나 실제 모델 호출을 검증하지 않는다.
+전환 전 등록표/서버 부록/스키마/검증기는 고정 순서와 전환 전 발언 형식을 전제로 하며 API-18은 9개 발언 완료를 검사한다. 12/04 확인 기준 `AnalysisWorkflow`는 `history.size() < 9`로 반복하고 `AnalysisRunStore`는 `result.speeches().size() != 9`를 검사한다. 실제 전환 여부는 작업 시점의 등록표·검증기·Controller/DTO·테스트로 확인한다. 전환 전에는 기존 고정 순서와 13회 테스트로 실행 계약을 검증하며, 전환 시에는 기존 제약과 테스트를 함께 변경하고 신규 목표의 합격 조건으로 검증한다. #24 최신 입력/프롬프트/계약, #21 첫 발표 기준 READY, #90 의견 요청·재사용 및 동시성, #22 수정 비교, #58/#68 통합 검산·보안에서 코드와 테스트를 같이 변경한다. activation_allowed=false 유지. 이 문서는 실행 계약을 변경하거나 실제 모델 호출을 검증하지 않는다.
