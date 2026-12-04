@@ -200,6 +200,15 @@ class MockMydataPostgresIntegrationTest {
             long selected=expected.required("selected").asLong();
             assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
                     persona+" 기관 미연결");
+            // 양수 만기 지급 정보는 조회 가능하지만 분석 요청에는 들어가면 안 된다.
+            if ("P02".equals(persona)) {
+                assertEquals(1,jdbc.update("""
+                        UPDATE savings_contract SET maturity_handling='AUTO_CLOSE',maturity_payout_status='CONFIRMED',
+                            maturity_payout_date=DATE '2027-05-12',maturity_payout_amount=2123456
+                        WHERE user_id=? AND source_account_key='P02-S-WON'
+                        """,c.id()));
+                em.clear();
+            }
             String sync=start(c,all(c),"principal-sync-"+persona);
             assertEquals("COMPLETED",data(read(c,"/syncs/"+sync,200)).get("state"),persona);
             assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
@@ -215,10 +224,35 @@ class MockMydataPostgresIntegrationTest {
             assertEquals(1,jdbc.update("UPDATE payday_setting SET payday_shift_rule='CALENDAR_DAY' WHERE user_id=?",c.id()));
             em.clear();
             data(send(c,"/onboarding/complete","principal-onboarding-"+persona,Map.of(),200));
-            failures.add(()->assertPreparedAmounts(persona,
-                    com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
-                    expected.required("mandatory").asLong(),expected.required("discretionary").asLong(),
-                    expected.required("living").asLong()));
+            failures.add(()->{
+                var result=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
+                assertPreparedAmounts(persona,result.fact(),expected.required("mandatory").asLong(),
+                        expected.required("discretionary").asLong(),expected.required("living").asLong());
+                var payload=result.analyzePayload();
+                var cash=(Map<?,?>)payload.get("cashflow");
+                var cycles=(List<?>)cash.get("completed_salary_cycles");
+                assertEquals(3,cycles.size(),persona+" 완료 급여 주기");
+                assertTrue(cycles.stream().map(x->(Map<?,?>)x)
+                        .allMatch(x->!((List<?>)x.get("transactions")).isEmpty()),persona+" 거래 투영");
+                assertTrue(((List<?>)cash.get("prior_unexecuted")).isEmpty());
+                assertEquals(3,result.preparePayloads().size());
+                if ("P01".equals(persona)) {
+                    assertFalse(((List<?>)cash.get("planned_flows")).isEmpty(),"실제 예정 출금 투영");
+                    assertFalse(((List<?>)cash.get("card_bills")).isEmpty(),"실제 청구 투영");
+                    assertTrue(((List<?>)cash.get("planned_flows")).stream().map(x->(Map<?,?>)x)
+                            .allMatch(x->"OUT".equals(x.get("direction"))),"일반 유입 금지");
+                }
+                var json=JSON.writeValueAsString(List.of(payload,result.preparePayloads()));
+                for (String key:List.of("maturity_payout_krw","maturity_available_day","maturity_status",
+                        "counterpartyToken","merchantToken","counterpartyLabel"))
+                    assertFalse(json.contains(key),persona+" AI 제외 필드: "+key);
+                if ("P02".equals(persona)) {
+                    assertFalse(json.contains("2123456"),"조회 전용 만기 지급액은 공통/역할 AI 자료에 없음");
+                    var contracts=(List<?>)((Map<?,?>)payload.get("saving_investment")).get("contracts");
+                    assertTrue(contracts.stream().map(x->(Map<?,?>)x)
+                            .anyMatch(x->x.get("maturity_day")!=null),"약정 만기일은 계산용 유지");
+                }
+            });
             if("P01".equals(persona)) {
                 for(var boundary:fixture.required("boundaries")) {
                     long principal=boundary.required("selected").asLong();

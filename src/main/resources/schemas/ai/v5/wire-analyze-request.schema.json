@@ -258,10 +258,17 @@
                               "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
                             },
                             "account_ref": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 128,
-                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128,
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "day": {
                               "type": "integer"
@@ -287,7 +294,9 @@
                                 "VARIABLE_LIVING",
                                 "VARIABLE_EXCLUDED",
                                 "TRANSFER_DUPLICATE",
-                                "NEEDS_CONFIRMATION"
+                                "NEEDS_CONFIRMATION",
+                                "SALARY",
+                                "UNKNOWN"
                               ]
                             },
                             "consumption_included": {
