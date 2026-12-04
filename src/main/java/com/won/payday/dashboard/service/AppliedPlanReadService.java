@@ -317,7 +317,7 @@ public class AppliedPlanReadService {
                         // 출금은 검증된 snapshot 단계에서 확인하여 미확인 시 503으로 구분한다.
                         if (calendarMonth == null && !matchesDebit(txn, i, e)) throw conflict();
                         if (calendarMonth != null && !inMonth(day, calendarMonth)
-                                && !matchesDebit(txn, i, e)) throw conflict();
+                                && !matchesDebit(txn, i, e)) throw unavailable();
                         if (!seenTransactions.add(e.getMockTransactionId())) throw conflict();
                     }
                     long total = add(succeeded.getOrDefault(i.getId(), 0L), e.getExecutedAmount());
