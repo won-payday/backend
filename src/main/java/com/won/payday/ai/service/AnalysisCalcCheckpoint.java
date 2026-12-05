@@ -47,7 +47,7 @@ record AnalysisCalcCheckpoint(String baseHash, List<Map<String,Object>> addition
     static List<Map<String,Object>> restore(Request initial,AnalysisCalcCheckpoint saved) {
         if(saved==null) return rows(initial.payload().get("calculation_results"));
         var results=saved.merge(initial);
-        if(saved.blocked()) throw new BusinessException(ErrorCode.INVALID_INPUT,"이 계산 작업의 교정 한도가 소진되었습니다.");
+        if(saved.blocked()) throw new BusinessException(ErrorCode.AI_CALL_FAILED,"이 계산 작업의 반복 또는 교정·계산 한도가 소진되었습니다.");
         return results;
     }
 

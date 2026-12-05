@@ -374,11 +374,118 @@ class AnalysisWorkflowTest {
     void repeatedCalculationBlocksPublication() throws Exception {
         var input = withCalculationPort();
         var calls = new ConcurrentLinkedQueue<String>();
-        assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null, r -> {
+        var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null, r -> {
             calls.add(r.key());
             return cashflowRequest(r, "req-repeat-" + calls.size());
         }, () -> {}, ignored -> {}));
+        assertEquals(ErrorCode.AI_CALL_FAILED, failure.getErrorCode());
         assertEquals(List.of("common.analyze","common.analyze"), List.copyOf(calls));
+    }
+
+    @Test
+    @DisplayName("추가 계산 8회 이후 모델이 또 CALC를 요청하면 AI 실패로 종료한다")
+    void calculationLimitIsRetryableFailure() throws Exception {
+        var original = withCalculationPort();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var calculations = new java.util.concurrent.atomic.AtomicInteger();
+        // 한도 경계만 검증하기 위해 매 계산이 정상 재개되는 포트를 사용한다.
+        var input = new AnalysisWorkflow.Prepared(original.scope(), original.analyze(), original.budget(),
+                original.rules(), original.aliases(), original.existingFunds(), original.answers(),
+                original.optionalAccountCaps(), (request, response, previous, signatures, corrections) -> {
+                    calculations.incrementAndGet();
+                    // 각 호출에서 유효한 결과 1건을 누적한다. 의미 반복 검사는 별도 테스트에서 검증한다.
+                    return original.calculationPort().calculate(request,response,previous,Set.of(),corrections);
+                });
+        var terminal = new AtomicReference<AnalysisWorkflow.Draft>();
+        var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null,
+                r -> cashflowRequest(r, "req-limit-" + calls.incrementAndGet()),
+                () -> {}, terminal::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED, failure.getErrorCode());
+        assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, calculations.get());
+        assertEquals(AnalysisWorkflow.MAX_CALC_STEPS + 1, calls.get());
+        assertTrue(terminal.get().calculations().get("common.analyze").blocked());
+        assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, terminal.get().calculations().get("common.analyze").steps());
+        assertEquals(ErrorCode.AI_CALL_FAILED, assertThrows(BusinessException.class, () ->
+                workflow.run(input,"sync",terminal.get(),r->{throw new AssertionError("종료된 계산 자동 재개 금지");},
+                        ()->{}, ignored->{})).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("모델의 명시적 BLOCKED는 기존 자료 미확인 오류로 유지한다")
+    void explicitBlockedRemainsInputsUnverified() throws Exception {
+        var input = withCalculationPort();
+        var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null,
+                r -> new WireResult("req-blocked", "common", "analyze", row("type", "BLOCKED", "payload", Map.of())),
+                () -> {}, ignored -> {}));
+        assertEquals(ErrorCode.INVALID_INPUT, failure.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("공통 현금 조건 확정 후 위비의 중복 개인 질문은 재시도 가능한 FAILED로 저장한다")
+    void rejectedPrivateModelQuestionIsRetryableWorkFailure() throws Exception {
+        var input=withConfirmedGlobalCash();
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(com.won.payday.ai.prompt.V5PromptRegistry.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var model=mock(V5ModelGateway.class);
+        var lease=new AnalysisRunStore.Lease(input.scope().authenticatedUserId(),input.scope().runId(),
+                input.scope().dataVersion(),1,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,1,input.budget(),UUID.randomUUID(),null,null);
+        var start=new com.won.payday.ai.dto.AnalysisRunDtos.RunInput(0,input.scope().dataVersion());
+        when(store.start(lease.owner(),lease.id(),"key",start)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.work(lease)).thenReturn(work);
+        when(store.checkpoint(eq(lease),isNull(),any(AnalysisWorkflow.Draft.class))).thenReturn(lease);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        var questioned=new ConcurrentLinkedQueue<String>();
+        when(model.invoke(anyString(),anyString(),anyLong(),anyMap(),anySet())).thenAnswer(invocation->{
+            var request=new V5RequestAssembler.Request(invocation.getArgument(0),invocation.getArgument(1),
+                    invocation.<Long>getArgument(2),invocation.getArgument(3),invocation.getArgument(4));
+            if ("wibee.prepare".equals(request.key())) {
+                questioned.add(request.key());
+                return repeatedCashQuestion("wibee","prepare","local_preference");
+            }
+            return reply(request,false);
+        });
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(lease.owner(),lease.id(),"key",start);
+        assertEquals(List.of("wibee.prepare"),List.copyOf(questioned));
+        var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
+        verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
+        assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());
+        assertTrue(issue.getValue().retryable());
+        verify(store,never()).pauseQuestion(any(),any(),any(),any());
+        verify(store,never()).publish(any(),any(),any(),any());
+    }
+
+    @Test
+    @DisplayName("이미 확정한 공통 질문을 모델이 반복하면 고객 답변 오류가 아닌 AI 실패로 종료한다")
+    void rejectedCommonModelQuestionIsRetryableWorkFailure() throws Exception {
+        var input=withConfirmedGlobalCash();
+        var failure=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,
+                r->repeatedCashQuestion("common","analyze","global_constraint"),()->{},ignored->{}));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+    }
+
+    private AnalysisWorkflow.Prepared withConfirmedGlobalCash() throws Exception {
+        var original=prepared();
+        // 필수 배정만 있는 합성 fixture로 0원 추가 현금을 이미 확정한 경계를 검증한다.
+        String id="q-extra-cash-global-test";
+        var question=row("question_id",id,"context",AnalysisQuestionPolicy.TOPIC,"question","추가 현금 선택",
+                "scope","global_constraint","choices",List.of(
+                        row("label","0원","value",0,"effect","추가 현금 없음"),
+                        row("label","1원","value",1,"effect","추가 현금 확보")),"evidence_ids",List.of("e1"));
+        var answer=new V5InputProjection.ScopedAnswer(original.scope().runId().toString(),original.scope().dataVersion(),
+                null,question,row("question_id",id,"answer",0));
+        return new AnalysisWorkflow.Prepared(original.scope(),original.analyze(),original.budget(),original.rules(),
+                original.aliases(),original.existingFunds(),List.of(answer),original.optionalAccountCaps(),original.calculationPort());
+    }
+
+    private WireResult repeatedCashQuestion(String role,String stage,String scope) {
+        return new WireResult("req-repeat-question",role,stage,row("type","QUESTION","payload",row(
+                "question_id","model-question","context",AnalysisQuestionPolicy.TOPIC,"question","다시 현금 선택",
+                "scope",scope,"choices",List.of(
+                        row("label","0원","value",0,"effect","추가 현금 없음"),
+                        row("label","1원","value",1,"effect","추가 현금 확보")),"evidence_ids",List.of("e1"))));
     }
 
     @Test
@@ -406,6 +513,14 @@ class AnalysisWorkflowTest {
         assertTrue(restored.commonAccepted());
         assertEquals(Set.of("common.analyze","pudding.prepare"),restored.calculations().keySet());
         assertEquals(2,restored.validated().size());
+        // 실패한 역할만 새로 시작하는 경우 공통·다른 후보의 저장 결과를 보존한다.
+        var pudding=restored.calculations().get("pudding.prepare");
+        var terminal=new AnalysisCalcCheckpoint(pudding.baseHash(),pudding.additional(),pudding.signatures(),
+                pudding.remainingCorrections(),pudding.steps(),true);
+        var retry=restored.withCalculation("pudding.prepare",terminal).retryFailedCalculations();
+        assertEquals(Set.of("common.analyze"),retry.calculations().keySet());
+        assertTrue(retry.commonAccepted());
+        assertEquals(restored.validated(),retry.validated());
         var called=new ConcurrentLinkedQueue<String>();
         var result=workflow.run(input,"sync",restored,r->{
             called.add(r.key());
@@ -434,11 +549,14 @@ class AnalysisWorkflowTest {
             throw new IllegalStateException("중단");
         },()->{},saved::set));
         assertEquals(1,saved.get().calculations().get("common.analyze").steps());
-        assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
-                r->cashflowRequest(r,"req-repeated"),()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
+                r->cashflowRequest(r,"req-repeated"),()->{},saved::set)).getErrorCode());
         assertTrue(saved.get().calculations().get("common.analyze").blocked());
-        assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
-                r->{throw new AssertionError("차단 계산을 재호출하면 안 됨");},()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
+                r->{throw new AssertionError("차단 계산을 재호출하면 안 됨");},()->{},saved::set)).getErrorCode());
+        var retry=saved.get().retryFailedCalculations();
+        assertTrue(retry.calculations().isEmpty());
+        assertEquals(3,workflow.run(input,"sync",retry,r->reply(r,false),()->{},saved::set).candidates().size());
     }
 
     @Test

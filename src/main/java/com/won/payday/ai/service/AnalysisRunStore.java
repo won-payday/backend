@@ -143,6 +143,11 @@ public class AnalysisRunStore {
             throw error(ErrorCode.STALE_VERSION);
         OffsetDateTime now = now();
         requireLive(session, now);
+        // 같은 접수 키의 재전송은 위에서 반환된다. 새 키의 명시적 FAILED 재시도만
+        // 종료된 CALC 단계를 초기화하고, 단순 작업권 교체는 저장한 한도를 유지한다.
+        if (receipt == null && session.getStatus() == AnalysisSessionStatus.FAILED
+                && state.issue() != null && state.issue().retryable())
+            state = state.retryFailedCalculations();
         state.startReceipts().put(key, new Receipt(fingerprint, session.getDataVersion()));
         state = state.withIssue(null);
         UUID token = UUID.randomUUID();

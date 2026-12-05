@@ -77,6 +77,21 @@ public final class FinancialPreparationProbe {
         return AnalysisCandidateVerifier.amount(last.get("amount_krw"));
     }
 
+    /** 합성 종료 표지로 DB의 명시 재시도와 작업권 교체 경계를 검증한다. 금융 기대값은 바꾸지 않는다. */
+    public static AnalysisRunStore.Lease markCommonCalculationBlocked(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var draft=java.util.Objects.requireNonNull(work.meeting());
+        var saved=java.util.Objects.requireNonNull(draft.calculations().get("common.analyze"));
+        var terminal=new AnalysisCalcCheckpoint(saved.baseHash(),saved.additional(),saved.signatures(),
+                saved.remainingCorrections(),saved.steps(),true);
+        return store.checkpoint(lease,work.aliases(),draft.withCalculation("common.analyze",terminal));
+    }
+
+    public static boolean hasCommonCalculation(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        return work.meeting()!=null && work.meeting().calculations().containsKey("common.analyze");
+    }
+
     public static Map<String,Object> resumedPayload(ApplicationContext context, AnalysisRunStore store,
                                                     AnalysisRunStore.Lease lease) {
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
