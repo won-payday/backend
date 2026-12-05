@@ -79,9 +79,9 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 store.failRevision(lease, INPUTS_UNVERIFIED, BLOCKED);
                 return;
             }
-            var result = workflow.revise(loaded.prepared(), work, request -> {
+            var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
                 if (store.revisionWork(lease) == null) throw new LeaseLost();
-                prompts.requireActivationAllowed();
+                // gateway 내부 승인 잠금/요청 검증은 그대로 유지한다.
                 return model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds());
             });
             store.finishRevision(lease, work.revision(), loaded.syncId(), result);

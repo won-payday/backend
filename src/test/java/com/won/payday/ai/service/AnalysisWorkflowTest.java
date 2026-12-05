@@ -795,7 +795,7 @@ class AnalysisWorkflowTest {
         UUID candidateId = UUID.fromString((String)card.get("candidateId"));
         var revision = new AnalysisRunStore.RevisionWork(work,2,candidateId,edit,original,lines);
         var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var result = workflow.revise(input,revision,compare -> {
+        var result = workflow.revise(input,revision,() -> true,compare -> {
             calls.incrementAndGet();
             assertEquals("common.compare",compare.key());
             return new WireResult("mock","common","compare",row(
@@ -820,10 +820,39 @@ class AnalysisWorkflowTest {
         assertNull(result.impact().originalPostDepositScore());
         assertNull(result.impact().editedPostDepositScore());
 
+        // ON 성공, OFF, 공급자 실패 및 응답 검증 실패는 모두 동일한 Java 검산 결과를 사용한다.
+        var disabledNotice = "AI 비교가 비활성화되어 서버 검산 결과만 표시합니다.";
+        var failedNotice = "AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.";
+        var withoutModel = workflow.revise(input, revision, () -> false,
+                ignored -> { throw new AssertionError("OFF 상태에서는 모델을 호출하지 않는다"); });
+        assertValidFallback(result.impact(), withoutModel, disabledNotice);
+        for (var code : List.of(ErrorCode.AI_DISABLED, ErrorCode.AI_CALL_FAILED, ErrorCode.AI_EMPTY_RESPONSE)) {
+            var failure = workflow.revise(input, revision, () -> true, ignored -> {
+                throw new BusinessException(code);
+            });
+            assertValidFallback(result.impact(), failure, code == ErrorCode.AI_DISABLED ? disabledNotice : failedNotice);
+        }
+        var malformedResponse = workflow.revise(input, revision, () -> true, ignored ->
+                new WireResult("mock","common","compare",Map.of("changes",List.of())));
+        assertValidFallback(result.impact(), malformedResponse, failedNotice);
+        var wrongStage = workflow.revise(input, revision, () -> true, ignored ->
+                new WireResult("mock","pudding","open",Map.of()));
+        assertValidFallback(result.impact(), wrongStage, failedNotice);
+        // 내부 계약·버전 오류는 모델 장애가 아니므로 미리보기를 만들지 않는다.
+        assertEquals(ErrorCode.STALE_VERSION, assertThrows(BusinessException.class, () ->
+                workflow.revise(input, revision, () -> true, ignored -> {
+                    throw new BusinessException(ErrorCode.STALE_VERSION);
+                })).getErrorCode());
+        assertThrows(IllegalStateException.class, () ->
+                workflow.revise(input, revision, () -> true, ignored -> {
+                    throw new IllegalStateException("서버 요청 계약 오류");
+                }));
+
         // 두 번째 수정도 선택 원안 기준. 이전 수정의 여유금 증액은 자동 누적하지 않는다.
         var partialSecond = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
                 new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)securitiesLine.get("lineId"),250L,day)));
         var secondBlocked = workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,partialSecond,original,lines),
+                () -> { throw new AssertionError("잘못된 수정안은 모델 사용 가능 여부도 확인하지 않는다"); },
                 ignored -> { throw new AssertionError("원금 불일치 수정안은 AI에 전달하지 않는다"); });
         assertFalse(secondBlocked.impact().executable());
         assertNull(secondBlocked.impact().previewId());
@@ -834,18 +863,41 @@ class AnalysisWorkflowTest {
                 edit.items().getFirst(),edit.items().getFirst()));
         assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class, () ->
                 workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,duplicate,original,lines),
+                () -> { throw new AssertionError("잘못된 수정안은 모델 사용 가능 여부도 확인하지 않는다"); },
                         ignored -> { throw new AssertionError("중복 수정안은 AI에 전달하지 않는다"); })).getErrorCode());
 
         var invalid = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
                 new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)livingLine.get("lineId"),499L,null),
                 new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)cashLine.get("lineId"),201L,null)));
         var blocked = workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,invalid,original,lines),
+                () -> { throw new AssertionError("잘못된 수정안은 모델 사용 가능 여부도 확인하지 않는다"); },
                 ignored -> { throw new AssertionError("미검증 수정안은 AI에 전달하지 않는다"); });
         assertFalse(blocked.impact().executable());
         assertNull(blocked.impact().previewId());
         assertNull(blocked.checked());
         assertEquals(lines,blocked.impact().original());
         assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
+    }
+
+    private static void assertValidFallback(com.won.payday.ai.dto.AnalysisRunDtos.Impact expected,
+                                            AnalysisRevisionWorkflow.Result fallback, String notice) {
+        var actual = fallback.impact();
+        assertTrue(actual.executable());
+        assertNotNull(actual.previewId());
+        assertNotNull(fallback.checked());
+        assertEquals(expected.original(), actual.original());
+        assertEquals(expected.changes(), actual.changes());
+        assertEquals(expected.edited().stream().map(line -> line.get("amountKrw")).toList(),
+                actual.edited().stream().map(line -> line.get("amountKrw")).toList());
+        assertEquals(expected.edited().stream().map(line -> line.get("executionDate")).toList(),
+                actual.edited().stream().map(line -> line.get("executionDate")).toList());
+        assertEquals(expected.benefits(), actual.benefits());
+        var notices = new java.util.ArrayList<>(expected.tradeoffs());
+        notices.add(notice);
+        assertEquals(notices, actual.tradeoffs());
+        assertTrue(actual.issues().isEmpty());
+        assertNull(actual.originalPostDepositScore());
+        assertNull(actual.editedPostDepositScore());
     }
 
     @Test

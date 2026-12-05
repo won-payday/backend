@@ -62,4 +62,4 @@
 
 ### #22 common.compare 연결
 
-selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 후보이며 items의 기존 item_ref를 보존한다. changes에는 서버가 계산한 change_krw와 허용 evidence_ids만 포함한다. 검산에 실패한 수정안은 모델에 보내지 않는다. 응답은 변경 item_ref와 실행 문제 issue_ref의 정확한 집합을 검증하며 자유 서술을 공개·저장하지 않는다. 새 수정 revision은 REST/임시 세션에서만 관리하며 wire data_version은 공통 자료 버전이다. 실제 호출 활성화는 기존 설정 그대로 금지한다.
+selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 후보이며 items의 기존 item_ref를 보존한다. changes에는 서버가 계산한 change_krw와 허용 evidence_ids만 포함한다. 검산에 실패한 수정안은 모델에 보내지 않는다. 검산 성공 후 등록표 승인과 공급자가 활성인 경우에만 모델에 보내고 응답은 변경 item_ref와 실행 문제 issue_ref의 정확한 집합을 검증하며 자유 서술을 공개·저장하지 않는다. 비활성/공급자 실패/빈 응답/응답 계약 거절은 비차단 서버 안내로 처리한다. 서버 wire 요청 조립 및 세션/버전/작업권 오류는 예외를 전파하며 유효 결과 저장을 우회하지 않는다. 원문·서버 부록·wire 스키마 변경 없음. 새 수정 revision은 REST/임시 세션에서만 관리하며 wire data_version은 공통 자료 버전이다. 실제 호출 활성화는 기존 설정 그대로 금지한다.

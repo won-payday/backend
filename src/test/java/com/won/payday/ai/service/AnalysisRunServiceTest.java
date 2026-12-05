@@ -56,7 +56,7 @@ class AnalysisRunServiceTest {
         when(store.revise(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
         when(store.revisionWork(lease)).thenReturn(revision);
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases,prepared,"sync"));
-        when(workflow.revise(eq(prepared),eq(revision),any())).thenThrow(new BusinessException(ErrorCode.INVALID_EDIT));
+        when(workflow.revise(eq(prepared),eq(revision),any(),any())).thenThrow(new BusinessException(ErrorCode.INVALID_EDIT));
         new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).revise(1,id,"key",input);
         var issue = ArgumentCaptor.forClass(Issue.class);
         verify(store).failRevision(eq(lease),issue.capture(),eq(AnalysisSessionStatus.BLOCKED));
@@ -64,6 +64,59 @@ class AnalysisRunServiceTest {
         assertEquals(false,issue.getValue().retryable());
         verify(store,never()).finishRevision(any(),anyLong(),any(),any());
         verifyNoInteractions(prompts,model);
+    }
+
+    @Test
+    @DisplayName("수정 비교 서비스는 ON/OFF를 게이트웨이에 위임하고 현재 작업권만 저장한다")
+    void optionalComparisonUsesConfiguredModelAndCurrentLease() {
+        for (boolean enabled : java.util.List.of(false, true)) {
+            var store = mock(AnalysisRunStore.class);
+            var financial = mock(AnalysisFinancialInputs.class);
+            var workflow = mock(AnalysisWorkflow.class);
+            var prompts = mock(V5PromptRegistry.class);
+            var model = mock(V5ModelGateway.class);
+            var id = UUID.randomUUID();
+            var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,java.util.List.of(
+                    new com.won.payday.ai.dto.AnalysisRunDtos.EditLine("line",100L,null)));
+            var lease = new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+            var meeting = mock(AnalysisWorkflow.Draft.class);
+            when(meeting.syncId()).thenReturn("sync");
+            var work = new AnalysisRunStore.Work(lease,1,100L,UUID.randomUUID(),null,meeting);
+            var revision = new AnalysisRunStore.RevisionWork(work,2,UUID.randomUUID(),input,java.util.Map.of(),java.util.List.of());
+            var aliases = new V5References.Saved(1,id,1,java.time.OffsetDateTime.parse("2026-12-03T09:00:00+09:00"),java.util.List.of());
+            var prepared = mock(AnalysisWorkflow.Prepared.class);
+            var result = mock(AnalysisRevisionWorkflow.Result.class);
+            var request = new V5RequestAssembler.Request("common.compare",id.toString(),1,
+                    java.util.Map.of(),java.util.Set.of());
+            when(store.revise(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
+            when(store.revisionWork(lease)).thenReturn(revision);
+            when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases,prepared,"sync"));
+            when(model.comparisonEnabled()).thenReturn(enabled);
+            when(workflow.revise(eq(prepared),eq(revision),any(),any())).thenAnswer(invocation -> {
+                java.util.function.BooleanSupplier available = invocation.getArgument(2);
+                java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke = invocation.getArgument(3);
+                if (available.getAsBoolean()) invoke.apply(request);
+                return result;
+            });
+            var service = new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model);
+            service.revise(1,id,"key",input);
+            verify(model).comparisonEnabled();
+            verify(model,times(enabled ? 1 : 0)).invoke("common.compare",id.toString(),1,
+                    java.util.Map.of(),java.util.Set.of());
+            verify(store).finishRevision(lease,2,"sync",result);
+            verify(store,never()).failRevision(any(),any(),any());
+            verifyNoInteractions(prompts);
+
+            if (enabled) {
+                // 이미 인계된 작업은 모델 호출조차 하지 않으며 실패/성공도 기록하지 않는다.
+                clearInvocations(model,store);
+                when(store.revisionWork(lease)).thenReturn(revision,null);
+                service.revise(1,id,"key",input);
+                verify(model,never()).invoke(anyString(),anyString(),anyLong(),anyMap(),anySet());
+                verify(store,never()).finishRevision(any(),anyLong(),any(),any());
+                verify(store,never()).failRevision(any(),any(),any());
+            }
+        }
     }
 
     @Test

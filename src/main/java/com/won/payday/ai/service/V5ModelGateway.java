@@ -44,6 +44,11 @@ public class V5ModelGateway {
         }
     }
 
+    /** 선택적 수정 비교의 호출 여부만 판단한다. 실제 호출 시 기존 승인 게이트를 다시 확인한다. */
+    boolean comparisonEnabled() {
+        return registry.activationAllowed() && client.enabled();
+    }
+
     public WireResult invoke(String key, String runId, long dataVersion,
                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds) {
         registry.requireActivationAllowed();

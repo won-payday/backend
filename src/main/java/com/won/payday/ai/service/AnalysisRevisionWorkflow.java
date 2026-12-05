@@ -24,10 +24,16 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /** 선택 원안 및 수정안을 같은 원천에서 검산한다. 사용자 DTO는 금액·날짜 변경 요청일 뿐 금융 사실이 아니다. */
 final class AnalysisRevisionWorkflow {
+    private static final String MODEL_DISABLED_NOTICE =
+            "AI 비교가 비활성화되어 서버 검산 결과만 표시합니다.";
+    private static final String MODEL_FAILED_NOTICE =
+            "AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.";
+
     private final V5RequestAssembler assembler;
     private final V5WireGuard guard;
     private final AnalysisCandidateVerifier verifier;
@@ -44,6 +50,7 @@ final class AnalysisRevisionWorkflow {
     private static final class InvalidEdit extends RuntimeException {}
 
     Result compare(AnalysisWorkflow.Prepared input, AnalysisRunStore.RevisionWork work,
+                   BooleanSupplier modelEnabled,
                    Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke) {
         var original = object(work.originalChecked().get("candidate"));
         var context = object(input.analyze().payload().get("context"));
@@ -96,34 +103,30 @@ final class AnalysisRevisionWorkflow {
                     changes, false, List.of(), List.of("현재 검산 조건으로는 수정안을 적용할 수 없습니다."),
                     List.of(issue), null, null, input.scope().asOf()), null);
         }
-        var editedCandidate = object(edited.checked().get("candidate"));
-        var originalCandidate = object(baseline.checked().get("candidate"));
-        var calculationResults = new ArrayList<>(baseline.calculations());
-        var calcIds = new HashSet<Object>();
-        calculationResults.forEach(c -> calcIds.add(c.get("calculation_id")));
-        for (var calc : edited.calculations()) {
-            if (calcIds.add(calc.get("calculation_id"))) calculationResults.add(calc);
-        }
-        var wireChanges = new ArrayList<Map<String,Object>>();
-        var oldItems = rows(originalCandidate.get("items"));
-        var newItems = rows(editedCandidate.get("items"));
-        for (var change : changes) {
-            var evidence = new TreeSet<String>();
-            for (var item : oldItems) if (change.lineId().equals(item.get("item_ref"))) evidence.addAll(strings(item.get("evidence_refs")));
-            for (var item : newItems) if (change.lineId().equals(item.get("item_ref"))) evidence.addAll(strings(item.get("evidence_refs")));
-            wireChanges.add(row("item_ref", change.lineId(), "change_krw", change.deltaKrw(), "evidence_ids", List.copyOf(evidence)));
-        }
-        var request = assembler.compare(input.scope(), originalCandidate, editedCandidate, List.copyOf(calculationResults),
-                row("executable", true, "blockers", List.of()), wireChanges, input.analyze().evidenceIds());
-        var response = invoke.apply(request);
-        if (!"common".equals(response.role()) || !"compare".equals(response.stage()))
-            throw new IllegalStateException("수정 비교 응답 단계 오류");
-        try {
-            guard.validateCompare(response.response(), request.evidenceIds(),
-                    changes.stream().map(Change::lineId).collect(java.util.stream.Collectors.toSet()), Set.of());
-        } catch (BusinessException invalidModelResponse) {
-            if (invalidModelResponse.getErrorCode() != ErrorCode.INVALID_INPUT) throw invalidModelResponse;
-            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+        // 미리보기의 금융 유효성은 Java 검산에서 결정한다. AI는 선택적 비교 설명 단계다.
+        String modelNotice = MODEL_DISABLED_NOTICE;
+        if (modelEnabled.getAsBoolean()) {
+            var editedCandidate = object(edited.checked().get("candidate"));
+            var originalCandidate = object(baseline.checked().get("candidate"));
+            var calculationResults = new ArrayList<>(baseline.calculations());
+            var calcIds = new HashSet<Object>();
+            calculationResults.forEach(c -> calcIds.add(c.get("calculation_id")));
+            for (var calc : edited.calculations()) {
+                if (calcIds.add(calc.get("calculation_id"))) calculationResults.add(calc);
+            }
+            var wireChanges = new ArrayList<Map<String,Object>>();
+            var oldItems = rows(originalCandidate.get("items"));
+            var newItems = rows(editedCandidate.get("items"));
+            for (var change : changes) {
+                var evidence = new TreeSet<String>();
+                for (var item : oldItems) if (change.lineId().equals(item.get("item_ref"))) evidence.addAll(strings(item.get("evidence_refs")));
+                for (var item : newItems) if (change.lineId().equals(item.get("item_ref"))) evidence.addAll(strings(item.get("evidence_refs")));
+                wireChanges.add(row("item_ref", change.lineId(), "change_krw", change.deltaKrw(), "evidence_ids", List.copyOf(evidence)));
+            }
+            var request = assembler.compare(input.scope(), originalCandidate, editedCandidate, List.copyOf(calculationResults),
+                    row("executable", true, "blockers", List.of()), wireChanges, input.analyze().evidenceIds());
+            // 요청 조립/계약 오류, 금융/작업권 불일치는 모델 응답 실패와 구분하여 그대로 전파한다.
+            modelNotice = compareWithModel(request, changes, invoke);
         }
         // REST 호환 필드 benefits/tradeoffs는 증감 설명과 주의사항만 담는다.
         // 증가=이익, 감소=손해로 판단하지 않는다. FE의 중립 분류 기준은 changes.deltaKrw이다.
@@ -132,9 +135,38 @@ final class AnalysisRevisionWorkflow {
         var decreasesAndNotices = new ArrayList<>(changes.stream().filter(c -> c.deltaKrw() < 0)
                 .map(Change::description).toList());
         if (!changes.isEmpty()) decreasesAndNotices.add("직접 실행 항목은 적용 및 실행 전에 최신 조건을 다시 확인해야 합니다.");
+        if (modelNotice != null) decreasesAndNotices.add(modelNotice);
         var card = AnalysisCandidateVerifier.publicCard(edited.checked(), day);
         return new Result(new Impact(0, UUID.randomUUID().toString(), work.originalLines(), rows(card.get("lines")),
                 changes, true, increases, List.copyOf(decreasesAndNotices), List.of(), null, null, input.scope().asOf()), edited.checked());
+    }
+
+    /**
+     * 금융 검산과 별개로 공급자 실패/빈 응답/잘못된 비교 응답만 격리한다.
+     * 임의 RuntimeException, 요청 계약 오류, 작업권 상실 및 stale 등은 성공으로 바꾸지 않는다.
+     * 모델 원문과 실패 세부 정보는 저장하거나 공개하지 않는다.
+     */
+    private String compareWithModel(V5RequestAssembler.Request request, List<Change> changes,
+                                    Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke) {
+        try {
+            var response = invoke.apply(request);
+            if (response == null || !"common".equals(response.role()) || !"compare".equals(response.stage())
+                    || response.response() == null) return MODEL_FAILED_NOTICE;
+            try {
+                guard.validateCompare(response.response(), request.evidenceIds(),
+                        changes.stream().map(Change::lineId).collect(java.util.stream.Collectors.toSet()), Set.of());
+            } catch (BusinessException invalidModelResponse) {
+                if (invalidModelResponse.getErrorCode() == ErrorCode.INVALID_INPUT) return MODEL_FAILED_NOTICE;
+                throw invalidModelResponse;
+            }
+            return null;
+        } catch (BusinessException modelFailure) {
+            return switch (modelFailure.getErrorCode()) {
+                case AI_DISABLED -> MODEL_DISABLED_NOTICE;
+                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> MODEL_FAILED_NOTICE;
+                default -> throw modelFailure;
+            };
+        }
     }
 
     private Rebuilt rebuild(AnalysisWorkflow.Prepared input, Map<String,Object> original, Map<String,EditLine> edits,

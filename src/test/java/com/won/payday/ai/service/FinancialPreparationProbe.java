@@ -373,12 +373,10 @@ public final class FinancialPreparationProbe {
     public static boolean finishSelectionRevision(ApplicationContext context,AnalysisRunStore store,AnalysisRunStore.Lease lease) {
         var work=java.util.Objects.requireNonNull(store.revisionWork(lease));
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(work.work());
-        var result=context.getBean(AnalysisWorkflow.class).revise(java.util.Objects.requireNonNull(loaded.prepared()),work,request ->
-                new V5ModelGateway.WireResult("compare","common","compare",V5ReservationProjection.row(
-                        "changes",AnalysisCandidateVerifier.rows(request.payload().get("changes")).stream()
-                                .map(change->V5ReservationProjection.row("item_ref",change.get("item_ref"),
-                                        "explanation","비공개 모의 원문","evidence_ids",List.of())).toList(),
-                        "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of())));
+        // 테스트 런타임의 실제 승인 잠금/공급자 OFF 설정을 이용한다. 외부 모델은 절대 호출하지 않는다.
+        var gateway=context.getBean(V5ModelGateway.class);
+        var result=context.getBean(AnalysisWorkflow.class).revise(java.util.Objects.requireNonNull(loaded.prepared()),work,
+                gateway::comparisonEnabled, request -> { throw new AssertionError("통합 테스트 외부 모델 호출 금지"); });
         return store.finishRevision(lease,work.revision(),loaded.syncId(),result);
     }
 
