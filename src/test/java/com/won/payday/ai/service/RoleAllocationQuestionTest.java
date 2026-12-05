@@ -130,6 +130,28 @@ class RoleAllocationQuestionTest {
     }
 
     @Test
+    @DisplayName("정상적인 선택 출금 한도 부족은 질문 불가지만 서버 불변식 오류는 전파한다")
+    void proofDoesNotSwallowServerInvariantFailure() {
+        var input=input(List.of());
+        var insufficient=new AnalysisWorkflow.Prepared(input.scope(),input.analyze(),input.budget(),input.rules(),
+                null,input.existingFunds(),List.of(),Map.of("account-1",99L));
+        assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,()->
+                ask(insufficient,"dooji",RoleAllocationQuestion.INVESTMENT,0,200,"local_preference")).getErrorCode());
+        // 실제 후보 검증기의 내부 불변식을 위반한다. 금액과 근거 ID는 그대로여서 매칭 자체는 성공한다.
+        var rules=input.rules().stream().map(rule->{
+            if(!rule.required() || !"LIVING_RESERVE".equals(rule.limits().category())) return rule;
+            var broken=new java.util.LinkedHashMap<>(rule.option());
+            broken.put("calculation_refs",List.of());
+            return new AnalysisCandidateVerifier.Rule(rule.limits(),broken,rule.required());
+        }).toList();
+        var corrupted=new AnalysisWorkflow.Prepared(input.scope(),input.analyze(),input.budget(),rules,
+                null,input.existingFunds(),List.of(),input.optionalAccountCaps());
+        var failure=assertThrows(IllegalStateException.class,()->
+                ask(corrupted,"dooji",RoleAllocationQuestion.INVESTMENT,0,200,"local_preference"));
+        assertEquals("검산 근거 누락",failure.getMessage());
+    }
+
+    @Test
     @DisplayName("위비 날짜 질문의 공개 금액은 null이고 서버 선택지의 실제 날짜/옵션을 재검증한다")
     void repaymentDateIsNotAnAmount() {
         var input=input(List.of());

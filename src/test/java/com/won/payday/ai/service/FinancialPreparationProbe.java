@@ -244,6 +244,47 @@ public final class FinancialPreparationProbe {
         return inspect(context, owner, deposit, principal).fact();
     }
 
+    /** 정상 원천/선택 원금으로 위비 질문 검증기가 받아들이는 상대일을 확인한다. 모델 호출 없음. */
+    public static List<Long> repaymentQuestionDays(ApplicationContext context,long owner,long deposit,long principal) {
+        var lease=new AnalysisRunStore.Lease(owner,UUID.randomUUID(),1L,1L,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,deposit,principal,UUID.randomUUID(),null,null);
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared(),"정상 시연 금융 준비 필요");
+        var options=input.rules().stream().filter(r->!r.required() && r.limits()!=null
+                && "EXTRA_REPAYMENT".equals(r.limits().category()) && r.limits().executionDay()!=null).toList();
+        var today=options.stream().filter(r->r.limits().executionDay()==0L).toList();
+        if(today.isEmpty()) return List.of();
+        var payload=input.analyze().payload();
+        var request=context.getBean(V5RequestAssembler.class).prepare(input.scope(),"wibee",
+                V5RequestAssembler.object(payload.get("context")),V5RequestAssembler.object(payload.get("server_fact_pack")),
+                input.answers(),AnalysisCandidateVerifier.rows(payload.get("calculation_results")),null,input.analyze().evidenceIds());
+        var guard=context.getBean(com.won.payday.ai.contract.V5WireGuard.class);
+        var available=new java.util.TreeSet<Long>();
+        for(var day:options.stream().map(r->r.limits().executionDay()).filter(d->d>0).distinct().toList()) {
+            for(var first:today) {
+                // 실제 검산 옵션에서 얻은 날짜/근거만 제안하는 합성 QUESTION이다.
+                var proposed=new V5ModelGateway.WireResult("test-repayment-question","wibee","prepare",
+                        V5ReservationProjection.row("type","QUESTION","payload",V5ReservationProjection.row(
+                                "question_id","model-test","context",RoleAllocationQuestion.REPAYMENT_DAY,
+                                "scope","local_preference","question","검산용 상환일 질문","choices",List.of(
+                                        V5ReservationProjection.row("label","오늘","value",0L,"effect","검산용"),
+                                        V5ReservationProjection.row("label","이후","value",day,"effect","검산용")),
+                                "evidence_ids",first.limits().evidenceIds().stream().sorted().toList())));
+                try {
+                    var pending=AnalysisQuestionPolicy.accept(guard,input,request,proposed,loaded.syncId());
+                    org.junit.jupiter.api.Assertions.assertEquals(List.of(0L,day),pending.allowedAmounts());
+                    org.junit.jupiter.api.Assertions.assertTrue(pending.question().choices().stream().allMatch(q->q.amountKrw()==null));
+                    org.junit.jupiter.api.Assertions.assertEquals("LOCAL_PREFERENCE",pending.question().scope());
+                    available.add(day);
+                    break;
+                } catch(com.won.payday.global.exception.BusinessException e) {
+                    if(e.getErrorCode()!=com.won.payday.global.exception.ErrorCode.INVALID_ANSWER) throw e;
+                }
+            }
+        }
+        return List.copyOf(available);
+    }
+
     public static Result inspect(ApplicationContext context, long owner, long deposit, long principal) {
         var lease = new AnalysisRunStore.Lease(owner, UUID.randomUUID(), 1L, 1L, UUID.randomUUID());
         var work = new AnalysisRunStore.Work(lease, deposit, principal, UUID.randomUUID(), null, null);

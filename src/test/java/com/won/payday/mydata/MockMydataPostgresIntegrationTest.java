@@ -320,6 +320,12 @@ class MockMydataPostgresIntegrationTest {
             var cash=(Map<?,?>)result.analyzePayload().get("cashflow");
             assertEquals(List.of(),cash.get("variable_plan_choices"),
                     persona+" 정상 Seed에 평균/최대 공통 소비계획 질문 없음");
+            // 정상 원천의 Q001/Q002와 동일 비교 종료일/원금 비용 근거를 실제 질문 검증기에 대조.
+            // P01만 11/25 → 12/1(6일 후)의 선택지를 허용하며 모델 호출은 하지 않는다.
+            var repaymentDays=com.won.payday.ai.service.FinancialPreparationProbe.repaymentQuestionDays(
+                    context,c.id(),deposit,expected.required("selected").asLong());
+            assertEquals("P01".equals(persona)?List.of(6L):List.of(),repaymentDays,
+                    persona+" 정상 Seed의 위비 상환일 질문 허용 여부");
         }
     }
 
