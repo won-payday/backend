@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -266,6 +267,11 @@ class AnalysisWorkflow {
             case "SAVING", "INVESTMENT" -> !"KEEP".equals(line.get("timing"));
             default -> false;
         };
+    }
+
+    AnalysisRevisionWorkflow.Result revise(Prepared input, AnalysisRunStore.RevisionWork work,
+                                            BooleanSupplier modelEnabled, Function<Request,WireResult> invoke) {
+        return new AnalysisRevisionWorkflow(assembler, guard, verifier).compare(input, work, modelEnabled, invoke);
     }
 
     private List<Map<String,Object>> validateCandidates(Prepared input, Progress progress, Function<Request,WireResult> invoke,

@@ -7,8 +7,11 @@ import com.won.payday.ai.service.AnalysisRunStore;
 import com.won.payday.global.response.ApiResponse;
 import com.won.payday.global.security.CustomerPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -54,12 +57,12 @@ public class AnalysisRunController {
 
     @Operation(summary = "분석 질문 답변·건너뛰기",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-                    content = @io.swagger.v3.oas.annotations.media.Content(
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = AnswerInput.class))))
+                    content = @Content(
+                            schema = @Schema(implementation = AnswerInput.class))))
     @PostMapping("/{runId}/questions/{questionId}/answers")
     public ResponseEntity<ApiResponse<Run>> answer(@AuthenticationPrincipal CustomerPrincipal customer,
         @PathVariable UUID runId, @PathVariable String questionId, @RequestHeader(IdempotencyKey.HEADER) String key,
-        @RequestBody java.util.Map<String,Object> input) {
+        @RequestBody Map<String,Object> input) {
         return ResponseEntity.accepted().header("Link", statusLink(runId))
                 .body(ApiResponse.ok(runService.answer(customer.userId(), runId, questionId, key, AnswerInput.fromJson(input))));
     }
@@ -70,6 +73,29 @@ public class AnalysisRunController {
         @AuthenticationPrincipal CustomerPrincipal customer, @PathVariable UUID runId) {
         return ApiResponse.ok(runStore.candidates(customer.userId(), runId));
     }
+
+    @Operation(summary = "검증된 배분 후보 선택",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = SelectInput.class))))
+    @PutMapping("/{runId}/selection")
+    public ApiResponse<Session> select(@AuthenticationPrincipal CustomerPrincipal customer,
+        @PathVariable UUID runId, @RequestBody Map<String,Object> input) {
+        return ApiResponse.ok(runStore.select(customer.userId(), runId, SelectInput.fromJson(input)));
+    }
+
+    @Operation(summary = "선택 배분안 수정 비교 접수",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = EditInput.class))))
+    @PostMapping("/{runId}/revisions")
+    public ResponseEntity<ApiResponse<Run>> revise(@AuthenticationPrincipal CustomerPrincipal customer,
+        @PathVariable UUID runId, @RequestHeader(IdempotencyKey.HEADER) String key,
+        @RequestBody Map<String,Object> input) {
+        return ResponseEntity.accepted().header("Link", statusLink(runId))
+                .body(ApiResponse.ok(runService.revise(customer.userId(), runId, key, EditInput.fromJson(input))));
+    }
+
     private static String statusLink(UUID runId) {
         return "<" + RUNS + "/" + runId + ">; rel=\"status\"";
     }

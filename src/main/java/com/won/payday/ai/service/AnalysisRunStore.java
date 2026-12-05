@@ -18,6 +18,9 @@ import com.won.payday.transaction.repository.BankTransactionRepository;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import com.won.payday.ai.contract.V5ContractGuard;
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -76,6 +79,9 @@ public class AnalysisRunStore {
         }
     }
 
+    record RevisionWork(Work work, long revision, UUID candidateId, EditInput input,
+                        Map<String,Object> originalChecked, List<Map<String,Object>> originalLines) {}
+
     @Transactional
     public Created create(long owner, String requestKey, SessionInput request) {
         String key = SetupReceipts.keyHash(requestKey);
@@ -107,7 +113,7 @@ public class AnalysisRunStore {
             if (state.input() == null || state.setupInvalidated()
                     || session.getPrincipalAmount() != principal.selectedKrw()) {
                 session.setPrincipalAmount(principal.selectedKrw());
-                session.setDataVersion(Math.incrementExact(session.getDataVersion()));
+                session.setDataVersion(Math.incrementExact(state.revision(session.getDataVersion())));
                 session.setStatus(AnalysisSessionStatus.RUNNING);
                 clearLease(session);
                 state = AnalysisRunState.draft(input, state);
@@ -129,8 +135,10 @@ public class AnalysisRunStore {
         String fingerprint = SetupReceipts.hash(List.of(id, request.planVersion()));
         Receipt receipt = checkedReceipt(state.startReceipts().get(key), fingerprint, session.getDataVersion());
         if (state.setupInvalidated() || state.input() == null || request.planVersion() != INITIAL_PLAN_VERSION
-                || (request.revision() == null ? 1L : request.revision()) != session.getDataVersion().longValue())
+                || (request.revision() == null ? 1L : request.revision()) != state.revision(session.getDataVersion()))
             throw error(ErrorCode.STALE_VERSION);
+        // 수정 비교의 RUNNING/FAILED/BLOCKED는 API-20의 작업이다. API-15로 원안 분석을 덮어쓰지 않는다.
+        if (state.selection().candidateId() != null) return new Started(run(session, state), null);
         OffsetDateTime checkTime = now();
         if (receipt != null && (activeWork(session, checkTime) || session.getStatus() != AnalysisSessionStatus.RUNNING))
             return new Started(run(session, state), null);
@@ -248,12 +256,189 @@ public class AnalysisRunStore {
         lockCustomer(owner);
         var session = sessions.findOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
         requireLive(session, now());
-        var result = currentState(owner, session, now()).published();
-        if (session.getStatus() != AnalysisSessionStatus.READY || result == null
+        var state = currentState(owner, session, now());
+        var result = state.published();
+        if ((session.getStatus() != AnalysisSessionStatus.READY && state.selection().candidateId() == null) || result == null
                 || result.version() != session.getDataVersion()
                 || !AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()))
             throw error(ErrorCode.RUN_NOT_READY);
-        return new Candidates(id, session.getDataVersion(), result.version(), result.candidates());
+        return new Candidates(id, state.revision(session.getDataVersion()), result.version(), result.candidates());
+    }
+
+    /** 원안 선택은 임시 세션만 변경하며 금융 원천·후보·자료 버전을 재확인한다. */
+    @Transactional
+    public Session select(long owner, UUID id, SelectInput input) {
+        lockCustomer(owner);
+        var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        var time = now();
+        requireLive(session, time);
+        var state = currentState(owner, session, time);
+        requireSelectionVersions(session, state, input.revision(), input.factPackVersion(), input.planVersion());
+        var checked = selectedChecked(session, state, input.candidateId());
+        var candidate = V5RequestAssembler.object(checked.get("candidate"));
+        var candidateId = UUID.fromString((String) candidate.get("plan_id"));
+        requireSelectionPrincipal(owner, session, state);
+        if (candidateId.equals(state.selection().candidateId())) return session(session, state);
+        if (activeWork(session, now())) throw error(ErrorCode.SELECTION_LOCKED);
+        long revision = state.revision(session.getDataVersion());
+        if (state.selection().candidateId() != null) revision = Math.incrementExact(revision);
+        if (revision > Integer.MAX_VALUE) throw error(ErrorCode.STALE_VERSION);
+        time = now();
+        requireLive(session, time);
+        state = state.withSelection(state.selection().select(revision, candidateId), null);
+        session.setStatus(AnalysisSessionStatus.READY);
+        clearLease(session);
+        touch(session, time);
+        session.setSessionData(JSON.writeValueAsString(state));
+        sessions.flush();
+        return session(session, state);
+    }
+
+    /** 멱등 접수 확인을 요청 세대 검사보다 먼저 수행한다. 만료된 동일 작업권만 같은 세대로 재개한다. */
+    @Transactional
+    public Started revise(long owner, UUID id, String requestKey, EditInput input) {
+        String key = SetupReceipts.keyHash(requestKey);
+        lockCustomer(owner);
+        var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        var time = now();
+        requireLive(session, time);
+        var state = currentState(owner, session, time);
+        if (state.setupInvalidated()) throw error(ErrorCode.STALE_VERSION);
+        var selection = state.selection();
+        long revision = state.revision(session.getDataVersion());
+        String fingerprint = SetupReceipts.hash(List.of(id, input));
+        Receipt receipt = checkedReceipt(selection.receipts().get(key), fingerprint, revision);
+        if (receipt != null && (selection.pending() == null || activeWork(session, time)))
+            return new Started(run(session, state), null);
+        if (receipt == null)
+            requireSelectionVersions(session, state, input.revision(), input.factPackVersion(), input.planVersion());
+        if (selection.candidateId() == null) throw error(ErrorCode.RUN_NOT_READY);
+        var checked = selectedChecked(session, state, selection.candidateId().toString());
+        if (activeWork(session, time)) throw error(ErrorCode.SELECTION_LOCKED);
+        requireSelectionPrincipal(owner, session, state);
+        var lines = AnalysisCandidateVerifier.rows(V5RequestAssembler.object(checked.get("candidate")).get("items"));
+        var ids = lines.stream().map(line -> line.get("item_ref")).collect(Collectors.toSet());
+        if (input.items().isEmpty() || input.items().stream().anyMatch(line -> !ids.contains(line.lineId()))
+                || input.items().stream().map(EditLine::lineId).distinct().count() != input.items().size())
+            throw error(ErrorCode.INVALID_EDIT);
+        if (receipt == null) {
+            long next = Math.incrementExact(revision);
+            if (next > Integer.MAX_VALUE) throw error(ErrorCode.STALE_VERSION);
+            state = state.withSelection(selection.accept(next, input, key, fingerprint), null);
+        }
+        time = now();
+        requireLive(session, time);
+        UUID token = UUID.randomUUID();
+        session.setStatus(AnalysisSessionStatus.RUNNING);
+        touch(session, time);
+        session.setWorkToken(token);
+        session.setWorkExpiresAt(earlier(time.plus(workTtl), session.getExpiresAt()));
+        session.setSessionData(JSON.writeValueAsString(state));
+        sessions.flush();
+        return new Started(run(session, state), new Lease(owner, id, session.getDataVersion(), session.getLockVersion(), token));
+    }
+
+    @Transactional(readOnly = true)
+    public RevisionWork revisionWork(Lease lease) {
+        var session = sessions.findOwnedById(lease.id(), lease.owner()).orElse(null);
+        if (!currentWorker(session, lease, now())) return null;
+        var state = read(session);
+        var selection = state.selection();
+        if (selection.pending() == null || selection.candidateId() == null) return null;
+        var checked = selectedChecked(session, state, selection.candidateId().toString());
+        var card = selectedCard(state, selection.candidateId().toString());
+        var work = new Work(lease, session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(),
+                state.aliases(), state.meeting(), state.questions());
+        return new RevisionWork(work, selection.revision(), selection.candidateId(), selection.pending(),
+                checked, AnalysisCandidateVerifier.rows(card.get("lines")));
+    }
+
+    /** 비교 계산/모델 호출은 트랜잭션 밖에서, 결과 반영은 동일 작업권·원천·세대 확인 후 한 번만 수행한다. */
+    @Transactional
+    public boolean finishRevision(Lease lease, long revision, String syncId, AnalysisRevisionWorkflow.Result result) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        var time = now();
+        if (!currentWorker(session, lease, time)) return false;
+        var state = currentState(lease.owner(), session, time);
+        if (state.setupInvalidated() || state.published() == null || !Objects.equals(syncId, state.published().syncId()))
+            throw error(ErrorCode.STALE_VERSION);
+        if (state.selection().revision() != revision || state.selection().pending() == null) return false;
+        requireSelectionPrincipal(lease.owner(), session, state);
+        var proof = mydata.requireVerifiedSync(lease.owner());
+        if (!Objects.equals(syncId, proof.syncId()) || !proof.sourceAsOf().isEqual(state.published().dataAsOf()))
+            throw error(ErrorCode.STALE_VERSION);
+        time = now();
+        if (!currentWorker(session, lease, time)) return false;
+        if (result.impact().executable() && pastLines(result.impact().edited(), time))
+            throw error(ErrorCode.STALE_VERSION);
+        state = state.withSelection(state.selection().complete(result.impact(), result.checked()), null);
+        session.setSessionData(JSON.writeValueAsString(state));
+        session.setStatus(result.impact().executable() ? AnalysisSessionStatus.READY : AnalysisSessionStatus.BLOCKED);
+        clearLease(session);
+        touch(session, time);
+        sessions.flush();
+        return true;
+    }
+
+    @Transactional
+    public boolean failRevision(Lease lease, Issue issue, AnalysisSessionStatus status) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        var time = now();
+        if (!currentWorker(session, lease, time)) return false;
+        var state = read(session);
+        if (state.selection().pending() == null) return false;
+        session.setSessionData(JSON.writeValueAsString(state.withSelection(state.selection().failed(), issue)));
+        session.setStatus(status);
+        clearLease(session);
+        touch(session, time);
+        sessions.flush();
+        return true;
+    }
+
+    private static void requireSelectionVersions(AnalysisSession session, AnalysisRunState state,
+                                                  long revision, long factPackVersion, int planVersion) {
+        if (state.setupInvalidated() || revision != state.revision(session.getDataVersion())
+                || factPackVersion != session.getDataVersion() || planVersion != INITIAL_PLAN_VERSION)
+            throw error(ErrorCode.STALE_VERSION);
+    }
+
+    private void requireSelectionPrincipal(long owner, AnalysisSession session, AnalysisRunState state) {
+        var principal = requirePrincipal(owner, state.input().salaryId(), session.getPrincipalAmount());
+        if (principal.depositTxnId() != session.getDepositTxnId()
+                || principal.unallocatedKrw() != state.input().unallocatedKrw())
+            throw error(ErrorCode.STALE_VERSION);
+    }
+
+    private static Map<String,Object> selectedCard(AnalysisRunState state, String id) {
+        if (state.published() == null || !AnalysisWorkflow.openingsComplete(state.published().candidates(), state.published().speeches()))
+            throw error(ErrorCode.RUN_NOT_READY);
+        var matches = state.published().candidates().stream().filter(card -> id.equals(card.get("candidateId"))).toList();
+        if (matches.size() != 1) throw error(ErrorCode.INVALID_CANDIDATE);
+        return matches.getFirst();
+    }
+
+    private static Map<String,Object> selectedChecked(AnalysisSession session, AnalysisRunState state, String id) {
+        var card = selectedCard(state, id);
+        if (state.meeting() == null || state.meeting().version() != session.getDataVersion()
+                || state.published().version() != session.getDataVersion()
+                || !state.meeting().commonAccepted()) throw error(ErrorCode.RUN_NOT_READY);
+        new V5ContractGuard(new V5JsonSchemaValidator()).validateMeetingGate(
+                state.meeting().validated(), session.getId().toString(), session.getDataVersion());
+        var matches = state.meeting().validated().stream().filter(c ->
+                id.equals(V5RequestAssembler.object(c.get("candidate")).get("plan_id"))).toList();
+        if (matches.size() != 1) throw error(ErrorCode.INVALID_CANDIDATE);
+        var checked = matches.getFirst();
+        var candidate = V5RequestAssembler.object(checked.get("candidate"));
+        if (AnalysisCandidateVerifier.amount(candidate.get("total_new_allocation_krw")) != session.getPrincipalAmount()
+                || !state.snapshotId().toString().equals(V5RequestAssembler.object(candidate.get("context")).get("snapshot_id")))
+            throw error(ErrorCode.INVALID_CANDIDATE);
+        var projected = AnalysisCandidateVerifier.publicCard(checked,
+                state.published().dataAsOf().atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate());
+        if (!JSON.readValue(JSON.writeValueAsString(projected), Map.class).equals(
+                JSON.readValue(JSON.writeValueAsString(card), Map.class))) throw error(ErrorCode.INVALID_CANDIDATE);
+        return checked;
     }
 
     @Transactional(readOnly = true)
@@ -261,6 +446,7 @@ public class AnalysisRunStore {
         var session = sessions.findOwnedById(lease.id(), lease.owner()).orElse(null);
         if (!ownsWork(session, lease, now())) return null;
         var state = read(session);
+        if (state.selection().pending() != null) return null;
         return new Work(lease, session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(),
                 state.aliases(), state.meeting(), state.questions());
     }
@@ -353,7 +539,7 @@ public class AnalysisRunStore {
                         || !draft.asOf().isEqual(proof.get().sourceAsOf())))
                 return state.invalidated();
         }
-        if (session.getStatus() != AnalysisSessionStatus.READY) return state;
+        if (session.getStatus() != AnalysisSessionStatus.READY && state.selection().candidateId() == null) return state;
         var result = state.published();
         if (result == null || result.version()!=session.getDataVersion()
                 || !AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches())
@@ -363,7 +549,16 @@ public class AnalysisRunStore {
         var proof = mydata.findVerifiedSync(owner);
         if (proof.isEmpty() || !proof.get().syncId().equals(syncId)
                 || !proof.get().sourceAsOf().isEqual(result.dataAsOf())) return state.invalidated();
+        if (state.selection().impact() != null && state.selection().impact().executable()
+                && pastLines(state.selection().impact().edited(), time)) return state.invalidated();
         return state;
+    }
+
+    private static boolean pastLines(List<Map<String,Object>> lines, OffsetDateTime now) {
+        var today = now.atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate();
+        return lines.stream().filter(line -> !"KEEP".equals(line.get("timing")))
+                .map(line -> (String) line.get("executionDate")).filter(Objects::nonNull)
+                .map(java.time.LocalDate::parse).anyMatch(day -> day.isBefore(today));
     }
 
     static boolean pastExecution(AnalysisWorkflow.Published result, OffsetDateTime now) {
@@ -447,7 +642,8 @@ public class AnalysisRunStore {
 
     private static Session session(AnalysisSession entity, AnalysisRunState state) {
         return new Session(entity.getId(), state.input().salaryId(), entity.getPrincipalAmount(),
-                state.input().unallocatedKrw(), INITIAL_PLAN_VERSION, entity.getDataVersion(), "DRAFT", null, entity.getExpiresAt());
+                state.input().unallocatedKrw(), INITIAL_PLAN_VERSION, state.revision(entity.getDataVersion()),
+                state.selection().candidateId() == null ? "DRAFT" : "SELECTED", state.selection().candidateId(), entity.getExpiresAt());
     }
 
     private static Run run(AnalysisSession entity, AnalysisRunState state) {
@@ -469,11 +665,16 @@ public class AnalysisRunStore {
             version = pending.factPackVersion();
             asOf = pending.asOf();
         }
-        return new Run(id, INITIAL_PLAN_VERSION, entity.getDataVersion(), state.snapshotId(),
+        var selection = state.selection();
+        boolean editing = selection.candidateId() != null && (selection.pending() != null
+                || selection.impact() != null || issue != null);
+        if (editing && !"READY".equals(runState)) phase = "USER_EDIT";
+        return new Run(id, INITIAL_PLAN_VERSION, state.revision(entity.getDataVersion()), state.snapshotId(),
                 version, phase, runState,
-                entity.getDataVersion() > 1 ? "REANALYSIS" : "INITIAL", true, id,
+                editing ? "USER_EDIT" : entity.getDataVersion() > 1 ? "REANALYSIS" : "INITIAL", true, id,
                 asOf, pending == null ? null : pending.question(), speeches,
-                null, issue == null ? List.of() : List.of(issue), entity.getExpiresAt());
+                selection.impact(), issue != null ? List.of(issue) : selection.impact() != null
+                        ? selection.impact().issues() : List.of(), entity.getExpiresAt());
     }
 
     private static AnalysisRunState read(AnalysisSession session) {
