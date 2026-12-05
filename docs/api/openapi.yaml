@@ -3032,8 +3032,8 @@
           "Allocation"
         ],
         "operationId": "cancelSession",
-        "summary": "미적용 세션 취소 (제안)",
-        "description": "API-31 제안. 본인 유효 세션 삭제·작업 토큰 무효화, 늦은 모델 응답 폐기. 기존 적용 계획·승인·실행 불변. 삭제/만료/다른 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 아직 미적용 급여만 새 분석 가능.\n고객이 적용 전 전체 배분 분석 취소를 명시적으로 요청한 경우에만 호출한다. 홈 아이콘·뒤로가기·수정 화면 닫기·FE 요청 대기 중단은 취소 요청이 아니며 API-31 호출 대상이 아니다. 정상 TTL 만료 및 적용 시 세션 삭제 정책은 유지한다.",
+        "summary": "미적용 세션 취소",
+        "description": "본인 유효 미적용 세션만 삭제하고 작업 토큰을 무효화한다. 진행 중 모델의 늦은 결과는 저장하지 못한다. 기존 적용 계획·승인·실행 불변. 삭제/만료/다른 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 아직 미적용 급여만 새 분석 가능. 홈/뒤로가기/수정 화면 닫기는 명시적인 전체 분석 취소가 아니므로 API-31을 호출하지 않는다. 신규 PR/FE/DEV 검증 전.",
         "parameters": [
           {
             "name": "runId",
@@ -3109,8 +3109,8 @@
         "x-erd-tables": [
           "analysis_session"
         ],
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
+        "x-implementation-status": "IMPLEMENTED_PENDING_VERIFICATION"
       }
     },
     "/runs/{runId}/questions/{questionId}/answers": {
@@ -4829,8 +4829,8 @@
           "Allocation"
         ],
         "operationId": "applySession",
-        "summary": "검증된 배분안 최종 적용 (제안)",
-        "description": "최종 적용 목표 계약. 고객·급여·runId·revision/factPackVersion·expectedPlanVersion·candidate/preview·최신 금융 검산·견적·잔액·활성 작업 lease 없음 검증. 최초 planVersion=1. 계획/항목 저장 및 세션 DELETE 원자 처리. 이미 확정된 급여는 재분석/재적용 불가. 동일 적용 요청 응답 유실은 applied_session_id/요청 지문 대조로 200 재반환, 다른 본문/기확정 409, 만료 404. 고객 승인/실행 별도. 새 최종 확인 팝업 추가 없음.",
+        "summary": "검증된 배분안 최종 적용",
+        "description": "최종 적용: 고객·급여·runId·revision/factPackVersion·expectedPlanVersion·선택/미리보기·최신 금융 검산 및 활성 작업 lease 부재 검증. 최초 planVersion=1, READY_FOR_CONFIRMATION. 계획/항목 저장 및 세션 DELETE 원자 처리. 이미 확정된 급여는 재분석/재적용 불가. 동일 요청 재전송은 소유 고객의 applied_session_id/요청 지문으로 현재 Plan 200 재반환. 다른 요청/기확정/오래된 버전·조건은 409, 미적용 세션 만료·삭제·타 고객은 404. PREVIEW만 previewId 필수, CANDIDATE는 생략. Idempotency-Key 불필요. 고객 승인/실행 별도. 적용 중 AI 호출 없음. 신규 PR/FE/DEV 검증 전.",
         "parameters": [
           {
             "name": "runId",
@@ -4987,8 +4987,8 @@
           "allocation_plan",
           "allocation_item"
         ],
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
+        "x-implementation-status": "IMPLEMENTED_PENDING_VERIFICATION"
       }
     },
     "/runs": {

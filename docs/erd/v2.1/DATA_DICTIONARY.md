@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 39개 테이블, 640개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 39개 테이블, 641개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -1153,6 +1153,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `score_policy_version` | `VARCHAR(128)` | N | — | — | 최종안 검산에 적용한 현재 자산 분류표 버전. 목표 점수 아님. |
 | `applied_session_id` | `UUID` | N | — | — | 마지막 적용의 세션 ID. 삭제된 세션에 대한 FK 없음; 중복 적용 식별에만 사용. |
 | `apply_request_fingerprint` | `VARCHAR(64)` | N | — | — | 동일 적용 요청 확인용 정규화 요청 SHA-256. 원문 비밀정보 미저장. |
+| `applied_source_as_of` | `TIMESTAMPTZ` | Y | — | — | 적용 검산의 금융 원천 기준시각. 서버 applied_at과 분리하며 기존 미확인 계획은 NULL. |
 
 **제약조건**
 - `UNIQUE (deposit_txn_id)`
@@ -1216,7 +1217,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 - `CHECK (execution_total_amount > 0)`
 - `CHECK (purpose IN ('LIVING_RESERVE','REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','EXTRA_CASH_RESERVE','SECURITIES_DEPOSIT','CASH_HOLD'))`
 - `CHECK (purpose NOT IN ('LIVING_RESERVE','EXTRA_CASH_RESERVE','CASH_HOLD') OR (execution_timing = 'KEEP' AND scheduled_date IS NULL))`
-- `CHECK (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (execution_timing IN ('WAIT','NOW') AND scheduled_date IS NOT NULL))`
+- `CHECK (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (scheduled_date IS NOT NULL AND (execution_timing IN ('WAIT','NOW') OR (execution_timing = 'KEEP' AND purpose IN ('REQUIRED_PAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') AND planned_cashflow_id IS NOT NULL))))`
 - `CHECK (plan_version > 0)`
 - `UNIQUE (plan_id, plan_version, id)`
 

@@ -940,3 +940,14 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 12/06 승인된 수정 비교 정책: Java 검산 성공 및 최신 세션·자료·작업권 확인이 유효 미리보기 발급의 조건이다. 등록표 activation_allowed=true 및 AI_CHAT_PROVIDER=openai(활성 공급자)일 때만 common.compare를 호출하고 응답 형식·참조를 검증한다. AI OFF(등록표 잠금 및 AI_DISABLED 포함)는 별도 시스템 안내 없이, 공급자 실패·빈/잘못된 모델 응답은 비차단 안내와 함께 서버 검산 결과를 READY/executable=true/previewId로 반환한다. 사전에 OFF로 판단한 경우 모델 호출을 생략한다. 실제 호출/응답 실패에만 기존 tradeoffs에 서버 고정 안내를 추가하고 issues는 비워 두며 모델 원문·오류 상세를 공개하지 않는다. 화면의 증감은 changes에서 렌더링하고 tradeoffs 중 감소 항목의 description과 일치하지 않는 문장은 별도 안내로 표시한다. 검산 실패, 서버 요청 계약 오류, 만료/원천·버전 변경 및 작업권 상실은 성공으로 바꾸지 않는다. 최초 후보 생성은 여전히 승인된 실제 모델을 필요로 하며 자동 Mock 전환 없음. 등록표와 실제 배포 환경은 변경하지 않는다.
 - **FE 안내:** READY + executable=true + previewId가 있으면 기존처럼 유효 미리보기입니다. 증감·일정 변경 목록은 `changes`만 사용합니다. `tradeoffs`에서는 `changes`의 음수 deltaKrw 행의 `description`과 정확히 일치하는 문장을 제외하고 나머지 문장을 별도 일반 안내로 렌더링합니다(실행 전 조건 확인, 실제 모델 호출/응답 실패 등). OFF에서는 별도 비활성화 안내를 반환하지 않으며 변경 없는 정상 비교의 `tradeoffs`는 빈 배열일 수 있습니다. 실제 모델 호출/응답 실패 안내는 차단 오류가 아닙니다(issues=[]). `issues`는 별도 오류로 표시합니다. 비교 결과는 ON/OFF와 관계없이 '서버 검산 기준'으로 표시하며 모델이 작성한 설명으로 표기하지 않습니다. 금융 검산 실패·자료 변경·만료는 기존 차단/재분석 안내를 따릅니다. 모델 비교가 성공해도 공개 문장은 검산값 기반 서버 문장입니다. 모델 응답 생성/표시 정책은 별도 #58/#68 검증. 프론트에 API 키나 ON/OFF 제어를 추가하지 않습니다.
 - **변경 없음 / 원안 복원 (현행 서버 계약·FE 권장, 담당자 연동 확인 필요):** 최초 수정 화면에서 금액·실행일을 바꾸지 않았고 현재 선택 원안이 READY이며 수정 미리보기가 없는 경우에는 API-20을 호출하지 않고 원안 상세로 돌아갑니다. 최종 적용의 원안 경로(API-30 source=CANDIDATE)는 #91 구현 및 검증 후 연결합니다. 이미 현재 유효한 미리보기와 동일한 값이면 새 비교를 반복 요청하지 않습니다. 이전 수정안/차단·실패 결과가 있는 상태에서 원안으로 전부 복원할 때는 단순히 버튼을 비활성화하거나 이전 previewId를 재사용하지 않습니다. API-20은 items가 최소 1개 필요하므로 현재 버전과 새 멱등 키, 원안 행 1개 이상(lineId·원래 amountKrw·원래 executionDate)을 보내고 서버 READY/새 previewId를 확인합니다. 실행 중에는 기존 잠금 규칙을 유지합니다. 원안과 동일한 유효 요청은 오류가 아니며 changes=[]일 수 있고, OFF 또는 모델 정상 응답이면 benefits=[]/tradeoffs=[]가 정상입니다. 화면에는 필요한 경우 '변경 사항 없음'으로 표시합니다. 실제 모델 호출 실패 안내는 기존대로 별도 표시합니다.
+
+### #91 최종 적용·취소 연동 (PR 검증 전)
+| 행동 | 호출 | 요청/응답 |
+| --- | --- | --- |
+| 원안 적용 | POST /api/v1/runs/{runId}/apply | salaryId, revision, factPackVersion, expectedPlanVersion=0, candidateId, source=CANDIDATE. previewId 필드 생략. |
+| 수정안 적용 | 같은 API | source=PREVIEW, 최신 READY의 executable=true 및 previewId, 현재 후보 ID·세대. |
+| 적용 성공 | 200 Plan | 실제 planId, version=1, status=READY_FOR_CONFIRMATION, approvalId=null. API-27 조회 후 #57 승인 화면. 승인/이체 성공으로 표시하지 않음. |
+| 전체 분석 취소 | DELETE /api/v1/runs/{runId} | 본문 없음; 200 {runId,cancelled:true}. 홈/뒤로가기/수정 화면 닫기에는 호출하지 않음. |
+- API-30은 별도 멱등 키 없이 동일 URL 및 동일 정규화 본문으로 재전송한다. 적용 결과의 planId를 다시 받을 수 있다. 성공한 runId는 API-16/18에서 404. 다른 요청은 APPLY_CONFLICT, 기존 급여는 PLAN_REAPPLY_BLOCKED, 검산/활성 작업 문제는 PLAN_NOT_EXECUTABLE. 오류 시 최신 상태를 다시 조회하고 실제 적용 성공 전 화면 이동/성공 표시 금지.
+- API-31 중복/만료/타 고객은 404 RUN_NOT_AVAILABLE. 늦은 모델 응답은 저장하지 않으며, 이미 적용된 영구 계획 취소 API가 아니다.
+- API-24/27의 KEEP은 기존 기관 일정 정보이며 수동 실행 버튼을 만들지 않는다. 생활비 사용/잔여 미확인값은 #23까지 null 표시. FE 실연동은 담당자 확인 필요.

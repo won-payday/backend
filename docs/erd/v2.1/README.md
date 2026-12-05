@@ -45,3 +45,6 @@
 
 [12/04 확정 계약 및 현재 연동 기준](../../api/DECISIONS.md#1204-확정-계약)을 단일 정책 원문으로 사용한다. #93 머지 코드 API-07은 PREVIOUS_BUSINESS_DAY 고정·생략 허용으로 구현되었다. #96 대문자 ID CHECK도 머지되었다. 공유 DEV 배포 전 실제 서버/DB 지원을 가정하지 않는다.
 39개 테이블·640개 컬럼·FK·인덱스 유지. #15에서 login_id CHECK만 대문자 영문·숫자로 강화하고 모델·참고 SQL·데이터 사전·Entity를 동기화했다. 관계 그림 구조와 급여 enum 유지. 기존 공유 DB 변경은 승인된 별도 작업이며 DEV 미변경.
+
+### #91 최종 적용 변경안 (2026-12-06)
+39개 테이블 / 641개 컬럼 제안. allocation_plan.applied_source_as_of nullable TIMESTAMPTZ 1개 추가, 기존 allocation_item CHECK 한 조건만 확장(개수 유지). 기존 Seed/독립 금융 기대값 그대로. 기관 예정 납부/적금/증권 이체는 해당 계획 현금흐름 ID와 날짜를 연결하여 KEEP으로 저장한다. 직접 실행은 WAIT/NOW, 추가 상환 KEEP 금지. 기존 행의 기준시각을 추정하여 채우지 않는다. 실제 변경 SQL·승인·검증은 [DB 절차](DB_REVIEW_WORKFLOW.md) 참조.

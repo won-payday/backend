@@ -77,6 +77,17 @@ jobs:
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
           PY
+      - name: #91 구 스키마 변경 및 재실행 검증
+        run: |
+          set -euo pipefail
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          psql -X -w -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.allocation_plan DROP COLUMN applied_source_as_of;
+          ALTER TABLE public.allocation_item DROP CONSTRAINT ck_allocation_item_erd_v21;
+          ALTER TABLE public.allocation_item ADD CONSTRAINT ck_allocation_item_erd_v21 CHECK ((reserved_amount >= 0) AND (released_amount >= 0) AND (reserved_amount + released_amount <= planned_amount) AND (category IN ('LIVING','DEBT','SAVING','INVESTMENT','CASH_HOLD','CASH_BUFFER')) AND (purpose <> 'EXTRA_REPAYMENT' OR (loan_id IS NOT NULL AND quote_id IS NOT NULL AND savings_contract_id IS NULL)) AND (purpose <> 'SAVING_DEPOSIT' OR savings_contract_id IS NOT NULL) AND (purpose <> 'REQUIRED_PAYMENT' OR planned_cashflow_id IS NOT NULL) AND (num_nonnulls(loan_id,savings_contract_id) <= 1) AND (status IN ('PENDING', 'PARTIALLY_EXECUTED', 'EXECUTED', 'DEFERRED', 'FAILED', 'CANCELLED')) AND (execution_timing IN ('KEEP', 'WAIT', 'NOW')) AND (quote_id IS NULL OR loan_id IS NOT NULL) AND (execution_total_amount = planned_amount) AND (purpose <> 'EXTRA_CASH_RESERVE' OR (category = 'CASH_BUFFER' AND payment_account_id IS NOT NULL AND execution_timing = 'KEEP')) AND (purpose <> 'SECURITIES_DEPOSIT' OR (category = 'INVESTMENT' AND securities_account_id IS NOT NULL AND loan_id IS NULL AND savings_contract_id IS NULL AND quote_id IS NULL)) AND (planned_amount > 0) AND (execution_total_amount > 0) AND (purpose IN ('LIVING_RESERVE','REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','EXTRA_CASH_RESERVE','SECURITIES_DEPOSIT','CASH_HOLD')) AND (purpose NOT IN ('LIVING_RESERVE','EXTRA_CASH_RESERVE','CASH_HOLD') OR (execution_timing = 'KEEP' AND scheduled_date IS NULL)) AND (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (execution_timing IN ('WAIT','NOW') AND scheduled_date IS NOT NULL)) AND (plan_version > 0));
+          SQL
+          psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261206_apply_keep.sql
+          psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261206_apply_keep.sql
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
           set -euo pipefail
@@ -263,7 +274,7 @@ jobs:
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           # 기존 29건 + 이전 9턴 세션 무효화/새 분석 답변 초기화 검증 1건. 누락/skip도 실패 처리한다.
-          assert len(cases) == 31 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          assert len(cases) == 34 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증

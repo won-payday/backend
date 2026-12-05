@@ -142,3 +142,10 @@ Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 ## #15 대문자 로그인 제약
 
 최신 신규 DB는 Entity의 대문자 영문·숫자 CHECK로 생성한다. 기존 DB의 CHECK 및 활성 소문자 ID는 자동 변경하지 않는다. 대상·기존 ID·대문자 충돌 확인, 백업, 승인된 명시 변경 SQL 및 복원 검증 후 처리한다. #70의 빈 DEV 최초 적용 기준은 최신 머지 스키마 및 P01~P05 원본 Seed, 승인된 PAYDAY 계열 활성화 스크립트다. 공유 DB 적용 미수행.
+
+## #91 KEEP 및 적용 원천 시각 업그레이드 (승인 전 실행 금지)
+1. 기존 WAS/Jenkins 배포 정지 및 작업 drain, DB명·호스트·접속 역할/대상 확인, 전체 백업 및 복원 검증. 신규 스키마 기준으로 전체 초기화하지 않는다.
+2. 현재 allocation_plan/진행 실행 및 승인 기록, allocation_item CHECK 정의, applied_source_as_of 유무를 확인한다. 신규 컬럼은 nullable, 기존 미확인 행은 NULL 유지.
+3. 격리 PostgreSQL에서 최신 Hibernate 생성·구 CHECK/컬럼의 재현·변경 SQL 두 번 실행·전체 CI 및 실제 적용 HTTP 테스트를 통과시킨다. 승인 후 기존 환경에서만 `psql -X -w -v ON_ERROR_STOP=1 -v approved_db=실제확인DB명 -f docs/erd/changes/20261206_apply_keep.sql` 실행. DB명 변수는 승인 자체를 대체하지 않는다.
+4. SQL은 정확한 기존/신규 명명 CHECK만 허용하고 행 보존 및 제약 검증, 대상 컬럼 타입 확인. 예기치 않은 정의·잠금 초과 시 롤백. 배포 전 최신 DB 검사 및 기존 Seed/기존 거래 보존 확인. 이미 신규 KEEP 행이 있으면 이전 CHECK로 역변경이 불가능할 수 있으므로 자동 삭제/역변경 금지; 승인된 복구 계획 사용.
+5. 최신 서버 적용 후 API-30/31, API-24/27, #57/#92를 격리/DEV에서 각각 검증. 실제 DEV 작업은 미수행.
