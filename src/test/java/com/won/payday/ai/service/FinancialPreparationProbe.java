@@ -72,6 +72,20 @@ public final class FinancialPreparationProbe {
         return waiting.pending().question();
     }
 
+    /** #109 실제 금융 원천의 새 공통 분석에서 모델 호출 전에 질문을 발급하는지 확인한다. */
+    public static com.won.payday.ai.dto.AnalysisRunDtos.Question pausePriorityVariableQuestion(ApplicationContext context,
+            AnalysisRunStore store,AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var prepared=java.util.Objects.requireNonNull(loaded.prepared());
+        var waiting=org.junit.jupiter.api.Assertions.assertThrows(AnalysisQuestionState.Waiting.class,
+                ()->context.getBean(AnalysisWorkflow.class).run(prepared,loaded.syncId(),work.meeting(),
+                        request->{throw new AssertionError("공통 소비계획 질문보다 먼저 모델을 호출하면 안 됨");},
+                        ()->{},ignored->{}));
+        org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(lease,loaded.syncId(),loaded.aliases(),waiting.pending()));
+        return waiting.pending().question();
+    }
+
     public static List<Map<String,Object>> resumedRolePayloads(ApplicationContext context,AnalysisRunStore store,
                                                               AnalysisRunStore.Lease lease) {
         var prepared=java.util.Objects.requireNonNull(context.getBean(AnalysisFinancialInputs.class).load(store.work(lease)).prepared());

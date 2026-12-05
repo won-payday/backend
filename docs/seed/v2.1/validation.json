@@ -177,5 +177,24 @@
     "excludedUnselectedSalary": true,
     "excludedOtherInflows": true,
     "postgresql": "NOT_RUN"
+  },
+  "questionDemoProposal": {
+    "issue": 109,
+    "status": "STATIC_REPLAY_ONLY_PENDING_TEAM_REVIEW",
+    "previousCommit": "f382d131cc61613660f5666c5dffabf5cd8b8ead",
+    "changedAmountRows": 2,
+    "changedBalanceRows": 18,
+    "changedTransactions": 19,
+    "currentBalanceKrw": 3450000,
+    "completedVariableKrw": [
+      100000,
+      200000,
+      300000
+    ],
+    "allRowCountsUnchanged": true,
+    "postgresql": "NOT_RUN",
+    "jpa": "NOT_RUN",
+    "independentVerification": "NOT_RUN",
+    "llm": "NOT_RUN"
   }
 }

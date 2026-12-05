@@ -184,6 +184,15 @@ class AnalysisWorkflow {
             facts=serverFacts;
             guard.validateFactPack(row("type","FACT_PACK","payload",facts),serverFacts,common.evidenceIds());
         } else {
+            // 신규 공통 분석에서 고객만 결정할 수 있는 검산된 소비계획을 먼저 확인한다.
+            // 이미 저장된 CALC는 원래 복원/종료 한도 및 모델 검증 경로를 그대로 따른다.
+            if (!draft.calculations().containsKey(common.key())) {
+                var priority=VariableSpendingQuestion.prioritized(guard,input,common,draft.syncId());
+                if (priority.isPresent()) {
+                    checkLease.run();
+                    throw new AnalysisQuestionState.Waiting(priority.orElseThrow());
+                }
+            }
             var commonCall = callWithCalculations(input, common, invoke, checkLease,progress);
             var factResponse = commonCall.response();
             if ("QUESTION".equals(factResponse.response().get("type")))
