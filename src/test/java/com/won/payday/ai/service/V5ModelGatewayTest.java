@@ -71,6 +71,18 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("CALC 오류는 계산 재개 경계에서 교정하며 공급자 재시도를 소모하지 않는다")
+    void parsedCalculationIsPassedToContinuation() {
+        registered();
+        when(client.generate(eq("system"), anyString()))
+                .thenReturn(new LlmResult("{\"type\":\"CALC\",\"payload\":{}}", null, null, null, 1));
+        var result = gateway.invoke("common.analyze", "run", 1, Map.of(), Set.of());
+        assertEquals("CALC", result.response().get("type"));
+        verify(guard, never()).validateResponse(eq("analyze"), anyMap(), isNull(), anySet());
+        verify(client, times(1)).generate(eq("system"), anyString());
+    }
+
+    @Test
     @DisplayName("중복 JSON 키를 거절하고 최대 두 번 호출 후 중단한다")
     void rejectsDuplicateJsonAndStopsAfterTwoAttempts() {
         registered();
