@@ -150,9 +150,16 @@ public class LivingCashflowCalculator {
     /** 현재 주기 사용액을 빼기 전, 완료 세 주기의 실제 변동생활비 관측 기준. */
     public record VariableBasis(long averageTotalKrw, long maxTotalKrw) {}
 
-    public record Result(Scenario baseline, Scenario upper, List<String> unknownReasons, VariableBasis observedBasis) {
+    /** 관측된 지출액에 대한 조건부 대안이다. 고객의 동의나 실제 지출로 간주하지 않는다. */
+    public record Reduction(long maintainedTotalKrw,long reducedTotalKrw,Scenario scenario) {}
+
+    public record Result(Scenario baseline, Scenario upper, List<String> unknownReasons, VariableBasis observedBasis,
+                         Reduction reduction) {
+        public Result(Scenario baseline, Scenario upper, List<String> unknownReasons, VariableBasis observedBasis) {
+            this(baseline,upper,unknownReasons,observedBasis,null);
+        }
         public Result(Scenario baseline, Scenario upper, List<String> unknownReasons) {
-            this(baseline,upper,unknownReasons,null);
+            this(baseline,upper,unknownReasons,null,null);
         }
 
         public Result {
@@ -236,8 +243,26 @@ public class LivingCashflowCalculator {
             reasons.add("추가 변동생활비의 계좌 또는 예상 지출일 미확인");
             return unknown(in, accounts, evidence, reasons);
         }
-        return new Result(scenario(in, accounts, evidence, "baseline", mean, scheduled),
-                scenario(in, accounts, evidence, "upper", upper, scheduled), List.of(), observedBasis);
+        var baseline=scenario(in,accounts,evidence,"baseline",mean,scheduled);
+        var high=scenario(in,accounts,evidence,"upper",upper,scheduled);
+        Reduction reduction=null;
+        // 임의 절감률을 적용하지 않는다. 실제 완료 주기 중 낮은 관측액만 비교 대상으로 사용하며,
+        // 이미 사용했거나 예정된 변동 지출을 깎지 않는다. 공통 고객 확인값도 덮어쓰지 않는다.
+        long minimum=variable.stream().mapToLong(Long::longValue).min().orElseThrow();
+        if (confirmedPlan.isEmpty() && minimum<observedBasis.averageTotalKrw()
+                && minimum>=Math.addExact(in.variableAlreadySpentKrw(),scheduled)) {
+            var candidate=scenario(in,accounts,evidence,"dooji_reduction",
+                    Math.subtractExact(minimum,in.variableAlreadySpentKrw()),scheduled);
+            long saved=Math.subtractExact(baseline.newLivingNeedKrw(),candidate.newLivingNeedKrw());
+            if(saved>0 && saved==Math.subtractExact(baseline.mandatoryNeedKrw(),candidate.mandatoryNeedKrw())) {
+                var conditional=new Scenario(candidate.id(),"conditional",candidate.variableNeedKrw(),
+                        candidate.newLivingNeedKrw(),candidate.mandatoryNeedKrw(),candidate.budgetShortfallKrw(),
+                        candidate.firstShortfall(),candidate.firstBudgetShortfall(),candidate.maxShortfallKrw(),
+                        candidate.dailyBalances(),candidate.evidenceIds());
+                reduction=new Reduction(observedBasis.averageTotalKrw(),minimum,conditional);
+            }
+        }
+        return new Result(baseline,high,List.of(),observedBasis,reduction);
     }
 
     private Result unknown(Input in, Map<String, Account> accounts, Set<String> evidence, List<String> reasons) {

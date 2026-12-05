@@ -3120,7 +3120,7 @@
         ],
         "operationId": "answerQuestion",
         "summary": "분석 질문 답변·건너뛰기",
-        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 및 공통 변동생활비 관측 기준 질문을 부분 연결. 공통 변동생활비 질문은 allowDirectAmount=false이며 OPTION/SKIP만 허용. 전체 적용 선택 시 Java가 현재 원천에서 생활비·필수 합계·선택 예산 및 후보 옵션을 재계산한다. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. 다른 질문 유형·실제 모델 활성화는 별도 검증 전 미지원.",
+        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 및 공통 변동생활비 관측 기준 질문을 부분 연결. 공통 변동생활비 질문은 allowDirectAmount=false이며 OPTION/SKIP만 허용. 전체 적용 선택 시 Java가 현재 원천에서 생활비·필수 합계·선택 예산 및 후보 옵션을 재계산한다. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. #24 역할별 QUESTION은 두지의 추가 증권 입금액(기존 정기이체 제외), 위비의 추가 상환일(동일 원금·검증 견적), 두지의 조건부 소비 절감(공통 전망과 독립된 재계산)을 지원한다. 모두 LOCAL_PREFERENCE 및 OPTION/SKIP만, globalApplicationConfirmed=false. 날짜 선택지는 label에 날짜를 표시하고 amountKrw=null이며 optionId로 응답한다. 조건부 절감은 최근 3주기의 실제 관측 최저값과 기본 평균값을 비교하는 초기 검증 범위로, 기사용·예정 지출 및 공통 확정 조건을 낮추지 않는다. 개인 답변은 공통 자료 버전을 바꾸지 않고 해당 역할의 계산·후보만 재개한다. 결합 재검산 전 한 역할의 개인 질문은 최대 한 개. 다른 FACT/약정 변경, 실제 모델/DEV 검증은 별도.",
         "x-api-id": "API-17",
         "x-feature-id": "F16, F17",
         "x-priority": "P0",

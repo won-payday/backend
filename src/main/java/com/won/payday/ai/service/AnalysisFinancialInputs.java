@@ -195,45 +195,58 @@ class AnalysisFinancialInputs {
                 living.forecastPolicyRef(), Map.of(), Map.of(), work.budget(), fact, List.of());
         var sections = investments.combine(scope, refs, debts.combine(scope, refs, base, debt), saving);
         if (sections.serverFactPack() == null) return null;
-        var combined = new LinkedHashMap<>(sections.serverFactPack());
-        var funds = rows(combined.get("existing_funds")).stream()
-                .collect(Collectors.toUnmodifiableMap(f -> (String) f.get("earmark_ref"), Function.identity()));
-        var options = new ArrayList<>(required);
-        options.addAll(recurring);
-        combined.put("global_constraints", recurring.stream().map(o ->
-                row("constraint_id", o.get("option_id"), "scope", "GLOBAL", "owner_agent", null, "scenario_id", null,
-                        "description", isScheduledSaving(o) ? "기존 적금 자동납입 예정액을 필수 저축으로 확보해야 합니다."
-                                : "기관에 등록된 이 증권계좌 정기이체의 신규 재원을 투자 배분에 포함해야 합니다.",
-                        "evidence_ids", o.get("evidence_ids"))).toList());
-        var combinedAmounts = new LinkedHashMap<>(object(combined.get("facts")));
-        combinedAmounts.put("mandatory_need_krw", work.budget() - remaining);
-        combined.put("facts", combinedAmounts);
-        combined.put("discretionary_krw", remaining);
-        combined.put("evidence_ids", refs.evidenceIds().stream().sorted().toList());
-        if (remaining > 0) options.add(hold("EXTRA_CASH_RESERVE", refs.ref("bank", salary.accountId()), remaining,
-                1L, baseline.evidenceIds()));
-        var calculations = new ArrayList<>(sections.calculationResults());
-        for (var option : options) {
-            String id = strings(option.get("calculation_refs")).getFirst();
-            calculations.add(row("request_id", id, "calculation_id", id, "context", context, "status", "VERIFIED",
-                    "amount_krw", option.get("new_allocation_krw"), "effects", List.of(), "option", null,
-                    "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", option.get("evidence_ids")));
+        var common=assembleOptions(sections,required,recurring,baseline,work.budget(),remaining,
+                refs.ref("bank",salary.accountId()),refs,context,debt,refs.day(next));
+        var combined=common.facts();
+        var merged=common.sections();
+        var rules=common.rules();
+        var funds=common.funds();
+        var caps=common.caps();
+        // 개인 절감은 공통의 고객 확인 소비계획 또는 현금 조건과 조합하지 않는다.
+        DoojiReductionQuestion.Offer reduction=null;
+        if(living.calculation().reduction()!=null && work.questions().answers().stream()
+                .noneMatch(d->d.pending().global() && d.amount()!=null)) {
+            var localRefs=refs.fork();
+            var localLiving=V5CashflowProjection.localReduction(living,localRefs);
+            if(localLiving!=null) {
+                var localBaseline=localLiving.calculation().baseline();
+                long localMandatory=Math.addExact(localBaseline.mandatoryNeedKrw(),recurringTotal);
+                long localRemaining=Math.subtractExact(work.budget(),localMandatory);
+                if(localRemaining>remaining) {
+                    var localDebt=debts.prepare(scope,data,localRefs,context,localLiving);
+                    var localRequired=requiredOptions(row("obligations",localDebt.obligations(),
+                            "existing_funds",localLiving.existingFunds()),localBaseline,
+                            localRefs.ref("bank",setting.livingAccountId()),localRefs.day(next));
+                    if(localRequired!=null && localDebt.obligations().equals(debt.obligations())
+                            && Objects.equals(localDebt.projection().mandatoryNewKrw(),debt.projection().mandatoryNewKrw())) {
+                        var localSaving=investments.prepare(scope,data,localRefs,context,localLiving,work.deposit(),localRemaining);
+                        var localMoney=new LinkedHashMap<>(localLiving.factFields());
+                        localMoney.put("available_allocation_krw",work.budget());
+                        localMoney.put("current_asset_score",localSaving.currentAssetScore());
+                        localMoney.put("mandatory_need_krw",localMandatory);
+                        var localFact=row("as_of",0,"facts",localMoney,"forecasts",localLiving.forecasts(),
+                                "global_constraints",List.of(),"obligations",obligations,"existing_funds",localLiving.existingFunds(),
+                                "discretionary_krw",localRemaining,"options",List.of(),"unknowns",localLiving.unknowns(),
+                                "evidence_ids",localRefs.evidenceIds().stream().sorted().toList());
+                        var localBase=new V5RequestAssembler.Sections(base.completedSalaryCycles(),base.plannedFlows(),
+                                base.cardBills(),base.priorUnexecuted(),base.forecastPolicyRef(),Map.of(),Map.of(),work.budget(),
+                                localFact,List.of());
+                        var localSections=investments.combine(scope,localRefs,debts.combine(scope,localRefs,localBase,localDebt),localSaving);
+                        // 새 원천/근거를 개인 시나리오가 만들어 공통 가명표를 바꾸면 사용하지 않는다.
+                        if(localSections.serverFactPack()!=null && localRefs.evidenceIds().equals(refs.evidenceIds())) {
+                            var local=assembleOptions(localSections,localRequired,recurring,localBaseline,work.budget(),
+                                    localRemaining,localRefs.ref("bank",salary.accountId()),localRefs,context,localDebt,localRefs.day(next));
+                            var localPort=calculationRouter.bind(scope,data,localRefs,context,localDebt,localSaving,
+                                    local.sections(),local.rules());
+                            reduction=DoojiReductionQuestion.offer(scope,context,work.budget(),living.calculation().reduction(),
+                                    common,local,localPort,refs.evidenceIds());
+                        }
+                    }
+                }
+            }
         }
-        // 이미 검산한 급여 출금계좌 한도와 전체 필수 배정 후 선택 예산 중 작은 금액만 허용한다.
-        var caps = new LinkedHashMap<String,Long>();
-        final long optionalRemaining = remaining;
-        debt.projection().accountBudgetCaps().forEach((account, cap) -> caps.put(account, Math.min(cap, optionalRemaining)));
-        for (var option : rows(combined.get("options"))) {
-            var admitted = admissibleOptional(option, calculations, context, caps, remaining, refs.day(next));
-            if (admitted != null) options.add(admitted);
-        }
-        combined.put("options", options.stream().filter(o -> o.get("amount_range") != null).toList());
-        var merged = new V5RequestAssembler.Sections(sections.completedSalaryCycles(), sections.plannedFlows(),
-                sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
-                sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
-        var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
         var answers = AnalysisQuestionPolicy.restore(work.questions(), scope, context, rules, funds, caps,
-                refs.evidenceIds(), work.budget(),observedChoices,rows(merged.debt().get("quotes")),merged.calculationResults());
+                refs.evidenceIds(), work.budget(),observedChoices,rows(merged.debt().get("quotes")),merged.calculationResults(),reduction);
         AnalysisQuestionPolicy.applyGlobalConstraints(combined, answers);
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, answers, Optional.empty());
         // 실제로 선택 가능한 두 관측 기준만 공통 분석에 전달한다. 역할별 PREPARE에는 전달하지 않는다.
@@ -244,7 +257,62 @@ class AnalysisFinancialInputs {
         request=assembler.checked("common.analyze",scope,payload,request.evidenceIds());
         var calcPort = calculationRouter.bind(scope, data, refs, context, debt, saving, merged, rules);
         return new Preparation(new AnalysisWorkflow.Prepared(scope, request, work.budget(), rules, refs.save(),
-                funds, answers, caps, calcPort), null);
+                funds, answers, caps, calcPort,reduction), null);
+    }
+
+    record Options(Map<String,Object> facts,V5RequestAssembler.Sections sections,List<Rule> rules,
+                   Map<String,Map<String,Object>> funds,Map<String,Long> caps) {}
+
+    private static Options assembleOptions(V5RequestAssembler.Sections sections,List<Map<String,Object>> required,
+            List<Map<String,Object>> recurring,LivingCashflowCalculator.Scenario baseline,long budget,long remaining,
+            String salaryAccount,V5References refs,Map<String,Object> context,V5DebtAnalysis.Prepared debt,int nextDay) {
+        var combined = new LinkedHashMap<>(sections.serverFactPack());
+        var funds = rows(combined.get("existing_funds")).stream()
+                .collect(Collectors.toUnmodifiableMap(f -> (String) f.get("earmark_ref"), Function.identity()));
+        var options = new ArrayList<>(required);
+        if("dooji_reduction".equals(baseline.id())) {
+            for(var option:options) if("LIVING_RESERVE".equals(option.get("purpose"))) {
+                option.put("scenario_id",baseline.id());
+                option.put("certainty","conditional");
+                option.put("conditions",List.of("고객이 선택한 조건부 절감 전망에 따른 생활비입니다. 실제 지출은 아닙니다."));
+                option.put("validation_status","CONDITIONAL");
+            }
+        }
+        options.addAll(recurring);
+        combined.put("global_constraints", recurring.stream().map(o ->
+                row("constraint_id", o.get("option_id"), "scope", "GLOBAL", "owner_agent", null, "scenario_id", null,
+                        "description", isScheduledSaving(o) ? "기존 적금 자동납입 예정액을 필수 저축으로 확보해야 합니다."
+                                : "기관에 등록된 이 증권계좌 정기이체의 신규 재원을 투자 배분에 포함해야 합니다.",
+                        "evidence_ids", o.get("evidence_ids"))).toList());
+        var combinedAmounts = new LinkedHashMap<>(object(combined.get("facts")));
+        combinedAmounts.put("mandatory_need_krw", budget - remaining);
+        combined.put("facts", combinedAmounts);
+        combined.put("discretionary_krw", remaining);
+        combined.put("evidence_ids", refs.evidenceIds().stream().sorted().toList());
+        if (remaining > 0) options.add(hold("EXTRA_CASH_RESERVE", salaryAccount, remaining,
+                1L, baseline.evidenceIds()));
+        var calculations = new ArrayList<>(sections.calculationResults());
+        for (var option : options) {
+            String id = strings(option.get("calculation_refs")).getFirst();
+            calculations.add(row("request_id", id, "calculation_id", id, "context", context, "status",
+                    "CONDITIONAL".equals(option.get("validation_status"))?"CONDITIONAL":"VERIFIED",
+                    "amount_krw", option.get("new_allocation_krw"), "effects", List.of(), "option", null,
+                    "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", option.get("evidence_ids")));
+        }
+        // 이미 검산한 급여 출금계좌 한도와 전체 필수 배정 후 선택 예산 중 작은 금액만 허용한다.
+        var caps = new LinkedHashMap<String,Long>();
+        final long optionalRemaining = remaining;
+        debt.projection().accountBudgetCaps().forEach((account, cap) -> caps.put(account, Math.min(cap, optionalRemaining)));
+        for (var option : rows(combined.get("options"))) {
+            var admitted = admissibleOptional(option, calculations, context, caps, remaining, nextDay);
+            if (admitted != null) options.add(admitted);
+        }
+        combined.put("options", options.stream().filter(o -> o.get("amount_range") != null).toList());
+        var merged = new V5RequestAssembler.Sections(sections.completedSalaryCycles(), sections.plannedFlows(),
+                sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
+                sections.savingInvestment(), budget, combined, List.copyOf(calculations));
+        var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
+        return new Options(combined,merged,rules,funds,caps);
     }
 
     // 현재 합성 Seed의 명시된 변동생활비 전망 원천만 인정한다.
