@@ -17,6 +17,25 @@ import org.mockito.ArgumentCaptor;
 
 class AnalysisRunServiceTest {
     @Test
+    @DisplayName("수정 비교 실행기 거절은 원안 분석이 아닌 수정 작업만 실패 처리한다")
+    void revisionExecutorRejectionKeepsAnalysis() {
+        var store = mock(AnalysisRunStore.class);
+        var id = UUID.randomUUID();
+        var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,java.util.List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine("line",100L,null)));
+        var lease = new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var stopped = mock(com.won.payday.ai.dto.AnalysisRunDtos.Run.class);
+        when(store.revise(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.get(1,id)).thenReturn(stopped);
+        var service = new AnalysisRunService(store,null, task -> {
+            throw new org.springframework.core.task.TaskRejectedException("busy");
+        },null,null,null);
+        assertEquals(stopped,service.revise(1,id,"key",input));
+        verify(store).failRevision(eq(lease),any(),eq(AnalysisSessionStatus.FAILED));
+        verify(store,never()).stop(any(),any(),any());
+    }
+
+    @Test
     @DisplayName("실행기가 요청을 거절하면 중단 처리 후 저장된 상태를 반환한다")
     void returnsStoredStatusOnRejection() {
         var store = mock(AnalysisRunStore.class);

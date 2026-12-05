@@ -116,8 +116,13 @@ final class AnalysisRevisionWorkflow {
         var response = invoke.apply(request);
         if (!"common".equals(response.role()) || !"compare".equals(response.stage()))
             throw new IllegalStateException("수정 비교 응답 단계 오류");
-        guard.validateCompare(response.response(), request.evidenceIds(),
-                changes.stream().map(Change::lineId).collect(java.util.stream.Collectors.toSet()), Set.of());
+        try {
+            guard.validateCompare(response.response(), request.evidenceIds(),
+                    changes.stream().map(Change::lineId).collect(java.util.stream.Collectors.toSet()), Set.of());
+        } catch (BusinessException invalidModelResponse) {
+            if (invalidModelResponse.getErrorCode() != ErrorCode.INVALID_INPUT) throw invalidModelResponse;
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+        }
         // #21과 같은 공개 경계: 자유 문장을 그대로 노출하지 않고 검증된 변경 행만 설명한다.
         var benefits = changes.stream().filter(c -> c.deltaKrw() > 0)
                 .map(c -> c.description()).toList();
@@ -239,7 +244,8 @@ final class AnalysisRevisionWorkflow {
         if (!"SECURITIES_DEPOSIT".equals(raw.get("purpose")) || !identity(raw, source.option())
                 || !Objects.equals(raw.get("option_id"), source.option().get("option_id"))
                 || execution == null || amount(raw.get("execution_day")) != execution
-                || step <= 0 || value < min || value > max || (value - min) % step != 0
+                || step <= 0 || value < min || value > max || value > amount(source.option().get("new_allocation_krw"))
+                || (value - min) % step != 0
                 || !"CONDITIONAL".equals(originalCalc.get("status")) || !List.of().equals(originalCalc.get("blockers"))
                 || raw.get("obligation_ref") != null || !List.of().equals(raw.get("existing_funding"))) return null;
         String id = "calc-" + UUID.randomUUID();
@@ -248,17 +254,14 @@ final class AnalysisRevisionWorkflow {
         option.put("execution_total_krw", value);
         option.put("calculation_refs", List.of(id));
         option.put("amount_range", row("min_krw", value, "max_krw", value, "step_krw", 1));
-        var calculated = new LinkedHashMap<>(option);
-        calculated.put("evidence_refs", calculated.remove("evidence_ids"));
+        // 내부 계산 옵션의 원래 구조를 보존한다.
+        var calculated = new LinkedHashMap<>(raw);
+        for (String key : List.of("new_allocation_krw","execution_total_krw","calculation_refs","amount_range"))
+            calculated.put(key, option.get(key));
         var context = object(input.analyze().payload().get("context"));
         var calculation = row("request_id", "req-" + UUID.randomUUID(), "calculation_id", id, "context", context,
                 "status", "CONDITIONAL", "amount_krw", value, "effects", List.of(), "option", calculated,
                 "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", calculated.get("evidence_refs"));
-        // 내부 옵션에는 wire 전용 키가 있을 수 있어 원래 내부 옵션을 기준으로 변경한 숫자만 덮는다.
-        calculated = new LinkedHashMap<>(raw);
-        for (String key : List.of("new_allocation_krw","execution_total_krw","calculation_refs","amount_range"))
-            calculated.put(key, option.get(key));
-        calculation.put("option", calculated);
         schema.validate("internal/calculation-result", calculation);
         var admitted = AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context, caps,
                 input.budget(), Math.toIntExact(amount(context.get("next_payday"))));

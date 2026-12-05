@@ -34,7 +34,8 @@ record AnalysisSelectionState(long revision, UUID candidateId, EditInput pending
     }
 
     AnalysisSelectionState complete(Impact result, Map<String,Object> checked) {
-        if (result.executable() != (result.previewId() != null && checked != null))
+        if (result.executable() ? result.previewId() == null || checked == null
+                : result.previewId() != null || checked != null)
             throw new IllegalStateException("수정 미리보기 검증 불일치");
         return new AnalysisSelectionState(revision, candidateId, null, result, checked, receipts);
     }

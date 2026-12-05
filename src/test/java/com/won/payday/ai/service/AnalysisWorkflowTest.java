@@ -739,6 +739,109 @@ class AnalysisWorkflowTest {
                 row("operation","CASHFLOW","inputs",row("scenario_id","shape-test"),"evidence_ids",List.of("e1"))));
     }
 
+    @Test
+    @DisplayName("선택 원금 내 증권 입금 감액·여유금 증액을 다시 검산하며 원안을 유지한다")
+    void revisionRevalidatesWholeAllocationAndKeepsOriginal() throws Exception {
+        var seed = prepared();
+        var context = V5RequestAssembler.object(seed.analyze().payload().get("context"));
+        var living = AnalysisFinancialInputs.option("LIVING_RESERVE", "account-1", 500L, 500L, List.of("e1"));
+        var cash = AnalysisFinancialInputs.option("EXTRA_CASH_RESERVE", "account-1", 500L, 1L, List.of("e1"));
+        var securities = AnalysisFinancialInputs.option("SECURITIES_DEPOSIT", "account-1", 300L, 1L, List.of("e1"));
+        securities.put("target_ref", "securities-1");
+        securities.put("alternative_group", "securities-1");
+        securities.put("execution_total_krw", 300L);
+        securities.put("execution_day", 0L);
+        securities.put("validation_status", "CONDITIONAL");
+        securities.put("certainty", "conditional");
+        securities.put("conditions", List.of("실행 전 잔액 확인"));
+        var raw = new java.util.LinkedHashMap<>(securities);
+        raw.put("evidence_refs", raw.remove("evidence_ids"));
+        var calculations = new java.util.ArrayList<Map<String,Object>>();
+        for (var option : List.of(living, cash, securities)) {
+            String id = AnalysisCandidateVerifier.strings(option.get("calculation_refs")).getFirst();
+            calculations.add(row("request_id", id, "calculation_id", id, "context", context,
+                    "status", option == securities ? "CONDITIONAL" : "VERIFIED",
+                    "amount_krw", option.get("new_allocation_krw"), "effects", List.of(),
+                    "option", option == securities ? raw : null, "forecast", null, "asset_score", null,
+                    "blockers", List.of(), "evidence_refs", List.of("e1")));
+        }
+        var caps = Map.of("account-1", 500L);
+        var admitted = AnalysisFinancialInputs.admissibleOptional(securities, calculations, context, caps, 500L, 10);
+        assertNotNull(admitted);
+        var rules = List.of(AnalysisFinancialInputs.rule(living), AnalysisFinancialInputs.rule(cash),
+                AnalysisFinancialInputs.rule(admitted));
+        var request = new V5RequestAssembler.Request("common.analyze", seed.scope().runId().toString(), 1,
+                row("context", context, "server_fact_pack", seed.analyze().payload().get("server_fact_pack"),
+                        "calculation_results", calculations), Set.of("e1"));
+        var input = new AnalysisWorkflow.Prepared(seed.scope(), request, 1000L, rules, null, caps, List.of());
+        var original = new AnalysisCandidateVerifier(guard).verify(seed.scope(), "pudding", context,
+                row("type", "PLAN", "payload", row("items", List.of(
+                        row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                        row("category","EXTRA_CASH_RESERVE","amount_krw",200L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                        row("category","SECURITIES_DEPOSIT","amount_krw",300L,"account_ref","account-1","execution_day",0L,"evidence_ids",List.of("e1"))),
+                        "premises",List.of(),"benefit","합성","tradeoff","합성","evidence_ids",List.of("e1"))),
+                1000L, rules, Set.of("e1"), Map.of(), caps);
+        var day = seed.scope().asOf().toLocalDate();
+        var card = AnalysisCandidateVerifier.publicCard(original, day);
+        var lines = AnalysisCandidateVerifier.rows(card.get("lines"));
+        var livingLine = lines.getFirst();
+        var cashLine = lines.get(1);
+        var securitiesLine = lines.get(2);
+        var work = new AnalysisRunStore.Work(new AnalysisRunStore.Lease(1,seed.scope().runId(),1,1,UUID.randomUUID()),
+                1,1000L,UUID.randomUUID(),null,null);
+        var edit = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)cashLine.get("lineId"),300L,null),
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)securitiesLine.get("lineId"),200L,day)));
+        UUID candidateId = UUID.fromString((String)card.get("candidateId"));
+        var revision = new AnalysisRunStore.RevisionWork(work,2,candidateId,edit,original,lines);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var result = workflow.revise(input,revision,compare -> {
+            calls.incrementAndGet();
+            assertEquals("common.compare",compare.key());
+            return new WireResult("mock","common","compare",row(
+                    "changes",AnalysisCandidateVerifier.rows(compare.payload().get("changes")).stream()
+                            .map(c -> row("item_ref",c.get("item_ref"),"explanation","비공개 모델 원문","evidence_ids",List.of("e1"))).toList(),
+                    "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of("e1")));
+        });
+        assertEquals(1,calls.get());
+        assertTrue(result.impact().executable());
+        assertNotNull(result.impact().previewId());
+        assertEquals(lines,result.impact().original());
+        assertEquals(200L,AnalysisCandidateVerifier.amount(lines.get(1).get("amountKrw")));
+        assertEquals(List.of(500L,300L,200L),result.impact().edited().stream()
+                .map(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).toList());
+        assertFalse(schema.writeJson(result.impact()).contains("비공개 모델 원문"));
+
+        var invalid = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)livingLine.get("lineId"),499L,null),
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)cashLine.get("lineId"),201L,null)));
+        var blocked = workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,invalid,original,lines),
+                ignored -> { throw new AssertionError("미검증 수정안은 AI에 전달하지 않는다"); });
+        assertFalse(blocked.impact().executable());
+        assertNull(blocked.impact().previewId());
+        assertNull(blocked.checked());
+        assertEquals(lines,blocked.impact().original());
+        assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
+    }
+
+    @Test
+    @DisplayName("선택·수정 JSON의 중복 항목 및 잘못된 금액·날짜를 거절한다")
+    void revisionInputsRejectInvalidValues() {
+        var line = row("lineId","a","amountKrw",100L,"executionDate",null);
+        var valid = row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(line));
+        assertEquals(100L,com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(valid).items().getFirst().amountKrw());
+        for (var bad : List.of(row("lineId","a","amountKrw",-1L,"executionDate",null),
+                row("lineId","a","amountKrw",1.5,"executionDate",null),
+                row("lineId","a","amountKrw",100L,"executionDate","2026-02-30"))) {
+            assertThrows(BusinessException.class,() -> com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
+                    row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(bad))));
+        }
+        assertThrows(BusinessException.class,() -> com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
+                row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(line,line))));
+        assertThrows(BusinessException.class,() -> com.won.payday.ai.dto.AnalysisRunDtos.SelectInput.fromJson(
+                row("candidateId","a","planVersion",0,"revision",0,"factPackVersion",1)));
+    }
+
     private AnalysisWorkflow.Prepared prepared() throws Exception {
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
         var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")
