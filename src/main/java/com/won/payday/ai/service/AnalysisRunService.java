@@ -90,6 +90,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
         } catch (BusinessException rejected) {
             switch (rejected.getErrorCode()) {
                 case AI_DISABLED -> store.failRevision(lease, DISABLED, BLOCKED);
+                case INVALID_EDIT -> store.failRevision(lease,
+                        new Issue(ErrorCode.INVALID_EDIT.getCode(), ErrorCode.INVALID_EDIT.getMessage(), false), BLOCKED);
                 case STALE_VERSION, INVALID_INPUT, INVALID_ANSWER ->
                         store.failRevision(lease, INPUTS_UNVERIFIED, BLOCKED);
                 default -> store.failRevision(lease, WORK_FAILED, FAILED);

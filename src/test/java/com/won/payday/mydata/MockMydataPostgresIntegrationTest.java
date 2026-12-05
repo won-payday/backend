@@ -481,6 +481,16 @@ class MockMydataPostgresIntegrationTest {
         var line=new java.util.LinkedHashMap<String,Object>();
         line.put("lineId",living.get("lineId")); line.put("amountKrw",living.get("amountKrw")); line.put("executionDate",living.get("executionDate"));
         var edit=Map.<String,Object>of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(line));
+        var malformed=new java.util.LinkedHashMap<>(line);
+        malformed.put("amountKrw","100");
+        assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-bad-type",
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(malformed)),422)));
+        malformed.put("amountKrw",100L);
+        malformed.put("lineId"," ");
+        assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-bad-id",
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(malformed)),422)));
+        assertEquals(1,((Number)data(read(p01,path,200)).get("revision")).intValue());
+        assertNull(data(read(p01,path,200)).get("impact"));
         var parsed=com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit);
         var pending=analysisRuns.revise(p01.id(),id,"selection-edit",parsed);
         assertNotNull(pending.lease());

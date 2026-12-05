@@ -811,6 +811,30 @@ class AnalysisWorkflowTest {
         assertEquals(List.of(500L,300L,200L),result.impact().edited().stream()
                 .map(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).toList());
         assertFalse(schema.writeJson(result.impact()).contains("비공개 모델 원문"));
+        assertEquals(List.of(100L,-100L), result.impact().changes().stream()
+                .map(com.won.payday.ai.dto.AnalysisRunDtos.Change::deltaKrw).toList());
+        // 증감 설명이지 금융상 이익·손해 또는 점수 변화가 아니다.
+        assertEquals(List.of("추가 여유금 배정액 100원 증가"), result.impact().benefits());
+        assertEquals(List.of("증권계좌 입금 배정액 100원 감소",
+                "직접 실행 항목은 적용 및 실행 전에 최신 조건을 다시 확인해야 합니다."), result.impact().tradeoffs());
+        assertNull(result.impact().originalPostDepositScore());
+        assertNull(result.impact().editedPostDepositScore());
+
+        // 두 번째 수정도 선택 원안 기준. 이전 수정의 여유금 증액은 자동 누적하지 않는다.
+        var partialSecond = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)securitiesLine.get("lineId"),250L,day)));
+        var secondBlocked = workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,partialSecond,original,lines),
+                ignored -> { throw new AssertionError("원금 불일치 수정안은 AI에 전달하지 않는다"); });
+        assertFalse(secondBlocked.impact().executable());
+        assertNull(secondBlocked.impact().previewId());
+        assertEquals(lines,secondBlocked.impact().original());
+
+        // 일반 API 접수에서 차단되지만 내부 중복 요청도 무음 덮어쓰기/AI 호출 금지.
+        var duplicate = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                edit.items().getFirst(),edit.items().getFirst()));
+        assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class, () ->
+                workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,duplicate,original,lines),
+                        ignored -> { throw new AssertionError("중복 수정안은 AI에 전달하지 않는다"); })).getErrorCode());
 
         var invalid = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
                 new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)livingLine.get("lineId"),499L,null),
@@ -832,14 +856,25 @@ class AnalysisWorkflowTest {
         assertEquals(100L,com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(valid).items().getFirst().amountKrw());
         for (var bad : List.of(row("lineId","a","amountKrw",-1L,"executionDate",null),
                 row("lineId","a","amountKrw",1.5,"executionDate",null),
+                row("lineId","a","amountKrw","100","executionDate",null),
+                row("lineId","a","amountKrw",null,"executionDate",null),
+                row("lineId"," ","amountKrw",100L,"executionDate",null),
+                row("lineId",1,"amountKrw",100L,"executionDate",null),
                 row("lineId","a","amountKrw",100L,"executionDate","2026-02-30"))) {
-            assertThrows(BusinessException.class,() -> com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
-                    row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(bad))));
+            assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class,() ->
+                    com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
+                            row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(bad)))).getErrorCode());
         }
-        assertThrows(BusinessException.class,() -> com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
-                row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(line,line))));
-        assertThrows(BusinessException.class,() -> com.won.payday.ai.dto.AnalysisRunDtos.SelectInput.fromJson(
-                row("candidateId","a","planVersion",0,"revision",0,"factPackVersion",1)));
+        for (var bad : List.of(row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(line,line)),
+                row("planVersion",0,"revision",0,"factPackVersion",1,"items",List.of(line)),
+                row("planVersion",0,"revision",1,"factPackVersion","1","items",List.of(line)),
+                row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of()))) {
+            assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class,() ->
+                    com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(bad)).getErrorCode());
+        }
+        assertEquals(ErrorCode.INVALID_INPUT,assertThrows(BusinessException.class,() ->
+                com.won.payday.ai.dto.AnalysisRunDtos.SelectInput.fromJson(
+                        row("candidateId","a","planVersion",0,"revision",0,"factPackVersion",1))).getErrorCode());
     }
 
     private AnalysisWorkflow.Prepared prepared() throws Exception {

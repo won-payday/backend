@@ -82,7 +82,9 @@ final class AnalysisRevisionWorkflow {
             throw new BusinessException(ErrorCode.STALE_VERSION);
         var edits = new HashMap<String,EditLine>();
         for (var line : work.input().items()) {
-            if (edits.putIfAbsent(line.lineId(), line) != null) throw new InvalidEdit();
+            // 접수 단계에서 이미 중복을 차단한다. 저장 입력이 불일치해도 덮어쓰지 않는다.
+            if (edits.putIfAbsent(line.lineId(), line) != null)
+                throw new BusinessException(ErrorCode.INVALID_EDIT);
         }
         var changes = changes(work.originalLines(), edits);
         Rebuilt edited;
@@ -123,15 +125,16 @@ final class AnalysisRevisionWorkflow {
             if (invalidModelResponse.getErrorCode() != ErrorCode.INVALID_INPUT) throw invalidModelResponse;
             throw new BusinessException(ErrorCode.AI_CALL_FAILED);
         }
-        // #21과 같은 공개 경계: 자유 문장을 그대로 노출하지 않고 검증된 변경 행만 설명한다.
-        var benefits = changes.stream().filter(c -> c.deltaKrw() > 0)
-                .map(c -> c.description()).toList();
-        var tradeoffs = new ArrayList<>(changes.stream().filter(c -> c.deltaKrw() < 0)
-                .map(c -> c.description()).toList());
-        if (!changes.isEmpty()) tradeoffs.add("직접 실행 항목은 적용 및 실행 전에 최신 조건을 다시 확인해야 합니다.");
+        // REST 호환 필드 benefits/tradeoffs는 증감 설명과 주의사항만 담는다.
+        // 증가=이익, 감소=손해로 판단하지 않는다. FE의 중립 분류 기준은 changes.deltaKrw이다.
+        var increases = changes.stream().filter(c -> c.deltaKrw() > 0)
+                .map(Change::description).toList();
+        var decreasesAndNotices = new ArrayList<>(changes.stream().filter(c -> c.deltaKrw() < 0)
+                .map(Change::description).toList());
+        if (!changes.isEmpty()) decreasesAndNotices.add("직접 실행 항목은 적용 및 실행 전에 최신 조건을 다시 확인해야 합니다.");
         var card = AnalysisCandidateVerifier.publicCard(edited.checked(), day);
         return new Result(new Impact(0, UUID.randomUUID().toString(), work.originalLines(), rows(card.get("lines")),
-                changes, true, benefits, List.copyOf(tradeoffs), List.of(), null, null, input.scope().asOf()), edited.checked());
+                changes, true, increases, List.copyOf(decreasesAndNotices), List.of(), null, null, input.scope().asOf()), edited.checked());
     }
 
     private Rebuilt rebuild(AnalysisWorkflow.Prepared input, Map<String,Object> original, Map<String,EditLine> edits,

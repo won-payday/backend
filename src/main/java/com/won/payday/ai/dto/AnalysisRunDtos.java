@@ -117,6 +117,17 @@ public final class AnalysisRunDtos {
 
         /** JSON 숫자·날짜를 강제로 변환하지 않고 중복/추가 필드를 차단한다. */
         public static EditInput fromJson(Map<String,Object> body) {
+            try {
+                return parseJson(body);
+            } catch (BusinessException invalid) {
+                // 공통 ID/정수/버전 파서를 공유하되 API-20 본문 검증은 INVALID_EDIT로 통일한다.
+                if (invalid.getErrorCode() == ErrorCode.INVALID_INPUT)
+                    throw new BusinessException(ErrorCode.INVALID_EDIT);
+                throw invalid;
+            }
+        }
+
+        private static EditInput parseJson(Map<String,Object> body) {
             if (body == null || !body.keySet().equals(Set.of("planVersion","revision","factPackVersion","items"))
                     || !(body.get("items") instanceof List<?> values) || values.isEmpty())
                 throw new BusinessException(ErrorCode.INVALID_EDIT);

@@ -36,6 +36,37 @@ class AnalysisRunServiceTest {
     }
 
     @Test
+    @DisplayName("수정 작업의 중복 입력 방어 오류는 AI 실패가 아닌 INVALID_EDIT 차단으로 분류한다")
+    void revisionInvalidEditIsBlocked() {
+        var store = mock(AnalysisRunStore.class);
+        var financial = mock(AnalysisFinancialInputs.class);
+        var workflow = mock(AnalysisWorkflow.class);
+        var prompts = mock(V5PromptRegistry.class);
+        var model = mock(V5ModelGateway.class);
+        var id = UUID.randomUUID();
+        var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,java.util.List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine("line",100L,null)));
+        var lease = new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var meeting = mock(AnalysisWorkflow.Draft.class);
+        when(meeting.syncId()).thenReturn("sync");
+        var work = new AnalysisRunStore.Work(lease,1,100L,UUID.randomUUID(),null,meeting);
+        var revision = new AnalysisRunStore.RevisionWork(work,2,UUID.randomUUID(),input,java.util.Map.of(),java.util.List.of());
+        var aliases = new V5References.Saved(1,id,1,java.time.OffsetDateTime.parse("2026-12-03T09:00:00+09:00"),java.util.List.of());
+        var prepared = mock(AnalysisWorkflow.Prepared.class);
+        when(store.revise(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.revisionWork(lease)).thenReturn(revision);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases,prepared,"sync"));
+        when(workflow.revise(eq(prepared),eq(revision),any())).thenThrow(new BusinessException(ErrorCode.INVALID_EDIT));
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).revise(1,id,"key",input);
+        var issue = ArgumentCaptor.forClass(Issue.class);
+        verify(store).failRevision(eq(lease),issue.capture(),eq(AnalysisSessionStatus.BLOCKED));
+        assertEquals(ErrorCode.INVALID_EDIT.getCode(),issue.getValue().code());
+        assertEquals(false,issue.getValue().retryable());
+        verify(store,never()).finishRevision(any(),anyLong(),any(),any());
+        verifyNoInteractions(prompts,model);
+    }
+
+    @Test
     @DisplayName("실행기가 요청을 거절하면 중단 처리 후 저장된 상태를 반환한다")
     void returnsStoredStatusOnRejection() {
         var store = mock(AnalysisRunStore.class);
