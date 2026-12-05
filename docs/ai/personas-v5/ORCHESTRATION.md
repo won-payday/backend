@@ -97,3 +97,5 @@ CALC 한도 초과·반복·교정 한도 소진은 종료 표지와 함께 AI_C
 
 - API-32는 API-16의 최신 REST revision, 원본 dataVersion=factPackVersion 및 planVersion을 검사한다. 원본 세 VALID/첫 발표와 조회/원금/일정이 유효하고 선택이 있으면 수정 비교 RUNNING/FAILED/BLOCKED 중에도 요청·재사용·완료 가능. 기존 쌍 작업권은 원본 factPackVersion·snapshot·후보·token·DB 기한에 결합한다. API-16의 원본 의견과 수정 impact는 함께 유지된다.
 - #112 수정 비교는 접수/인계마다 발급되는 별도 work_token, data_version, RUNNING, DB 기한과 선택 pending/revision을 재검증한다. 의견 JSON 갱신으로 증가하는 lock_version만으로 수정 작업을 폐기하지 않는다. 기본 최초 분석의 엄격한 lock_version 검사는 유지한다. 두 작업의 저장은 고객→세션 행 잠금에서 최신 JSON의 각 영역만 바꾼다. 수정 작업 중 다른 후보 재선택의 기존 SELECTION_LOCKED는 유지. 자료 변경/만료는 양쪽 무효화. #91 적용은 양쪽 활성 작업권 검사 필요.
+
+**작업 인계 한계:** 작업권 커밋 이후 실행기 접수 이전 프로세스 종료 시 해당 의견의 RUNNING은 유효 lease일 뿐 실행기 생존 증거가 아니다. 동일 키/유효 쌍은 중복 실행하지 않고, DB 작업권 만료 후 FAILED를 반환하며 최신 버전의 새 키 재시도를 허용한다. 저장된 발언은 보존. 현재 outbox/영구 작업 큐 추가 없이 임시 세션 계약 유지.

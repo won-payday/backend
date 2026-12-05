@@ -125,3 +125,5 @@ analysis_session.session_data의 selection에는 후보 UUID, 별도 revision, �
 
 - API-32는 API-16의 최신 REST revision, 원본 dataVersion=factPackVersion 및 planVersion을 검사한다. 원본 세 VALID/첫 발표와 조회/원금/일정이 유효하고 선택이 있으면 수정 비교 RUNNING/FAILED/BLOCKED 중에도 요청·재사용·완료 가능. 기존 쌍 작업권은 원본 factPackVersion·snapshot·후보·token·DB 기한에 결합한다. API-16의 원본 의견과 수정 impact는 함께 유지된다.
 - #112 수정 비교는 접수/인계마다 발급되는 별도 work_token, data_version, RUNNING, DB 기한과 선택 pending/revision을 재검증한다. 의견 JSON 갱신으로 증가하는 lock_version만으로 수정 작업을 폐기하지 않는다. 기본 최초 분석의 엄격한 lock_version 검사는 유지한다. 두 작업의 저장은 고객→세션 행 잠금에서 최신 JSON의 각 영역만 바꾼다. 수정 작업 중 다른 후보 재선택의 기존 SELECTION_LOCKED는 유지. 자료 변경/만료는 양쪽 무효화. #91 적용은 양쪽 활성 작업권 검사 필요.
+
+**배포/롤백 전 필수 게이트:** 구·신 버전 WAS를 혼합하지 않는다. (1) 해당 서비스의 모든 쓰기 작업 및 워커를 중지·drain, (2) 이전 버전이 읽고 쓸 임시 분석 세션은 TTL 만료를 확인하거나 별도 승인된 무효화/백업·복원 절차 완료, (3) 모든 WAS가 동일 계약을 사용함을 확인한 뒤 쓰기 재개. drain만으로 이미 저장된 의견·멱등 영수증의 구버전 역직렬화 손실을 막을 수 없으므로 2를 생략하지 않는다. 실제 DEV 작업은 이 PR에서 수행하지 않는다.
