@@ -489,6 +489,9 @@ class MockMydataPostgresIntegrationTest {
         malformed.put("lineId"," ");
         assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-bad-id",
                 Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(malformed)),422)));
+        // 빈 변경 목록은 본문 오류이며, 원안과 동일한 유효 행은 아래에서 정상 미리보기로 검증한다.
+        assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-empty-items",
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of()),422)));
         assertEquals(1,((Number)data(read(p01,path,200)).get("revision")).intValue());
         assertNull(data(read(p01,path,200)).get("impact"));
         var parsed=com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit);
@@ -509,6 +512,8 @@ class MockMydataPostgresIntegrationTest {
         assertNotNull(impact.get("previewId"));
         assertEquals(lines,impact.get("original"));
         assertEquals(lines,impact.get("edited"));
+        assertEquals(List.of(),impact.get("changes"));
+        assertEquals(List.of(),impact.get("benefits"));
         assertEquals(List.of(),impact.get("tradeoffs")); // 변경 없는 OFF 미리보기에는 시스템 안내가 없다.
         assertEquals(List.of(),impact.get("issues"));
         assertEquals(List.of(),ready.get("issues"));
