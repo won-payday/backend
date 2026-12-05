@@ -94,10 +94,56 @@ public final class AnalysisRunDtos {
         @Override public String toString() { return "AnswerInput[redacted]"; }
     }
 
+    public record OpinionInput(String candidateId, String opponentRole, long revision,
+                               long factPackVersion, int planVersion) {
+        public OpinionInput {
+            if (candidateId == null || candidateId.isBlank() || candidateId.length() > 128
+                    || revision < 1 || revision > Integer.MAX_VALUE
+                    || factPackVersion < 1 || factPackVersion > Integer.MAX_VALUE || planVersion < 0)
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            if (opponentRole == null || !Set.of("PUDDING","WIBEE","DOOJI").contains(opponentRole))
+                throw new BusinessException(ErrorCode.INVALID_OPPONENT);
+        }
+
+        public static OpinionInput fromJson(Map<String,Object> body) {
+            if (body == null || !body.keySet().equals(Set.of("candidateId","opponentRole","revision","factPackVersion","planVersion"))
+                    || !(body.get("candidateId") instanceof String candidate)
+                    || !(body.get("opponentRole") instanceof String opponent))
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            long plan = integer(body.get("planVersion"));
+            if (plan < 0 || plan > Integer.MAX_VALUE) throw new BusinessException(ErrorCode.INVALID_INPUT);
+            return new OpinionInput(candidate, opponent, integer(body.get("revision")),
+                    integer(body.get("factPackVersion")), (int)plan);
+        }
+
+        private static long integer(Object raw) {
+            if (!(raw instanceof Integer || raw instanceof Long || raw instanceof BigInteger))
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            try { return new BigDecimal(raw.toString()).longValueExact(); }
+            catch (ArithmeticException | NumberFormatException e) { throw new BusinessException(ErrorCode.INVALID_INPUT); }
+        }
+    }
+
+    public record Opinion(String candidateId, String opponentRole, String status, String challengeMessageId,
+                          String replyMessageId, List<Issue> issues) {}
+
+    public record OpinionAccepted(Run response, boolean accepted) {}
+
     public record Candidates(UUID runId, long revision, long factPackVersion, List<Map<String,Object>> candidates) {}
 
     public record Run(UUID runId, int planVersion, long revision, UUID snapshotId, Long factPackVersion,
                       String phase, String state, String mode, boolean isCurrent, UUID currentRunId,
                       OffsetDateTime dataAsOf, Question currentQuestion, List<?> speeches, Object impact,
-                      List<Issue> issues, OffsetDateTime expiresAt) {}
+                      List<Issue> issues, OffsetDateTime expiresAt, List<Opinion> opinions) {
+        public Run {
+            opinions = opinions == null ? List.of() : List.copyOf(opinions);
+        }
+        public Run(UUID runId, int planVersion, long revision, UUID snapshotId, Long factPackVersion,
+                   String phase, String state, String mode, boolean isCurrent, UUID currentRunId,
+                   OffsetDateTime dataAsOf, Question currentQuestion, List<?> speeches, Object impact,
+                   List<Issue> issues, OffsetDateTime expiresAt) {
+            this(runId,planVersion,revision,snapshotId,factPackVersion,phase,state,mode,isCurrent,currentRunId,
+                    dataAsOf,currentQuestion,speeches,impact,issues,expiresAt,List.of());
+        }
+    }
 }
