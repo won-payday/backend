@@ -146,7 +146,8 @@ public class V5Continuation {
     /** 키 순서가 달라도 동일한 계산을 식별한다. 근거 ID 순서에 의존하지 않는다. */
     public String signature(Map<String, Object> response) {
         var p = object(response.get("payload"));
-        return schema.writeJson(Map.of("operation", p.get("operation"), "inputs", canonical(p.get("inputs"))));
+        return com.won.payday.member.service.SetupReceipts.hash(
+                Map.of("operation", p.get("operation"), "inputs", canonical(p.get("inputs"))));
     }
     private Object canonical(Object value) {
         if (value instanceof Map<?,?> map) {

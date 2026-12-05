@@ -458,6 +458,31 @@ class MockMydataPostgresIntegrationTest {
                 fixture.required("discretionary").asLong(),fixture.required("living").asLong());
         assertTrue(((List<?>)fact.get("global_constraints")).stream().map(x->(Map<?,?>)x)
                 .anyMatch(x->question.questionId().equals(x.get("constraint_id"))));
+        // 실제 금융 계산을 저장한 뒤 작업권 만료를 모의하고 새 작업권에서 복원한다.
+        var checkpointed=com.won.payday.ai.service.FinancialPreparationProbe.saveCommonCalculation(context,analysisRuns,accepted.lease());
+        assertNotNull(checkpointed);
+        assertNull(analysisRuns.get(p01.id(),id).factPackVersion());
+        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?",id);
+        em.clear();
+        var takeover=analysisRuns.start(p01.id(),id,"question-calc-takeover",new RunInput(0,2L)).lease();
+        assertNotNull(takeover);
+        assertNull(analysisRuns.checkpoint(checkpointed,null,null));
+        assertEquals(fixture.required("living").asLong(),
+                com.won.payday.ai.service.FinancialPreparationProbe.restoreCommonCalculation(context,analysisRuns,takeover));
+        // 종료된 CALC는 같은 접수 키 재전송으로 다시 시작되지 않는다. 새 고객 요청만 실패 단계를 초기화한다.
+        var terminal=com.won.payday.ai.service.FinancialPreparationProbe.markCommonCalculationBlocked(analysisRuns,takeover);
+        assertNotNull(terminal);
+        assertTrue(analysisRuns.stop(terminal,new Issue(ErrorCode.AI_CALL_FAILED.getCode(),"모의 CALC 실패",true),
+                AnalysisSessionStatus.FAILED));
+        var duplicate=analysisRuns.start(p01.id(),id,"question-calc-takeover",new RunInput(0,2L));
+        assertNull(duplicate.lease());
+        assertEquals("FAILED",duplicate.response().state());
+        var retried=analysisRuns.start(p01.id(),id,"question-calc-explicit-retry",new RunInput(0,2L)).lease();
+        assertNotNull(retried);
+        assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,retried));
+        assertEquals(1,((List<?>)com.won.payday.ai.service.FinancialPreparationProbe
+                .resumedPayload(context,analysisRuns,retried).get("common_answers")).size());
+        assertNull(analysisRuns.checkpoint(terminal,null,null));
         start(p01,consents,"question-new-sync");
         em.clear();
         assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));

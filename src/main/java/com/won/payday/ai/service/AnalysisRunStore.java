@@ -143,6 +143,11 @@ public class AnalysisRunStore {
             throw error(ErrorCode.STALE_VERSION);
         OffsetDateTime now = now();
         requireLive(session, now);
+        // 같은 접수 키의 재전송은 위에서 반환된다. 새 키의 명시적 FAILED 재시도만
+        // 종료된 CALC 단계를 초기화하고, 단순 작업권 교체는 저장한 한도를 유지한다.
+        if (receipt == null && session.getStatus() == AnalysisSessionStatus.FAILED
+                && state.issue() != null && state.issue().retryable())
+            state = state.retryFailedCalculations();
         state.startReceipts().put(key, new Receipt(fingerprint, session.getDataVersion()));
         state = state.withIssue(null);
         UUID token = UUID.randomUUID();
@@ -339,9 +344,12 @@ public class AnalysisRunStore {
 
     private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
         var state = read(session);
-        if (state.questions().hasHistory()) {
+        if (state.questions().hasHistory() || state.meeting()!=null) {
             var proof = mydata.findVerifiedSync(owner);
-            if (proof.isEmpty() || !state.questions().matches(proof.get().syncId(), proof.get().sourceAsOf()))
+            var draft=state.meeting();
+            if (proof.isEmpty() || !state.questions().matches(proof.get().syncId(), proof.get().sourceAsOf())
+                    || draft!=null && (!draft.syncId().equals(proof.get().syncId())
+                        || !draft.asOf().isEqual(proof.get().sourceAsOf())))
                 return state.invalidated();
         }
         if (session.getStatus() != AnalysisSessionStatus.READY) return state;
@@ -446,8 +454,10 @@ public class AnalysisRunStore {
         if (state.snapshotId() == null) throw unavailable();
         var progress = state.published();
         var meeting = state.meeting();
-        String phase = progress != null ? "COMPLETE" : meeting != null && meeting.validated().size() == 3 ? "MEETING" : "ANALYZE";
-        Long version = progress != null ? Long.valueOf(progress.version()) : meeting == null ? null : Long.valueOf(meeting.version());
+        String phase = progress != null ? "COMPLETE" : meeting != null && meeting.validated().size() == 3 ? "MEETING"
+                : meeting != null && meeting.commonAccepted() ? "PREPARE" : "ANALYZE";
+        Long version = progress != null ? Long.valueOf(progress.version())
+                : meeting == null || !meeting.commonAccepted() ? null : Long.valueOf(meeting.version());
         var asOf = progress != null ? progress.dataAsOf() : meeting == null ? null : meeting.asOf();
         var speeches = progress != null ? progress.speeches() : meeting == null ? List.of() : meeting.speeches();
         var pending = "NEEDS_INPUT".equals(runState) ? state.questions().pending() : null;

@@ -393,24 +393,40 @@ class AnalysisWorkflowTest {
                 original.rules(), original.aliases(), original.existingFunds(), original.answers(),
                 original.optionalAccountCaps(), (request, response, previous, signatures, corrections) -> {
                     calculations.incrementAndGet();
-                    return new V5Continuation.CalculationStep(V5Continuation.CalculationAction.RESUME,
-                            null, previous, signatures, corrections);
+                    // 각 호출에서 유효한 결과 1건을 누적한다. 의미 반복 검사는 별도 테스트에서 검증한다.
+                    return original.calculationPort().calculate(request,response,previous,Set.of(),corrections);
                 });
+        var terminal = new AtomicReference<AnalysisWorkflow.Draft>();
+        var checkpointSteps = new java.util.ArrayList<Integer>();
         var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null,
-                r -> cashflowRequest(r, "req-limit-" + calls.incrementAndGet()),
-                () -> {}, ignored -> {}));
+                r -> {
+                    // 다음 모델 호출 전에 직전까지의 각 계산 단계가 저장되어야 한다.
+                    assertEquals(calls.get(), checkpointSteps.size());
+                    return cashflowRequest(r, "req-limit-" + calls.incrementAndGet());
+                }, () -> {}, draft -> {
+                    terminal.set(draft);
+                    var saved = draft.calculations().get("common.analyze");
+                    if (saved != null && !saved.blocked()) checkpointSteps.add(saved.steps());
+                }));
         assertEquals(ErrorCode.AI_CALL_FAILED, failure.getErrorCode());
         assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, calculations.get());
         assertEquals(AnalysisWorkflow.MAX_CALC_STEPS + 1, calls.get());
+        assertEquals(java.util.stream.IntStream.rangeClosed(1, AnalysisWorkflow.MAX_CALC_STEPS)
+                .boxed().toList(), checkpointSteps);
+        assertTrue(terminal.get().calculations().get("common.analyze").blocked());
+        assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, terminal.get().calculations().get("common.analyze").steps());
+        assertEquals(ErrorCode.AI_CALL_FAILED, assertThrows(BusinessException.class, () ->
+                workflow.run(input,"sync",terminal.get(),r->{throw new AssertionError("종료된 계산 자동 재개 금지");},
+                        ()->{}, ignored->{})).getErrorCode());
     }
 
     @Test
     @DisplayName("모델의 명시적 BLOCKED는 기존 자료 미확인 오류로 유지한다")
     void explicitBlockedRemainsInputsUnverified() throws Exception {
         var input = withCalculationPort();
-        var failure = assertThrows(BusinessException.class, () -> workflow.callWithCalculations(input, input.analyze(),
+        var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null,
                 r -> new WireResult("req-blocked", "common", "analyze", row("type", "BLOCKED", "payload", Map.of())),
-                () -> {}));
+                () -> {}, ignored -> {}));
         assertEquals(ErrorCode.INVALID_INPUT, failure.getErrorCode());
     }
 
@@ -480,6 +496,97 @@ class AnalysisWorkflowTest {
                 "scope",scope,"choices",List.of(
                         row("label","0원","value",0,"effect","추가 현금 없음"),
                         row("label","1원","value",1,"effect","추가 현금 확보")),"evidence_ids",List.of("e1"))));
+    }
+
+    @Test
+    @DisplayName("중단된 공통·개인 CALC를 JSONB 형태로 복원하고 다른 역할에 노출하지 않는다")
+    void resumesPersistedCalculations() throws Exception {
+        var input=withCalculationPort();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",null,r->{
+            var key=r.key();
+            if(key.equals("common.analyze")) {
+                var ids=AnalysisCandidateVerifier.rows(r.payload().get("calculation_results")).stream()
+                        .map(c->c.get("request_id")).toList();
+                if(!ids.contains("req-common-calc")) return cashflowRequest(r,"req-common-calc");
+            }
+            if(key.equals("pudding.prepare")) {
+                var ids=AnalysisCandidateVerifier.rows(r.payload().get("calculation_results")).stream()
+                        .map(c->c.get("request_id")).toList();
+                if(!ids.contains("req-pudding-calc")) return cashflowRequest(r,"req-pudding-calc");
+                throw new IllegalStateException("체크포인트 저장 후 중단");
+            }
+            return reply(r,false);
+        },()->{},saved::set));
+        var mapper=JsonMapper.builder().build();
+        var restored=mapper.readValue(mapper.writeValueAsString(saved.get()),AnalysisWorkflow.Draft.class);
+        assertTrue(restored.commonAccepted());
+        assertEquals(Set.of("common.analyze","pudding.prepare"),restored.calculations().keySet());
+        assertEquals(2,restored.validated().size());
+        // 실패한 역할만 새로 시작하는 경우 공통·다른 후보의 저장 결과를 보존한다.
+        var pudding=restored.calculations().get("pudding.prepare");
+        var terminal=new AnalysisCalcCheckpoint(pudding.baseHash(),pudding.additional(),pudding.signatures(),
+                pudding.remainingCorrections(),pudding.steps(),true);
+        var retry=restored.withCalculation("pudding.prepare",terminal).retryFailedCalculations();
+        assertEquals(Set.of("common.analyze"),retry.calculations().keySet());
+        assertTrue(retry.commonAccepted());
+        assertEquals(restored.validated(),retry.validated());
+        var called=new ConcurrentLinkedQueue<String>();
+        var result=workflow.run(input,"sync",restored,r->{
+            called.add(r.key());
+            if(r.key().endsWith(".prepare")) {
+                var ids=AnalysisCandidateVerifier.rows(r.payload().get("calculation_results")).stream()
+                        .map(c->c.get("request_id")).toList();
+                assertEquals("pudding.prepare",r.key());
+                assertTrue(ids.containsAll(List.of("req-common-calc","req-pudding-calc")));
+            }
+            return reply(r,false);
+        },()->{},saved::set);
+        assertFalse(called.contains("common.analyze"));
+        assertFalse(called.contains("wibee.prepare"));
+        assertFalse(called.contains("dooji.prepare"));
+        assertEquals(3,result.candidates().size());
+    }
+
+    @Test
+    @DisplayName("복원 후 동일 계산의 반복과 교정 한도 우회를 막는다")
+    void restoredRepeatedCalculationCannotRestart() throws Exception {
+        var input=withCalculationPort();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",null,r->{
+            if(calls.incrementAndGet()==1) return cashflowRequest(r,"req-original");
+            throw new IllegalStateException("중단");
+        },()->{},saved::set));
+        assertEquals(1,saved.get().calculations().get("common.analyze").steps());
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
+                r->cashflowRequest(r,"req-repeated"),()->{},saved::set)).getErrorCode());
+        assertTrue(saved.get().calculations().get("common.analyze").blocked());
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(input,"sync",saved.get(),
+                r->{throw new AssertionError("차단 계산을 재호출하면 안 됨");},()->{},saved::set)).getErrorCode());
+        var retry=saved.get().retryFailedCalculations();
+        assertTrue(retry.calculations().isEmpty());
+        assertEquals(3,workflow.run(input,"sync",retry,r->reply(r,false),()->{},saved::set).candidates().size());
+    }
+
+    @Test
+    @DisplayName("재조립한 검산 ID는 허용하되 금융값 및 역할이 바뀐 체크포인트는 거절한다")
+    void fingerprintRejectsChangedFactsButAllowsRegeneratedIds() throws Exception {
+        var initial=withCalculationPort().analyze();
+        var base=AnalysisCandidateVerifier.rows(initial.payload().get("calculation_results"));
+        var captured=AnalysisCalcCheckpoint.capture(initial,base,Set.of(),2,0,false);
+        var altered=new java.util.LinkedHashMap<>(initial.payload());
+        var calc=new java.util.LinkedHashMap<>(base.getFirst());
+        calc.put("calculation_id","regenerated-id");
+        calc.put("request_id","regenerated-id");
+        altered.put("calculation_results",List.of(calc));
+        var changedId=new V5RequestAssembler.Request(initial.key(),initial.runId(),initial.dataVersion(),altered,initial.evidenceIds());
+        assertEquals("regenerated-id",AnalysisCalcCheckpoint.restore(changedId,captured).getFirst().get("calculation_id"));
+        calc.put("amount_krw",999);
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                ()->AnalysisCalcCheckpoint.restore(changedId,captured)).getErrorCode());
+        assertThrows(BusinessException.class,()->AnalysisCalcCheckpoint.restore(
+                new V5RequestAssembler.Request("pudding.prepare",initial.runId(),initial.dataVersion(),initial.payload(),initial.evidenceIds()),captured));
     }
 
     private AnalysisWorkflow.Prepared withCalculationPort() throws Exception {
