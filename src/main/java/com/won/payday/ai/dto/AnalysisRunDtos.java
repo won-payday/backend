@@ -94,8 +94,11 @@ public final class AnalysisRunDtos {
         @Override public String toString() { return "AnswerInput[redacted]"; }
     }
 
-    public record OpinionInput(String candidateId, String opponentRole, long revision,
-                               long factPackVersion, int planVersion) {
+    public record OpinionInput(@NotBlank @Size(max=128) String candidateId,
+                               @NotBlank @io.swagger.v3.oas.annotations.media.Schema(allowableValues={"PUDDING","WIBEE","DOOJI"})
+                               String opponentRole,
+                               @Positive @Max(Integer.MAX_VALUE) long revision,
+                               @Positive @Max(Integer.MAX_VALUE) long factPackVersion, @PositiveOrZero int planVersion) {
         public OpinionInput {
             if (candidateId == null || candidateId.isBlank() || candidateId.length() > 128
                     || revision < 1 || revision > Integer.MAX_VALUE

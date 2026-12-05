@@ -50,7 +50,7 @@ public class V5WireGuard {
                 validateOptionRanges(local);
             }
         }
-        if (meeting) validateMeetingRequest(parts[0],parts[1],payload);
+        if (meeting) validateMeetingRequest(parts[0],parts[1],payload,dataVersion);
     }
 
     private static void rejectMaturityPayoutFields(Object value) {
@@ -63,7 +63,7 @@ public class V5WireGuard {
         }
     }
 
-    private void validateMeetingRequest(String speaker,String stage,Map<String,Object> payload) {
+    private void validateMeetingRequest(String speaker,String stage,Map<String,Object> payload,long dataVersion) {
         require(speaker.equals(payload.get("speaker")), "화자 불일치");
         Set<Object> cardRoles = new HashSet<>(), planIds = new HashSet<>();
         Set<Object> publicIds = new HashSet<>();
@@ -73,6 +73,7 @@ public class V5WireGuard {
         for (Object raw : (List<?>) payload.get("public_cards")) {
             var card = object(raw);
             require(cardRoles.add(card.get("role")) && planIds.add(card.get("plan_ref")), "공개 카드 중복");
+            require(equal(dataVersion,card.get("version")), "공개 카드 자료 버전 불일치");
             require(publicIds.containsAll((List<?>) card.get("public_evidence_ids")), "공개 카드 근거 불일치");
         }
         require(cardRoles.equals(Set.of("pudding","wibee","dooji")), "공개 카드 역할 누락");

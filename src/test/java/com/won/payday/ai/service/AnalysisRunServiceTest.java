@@ -17,6 +17,30 @@ import org.mockito.ArgumentCaptor;
 
 class AnalysisRunServiceTest {
     @Test
+    @DisplayName("의견 재사용은 실행기를 호출하지 않고 모델 비활성 오류는 해당 쌍에만 저장한다")
+    void opinionReuseAndDisabled() {
+        var store = mock(AnalysisRunStore.class);
+        var prompts = mock(V5PromptRegistry.class);
+        var model = mock(V5ModelGateway.class);
+        var workflow = mock(AnalysisWorkflow.class);
+        var id = UUID.randomUUID();
+        var input = new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput("candidate","WIBEE",1,1,0);
+        var lease = new AnalysisRunStore.OpinionLease(1,id,1,UUID.randomUUID(),"candidate","WIBEE",UUID.randomUUID());
+        var entry = new AnalysisOpinionState.Entry("candidate","WIBEE",lease.token(),null,null,null,null,null);
+        when(store.requestOpinion(1,id,"key",input)).thenReturn(new AnalysisRunStore.OpinionStarted(null,lease),
+                new AnalysisRunStore.OpinionStarted(null,null));
+        when(store.opinionWork(lease)).thenReturn(new AnalysisRunStore.OpinionWork(lease,null,null,entry));
+        var service = new AnalysisRunService(store,prompts,Runnable::run,null,workflow,model);
+        assertEquals(true,service.opinion(1,id,"key",input).accepted());
+        assertEquals(false,service.opinion(1,id,"key",input).accepted());
+        var issue = ArgumentCaptor.forClass(Issue.class);
+        verify(store).failOpinion(eq(lease),issue.capture());
+        assertEquals(ErrorCode.AI_DISABLED.getCode(),issue.getValue().code());
+        verifyNoInteractions(model,workflow);
+        verify(store,never()).stop(any(),any(),any());
+    }
+
+    @Test
     @DisplayName("실행기가 요청을 거절하면 중단 처리 후 저장된 상태를 반환한다")
     void returnsStoredStatusOnRejection() {
         var store = mock(AnalysisRunStore.class);

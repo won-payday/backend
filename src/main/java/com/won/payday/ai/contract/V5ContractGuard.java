@@ -104,7 +104,8 @@ public class V5ContractGuard {
         require(roles.equals(ROLES), "후보 역할 누락");
     }
 
-    // 서버의 실제 좌석 배열과 확정된 회의 상태를 비교하는 데 사용한다.
+    /** 12/01 이전 고정 9턴 정규화 fixture 전용. 실제 요청 의견은 V5WireGuard 및 세션 서비스가 검증한다. */
+    @Deprecated(forRemoval = false)
     public void validateMeetingState(Map<String, Object> state) {
         schema.validate("internal/meeting-state", state);
         List<?> seats = (List<?>) state.get("seat_order");
@@ -144,6 +145,8 @@ public class V5ContractGuard {
         }
     }
 
+    /** 과거 숫자 순번 기반 내부 fixture 전용. 실행 경로는 문자열 발언 ID를 사용한다. */
+    @Deprecated(forRemoval = false)
     public void validateSpeechResponse(String stage, Map<String, Object> response, Integer expectedReference,
                                        Set<String> allowedEvidence) {
         require(Set.of("OPEN", "CHALLENGE", "REPLY").contains(stage), "발언 단계 오류");

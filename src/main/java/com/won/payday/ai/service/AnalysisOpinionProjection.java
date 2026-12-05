@@ -49,8 +49,13 @@ final class AnalysisOpinionProjection {
         var topics = topics(target,targetRole,opponent);
         if (reply) topics = topics.stream().filter(t -> t.id().equals(entry.topicId())).toList();
         if (topics.isEmpty()) throw new IllegalStateException("의견 논점 누락");
-        var evidence = topics.stream().map(t -> row("evidence_id",t.id(),"summary",reply?t.reply():t.challenge())).toList();
-        var ids = topics.stream().map(Topic::id).toList();
+        // 반박 근거 ID의 의미를 재반박에서도 바꾸지 않는다. 두 단계의 검증 문장은 별도 ID다.
+        List<Map<String,Object>> evidence = new ArrayList<>();
+        for (var topic : topics) {
+            evidence.add(row("evidence_id",topic.id()+"-challenge","summary",topic.challenge()));
+            if (reply) evidence.add(row("evidence_id",topic.id()+"-reply","summary",topic.reply()));
+        }
+        var ids = evidence.stream().map(e -> (String)e.get("evidence_id")).toList();
         var cards = result.candidates().stream().map(card -> row("plan_ref",card.get("candidateId"),"version",result.version(),
                 "role",wire((String)card.get("role")),"total_new_allocation_krw",card.get("totalNewAllocationKrw"),
                 "items",rows(card.get("lines")).stream().map(line -> row("label",label(line),"amount_krw",line.get("amountKrw"),
@@ -67,7 +72,7 @@ final class AnalysisOpinionProjection {
             var challenge = entry.challenge();
             reference = row("speech_id",challenge.get("messageId"),"turn_no",4,"speaker",wire(opponent),
                     "stage","challenge","text",challenge.get("message"),
-                    "responds_to",((List<?>)challenge.get("replyToMessageIds")).getFirst(),"evidence_ids",List.of(entry.topicId()));
+                    "responds_to",((List<?>)challenge.get("replyToMessageIds")).getFirst(),"evidence_ids",List.of(entry.topicId()+"-challenge"));
             history.add(reference);
         } else reference = history.stream().filter(h -> wire(targetRole).equals(h.get("speaker"))).findFirst().orElseThrow();
         // 현재 쌍에 필요한 3개 발표와 해당 반박만 모델에 전달한다. 전역 REST seq는 저장 시 부여한다.
@@ -77,7 +82,7 @@ final class AnalysisOpinionProjection {
                 "turn_no",history.size()+1,"referenced_speech",reference,"public_cards",cards,
                 "public_evidence",evidence,"public_history",history),Set.copyOf(ids));
         var response = invoke.apply(request);
-        var selected = topics.stream().filter(t -> List.of(t.id()).equals(response.response().get("evidence_ids"))
+        var selected = topics.stream().filter(t -> List.of(t.id()+"-"+stage).equals(response.response().get("evidence_ids"))
                 && Objects.equals(reply?t.reply():t.challenge(),response.response().get("text"))).findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.AI_CALL_FAILED,"공개 의견의 근거와 문장을 검증할 수 없습니다."));
         var frozen = meeting.freeze(request,response,true);
@@ -100,6 +105,13 @@ final class AnalysisOpinionProjection {
                 case "INVESTMENT" -> "계좌 이체와 실제 매수는 구분해야지.";
                 default -> throw new IllegalStateException("공개 의견 항목 오류");
             };
+            // 다른 역할의 선택을 실제로 확인하는 한 가지 관점만 덧붙인다.
+            if ("PUDDING".equals(opponent) && Set.of("EXTRA_DEBT","SAVING","INVESTMENT").contains(category))
+                concern = "이번 주기 생활비 여유도 함께 확인해야지.";
+            if ("WIBEE".equals(opponent) && "INVESTMENT".equals(category))
+                concern = "입금 예정일과 실행 조건도 확인해야지.";
+            if ("DOOJI".equals(opponent) && "EXTRA_CASH".equals(category))
+                concern = "남기는 몫과 저축에 배정한 몫의 차이도 살펴보자.";
             String answer = switch(category) {
                 case "LIVING" -> "이번 주기 지출용 배정이야. 실제 지출을 확인할게.";
                 case "EXTRA_CASH" -> "생활비와 별도로 남기는 몫이야. 다른 배정과 함께 비교할게.";
@@ -111,9 +123,9 @@ final class AnalysisOpinionProjection {
             };
             String focus = label+" "+value+" 배정";
             String challenge = switch(opponent) {
-                case "PUDDING" -> name(owner)+"야, 음... "+focus+"이네. "+concern;
-                case "WIBEE" -> name(owner)+"야, "+focus+"을 짚어볼게. "+concern;
-                case "DOOJI" -> name(owner)+"야, "+focus+"! "+concern;
+                case "PUDDING" -> address(owner)+", 음... "+focus+"이네. "+concern;
+                case "WIBEE" -> address(owner)+", "+focus+"을 짚어볼게. "+concern;
+                case "DOOJI" -> address(owner)+", "+focus+"! "+concern;
                 default -> throw new IllegalStateException("의견 화자 오류");
             };
             String reply = switch(owner) {
@@ -143,11 +155,11 @@ final class AnalysisOpinionProjection {
     }
 
     private static String wire(String role) { return role.toLowerCase(Locale.ROOT); }
-    private static String name(String role) {
+    private static String address(String role) {
         return switch(role) {
-            case "PUDDING" -> "푸딩";
-            case "WIBEE" -> "위비";
-            case "DOOJI" -> "두지";
+            case "PUDDING" -> "푸딩아";
+            case "WIBEE" -> "위비야";
+            case "DOOJI" -> "두지야";
             default -> throw new IllegalStateException("의견 역할 오류");
         };
     }

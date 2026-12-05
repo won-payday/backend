@@ -18,6 +18,15 @@ public final class FinancialPreparationProbe {
                 java.time.OffsetDateTime.parse("2026-11-25T12:00:00+09:00"), java.util.List.of(), java.util.List.of()));
     }
 
+    /** 합성 공개 발언으로 저장 경계만 검증한다. 실제 모델 또는 금융 계산 기대값이 아니다. */
+    public static boolean publishOpinionFixture(AnalysisRunStore store,AnalysisRunStore.OpinionLease lease,
+            String speaker,String stage,String reference,String messageId) {
+        return store.publishOpinion(lease,new AnalysisOpinionProjection.Proposed(
+                V5ReservationProjection.row("speech_id",messageId,"speaker",speaker,"stage",stage,
+                        "responds_to",reference,"text","합성 의견 저장 검증","evidence_ids",List.of("topic-"+stage)),
+                "topic","합성 공개 근거"));
+    }
+
     /** 실제 격리 원천과 계산 규칙에서 두 검산 가능한 선택지를 생성한다. 실제 모델 호출은 없다. */
     public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseVerifiedQuestion(ApplicationContext context,
             AnalysisRunStore store, AnalysisRunStore.Lease lease) {
