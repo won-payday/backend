@@ -475,6 +475,49 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("실제 금융 자료의 두지 추가 입금 질문은 다른 후보와 공통 사실을 보존하고 같은 버전에서 재개한다")
+    void investmentPreferenceResumesOnlyDooji() throws Exception {
+        Customer p01=customer("P01");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray()).required("personas").get(0);
+        var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        long selected=fixture.required("selected").asLong();
+        start(p01,all(p01),"investment-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","investment-onboarding",Map.of(),200);
+        var session=data(send(p01,"/runs","investment-run",Map.of(
+                "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
+        UUID id=UUID.fromString((String)session.get("runId"));
+        var lease=analysisRuns.start(p01.id(),id,"investment-start",new RunInput(0,1L)).lease();
+        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseInvestmentQuestion(context,analysisRuns,lease);
+        assertEquals("LOCAL_PREFERENCE",q.scope());
+        assertEquals("DOOJI",q.askedBy());
+        assertFalse(q.allowDirectAmount());
+        assertEquals(0L,q.choices().getFirst().amountKrw().longValue());
+        long investment=q.choices().getLast().amountKrw().longValue();
+        assertTrue(investment>0 && investment<=fixture.required("discretionary").asLong());
+        var waiting=data(read(p01,"/runs/"+id,200));
+        assertEquals("NEEDS_INPUT",waiting.get("state"));
+        assertFalse(JSON.writeValueAsString(waiting).contains("모델 원문 비공개"));
+        var answer=Map.<String,Object>of("revision",1L,"factPackVersion",1L,"answerType","OPTION",
+                "optionId",q.choices().getLast().optionId(),"globalApplicationConfirmed",false);
+        var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"investment-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
+        assertNotNull(accepted.lease());
+        assertEquals(1L,accepted.lease().revision());
+        assertNull(analysisRuns.checkpoint(lease,null,null));
+        assertNull(analysisRuns.answer(p01.id(),id,q.questionId(),"investment-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer)).lease());
+        var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        assertPreparedAmounts("P01 개인 투자 선호",(Map<String,Object>)payload.get("server_fact_pack"),
+                fixture.required("mandatory").asLong(),fixture.required("discretionary").asLong(),
+                fixture.required("living").asLong());
+        assertEquals(List.of(),payload.get("common_answers"));
+        com.won.payday.ai.service.FinancialPreparationProbe.resumeInvestmentQuestion(context,analysisRuns,accepted.lease(),investment);
+    }
+
+    @Test
     @DisplayName("실제 금융 자료에서 생성한 공통 질문은 현재 버전에서 한 번만 답변하고 새 자료 버전으로 재개한다")
     void verifiedQuestionAnswerResumesAndInvalidatesOldVersion() throws Exception {
         Customer p01=customer("P01"), p02=customer("P02");
