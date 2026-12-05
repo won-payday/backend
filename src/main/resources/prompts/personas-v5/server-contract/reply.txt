@@ -1,5 +1,4 @@
 [REPLY 출력 계약]
-즉답: 60~120자, 비어 있지 않은 3~4줄. responds_to는 바로 앞 태클의 speech_id (turn_no 아님). 공개 근거만 사용한다.
-서버가 지정한 참조만 사용한다.
+재반박: 해당 안에 대한 반박 speech_id를 responds_to에 그대로 사용한다(turn_no 아님). 공백·문장부호·줄바꿈 포함 1~120자, 줄 수 제한 없음. 공개 카드와 공개 근거만 사용하며 고정안은 변경하지 않는다.
 OUTPUT_SCHEMA_JSON:
-{"type":"object","properties":{"text":{"type":"string","minLength":60,"maxLength":120},"responds_to":{"anyOf":[{"type":"string","minLength":1,"maxLength":128},{"type":"integer","minimum":1}]},"evidence_ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":128}}},"required":["text","responds_to","evidence_ids"],"additionalProperties":false}
+{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":120},"responds_to":{"type":"string","minLength":1,"maxLength":128},"evidence_ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":128}}},"required":["text","responds_to","evidence_ids"],"additionalProperties":false}

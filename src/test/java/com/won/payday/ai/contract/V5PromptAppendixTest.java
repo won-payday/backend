@@ -25,7 +25,7 @@ class V5PromptAppendixTest {
             assertEquals(stage,metadata.get("stage"),entry.getKey());
             stages.add(stage);
             List<?> paths = (List<?>) metadata.get("prompt_files");
-            String source = Set.of("challenge","reply").contains(stage) ? "team-source/" : "team-source-1204/";
+            String source = "team-source-1204/";
             assertEquals(List.of("prompts/personas-v5/" + source + entry.getKey() + ".txt",
                     "prompts/personas-v5/server-contract/common.txt",
                     "prompts/personas-v5/server-contract/" + stage + ".txt"),paths);

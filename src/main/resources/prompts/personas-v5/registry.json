@@ -1,6 +1,6 @@
 {
   "contract_version": "5.0.0-review",
-  "source_status": "TEAM_SOURCE_1204_VERIFIED_ANALYSIS_CONTRACT_REVIEW_MEETING_TRANSITION_PENDING",
+  "source_status": "TEAM_SOURCE_1204_VERIFIED_CONTRACT_REVIEW",
   "activation_allowed": false,
   "entries": {
     "common.analyze": {
@@ -55,7 +55,7 @@
       "role": "pudding",
       "stage": "challenge",
       "prompt_files": [
-        "prompts/personas-v5/team-source/pudding.challenge.txt",
+        "prompts/personas-v5/team-source-1204/pudding.challenge.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/challenge.txt"
       ],
@@ -67,7 +67,7 @@
       "role": "pudding",
       "stage": "reply",
       "prompt_files": [
-        "prompts/personas-v5/team-source/pudding.reply.txt",
+        "prompts/personas-v5/team-source-1204/pudding.reply.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/reply.txt"
       ],
@@ -103,7 +103,7 @@
       "role": "wibee",
       "stage": "challenge",
       "prompt_files": [
-        "prompts/personas-v5/team-source/wibee.challenge.txt",
+        "prompts/personas-v5/team-source-1204/wibee.challenge.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/challenge.txt"
       ],
@@ -115,7 +115,7 @@
       "role": "wibee",
       "stage": "reply",
       "prompt_files": [
-        "prompts/personas-v5/team-source/wibee.reply.txt",
+        "prompts/personas-v5/team-source-1204/wibee.reply.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/reply.txt"
       ],
@@ -151,7 +151,7 @@
       "role": "dooji",
       "stage": "challenge",
       "prompt_files": [
-        "prompts/personas-v5/team-source/dooji.challenge.txt",
+        "prompts/personas-v5/team-source-1204/dooji.challenge.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/challenge.txt"
       ],
@@ -163,7 +163,7 @@
       "role": "dooji",
       "stage": "reply",
       "prompt_files": [
-        "prompts/personas-v5/team-source/dooji.reply.txt",
+        "prompts/personas-v5/team-source-1204/dooji.reply.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/reply.txt"
       ],

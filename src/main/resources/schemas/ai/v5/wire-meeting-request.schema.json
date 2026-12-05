@@ -50,7 +50,7 @@
             "turn_no": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 9
+              "maximum": 15
             },
             "referenced_speech": {
               "anyOf": [
@@ -81,7 +81,7 @@
               "items": {
                 "$ref": "wire-public-speech.schema.json"
               },
-              "maxItems": 8
+              "maxItems": 14
             }
           },
           "required": [
@@ -155,11 +155,8 @@
           "payload": {
             "properties": {
               "turn_no": {
-                "enum": [
-                  4,
-                  6,
-                  8
-                ]
+                "minimum": 4,
+                "maximum": 15
               },
               "referenced_speech": {
                 "properties": {
@@ -190,11 +187,8 @@
           "payload": {
             "properties": {
               "turn_no": {
-                "enum": [
-                  5,
-                  7,
-                  9
-                ]
+                "minimum": 4,
+                "maximum": 15
               },
               "referenced_speech": {
                 "properties": {
@@ -202,11 +196,8 @@
                     "const": "challenge"
                   },
                   "turn_no": {
-                    "enum": [
-                      4,
-                      6,
-                      8
-                    ]
+                    "minimum": 4,
+                    "maximum": 14
                   }
                 }
               }
