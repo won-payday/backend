@@ -13,6 +13,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Set;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -34,16 +38,31 @@ class AnalysisWorkflow {
     private final V5MeetingProjection meeting;
     private final AnalysisCandidateVerifier verifier;
 
+    @FunctionalInterface
+    interface CalculationPort {
+        V5Continuation.CalculationStep calculate(Request request, WireResult response, List<Map<String,Object>> previous,
+                                                 Set<String> signatures, int remainingCorrections);
+    }
+    // 역할/단계별 한 작업의 안전 상한. 질문 및 공급자 자체 재시도는 별도다.
+    static final int MAX_CALC_STEPS = 8;
+    static final int CALC_CORRECTIONS = 2;
+
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
-                    Map<String,Long> optionalAccountCaps) {
+                    Map<String,Long> optionalAccountCaps, CalculationPort calculationPort) {
         Prepared {
             optionalAccountCaps = Map.copyOf(optionalAccountCaps);
         }
         Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
-                 Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers) {
-            this(scope, analyze, budget, rules, aliases, existingFunds, answers, Map.of());
+                 Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
+                 Map<String,Long> optionalAccountCaps) {
+            this(scope, analyze, budget, rules, aliases, existingFunds, answers, optionalAccountCaps, null);
         }
+        Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
+                 Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers) {
+            this(scope, analyze, budget, rules, aliases, existingFunds, answers, Map.of(), null);
+        }
+        @Override public String toString() { return "Prepared[redacted]"; }
     }
     record Published(String syncId, long version, OffsetDateTime dataAsOf, List<Map<String,Object>> candidates,
                      List<Map<String,Object>> speeches) {}
@@ -96,7 +115,8 @@ class AnalysisWorkflow {
         Request common = input.analyze();
         var context = object(common.payload().get("context"));
         var serverFacts = object(common.payload().get("server_fact_pack"));
-        var factResponse = call(common, invoke, checkLease);
+        var commonCall = callWithCalculations(input, common, invoke, checkLease);
+        var factResponse = commonCall.response();
         require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
         var facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
 
@@ -105,7 +125,7 @@ class AnalysisWorkflow {
         for (var candidate : draft.validated()) {
             completed.put((String) object(candidate.get("candidate")).get("agent_type"), candidate);
         }
-        var calculations = rows(common.payload().get("calculation_results"));
+        var calculations = commonCall.calculations();
         var registered = calculations.stream().map(c -> c.get("calculation_id")).collect(java.util.stream.Collectors.toSet());
         for (Rule rule : input.rules()) {
             var refs = strings(rule.option().get("calculation_refs"));
@@ -119,7 +139,8 @@ class AnalysisWorkflow {
                 var request = assembler.prepare(scope, role, context, facts, input.answers(),
                         calculations, null, common.evidenceIds());
                 checkLease.run();
-                responses.submit(() -> callChecked(request, invoke));
+                // 각 역할의 추가 CALC 결과는 이 역할 요청 안에서만 유지한다.
+                responses.submit(() -> callWithCalculations(input, request, invoke, checkLease).response());
             }
             for (int i = 0; i < missing.size(); i++) {
                 WireResult proposal;
@@ -146,6 +167,38 @@ class AnalysisWorkflow {
         }
         if (failed != null) throw failed;
         return SEATS.stream().map(completed::get).toList();
+    }
+
+    record CompletedCall(WireResult response, List<Map<String,Object>> calculations) {}
+
+    /** 같은 run/version/role/stage에 서버 계산 결과를 누적하고 동일 프롬프트를 재호출한다. */
+    CompletedCall callWithCalculations(Prepared input, Request initial, Function<Request,WireResult> invoke,
+                                       Runnable checkLease) {
+        var request = initial;
+        var results = rows(initial.payload().get("calculation_results"));
+        Set<String> seen = Set.of();
+        int corrections = CALC_CORRECTIONS;
+        for (int count = 0; ; count++) {
+            var response = call(request, invoke, checkLease);
+            String type = (String)response.response().get("type");
+            if ("BLOCKED".equals(type))
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "검증 자료를 확보할 수 없습니다.");
+            if (!"CALC".equals(type)) return new CompletedCall(response, results);
+            if (input.calculationPort() == null)
+                throw new IllegalStateException("서버 CALC 재개 경로 누락");
+            if (count >= MAX_CALC_STEPS)
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 요청 한도에 도달했습니다.");
+            var step = input.calculationPort().calculate(request,response,results,seen,corrections);
+            if (step.action() == V5Continuation.CalculationAction.BLOCKED)
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 조건을 확인할 수 없습니다.");
+            results = step.calculations();
+            seen = step.seenSignatures();
+            corrections = step.remainingCorrections();
+            var payload = new LinkedHashMap<>(request.payload());
+            payload.put("calculation_results",results);
+            // 서버 원본 fact_pack/답변/옵션은 변경하지 않는다. 모든 재호출도 같은 요청 스키마를 검증한다.
+            request = assembler.checked(initial.key(),input.scope(),payload,initial.evidenceIds());
+        }
     }
 
     private static WireResult call(Request request, Function<Request,WireResult> invoke, Runnable checkLease) {

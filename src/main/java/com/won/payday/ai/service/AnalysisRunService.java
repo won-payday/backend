@@ -84,7 +84,10 @@ public class AnalysisRunService implements AnalysisRunCommands {
             var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
                     request -> model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds()),
                     () -> {
-                        if (store.work(current.get()) == null) throw new LeaseLost();
+                        // 병렬 PREPARE의 재호출과 조정 작업의 체크포인트가 같은 lease 갱신과 경쟁하지 않게 한다.
+                        synchronized (current) {
+                            if (store.work(current.get()) == null) throw new LeaseLost();
+                        }
                     },
                     draft -> {
                         if (!renew(current, saved, draft)) throw new LeaseLost();
@@ -108,10 +111,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
 
     private boolean renew(AtomicReference<AnalysisRunStore.Lease> current, V5References.Saved aliases,
                           AnalysisWorkflow.Draft draft) {
-        var next = store.checkpoint(current.get(), aliases, draft);
-        if (next == null) return false;
-        current.set(next);
-        return true;
+        synchronized (current) {
+            var next = store.checkpoint(current.get(), aliases, draft);
+            if (next == null) return false;
+            current.set(next);
+            return true;
+        }
     }
 
     private static final class LeaseLost extends RuntimeException {}
