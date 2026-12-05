@@ -517,6 +517,22 @@ class MockMydataPostgresIntegrationTest {
     @Test
     @DisplayName("두지 절감 답변은 실제 원천에서 별도 전망을 재계산하고 다른 두 후보를 보존한다")
     void reductionPreferenceKeepsCommonFacts() throws Exception {
+        assertReductionPreference("REDUCE");
+    }
+
+    @Test
+    @DisplayName("두지 평균 유지 답변은 절감 문맥과 조건부 후보 없이 공통 규칙으로 재개한다")
+    void reductionMaintainKeepsCommonFacts() throws Exception {
+        assertReductionPreference("MAINTAIN");
+    }
+
+    @Test
+    @DisplayName("두지 절감 질문 건너뛰기는 답변 기록을 보존하고 공통 규칙으로 재개한다")
+    void reductionSkipKeepsCommonFacts() throws Exception {
+        assertReductionPreference("SKIP");
+    }
+
+    private void assertReductionPreference(String mode) throws Exception {
         Customer p01=customer("P01");
         var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
                 .getContentAsByteArray()).required("personas").get(0);
@@ -525,9 +541,18 @@ class MockMydataPostgresIntegrationTest {
         var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
                 .getContentAsByteArray()).required("p01ReservationInputs");
         var history=policy.required("completedVariableKrw");
+        long minimum=java.util.stream.StreamSupport.stream(history.spliterator(),false)
+                .mapToLong(n->n.asLong()).min().orElseThrow();
+        long baseline=policy.required("baselineKrw").asLong();
+        // 기존 정상 Seed 원천은 3주기 각각 20만원. 정책 예제의 배열 순서와 분리한다.
+        long normalVariable=200_000L;
         String[] keys={"P01-202609-VAR","P01-202610-VAR","P01-202611-VAR"};
         // 기존 정책 예제만 격리 트랜잭션에서 사용하고 정상 시연 Seed는 변경하지 않는다.
         for(int i=0;i<keys.length;i++) {
+            assertEquals(normalVariable,jdbc.queryForObject("""
+                    SELECT t.amount FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                    WHERE a.user_id=? AND t.source_row_key=?
+                    """,Long.class,p01.id(),keys[i]));
             assertEquals(1,jdbc.update("""
                     UPDATE bank_transaction t SET amount=? FROM bank_account a
                     WHERE t.account_id=a.id AND a.user_id=? AND t.source_row_key=?
@@ -545,22 +570,31 @@ class MockMydataPostgresIntegrationTest {
         var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseReductionQuestion(context,analysisRuns,lease);
         assertEquals("LOCAL_PREFERENCE",q.scope());
         assertEquals("DOOJI",q.askedBy());
-        assertEquals(history.get(0).asLong(),q.choices().getFirst().amountKrw().longValue());
-        assertEquals(policy.required("baselineKrw").asLong(),q.choices().getLast().amountKrw().longValue());
-        var answer=Map.<String,Object>of("revision",1L,"factPackVersion",1L,"answerType","OPTION",
-                "optionId",q.choices().getFirst().optionId(),"globalApplicationConfirmed",false);
+        assertEquals(2,q.choices().size());
+        assertEquals(minimum,q.choices().getFirst().amountKrw().longValue());
+        assertEquals(baseline,q.choices().getLast().amountKrw().longValue());
+        assertFalse(q.allowDirectAmount());
+        boolean reduced="REDUCE".equals(mode);
+        Long expectedAnswer="SKIP".equals(mode)?null:Long.valueOf(reduced?minimum:baseline);
+        var answer=new java.util.LinkedHashMap<String,Object>();
+        answer.put("revision",1L);answer.put("factPackVersion",1L);
+        answer.put("answerType",expectedAnswer==null?"SKIP":"OPTION");
+        answer.put("globalApplicationConfirmed",false);
+        if(expectedAnswer!=null) answer.put("optionId",q.choices().stream()
+                .filter(choice->expectedAnswer.equals(choice.amountKrw())).findFirst().orElseThrow().optionId());
         var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"reduction-answer",
                 com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
         assertEquals(1L,accepted.lease().revision());
         // TODO: 기대값 팀 확인 필요 — 조건부 절감의 별도 독립 시나리오 및 기대값은 #58에서 확정한다.
-        long commonLiving=fixture.required("living").asLong()-history.get(0).asLong()+policy.required("baselineKrw").asLong();
+        long commonLiving=fixture.required("living").asLong()-normalVariable+baseline;
+        long reducedLiving=fixture.required("living").asLong()-normalVariable+minimum;
         long commonMandatory=fixture.required("mandatory").asLong()-fixture.required("living").asLong()+commonLiving;
         var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
         assertPreparedAmounts("P01 공통 유지",(Map<String,Object>)payload.get("server_fact_pack"),
                 commonMandatory,selected-commonMandatory,commonLiving);
         assertEquals(List.of(),payload.get("common_answers"));
         com.won.payday.ai.service.FinancialPreparationProbe.resumeReductionQuestion(context,analysisRuns,accepted.lease(),
-                fixture.required("living").asLong(),commonLiving);
+                reduced?reducedLiving:commonLiving,commonLiving,reduced,expectedAnswer);
     }
 
     @Test

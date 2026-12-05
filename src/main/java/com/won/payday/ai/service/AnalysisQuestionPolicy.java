@@ -234,14 +234,15 @@ final class AnalysisQuestionPolicy {
 
     static Map<String,Object> localContext(String role,Map<String,Object> context,List<V5InputProjection.ScopedAnswer> answers) {
         var constraints=new ArrayList<Map<String,Object>>();
-        for (var answer:answers) if (role.equals(answer.owner()) && answer.answer().get("answer")!=null) {
+        // 절감 질문은 DoojiReductionQuestion이 선택 상태를 검증해 전용 로컬 문맥을 구성한다.
+        // 기본 평균 유지/SKIP은 개인 답변 자체만 보존하고 로컬 제약을 만들지 않는다.
+        for (var answer:answers) if (role.equals(answer.owner()) && answer.answer().get("answer")!=null
+                && !DoojiReductionQuestion.TOPIC.equals(answer.question().get("context"))) {
             constraints.add(row("constraint_id",answer.question().get("question_id"),"scope","LOCAL",
                     "owner_agent",role,"scenario_id",null,"description",
                     RoleAllocationQuestion.supported(answer.question().get("context"))
                             ? RoleAllocationQuestion.description(answer)
-                            : DoojiReductionQuestion.TOPIC.equals(answer.question().get("context"))
-                                ? "선택한 변동생활비 전제를 두지의 안에만 적용합니다."
-                                : label(integer(answer.answer().get("answer")))+"을 이 역할의 안에만 적용합니다.",
+                            : label(integer(answer.answer().get("answer")))+"을 이 역할의 안에만 적용합니다.",
                     "evidence_refs",answer.question().get("evidence_ids")));
         }
         if (constraints.isEmpty()) return null;

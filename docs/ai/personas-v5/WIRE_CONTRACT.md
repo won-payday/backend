@@ -54,4 +54,4 @@
 
 ### 두지 조건부 소비 절감 (#108)
 - `local_variable_living_krw`: `dooji.prepare` 전용 `local_preference`, 완료 3주기의 관측 최저값과 기본 평균값을 원화 정수 두 개로 비교. 해당 역할에 개인 답변이 있거나 공통 확인값(0 포함)이 있으면 미지원. 기사용·예정 지출 하한, 의무 및 전체 원금 유지.
-- `local_context`의 `dooji_reduction`은 선택 전 비교용이며 절감 OPTION 선택 후에만 독립 Java 전망·옵션으로 해당 역할 PLAN/CALC 검증. 유지 및 SKIP(null)은 공통 옵션. 공통 FACT_PACK, 다른 역할 후보 및 계산 체크포인트는 보존한다. 서버 고정 전제를 공개 후보에 표시한다. `amountKrw`는 전체 변동생활비이며 남은 생활비가 아니다. OPTION/SKIP만, 직접 금액 금지. 역할별 개인 질문 최대 하나. 실행 전 재검증 #22/#91/#57/#92, 실제 모델/FE/DEV 및 독립 검산 #58/#68.
+- `local_context`의 `dooji_reduction`은 선택 전 비교용이며 절감 OPTION 선택 후에만 독립 Java 전망·옵션으로 해당 역할 PLAN/CALC 검증. 유지 및 SKIP(null)은 공통 옵션과 공통 계산만 사용하고 `local_context=null`로 재개한다. 해당 역할의 `private_answers`에는 유지 선택값 또는 SKIP의 null을 보존한다. 공통 FACT_PACK, 다른 역할 후보 및 계산 체크포인트는 보존한다. 서버 고정 전제를 공개 후보에 표시한다. `amountKrw`는 전체 변동생활비이며 남은 생활비가 아니다. OPTION/SKIP만, 직접 금액 금지. 역할별 개인 질문 최대 하나. 실행 전 재검증 #22/#91/#57/#92, 실제 모델/FE/DEV 및 독립 검산 #58/#68.
