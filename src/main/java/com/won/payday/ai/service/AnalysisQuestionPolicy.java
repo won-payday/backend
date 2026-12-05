@@ -39,6 +39,8 @@ final class AnalysisQuestionPolicy {
         var proposed = object(reply.response().get("payload"));
         if(VariableSpendingQuestion.TOPIC.equals(proposed.get("context")))
             return VariableSpendingQuestion.accept(guard,input,request,reply,syncId);
+        if(DoojiReductionQuestion.TOPIC.equals(proposed.get("context")))
+            return DoojiReductionQuestion.accept(guard,input,request,reply,syncId);
         if(RoleAllocationQuestion.supported(proposed.get("context")))
             return RoleAllocationQuestion.accept(guard,input,request,reply,syncId);
         boolean global = "global_constraint".equals(proposed.get("scope"));
@@ -47,7 +49,8 @@ final class AnalysisQuestionPolicy {
             throw invalid();
         // 서로 다른 금액/날짜 개인 선호를 조합하는 경로는 아직 검산하지 않는다.
         if(local && input.answers().stream().anyMatch(a->reply.role().equals(a.owner())
-                && RoleAllocationQuestion.supported(a.question().get("context")))) throw invalid();
+                && (RoleAllocationQuestion.supported(a.question().get("context"))
+                        || DoojiReductionQuestion.TOPIC.equals(a.question().get("context"))))) throw invalid();
         // 같은 주제의 공통 조건이 확정되었거나 같은 범위를 이미 답했으면 반복 질문 금지.
         if (input.answers().stream().anyMatch(a -> TOPIC.equals(a.question().get("context"))
                 && (global && a.owner() == null || local && (Objects.equals(a.owner(), reply.role())
@@ -167,6 +170,13 @@ final class AnalysisQuestionPolicy {
             Map<String,Object> context,List<AnalysisCandidateVerifier.Rule> rules,Map<String,Map<String,Object>> funds,
             Map<String,Long> caps,Set<String> evidence,long budget,List<Map<String,Object>> observedChoices,
             List<Map<String,Object>> quotes,List<Map<String,Object>> calculations) {
+        return restore(state,scope,context,rules,funds,caps,evidence,budget,observedChoices,quotes,calculations,null);
+    }
+
+    static List<V5InputProjection.ScopedAnswer> restore(AnalysisQuestionState state,V5RequestAssembler.Scope scope,
+            Map<String,Object> context,List<AnalysisCandidateVerifier.Rule> rules,Map<String,Map<String,Object>> funds,
+            Map<String,Long> caps,Set<String> evidence,long budget,List<Map<String,Object>> observedChoices,
+            List<Map<String,Object>> quotes,List<Map<String,Object>> calculations,DoojiReductionQuestion.Offer reduction) {
         if (state.answers().isEmpty()) return List.of();
         var guard = new V5WireGuard(new com.won.payday.ai.contract.V5JsonSchemaValidator());
         var proofs=feasible(guard,scope,context,rules,funds,caps,evidence,budget);
@@ -176,6 +186,12 @@ final class AnalysisQuestionPolicy {
             if(VariableSpendingQuestion.TOPIC.equals(pending.wireQuestion().get("context"))) {
                 VariableSpendingQuestion.validateDecision(decision,scope,observedChoices,evidence);
                 answers.add(new V5InputProjection.ScopedAnswer(scope.runId().toString(),scope.dataVersion(),null,
+                        pending.wireQuestion(),decision.wireAnswer()));
+                continue;
+            }
+            if(DoojiReductionQuestion.TOPIC.equals(pending.wireQuestion().get("context"))) {
+                DoojiReductionQuestion.validateDecision(guard,decision,scope,reduction,answers);
+                answers.add(new V5InputProjection.ScopedAnswer(scope.runId().toString(),scope.dataVersion(),"dooji",
                         pending.wireQuestion(),decision.wireAnswer()));
                 continue;
             }
@@ -218,7 +234,10 @@ final class AnalysisQuestionPolicy {
 
     static Map<String,Object> localContext(String role,Map<String,Object> context,List<V5InputProjection.ScopedAnswer> answers) {
         var constraints=new ArrayList<Map<String,Object>>();
-        for (var answer:answers) if (role.equals(answer.owner()) && answer.answer().get("answer")!=null) {
+        // 절감 질문은 DoojiReductionQuestion이 선택 상태를 검증해 전용 로컬 문맥을 구성한다.
+        // 기본 평균 유지/SKIP은 개인 답변 자체만 보존하고 로컬 제약을 만들지 않는다.
+        for (var answer:answers) if (role.equals(answer.owner()) && answer.answer().get("answer")!=null
+                && !DoojiReductionQuestion.TOPIC.equals(answer.question().get("context"))) {
             constraints.add(row("constraint_id",answer.question().get("question_id"),"scope","LOCAL",
                     "owner_agent",role,"scenario_id",null,"description",
                     RoleAllocationQuestion.supported(answer.question().get("context"))

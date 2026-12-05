@@ -320,6 +320,8 @@ class MockMydataPostgresIntegrationTest {
             var cash=(Map<?,?>)result.analyzePayload().get("cashflow");
             assertEquals(List.of(),cash.get("variable_plan_choices"),
                     persona+" 정상 Seed에 평균/최대 공통 소비계획 질문 없음");
+            assertTrue(result.preparePayloads().stream().allMatch(request->request.get("local_context")==null),
+                    persona+" 정상 Seed에서 두지 조건부 절감 시나리오 없음");
             // P01은 같은 원금의 두 모의 견적이 있어도 만기일·최소 부분상환금 미확인으로
             // 추가 상환 옵션을 생성할 수 없다. 원천 견적을 이용한 질문 제안도 서버에서 거절해야 한다.
             if("P01".equals(persona)) {
@@ -510,6 +512,89 @@ class MockMydataPostgresIntegrationTest {
             assertEquals(common,rolePayload.get("common_answers"));
             assertEquals(List.of(),rolePayload.get("private_answers"));
         }
+    }
+
+    @Test
+    @DisplayName("두지 절감 답변은 실제 원천에서 별도 전망을 재계산하고 다른 두 후보를 보존한다")
+    void reductionPreferenceKeepsCommonFacts() throws Exception {
+        assertReductionPreference("REDUCE");
+    }
+
+    @Test
+    @DisplayName("두지 평균 유지 답변은 절감 문맥과 조건부 후보 없이 공통 규칙으로 재개한다")
+    void reductionMaintainKeepsCommonFacts() throws Exception {
+        assertReductionPreference("MAINTAIN");
+    }
+
+    @Test
+    @DisplayName("두지 절감 질문 건너뛰기는 답변 기록을 보존하고 공통 규칙으로 재개한다")
+    void reductionSkipKeepsCommonFacts() throws Exception {
+        assertReductionPreference("SKIP");
+    }
+
+    private void assertReductionPreference(String mode) throws Exception {
+        Customer p01=customer("P01");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray()).required("personas").get(0);
+        var policy=JSON.readTree(new ClassPathResource("fixtures/verification/policy/cashflow-mean-max-v1.json")
+                .getContentAsByteArray());
+        var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        var history=policy.required("completedVariableKrw");
+        long minimum=java.util.stream.StreamSupport.stream(history.spliterator(),false)
+                .mapToLong(n->n.asLong()).min().orElseThrow();
+        long baseline=policy.required("baselineKrw").asLong();
+        // 기존 정상 Seed 원천은 3주기 각각 20만원. 정책 예제의 배열 순서와 분리한다.
+        long normalVariable=200_000L;
+        String[] keys={"P01-202609-VAR","P01-202610-VAR","P01-202611-VAR"};
+        // 기존 정책 예제만 격리 트랜잭션에서 사용하고 정상 시연 Seed는 변경하지 않는다.
+        for(int i=0;i<keys.length;i++) {
+            assertEquals(normalVariable,jdbc.queryForObject("""
+                    SELECT t.amount FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                    WHERE a.user_id=? AND t.source_row_key=?
+                    """,Long.class,p01.id(),keys[i]));
+            assertEquals(1,jdbc.update("""
+                    UPDATE bank_transaction t SET amount=? FROM bank_account a
+                    WHERE t.account_id=a.id AND a.user_id=? AND t.source_row_key=?
+                    """,history.get(i).asLong(),p01.id(),keys[i]));
+        }
+        em.clear();
+        long selected=fixture.required("selected").asLong();
+        start(p01,all(p01),"reduction-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","reduction-onboarding",Map.of(),200);
+        var session=data(send(p01,"/runs","reduction-run",Map.of(
+                "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
+        UUID id=UUID.fromString((String)session.get("runId"));
+        var lease=analysisRuns.start(p01.id(),id,"reduction-start",new RunInput(0,1L)).lease();
+        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseReductionQuestion(context,analysisRuns,lease);
+        assertEquals("LOCAL_PREFERENCE",q.scope());
+        assertEquals("DOOJI",q.askedBy());
+        assertEquals(2,q.choices().size());
+        assertEquals(minimum,q.choices().getFirst().amountKrw().longValue());
+        assertEquals(baseline,q.choices().getLast().amountKrw().longValue());
+        assertFalse(q.allowDirectAmount());
+        boolean reduced="REDUCE".equals(mode);
+        Long expectedAnswer="SKIP".equals(mode)?null:Long.valueOf(reduced?minimum:baseline);
+        var answer=new java.util.LinkedHashMap<String,Object>();
+        answer.put("revision",1L);answer.put("factPackVersion",1L);
+        answer.put("answerType",expectedAnswer==null?"SKIP":"OPTION");
+        answer.put("globalApplicationConfirmed",false);
+        if(expectedAnswer!=null) answer.put("optionId",q.choices().stream()
+                .filter(choice->expectedAnswer.equals(choice.amountKrw())).findFirst().orElseThrow().optionId());
+        var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"reduction-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
+        assertEquals(1L,accepted.lease().revision());
+        // TODO: 기대값 팀 확인 필요 — 조건부 절감의 별도 독립 시나리오 및 기대값은 #58에서 확정한다.
+        long commonLiving=fixture.required("living").asLong()-normalVariable+baseline;
+        long reducedLiving=fixture.required("living").asLong()-normalVariable+minimum;
+        long commonMandatory=fixture.required("mandatory").asLong()-fixture.required("living").asLong()+commonLiving;
+        var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        assertPreparedAmounts("P01 공통 유지",(Map<String,Object>)payload.get("server_fact_pack"),
+                commonMandatory,selected-commonMandatory,commonLiving);
+        assertEquals(List.of(),payload.get("common_answers"));
+        com.won.payday.ai.service.FinancialPreparationProbe.resumeReductionQuestion(context,analysisRuns,accepted.lease(),
+                reduced?reducedLiving:commonLiving,commonLiving,reduced,expectedAnswer);
     }
 
     @Test

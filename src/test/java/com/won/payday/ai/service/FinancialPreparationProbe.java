@@ -140,11 +140,125 @@ public final class FinancialPreparationProbe {
         org.junit.jupiter.api.Assertions.assertEquals(input.budget(),AnalysisCandidateVerifier.amount(candidate.get("total_new_allocation_krw")));
     }
 
+    /** 공통 평균의 후보와 별도로 두지 절감 전망을 제시하고 다른 두 후보는 실제 체크포인트에 보존한다. */
+    public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseReductionQuestion(ApplicationContext context,
+            AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var offer=java.util.Objects.requireNonNull(input.reduction(),"검산된 역할 절감 시나리오 필요");
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        var waiting=org.junit.jupiter.api.Assertions.assertThrows(AnalysisQuestionState.Waiting.class,
+                ()->context.getBean(AnalysisWorkflow.class).run(input,loaded.syncId(),null,request->{
+                    if("common.analyze".equals(request.key()))
+                        return new V5ModelGateway.WireResult("common","common","analyze",
+                                V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
+                    if("dooji.prepare".equals(request.key())) {
+                        org.junit.jupiter.api.Assertions.assertNotNull(request.payload().get("local_context"));
+                        return new V5ModelGateway.WireResult("reduction-question","dooji","prepare",
+                            V5ReservationProjection.row("type","QUESTION","payload",V5ReservationProjection.row(
+                                "question_id","model-only","context",DoojiReductionQuestion.TOPIC,
+                                "question","모델 원문 비공개","scope","local_preference","choices",offer.choices(),
+                                "evidence_ids",offer.evidence())));
+                    }
+                    org.junit.jupiter.api.Assertions.assertNull(request.payload().get("local_context"));
+                    return testPlan(input,request.key().split("\\.")[0],null);
+                },()->{},draft->current.set(java.util.Objects.requireNonNull(
+                        store.checkpoint(current.get(),loaded.aliases(),draft)))));
+        org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(current.get(),loaded.syncId(),loaded.aliases(),waiting.pending()));
+        return waiting.pending().question();
+    }
+
+    public static void resumeReductionQuestion(ApplicationContext context,AnalysisRunStore store,
+            AnalysisRunStore.Lease lease,long expectedLiving,long expectedCommonLiving,
+            boolean reduced,Long expectedAnswer) {
+        var work=store.work(lease);var before=java.util.Objects.requireNonNull(work.meeting());
+        org.junit.jupiter.api.Assertions.assertTrue(before.commonAccepted());
+        var commonCheckpoint=java.util.Objects.requireNonNull(before.calculations().get("common.analyze"));
+        org.junit.jupiter.api.Assertions.assertEquals(2,before.validated().size());
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var available=java.util.Objects.requireNonNull(input.reduction(),"답변 복원용 비교 전망 필요");
+        var offer=DoojiReductionQuestion.selected(input,"dooji");
+        if(reduced) org.junit.jupiter.api.Assertions.assertSame(available,offer);
+        else org.junit.jupiter.api.Assertions.assertNull(offer,"유지/SKIP은 절감 시나리오 미선택");
+        for(String role:List.of("pudding","wibee","common"))
+            org.junit.jupiter.api.Assertions.assertNull(DoojiReductionQuestion.selected(input,role));
+        var commonResults=AnalysisCalcCheckpoint.restore(input.analyze(),commonCheckpoint);
+        var commonContext=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var schema=new com.won.payday.ai.contract.V5JsonSchemaValidator();
+        if(!reduced) {
+            // 절감 선택이 아닌 경우 실제 공통 검증기는 절감안의 고정 생활비 금액을 허용하지 않는다.
+            var localPlan=testPlan(input.budget(),available.options().rules(),"dooji",null);
+            var error=org.junit.jupiter.api.Assertions.assertThrows(com.won.payday.global.exception.BusinessException.class,
+                    ()->context.getBean(AnalysisCandidateVerifier.class).verify(input.scope(),"dooji",commonContext,
+                            localPlan.response(),input.budget(),input.rules(),input.analyze().evidenceIds(),
+                            input.existingFunds(),input.optionalAccountCaps()));
+            org.junit.jupiter.api.Assertions.assertEquals(com.won.payday.global.exception.ErrorCode.INVALID_INPUT,error.getErrorCode());
+        }
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        class BeforeMeeting extends RuntimeException {}
+        org.junit.jupiter.api.Assertions.assertThrows(BeforeMeeting.class,()->context.getBean(AnalysisWorkflow.class)
+                .run(input,loaded.syncId(),before,request->{
+                    if(request.key().endsWith(".open"))throw new BeforeMeeting();
+                    org.junit.jupiter.api.Assertions.assertEquals("dooji.prepare",request.key());
+                    var answers=AnalysisCandidateVerifier.rows(request.payload().get("private_answers"));
+                    org.junit.jupiter.api.Assertions.assertEquals(1,answers.size(),"개인 답변 및 SKIP 기록 보존");
+                    Object value=answers.getFirst().get("answer");
+                    org.junit.jupiter.api.Assertions.assertEquals(expectedAnswer,
+                            value==null?null:Long.valueOf(AnalysisCandidateVerifier.amount(value)));
+                    var facts=V5RequestAssembler.object(V5RequestAssembler.object(request.payload().get("fact_pack")).get("facts"));
+                    org.junit.jupiter.api.Assertions.assertEquals(expectedCommonLiving,
+                            AnalysisCandidateVerifier.amount(facts.get("baseline_cash_need_krw")));
+                    if(reduced) {
+                        org.junit.jupiter.api.Assertions.assertNotNull(request.payload().get("local_context"));
+                        return testPlan(input.budget(),offer.options().rules(),"dooji",null);
+                    }
+                    org.junit.jupiter.api.Assertions.assertNull(request.payload().get("local_context"),"유지/SKIP은 로컬 제약 없음");
+                    // 숫자 표현 타입 차이는 JSON 값으로 정규화하되 계산 ID/내용/순서까지 대조한다.
+                    org.junit.jupiter.api.Assertions.assertEquals(
+                            schema.readObject(schema.writeJson(Map.of("results",commonResults))),
+                            schema.readObject(schema.writeJson(Map.of("results",request.payload().get("calculation_results")))),
+                            "공통 계산만 전달");
+                    return testPlan(input,"dooji",null);
+                },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft)))));
+        var after=store.work(current.get()).meeting();
+        org.junit.jupiter.api.Assertions.assertTrue(after.commonAccepted());
+        org.junit.jupiter.api.Assertions.assertEquals(commonCheckpoint,after.calculations().get("common.analyze"));
+        org.junit.jupiter.api.Assertions.assertEquals(3,after.validated().size());
+        org.junit.jupiter.api.Assertions.assertEquals(before.validated(),after.validated().subList(0,2));
+        var checked=after.validated().getLast();
+        var candidate=V5RequestAssembler.object(checked.get("candidate"));
+        if(reduced) {
+            org.junit.jupiter.api.Assertions.assertEquals("dooji_reduction",candidate.get("scenario_id"));
+            org.junit.jupiter.api.Assertions.assertFalse(AnalysisCandidateVerifier.strings(candidate.get("conditions")).isEmpty());
+        } else {
+            org.junit.jupiter.api.Assertions.assertNull(candidate.get("scenario_id"));
+            org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.strings(candidate.get("conditions")).isEmpty());
+        }
+        var items=AnalysisCandidateVerifier.rows(candidate.get("items"));
+        org.junit.jupiter.api.Assertions.assertEquals(expectedLiving,items.stream().filter(i->"LIVING_RESERVE".equals(i.get("purpose")))
+                .mapToLong(i->AnalysisCandidateVerifier.amount(i.get("new_allocation_krw"))).sum());
+        org.junit.jupiter.api.Assertions.assertEquals(input.budget(),AnalysisCandidateVerifier.amount(candidate.get("total_new_allocation_krw")));
+        var publicCard=AnalysisCandidateVerifier.publicCard(checked,input.scope().asOf()
+                .atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul")).toLocalDate());
+        var livingLines=AnalysisCandidateVerifier.rows(publicCard.get("lines")).stream()
+                .filter(line->"LIVING".equals(line.get("category"))).toList();
+        org.junit.jupiter.api.Assertions.assertFalse(livingLines.isEmpty());
+        org.junit.jupiter.api.Assertions.assertTrue(livingLines.stream().allMatch(line->
+                (reduced?"CONDITIONAL":"CONFIRMED").equals(line.get("certainty"))),"API-16 생활비 조건부 표시 경계");
+        org.junit.jupiter.api.Assertions.assertEquals(candidate.get("conditions"),publicCard.get("premises"));
+    }
+
     private static V5ModelGateway.WireResult testPlan(AnalysisWorkflow.Prepared input,String role,
             AnalysisCandidateVerifier.Rule optional) {
+        return testPlan(input.budget(),input.rules(),role,optional);
+    }
+
+    private static V5ModelGateway.WireResult testPlan(long budget,List<AnalysisCandidateVerifier.Rule> rules,String role,
+            AnalysisCandidateVerifier.Rule optional) {
         var items=new java.util.ArrayList<Map<String,Object>>();
-        long remaining=input.budget();
-        for(var rule:input.rules()) if(rule.required() && rule.limits()!=null) {
+        long remaining=budget;
+        for(var rule:rules) if(rule.required() && rule.limits()!=null) {
             long value=rule.limits().minKrw();
             items.add(testItem(rule,value));
             remaining=Math.subtractExact(remaining,value);
@@ -154,7 +268,7 @@ public final class FinancialPreparationProbe {
             remaining=Math.subtractExact(remaining,optional.limits().maxKrw());
         }
         if(remaining>0) {
-            var cash=input.rules().stream().filter(r->!r.required() && r.limits()!=null
+            var cash=rules.stream().filter(r->!r.required() && r.limits()!=null
                     && "EXTRA_CASH_RESERVE".equals(r.limits().category())).findFirst().orElseThrow();
             items.add(testItem(cash,remaining));
         }
@@ -180,8 +294,8 @@ public final class FinancialPreparationProbe {
         var facts=V5RequestAssembler.object(payload.get("server_fact_pack"));
         return AnalysisWorkflow.SEATS.stream().map(role->context.getBean(V5RequestAssembler.class).prepare(
                 prepared.scope(),role,fields,facts,prepared.answers(),
-                AnalysisCandidateVerifier.rows(payload.get("calculation_results")),
-                AnalysisQuestionPolicy.localContext(role,fields,prepared.answers()),prepared.analyze().evidenceIds()).payload()).toList();
+                DoojiReductionQuestion.calculations(prepared,role,AnalysisCandidateVerifier.rows(payload.get("calculation_results"))),
+                DoojiReductionQuestion.localContext(prepared,role,fields),prepared.analyze().evidenceIds()).payload()).toList();
     }
 
     /** 실제 Java CASHFLOW 결과를 세션에 저장한다. 모델 호출 대신 검산 요청 형식만 합성한다. */
@@ -303,8 +417,8 @@ public final class FinancialPreparationProbe {
         var payload = prepared == null ? null : prepared.analyze().payload();
         var rolePayloads = prepared == null ? List.<Map<String,Object>>of() : AnalysisWorkflow.SEATS.stream()
                 .map(role -> context.getBean(V5RequestAssembler.class).prepare(prepared.scope(), role, contextFields, fact,
-                        prepared.answers(), AnalysisCandidateVerifier.rows(payload.get("calculation_results")),
-                        null, prepared.analyze().evidenceIds()).payload()).toList();
+                        prepared.answers(), DoojiReductionQuestion.calculations(prepared,role,AnalysisCandidateVerifier.rows(payload.get("calculation_results"))),
+                        DoojiReductionQuestion.localContext(prepared,role,contextFields), prepared.analyze().evidenceIds()).payload()).toList();
         return new Result(fact, result.shortfall() == null ? null : result.shortfall().amountKrw(), nextPaydayOffset,
                 payload, rolePayloads);
     }
