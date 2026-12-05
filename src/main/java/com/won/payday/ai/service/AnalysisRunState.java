@@ -36,6 +36,11 @@ record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> creat
                 aliases, published, meeting, questions);
     }
 
+    AnalysisRunState retryFailedCalculations() {
+        return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, setupInvalidated,
+                aliases, published, meeting == null ? null : meeting.retryFailedCalculations(), questions);
+    }
+
     AnalysisRunState withResult(V5References.Saved saved, AnalysisWorkflow.Published result) {
         return new AnalysisRunState(input, snapshotId, createReceipts, startReceipts, null, setupInvalidated,
                 saved, result, meeting, questions);
