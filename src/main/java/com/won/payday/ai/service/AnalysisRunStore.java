@@ -250,14 +250,14 @@ public class AnalysisRunStore {
         var time = now();
         requireLive(session,time);
         var state = currentState(owner,session,time);
+        String fingerprint = SetupReceipts.hash(List.of(id,input));
+        var receipt = checkedReceipt(state.opinions().receipts().get(key),fingerprint,session.getDataVersion());
         if (state.setupInvalidated() || input.revision()!=session.getDataVersion()
                 || input.planVersion()!=INITIAL_PLAN_VERSION) throw error(ErrorCode.STALE_VERSION);
         var result = state.published();
         if (session.getStatus()!=AnalysisSessionStatus.READY || result==null)
             throw error(ErrorCode.RUN_NOT_READY);
         if (input.factPackVersion()!=result.version()) throw error(ErrorCode.STALE_VERSION);
-        String fingerprint = SetupReceipts.hash(List.of(id,input));
-        var receipt = checkedReceipt(state.opinions().receipts().get(key),fingerprint,session.getDataVersion());
         var target = result.candidates().stream().filter(c -> input.candidateId().equals(c.get("candidateId")))
                 .findFirst().orElseThrow(() -> error(ErrorCode.INVALID_CANDIDATE));
         if (input.opponentRole().equals(target.get("role"))) throw error(ErrorCode.INVALID_OPPONENT);
@@ -350,6 +350,9 @@ public class AnalysisRunStore {
         int seq = existing.size()+1;
         if (!stage.equals(frozen.get("stage")) || !role.equals(AnalysisWorkflow.role(frozen.get("speaker")))
                 || !Objects.equals(reference,frozen.get("responds_to")) || proposed.topicId()==null
+                || !(frozen.get("turn_no") instanceof Number turn) || turn.intValue()!=(challenge?4:5)
+                || !List.of(proposed.topicId()+"-"+stage).equals(frozen.get("evidence_ids"))
+                || proposed.summary()==null || proposed.summary().isBlank()
                 || !challenge && !Objects.equals(entry.topicId(),proposed.topicId())
                 || !(frozen.get("speech_id") instanceof String messageId) || messageId.isBlank()
                 || existing.stream().anyMatch(s -> messageId.equals(s.get("messageId")))

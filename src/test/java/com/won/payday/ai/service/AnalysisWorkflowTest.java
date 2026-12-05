@@ -137,7 +137,7 @@ class AnalysisWorkflowTest {
         assertEquals(15,opinionState.speeches(savedResult.speeches()).size());
         assertEquals(original,schema.writeJson(result.candidates()));
         assertEquals(openings,schema.writeJson(result.speeches()));
-        var target = savedResult.candidates().getFirst();
+        var target = savedResult.candidates().stream().filter(c -> "PUDDING".equals(c.get("role"))).findFirst().orElseThrow();
         var lease = new AnalysisRunStore.OpinionLease(1,input.scope().runId(),1,UUID.randomUUID(),
                 (String)target.get("candidateId"),"WIBEE",UUID.randomUUID());
         var entry = new AnalysisOpinionState.Entry(lease.candidateId(),"WIBEE",lease.token(),now.plusMinutes(3),
