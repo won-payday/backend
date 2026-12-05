@@ -87,7 +87,7 @@ class AnalysisWorkflowTest {
                 "amountKrw", 300_000L);
         var investment = Map.<String,Object>of("category", "INVESTMENT", "timing", "WAIT", "certainty", "ESTIMATED",
                 "amountKrw", 400_000L);
-        assertEquals("나는 추가 현금에 200,000원을 잡아둔 안이야. 생활비 외 여유 현금을 남기는 계획이야.",
+        assertEquals("나는 추가 여유금에 200,000원을 잡아둔 안이야. 생활비 외 여유금을 남기는 계획이야.",
                 AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of(living, scheduled, cash))));
         assertEquals("내 안에서 눈여겨볼 건 추가 대출 상환 300,000원 배정이야. 추가로 갚는 계획이고 실행 전 확인이 필요해.",
                 AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(living, cash, debt))));
@@ -412,6 +412,53 @@ class AnalysisWorkflowTest {
         assertEquals("quote-1",line.get("quoteRef"));
         assertEquals("NOW",line.get("timing"));
         assertEquals(option.get("conditions"),line.get("conditions"));
+    }
+
+    @Test
+    @DisplayName("직접 적금 및 증권 입금은 실행일이 확인된 경우에만 후보 옵션이 된다")
+    void directDepositsRequireExecutionDay() throws Exception {
+        var input = prepared();
+        var context = V5RequestAssembler.object(input.analyze().payload().get("context"));
+        // 실행일 검증의 합성 입력이며 새 금융 독립 기대값을 확정하는 테스트가 아니다.
+        for (String purpose : List.of("SAVING_DEPOSIT", "SECURITIES_DEPOSIT")) {
+            var option = AnalysisFinancialInputs.option(purpose, "account-1", 200L, 200L, List.of("e1"));
+            option.put("target_ref", "target-1");
+            option.put("alternative_group", "direct-1");
+            option.put("execution_total_krw", 200L);
+            option.put("execution_day", 1L);
+            var raw = new java.util.LinkedHashMap<>(option);
+            raw.put("evidence_refs", raw.remove("evidence_ids"));
+            var calculation = row("calculation_id", AnalysisCandidateVerifier.strings(option.get("calculation_refs")).getFirst(),
+                    "context", context, "status", "VERIFIED", "amount_krw", 200L, "option", raw,
+                    "blockers", List.of(), "evidence_refs", List.of("e1"));
+            var admitted = AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context,
+                    Map.of("account-1", 200L), 200L, 10);
+            assertNotNull(admitted, purpose + " 검증된 실행일의 직접 납입");
+            var hold = AnalysisFinancialInputs.option("LIVING_RESERVE", "account-1", 800L, 800L, List.of("e1"));
+            var response = row("type", "PLAN", "payload", row("items", List.of(
+                    row("category", "LIVING_RESERVE", "amount_krw", 800L, "account_ref", "account-1",
+                            "execution_day", null, "evidence_ids", List.of("e1")),
+                    row("category", purpose, "amount_krw", 200L, "account_ref", "account-1",
+                            "execution_day", 1L, "evidence_ids", List.of("e1"))),
+                    "premises", List.of(), "benefit", "형식", "tradeoff", "형식", "evidence_ids", List.of("e1")));
+            var checked = new AnalysisCandidateVerifier(guard).verify(input.scope(), "pudding", context, response, 1000L,
+                    List.of(AnalysisFinancialInputs.rule(hold), AnalysisFinancialInputs.rule(admitted)),
+                    Set.of("e1"), Map.of(), Map.of("account-1", 200L));
+            var card = AnalysisCandidateVerifier.publicCard(checked, input.scope().asOf().toLocalDate());
+            var line = AnalysisCandidateVerifier.rows(card.get("lines")).stream()
+                    .filter(l -> purpose.equals(l.get("purpose"))).findFirst().orElseThrow();
+            assertEquals("WAIT", line.get("timing"));
+            assertEquals(input.scope().asOf().toLocalDate().plusDays(1).toString(), line.get("executionDate"));
+            String message = AnalysisWorkflow.openingText(card);
+            assertTrue(message.contains("SAVING_DEPOSIT".equals(purpose) ? "적금 납입" : "증권계좌 입금"));
+            assertFalse(message.contains("자동납입"));
+            assertFalse(message.contains("정기이체"));
+            // 계산 근거와 서버 옵션 양쪽에서 실행일이 누락된 경우에도 후보에 편입하지 않는다.
+            option.put("execution_day", null);
+            raw.put("execution_day", null);
+            assertNull(AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context,
+                    Map.of("account-1", 200L), 200L, 10), purpose + " 실행일 미확인 차단");
+        }
     }
 
     @Test

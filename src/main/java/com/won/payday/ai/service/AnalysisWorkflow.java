@@ -236,7 +236,7 @@ class AnalysisWorkflow {
         String category = (String) highlight.get("category");
         String label = switch (category) {
             case "LIVING" -> conditional ? "절감 전제 생활비" : "생활비";
-            case "EXTRA_CASH" -> "추가 현금";
+            case "EXTRA_CASH" -> "추가 여유금";
             case "REQUIRED_DEBT" -> "약정 상환";
             case "EXTRA_DEBT" -> "추가 대출 상환";
             case "SAVING" -> keep ? "적금 자동납입" : "적금 납입";
@@ -245,7 +245,7 @@ class AnalysisWorkflow {
         };
         String reason = switch (category) {
             case "LIVING" -> conditional ? "소비 절감이 전제야." : "이번 주기 지출을 위한 몫이야.";
-            case "EXTRA_CASH" -> "생활비 외 여유 현금을 남기는 계획이야.";
+            case "EXTRA_CASH" -> "생활비 외 여유금을 남기는 계획이야.";
             case "REQUIRED_DEBT" -> "약정 납부를 위한 몫이야.";
             case "EXTRA_DEBT" -> "추가로 갚는 계획이고 실행 전 확인이 필요해.";
             case "SAVING" -> keep ? "예정된 자동납입을 위한 몫이야." : "납입 계획이고 실행 전 확인이 필요해.";
