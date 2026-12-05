@@ -4,6 +4,7 @@ import static com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.BL
 import static com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.FAILED;
 
 import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
+import com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput;
 import com.won.payday.ai.dto.AnalysisRunDtos.Run;
 import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
 import com.won.payday.ai.prompt.V5PromptRegistry;
@@ -45,7 +46,15 @@ public class AnalysisRunService implements AnalysisRunCommands {
     @Override
     public Run start(long owner, UUID id, String key, RunInput input) {
         // 작업은 세션 및 토큰 커밋 이후 시작한다.
-        var started = store.start(owner, id, key, input);
+        return dispatch(owner, id, store.start(owner, id, key, input));
+    }
+
+    @Override
+    public Run answer(long owner, UUID id, String questionId, String key, AnswerInput input) {
+        return dispatch(owner, id, store.answer(owner, id, questionId, key, input));
+    }
+
+    private Run dispatch(long owner, UUID id, AnalysisRunStore.Started started) {
         if (started.lease() != null) {
             try {
                 executor.execute(() -> analyze(started.lease()));
@@ -81,7 +90,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
                 return;
             }
-            var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
+            try {
+                var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
                     request -> model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds()),
                     () -> {
                         // 병렬 PREPARE의 재호출과 조정 작업의 체크포인트가 같은 lease 갱신과 경쟁하지 않게 한다.
@@ -92,7 +102,10 @@ public class AnalysisRunService implements AnalysisRunCommands {
                     draft -> {
                         if (!renew(current, saved, draft)) throw new LeaseLost();
                     });
-            store.publish(current.get(), loaded.syncId(), saved, result);
+                store.publish(current.get(), loaded.syncId(), saved, result);
+            } catch (AnalysisQuestionState.Waiting waiting) {
+                store.pauseQuestion(current.get(), loaded.syncId(), saved, waiting.pending());
+            }
         } catch (AnalysisFinancialInputs.MissingComparisonDate missing) {
             store.stop(current.get(), new Issue("COMPARISON_END_DATE_REQUIRED",
                     "비교 종료일 설정을 확인한 뒤 분석을 다시 시작해 주세요.", false), BLOCKED);
