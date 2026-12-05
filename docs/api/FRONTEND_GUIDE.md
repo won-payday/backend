@@ -915,3 +915,11 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 기존 실제 고객 거래 수정이나 공유 DB 적용은 하지 않는다. #70 승인·백업/복원·전 WAS drain·이전 조회/세션 호환성 확인 및 별도 실제 환경 검증 후 적용한다.
 
 **FE 연동 변경:** API-15 시작 → API-16 `NEEDS_INPUT`이 공통 AI 응답보다 먼저 나타날 수 있다. `askedBy=COMMON`, `scope=GLOBAL_CONSTRAINT`, `factPackVersion=null`, `allowDirectAmount=false`, `requiresGlobalConfirmation=true`. 기존 API-17의 OPTION은 최신 revision·factPackVersion(null)·optionId·globalApplicationConfirmed=true로 전송; SKIP은 optionId/amountKrw 없이 globalApplicationConfirmed=false. 202 이후 API-16 재조회하고 OPTION 이후 새 revision과 서버 금액을 사용한다. 질문이 없는 경우 기존 분석 진행 UI 유지. P01 시연 금액과 질문을 UI에 하드코딩하지 않는다. 기존 REST 경로/필드/enum 변경 없음.
+
+### #21 첫 발표 완료 기준 (12/06)
+
+- 동일 runId/revision의 세 VALID 후보 및 고유 ID를 검증하고 푸딩→위비→두지 OPENING만 호출한다. 세 발표의 순서·후보 ID·메시지 ID·90자 이내·참조 없음 확인 후 READY 및 API-18 200. 이전에는 RUN_NOT_READY. GET은 모델 호출/TTL 연장 없음.
+- 같은 자료의 부분 실패는 완료 후보·공통 CALC·발표 ID를 보존하고 미완료 발표만 재개한다. 기존 9턴 세션은 새 READY로 인정하지 않으며 재분석 안내한다. 배포/롤백 전 기존 작업권·세션 drain 및 호환성 확인. 영구 데이터 변경 없음.
+- 실제 의견 생성/API-32는 #90, 선택/수정 API-19/20은 #22. #21에서는 모델 비활성화 유지; 실제 FE/DEV/모델, 독립 검산 및 보안은 #58/#68 후속. 공개 발언은 해당 역할의 검산된 공개 카드에서 가장 큰 양수 선택 배정 행(없으면 전체 최대 행)의 금액·용도 및 역할별 서버 문장으로 구성한다. 모델 원문·비공개 메모·근거 상세·미검증 수익/조건은 사용하지 않는다. KEEP/조건부/증권 입금과 매수의 구분 유지, 90자 제한. 모델 응답 형식은 계속 검증하고 자유 서술의 의미 검증 및 직접 공개는 #58/#68 별도 검토.
+- 이전 9턴 history 또는 speeches가 3개를 넘으면 새 계약에서 무효화한 조회 상태를 반환한다. GET은 저장된 답변/TTL을 변경하지 않는다. 고객이 새 분석을 생성하면 revision 증가와 함께 기존 질문·답변·후보·발언을 초기화한다. 기존 부분 첫 발표는 동일 ID 보존; 배포 전 기존 작업·세션 drain 확인. 현재 작업 publish의 완료 조건 불일치는 내부 오류로 FAILED/AI_CALL_FAILED(retryable=true), 고객의 완료 전 GET은 RUN_NOT_READY 유지.
+- 첫 발표의 EXTRA_CASH 표기는 기획 용어인 '추가 여유금'을 사용한다(카테고리 enum 변경 없음). 직접 적금 납입 및 증권계좌 입금은 실행일이 있는 검증된 옵션만 후보에 포함되며 기관 자동납입/정기이체와 구분한다. 현재 OPENING 모델 호출 횟수 및 API 응답 구조는 유지한다.

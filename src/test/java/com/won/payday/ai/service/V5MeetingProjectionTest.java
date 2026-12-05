@@ -19,8 +19,8 @@ import static org.mockito.Mockito.mock;
 
 class V5MeetingProjectionTest {
     @Test
-    @DisplayName("고정 좌석에서 세 번의 소개와 세 쌍의 질문·답변 후 종료한다")
-    void finishesAfterNineOrderedTurns() {
+    @DisplayName("고정 좌석에서 세 번의 소개 후 종료하고 자동 반박을 생성하지 않는다")
+    void finishesAfterThreeOrderedOpenings() {
         var contract = mock(V5ContractGuard.class);
         var guard = mock(V5WireGuard.class);
         var assembler = new V5RequestAssembler(new V5JsonSchemaValidator(), guard,
@@ -28,12 +28,9 @@ class V5MeetingProjectionTest {
         var meeting = new V5MeetingProjection(contract, guard, assembler);
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.now());
         var seats = List.of("pudding", "wibee", "dooji");
-        var keys = List.of("pudding.open", "wibee.open", "dooji.open",
-                "wibee.challenge", "dooji.reply", "pudding.challenge",
-                "wibee.reply", "dooji.challenge", "pudding.reply");
-        var targets = java.util.Arrays.asList(null, null, null, "dooji", "wibee",
-                "wibee", "pudding", "pudding", "dooji");
-        var references = List.of(0, 0, 0, 3, 4, 2, 6, 1, 8);
+        var keys = List.of("pudding.open", "wibee.open", "dooji.open");
+        var targets = java.util.Arrays.asList(null, null, null);
+        var references = List.of(0, 0, 0);
         List<Map<String, Object>> history = new ArrayList<>();
         // 후보 검증과 wire 검증은 별도 계약 테스트 대상이며 여기서는 회의 순서만 분리 검증한다.
         for (int i = 0; i < keys.size(); i++) {

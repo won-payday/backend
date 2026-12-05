@@ -409,7 +409,13 @@ class MockMydataPostgresIntegrationTest {
         var replacement = analysisRuns.start(p01.id(), id, "takeover", new RunInput(0, 1L));
         assertNotNull(replacement.lease());
         assertNull(analysisRuns.checkpoint(renewed, null, null));
-        assertNotNull(analysisRuns.checkpoint(replacement.lease(), null, null));
+        var current = analysisRuns.checkpoint(replacement.lease(), null, null);
+        assertNotNull(current);
+        // 현재 작업의 미완료 결과는 내부 오류, 이전 작업의 결과는 위에서 조용히 무시한다.
+        assertThrows(IllegalStateException.class, () ->
+                com.won.payday.ai.service.FinancialPreparationProbe.publishEmpty(analysisRuns, current, initialSync));
+        assertEquals("RUNNING", data(read(p01, path, 200)).get("state"));
+        assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
         var before = analysisRuns.get(p01.id(), id).expiresAt();
         read(p01, path, 200);
         assertEquals(before, analysisRuns.get(p01.id(), id).expiresAt());
@@ -418,8 +424,12 @@ class MockMydataPostgresIntegrationTest {
         // 공개 가능한 후보를 저장한 세션에서 기존 요청 재전송과 새로운 금융조회를 구분한다.
         var cards = List.of("PUDDING","WIBEE","DOOJI").stream().map(role -> Map.of(
                 "candidateId", role, "role", role, "validationStatus", "VALID", "selectable", true, "lines", List.of())).toList();
+        var speeches=java.util.stream.IntStream.range(0,cards.size()).mapToObj(i->Map.of(
+                "messageId","opening-"+i,"seq",i+1,"role",cards.get(i).get("role"),
+                "stage","OPENING","message","검산용 첫 발표","candidateId",cards.get(i).get("candidateId"),
+                "replyToMessageIds",List.of())).toList();
         var published = Map.of("syncId", initialSync, "version", replacement.lease().revision(), "dataAsOf", "2026-11-25T12:00:00+09:00",
-                "candidates", cards, "speeches", java.util.Collections.nCopies(9, Map.of()));
+                "candidates", cards, "speeches", speeches);
         jdbc.update("""
                 UPDATE analysis_session SET status='READY', work_token=NULL, work_expires_at=NULL,
                 session_data=jsonb_set(session_data,'{published}',CAST(? AS jsonb)) WHERE id=?
@@ -432,6 +442,85 @@ class MockMydataPostgresIntegrationTest {
         em.clear();
         assertFalse(analysisRuns.stop(work.lease(), new Issue("LATE", "지연 응답", false), AnalysisSessionStatus.BLOCKED));
         assertEquals("NEEDS_REANALYSIS", data(read(p01, path, 200)).get("state"));
+        assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
+    }
+
+    @Test
+    @DisplayName("이전 9턴 세션은 조회 시 무효 처리하고 새 분석에서 기존 질문 답변을 초기화한다")
+    void invalidatesLegacyNineTurnSessionWithoutDeletingOnRead() throws Exception {
+        Customer p01 = customer("P01");
+        var fixture = JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        var input = Map.of("salaryId", fixture.required("salaryTransactionKey").asText(),
+                "principalKrw", fixture.required("salaryAmount").asLong());
+        String sync = start(p01, all(p01), "legacy-sync");
+        write(p01, "/settings/payroll", null, payroll(false), 200, false);
+        send(p01, "/onboarding/complete", "legacy-onboarding", Map.of(), 200);
+        var created = data(send(p01, "/runs", "legacy-create", input, 201));
+        UUID id = UUID.fromString((String) created.get("runId"));
+        String path = "/runs/" + id;
+        var lease = analysisRuns.start(p01.id(), id, "legacy-start", new RunInput(0, 1L)).lease();
+        var question = com.won.payday.ai.service.FinancialPreparationProbe.pausePriorityVariableQuestion(
+                context, analysisRuns, lease);
+        var answer = new java.util.LinkedHashMap<String,Object>();
+        answer.put("revision", 1L);
+        answer.put("factPackVersion", null);
+        answer.put("answerType", "OPTION");
+        answer.put("optionId", question.choices().getLast().optionId());
+        answer.put("globalApplicationConfirmed", true);
+        var accepted = analysisRuns.answer(p01.id(), id, question.questionId(), "legacy-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
+        assertNotNull(accepted.lease());
+        long revision = accepted.lease().revision();
+        assertEquals(2L, revision);
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT jsonb_array_length(session_data->'questions'->'answers') FROM analysis_session WHERE id=?",
+                Integer.class, id));
+
+        // 저장 계약 호환성 검증용 합성 공개 카드/발언이다. 실제 금융 검산 정답으로 사용하지 않는다.
+        var cards = List.of("PUDDING", "WIBEE", "DOOJI").stream().map(role -> Map.of(
+                "candidateId", role, "role", role, "validationStatus", "VALID", "selectable", true,
+                "lines", List.of())).toList();
+        var openings = java.util.stream.IntStream.range(0, 3).mapToObj(i -> Map.of(
+                "messageId", "legacy-opening-" + i, "seq", i + 1, "role", cards.get(i).get("role"),
+                "stage", "OPENING", "message", "검산용 첫 발표", "candidateId", cards.get(i).get("candidateId"),
+                "replyToMessageIds", List.of())).toList();
+        String asOf = "2026-11-25T12:00:00+09:00";
+        var published = Map.of("syncId", sync, "version", revision, "dataAsOf", asOf,
+                "candidates", cards, "speeches", openings);
+        var meeting = Map.of("syncId", sync, "version", revision, "asOf", asOf, "validated", List.of(),
+                "history", List.of(), "speeches", List.of(), "commonAccepted", true);
+        jdbc.update("""
+                UPDATE analysis_session SET status='READY', work_token=NULL, work_expires_at=NULL,
+                session_data=jsonb_set(jsonb_set(session_data,'{meeting}',CAST(? AS jsonb)),
+                '{published}',CAST(? AS jsonb)) WHERE id=?
+                """, JSON.writeValueAsString(meeting), JSON.writeValueAsString(published), id);
+        em.clear();
+        // 정상 READY 공개 조건을 먼저 확인한 뒤 history만 변경해 신규 무효화 분기를 분리한다.
+        assertEquals("READY", data(read(p01, path, 200)).get("state"));
+        read(p01, path + "/candidates", 200);
+        var legacyHistory = java.util.stream.IntStream.range(0, 9).mapToObj(i -> Map.of(
+                "speech_id", "legacy-turn-" + i, "turn_no", i + 1)).toList();
+        jdbc.update("""
+                UPDATE analysis_session SET session_data=jsonb_set(session_data,'{meeting,history}',
+                CAST(? AS jsonb)) WHERE id=?
+                """, JSON.writeValueAsString(legacyHistory), id);
+        em.clear();
+        var obsolete = data(read(p01, path, 200));
+        assertEquals("NEEDS_REANALYSIS", obsolete.get("state"));
+        assertEquals(List.of(), obsolete.get("speeches"));
+        assertNull(obsolete.get("currentQuestion"));
+        assertNull(obsolete.get("factPackVersion"));
+        assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT jsonb_array_length(session_data->'questions'->'answers') FROM analysis_session WHERE id=?",
+                Integer.class, id), "GET은 저장된 이전 답변을 물리적으로 삭제하지 않는다");
+        var recreated = data(send(p01, "/runs", "legacy-reanalyze", input, 200));
+        assertEquals(id.toString(), recreated.get("runId"));
+        assertEquals(revision + 1, ((Number) recreated.get("revision")).longValue());
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT jsonb_array_length(session_data->'questions'->'answers') FROM analysis_session WHERE id=?",
+                Integer.class, id), "새 분석에서만 이전 답변 초기화");
         assertEquals("RUN_NOT_READY", error(read(p01, path + "/candidates", 409)));
     }
 

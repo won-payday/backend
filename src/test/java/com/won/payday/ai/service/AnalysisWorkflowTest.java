@@ -43,30 +43,70 @@ class AnalysisWorkflowTest {
             new V5MeetingProjection(new V5ContractGuard(schema), guard, assembler), new AnalysisCandidateVerifier(guard));
 
     @Test
-    @DisplayName("모의 13회 응답으로 세 후보의 원금과 고정 9턴 및 참조 관계를 검증한다")
-    void runsThreeVerifiedCandidatesAndNineFixedTurns() throws Exception {
+    @DisplayName("모의 7회 응답으로 세 후보의 원금과 첫 발표 3개를 검증한다")
+    void runsThreeVerifiedCandidatesAndThreeOpenings() throws Exception {
         var requests = new ConcurrentLinkedQueue<String>();
         var input = prepared();
         var result = workflow.run(input, "sync", null, r -> {
             requests.add(r.key());
             return reply(r, false);
         }, () -> {}, ignored -> {});
-        assertEquals(13, requests.size());
+        assertEquals(7, requests.size());
         var calls = List.copyOf(requests);
         assertEquals("common.analyze", calls.getFirst());
         assertEquals(Set.of("pudding.prepare", "wibee.prepare", "dooji.prepare"), Set.copyOf(calls.subList(1, 4)));
-        assertEquals(List.of("pudding.open", "wibee.open", "dooji.open", "wibee.challenge", "dooji.reply",
-                "pudding.challenge", "wibee.reply", "dooji.challenge", "pudding.reply"), calls.subList(4, 13));
+        assertEquals(List.of("pudding.open", "wibee.open", "dooji.open"), calls.subList(4, 7));
         assertEquals(3, result.candidates().stream().map(c -> c.get("candidateId")).distinct().count());
         for (var candidate : result.candidates()) {
             assertEquals("VALID", candidate.get("validationStatus"));
             assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
         }
-        assertEquals(9, result.speeches().size());
-        assertEquals(List.of(result.speeches().get(2).get("messageId")), result.speeches().get(3).get("replyToMessageIds"));
-        assertEquals(List.of(result.speeches().get(3).get("messageId")), result.speeches().get(4).get("replyToMessageIds"));
+        assertEquals(3, result.speeches().size());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        assertTrue(result.speeches().stream().allMatch(s->List.of().equals(s.get("replyToMessageIds"))));
         assertTrue(result.speeches().stream().noneMatch(s -> s.get("message").toString().contains("비공개")));
+        // prepared()의 합성 검산 입력은 생활비 1,000원으로 세 안이 같아도 표현은 달라야 한다.
+        assertEquals(List.of("나는 생활비에 1,000원을 잡아둔 안이야. 이번 주기 지출을 위한 몫이야.",
+                        "내 안에서 눈여겨볼 건 생활비 1,000원 배정이야. 이번 주기 지출을 위한 몫이야.",
+                        "생활비 1,000원 배정! 이번 주기 지출을 위한 몫이야."),
+                result.speeches().stream().map(s -> s.get("message")).toList());
         assertCandidatesEndpoint(input.scope(), result);
+    }
+
+    @Test
+    @DisplayName("첫 발표는 자기 카드의 실제 선택 배정 최대 행과 역할별 문장만 사용한다")
+    void openingUsesOnlyOwnVerifiedAllocation() {
+        // 표현 계약 검증을 위한 합성 카드(금융 계산의 독립 기대값 아님).
+        var living = Map.<String,Object>of("category", "LIVING", "timing", "KEEP", "certainty", "CONFIRMED",
+                "amountKrw", 1_000_000L);
+        var scheduled = Map.<String,Object>of("category", "SAVING", "timing", "KEEP", "certainty", "ESTIMATED",
+                "amountKrw", 500_000L);
+        var cash = Map.<String,Object>of("category", "EXTRA_CASH", "timing", "KEEP", "certainty", "CONFIRMED",
+                "amountKrw", 200_000L, "targetLabel", "비공개 메모");
+        var debt = Map.<String,Object>of("category", "EXTRA_DEBT", "timing", "NOW", "certainty", "ESTIMATED",
+                "amountKrw", 300_000L);
+        var investment = Map.<String,Object>of("category", "INVESTMENT", "timing", "WAIT", "certainty", "ESTIMATED",
+                "amountKrw", 400_000L);
+        assertEquals("나는 추가 여유금에 200,000원을 잡아둔 안이야. 생활비 외 여유금을 남기는 계획이야.",
+                AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of(living, scheduled, cash))));
+        assertEquals("내 안에서 눈여겨볼 건 추가 대출 상환 300,000원 배정이야. 추가로 갚는 계획이고 실행 전 확인이 필요해.",
+                AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(living, cash, debt))));
+        assertEquals("증권계좌 입금 400,000원 배정! 계좌 입금 계획이야. 매수는 아니야.",
+                AnalysisWorkflow.openingText(Map.of("role", "DOOJI", "lines", List.of(investment, living, debt))));
+        var conditional = new java.util.LinkedHashMap<>(living);
+        conditional.put("certainty", "CONDITIONAL");
+        assertEquals("절감 전제 생활비 1,000,000원 배정! 소비 절감이 전제야.",
+                AnalysisWorkflow.openingText(Map.of("role", "DOOJI", "lines", List.of(conditional, scheduled))));
+        var large = new java.util.LinkedHashMap<>(debt);
+        large.put("amountKrw", Long.MAX_VALUE);
+        var message = AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(large)));
+        assertTrue(message.codePointCount(0, message.length()) <= 90);
+        var tie = new java.util.LinkedHashMap<>(cash);
+        tie.put("amountKrw", 300_000L);
+        assertEquals(AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(tie, debt))),
+                AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(debt, tie))));
+        assertThrows(IllegalStateException.class,
+                () -> AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of())));
     }
 
     private void assertCandidatesEndpoint(V5RequestAssembler.Scope scope, AnalysisWorkflow.Published result) {
@@ -101,6 +141,17 @@ class AnalysisWorkflowTest {
         assertEquals(ErrorCode.RUN_NOT_AVAILABLE,
                 assertThrows(BusinessException.class,
                         () -> endpoint.candidates(new CustomerPrincipal(2), scope.runId())).getErrorCode());
+        var partial=new AnalysisWorkflow.Published(result.syncId(),result.version(),result.dataAsOf(),
+                result.candidates(),result.speeches().subList(0,2));
+        entity.setSessionData(json.writeValueAsString(state.withResult(null,partial)));
+        assertEquals(ErrorCode.RUN_NOT_READY,assertThrows(BusinessException.class,
+                ()->endpoint.candidates(customer,scope.runId())).getErrorCode());
+        var swapped=new java.util.ArrayList<>(result.speeches());
+        java.util.Collections.swap(swapped,0,1);
+        var wrong=new AnalysisWorkflow.Published(result.syncId(),result.version(),result.dataAsOf(),result.candidates(),swapped);
+        entity.setSessionData(json.writeValueAsString(state.withResult(null,wrong)));
+        assertEquals(ErrorCode.RUN_NOT_READY,assertThrows(BusinessException.class,
+                ()->endpoint.candidates(customer,scope.runId())).getErrorCode());
     }
 
     @Test
@@ -173,7 +224,7 @@ class AnalysisWorkflowTest {
         var input = prepared();
         var checkpoint = new AtomicReference<AnalysisWorkflow.Draft>();
         assertThrows(IllegalStateException.class, () -> workflow.run(input, "sync", null, r -> {
-            if (r.key().equals("pudding.challenge")) throw new IllegalStateException("테스트 중단");
+            if (r.key().equals("dooji.open")) throw new IllegalStateException("테스트 중단");
             return reply(r, false);
         }, () -> {}, checkpoint::set));
         var json = JsonMapper.builder().build();
@@ -183,9 +234,32 @@ class AnalysisWorkflowTest {
             pending.add(r.key());
             return reply(r, false);
         }, () -> {}, ignored -> {});
-        assertEquals(List.of("pudding.challenge", "wibee.reply", "dooji.challenge", "pudding.reply"), pending);
-        assertEquals(saved.speeches(), result.speeches().subList(0, 5));
-        assertEquals(9, result.speeches().size());
+        assertEquals(List.of("dooji.open"), pending);
+        assertEquals(saved.speeches(), result.speeches().subList(0, 2));
+        assertEquals(3, result.speeches().size());
+    }
+
+    @Test
+    @DisplayName("완료한 첫 발표를 재사용하되 잘못된 후보 참조와 중복 후보는 공개하지 않는다")
+    void completedOpeningCheckpointIsValidatedWithoutModelCalls() throws Exception {
+        var input=prepared();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var result=workflow.run(input,"sync",null,r->reply(r,false),()->{},saved::set);
+        var completed=saved.get();
+        var restored=workflow.run(input,"sync",completed,r->{throw new AssertionError("중복 모델 호출");},()->{},ignored->{});
+        assertEquals(result.speeches(),restored.speeches());
+        assertEquals(result.candidates(),restored.candidates());
+        var bad=new java.util.ArrayList<>(completed.speeches());
+        var speech=new java.util.LinkedHashMap<>(bad.getFirst());
+        speech.put("candidateId",result.candidates().get(1).get("candidateId"));
+        bad.set(0,speech);
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",
+                completed.withMeeting(completed.validated(),completed.history(),bad),
+                r->{throw new AssertionError("잘못된 체크포인트 재호출");},()->{},ignored->{}));
+        var wrong=new java.util.ArrayList<>(completed.validated());
+        wrong.set(0,wrong.get(1));
+        assertThrows(BusinessException.class,()->workflow.run(input,"sync",completed.withCandidates(wrong),
+                r->{throw new AssertionError("중복 후보 공개");},()->{},ignored->{}));
     }
 
     @Test
@@ -341,6 +415,53 @@ class AnalysisWorkflowTest {
     }
 
     @Test
+    @DisplayName("직접 적금 및 증권 입금은 실행일이 확인된 경우에만 후보 옵션이 된다")
+    void directDepositsRequireExecutionDay() throws Exception {
+        var input = prepared();
+        var context = V5RequestAssembler.object(input.analyze().payload().get("context"));
+        // 실행일 검증의 합성 입력이며 새 금융 독립 기대값을 확정하는 테스트가 아니다.
+        for (String purpose : List.of("SAVING_DEPOSIT", "SECURITIES_DEPOSIT")) {
+            var option = AnalysisFinancialInputs.option(purpose, "account-1", 200L, 200L, List.of("e1"));
+            option.put("target_ref", "target-1");
+            option.put("alternative_group", "direct-1");
+            option.put("execution_total_krw", 200L);
+            option.put("execution_day", 1L);
+            var raw = new java.util.LinkedHashMap<>(option);
+            raw.put("evidence_refs", raw.remove("evidence_ids"));
+            var calculation = row("calculation_id", AnalysisCandidateVerifier.strings(option.get("calculation_refs")).getFirst(),
+                    "context", context, "status", "VERIFIED", "amount_krw", 200L, "option", raw,
+                    "blockers", List.of(), "evidence_refs", List.of("e1"));
+            var admitted = AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context,
+                    Map.of("account-1", 200L), 200L, 10);
+            assertNotNull(admitted, purpose + " 검증된 실행일의 직접 납입");
+            var hold = AnalysisFinancialInputs.option("LIVING_RESERVE", "account-1", 800L, 800L, List.of("e1"));
+            var response = row("type", "PLAN", "payload", row("items", List.of(
+                    row("category", "LIVING_RESERVE", "amount_krw", 800L, "account_ref", "account-1",
+                            "execution_day", null, "evidence_ids", List.of("e1")),
+                    row("category", purpose, "amount_krw", 200L, "account_ref", "account-1",
+                            "execution_day", 1L, "evidence_ids", List.of("e1"))),
+                    "premises", List.of(), "benefit", "형식", "tradeoff", "형식", "evidence_ids", List.of("e1")));
+            var checked = new AnalysisCandidateVerifier(guard).verify(input.scope(), "pudding", context, response, 1000L,
+                    List.of(AnalysisFinancialInputs.rule(hold), AnalysisFinancialInputs.rule(admitted)),
+                    Set.of("e1"), Map.of(), Map.of("account-1", 200L));
+            var card = AnalysisCandidateVerifier.publicCard(checked, input.scope().asOf().toLocalDate());
+            var line = AnalysisCandidateVerifier.rows(card.get("lines")).stream()
+                    .filter(l -> purpose.equals(l.get("purpose"))).findFirst().orElseThrow();
+            assertEquals("WAIT", line.get("timing"));
+            assertEquals(input.scope().asOf().toLocalDate().plusDays(1).toString(), line.get("executionDate"));
+            String message = AnalysisWorkflow.openingText(card);
+            assertTrue(message.contains("SAVING_DEPOSIT".equals(purpose) ? "적금 납입" : "증권계좌 입금"));
+            assertFalse(message.contains("자동납입"));
+            assertFalse(message.contains("정기이체"));
+            // 계산 근거와 서버 옵션 양쪽에서 실행일이 누락된 경우에도 후보에 편입하지 않는다.
+            option.put("execution_day", null);
+            raw.put("execution_day", null);
+            assertNull(AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context,
+                    Map.of("account-1", 200L), 200L, 10), purpose + " 실행일 미확인 차단");
+        }
+    }
+
+    @Test
     @DisplayName("공통 CALC는 세 역할에 전달하고 개인 CALC는 해당 역할에만 전달한다")
     void calculationContinuationKeepsRoleBoundary() throws Exception {
         var input = withCalculationPort();
@@ -363,10 +484,10 @@ class AnalysisWorkflowTest {
             }
             return reply(r, false);
         }, () -> {}, ignored -> {});
-        assertEquals(15, calls.size());
+        assertEquals(9, calls.size());
         assertEquals(Set.of("pudding.prepare","wibee.prepare","dooji.prepare"), Set.copyOf(seen));
         assertEquals(3, result.candidates().size());
-        assertEquals(9, result.speeches().size());
+        assertEquals(3, result.speeches().size());
     }
 
     @Test
