@@ -91,6 +91,14 @@ public final class V5References {
     public synchronized List<Map<String,Object>> evidenceRows() { return List.copyOf(evidence.values()); }
     public synchronized Set<String> evidenceIds() { return Set.copyOf(evidence.keySet()); }
 
+    /** 같은 검증된 원천을 역할별로 다시 계산하되 공통 근거 맵은 변경하지 않는다. */
+    synchronized V5References fork() {
+        var copy=new V5References(userId,runId,version,dataAsOf);
+        copy.refs.putAll(refs);
+        copy.evidence.putAll(evidence);
+        return copy;
+    }
+
     /** 세션 내부 전용. 호출자가 JSONB의 비공개 영역에 보존한다. */
     public record Mapping(long userId, UUID runId, long dataVersion, OffsetDateTime dataAsOf,
                           Map<Source,String> values) {
