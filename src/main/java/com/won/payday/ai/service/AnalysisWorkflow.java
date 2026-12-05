@@ -49,9 +49,14 @@ class AnalysisWorkflow {
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
-                    Map<String,Long> optionalAccountCaps, CalculationPort calculationPort) {
+                    Map<String,Long> optionalAccountCaps, CalculationPort calculationPort, DoojiReductionQuestion.Offer reduction) {
         Prepared {
             optionalAccountCaps = Map.copyOf(optionalAccountCaps);
+        }
+        Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
+                 Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
+                 Map<String,Long> optionalAccountCaps, CalculationPort calculationPort) {
+            this(scope, analyze, budget, rules, aliases, existingFunds, answers, optionalAccountCaps, calculationPort, null);
         }
         Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                  Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
@@ -184,8 +189,8 @@ class AnalysisWorkflow {
             facts=serverFacts;
             guard.validateFactPack(row("type","FACT_PACK","payload",facts),serverFacts,common.evidenceIds());
         } else {
-            // 신규 공통 분석에서 고객만 결정할 수 있는 검산된 소비계획을 먼저 확인한다.
-            // 이미 저장된 CALC는 원래 복원/종료 한도 및 모델 검증 경로를 그대로 따른다.
+            // 새 공통 분석만 고객의 검산된 소비계획을 모델 호출보다 먼저 확인한다.
+            // 저장된 CALC는 기존 지문·종료 한도·복원 경로를 그대로 따른다.
             if (!draft.calculations().containsKey(common.key())) {
                 var priority=VariableSpendingQuestion.prioritized(guard,input,common,draft.syncId());
                 if (priority.isPresent()) {
@@ -223,7 +228,8 @@ class AnalysisWorkflow {
             var requests = new LinkedHashMap<String,Request>();
             for (String role : missing) {
                 var request = assembler.prepare(scope, role, context, facts, input.answers(),
-                        calculations, AnalysisQuestionPolicy.localContext(role, context, input.answers()), common.evidenceIds());
+                        DoojiReductionQuestion.calculations(input,role,calculations),
+                        DoojiReductionQuestion.localContext(input,role,context), common.evidenceIds());
                 requests.put(role, request);
                 checkLease.run();
                 // 각 역할의 추가 CALC 결과는 이 역할 요청 안에서만 유지한다.
@@ -239,9 +245,13 @@ class AnalysisWorkflow {
                         questions.put(proposal.role(), acceptModelQuestion(input, request, proposal, draft.syncId()));
                         continue;
                     }
+                    var local=DoojiReductionQuestion.selected(input,proposal.role());
                     candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
-                            input.rules(), common.evidenceIds(), input.existingFunds(), input.optionalAccountCaps());
+                            local==null?input.rules():local.options().rules(), common.evidenceIds(),
+                            local==null?input.existingFunds():local.options().funds(),
+                            local==null?input.optionalAccountCaps():local.options().caps());
                     AnalysisQuestionPolicy.verifyPreference(proposal.role(), candidate, input.answers());
+                    if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
                 } catch (ExecutionException e) {
                     failed = e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e);
@@ -294,14 +304,16 @@ class AnalysisWorkflow {
             if ("BLOCKED".equals(type))
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "검증 자료를 확보할 수 없습니다.");
             if (!"CALC".equals(type)) return new CompletedCall(response, results);
-            if (input.calculationPort() == null)
+            var roleLocal=DoojiReductionQuestion.selected(input,response.role());
+            var port=roleLocal==null?input.calculationPort():roleLocal.port();
+            if (port == null)
                 throw new IllegalStateException("서버 CALC 재개 경로 누락");
             if (count >= MAX_CALC_STEPS) {
                 // 한도에 도달한 작업은 작업권 교체만으로 재개되지 않는다.
                 progress.calculation(initial.key(),AnalysisCalcCheckpoint.capture(initial,results,seen,corrections,count,true));
                 throw new BusinessException(ErrorCode.AI_CALL_FAILED, "추가 계산 요청 한도에 도달했습니다.");
             }
-            var step = input.calculationPort().calculate(request,response,results,seen,corrections);
+            var step = port.calculate(request,response,results,seen,corrections);
             results = step.calculations();
             seen = step.seenSignatures();
             corrections = step.remainingCorrections();

@@ -121,13 +121,14 @@ class AnalysisCandidateVerifier {
         var c = object(checked.get("candidate"));
         return row("candidateId", c.get("plan_id"), "role", AnalysisWorkflow.role(c.get("agent_type")),
                 "totalNewAllocationKrw", c.get("total_new_allocation_krw"),
-                "lines", rows(c.get("items")).stream().map(i -> publicLine(i, asOf)).toList(),
+                "lines", rows(c.get("items")).stream().map(i -> publicLine(i, asOf,
+                        "dooji_reduction".equals(c.get("scenario_id")))).toList(),
                 "premises", c.get("conditions"), "advantages", c.get("advantages"), "drawbacks", c.get("downsides"),
                 "validationStatus", "VALID", "selectable", true, "issues", List.of(), "postDepositScore", null,
                 "hypotheticalPurchaseScore", null, "finalReason", null);
     }
 
-    private static Map<String,Object> publicLine(Map<String,Object> i, LocalDate asOf) {
+    private static Map<String,Object> publicLine(Map<String,Object> i, LocalDate asOf,boolean conditionalReduction) {
         String purpose = (String) i.get("purpose");
         String category = switch (purpose) {
             case "LIVING_RESERVE" -> "LIVING";
@@ -154,6 +155,7 @@ class AnalysisCandidateVerifier {
                 "executionTotalKrw", keep ? null : i.get("execution_total_krw"), "executionDate", day == null ? null : asOf.plusDays(day).toString(),
                 "deadline", deadline == null ? null : asOf.plusDays(deadline).toString(),
                 "timing", keep || day == null ? "KEEP" : day == 0 ? "NOW" : "WAIT", "quoteRef", i.get("quote_ref"),
-                "conditions", i.get("conditions"), "effects", List.of(), "certainty", savingKeep || estimatedDebt || needsRecheck ? "ESTIMATED" : "CONFIRMED");
+                "conditions", i.get("conditions"), "effects", List.of(), "certainty", conditionalReduction && "LIVING_RESERVE".equals(purpose) ? "CONDITIONAL"
+                        : savingKeep || estimatedDebt || needsRecheck ? "ESTIMATED" : "CONFIRMED");
     }
 }

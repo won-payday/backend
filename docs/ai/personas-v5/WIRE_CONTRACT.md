@@ -45,6 +45,17 @@
 - 공통 분석의 전체 FACT_PACK 재출력은 원문 호환성 때문에 MVP에서 유지한다. 질문/추가 계산 판단과 설명 정리에 한정하며 서버가 작성한 사실을 직접 교체하지 않는다. 경량 진행 가능 응답은 성능 측정 후 검토할 별도 계약 변경으로, 현재 스키마·등록표에는 추가하지 않는다.
 
 ### 현재 서버 지원 질문 의미 (#24 작업 브랜치)
-`context=extra_cash_reserve_krw`, scope `global_constraint` 또는 `local_preference`, 서로 다른 검산된 추가 현금 금액 두 개를 허용한다. 원금 전액·필수 배정·계좌 한도·고정 선택 옵션을 검증한 완전한 대안을 사용하며 모델 effect/label/질문 원문은 권위가 아니다. 서버가 발급한 `q-extra-cash-global-...`/`q-extra-cash-{role}-...` 질문 ID와 정수 답변으로 의미를 전달한다. 고객 직접 입력은 별도 검산 가능 금액이 있을 때만 허용한다. SKIP은 null이며 조건을 적용하지 않는다. 공통 조건은 새 자료 버전으로, 개인 조건은 local_context 및 해당 후보 검증으로 연결한다. 아래 공통 소비계획 외 FACT 및 기타 주제는 실제 재계산/의미 검증이 연결되기 전 고객에게 표시하지 않는다. 이는 전체 목표 질문 지원 완료가 아니다.
+`context=extra_cash_reserve_krw`, scope `global_constraint` 또는 `local_preference`, 서로 다른 검산된 추가 현금 금액 두 개를 허용한다. 원금 전액·필수 배정·계좌 한도·고정 선택 옵션을 검증한 완전한 대안을 사용하며 모델 effect/label/질문 원문은 권위가 아니다. 서버가 발급한 `q-extra-cash-global-...`/`q-extra-cash-{role}-...` 질문 ID와 정수 답변으로 의미를 전달한다. 고객 직접 입력은 별도 검산 가능 금액이 있을 때만 허용한다. SKIP은 null이며 조건을 적용하지 않는다. 공통 조건은 새 자료 버전으로, 개인 조건은 local_context 및 해당 후보 검증으로 연결한다. 아래 공통 소비계획과 역할별 투자액/상환일/두지 조건부 소비 절감 외 FACT 및 기타 주제는 실제 재계산/의미 검증이 연결되기 전 고객에게 표시하지 않는다. 이는 전체 목표 질문 지원 완료가 아니다.
 
-`context=variable_living_total_krw`는 공통 ANALYZE의 `global_constraint` 전용이다. 공통 입력의 `cashflow.variable_plan_choices`는 원천에서 검증된 0개 또는 정확히 2개 관측 기준이고, 선택값은 두 `total_variable_krw`이다. 전체 적용 OPTION 확인 후 `q-variable-living-global-...` 답변을 적용한 Java `ConfirmedVariablePlan`으로 생활비 및 전체 필수·선택 예산과 옵션을 재검산한다. 신용카드·고정비·약정은 별도 원천 그대로 사용하고, 모델 원문/효과는 반영하지 않는다. SKIP은 기본 전망 유지, 직접 금액 입력은 지원하지 않는다. 공통 제약이 바뀌면 자료 버전 증가·구버전 후보/계산/개인 답변 무효화, 이미 확정한 다른 공통 조건은 보존 후 검증한다. 두지의 역할별 소비 절감은 별도 시나리오 계약을 구현하기 전 지원하지 않는다.
+`context=variable_living_total_krw`는 공통 ANALYZE의 `global_constraint` 전용이다. 공통 입력의 `cashflow.variable_plan_choices`는 원천에서 검증된 0개 또는 정확히 2개 관측 기준이고, 선택값은 두 `total_variable_krw`이다. 전체 적용 OPTION 확인 후 `q-variable-living-global-...` 답변을 적용한 Java `ConfirmedVariablePlan`으로 생활비 및 전체 필수·선택 예산과 옵션을 재검산한다. 신용카드·고정비·약정은 별도 원천 그대로 사용하고, 모델 원문/효과는 반영하지 않는다. SKIP은 기본 전망 유지, 직접 금액 입력은 지원하지 않는다. 공통 제약이 바뀌면 자료 버전 증가·구버전 후보/계산/개인 답변 무효화, 이미 확정한 다른 공통 조건은 보존 후 검증한다. 두지의 역할별 소비 절감은 아래 #108 개인 시나리오 계약을 사용한다.
+
+### 역할별 질문 (#107)
+- `additional_investment_krw`: dooji.prepare의 local_preference만. 기존 증권 정기이체 제외 추가 입금액 두 개(0 또는 정확한 서버 검산 옵션). `extra_repayment_day`: wibee.prepare의 local_preference만. 동일 대출·원금 및 비교 종료일의 검산된 오늘/이후 모의 견적과 비용 차이 근거, 예산 검산이 있어야 한다. wire 값은 상대일 정수이며 REST amountKrw=null. PREPARE의 private_answers 및 local_context만 해당 역할에 투영하고 정확한 선택 금액/날짜/옵션을 최종 후보에서 검증한다. 두 질문은 OPTION/SKIP만 허용, 개인 질문 결합 검산 미지원(역할별 최대 하나), 공통 자료 변경 없음. 팀 원문/출력 스키마 유지. #104 견적 유효기간 문제 별도.
+
+### 두지 조건부 소비 절감 (#108)
+- `local_variable_living_krw`: `dooji.prepare` 전용 `local_preference`, 완료 3주기의 관측 최저값과 기본 평균값을 원화 정수 두 개로 비교. 해당 역할에 개인 답변이 있거나 공통 확인값(0 포함)이 있으면 미지원. 기사용·예정 지출 하한, 의무 및 전체 원금 유지.
+- `local_context`의 `dooji_reduction`은 선택 전 비교용이며 절감 OPTION 선택 후에만 독립 Java 전망·옵션으로 해당 역할 PLAN/CALC 검증. 유지 및 SKIP(null)은 공통 옵션과 공통 계산만 사용하고 `local_context=null`로 재개한다. 해당 역할의 `private_answers`에는 유지 선택값 또는 SKIP의 null을 보존한다. 공통 FACT_PACK, 다른 역할 후보 및 계산 체크포인트는 보존한다. 서버 고정 전제를 공개 후보에 표시한다. `amountKrw`는 전체 변동생활비이며 남은 생활비가 아니다. OPTION/SKIP만, 직접 금액 금지. 역할별 개인 질문 최대 하나. 실행 전 재검증 #22/#91/#57/#92, 실제 모델/FE/DEV 및 독립 검산 #58/#68.
+
+### 공통 소비계획 우선 질문 (#109/#110)
+- 신규 공통 분석에서는 `cashflow.variable_plan_choices`에 검산된 두 관측 기준이 있고 미응답이면 모델 호출 전 서버가 동일 `variable_living_total_krw` QUESTION을 발급한다. 두 전망의 생활비·필수액 차이, 예산 충족, 근거, 순서를 다시 검사한다. 이미 답변했거나 공통 추가 현금이 확정됐으면 반복 질문하지 않는다. 기존 CALC 체크포인트가 있으면 복원 경로 유지. 기존 팀 프롬프트 원문·wire 스키마 및 모델 활성화 경계 변경 없음.
+- 공통 OPTION/SKIP 의미·자료 버전·역할별 격리·검산 정책은 #106~#108 유지. 실제 FE/DEV/모델 활성화 전 #58/#68 검증 필요.

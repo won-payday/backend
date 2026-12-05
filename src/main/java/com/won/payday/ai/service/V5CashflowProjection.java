@@ -498,6 +498,25 @@ public class V5CashflowProjection {
                 List.copyOf(unknowns), LivingCashflowCalculator.POLICY, verified.synthetic().isEmpty(), List.copyOf(flows));
     }
 
+    /** 원천 및 공통 전망은 그대로 두고 이 역할의 별도 금융 계산에만 사용할 투영을 만든다. */
+    static Projection localReduction(Projection common,V5References refs) {
+        var alternative=common.calculation().reduction();
+        if(alternative==null || common.calculation().unresolved() || !common.selectedPrincipalOnly())
+            return null;
+        var scenario=alternative.scenario();
+        var money=new LinkedHashMap<>(common.factFields());
+        money.put("baseline_cash_need_krw",scenario.newLivingNeedKrw());
+        money.put("mandatory_need_krw",scenario.mandatoryNeedKrw());
+        money.put("shortfall_krw",scenario.budgetShortfallKrw());
+        money.put("first_shortfall_day",refs.day(scenario.firstBudgetShortfall()));
+        var forecast=new LinkedHashMap<>(wireForecast(scenario,refs,false));
+        forecast.put("description","두지의 조건부 변동생활비 절감 전제에 따른 전망. 실제 지출 확정 아님");
+        return new Projection(new LivingCashflowCalculator.Result(scenario,common.calculation().upper(),List.of(),
+                common.calculation().observedBasis()),money,List.of(forecast),common.existingFunds(),
+                common.obligations(),common.optionalSavings(),common.unknowns(),common.forecastPolicyRef(),
+                common.selectedPrincipalOnly(),common.normalizedFlows());
+    }
+
     private record History(List<Cycle> completed, Long spent, List<String> currentEvidence) {}
 
     private static History cycles(FinancialSnapshot snapshot, BankTransactionRow selected, LocalDate asOf, V5References refs,
