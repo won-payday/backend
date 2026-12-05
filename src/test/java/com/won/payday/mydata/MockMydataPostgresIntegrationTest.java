@@ -452,6 +452,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(2L,accepted.lease().revision());
         assertNull(analysisRuns.checkpoint(lease,null,null));
         var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        // TODO: 기대값 팀 확인 필요 — 정책 예제와 정상 P01 기준을 조합한 격리 회귀 산술, #58 독립 기대값 별도.
         long changedLiving=Math.addExact(expected.required("living").asLong()-history.get(0).asLong(),
                 policy.required("upperKrw").asLong());
         long changedMandatory=Math.addExact(changedLiving,Math.addExact(expected.required("debt").asLong(),

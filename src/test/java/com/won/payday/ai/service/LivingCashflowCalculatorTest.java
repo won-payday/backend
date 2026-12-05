@@ -220,6 +220,7 @@ class LivingCashflowCalculatorTest {
     @Test
     @DisplayName("검증된 소비 계획으로 다시 계산하고 고객 답변 근거를 보존한다")
     void confirmedCustomerPlanRecalculates() throws Exception {
+        // TODO: 기대값 팀 확인 필요 — 정책 설명 예제이며 #58 독립 기대값이 아니다.
         var example = resource("policy/cashflow-mean-max-v1.json");
         var accounts = List.of(new Account("salary", 0L, List.of()));
         var in = input(Long.MAX_VALUE, accounts, cycles((List<?>) example.get("completedVariableKrw")),
