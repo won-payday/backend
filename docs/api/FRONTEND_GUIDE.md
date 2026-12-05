@@ -482,7 +482,7 @@ API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션�
 
 - 세 발표 후 API-18의 유효한 후보 ID를 받으면 고객이 누른 상대에게만 POST합니다. 새 요청·실패 후 재시도는 새 멱등 키, 네트워크 응답 유실 재전송은 기존 키를 사용합니다.
 - 202는 작업 접수이며 완료가 아닙니다. 200은 저장된 진행/완료/실패 상태 재사용입니다. `Link`의 API-16으로 조회하고 `opinions`에서 대상 candidateId + opponentRole을 찾습니다. `challengeMessageId`와 `replyMessageId`로 `speeches`를 결합합니다. 두 쌍이 동시에 진행되면 전역 seq 사이에 다른 발언이 들어갈 수 있으므로 인접 발언을 짝으로 가정하지 않습니다.
-- `FAILED`는 해당 의견만 실패입니다. 이미 저장된 반박은 그대로 표시하고 새 키로 재반박만 재시도할 수 있습니다. `READY`와 API-18 후보를 유지합니다. 409 STALE_VERSION은 최신 상태 재조회, 404 RUN_NOT_AVAILABLE은 새 분석, 422 INVALID_CANDIDATE/INVALID_OPPONENT는 선택값 확인을 안내합니다. `AI_DISABLED`는 현재 실제 모델 비활성 상태이며 강제 활성화하지 않습니다.
+- `FAILED`는 해당 의견만 실패입니다. 이미 저장된 반박은 그대로 표시하고 새 키로 재반박만 재시도할 수 있습니다. `READY`와 API-18 후보를 유지합니다. 409 STALE_VERSION은 최신 상태 재조회, 404 RUN_NOT_AVAILABLE은 새 분석, 422 INVALID_CANDIDATE/INVALID_OPPONENT는 선택값 확인을 안내합니다. 초기 분석의 `AI_DISABLED`는 실제 모델 비활성 상태입니다. 이미 검산된 READY 후보의 API-32 의견은 모델 OFF 또는 예상된 공급자/응답 오류 때 서버 검산 논점으로 대체하여 완료할 수 있습니다. FE는 COMPLETED를 실제 AI 호출 성공으로 표시하지 않고 '의견 완료'로 표현합니다. 출처는 단계별 내부 저장 정보로 검증하며 REST 필드 변경은 없습니다. 금융/세션/작업권 오류는 그대로 실패 처리합니다.
 
 | 응답 필드 | 화면에서의 의미 |
 | --- | --- |
@@ -492,7 +492,7 @@ API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션�
 | `messageId` | 같은 발언 중복 표시 방지 |
 | `stage` | 첫 입장(OPENING), 상대 입장 질문(CHALLENGE), 직전 질문 답변(REPLY) |
 
-같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. `messageId` 중복 표시 방지, `seq` 순서. 의견 대상은 `Opinion.candidateId`, 상대는 `opponentRole`, 발언자는 `Speech.role`입니다. 첫 발표 완료 시 READY, 의견 상태는 별도로 관리합니다. 자료 버전 변경 시 이전 결과는 버립니다.
+같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 의견 모델 ON 시 최대 19회(질문·계산·재시도 제외); 이미 READY이면 의견 모델 OFF 시 추가 호출 없이 검증된 서버 의견을 제공합니다. OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. `messageId` 중복 표시 방지, `seq` 순서. 의견 대상은 `Opinion.candidateId`, 상대는 `opponentRole`, 발언자는 `Speech.role`입니다. 첫 발표 완료 시 READY, 의견 상태는 별도로 관리합니다. 자료 버전 변경 시 이전 결과는 버립니다.
 
 **화면 테스트 자료:** [meeting.json](examples/meeting.json)
 

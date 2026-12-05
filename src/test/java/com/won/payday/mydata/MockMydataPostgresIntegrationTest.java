@@ -522,6 +522,10 @@ class MockMydataPostgresIntegrationTest {
                 analysisRuns,retry.lease(),"dooji","reply","challenge-a","reply-a"));
         assertNull(analysisRuns.requestOpinion(p01.id(),id,"pair-a-complete",input).lease());
         assertEquals("COMPLETED",analysisRuns.get(p01.id(),id).opinions().getFirst().status());
+        assertEquals("SERVER_MODEL_OFF",jdbc.queryForObject(
+                "SELECT session_data #>> '{opinions,entries,0,challengeSource}' FROM analysis_session WHERE id=?",String.class,id));
+        assertEquals("SERVER_MODEL_OFF",jdbc.queryForObject(
+                "SELECT session_data #>> '{opinions,entries,0,replySource}' FROM analysis_session WHERE id=?",String.class,id));
         // 만료된 두 번째 쌍은 GET에서 FAILED로 보이되 후보/완료 발언과 TTL을 바꾸지 않는다.
         jdbc.update("""
                 UPDATE analysis_session SET session_data=jsonb_set(session_data,

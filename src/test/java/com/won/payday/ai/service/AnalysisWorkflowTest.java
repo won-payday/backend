@@ -151,6 +151,21 @@ class AnalysisWorkflowTest {
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,fallback.source());
         assertEquals(off.speech().get("text"),fallback.speech().get("text"));
         assertEquals(off.topicId(),fallback.topicId());
+        var acceptedOff = entry.accept(row("messageId",off.speech().get("speech_id"),"message",off.speech().get("text"),
+                "seq",4,"replyToMessageIds",List.of(off.speech().get("responds_to"))),off.topicId(),off.source(),now.plusMinutes(3));
+        var restoredOff = json.readValue(json.writeValueAsString(acceptedOff),AnalysisOpinionState.Entry.class);
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,restoredOff.challengeSource());
+        var replyWork = new AnalysisRunStore.OpinionWork(lease,savedResult,restored,restoredOff);
+        var replyOff = workflow.opinion(replyWork,()->false,r -> { throw new AssertionError("OFF 재반박 모델 호출"); });
+        var replyError = workflow.opinion(replyWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE); });
+        assertEquals(off.speech().get("speech_id"),replyOff.speech().get("responds_to"));
+        assertEquals(off.topicId(),replyOff.topicId());
+        assertEquals(replyOff.speech().get("text"),replyError.speech().get("text"));
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,replyOff.source());
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,replyError.source());
+        var completed = restoredOff.accept(row("messageId",replyError.speech().get("speech_id")),replyError.topicId(),replyError.source(),now);
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,completed.challengeSource());
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,completed.replySource());
         var providerFailure = workflow.opinion(badWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_CALL_FAILED); });
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,providerFailure.source());
         assertThrows(IllegalStateException.class,()->workflow.opinion(badWork,()->true,
