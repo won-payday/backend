@@ -49,7 +49,7 @@ public class V5Continuation {
                 require(calcScope != null, "계산 범위 누락");
                 guard.validateCalculation(stage, response, request.evidenceIds(), calcScope.targets(), calcScope.scenarios(),
                         calcScope.comparisonEndDay(), calcScope.maxExecutionDay(), calcScope.accounts());
-                require(!seenCalculationSignatures.contains(signature(response)), "동일 계산 반복 요청");
+                require(!seenSignature(response,signature(response),seenCalculationSignatures), "동일 계산 반복 요청");
                 yield Action.CALCULATE;
             }
             case "BLOCKED" -> Action.BLOCKED;
@@ -96,7 +96,7 @@ public class V5Continuation {
             guard.validateCalculation(result.stage(),result.response(),request.evidenceIds(),calcScope.targets(),
                     calcScope.scenarios(),calcScope.comparisonEndDay(),calcScope.maxExecutionDay(),calcScope.accounts());
             signature=signature(result.response());
-            repeated=seenSignatures.contains(signature);
+            repeated=seenSignature(result.response(),signature,seenSignatures);
             if (repeated)
                 calculated=rejectedCalculation(schema,context,result.requestId(),"CALC_REPEATED","이미 요청한 계산입니다. 같은 계산을 반복할 수 없습니다.");
         } catch (BusinessException e) {
@@ -143,11 +143,25 @@ public class V5Continuation {
         }
     }
 
-    /** 키 순서가 달라도 동일한 계산을 식별한다. 근거 ID 순서에 의존하지 않는다. */
+    /** 프로세스/키 순서가 달라도 동일한 계산을 식별한다. 근거 ID 순서에 의존하지 않는다. */
     public String signature(Map<String, Object> response) {
         var p = object(response.get("payload"));
-        return com.won.payday.member.service.SetupReceipts.hash(
-                Map.of("operation", p.get("operation"), "inputs", canonical(p.get("inputs"))));
+        var signed = new TreeMap<String, Object>();
+        signed.put("operation", p.get("operation"));
+        signed.put("inputs", canonical(p.get("inputs")));
+        return com.won.payday.member.service.SetupReceipts.hash(signed);
+    }
+
+    private boolean seenSignature(Map<String,Object> response,String signature,Set<String> seen) {
+        if (seen.contains(signature)) return true;
+        if (seen.isEmpty()) return false;
+        // #105의 기존 Map.of 두 키 순서 중 반대 순서로 저장된 TTL 체크포인트도 인식한다.
+        // 새 서명은 정렬된 형식만 생성·저장하며 구버전 지문을 새로 저장하지 않는다.
+        var p = object(response.get("payload"));
+        var legacy = new java.util.LinkedHashMap<String,Object>();
+        legacy.put("operation",p.get("operation"));
+        legacy.put("inputs",canonical(p.get("inputs")));
+        return seen.contains(com.won.payday.member.service.SetupReceipts.hash(legacy));
     }
     private Object canonical(Object value) {
         if (value instanceof Map<?,?> map) {
