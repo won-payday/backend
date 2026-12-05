@@ -352,6 +352,36 @@ public final class FinancialPreparationProbe {
                 "evidence_ids",limit.evidenceIds().stream().sorted().toList());
     }
 
+    /** 실제 검산 원천과 기존 회의 작업을 이용하며 외부 모델은 호출하지 않는다. */
+    public static void publishForSelection(ApplicationContext context, AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        var result=context.getBean(AnalysisWorkflow.class).run(input,loaded.syncId(),work.meeting(),request -> {
+            String[] key=request.key().split("\\.");
+            if ("analyze".equals(key[1])) return new V5ModelGateway.WireResult("common","common","analyze",
+                    V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
+            if ("prepare".equals(key[1])) return testPlan(input,key[0],null);
+            if ("open".equals(key[1])) return new V5ModelGateway.WireResult("opening",key[0],"open",
+                    V5ReservationProjection.row("text","검산용 발표","responds_to",null,"evidence_ids",List.of()));
+            throw new AssertionError("불필요한 모델 단계");
+        },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft))));
+        store.publish(current.get(),loaded.syncId(),loaded.aliases(),result);
+    }
+
+    public static boolean finishSelectionRevision(ApplicationContext context,AnalysisRunStore store,AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.revisionWork(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work.work());
+        var result=context.getBean(AnalysisWorkflow.class).revise(java.util.Objects.requireNonNull(loaded.prepared()),work,request ->
+                new V5ModelGateway.WireResult("compare","common","compare",V5ReservationProjection.row(
+                        "changes",AnalysisCandidateVerifier.rows(request.payload().get("changes")).stream()
+                                .map(change->V5ReservationProjection.row("item_ref",change.get("item_ref"),
+                                        "explanation","비공개 모의 원문","evidence_ids",List.of())).toList(),
+                        "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of())));
+        return store.finishRevision(lease,work.revision(),loaded.syncId(),result);
+    }
+
     public static List<Map<String,Object>> resumedRolePayloads(ApplicationContext context,AnalysisRunStore store,
                                                               AnalysisRunStore.Lease lease) {
         var prepared=java.util.Objects.requireNonNull(context.getBean(AnalysisFinancialInputs.class).load(store.work(lease)).prepared());

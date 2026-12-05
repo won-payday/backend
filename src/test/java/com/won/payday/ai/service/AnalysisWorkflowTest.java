@@ -773,7 +773,7 @@ class AnalysisWorkflowTest {
         var request = new V5RequestAssembler.Request("common.analyze", seed.scope().runId().toString(), 1,
                 row("context", context, "server_fact_pack", seed.analyze().payload().get("server_fact_pack"),
                         "calculation_results", calculations), Set.of("e1"));
-        var input = new AnalysisWorkflow.Prepared(seed.scope(), request, 1000L, rules, null, caps, List.of());
+        var input = new AnalysisWorkflow.Prepared(seed.scope(), request, 1000L, rules, null, Map.of(), List.of(), caps);
         var original = new AnalysisCandidateVerifier(guard).verify(seed.scope(), "pudding", context,
                 row("type", "PLAN", "payload", row("items", List.of(
                         row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
