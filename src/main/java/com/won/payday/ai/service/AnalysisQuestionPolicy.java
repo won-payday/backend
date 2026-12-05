@@ -24,7 +24,7 @@ import java.util.UUID;
 
 /**
  * 질문의 금융 효과를 모델 자유 문장으로 결정하지 않는다.
- * 현재 지원하는 의미는 필수 배정을 유지한 추가 현금 확보액 선택뿐이다.
+ * 현재 지원하는 의미는 검산된 추가 현금 확보액 및 공통 변동생활비 관측 기준 선택이다.
  */
 final class AnalysisQuestionPolicy {
     static final String TOPIC = "extra_cash_reserve_krw";
@@ -37,6 +37,8 @@ final class AnalysisQuestionPolicy {
             throw new IllegalStateException("질문 호출 경계 오류");
         guard.validateResponse(reply.stage(), reply.response(), null, request.evidenceIds());
         var proposed = object(reply.response().get("payload"));
+        if(VariableSpendingQuestion.TOPIC.equals(proposed.get("context")))
+            return VariableSpendingQuestion.accept(guard,input,request,reply,syncId);
         boolean global = "global_constraint".equals(proposed.get("scope"));
         boolean local = "local_preference".equals(proposed.get("scope")) && AnalysisWorkflow.SEATS.contains(reply.role());
         if (!TOPIC.equals(proposed.get("context")) || !global && !local)
@@ -147,12 +149,24 @@ final class AnalysisQuestionPolicy {
     static List<V5InputProjection.ScopedAnswer> restore(AnalysisQuestionState state,V5RequestAssembler.Scope scope,
             Map<String,Object> context,List<AnalysisCandidateVerifier.Rule> rules,Map<String,Map<String,Object>> funds,
             Map<String,Long> caps,Set<String> evidence,long budget) {
+        return restore(state,scope,context,rules,funds,caps,evidence,budget,List.of());
+    }
+
+    static List<V5InputProjection.ScopedAnswer> restore(AnalysisQuestionState state,V5RequestAssembler.Scope scope,
+            Map<String,Object> context,List<AnalysisCandidateVerifier.Rule> rules,Map<String,Map<String,Object>> funds,
+            Map<String,Long> caps,Set<String> evidence,long budget,List<Map<String,Object>> observedChoices) {
         if (state.answers().isEmpty()) return List.of();
         var guard = new V5WireGuard(new com.won.payday.ai.contract.V5JsonSchemaValidator());
         var proofs=feasible(guard,scope,context,rules,funds,caps,evidence,budget);
         var answers=new ArrayList<V5InputProjection.ScopedAnswer>();
         for (var decision:state.answers()) {
             var pending=decision.pending();
+            if(VariableSpendingQuestion.TOPIC.equals(pending.wireQuestion().get("context"))) {
+                VariableSpendingQuestion.validateDecision(decision,scope,observedChoices,evidence);
+                answers.add(new V5InputProjection.ScopedAnswer(scope.runId().toString(),scope.dataVersion(),null,
+                        pending.wireQuestion(),decision.wireAnswer()));
+                continue;
+            }
             if (pending.revision()>scope.dataVersion() || !pending.asOf().isEqual(scope.asOf())
                     || !TOPIC.equals(pending.wireQuestion().get("context"))
                     || !evidence.containsAll(strings(pending.wireQuestion().get("evidence_ids")))
@@ -171,9 +185,14 @@ final class AnalysisQuestionPolicy {
         var constraints=new ArrayList<>(rows(facts.get("global_constraints")));
         for (var answer:answers) if (answer.owner()==null && answer.answer().get("answer")!=null) {
             long value=integer(answer.answer().get("answer"));
+            boolean variable=VariableSpendingQuestion.TOPIC.equals(answer.question().get("context"));
+            var evidence=new java.util.TreeSet<>(strings(answer.question().get("evidence_ids")));
+            if(variable) rows(facts.get("forecasts")).stream().filter(f->"baseline".equals(f.get("scenario_id")))
+                    .forEach(f->evidence.addAll(strings(f.get("evidence_ids"))));
             constraints.add(row("constraint_id",answer.question().get("question_id"),"scope","GLOBAL",
-                    "owner_agent",null,"scenario_id",null,"description",label(value)+"을 반드시 적용합니다.",
-                    "evidence_ids",answer.question().get("evidence_ids")));
+                    "owner_agent",null,"scenario_id",null,"description",
+                    variable?VariableSpendingQuestion.constraintDescription(value):label(value)+"을 반드시 적용합니다.",
+                    "evidence_ids",List.copyOf(evidence)));
         }
         facts.put("global_constraints",List.copyOf(constraints));
     }

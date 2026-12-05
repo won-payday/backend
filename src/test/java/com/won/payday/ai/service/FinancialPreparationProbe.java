@@ -42,6 +42,47 @@ public final class FinancialPreparationProbe {
         return pending.question();
     }
 
+    /** 실제 조회·금융 준비 → 모의 공통 모델 QUESTION → 서버 검산 → 세션 대기 전이를 검증한다. */
+    public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseVariableQuestion(ApplicationContext context,
+            AnalysisRunStore store,AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var prepared=java.util.Objects.requireNonNull(loaded.prepared());
+        var cash=V5RequestAssembler.object(prepared.analyze().payload().get("cashflow"));
+        var choices=AnalysisCandidateVerifier.rows(cash.get("variable_plan_choices"));
+        org.junit.jupiter.api.Assertions.assertEquals(2,choices.size());
+        var proposed=new V5ModelGateway.WireResult("variable-question-test","common","analyze",
+                V5ReservationProjection.row("type","QUESTION","payload",V5ReservationProjection.row(
+                        "question_id","model-variable","context",VariableSpendingQuestion.TOPIC,
+                        "question","모델 원문 비공개","scope","global_constraint",
+                        "choices",choices.stream().map(c->V5ReservationProjection.row("label","모델 선택",
+                                "value",c.get("total_variable_krw"),"effect","모델 효과")).toList(),
+                        "evidence_ids",choices.getFirst().get("evidence_ids"))));
+        var workflow=context.getBean(AnalysisWorkflow.class);
+        var waiting=org.junit.jupiter.api.Assertions.assertThrows(AnalysisQuestionState.Waiting.class,
+                ()->workflow.run(prepared,loaded.syncId(),work.meeting(),request->{
+                    org.junit.jupiter.api.Assertions.assertEquals("common.analyze",request.key());
+                    if (work.meeting()!=null) {
+                        org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.rows(request.payload().get("calculation_results"))
+                                .stream().anyMatch(c->"checkpoint-test-cashflow".equals(c.get("request_id"))));
+                    }
+                    return proposed;
+                },()->{},ignored->{}));
+        org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(lease,loaded.syncId(),loaded.aliases(),waiting.pending()));
+        return waiting.pending().question();
+    }
+
+    public static List<Map<String,Object>> resumedRolePayloads(ApplicationContext context,AnalysisRunStore store,
+                                                              AnalysisRunStore.Lease lease) {
+        var prepared=java.util.Objects.requireNonNull(context.getBean(AnalysisFinancialInputs.class).load(store.work(lease)).prepared());
+        var payload=prepared.analyze().payload();
+        var fields=V5RequestAssembler.object(payload.get("context"));
+        var facts=V5RequestAssembler.object(payload.get("server_fact_pack"));
+        return AnalysisWorkflow.SEATS.stream().map(role->context.getBean(V5RequestAssembler.class).prepare(
+                prepared.scope(),role,fields,facts,prepared.answers(),
+                AnalysisCandidateVerifier.rows(payload.get("calculation_results")),null,prepared.analyze().evidenceIds()).payload()).toList();
+    }
+
     /** 실제 Java CASHFLOW 결과를 세션에 저장한다. 모델 호출 대신 검산 요청 형식만 합성한다. */
     public static AnalysisRunStore.Lease saveCommonCalculation(ApplicationContext context,AnalysisRunStore store,
                                                                AnalysisRunStore.Lease lease) {
