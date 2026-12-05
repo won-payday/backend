@@ -821,16 +821,15 @@ class AnalysisWorkflowTest {
         assertNull(result.impact().editedPostDepositScore());
 
         // ON 성공, OFF, 공급자 실패 및 응답 검증 실패는 모두 동일한 Java 검산 결과를 사용한다.
-        var disabledNotice = "AI 비교가 비활성화되어 서버 검산 결과만 표시합니다.";
         var failedNotice = "AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.";
         var withoutModel = workflow.revise(input, revision, () -> false,
                 ignored -> { throw new AssertionError("OFF 상태에서는 모델을 호출하지 않는다"); });
-        assertValidFallback(result.impact(), withoutModel, disabledNotice);
+        assertValidFallback(result.impact(), withoutModel, null);
         for (var code : List.of(ErrorCode.AI_DISABLED, ErrorCode.AI_CALL_FAILED, ErrorCode.AI_EMPTY_RESPONSE)) {
             var failure = workflow.revise(input, revision, () -> true, ignored -> {
                 throw new BusinessException(code);
             });
-            assertValidFallback(result.impact(), failure, code == ErrorCode.AI_DISABLED ? disabledNotice : failedNotice);
+            assertValidFallback(result.impact(), failure, code == ErrorCode.AI_DISABLED ? null : failedNotice);
         }
         var malformedResponse = workflow.revise(input, revision, () -> true, ignored ->
                 new WireResult("mock","common","compare",Map.of("changes",List.of())));
@@ -893,7 +892,7 @@ class AnalysisWorkflowTest {
                 actual.edited().stream().map(line -> line.get("executionDate")).toList());
         assertEquals(expected.benefits(), actual.benefits());
         var notices = new java.util.ArrayList<>(expected.tradeoffs());
-        notices.add(notice);
+        if (notice != null) notices.add(notice);
         assertEquals(notices, actual.tradeoffs());
         assertTrue(actual.issues().isEmpty());
         assertNull(actual.originalPostDepositScore());

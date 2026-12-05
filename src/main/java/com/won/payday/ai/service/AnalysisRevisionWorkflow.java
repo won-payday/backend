@@ -29,8 +29,6 @@ import java.util.function.Function;
 
 /** 선택 원안 및 수정안을 같은 원천에서 검산한다. 사용자 DTO는 금액·날짜 변경 요청일 뿐 금융 사실이 아니다. */
 final class AnalysisRevisionWorkflow {
-    private static final String MODEL_DISABLED_NOTICE =
-            "AI 비교가 비활성화되어 서버 검산 결과만 표시합니다.";
     private static final String MODEL_FAILED_NOTICE =
             "AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.";
 
@@ -104,7 +102,7 @@ final class AnalysisRevisionWorkflow {
                     List.of(issue), null, null, input.scope().asOf()), null);
         }
         // 미리보기의 금융 유효성은 Java 검산에서 결정한다. AI는 선택적 비교 설명 단계다.
-        String modelNotice = MODEL_DISABLED_NOTICE;
+        String modelNotice = null; // 의도적인 OFF는 고객 안내 없이 검산 결과만 반환한다.
         if (modelEnabled.getAsBoolean()) {
             var editedCandidate = object(edited.checked().get("candidate"));
             var originalCandidate = object(baseline.checked().get("candidate"));
@@ -162,7 +160,7 @@ final class AnalysisRevisionWorkflow {
             return null;
         } catch (BusinessException modelFailure) {
             return switch (modelFailure.getErrorCode()) {
-                case AI_DISABLED -> MODEL_DISABLED_NOTICE;
+                case AI_DISABLED -> null;
                 case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> MODEL_FAILED_NOTICE;
                 default -> throw modelFailure;
             };

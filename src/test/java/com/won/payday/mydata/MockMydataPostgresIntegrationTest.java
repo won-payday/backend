@@ -509,7 +509,7 @@ class MockMydataPostgresIntegrationTest {
         assertNotNull(impact.get("previewId"));
         assertEquals(lines,impact.get("original"));
         assertEquals(lines,impact.get("edited"));
-        assertEquals(List.of("AI 비교가 비활성화되어 서버 검산 결과만 표시합니다."),impact.get("tradeoffs"));
+        assertEquals(List.of(),impact.get("tradeoffs")); // 변경 없는 OFF 미리보기에는 시스템 안내가 없다.
         assertEquals(List.of(),impact.get("issues"));
         assertEquals(List.of(),ready.get("issues"));
         assertNull(analysisRuns.revise(p01.id(),id,"selection-edit",parsed).lease());
