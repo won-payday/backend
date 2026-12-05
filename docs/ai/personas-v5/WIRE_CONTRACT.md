@@ -59,3 +59,7 @@
 ### 공통 소비계획 우선 질문 (#109/#110)
 - 신규 공통 분석에서는 `cashflow.variable_plan_choices`에 검산된 두 관측 기준이 있고 미응답이면 모델 호출 전 서버가 동일 `variable_living_total_krw` QUESTION을 발급한다. 두 전망의 생활비·필수액 차이, 예산 충족, 근거, 순서를 다시 검사한다. 이미 답변했거나 공통 추가 현금이 확정됐으면 반복 질문하지 않는다. 기존 CALC 체크포인트가 있으면 복원 경로 유지. 기존 팀 프롬프트 원문·wire 스키마 및 모델 활성화 경계 변경 없음.
 - 공통 OPTION/SKIP 의미·자료 버전·역할별 격리·검산 정책은 #106~#108 유지. 실제 FE/DEV/모델 활성화 전 #58/#68 검증 필요.
+
+### #22 common.compare 연결
+
+selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 후보이며 items의 기존 item_ref를 보존한다. changes에는 서버가 계산한 change_krw와 허용 evidence_ids만 포함한다. 검산에 실패한 수정안은 모델에 보내지 않는다. 응답은 변경 item_ref와 실행 문제 issue_ref의 정확한 집합을 검증하며 자유 서술을 공개·저장하지 않는다. 새 수정 revision은 REST/임시 세션에서만 관리하며 wire data_version은 공통 자료 버전이다. 실제 호출 활성화는 기존 설정 그대로 금지한다.

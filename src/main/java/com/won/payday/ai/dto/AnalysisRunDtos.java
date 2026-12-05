@@ -182,5 +182,13 @@ public final class AnalysisRunDtos {
     public record Run(UUID runId, int planVersion, long revision, UUID snapshotId, Long factPackVersion,
                       String phase, String state, String mode, boolean isCurrent, UUID currentRunId,
                       OffsetDateTime dataAsOf, Question currentQuestion, List<?> speeches, Object impact,
-                      List<Issue> issues, OffsetDateTime expiresAt) {}
+                      List<Issue> issues, OffsetDateTime expiresAt, List<?> opinions) {
+        public Run(UUID runId, int planVersion, long revision, UUID snapshotId, Long factPackVersion,
+                   String phase, String state, String mode, boolean isCurrent, UUID currentRunId,
+                   OffsetDateTime dataAsOf, Question currentQuestion, List<?> speeches, Object impact,
+                   List<Issue> issues, OffsetDateTime expiresAt) {
+            this(runId,planVersion,revision,snapshotId,factPackVersion,phase,state,mode,isCurrent,currentRunId,
+                    dataAsOf,currentQuestion,speeches,impact,issues,expiresAt,List.of());
+        }
+    }
 }

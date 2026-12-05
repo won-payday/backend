@@ -70,7 +70,7 @@
 | API-17 | F16, F17 | POST | `/api/v1/runs/{runId}/questions/{questionId}/answers` | 분석 질문 답변·건너뛰기 | 202 Run | P0 |
 | API-18 | F19 | GET | `/api/v1/runs/{runId}/candidates` | 세 캐릭터 최종 후보 비교 | 200 Candidates | P0 |
 | API-19 | F19 | PUT | `/api/v1/runs/{runId}/selection` | 검증된 후보 하나 선택 | 200 Session (임시 선택) | P0 |
-| API-20 | F20 | POST | `/api/v1/runs/{runId}/revisions` | 선택한 계획 수정 및 비동기 비교 | 202 Run (같은 세션 수정 접수) | P0 (202 응답 합의 전 제안) |
+| API-20 | F20 | POST | `/api/v1/runs/{runId}/revisions` | 선택한 계획 수정 및 비동기 비교 | 202 Run (같은 세션 수정 접수) | P0 |
 | API-21 | F21 | POST | `/api/v1/plans/{planId}/approvals` | 최종 적용 계획 고객 승인 | 201 Approval (신규 승인), 200 Approval (동일 요청) | P0 |
 | API-22 | F22, F23 | POST | `/api/v1/plans/{planId}/items/{itemId}/executions` | 고객 확인 후 항목별 모의 실행 | 202 Receipt (신규 접수), 200 Receipt (동일 요청 기존 상태) | P0 |
 | API-23 | F22, F23 | GET | `/api/v1/executions/{executionId}` | 모의 실행 결과 조회 | 200 Receipt | P0 |
@@ -84,14 +84,14 @@
 | API-31 | F20/F21 연계 (제안) | DELETE | `/api/v1/runs/{runId}` | 미적용 세션 취소 (제안) | 200 CancelResult | P0 (경로 합의 전 제안) |
 | API-32 | F18 | POST | `/api/v1/runs/{runId}/opinions` | 요청 상대 의견 생성·재사용 | 202 Run / 200 Run | P0 (신규 목표 계약) |
 
-API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 기존 201 Impact에서 202 Run+조회로 변경하는 FE 합의 전 제안이다. 변경안 채택 시 API-16의 GET /runs/{runId}로 폴링한다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
+API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 DECISIONS.md에 기록된 202 Run+API-16 폴링 방식을 사용한다. 실제 FE 연동 확인은 별도다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
 
 캐릭터 enum PUDDING/WIBEE/DOOJI. 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. 이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행. API-13 creditedAt은 필수 키·미확인 null. API-06 재사용 금지.
 
 ## 추가 계약 보완
 
 - 부분 재조회는 이전 syncId를 부모로 연결하고 같은 고객·유효 동의 집합의 최초 조회부터 현재 그룹까지 범위별 최신 결과를 누적한다. SUCCESS/EMPTY는 동의·범위·신선도가 유효한 경우 재사용하고 실패/부분/미확인 범위만 새 조회 결과로 교체한다. 동의 변경·만료 또는 기준 데이터 무효화 시 이전 성공을 인정하지 않는다. API-04는 누적 유효 범위를 반환하고 API-11은 세 기관의 필수 범위 전부 SUCCESS/EMPTY인지 누적 결과로 판단한다. 부모/루트 식별 및 영속화 방식은 구현 합의 필요.
-- API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.
+- API-20 동일 고객·runId·멱등 키·정규화 본문은 현재 revision 검증보다 기존 접수 조회를 먼저 수행한다. 동일 요청은 현재 세대에 한해 새 revision 없이 기존 접수의 runId/revision과 상태를 202로 반환한다. 이미 지나간 세대는 409 STALE_VERSION. 다른 본문 409 IDEMPOTENCY_CONFLICT. 만료·삭제된 세션은 404 RUN_NOT_AVAILABLE. GET API-16으로 현재 상태를 확인한다.
 - 같은 runId/revision의 세 후보 candidateId는 서로 달라야 한다. Java에서 교차 항목 유일성을 검증하고 중복이면 API-18 정상 응답 금지, API-19에서 하나로 특정할 수 없으면 409 INVALID_CANDIDATE. JSON Schema만으로 ID 유일성을 강제할 수 없다.
 - API-16 수정 성공 previewId 필수, API-18 미완료는 RUN_NOT_READY. 최신 금융 조건 검증 후 적용한다.
 
@@ -125,3 +125,5 @@ P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합�
 - 같은 자료의 부분 실패는 완료 후보·공통 CALC·발표 ID를 보존하고 미완료 발표만 재개한다. 기존 9턴 세션은 새 READY로 인정하지 않으며 재분석 안내한다. 배포/롤백 전 기존 작업권·세션 drain 및 호환성 확인. 영구 데이터 변경 없음.
 - 실제 의견 생성/API-32는 #90, 선택/수정 API-19/20은 #22. #21에서는 모델 비활성화 유지; 실제 FE/DEV/모델, 독립 검산 및 보안은 #58/#68 후속. 공개 발언은 해당 역할의 검산된 공개 카드에서 가장 큰 양수 선택 배정 행(없으면 전체 최대 행)의 금액·용도 및 역할별 서버 문장으로 구성한다. 모델 원문·비공개 메모·근거 상세·미검증 수익/조건은 사용하지 않는다. KEEP/조건부/증권 입금과 매수의 구분 유지, 90자 제한. 모델 응답 형식은 계속 검증하고 자유 서술의 의미 검증 및 직접 공개는 #58/#68 별도 검토.
 - 이전 9턴 history 또는 speeches가 3개를 넘으면 새 계약에서 무효화한 조회 상태를 반환한다. GET은 저장된 답변/TTL을 변경하지 않는다. 고객이 새 분석을 생성하면 revision 증가와 함께 기존 질문·답변·후보·발언을 초기화한다. 기존 부분 첫 발표는 동일 ID 보존; 배포 전 기존 작업·세션 drain 확인. 현재 작업 publish의 완료 조건 불일치는 내부 오류로 FAILED/AI_CALL_FAILED(retryable=true), 고객의 완료 전 GET은 RUN_NOT_READY 유지.
+
+#22 API-19/20 구현 경계: 첫 발표 3개 완료 후 임시 선택, 별도 수정 revision, 검산된 미리보기만 유효. 상세 동작은 FRONTEND_GUIDE.md의 #22 항목 참조. #90 의견·#91 적용은 별도. 실제 모델 및 DEV 검증 전.

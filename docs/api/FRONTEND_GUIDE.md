@@ -535,7 +535,7 @@ API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션�
 | 수정 결과 확인 | API-16 · `GET /runs/{runId}` | `impact`, `state` |
 | 원안·수정 미리보기 다시 보기 | API-16 · `GET /runs/{runId}` | `impact.original`, `impact.edited`, `impact.previewId` |
 
-API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방식의 제안(합의 전)입니다. 임시 runId 경로에 planVersion, revision, factPackVersion, items[]를 보냅니다. 같은 runId에 새 revision의 미리보기를 생성하고 `impact.original`과 `impact.edited`, changes, benefits, tradeoffs를 비교합니다. executable=true이고 previewId가 있을 때만 수정안 적용 버튼을 활성화합니다. 최초 원안·비교는 임시 세션에서만 유지하며 적용 후에는 조회할 수 없습니다.
+API-20은 201 즉시 응답 대신 202 RUNNING/impact=null → API-16 폴링 방식입니다(DECISIONS.md 기준; FE 실연동 확인 필요). 임시 runId 경로에 planVersion, revision, factPackVersion, items[]를 보냅니다. 같은 runId에 새 revision의 미리보기를 생성하고 `impact.original`과 `impact.edited`, changes, benefits, tradeoffs를 비교합니다. executable=true이고 previewId가 있을 때만 수정안 적용 버튼을 활성화합니다. 최초 원안·비교는 임시 세션에서만 유지하며 적용 후에는 조회할 수 없습니다.
 
 응답 유실 시 같은 runId·멱등 키·본문으로 API-20 재전송합니다. 기존 접수 반환 후 API-16을 조회하며 새 revision을 만들지 않습니다. 검증 성공 시 previewId가 반드시 있어야 합니다.
 
@@ -923,3 +923,11 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 실제 의견 생성/API-32는 #90, 선택/수정 API-19/20은 #22. #21에서는 모델 비활성화 유지; 실제 FE/DEV/모델, 독립 검산 및 보안은 #58/#68 후속. 공개 발언은 해당 역할의 검산된 공개 카드에서 가장 큰 양수 선택 배정 행(없으면 전체 최대 행)의 금액·용도 및 역할별 서버 문장으로 구성한다. 모델 원문·비공개 메모·근거 상세·미검증 수익/조건은 사용하지 않는다. KEEP/조건부/증권 입금과 매수의 구분 유지, 90자 제한. 모델 응답 형식은 계속 검증하고 자유 서술의 의미 검증 및 직접 공개는 #58/#68 별도 검토.
 - 이전 9턴 history 또는 speeches가 3개를 넘으면 새 계약에서 무효화한 조회 상태를 반환한다. GET은 저장된 답변/TTL을 변경하지 않는다. 고객이 새 분석을 생성하면 revision 증가와 함께 기존 질문·답변·후보·발언을 초기화한다. 기존 부분 첫 발표는 동일 ID 보존; 배포 전 기존 작업·세션 drain 확인. 현재 작업 publish의 완료 조건 불일치는 내부 오류로 FAILED/AI_CALL_FAILED(retryable=true), 고객의 완료 전 GET은 RUN_NOT_READY 유지.
 - 첫 발표의 EXTRA_CASH 표기는 기획 용어인 '추가 여유금'을 사용한다(카테고리 enum 변경 없음). 직접 적금 납입 및 증권계좌 입금은 실행일이 있는 검증된 옵션만 후보에 포함되며 기관 자동납입/정기이체와 구분한다. 현재 OPENING 모델 호출 횟수 및 API 응답 구조는 유지한다.
+
+### #22 선택·수정 비교 구현 (PR 검증 전)
+
+- API-19: 현재 후보 목록의 candidateId/revision/factPackVersion 및 planVersion=0 전송. 첫 선택·동일 선택은 revision 유지, 다른 후보 재선택은 revision 증가와 이전 미리보기 폐기. 수정 작업 진행 중 다른 후보 선택은 409 SELECTION_LOCKED. API-18에서 원안 카드들을 다시 조회할 수 있습니다.
+- API-20: 기존 선택 원안에 대한 변경 항목만 items[]에 포함합니다. 각 항목은 lineId, amountKrw(정수 원), executionDate(날짜 또는 null)입니다. 생략 항목은 **원안** 유지이며 이전 수정안에 누적하지 않습니다. 동일 lineId 중복, 다른 후보 lineId, 임의 신규 항목은 거절합니다. 합계는 선택 원금과 같고 필수 배정액과 기관 KEEP 일정은 그대로 유지해야 합니다.
+- 202 접수 후 API-16 폴링: 새 revision, 동일 factPackVersion, USER_EDIT/RUNNING/impact=null. READY에서 executable=true 및 previewId가 있는 경우만 수정안 유효. BLOCKED의 impact가 있는 경우 원안/미검증 요청/차단 사유를 표시하고 적용 금지. FAILED 또는 AI_DISABLED 등 impact=null이면 비교 실패로 안내하고 원안은 유지합니다. 기존 API-18 후보의 VALID는 수정안의 유효성을 뜻하지 않습니다.
+- 동일 수정 요청 재전송은 동일 키·본문을 사용합니다. 다시 수정할 때는 최신 revision/factPackVersion과 새 키를 사용합니다. 이전 세대 키는 409 STALE_VERSION, 같은 키 다른 내용은 409 IDEMPOTENCY_CONFLICT. 만료·타 고객 세션은 404. 이전 previewId를 재사용하지 마세요.
+- 현재 구현은 재검산 가능한 기존 금융 옵션/정확한 견적과 같은 날짜의 검증된 증권 입금 감액 범위만 지원합니다. 새로운 상품·미확인 금액/날짜는 허용하지 않습니다. 모델 자유 서술 대신 서버 검증 변경 금액·용도 및 차단 안내를 표시합니다. 승인/실행 및 API-30은 #91 이후이며 이번 PR에서는 영구 저장하지 않습니다. 실제 모델 활성화 금지 유지, FE/DEV 실연동 미검증.

@@ -5291,7 +5291,7 @@
         ],
         "operationId": "selectCandidate",
         "summary": "검증된 후보 하나 선택",
-        "description": "같은 runId/revision/factPackVersion/planVersion, 세 VALID 및 첫 발표 3개 확인. 고유 candidateId로 선택; 의견 완료 불필요. 적용 전 동일 세션에서 다른 안 재선택 가능, 동일 선택 멱등. 임시 선택만 저장. 확정 후 변경 불가.",
+        "description": "같은 runId/revision/factPackVersion/planVersion, 세 VALID 및 첫 발표 3개 확인. 고유 candidateId로 선택; 의견 완료 불필요. 첫 선택은 현재 revision 유지, 동일 선택 멱등. 다른 후보 재선택 시 revision 증가 및 이전 미리보기 무효화. 수정 작업권 유효 중 다른 후보 선택은 409 SELECTION_LOCKED. 임시 선택만 저장. 확정 후 변경 불가.",
         "x-api-id": "API-19",
         "x-feature-id": "F19",
         "x-priority": "P0",
@@ -5301,7 +5301,9 @@
         "x-business-errors": [
           "STALE_VERSION",
           "INVALID_CANDIDATE",
-          "SELECTION_LOCKED"
+          "SELECTION_LOCKED",
+          "RUN_NOT_READY",
+          "RUN_NOT_AVAILABLE"
         ],
         "parameters": [
           {
@@ -5427,8 +5429,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
+        "x-implementation-status": "IMPLEMENTED_PENDING_VERIFICATION"
       }
     },
     "/runs/{runId}/revisions": {
@@ -5438,7 +5440,7 @@
         ],
         "operationId": "revisePlan",
         "summary": "선택한 계획 수정 및 비동기 비교",
-        "description": "202 Run+API-16 폴링 연동 검토안. 동일 runId/revision/factPackVersion/planVersion 검증 및 새 미리보기. 선택 원금 합계·필수금 하한 유지, 기관 일정 변경 금지. 원안/수정안 임시 보관. 성공 executable=true/previewId, 차단 false/null. 동일 키·본문 기존 접수 선조회, 충돌 409, 만료/삭제 404. 적용 API-30; 수정 화면 닫기와 전체 취소 구분.\n홈 이동·뒤로가기·수정 화면 닫기는 명시적인 전체 분석 취소가 아니며 API-31을 호출하지 않는다. 기존 서버 저장 상태와 만료 정책 유지.",
+        "description": "202 Run+API-16 폴링. 동일 runId/revision/factPackVersion/planVersion 검증 후 revision만 증가, 공통 자료 버전 유지. items는 선택 원안의 기존 lineId 변경 목록(생략 항목 유지), 원금 합계·필수금·KEEP 기관 일정 보존. 검산 가능한 선택 옵션/견적 및 동일 날짜 증권 입금 감액만 허용; 미검증 조건은 차단. 원안/수정안 임시 보관. 성공 executable=true/previewId, 검산 차단 false/null. 동일 키·정규화 본문 접수 선조회, 다른 본문 충돌 409, 이미 지나간 세대 409, 만료/삭제 404. 적용 API-30은 별도 #91. 수정 화면 닫기와 전체 취소 구분.\n홈 이동·뒤로가기·수정 화면 닫기는 명시적인 전체 분석 취소가 아니며 API-31을 호출하지 않는다. 기존 서버 저장 상태와 만료 정책 유지.",
         "x-api-id": "API-20",
         "x-feature-id": "F20",
         "x-priority": "P0",
@@ -5447,7 +5449,11 @@
         ],
         "x-business-errors": [
           "STALE_VERSION",
-          "INVALID_EDIT"
+          "INVALID_EDIT",
+          "SELECTION_LOCKED",
+          "RUN_NOT_READY",
+          "RUN_NOT_AVAILABLE",
+          "IDEMPOTENCY_CONFLICT"
         ],
         "parameters": [
           {
@@ -5600,8 +5606,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
+        "x-implementation-status": "IMPLEMENTED_PENDING_VERIFICATION"
       }
     },
     "/runs/{runId}/opinions": {
