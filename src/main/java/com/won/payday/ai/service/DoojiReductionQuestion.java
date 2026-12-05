@@ -76,11 +76,33 @@ final class DoojiReductionQuestion {
     static List<Map<String,Object>> calculations(AnalysisWorkflow.Prepared input,String role,List<Map<String,Object>> common) {
         var o=visible(input,role);
         if(o==null)return common;
+        return mergeCalculations(common,o.options().sections().calculationResults());
+    }
+
+    /**
+     * 공통 요청은 JSON 역직렬화를 거쳐 BigInteger, 로컬 선계산은 Long/Integer일 수 있다.
+     * 동일 ID의 재사용된 필수 납입 검산은 JSON의 값으로 대조하고, 실제 내용 차이는 계속 차단한다.
+     */
+    static List<Map<String,Object>> mergeCalculations(List<Map<String,Object>> common,List<Map<String,Object>> local) {
+        var schema=new V5JsonSchemaValidator();
         var byId=new LinkedHashMap<Object,Map<String,Object>>();
-        common.forEach(c->byId.put(c.get("calculation_id"),c));
-        for(var c:o.options().sections().calculationResults()) {
-            var prev=byId.putIfAbsent(c.get("calculation_id"),c);
-            if(prev!=null&&!prev.equals(c))throw new IllegalStateException("개인 계산 ID 충돌");
+        var requestIds=new java.util.HashSet<Object>();
+        for(var c:common) {
+            var normalized=schema.readObject(schema.writeJson(c));
+            if(byId.putIfAbsent(normalized.get("calculation_id"),normalized)!=null
+                    || !requestIds.add(normalized.get("request_id")))
+                throw new IllegalStateException("공통 계산 ID 중복");
+        }
+        for(var c:local) {
+            var normalized=schema.readObject(schema.writeJson(c));
+            var prev=byId.get(normalized.get("calculation_id"));
+            if(prev!=null) {
+                if(!prev.equals(normalized))throw new IllegalStateException("개인 계산 ID 충돌");
+                continue;
+            }
+            if(!requestIds.add(normalized.get("request_id")))
+                throw new IllegalStateException("개인 계산 요청 ID 충돌");
+            byId.put(normalized.get("calculation_id"),normalized);
         }
         return List.copyOf(byId.values());
     }

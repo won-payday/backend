@@ -220,6 +220,7 @@ class LivingCashflowCalculatorTest {
     @Test
     @DisplayName("검증된 소비 계획으로 다시 계산하고 고객 답변 근거를 보존한다")
     void confirmedCustomerPlanRecalculates() throws Exception {
+        // TODO: 기대값 팀 확인 필요 — 정책 설명 예제이며 #58 독립 기대값이 아니다.
         var example = resource("policy/cashflow-mean-max-v1.json");
         var accounts = List.of(new Account("salary", 0L, List.of()));
         var in = input(Long.MAX_VALUE, accounts, cycles((List<?>) example.get("completedVariableKrw")),
@@ -237,6 +238,7 @@ class LivingCashflowCalculatorTest {
     @Test
     @DisplayName("관측된 낮은 소비액의 조건부 전망은 공통 평균·최대와 필수 대출을 바꾸지 않는다")
     void conditionalReductionIsSeparateAndRespectsFloor() {
+        // TODO: 기대값 팀 확인 필요 — 합성 경계 테스트이며 #58 독립 기대값이 아니다.
         var accounts=List.of(new Account("salary",0L,List.of("ev-account")));
         var history=cycles(List.of(200L,300L,400L));
         var flows=List.of(flow("fixed","salary",1,Kind.FIXED_LIVING,100L,0L,0L),

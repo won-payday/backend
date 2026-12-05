@@ -47,6 +47,7 @@ class VariableSpendingQuestionTest {
     @Test
     @DisplayName("확정 정책 예제의 평균과 최대값만 전체 변동생활비 선택지로 사용한다")
     void choicesUseObservedTotalsAndOmitImmaterialOrUnaffordableAlternatives() throws Exception {
+        // TODO: 기대값 팀 확인 필요 — 정책 설명 예제로 구조/경계만 검증한다.
         var p=policy();
         var amounts=historical();
         long mean=p.required("baselineKrw").asLong(),max=p.required("upperKrw").asLong();
@@ -82,6 +83,7 @@ class VariableSpendingQuestionTest {
     @Test
     @DisplayName("모델의 임의 금액 및 역할별 소비계획 질문을 거절하고 SKIP을 기본 전망으로 유지한다")
     void rejectsUnprovenChoiceAndRestoresOnlyConfirmedAnswer() throws Exception {
+        // TODO: 기대값 팀 확인 필요 — 재개 검증용 정책 예제, #58 독립 금융 검산 별도.
         var asOf=OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
         var scope=new V5RequestAssembler.Scope(1,UUID.randomUUID(),1,asOf);
         var refs=new V5References(1,scope.runId(),1,asOf);
