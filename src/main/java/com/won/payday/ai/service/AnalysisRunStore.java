@@ -282,8 +282,9 @@ public class AnalysisRunStore {
         lockCustomer(lease.owner());
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         if (!currentWorker(session, lease, now()) || result.version() != lease.revision() || !syncId.equals(result.syncId())) return;
-        if (!AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()))
-            throw error(ErrorCode.RUN_NOT_READY);
+        // 현재 작업의 결과가 완성되지 않은 것은 고객 입력 오류가 아닌 내부 상태 오류다.
+        if (!AnalysisWorkflow.openingsComplete(result.candidates(), result.speeches()))
+            throw new IllegalStateException("첫 발표 완료 결과 저장 조건 불일치");
         var state = read(session);
         var principal = requirePrincipal(lease.owner(), state.input().salaryId(), session.getPrincipalAmount());
         if (principal.depositTxnId() != session.getDepositTxnId()

@@ -12,7 +12,10 @@ import com.won.payday.ai.service.V5RequestAssembler.Scope;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.LinkedHashMap;
 import java.util.Set;
 import com.won.payday.global.exception.BusinessException;
@@ -152,70 +155,117 @@ class AnalysisWorkflow {
         var cards = validated.stream().map(c -> publicCard(c, day)).toList();
         var history = new ArrayList<>(draft.history());
         var speeches = new ArrayList<>(draft.speeches());
-        require(validOpeningPrefix(cards,speeches) && history.size()==speeches.size(), "첫 발표 체크포인트 오류");
-        for(int i=0;i<history.size();i++) {
-            var turn=history.get(i);var speech=speeches.get(i);
+        require(validOpeningPrefix(cards, speeches) && history.size() == speeches.size(), "첫 발표 체크포인트 오류");
+        for (int i = 0; i < history.size(); i++) {
+            var turn = history.get(i);
+            var speech = speeches.get(i);
             require(SEATS.get(i).equals(turn.get("speaker")) && "open".equals(turn.get("stage"))
-                    && turn.get("turn_no") instanceof Number n && n.longValue()==i+1
-                    && java.util.Objects.equals(turn.get("speech_id"),speech.get("messageId"))
-                    && java.util.Objects.equals(turn.get("text"),speech.get("message"))
-                    && turn.get("responds_to")==null && List.of().equals(turn.get("evidence_ids")),
+                    && turn.get("turn_no") instanceof Number n && n.longValue() == i + 1
+                    && Objects.equals(turn.get("speech_id"), speech.get("messageId"))
+                    && Objects.equals(turn.get("text"), speech.get("message"))
+                    && turn.get("responds_to") == null && List.of().equals(turn.get("evidence_ids")),
                     "저장된 첫 발표 불일치");
         }
         // 비공개 답변·근거 상세는 회의 또는 REST 발언에 복사하지 않는다.
         while (history.size() < OPENING_COUNT) {
             var request = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
             var proposed = call(request, invoke, checkLease);
-            var reference = request.payload().get("referenced_speech") instanceof Map<?,?> r ? r.get("speech_id") : null;
-            guard.validateResponse(proposed.stage(), proposed.response(), reference, request.evidenceIds());
-            String stage = proposed.stage();
-            // 공개 의미를 자동 검증할 수 없는 자유 서술은 서버가 검증할 수 있는 정해진 문장으로 바꾼다.
-            var safe = new java.util.LinkedHashMap<>(proposed.response());
-            safe.put("text", publicText(stage));
-            safe.put("evidence_ids", List.of());
-            var frozen = meeting.freeze(request, new WireResult(proposed.requestId(), proposed.role(), stage, safe), true);
-            history.add(frozen);
-            String speaker = role(frozen.get("speaker"));
+            guard.validateResponse(proposed.stage(), proposed.response(), null, request.evidenceIds());
+            String speaker = role(proposed.role());
             var card = cards.stream().filter(c -> speaker.equals(c.get("role"))).findFirst().orElseThrow();
+            // 모델 자유 서술 대신 해당 역할의 검산된 공개 배분 항목과 서버 고정 문장만 사용한다.
+            var safe = row("text", openingText(card), "responds_to", null, "evidence_ids", List.of());
+            var frozen = meeting.freeze(request, new WireResult(proposed.requestId(), proposed.role(), proposed.stage(), safe), true);
+            history.add(frozen);
             speeches.add(row("messageId", frozen.get("speech_id"), "seq", frozen.get("turn_no"), "role", speaker,
-                    "stage", "open".equals(stage) ? "OPENING" : role(stage), "message", frozen.get("text"),
-                    "replyToMessageIds", reference == null ? List.of() : List.of(reference), "candidateId",
-                    card.get("candidateId"), "evidenceSummaries", List.of()));
-            progress.update(d -> d.withMeeting(validated,List.copyOf(history),List.copyOf(speeches)));
+                    "stage", "OPENING", "message", frozen.get("text"),
+                    "replyToMessageIds", List.of(), "candidateId", card.get("candidateId"), "evidenceSummaries", List.of()));
+            progress.update(d -> d.withMeeting(validated, List.copyOf(history), List.copyOf(speeches)));
         }
         checkLease.run();
-        require(openingsComplete(cards,speeches),"첫 발표 미완료");
+        require(openingsComplete(cards, speeches), "첫 발표 미완료");
         return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
     }
 
-    static boolean openingsComplete(List<Map<String,Object>> cards,List<Map<String,Object>> speeches) {
-        return speeches.size()==OPENING_COUNT && validOpeningPrefix(cards,speeches);
+    static boolean openingsComplete(List<Map<String,Object>> cards, List<Map<String,Object>> speeches) {
+        return speeches.size() == OPENING_COUNT && validOpeningPrefix(cards, speeches);
     }
 
-    private static boolean validOpeningPrefix(List<Map<String,Object>> cards,List<Map<String,Object>> speeches) {
-        if(cards.size()!=OPENING_COUNT || speeches.size()>OPENING_COUNT) return false;
-        var ids=new java.util.HashSet<Object>();
-        var roles=new java.util.HashSet<Object>();
-        for(var card:cards) {
-            if(!(card.get("candidateId") instanceof String id) || id.isBlank() || !ids.add(id)
-                    || !SEATS.stream().map(AnalysisWorkflow::role).toList().contains(card.get("role"))
+    // 내부 후보의 금융/자료 버전 검증과 별개로 저장 및 조회 경로의 공개 카드/발언 결합을 확인한다.
+    private static boolean validOpeningPrefix(List<Map<String,Object>> cards, List<Map<String,Object>> speeches) {
+        if (cards.size() != OPENING_COUNT || speeches.size() > OPENING_COUNT) return false;
+        var ids = new HashSet<Object>();
+        var roles = new HashSet<Object>();
+        var allowedRoles = SEATS.stream().map(AnalysisWorkflow::role).toList();
+        for (var card : cards) {
+            if (!(card.get("candidateId") instanceof String id) || id.isBlank() || !ids.add(id)
+                    || !allowedRoles.contains(card.get("role"))
                     || !roles.add(card.get("role")) || !"VALID".equals(card.get("validationStatus"))
                     || !Boolean.TRUE.equals(card.get("selectable"))) return false;
         }
-        var messageIds=new java.util.HashSet<String>();
-        for(int i=0;i<speeches.size();i++) {
-            var speech=speeches.get(i);
-            String speaker=role(SEATS.get(i));
-            var card=cards.stream().filter(c->speaker.equals(c.get("role"))).findFirst().orElseThrow();
-            if(!speaker.equals(speech.get("role")) || !"OPENING".equals(speech.get("stage"))
-                    || !(speech.get("seq") instanceof Number n) || n.longValue()!=i+1
+        var messageIds = new HashSet<String>();
+        for (int i = 0; i < speeches.size(); i++) {
+            var speech = speeches.get(i);
+            String speaker = role(SEATS.get(i));
+            var card = cards.stream().filter(c -> speaker.equals(c.get("role"))).findFirst().orElseThrow();
+            if (!speaker.equals(speech.get("role")) || !"OPENING".equals(speech.get("stage"))
+                    || !(speech.get("seq") instanceof Number n) || n.longValue() != i + 1
                     || !(speech.get("messageId") instanceof String id) || id.isBlank() || !messageIds.add(id)
-                    || !java.util.Objects.equals(card.get("candidateId"),speech.get("candidateId"))
+                    || !Objects.equals(card.get("candidateId"), speech.get("candidateId"))
                     || !List.of().equals(speech.get("replyToMessageIds"))
                     || !(speech.get("message") instanceof String message) || message.isBlank()
-                    || message.codePointCount(0,message.length())>90) return false;
+                    || message.codePointCount(0, message.length()) > 90) return false;
         }
         return true;
+    }
+
+    /** 선택 배정 중 가장 큰 양수 행(없으면 전체 최대 행)을 소개한다. 합계·수익·비공개 이유를 추정하지 않는다. */
+    static String openingText(Map<String,Object> card) {
+        var lines = rows(card.get("lines")).stream()
+                .filter(line -> amount(line.get("amountKrw")) > 0).toList();
+        var order = Comparator.comparingLong((Map<String,Object> line) -> amount(line.get("amountKrw")))
+                .thenComparing(line -> (String) line.get("category"))
+                .thenComparing(line -> (String) line.get("timing"))
+                .thenComparing(line -> (String) line.get("certainty"));
+        var highlight = lines.stream().filter(AnalysisWorkflow::optionalOpeningLine).max(order)
+                .orElseGet(() -> lines.stream().max(order)
+                        .orElseThrow(() -> new IllegalStateException("첫 발표 배정 항목 누락")));
+        String money = String.format(Locale.KOREA, "%,d원", amount(highlight.get("amountKrw")));
+        boolean keep = "KEEP".equals(highlight.get("timing"));
+        boolean conditional = "CONDITIONAL".equals(highlight.get("certainty"));
+        String category = (String) highlight.get("category");
+        String label = switch (category) {
+            case "LIVING" -> conditional ? "절감 전제 생활비" : "생활비";
+            case "EXTRA_CASH" -> "추가 현금";
+            case "REQUIRED_DEBT" -> "약정 상환";
+            case "EXTRA_DEBT" -> "추가 대출 상환";
+            case "SAVING" -> keep ? "적금 자동납입" : "적금 납입";
+            case "INVESTMENT" -> keep ? "증권 정기이체" : "증권계좌 입금";
+            default -> throw new IllegalStateException("첫 발표 항목 유형 오류");
+        };
+        String reason = switch (category) {
+            case "LIVING" -> conditional ? "소비 절감이 전제야." : "이번 주기 지출을 위한 몫이야.";
+            case "EXTRA_CASH" -> "생활비 외 여유 현금을 남기는 계획이야.";
+            case "REQUIRED_DEBT" -> "약정 납부를 위한 몫이야.";
+            case "EXTRA_DEBT" -> "추가로 갚는 계획이고 실행 전 확인이 필요해.";
+            case "SAVING" -> keep ? "예정된 자동납입을 위한 몫이야." : "납입 계획이고 실행 전 확인이 필요해.";
+            case "INVESTMENT" -> keep ? "예정된 계좌 이체용 몫이야." : "계좌 입금 계획이야. 매수는 아니야.";
+            default -> throw new IllegalStateException("첫 발표 항목 유형 오류");
+        };
+        return switch ((String) card.get("role")) {
+            case "PUDDING" -> "나는 " + label + "에 " + money + "을 잡아둔 안이야. " + reason;
+            case "WIBEE" -> "내 안에서 눈여겨볼 건 " + label + " " + money + " 배정이야. " + reason;
+            case "DOOJI" -> label + " " + money + " 배정! " + reason;
+            default -> throw new IllegalStateException("첫 발표 역할 오류");
+        };
+    }
+
+    private static boolean optionalOpeningLine(Map<String,Object> line) {
+        return switch ((String) line.get("category")) {
+            case "EXTRA_CASH", "EXTRA_DEBT" -> true;
+            case "SAVING", "INVESTMENT" -> !"KEEP".equals(line.get("timing"));
+            default -> false;
+        };
     }
 
     private List<Map<String,Object>> validateCandidates(Prepared input, Progress progress, Function<Request,WireResult> invoke,
@@ -392,7 +442,6 @@ class AnalysisWorkflow {
 
     static String publicText(String stage) {
         return switch (stage) {
-            case "open" -> "필수 재원을 먼저 확보하고, 선택한 월급 배분액을 모두 반영했어요.";
             case "challenge" -> "필수 재원을 반영한 점은 확인했어요.\n이 배분에서는 다른 선택에 남는 여유도 중요해요.\n고정안에서 그 차이를 같이 비교해 볼까요?";
             case "reply" -> "다른 선택에 남는 여유도 중요해요.\n이번 안은 확인된 원금과 필수 재원을 지켜요.\n별도 수정 전까지 현재 배분을 유지해요.";
             default -> throw new IllegalStateException("공개 발언 단계 오류");

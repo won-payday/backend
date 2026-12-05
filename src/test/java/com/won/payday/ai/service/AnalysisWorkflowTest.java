@@ -65,7 +65,48 @@ class AnalysisWorkflowTest {
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.speeches().stream().allMatch(s->List.of().equals(s.get("replyToMessageIds"))));
         assertTrue(result.speeches().stream().noneMatch(s -> s.get("message").toString().contains("비공개")));
+        // prepared()의 합성 검산 입력은 생활비 1,000원으로 세 안이 같아도 표현은 달라야 한다.
+        assertEquals(List.of("나는 생활비에 1,000원을 잡아둔 안이야. 이번 주기 지출을 위한 몫이야.",
+                        "내 안에서 눈여겨볼 건 생활비 1,000원 배정이야. 이번 주기 지출을 위한 몫이야.",
+                        "생활비 1,000원 배정! 이번 주기 지출을 위한 몫이야."),
+                result.speeches().stream().map(s -> s.get("message")).toList());
         assertCandidatesEndpoint(input.scope(), result);
+    }
+
+    @Test
+    @DisplayName("첫 발표는 자기 카드의 실제 선택 배정 최대 행과 역할별 문장만 사용한다")
+    void openingUsesOnlyOwnVerifiedAllocation() {
+        // 표현 계약 검증을 위한 합성 카드(금융 계산의 독립 기대값 아님).
+        var living = Map.<String,Object>of("category", "LIVING", "timing", "KEEP", "certainty", "CONFIRMED",
+                "amountKrw", 1_000_000L);
+        var scheduled = Map.<String,Object>of("category", "SAVING", "timing", "KEEP", "certainty", "ESTIMATED",
+                "amountKrw", 500_000L);
+        var cash = Map.<String,Object>of("category", "EXTRA_CASH", "timing", "KEEP", "certainty", "CONFIRMED",
+                "amountKrw", 200_000L, "targetLabel", "비공개 메모");
+        var debt = Map.<String,Object>of("category", "EXTRA_DEBT", "timing", "NOW", "certainty", "ESTIMATED",
+                "amountKrw", 300_000L);
+        var investment = Map.<String,Object>of("category", "INVESTMENT", "timing", "WAIT", "certainty", "ESTIMATED",
+                "amountKrw", 400_000L);
+        assertEquals("나는 추가 현금에 200,000원을 잡아둔 안이야. 생활비 외 여유 현금을 남기는 계획이야.",
+                AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of(living, scheduled, cash))));
+        assertEquals("내 안에서 눈여겨볼 건 추가 대출 상환 300,000원 배정이야. 추가로 갚는 계획이고 실행 전 확인이 필요해.",
+                AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(living, cash, debt))));
+        assertEquals("증권계좌 입금 400,000원 배정! 계좌 입금 계획이야. 매수는 아니야.",
+                AnalysisWorkflow.openingText(Map.of("role", "DOOJI", "lines", List.of(investment, living, debt))));
+        var conditional = new java.util.LinkedHashMap<>(living);
+        conditional.put("certainty", "CONDITIONAL");
+        assertEquals("절감 전제 생활비 1,000,000원 배정! 소비 절감이 전제야.",
+                AnalysisWorkflow.openingText(Map.of("role", "DOOJI", "lines", List.of(conditional, scheduled))));
+        var large = new java.util.LinkedHashMap<>(debt);
+        large.put("amountKrw", Long.MAX_VALUE);
+        var message = AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(large)));
+        assertTrue(message.codePointCount(0, message.length()) <= 90);
+        var tie = new java.util.LinkedHashMap<>(cash);
+        tie.put("amountKrw", 300_000L);
+        assertEquals(AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(tie, debt))),
+                AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(debt, tie))));
+        assertThrows(IllegalStateException.class,
+                () -> AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of())));
     }
 
     private void assertCandidatesEndpoint(V5RequestAssembler.Scope scope, AnalysisWorkflow.Published result) {

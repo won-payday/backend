@@ -80,6 +80,35 @@ class AnalysisRunServiceTest {
                 "ANALYSIS_INPUTS_UNVERIFIED", false);
     }
 
+    @Test
+    @DisplayName("현재 작업의 첫 발표 저장 조건 불일치는 재시도 가능한 작업 실패로 분류한다")
+    void recordsRetryablePublicationFailure() {
+        var store = mock(AnalysisRunStore.class);
+        var prompts = mock(V5PromptRegistry.class);
+        var financial = mock(AnalysisFinancialInputs.class);
+        var workflow = mock(AnalysisWorkflow.class);
+        var id = UUID.randomUUID();
+        var input = new RunInput(0, 1L);
+        var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
+        var work = new AnalysisRunStore.Work(lease, 1, 1, UUID.randomUUID(), null, null);
+        var prepared = mock(AnalysisWorkflow.Prepared.class);
+        var result = mock(AnalysisWorkflow.Published.class);
+        when(store.start(1, id, "key", input)).thenReturn(new AnalysisRunStore.Started(null, lease));
+        when(store.work(lease)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null, prepared, "sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        when(workflow.run(eq(prepared), eq("sync"), isNull(), any(), any(), any())).thenReturn(result);
+        doThrow(new IllegalStateException("첫 발표 완료 결과 저장 조건 불일치"))
+                .when(store).publish(lease, "sync", null, result);
+        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, mock(V5ModelGateway.class))
+                .start(1, id, "key", input);
+        var issue = ArgumentCaptor.forClass(Issue.class);
+        verify(store).stop(eq(lease), issue.capture(), eq(AnalysisSessionStatus.FAILED));
+        assertEquals(ErrorCode.AI_CALL_FAILED.getCode(), issue.getValue().code());
+        assertEquals(true, issue.getValue().retryable());
+        verify(store, never()).stop(any(), any(), eq(AnalysisSessionStatus.BLOCKED));
+    }
+
     private void assertWorkflowFailure(ErrorCode failure, AnalysisSessionStatus status, String code, boolean retryable) {
         var store = mock(AnalysisRunStore.class);
         var prompts = mock(V5PromptRegistry.class);
