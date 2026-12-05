@@ -235,6 +235,31 @@ class LivingCashflowCalculatorTest {
     }
 
     @Test
+    @DisplayName("관측된 낮은 소비액의 조건부 전망은 공통 평균·최대와 필수 대출을 바꾸지 않는다")
+    void conditionalReductionIsSeparateAndRespectsFloor() {
+        var accounts=List.of(new Account("salary",0L,List.of("ev-account")));
+        var history=cycles(List.of(200L,300L,400L));
+        var flows=List.of(flow("fixed","salary",1,Kind.FIXED_LIVING,100L,0L,0L),
+                flow("planned","salary",3,Kind.VARIABLE_LIVING,100L,0L,0L),
+                flow("loan","salary",5,Kind.LOAN,50L,0L,0L));
+        var in=input(1000L,accounts,history,flows,50L,List.of());
+        var result=calculator.calculate(in);
+        var reduction=result.reduction();
+        assertNotNull(reduction);
+        assertEquals(300L,reduction.maintainedTotalKrw());
+        assertEquals(200L,reduction.reducedTotalKrw());
+        assertEquals("conditional",reduction.scenario().certainty());
+        assertEquals(350L,result.baseline().newLivingNeedKrw());
+        assertEquals(250L,reduction.scenario().newLivingNeedKrw());
+        assertEquals(450L,result.upper().newLivingNeedKrw());
+        assertEquals(50L,result.baseline().mandatoryNeedKrw()-result.baseline().newLivingNeedKrw());
+        assertEquals(50L,reduction.scenario().mandatoryNeedKrw()-reduction.scenario().newLivingNeedKrw());
+        assertNull(calculator.calculate(input(1000L,accounts,history,flows,101L,List.of())).reduction());
+        assertNull(calculator.calculate(input(1000L,accounts,cycles(List.of(200L,200L,200L)),flows,0L,List.of())).reduction());
+        assertNull(calculator.calculate(in,Optional.of(new ConfirmedVariablePlan(300L,List.of("ev-customer")))).reduction());
+    }
+
+    @Test
     @DisplayName("현재 주기 사용액을 남은 전망에서 빼고 상단 시나리오는 기준 이상이다")
     void currentSpendingAndUpperScenario() {
         // TODO: 기대값 팀 확인 필요. 금액의 새 기대값 대신 계산 결과 간 단조성만 확인한다.

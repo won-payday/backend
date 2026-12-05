@@ -475,6 +475,54 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("두지 절감 답변은 실제 원천에서 별도 전망을 재계산하고 다른 두 후보를 보존한다")
+    void reductionPreferenceKeepsCommonFacts() throws Exception {
+        Customer p01=customer("P01");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray()).required("personas").get(0);
+        var policy=JSON.readTree(new ClassPathResource("fixtures/verification/policy/cashflow-mean-max-v1.json")
+                .getContentAsByteArray());
+        var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        var history=policy.required("completedVariableKrw");
+        String[] keys={"P01-202609-VAR","P01-202610-VAR","P01-202611-VAR"};
+        // 기존 정책 예제만 격리 트랜잭션에서 사용하고 정상 시연 Seed는 변경하지 않는다.
+        for(int i=0;i<keys.length;i++) {
+            assertEquals(1,jdbc.update("""
+                    UPDATE bank_transaction t SET amount=? FROM bank_account a
+                    WHERE t.account_id=a.id AND a.user_id=? AND t.source_row_key=?
+                    """,history.get(i).asLong(),p01.id(),keys[i]));
+        }
+        em.clear();
+        long selected=fixture.required("selected").asLong();
+        start(p01,all(p01),"reduction-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","reduction-onboarding",Map.of(),200);
+        var session=data(send(p01,"/runs","reduction-run",Map.of(
+                "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
+        UUID id=UUID.fromString((String)session.get("runId"));
+        var lease=analysisRuns.start(p01.id(),id,"reduction-start",new RunInput(0,1L)).lease();
+        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseReductionQuestion(context,analysisRuns,lease);
+        assertEquals("LOCAL_PREFERENCE",q.scope());
+        assertEquals("DOOJI",q.askedBy());
+        assertEquals(history.get(0).asLong(),q.choices().getFirst().amountKrw().longValue());
+        assertEquals(policy.required("baselineKrw").asLong(),q.choices().getLast().amountKrw().longValue());
+        var answer=Map.<String,Object>of("revision",1L,"factPackVersion",1L,"answerType","OPTION",
+                "optionId",q.choices().getFirst().optionId(),"globalApplicationConfirmed",false);
+        var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"reduction-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
+        assertEquals(1L,accepted.lease().revision());
+        long commonLiving=fixture.required("living").asLong()-history.get(0).asLong()+policy.required("baselineKrw").asLong();
+        long commonMandatory=fixture.required("mandatory").asLong()-fixture.required("living").asLong()+commonLiving;
+        var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        assertPreparedAmounts("P01 공통 유지",(Map<String,Object>)payload.get("server_fact_pack"),
+                commonMandatory,selected-commonMandatory,commonLiving);
+        assertEquals(List.of(),payload.get("common_answers"));
+        com.won.payday.ai.service.FinancialPreparationProbe.resumeReductionQuestion(context,analysisRuns,accepted.lease(),
+                fixture.required("living").asLong(),commonLiving);
+    }
+
+    @Test
     @DisplayName("실제 금융 자료의 두지 추가 입금 질문은 다른 후보와 공통 사실을 보존하고 같은 버전에서 재개한다")
     void investmentPreferenceResumesOnlyDooji() throws Exception {
         Customer p01=customer("P01");

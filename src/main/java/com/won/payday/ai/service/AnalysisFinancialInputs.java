@@ -270,6 +270,14 @@ class AnalysisFinancialInputs {
         var funds = rows(combined.get("existing_funds")).stream()
                 .collect(Collectors.toUnmodifiableMap(f -> (String) f.get("earmark_ref"), Function.identity()));
         var options = new ArrayList<>(required);
+        if("dooji_reduction".equals(baseline.id())) {
+            for(var option:options) if("LIVING_RESERVE".equals(option.get("purpose"))) {
+                option.put("scenario_id",baseline.id());
+                option.put("certainty","conditional");
+                option.put("conditions",List.of("고객이 선택한 조건부 절감 전망에 따른 생활비입니다. 실제 지출은 아닙니다."));
+                option.put("validation_status","CONDITIONAL");
+            }
+        }
         options.addAll(recurring);
         combined.put("global_constraints", recurring.stream().map(o ->
                 row("constraint_id", o.get("option_id"), "scope", "GLOBAL", "owner_agent", null, "scenario_id", null,
@@ -286,7 +294,8 @@ class AnalysisFinancialInputs {
         var calculations = new ArrayList<>(sections.calculationResults());
         for (var option : options) {
             String id = strings(option.get("calculation_refs")).getFirst();
-            calculations.add(row("request_id", id, "calculation_id", id, "context", context, "status", "VERIFIED",
+            calculations.add(row("request_id", id, "calculation_id", id, "context", context, "status",
+                    "CONDITIONAL".equals(option.get("validation_status"))?"CONDITIONAL":"VERIFIED",
                     "amount_krw", option.get("new_allocation_krw"), "effects", List.of(), "option", null,
                     "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", option.get("evidence_ids")));
         }
