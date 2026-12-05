@@ -404,11 +404,12 @@ public class AnalysisRunStore {
             throw error(ErrorCode.STALE_VERSION);
     }
 
-    private void requireSelectionPrincipal(long owner, AnalysisSession session, AnalysisRunState state) {
+    private Principal requireSelectionPrincipal(long owner, AnalysisSession session, AnalysisRunState state) {
         var principal = requirePrincipal(owner, state.input().salaryId(), session.getPrincipalAmount());
         if (principal.depositTxnId() != session.getDepositTxnId()
                 || principal.unallocatedKrw() != state.input().unallocatedKrw())
             throw error(ErrorCode.STALE_VERSION);
+        return principal;
     }
 
     private static Map<String,Object> selectedCard(AnalysisRunState state, String id) {
@@ -439,6 +440,90 @@ public class AnalysisRunStore {
         if (!JSON.readValue(JSON.writeValueAsString(projected), Map.class).equals(
                 JSON.readValue(JSON.writeValueAsString(card), Map.class))) throw error(ErrorCode.INVALID_CANDIDATE);
         return checked;
+    }
+
+    record ApplyWork(AnalysisSession session, Principal principal, RevisionWork revisionWork,
+                     Map<String,Object> target, List<Map<String,Object>> targetLines, String syncId, OffsetDateTime sourceAsOf) {}
+
+    /** 호출자가 고객·계좌를 잠근 동일 트랜잭션에서만 사용한다. 작업권을 새로 발급하지 않는다. */
+    ApplyWork prepareApply(long owner, UUID id, com.won.payday.ai.dto.AnalysisFinalizationDtos.ApplyInput request) {
+        var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        var time = now();
+        requireLive(session, time);
+        var state = currentState(owner, session, time);
+        requireSelectionVersions(session, state, request.revision(), request.factPackVersion(), request.expectedPlanVersion());
+        if (state.input() == null || !request.salaryId().equals(state.input().salaryId()))
+            throw error(ErrorCode.APPLY_CONFLICT);
+        if (activeWork(session, time) || session.getStatus() != AnalysisSessionStatus.READY
+                || state.selection().pending() != null)
+            throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+        var selection = state.selection();
+        if (selection.candidateId() == null || !selection.candidateId().toString().equals(request.candidateId()))
+            throw error(ErrorCode.APPLY_CONFLICT);
+        var original = selectedChecked(session, state, request.candidateId());
+        var lines = AnalysisCandidateVerifier.rows(selectedCard(state, request.candidateId()).get("lines"));
+        var target = original;
+        var targetLines = lines;
+        if (request.source() == com.won.payday.ai.dto.AnalysisFinalizationDtos.Source.PREVIEW) {
+            var impact = selection.impact();
+            if (impact == null || !impact.executable() || selection.verifiedPreview() == null)
+                throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+            if (!request.previewId().equals(impact.previewId())) throw error(ErrorCode.APPLY_CONFLICT);
+            target = selection.verifiedPreview();
+            targetLines = impact.edited();
+            if (!sameJson(lines, impact.original()) || impact.comparisonAsOf() == null
+                    || !impact.comparisonAsOf().isEqual(state.published().dataAsOf()) || !impact.issues().isEmpty()
+                    || !"VALID".equals(target.get("validation_status"))
+                    || !sameJson(targetLines, AnalysisCandidateVerifier.publicCard(target,
+                            state.published().dataAsOf().atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate()).get("lines")))
+                throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+        }
+        if (pastLines(targetLines, time)) throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+        var principal = requireSelectionPrincipal(owner, session, state);
+        // Work는 기존 Java 원천 조회에 필요한 범위만 전달한다. token이 없어 결과 저장 권한은 없다.
+        var work = new Work(new Lease(owner, id, session.getDataVersion(), session.getLockVersion(), null),
+                session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(), state.aliases(),
+                state.meeting(), state.questions());
+        var edits = new java.util.ArrayList<EditLine>();
+        if (request.source() == com.won.payday.ai.dto.AnalysisFinalizationDtos.Source.PREVIEW) {
+            var byId = new java.util.HashMap<String,Map<String,Object>>();
+            for (var line : targetLines)
+                if (byId.put((String) line.get("lineId"), line) != null) throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+            for (var line : lines) {
+                String lineId = (String) line.get("lineId");
+                var edited = byId.remove(lineId);
+                String date = (String) (edited == null ? line : edited).get("executionDate");
+                edits.add(new EditLine(lineId, edited == null ? 0L : AnalysisCandidateVerifier.amount(edited.get("amountKrw")),
+                        date == null ? null : java.time.LocalDate.parse(date)));
+            }
+            if (!byId.isEmpty()) throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+        }
+        var revision = new RevisionWork(work, request.revision(), selection.candidateId(),
+                new EditInput(0, request.revision(), request.factPackVersion(), List.copyOf(edits)), original, lines);
+        return new ApplyWork(session, principal, revision, target, targetLines, state.published().syncId(), state.published().dataAsOf());
+    }
+
+    static boolean sameJson(Object left, Object right) {
+        return JSON.readValue(JSON.writeValueAsString(left), Object.class).equals(
+                JSON.readValue(JSON.writeValueAsString(right), Object.class));
+    }
+
+    /** 원천 변경·TTL 경과를 재검증하고, 계획 저장과 같은 트랜잭션에서만 삭제한다. */
+    void deleteApplied(AnalysisSession session) {
+        requireLive(session, now());
+        sessions.delete(session);
+        sessions.flush();
+    }
+
+    @Transactional
+    public com.won.payday.ai.dto.AnalysisFinalizationDtos.CancelResult cancel(long owner, UUID id) {
+        lockCustomer(owner);
+        var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        requireLive(session, now());
+        // 유효한 미적용 세션만 삭제한다. 이미 진행 중인 모델 응답은 기존 작업권 검증에서 거절된다.
+        sessions.delete(session);
+        sessions.flush();
+        return new com.won.payday.ai.dto.AnalysisFinalizationDtos.CancelResult(id, true);
     }
 
     @Transactional(readOnly = true)

@@ -46,7 +46,7 @@ import org.hibernate.type.SqlTypes;
     "(execution_total_amount > 0)" + " AND " +
     "(purpose IN ('LIVING_RESERVE','REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','EXTRA_CASH_RESERVE','SECURITIES_DEPOSIT','CASH_HOLD'))" + " AND " +
     "(purpose NOT IN ('LIVING_RESERVE','EXTRA_CASH_RESERVE','CASH_HOLD') OR (execution_timing = 'KEEP' AND scheduled_date IS NULL))" + " AND " +
-    "(purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (execution_timing IN ('WAIT','NOW') AND scheduled_date IS NOT NULL))" + " AND " +
+    "(purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (scheduled_date IS NOT NULL AND (execution_timing IN ('WAIT','NOW') OR (execution_timing = 'KEEP' AND purpose IN ('REQUIRED_PAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') AND planned_cashflow_id IS NOT NULL))))" + " AND " +
     "(plan_version > 0)")
 @Getter
 @Setter
@@ -124,6 +124,15 @@ public class AllocationItem extends CreatedTimeEntity {
 
     @Column(name = "plan_version", nullable = false)
     private Long planVersion;
+
+    public static AllocationItem forPlan(AllocationPlan plan) {
+        var item = new AllocationItem();
+        item.planId = plan.getId();
+        item.planVersion = plan.getPlanVersion();
+        item.status = ItemStatus.PENDING;
+        item.releasedAmount = 0L;
+        return item;
+    }
 
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)

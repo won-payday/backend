@@ -53,6 +53,11 @@ public enum ErrorCode {
     SELECTION_LOCKED(HttpStatus.CONFLICT, "SELECTION_LOCKED", "수정 비교가 진행 중입니다. 최신 상태를 확인해 주세요."),
     INVALID_EDIT(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_EDIT", "선택 원금, 필수 배정액 및 현재 검증된 금융 조건을 확인해 주세요."),
 
+    // 최종 배분 적용·취소 (#91)
+    APPLY_CONFLICT(HttpStatus.CONFLICT, "APPLY_CONFLICT", "선택한 배분안 또는 버전이 변경되었습니다. 최신 상태를 확인해 주세요."),
+    PLAN_REAPPLY_BLOCKED(HttpStatus.CONFLICT, "PLAN_REAPPLY_BLOCKED", "이미 이 급여에 적용된 배분안이 있습니다."),
+    PLAN_NOT_EXECUTABLE(HttpStatus.CONFLICT, "PLAN_NOT_EXECUTABLE", "현재 금융 조건에서 적용할 수 있는 배분안이 아닙니다."),
+
     // 대시보드·캘린더·이력 (#23)
     INVALID_MONTH(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "조회 월을 YYYY-MM 형식으로 입력해 주세요."),
     INVALID_CURSOR(HttpStatus.BAD_REQUEST, "INVALID_CURSOR", "배분 이력 조회 위치를 다시 확인해 주세요."),

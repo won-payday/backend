@@ -15,6 +15,10 @@ public interface BankAccountRepository extends JpaRepository<BankAccount, Long> 
     @Query("select e from BankAccount e where e.userId = :userId order by e.id")
     List<BankAccount> findAllOwnedByUserId(@Param("userId") Long userId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from BankAccount e where e.userId = :userId order by e.id")
+    List<BankAccount> lockAllOwnedByUserId(@Param("userId") Long userId);
+
     @Query("select e from BankAccount e where e.id = :id and e.userId = :userId")
     Optional<BankAccount> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
 }

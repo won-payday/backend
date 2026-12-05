@@ -50,6 +50,19 @@ final class AnalysisRevisionWorkflow {
     Result compare(AnalysisWorkflow.Prepared input, AnalysisRunStore.RevisionWork work,
                    BooleanSupplier modelEnabled,
                    Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke) {
+        return compare(input, work, modelEnabled, invoke, false);
+    }
+
+    /** 원안 적용은 같은 옵션 ID의 최신 검산을 재사용한다. AI 호출이나 수정 미리보기 저장은 없다. */
+    Result revalidateOriginal(AnalysisWorkflow.Prepared input, AnalysisRunStore.RevisionWork work) {
+        return compare(input, work, () -> false, request -> {
+            throw new IllegalStateException("최종 적용 중 AI 호출 금지");
+        }, true);
+    }
+
+    private Result compare(AnalysisWorkflow.Prepared input, AnalysisRunStore.RevisionWork work,
+                   BooleanSupplier modelEnabled,
+                   Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke, boolean originalOnly) {
         var original = object(work.originalChecked().get("candidate"));
         var context = object(input.analyze().payload().get("context"));
         if (!work.work().lease().id().equals(input.scope().runId())
@@ -94,7 +107,7 @@ final class AnalysisRevisionWorkflow {
         var changes = changes(work.originalLines(), edits);
         Rebuilt edited;
         try {
-            edited = rebuild(input, original, edits, rules, funds, caps, baseCalculations, day, true);
+            edited = originalOnly ? baseline : rebuild(input, original, edits, rules, funds, caps, baseCalculations, day, true);
         } catch (InvalidEdit invalid) {
             var issue = new Issue(ErrorCode.INVALID_EDIT.getCode(), ErrorCode.INVALID_EDIT.getMessage(), false);
             return new Result(new Impact(0, null, work.originalLines(), draftLines(work.originalLines(), edits),
