@@ -19,7 +19,7 @@
 - QUESTION은 질문 4조건 모두 충족 시만, scope 3종. value는 원화 정수(0 허용), 상대일을 표현하는 서버 발급 문자열 토큰, 기타 짧은 서버 확인 문자열/boolean. 모름/건너뛰기는 선택지가 아닌 별도 null 답변이다. 실제 입력은 서버가 기존 선택지 값과 대응시키며 임의 금액은 재계산·확인. 로컬 scope는 역할 하나에만 반영. 모델의 effect 문장을 서버 계산 근거로 쓰지 않는다.
 - PLAN category는 LIVING_RESERVE, REQUIRED_PAYMENT, EXTRA_REPAYMENT, SAVING_DEPOSIT, EXTRA_CASH_RESERVE, SECURITIES_DEPOSIT, CASH_HOLD. amount_krw=이번 선택 원금에서 새로 배정한 금액, 기존 확보금을 합산하지 않는다. account_ref는 서버 제공 가명 계좌, execution_day는 기준일 이후 상대일(최대 36500) 또는 KEEP/유보 등 실행 없음에 한해 null. premises 문자열 배열, benefit/tradeoff 문자열. 각 행은 category/account/date/근거로 유일한 서버 허용 옵션과 매칭하고 min_krw ≤ amount_krw ≤ max_krw, (amount_krw-min_krw)%step_krw=0을 확인한다. amount_range=null은 선택 금지. 생활비/필수납부 min=max. 0원 모델 항목은 생략(서버 거절). 기존 재원으로 의무를 충당하는 설명은 구정책으로, 최신 경로에서는 기납부/중복을 제거한 필수 예정액을 이번 선택 원금에서 확보한다. 대안 그룹은 하나만 선택. 기준 금액은 유연한 옵션에서 정답이 아니다. 선택한 실제 금액으로 약정·견적·한도·의무·잔액·총액을 재검산하고 VALID 결과와 항목을 대조하기 전 고정/선택/회의 금지. 모호하거나 근거 부족이면 재요청/BLOCKED, 임의 target/quote 생성 금지. 원금 전액·잔액·필수 의무·한도·견적은 서버 검산. 내부 plan_id/score/validation_status는 서버 발급·계산. 중복 성공 거래 덮어쓰기 금지.
 - COMPARE changes={item_ref,explanation,evidence_ids}[], benefits/tradeoffs={text,evidence_ids}[], execution_issues={issue_ref,explanation,evidence_ids}[]. 항목 ID/issue ID는 서버가 제공한다. 원금과 날짜 및 금융 차이는 서버 값으로 표시하며 모델 설명은 실행 여부를 결정하지 않는다.
-- 발언 ID는 서버 발급 문자열 또는 양의 정수(턴 번호와 독립). 전환 전 코드의 OPEN 최대 90자, 태클·즉답 60~120자/3~4줄 및 고정 순서. 이는 전환 전 제약이다. 현재 적용 여부는 실제 스키마·검증기·테스트에서 확인한다. 목표에서는 첫 발표 순서만 고정하고 요청 상대를 검증한다. 세 역할 각각 VALID 전 회의 금지.
+- 실행 wire는 #90 작업 브랜치에서 서버 발급 문자열 발언 ID(턴 번호와 독립), OPEN 1~90자, CHALLENGE/REPLY 1~120자, 줄 수 제한 없음으로 전환. 공개 이력/순서는 최대 15; 현재 요청은 필요한 첫 발표 3개와 같은 쌍 반박만 투영한다. 세 역할 VALID 전 회의 금지. 과거 internal/meeting-state·speech·challenge/reply 스키마 및 V5ContractGuard의 숫자 참조/고정 9턴 검사는 보존용 fixture 계약이며 실제 요청형 의견에 사용하지 않는다.
 
 ## CALC 연산 whitelist
 | operation | inputs | 검증 결과 |
@@ -63,3 +63,5 @@
 ### #22 common.compare 연결
 
 selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 후보이며 items의 기존 item_ref를 보존한다. changes에는 서버가 계산한 change_krw와 허용 evidence_ids만 포함한다. 검산에 실패한 수정안은 모델에 보내지 않는다. 검산 성공 후 등록표 승인과 공급자가 활성인 경우에만 모델에 보내고 응답은 변경 item_ref와 실행 문제 issue_ref의 정확한 집합을 검증하며 자유 서술을 공개·저장하지 않는다. 비활성(AI_DISABLED 포함)은 별도 시스템 안내 없이, 공급자 실패/빈 응답/응답 계약 거절은 비차단 서버 안내와 함께 Java 검산 결과를 반환한다. 서버 wire 요청 조립 및 세션/버전/작업권 오류는 예외를 전파하며 유효 결과 저장을 우회하지 않는다. 원문·서버 부록·wire 스키마 변경 없음. 새 수정 revision은 REST/임시 세션에서만 관리하며 wire data_version은 공통 자료 버전이다. 실제 호출 활성화는 기존 설정 그대로 금지한다.
+
+#90 통합: 실제 모델은 원본 factPackVersion으로 호출하며 REST 수정 revision과 별개다. 서버 모델 OFF/오류 대체도 같은 wire·발언 참조 계약 검증을 통과한다. 최초 분석 AI 필수 유지.

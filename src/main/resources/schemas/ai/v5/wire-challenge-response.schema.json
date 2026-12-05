@@ -4,21 +4,13 @@
   "properties": {
     "text": {
       "type": "string",
-      "minLength": 60,
+      "minLength": 1,
       "maxLength": 120
     },
     "responds_to": {
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        {
-          "type": "integer",
-          "minimum": 1
-        }
-      ]
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
     },
     "evidence_ids": {
       "type": "array",

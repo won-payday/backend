@@ -82,14 +82,20 @@ class V5WireContractTest {
         guard.validateRequest("common.analyze",request,"shape-run",1);
     }
 
-    @Test @DisplayName("태클·즉답 60~120자와 3~4줄, 실제 발언 ID를 검증한다")
+    @Test @DisplayName("반박·재반박 최대 120자 및 실제 발언 ID를 검증한다")
     void speech() {
         String text = "가".repeat(20) + "\n" + "나".repeat(20) + "\n" + "다".repeat(20);
         var response = new java.util.LinkedHashMap<String,Object>(Map.of(
                 "text",text,"responds_to","speech-4","evidence_ids",java.util.List.of("e1")));
         guard.validateResponse("reply",response,"speech-4",Set.of("e1"));
         assertThrows(BusinessException.class, () -> guard.validateResponse("reply",response,"speech-8",Set.of("e1")));
-        response.put("text","가".repeat(62));
+        response.put("text","가".repeat(120));
+        guard.validateResponse("reply",response,"speech-4",Set.of("e1"));
+        response.put("text","가".repeat(121));
+        assertThrows(BusinessException.class, () -> guard.validateResponse("reply",response,"speech-4",Set.of("e1")));
+        response.put("text","짧은 의견");
+        guard.validateResponse("reply",response,"speech-4",Set.of("e1"));
+        response.put("responds_to",4);
         assertThrows(BusinessException.class, () -> guard.validateResponse("reply",response,"speech-4",Set.of("e1")));
     }
 
@@ -247,7 +253,7 @@ class V5WireContractTest {
         assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",1));
     }
 
-    @Test @DisplayName("태클은 상대 첫 소개, 즉답은 직전 태클만 참조")
+    @Test @DisplayName("반박은 요청된 안 첫 발표, 재반박은 같은 조합의 반박만 참조")
     void meetingReference() {
         var request = schema.readObject("""
             {"run_id":"shape-run","data_version":1,"request_id":"req","role":"wibee","stage":"challenge",
@@ -285,6 +291,15 @@ class V5WireContractTest {
         guard.validateRequest("dooji.reply",request,"shape-run",1);
         speech.put("responds_to","speech-1");
         assertThrows(BusinessException.class, () -> guard.validateRequest("dooji.reply",request,"shape-run",1));
+        speech.put("responds_to","speech-3");
+        // 이전 쌍의 재반박이 실패했더라도 다른 요청 조합을 생성할 수 있다.
+        request.put("role","pudding"); request.put("stage","challenge");
+        payload.put("speaker","pudding"); payload.put("addressed_to","wibee");
+        payload.put("referenced_speech",history.get(1));
+        guard.validateRequest("pudding.challenge",request,"shape-run",1);
+        request.put("role","wibee"); payload.put("speaker","wibee");
+        payload.put("addressed_to","dooji"); payload.put("referenced_speech",history.get(2));
+        assertThrows(BusinessException.class, () -> guard.validateRequest("wibee.challenge",request,"shape-run",1));
     }
 
     @SuppressWarnings("unchecked")

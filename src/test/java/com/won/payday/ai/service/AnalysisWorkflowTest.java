@@ -74,6 +74,117 @@ class AnalysisWorkflowTest {
     }
 
     @Test
+    @DisplayName("세 첫 발표 이후 여섯 조합만 각각 두 번 호출하고 다른 쌍의 비공개 자료를 보내지 않는다")
+    void requestedOpinionPairs() throws Exception {
+        var input = prepared();
+        var draft = new AtomicReference<AnalysisWorkflow.Draft>();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var result = workflow.run(input,"sync",null,r -> { calls.incrementAndGet(); return reply(r,false); },
+                ()->{},draft::set);
+        assertEquals(7,calls.get());
+        var original = schema.writeJson(result.candidates());
+        var openings = schema.writeJson(result.speeches());
+        var json = JsonMapper.builder().build();
+        var restored = json.readValue(json.writeValueAsString(draft.get()),AnalysisWorkflow.Draft.class);
+        var savedResult = json.readValue(json.writeValueAsString(result),AnalysisWorkflow.Published.class);
+        var opinionState = AnalysisOpinionState.empty();
+        var now = input.scope().asOf();
+        for (var target : savedResult.candidates()) {
+            String candidate = (String)target.get("candidateId");
+            String owner = (String)target.get("role");
+            for (String opponent : List.of("PUDDING","WIBEE","DOOJI")) {
+                if (owner.equals(opponent)) continue;
+                var lease = new AnalysisRunStore.OpinionLease(1,input.scope().runId(),1,UUID.randomUUID(),
+                        candidate,opponent,UUID.randomUUID());
+                var entry = new AnalysisOpinionState.Entry(candidate,opponent,lease.token(),now.plusMinutes(3),
+                        null,null,null,null);
+                var work = new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry);
+                var challenge = workflow.opinion(work,()->true,r -> {
+                    calls.incrementAndGet();
+                    assertEquals(opponent.toLowerCase(java.util.Locale.ROOT)+".challenge",r.key());
+                    assertEquals(owner.toLowerCase(java.util.Locale.ROOT),r.payload().get("addressed_to"));
+                    assertEquals(3,((List<?>)r.payload().get("public_history")).size());
+                    assertFalse(schema.writeJson(r.payload()).contains("private_answers"));
+                    assertFalse(schema.writeJson(r.payload()).contains("account-1"));
+                    assertFalse(schema.writeJson(r.payload()).contains("비공개"));
+                    return selectOpinion(r,false);
+                });
+                assertTrue(challenge.speech().get("text").toString().contains("1,000원"));
+                assertEquals(AnalysisOpinionProjection.Source.MODEL_SELECTED,challenge.source());
+                String openingId = (String)savedResult.speeches().stream().filter(s -> candidate.equals(s.get("candidateId")))
+                        .findFirst().orElseThrow().get("messageId");
+                assertEquals(openingId,challenge.speech().get("responds_to"));
+                String challengeId = (String)challenge.speech().get("speech_id");
+                var rest = row("messageId",challengeId,"seq",opinionState.speeches(savedResult.speeches()).size()+1,
+                        "message",challenge.speech().get("text"),"replyToMessageIds",List.of(openingId));
+                entry = entry.accept(rest,challenge.topicId(),challenge.source(),now.plusMinutes(3));
+                opinionState = opinionState.replace(entry);
+                var reply = workflow.opinion(new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry),()->true,r -> {
+                    calls.incrementAndGet();
+                    assertEquals(owner.toLowerCase(java.util.Locale.ROOT)+".reply",r.key());
+                    assertEquals(4,((List<?>)r.payload().get("public_history")).size());
+                    assertEquals(challengeId,V5RequestAssembler.object(r.payload().get("referenced_speech")).get("speech_id"));
+                    return selectOpinion(r,false);
+                });
+                assertEquals(challengeId,reply.speech().get("responds_to"));
+                assertEquals(challenge.topicId(),reply.topicId());
+                assertEquals(AnalysisOpinionProjection.Source.MODEL_SELECTED,reply.source());
+                opinionState = opinionState.replace(entry.accept(row("messageId",reply.speech().get("speech_id"),
+                        "seq",opinionState.speeches(savedResult.speeches()).size()+1),reply.topicId(),reply.source(),now));
+            }
+        }
+        assertEquals(19,calls.get());
+        assertEquals(6,opinionState.views(now).size());
+        assertTrue(opinionState.views(now).stream().allMatch(o -> "COMPLETED".equals(o.status())));
+        assertEquals(15,opinionState.speeches(savedResult.speeches()).size());
+        assertEquals(original,schema.writeJson(result.candidates()));
+        assertEquals(openings,schema.writeJson(result.speeches()));
+        var target = savedResult.candidates().stream().filter(c -> "PUDDING".equals(c.get("role"))).findFirst().orElseThrow();
+        var lease = new AnalysisRunStore.OpinionLease(1,input.scope().runId(),1,UUID.randomUUID(),
+                (String)target.get("candidateId"),"WIBEE",UUID.randomUUID());
+        var entry = new AnalysisOpinionState.Entry(lease.candidateId(),"WIBEE",lease.token(),now.plusMinutes(3),
+                null,null,null,null);
+        var badWork = new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry);
+        var off = workflow.opinion(badWork,()->false,r -> { throw new AssertionError("OFF 모델 호출"); });
+        var fallback = workflow.opinion(badWork,()->true,r -> selectOpinion(r,true));
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,off.source());
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,fallback.source());
+        assertEquals(off.speech().get("text"),fallback.speech().get("text"));
+        assertEquals(off.topicId(),fallback.topicId());
+        var acceptedOff = entry.accept(row("messageId",off.speech().get("speech_id"),"message",off.speech().get("text"),
+                "seq",4,"replyToMessageIds",List.of(off.speech().get("responds_to"))),off.topicId(),off.source(),now.plusMinutes(3));
+        var restoredOff = json.readValue(json.writeValueAsString(acceptedOff),AnalysisOpinionState.Entry.class);
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,restoredOff.challengeSource());
+        var replyWork = new AnalysisRunStore.OpinionWork(lease,savedResult,restored,restoredOff);
+        var replyOff = workflow.opinion(replyWork,()->false,r -> { throw new AssertionError("OFF 재반박 모델 호출"); });
+        var replyError = workflow.opinion(replyWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE); });
+        assertEquals(off.speech().get("speech_id"),replyOff.speech().get("responds_to"));
+        assertEquals(off.topicId(),replyOff.topicId());
+        assertEquals(replyOff.speech().get("text"),replyError.speech().get("text"));
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,replyOff.source());
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,replyError.source());
+        var completed = restoredOff.accept(row("messageId",replyError.speech().get("speech_id")),replyError.topicId(),replyError.source(),now);
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,completed.challengeSource());
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,completed.replySource());
+        var providerFailure = workflow.opinion(badWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_CALL_FAILED); });
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,providerFailure.source());
+        assertThrows(IllegalStateException.class,()->workflow.opinion(badWork,()->true,
+                r -> { throw new IllegalStateException("서버 요청 오류"); }));
+        var wrongVersion = new AnalysisRunStore.OpinionWork(lease,savedResult,null,entry);
+        assertThrows(IllegalStateException.class,()->workflow.opinion(wrongVersion,()->false,
+                r -> { throw new AssertionError("검산 전 모델 호출"); }));
+    }
+
+    private WireResult selectOpinion(V5RequestAssembler.Request r,boolean bad) {
+        String[] key = r.key().split("\\.");
+        var evidence = AnalysisCandidateVerifier.rows(r.payload().get("public_evidence")).stream()
+                .filter(e -> e.get("evidence_id").toString().endsWith("-"+key[1])).findFirst().orElseThrow();
+        return new WireResult("opinion-test",key[0],key[1],row("text",bad?"검증하지 않은 수익 보장":evidence.get("summary"),
+                "responds_to",V5RequestAssembler.object(r.payload().get("referenced_speech")).get("speech_id"),
+                "evidence_ids",List.of(evidence.get("evidence_id"))));
+    }
+
+    @Test
     @DisplayName("첫 발표는 자기 카드의 실제 선택 배정 최대 행과 역할별 문장만 사용한다")
     void openingUsesOnlyOwnVerifiedAllocation() {
         // 표현 계약 검증을 위한 합성 카드(금융 계산의 독립 기대값 아님).

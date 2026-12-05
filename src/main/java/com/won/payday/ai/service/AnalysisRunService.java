@@ -8,6 +8,8 @@ import com.won.payday.ai.dto.AnalysisRunDtos.EditInput;
 import com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput;
 import com.won.payday.ai.dto.AnalysisRunDtos.Run;
 import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
+import com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput;
+import com.won.payday.ai.dto.AnalysisRunDtos.OpinionAccepted;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.global.exception.BusinessException;
@@ -53,6 +55,36 @@ public class AnalysisRunService implements AnalysisRunCommands {
     @Override
     public Run answer(long owner, UUID id, String questionId, String key, AnswerInput input) {
         return dispatch(owner, id, store.answer(owner, id, questionId, key, input));
+    }
+
+    @Override
+    public OpinionAccepted opinion(long owner, UUID id, String key, OpinionInput input) {
+        var started = store.requestOpinion(owner,id,key,input);
+        if (started.lease()==null) return new OpinionAccepted(started.response(),false);
+        try {
+            executor.execute(() -> generateOpinion(started.lease()));
+        } catch (TaskRejectedException rejected) {
+            store.failOpinion(started.lease(),WORK_FAILED);
+            return new OpinionAccepted(store.get(owner,id),true);
+        }
+        return new OpinionAccepted(started.response(),true);
+    }
+
+    private void generateOpinion(AnalysisRunStore.OpinionLease lease) {
+        try {
+            // 완료한 반박은 저장되어 재시도할 때 재반박만 호출한다.
+            for (int i=0;i<2;i++) {
+                var work = store.opinionWork(lease);
+                if (work==null) return;
+                boolean reply = work.entry().challenge()!=null;
+                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request.key(),request.runId(),
+                        request.dataVersion(),request.payload(),request.evidenceIds()));
+                if (!store.publishOpinion(lease,proposed) || reply) return;
+            }
+        } catch (RuntimeException rejected) {
+            // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
+            store.failOpinion(lease,WORK_FAILED);
+        }
     }
 
     @Override

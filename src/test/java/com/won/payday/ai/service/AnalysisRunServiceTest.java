@@ -17,6 +17,42 @@ import org.mockito.ArgumentCaptor;
 
 class AnalysisRunServiceTest {
     @Test
+    @DisplayName("OFF 의견은 검산 서버 발언으로 저장하고 같은 접수는 다시 실행하지 않는다")
+    void opinionReuseAndDisabled() {
+        var store = mock(AnalysisRunStore.class);
+        var prompts = mock(V5PromptRegistry.class);
+        var model = mock(V5ModelGateway.class);
+        var workflow = mock(AnalysisWorkflow.class);
+        var id = UUID.randomUUID();
+        var input = new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput("candidate","WIBEE",1,1,0);
+        var lease = new AnalysisRunStore.OpinionLease(1,id,1,UUID.randomUUID(),"candidate","WIBEE",UUID.randomUUID());
+        var entry = new AnalysisOpinionState.Entry("candidate","WIBEE",lease.token(),null,null,null,null,null);
+        var first = new AnalysisRunStore.OpinionWork(lease,null,null,entry);
+        var second = new AnalysisRunStore.OpinionWork(lease,null,null,entry.accept(
+                java.util.Map.of("messageId","challenge"),"topic",AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,null));
+        var proposed = new AnalysisOpinionProjection.Proposed(java.util.Map.of(),"topic","summary",
+                AnalysisOpinionProjection.Source.SERVER_MODEL_OFF);
+        when(store.requestOpinion(1,id,"key",input)).thenReturn(new AnalysisRunStore.OpinionStarted(null,lease),
+                new AnalysisRunStore.OpinionStarted(null,null));
+        when(store.opinionWork(lease)).thenReturn(first,second);
+        when(workflow.opinion(any(),any(),any())).thenAnswer(invocation -> {
+            java.util.function.BooleanSupplier enabled = invocation.getArgument(1);
+            assertEquals(false,enabled.getAsBoolean());
+            return proposed;
+        });
+        when(store.publishOpinion(lease,proposed)).thenReturn(true);
+        var service = new AnalysisRunService(store,prompts,Runnable::run,null,workflow,model);
+        assertEquals(true,service.opinion(1,id,"key",input).accepted());
+        assertEquals(false,service.opinion(1,id,"key",input).accepted());
+        verify(store,times(2)).publishOpinion(lease,proposed);
+        verify(store,never()).failOpinion(any(),any());
+        verify(model,times(2)).opinionEnabled();
+        verify(model,never()).invoke(anyString(),anyString(),anyLong(),anyMap(),anySet());
+        verifyNoInteractions(prompts);
+        verify(store,never()).stop(any(),any(),any());
+    }
+
+    @Test
     @DisplayName("수정 비교 실행기 거절은 원안 분석이 아닌 수정 작업만 실패 처리한다")
     void revisionExecutorRejectionKeepsAnalysis() {
         var store = mock(AnalysisRunStore.class);

@@ -77,7 +77,7 @@ jobs:
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
           PY
-      - name: #91 구 스키마 변경 및 재실행 검증
+      - name: '#91 구 스키마 변경 및 재실행 검증'
         run: |
           set -euo pipefail
           test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
@@ -273,8 +273,8 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*MockMydataPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          # 기존 29건 + 이전 9턴 세션 무효화/새 분석 답변 초기화 검증 1건. 누락/skip도 실패 처리한다.
-          assert len(cases) == 34 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          # #113 머지 기준 32건 + #91 최초 적용/미리보기/취소 3건 + 수정 BLOCKED/FAILED 후 원안 적용 2건. 누락/skip도 실패 처리한다.
+          assert len(cases) == 37 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증

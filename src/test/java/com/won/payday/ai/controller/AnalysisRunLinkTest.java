@@ -16,6 +16,32 @@ import org.junit.jupiter.api.Test;
 
 class AnalysisRunLinkTest {
     @Test
+    @DisplayName("의견 최초 접수 202, 기존 조합 200 및 상태 링크와 엄격한 입력 형식")
+    void opinionStatusLinkAndInput() {
+        var store = mock(AnalysisRunStore.class);
+        var service = mock(AnalysisRunService.class);
+        var controller = new AnalysisRunController(store,service);
+        var id = UUID.randomUUID();
+        var body = java.util.Map.<String,Object>of("candidateId","candidate","opponentRole","WIBEE",
+                "revision",1,"factPackVersion",1,"planVersion",0);
+        var input = com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput.fromJson(body);
+        var run = mock(com.won.payday.ai.dto.AnalysisRunDtos.Run.class);
+        when(service.opinion(1,id,"key",input)).thenReturn(
+                new com.won.payday.ai.dto.AnalysisRunDtos.OpinionAccepted(run,true),
+                new com.won.payday.ai.dto.AnalysisRunDtos.OpinionAccepted(run,false));
+        for(int status : new int[]{202,200}) {
+            var response = controller.opinion(new CustomerPrincipal(1),id,"key",body);
+            assertEquals(status,response.getStatusCode().value());
+            assertEquals("</api/v1/runs/"+id+">; rel=\"status\"",response.getHeaders().getFirst("Link"));
+            assertEquals(run,response.getBody().data());
+        }
+        var invalid = new java.util.HashMap<>(body);
+        invalid.put("revision",1.0);
+        org.junit.jupiter.api.Assertions.assertThrows(com.won.payday.global.exception.BusinessException.class,
+                () -> com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput.fromJson(invalid));
+    }
+
+    @Test
     @DisplayName("생성·재전송·작업 접수는 같은 상태 조회 링크와 기존 상태 코드를 반환한다")
     void exposesStatusLink() {
         var store = mock(AnalysisRunStore.class);

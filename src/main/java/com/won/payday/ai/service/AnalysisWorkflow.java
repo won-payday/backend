@@ -188,6 +188,11 @@ class AnalysisWorkflow {
         return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
     }
 
+    AnalysisOpinionProjection.Proposed opinion(AnalysisRunStore.OpinionWork work,
+            BooleanSupplier modelEnabled, Function<Request,WireResult> invoke) {
+        return AnalysisOpinionProjection.generate(assembler,meeting,work,modelEnabled,invoke);
+    }
+
     static boolean openingsComplete(List<Map<String,Object>> cards, List<Map<String,Object>> speeches) {
         return speeches.size() == OPENING_COUNT && validOpeningPrefix(cards, speeches);
     }

@@ -94,3 +94,7 @@ API-13의 creditedDate는 실제 입금 날짜이며 creditedAt은 필수 응답
 
 ### #91 적용 원천·저장 경계 (PR 검증 전)
 API-30/31 기존 목표 경로 및 요청/응답 유지. 최초 적용의 금융 원천 시각은 applied_source_as_of(제안 컬럼)와 실제 처리시각 applied_at으로 분리한다. 과거 행 미확인값은 NULL, 생활비 사용·잔여 계산은 #23에서 별도 검산/합의. DB CHECK 확장은 기관 일정이 연결된 REQUIRED_PAYMENT/SAVING_DEPOSIT/SECURITIES_DEPOSIT의 KEEP만 추가 허용; 기존 직접 실행 조건 유지. DEV 변경 및 머지 전 DB 검증/승인 필요.
+
+### #91 리뷰 후속 (12/06 · PR 검증 전)
+- 기본 분석/수정 작업 진행 중에는 적용 불가. 현재 선택·원천·세대·검산이 유효한 CANDIDATE는 수정 비교 BLOCKED/FAILED에서도 적용 허용; PREVIEW는 현재 READY/유효 previewId 전용. 의견 작업권은 별도이므로 의견 진행 중 적용 허용, 적용·취소로 세션/작업권 삭제 후 늦은 응답 폐기. 전체 분석 취소는 진행 중에도 가능하며 홈/뒤로가기와 다르다.
+- 기존 DEV DB는 Hibernate update만으로 CHECK 변경 불가. 승인·백업·복원 및 격리 CI 검증 후 SQL 선적용·검증 → #114 머지/Jenkins 신규 WAS 배포. SQL 선적용 전 WAS 기동 금지. 신규 컬럼 제안은 이전 PR과 동일하며 실제 DEV 변경 없음.

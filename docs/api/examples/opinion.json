@@ -1,5 +1,5 @@
 {
-  "note": "API-32 목표 계약 합성 요청/접수/재사용 예시. 실제 호출 아님.",
+  "note": "API-32 합성 요청/접수/재사용 예시. 실제 호출·독립 금융 검산 결과 아님. 현재 신규 접수는 RUNNING부터 시작.",
   "request": {
     "candidateId": "contract-demo-duji",
     "opponentRole": "WIBEE",
@@ -61,7 +61,7 @@
         {
           "candidateId": "contract-demo-duji",
           "opponentRole": "WIBEE",
-          "status": "PENDING",
+          "status": "RUNNING",
           "challengeMessageId": null,
           "replyMessageId": null,
           "issues": []
