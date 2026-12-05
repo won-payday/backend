@@ -193,6 +193,35 @@ class VariableSpendingQuestionTest {
                         Map.of(),caps,finalRefs.evidenceIds(),budget,List.of())).getErrorCode());
     }
 
+    @Test
+    @DisplayName("공통 현금 금액 확정은 변동생활비 질문을 차단하되 공통 SKIP은 허용한다")
+    void variableQuestionOrderPreservesConfirmedCommonCash() throws Exception {
+        // 질문 순서 계약만 확인하는 합성 선택지/답변이다. 신규 독립 금융 기대값이 아니다.
+        var scope=new V5RequestAssembler.Scope(1,UUID.randomUUID(),2,OffsetDateTime.parse("2026-11-25T12:00:00+09:00"));
+        var choices=VariableSpendingQuestion.choices(calculator.calculate(input(historical(),0,0,1000000,List.of("e1"))),
+                0,1000000);
+        long max=policy().required("upperKrw").asLong();
+        assertEquals(2,choices.size());
+        var cashQuestion=V5RequestAssembler.object(cashProposal("common","analyze","global_constraint",
+                0L,100000L,List.of("e1")).response().get("payload"));
+        var questionId=cashQuestion.get("question_id");
+        for (Long amount:List.of(0L,100000L)) {
+            var confirmed=new V5InputProjection.ScopedAnswer(scope.runId().toString(),2,null,cashQuestion,
+                    row("question_id",questionId,"answer",amount));
+            assertFalse(VariableSpendingQuestion.mayAsk(List.of(confirmed)));
+            var blocked=prepared(scope,choices,List.of(confirmed),Set.of("e1"));
+            assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,()->
+                    AnalysisQuestionPolicy.accept(guard,blocked,blocked.analyze(),
+                            proposal("common","analyze",choices,max),"sync")).getErrorCode());
+        }
+        var skipped=new V5InputProjection.ScopedAnswer(scope.runId().toString(),2,null,cashQuestion,
+                row("question_id",questionId,"answer",null));
+        assertTrue(VariableSpendingQuestion.mayAsk(List.of(skipped)));
+        var allowed=prepared(scope,choices,List.of(skipped),Set.of("e1"));
+        assertEquals(VariableSpendingQuestion.TOPIC,AnalysisQuestionPolicy.accept(guard,allowed,allowed.analyze(),
+                proposal("common","analyze",choices,max),"sync").wireQuestion().get("context"));
+    }
+
     private static Map<String,Object> questionContext(V5RequestAssembler.Scope scope) {
         return row("run_id",scope.runId().toString(),"snapshot_id","test",
                 "revision",scope.dataVersion(),"data_version",scope.dataVersion(),

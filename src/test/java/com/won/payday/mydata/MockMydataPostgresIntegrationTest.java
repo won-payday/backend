@@ -315,6 +315,11 @@ class MockMydataPostgresIntegrationTest {
             assertEquals(29,result.nextPaydayOffset(),persona+" 실제 분석 입력의 다음 급여일");
             assertPreparedAmounts(persona,result.fact(),expected.required("mandatory").asLong(),
                     expected.required("discretionary").asLong(),expected.required("living").asLong());
+            // 정상 Seed는 고객별 세 완료 급여 주기의 변동생활비가 동일하다.
+            // 격리 소비계획 테스트와 구분하여 실제 급여일 규칙에서 질문 선택지가 없어야 한다.
+            var cash=(Map<?,?>)result.analyzePayload().get("cashflow");
+            assertEquals(List.of(),cash.get("variable_plan_choices"),
+                    persona+" 정상 Seed에 평균/최대 공통 소비계획 질문 없음");
         }
     }
 
