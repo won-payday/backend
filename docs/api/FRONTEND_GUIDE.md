@@ -13,7 +13,7 @@
 | 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
 | 기관 서버 전용 | 12 | FE 직접 호출 금지 |
 | 분석·후보 | 14, 15, 16, 18 | 세션/시작/조회/후보의 실제 응답, 후보 검산과 첫 발표 완료 조건 및 모델 활성화 여부 확인 |
-| 질문 | 17 | #24 작업 브랜치: 검산된 추가 현금 확보액 및 공통 변동생활비 계획 질문 부분 구현. 병합·실제 모델 활성화·DEV 검증 전 Mock 유지 |
+| 질문 | 17 | #24 작업 브랜치: 검산된 추가 현금·공통 변동생활비·역할별 질문(추가 증권 입금액/추가 상환일/두지의 조건부 소비 절감) 작업 브랜치 구현. 병합·실제 모델 활성화·DEV 검증 전 Mock 유지 |
 | 조회 | 24~27 | #97/#99 변경 이력 및 [조회 구현 경계](DASHBOARD_IMPLEMENTATION.md) 확인. 최초 홈·캘린더·이력·영구 상세와 적용/실행 이후 조회의 실제 범위를 구분 |
 | 선택형 의견·선택·수정·적용·승인·실행 | 19~23, 29~32 | 최신 Controller/DTO, 관련 PR 및 통합 테스트로 연동 가능 여부 확인. 미연동 부분만 Mock 유지 |
 | 폐기 | 06 | 호출 금지 |
@@ -463,7 +463,9 @@ API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션�
 
 위의 버전과 선택지는 [question.json](examples/question.json)에 대응하는 예시입니다. 실제 요청은 방금 받은 분석의 revision·factPackVersion·questionId·optionId를 사용합니다. OPTION에는 optionId만, DIRECT_AMOUNT에는 amountKrw만 넣고, SKIP에는 둘 다 생략합니다. null로 대체하지 않습니다. 답변 후 같은 runId의 최신 revision/factPackVersion으로 상태를 다시 확인합니다.
 
-#24 작업 브랜치에서 지원하는 질문은 필수 배정 후 추가 현금 확보액 및 공통 변동생활비 계획의 두 관측 기준 선택입니다. 변동생활비는 이번 급여일부터 다음 급여일 전까지의 계좌·체크카드 변동 지출 전체(이미 사용한 금액 포함, 고정비·신용카드 청구 제외)이며 남은 필요액이 아닙니다. 공통 소비계획 질문은 OPTION/SKIP만 허용(allowDirectAmount=false)합니다. 두 선택지 모두 서버 검산 가능하고 필요한 생활비가 달라질 때만 질문합니다. 기존과 동일한 API-16/17 계약을 사용하고 질문 text와 choices 및 allowDirectAmount를 그대로 표시합니다. 선택지에는 서버가 부여한 optionId가 있고, DIRECT_AMOUNT는 allowDirectAmount=true인 경우에도 서버가 검산 가능한 금액만 허용합니다. 422 INVALID_ANSWER이면 입력/확인 여부를 점검하고 현재 질문을 유지합니다. 409 STALE_VERSION이면 최신 API-16을 조회합니다. 전체 조건 적용 시 globalApplicationConfirmed=true, 개인 선호는 false, SKIP에는 선택/금액 필드 없이 보냅니다. 같은 요청의 재전송은 같은 Idempotency-Key를 사용합니다. 전체 조건 변경으로 revision이 증가하면 이전 후보와 개인 질문은 폐기하며 SKIP은 0원 선택이 아닙니다. 실제 모델 활성화·병합·DEV 확인 전 자동 질문 동작을 가정하지 않습니다.
+#24 작업 브랜치에서 지원하는 공통 질문은 필수 배정 후 추가 현금 확보액 및 공통 변동생활비 계획의 두 관측 기준 선택입니다. 변동생활비는 이번 급여일부터 다음 급여일 전까지의 계좌·체크카드 변동 지출 전체(이미 사용한 금액 포함, 고정비·신용카드 청구 제외)이며 남은 필요액이 아닙니다. 공통 소비계획 질문은 OPTION/SKIP만 허용(allowDirectAmount=false)합니다. 두 선택지 모두 서버 검산 가능하고 필요한 생활비가 달라질 때만 질문합니다. 기존과 동일한 API-16/17 계약을 사용하고 질문 text와 choices 및 allowDirectAmount를 그대로 표시합니다. 선택지에는 서버가 부여한 optionId가 있고, DIRECT_AMOUNT는 allowDirectAmount=true인 경우에도 서버가 검산 가능한 금액만 허용합니다. 422 INVALID_ANSWER이면 입력/확인 여부를 점검하고 현재 질문을 유지합니다. 409 STALE_VERSION이면 최신 API-16을 조회합니다. 전체 조건 적용 시 globalApplicationConfirmed=true, 개인 선호는 false, SKIP에는 선택/금액 필드 없이 보냅니다. 같은 요청의 재전송은 같은 Idempotency-Key를 사용합니다. 전체 조건 변경으로 revision이 증가하면 이전 후보와 개인 질문은 폐기하며 SKIP은 0원 선택이 아닙니다. 실제 모델 활성화·병합·DEV 확인 전 자동 질문 동작을 가정하지 않습니다.
+
+역할별 질문은 askedBy 및 LOCAL_PREFERENCE로 표시합니다. 두지의 추가 투자계좌 입금액(기존 기관 정기이체 제외), 위비의 같은 대출·같은 원금 추가 상환일, 두지의 조건부 변동생활비 절감/유지 두 선택지는 모두 OPTION 또는 SKIP만 허용합니다. 날짜 선택지는 `amountKrw: null`이 정상입니다. null을 0원이나 응답 누락으로 판단하지 말고 서버 `label`을 표시한 뒤 `optionId`만 전송하세요. 역할별 답변에서 `globalApplicationConfirmed: false`, revision/factPackVersion은 현재 서버 값을 사용합니다. 개인 답변에서는 다른 캐릭터의 공통 자료와 후보를 초기화하지 않습니다. 두지의 절감 안은 실제 소비가 확정된 것이 아니므로 후보의 `premises`, 생활비 항목 `certainty=CONDITIONAL`을 표시하고 일반 공통 생활비와 구분합니다. 실제 적용·수정·실행의 조건 재검증은 #22/#91/#57/#92와 연결해 확인해야 합니다.
 
 **화면 테스트 자료:** [running.json](examples/running.json), [question.json](examples/question.json), [blockedComparison.json](examples/blockedComparison.json)
 
