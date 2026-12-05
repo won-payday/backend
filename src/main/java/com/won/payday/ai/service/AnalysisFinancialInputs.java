@@ -232,7 +232,8 @@ class AnalysisFinancialInputs {
                 sections.cardBills(), sections.priorUnexecuted(), sections.forecastPolicyRef(), sections.debt(),
                 sections.savingInvestment(), work.budget(), combined, List.copyOf(calculations));
         var rules = options.stream().map(AnalysisFinancialInputs::rule).toList();
-        var answers = AnalysisQuestionPolicy.restore(work.questions(), scope, context, rules, funds, caps, refs.evidenceIds(), work.budget(),observedChoices);
+        var answers = AnalysisQuestionPolicy.restore(work.questions(), scope, context, rules, funds, caps,
+                refs.evidenceIds(), work.budget(),observedChoices,rows(merged.debt().get("quotes")),merged.calculationResults());
         AnalysisQuestionPolicy.applyGlobalConstraints(combined, answers);
         var request = assembler.analyze(scope, data, work.deposit(), work.budget(), context, refs, merged, answers, Optional.empty());
         // 실제로 선택 가능한 두 관측 기준만 공통 분석에 전달한다. 역할별 PREPARE에는 전달하지 않는다.

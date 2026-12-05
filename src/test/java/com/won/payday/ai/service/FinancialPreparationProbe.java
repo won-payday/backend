@@ -67,6 +67,106 @@ public final class FinancialPreparationProbe {
         return waiting.pending().question();
     }
 
+    /** 실제 격리 금융 옵션으로 역할 질문을 만들고 다른 두 후보까지 체크포인트에 저장한다. */
+    public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseInvestmentQuestion(ApplicationContext context,
+            AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var optional=input.rules().stream().filter(r->!r.required() && r.limits()!=null
+                && "SECURITIES_DEPOSIT".equals(r.limits().category())
+                && r.limits().minKrw()==r.limits().maxKrw()).findFirst().orElseThrow(
+                    ()->new AssertionError("검증된 추가 증권 입금 옵션 필요"));
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        var workflow=context.getBean(AnalysisWorkflow.class);
+        var waiting=org.junit.jupiter.api.Assertions.assertThrows(AnalysisQuestionState.Waiting.class,
+                ()->workflow.run(input,loaded.syncId(),null,request->{
+                    if("common.analyze".equals(request.key()))
+                        return new V5ModelGateway.WireResult("common","common","analyze",
+                                V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
+                    if("dooji.prepare".equals(request.key()))
+                        return new V5ModelGateway.WireResult("investment-question","dooji","prepare",
+                            V5ReservationProjection.row("type","QUESTION","payload",V5ReservationProjection.row(
+                                "question_id","model-only","context",RoleAllocationQuestion.INVESTMENT,
+                                "question","모델 원문 비공개","scope","local_preference","choices",List.of(
+                                    V5ReservationProjection.row("label","미선택","value",0L,"effect","모의"),
+                                    V5ReservationProjection.row("label","선택","value",optional.limits().maxKrw(),"effect","모의")),
+                                "evidence_ids",optional.limits().evidenceIds().stream().sorted().toList())));
+                    return testPlan(input,request.key().split("\\.")[0],null);
+                },()->{},draft->current.set(java.util.Objects.requireNonNull(
+                        store.checkpoint(current.get(),loaded.aliases(),draft)))));
+        org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(current.get(),loaded.syncId(),loaded.aliases(),waiting.pending()));
+        return waiting.pending().question();
+    }
+
+    /** 실제 세션 복원 후 공통 분석/다른 역할을 재호출하지 않고 두지의 후보만 완성하는지 검증한다. */
+    public static void resumeInvestmentQuestion(ApplicationContext context,AnalysisRunStore store,
+            AnalysisRunStore.Lease lease,long selected) {
+        var work=store.work(lease);
+        var before=java.util.Objects.requireNonNull(work.meeting());
+        org.junit.jupiter.api.Assertions.assertTrue(before.commonAccepted());
+        org.junit.jupiter.api.Assertions.assertEquals(2,before.validated().size());
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var optional=input.rules().stream().filter(r->!r.required() && r.limits()!=null
+                && "SECURITIES_DEPOSIT".equals(r.limits().category())
+                && r.limits().minKrw()==selected && r.limits().maxKrw()==selected).findFirst().orElseThrow();
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        // 회의 단계는 #21/#90 범위. 그 직전의 검증된 후보 저장까지 실제 업무 흐름으로 확인한다.
+        class BeforeMeeting extends RuntimeException {}
+        var workflow=context.getBean(AnalysisWorkflow.class);
+        org.junit.jupiter.api.Assertions.assertThrows(BeforeMeeting.class,()->workflow.run(input,loaded.syncId(),before,request->{
+            if(request.key().endsWith(".open")) throw new BeforeMeeting();
+            org.junit.jupiter.api.Assertions.assertEquals("dooji.prepare",request.key());
+            org.junit.jupiter.api.Assertions.assertEquals(1,AnalysisCandidateVerifier.rows(request.payload().get("private_answers")).size());
+            org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.rows(request.payload().get("common_answers")).isEmpty());
+            org.junit.jupiter.api.Assertions.assertNotNull(request.payload().get("local_context"));
+            return testPlan(input,"dooji",optional);
+        },()->{},draft->current.set(java.util.Objects.requireNonNull(
+                store.checkpoint(current.get(),loaded.aliases(),draft)))));
+        var after=store.work(current.get()).meeting();
+        org.junit.jupiter.api.Assertions.assertEquals(3,after.validated().size());
+        org.junit.jupiter.api.Assertions.assertEquals(before.validated(),after.validated().subList(0,2));
+        var candidate=V5RequestAssembler.object(after.validated().getLast().get("candidate"));
+        var items=AnalysisCandidateVerifier.rows(candidate.get("items"));
+        long actual=items.stream().filter(i->"SECURITIES_DEPOSIT".equals(i.get("purpose"))
+                && !AnalysisCandidateVerifier.isScheduledSecurities(i))
+                .mapToLong(i->AnalysisCandidateVerifier.amount(i.get("new_allocation_krw"))).sum();
+        org.junit.jupiter.api.Assertions.assertEquals(selected,actual);
+        org.junit.jupiter.api.Assertions.assertEquals(input.budget(),AnalysisCandidateVerifier.amount(candidate.get("total_new_allocation_krw")));
+    }
+
+    private static V5ModelGateway.WireResult testPlan(AnalysisWorkflow.Prepared input,String role,
+            AnalysisCandidateVerifier.Rule optional) {
+        var items=new java.util.ArrayList<Map<String,Object>>();
+        long remaining=input.budget();
+        for(var rule:input.rules()) if(rule.required() && rule.limits()!=null) {
+            long value=rule.limits().minKrw();
+            items.add(testItem(rule,value));
+            remaining=Math.subtractExact(remaining,value);
+        }
+        if(optional!=null) {
+            items.add(testItem(optional,optional.limits().maxKrw()));
+            remaining=Math.subtractExact(remaining,optional.limits().maxKrw());
+        }
+        if(remaining>0) {
+            var cash=input.rules().stream().filter(r->!r.required() && r.limits()!=null
+                    && "EXTRA_CASH_RESERVE".equals(r.limits().category())).findFirst().orElseThrow();
+            items.add(testItem(cash,remaining));
+        }
+        var evidence=new java.util.TreeSet<String>();
+        items.forEach(i->evidence.addAll(AnalysisCandidateVerifier.strings(i.get("evidence_ids"))));
+        return new V5ModelGateway.WireResult("test-plan",role,"prepare",V5ReservationProjection.row("type","PLAN",
+                "payload",V5ReservationProjection.row("items",items,"premises",List.of(),"benefit","검산용",
+                    "tradeoff","검산용","evidence_ids",List.copyOf(evidence))));
+    }
+
+    private static Map<String,Object> testItem(AnalysisCandidateVerifier.Rule rule,long value) {
+        var limit=rule.limits();
+        return V5ReservationProjection.row("category",limit.category(),"amount_krw",value,
+                "account_ref",limit.accountRef(),"execution_day",limit.executionDay(),
+                "evidence_ids",limit.evidenceIds().stream().sorted().toList());
+    }
+
     public static List<Map<String,Object>> resumedRolePayloads(ApplicationContext context,AnalysisRunStore store,
                                                               AnalysisRunStore.Lease lease) {
         var prepared=java.util.Objects.requireNonNull(context.getBean(AnalysisFinancialInputs.class).load(store.work(lease)).prepared());
@@ -75,7 +175,7 @@ public final class FinancialPreparationProbe {
         var facts=V5RequestAssembler.object(payload.get("server_fact_pack"));
         return AnalysisWorkflow.SEATS.stream().map(role->context.getBean(V5RequestAssembler.class).prepare(
                 prepared.scope(),role,fields,facts,prepared.answers(),
-                AnalysisCandidateVerifier.rows(payload.get("calculation_results")),null,prepared.analyze().evidenceIds()).payload()).toList();
+                AnalysisCandidateVerifier.rows(payload.get("calculation_results")),AnalysisQuestionPolicy.localContext(role,fields,prepared.answers()),prepared.analyze().evidenceIds()).payload()).toList();
     }
 
     /** 실제 Java CASHFLOW 결과를 세션에 저장한다. 모델 호출 대신 검산 요청 형식만 합성한다. */
