@@ -2,6 +2,7 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
 import com.won.payday.ai.dto.AnalysisRunDtos.Opinion;
+import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -13,6 +14,8 @@ import java.util.UUID;
 
 /** READY 상태와 독립된 요청별 작업권. 영구 계획에는 저장하지 않는다. */
 record AnalysisOpinionState(List<Entry> entries, Map<String,AnalysisRunState.Receipt> receipts) {
+    // 임시 세션 수명 전체의 새 키 상한. 기존 영수증을 삭제하지 않아 동일 키 충돌 판정은 유지한다.
+    static final int MAX_RECEIPTS = 128;
     private static final Issue EXPIRED = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
             "의견 작업 시간이 만료되었습니다. 새 요청으로 다시 시도해 주세요.",true);
 
@@ -72,6 +75,8 @@ record AnalysisOpinionState(List<Entry> entries, Map<String,AnalysisRunState.Rec
         return new AnalysisOpinionState(copy,receipts);
     }
     AnalysisOpinionState receipt(String key,AnalysisRunState.Receipt receipt) {
+        if (!receipts.containsKey(key) && receipts.size() >= MAX_RECEIPTS)
+            throw new BusinessException(ErrorCode.OPINION_REQUEST_LIMIT);
         var next = new LinkedHashMap<>(receipts);
         next.put(key,receipt);
         return new AnalysisOpinionState(entries,next);

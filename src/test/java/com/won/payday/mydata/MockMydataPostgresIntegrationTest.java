@@ -573,6 +573,21 @@ class MockMydataPostgresIntegrationTest {
         assertNull(analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-reselected",
                 new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(firstId,opponent,4,1,0)).lease());
         assertFalse(analysisRuns.failRevision(pending.lease(),new Issue("LATE","지연",false),AnalysisSessionStatus.FAILED));
+        var secondLine=(Map<?,?>)((List<?>)second.get("lines")).getFirst();
+        var secondPatch=new java.util.LinkedHashMap<String,Object>();
+        secondPatch.put("lineId",secondLine.get("lineId")); secondPatch.put("amountKrw",secondLine.get("amountKrw"));
+        secondPatch.put("executionDate",secondLine.get("executionDate"));
+        var nextEdit=com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
+                Map.of("planVersion",0,"revision",4L,"factPackVersion",1L,"items",List.of(secondPatch)));
+        var failing=analysisRuns.revise(p01.id(),id,"selection-failed-edit",nextEdit);
+        assertNotNull(failing.lease());
+        assertTrue(analysisRuns.failRevision(failing.lease(),new Issue("TEST_EDIT_FAILURE","합성 수정 실패",true),AnalysisSessionStatus.FAILED));
+        assertEquals("FAILED",analysisRuns.get(p01.id(),id).state());
+        var failedOpinion=analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-failed",
+                new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(firstId,opponent,5,1,0));
+        assertNull(failedOpinion.lease());
+        assertEquals("COMPLETED",failedOpinion.response().opinions().getFirst().status());
+        assertEquals("FAILED",failedOpinion.response().state());
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=? AND applied_session_id=?",
                 Long.class,p01.id(),id));
         start(p01,consents,"selection-new-sync");
@@ -675,6 +690,30 @@ class MockMydataPostgresIntegrationTest {
         assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.publishOpinionFixture(
                 analysisRuns,second.lease(),"pudding","reply","challenge-b","late-b"));
         assertEquals(6,before.speeches().size());
+        assertEquals(candidateBefore,data(read(p01,path+"/candidates",200)));
+        // 경계용 합성 영수증으로 127개까지 채우고 신규 접수 128번째만 실제 API로 확인한다.
+        // 기존 영수증 및 의견을 제거하지 않는다.
+        int receipts=jdbc.queryForObject("""
+                SELECT count(*) FROM analysis_session a,
+                LATERAL jsonb_object_keys(a.session_data #> '{opinions,receipts}') k WHERE a.id=?
+                """,Integer.class,id);
+        var filler=new java.util.LinkedHashMap<String,Object>();
+        for(int i=receipts;i<127;i++) filler.put("fixture-receipt-"+i,Map.of("fingerprint","synthetic","revision",1));
+        jdbc.update("""
+                UPDATE analysis_session SET session_data=jsonb_set(session_data,'{opinions,receipts}',
+                    (session_data #> '{opinions,receipts}') || CAST(? AS jsonb)) WHERE id=?
+                """,JSON.writeValueAsString(filler),id);
+        em.clear();
+        assertNull(analysisRuns.requestOpinion(p01.id(),id,"pair-last-admitted",input).lease());
+        assertEquals("OPINION_REQUEST_LIMIT",error(send(p01,path+"/opinions","pair-over-limit",wire,429)));
+        assertEquals("COMPLETED",data(send(p01,path+"/opinions","pair-last-admitted",wire,200)).get("opinions") instanceof List<?> views
+                ? ((Map<?,?>)views.getFirst()).get("status") : null);
+        assertEquals("IDEMPOTENCY_CONFLICT",assertThrows(BusinessException.class,
+                () -> analysisRuns.requestOpinion(p01.id(),id,"pair-last-admitted",other)).getErrorCode().getCode());
+        assertEquals(128,jdbc.queryForObject("""
+                SELECT count(*) FROM analysis_session a,
+                LATERAL jsonb_object_keys(a.session_data #> '{opinions,receipts}') k WHERE a.id=?
+                """,Integer.class,id));
         assertEquals(candidateBefore,data(read(p01,path+"/candidates",200)));
         start(p01,consents,"opinion-new-sync");
         em.clear();

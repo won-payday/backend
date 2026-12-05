@@ -106,3 +106,5 @@ P01 금융 원천과 독립 검산 기대값은 그대로 유지한다. [합성 
 #112 통합: 최신 REST revision, 고정 factPackVersion, planVersion을 검증. 원본 후보가 유효하면 수정 중/차단/실패에도 의견 접수·완료·재사용 가능. INVALID_CANDIDATE 409(기존 #112 공통 오류), INVALID_OPPONENT 422. 새 키로 같은 원본 조합 재사용. 수정 비교의 기존 SELECTION_LOCKED 유지.
 
 의견 RUNNING은 유효한 접수 작업권을 뜻한다. 워커 중단 후 만료되면 FAILED로 표시하며 새 키로 재시도한다. 기존 반박·동일 키 충돌 검증을 유지한다.
+
+API-32 임시 세션별 신규 멱등 키 최대 128개, 추가 신규 키 429 OPINION_REQUEST_LIMIT. 이미 등록된 키의 충돌/재전송 판정 및 원본 후보·선택/수정은 유지한다.

@@ -45,6 +45,7 @@ public enum ErrorCode {
     EXCEEDS_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "EXCEEDS_AVAILABLE", "선택 금액이 현재 배분 가능액을 초과합니다."),
     DUPLICATE_PLAN(HttpStatus.CONFLICT, "DUPLICATE_PLAN", "이미 이 급여에 적용된 배분안이 있습니다."),
     INVALID_ANSWER(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ANSWER", "현재 질문에 허용된 답변을 확인해 주세요."),
+    OPINION_REQUEST_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "OPINION_REQUEST_LIMIT", "현재 분석의 새 의견 요청 키 한도에 도달했습니다. 저장된 의견과 배분안은 계속 이용할 수 있습니다."),
     INVALID_OPPONENT(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_OPPONENT", "후보 주인이 아닌 상대 역할을 선택해 주세요."),
     STALE_VERSION(HttpStatus.CONFLICT, "STALE_VERSION", "최신 분석 상태를 확인하고 다시 요청해 주세요."),
     RUN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "RUN_NOT_AVAILABLE", "유효한 분석 세션을 찾을 수 없습니다. 새로 분석해 주세요."),
