@@ -2929,6 +2929,56 @@
                       },
                       "error": null
                     }
+                  },
+                  "question": {
+                    "summary": "추가 현금 확보액 질문 (합성 화면 예시, 실제 검산값 아님)",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "runId": "contract-demo-run",
+                        "planVersion": 0,
+                        "revision": 1,
+                        "snapshotId": "contract-demo-snapshot",
+                        "factPackVersion": null,
+                        "phase": "ANALYZE",
+                        "state": "NEEDS_INPUT",
+                        "mode": "INITIAL",
+                        "isCurrent": true,
+                        "currentRunId": "contract-demo-run",
+                        "dataAsOf": "2026-11-25T12:00:00+09:00",
+                        "currentQuestion": {
+                          "questionId": "contract-demo-q-extra-cash",
+                          "askedBy": "COMMON",
+                          "scope": "GLOBAL_CONSTRAINT",
+                          "text": "필수 생활비와 약정 납부 등을 먼저 확보한 뒤 추가 현금으로 남겨 둘 금액을 선택해 주세요.",
+                          "affects": [
+                            "AMOUNT",
+                            "CONDITION"
+                          ],
+                          "choices": [
+                            {
+                              "optionId": "cash-choice-a",
+                              "label": "추가 현금 200,000원 확보",
+                              "amountKrw": 200000
+                            },
+                            {
+                              "optionId": "cash-choice-b",
+                              "label": "추가 현금 100,000원 확보",
+                              "amountKrw": 100000
+                            }
+                          ],
+                          "allowDirectAmount": false,
+                          "allowSkip": true,
+                          "requiresGlobalConfirmation": true
+                        },
+                        "speeches": [],
+                        "impact": null,
+                        "issues": [],
+                        "expiresAt": "2026-12-01T09:30:00+09:00",
+                        "opinions": []
+                      },
+                      "error": null
+                    }
                   }
                 }
               }
@@ -3070,7 +3120,7 @@
         ],
         "operationId": "answerQuestion",
         "summary": "분석 질문 답변·건너뛰기",
-        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출.",
+        "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 질문에 한해 연결. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. 다른 질문 유형·실제 모델 활성화는 별도 검증 전 미지원.",
         "x-api-id": "API-17",
         "x-feature-id": "F16, F17",
         "x-priority": "P0",
@@ -3125,7 +3175,7 @@
                 "revision": 1,
                 "factPackVersion": null,
                 "answerType": "OPTION",
-                "optionId": "maintain",
+                "optionId": "cash-choice-a",
                 "globalApplicationConfirmed": true
               }
             }
@@ -3133,7 +3183,7 @@
         },
         "responses": {
           "202": {
-            "description": "접수 (작업 완료 아님)",
+            "description": "접수 또는 동일 요청 재전송 (작업 완료 아님). 상태 조회 Link 헤더 포함",
             "content": {
               "application/json": {
                 "schema": {
@@ -3162,6 +3212,14 @@
                   },
                   "error": null
                 }
+              }
+            },
+            "headers": {
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "같은 run의 상태 조회 URI"
               }
             }
           },
@@ -3196,7 +3254,22 @@
             "$ref": "#/components/responses/Error409"
           },
           "422": {
-            "$ref": "#/components/responses/Error422"
+            "description": "INVALID_ANSWER — 현재 서버 선택지, 직접 입력 금액, 확인 조건 또는 조건부 필드 형식 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "data": null,
+                  "error": {
+                    "code": "INVALID_ANSWER",
+                    "message": "현재 질문에 허용된 답변을 확인해 주세요."
+                  }
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3205,8 +3278,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "TARGET_WITH_PARTIAL_QUESTION_SUPPORT",
+        "x-implementation-status": "PARTIAL_WORK_BRANCH"
       }
     },
     "/runs/{runId}/candidates": {

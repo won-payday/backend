@@ -52,6 +52,18 @@ public class AnalysisRunController {
         return ApiResponse.ok(runStore.get(customer.userId(), runId));
     }
 
+    @Operation(summary = "분석 질문 답변·건너뛰기",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = AnswerInput.class))))
+    @PostMapping("/{runId}/questions/{questionId}/answers")
+    public ResponseEntity<ApiResponse<Run>> answer(@AuthenticationPrincipal CustomerPrincipal customer,
+        @PathVariable UUID runId, @PathVariable String questionId, @RequestHeader(IdempotencyKey.HEADER) String key,
+        @RequestBody java.util.Map<String,Object> input) {
+        return ResponseEntity.accepted().header("Link", statusLink(runId))
+                .body(ApiResponse.ok(runService.answer(customer.userId(), runId, questionId, key, AnswerInput.fromJson(input))));
+    }
+
     @Operation(summary = "급여 분석 후보 조회")
     @GetMapping("/{runId}/candidates")
     public ApiResponse<Candidates> candidates(

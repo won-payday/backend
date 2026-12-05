@@ -18,6 +18,36 @@ public final class FinancialPreparationProbe {
                 java.time.OffsetDateTime.parse("2026-11-25T12:00:00+09:00"), java.util.List.of(), java.util.List.of()));
     }
 
+    /** 실제 격리 원천과 계산 규칙에서 두 검산 가능한 선택지를 생성한다. 실제 모델 호출은 없다. */
+    public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseVerifiedQuestion(ApplicationContext context,
+            AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
+        var input=java.util.Objects.requireNonNull(loaded.prepared(),"실제 금융 준비 필요");
+        var guard=context.getBean(com.won.payday.ai.contract.V5WireGuard.class);
+        var fields=V5RequestAssembler.object(input.analyze().payload().get("context"));
+        var proofs=AnalysisQuestionPolicy.feasible(guard,input.scope(),fields,input.rules(),input.existingFunds(),
+                input.optionalAccountCaps(),input.analyze().evidenceIds(),input.budget());
+        org.junit.jupiter.api.Assertions.assertTrue(proofs.size()>=2,"검산 가능한 실제 선택지 두 개 필요");
+        var amounts=proofs.keySet().stream().sorted().toList();
+        var evidence=proofs.get(amounts.getFirst()).stream().sorted().toList();
+        var response=new V5ModelGateway.WireResult("test-question","common","analyze",V5ReservationProjection.row(
+                "type","QUESTION","payload",V5ReservationProjection.row("question_id","model-question",
+                "context",AnalysisQuestionPolicy.TOPIC,"question","모의 원문","scope","global_constraint",
+                "choices",List.of(
+                    V5ReservationProjection.row("label","첫 선택","value",amounts.getFirst(),"effect","모의"),
+                    V5ReservationProjection.row("label","둘째 선택","value",amounts.getLast(),"effect","모의")),
+                "evidence_ids",evidence)));
+        var pending=AnalysisQuestionPolicy.accept(guard,input,input.analyze(),response,loaded.syncId());
+        org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(lease,loaded.syncId(),loaded.aliases(),pending));
+        return pending.question();
+    }
+
+    public static Map<String,Object> resumedPayload(ApplicationContext context, AnalysisRunStore store,
+                                                    AnalysisRunStore.Lease lease) {
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
+        return java.util.Objects.requireNonNull(loaded.prepared()).analyze().payload();
+    }
+
     public static Map<String,Object> prepare(ApplicationContext context, long owner, long deposit, long principal) {
         return inspect(context, owner, deposit, principal).fact();
     }

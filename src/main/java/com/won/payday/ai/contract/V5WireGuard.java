@@ -334,12 +334,19 @@ public class V5WireGuard {
 
     /** 서버가 확인한 질문과 답변 값의 일치 여부. 미확인은 null로 보존한다. */
     public void validateAnswerValue(Map<String,Object> savedQuestion, Map<String,Object> answer) {
+        validateAnswerValue(savedQuestion, answer, Set.of());
+    }
+
+    /** 직접 금액 허용 집합은 같은 스냅샷에서 서버가 완전한 배분안을 검산한 결과만 사용한다. */
+    public void validateAnswerValue(Map<String,Object> savedQuestion, Map<String,Object> answer,
+                                    Set<Long> verifiedDirectAmounts) {
         schema.validate("wire-question",savedQuestion);
         schema.validate("wire-answer",answer);
         require(Objects.equals(savedQuestion.get("question_id"),answer.get("question_id")), "질문 ID 불일치");
         Object value = answer.get("answer");
         require(value == null || ((List<?>)savedQuestion.get("choices")).stream()
-                .map(V5WireGuard::object).anyMatch(c -> equal(c.get("value"),value)), "허용되지 않은 선택값");
+                .map(V5WireGuard::object).anyMatch(c -> equal(c.get("value"),value))
+                || value instanceof Number && verifiedDirectAmounts.contains(number(value)), "허용되지 않은 선택값");
         List<Object> uniqueValues = new ArrayList<>();
         for (Object raw : (List<?>)savedQuestion.get("choices")) {
             Object v = object(raw).get("value");

@@ -44,6 +44,7 @@ public enum ErrorCode {
     // 임시 분석 (API-14~18)
     EXCEEDS_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "EXCEEDS_AVAILABLE", "선택 금액이 현재 배분 가능액을 초과합니다."),
     DUPLICATE_PLAN(HttpStatus.CONFLICT, "DUPLICATE_PLAN", "이미 이 급여에 적용된 배분안이 있습니다."),
+    INVALID_ANSWER(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ANSWER", "현재 질문에 허용된 답변을 확인해 주세요."),
     STALE_VERSION(HttpStatus.CONFLICT, "STALE_VERSION", "최신 분석 상태를 확인하고 다시 요청해 주세요."),
     RUN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "RUN_NOT_AVAILABLE", "유효한 분석 세션을 찾을 수 없습니다. 새로 분석해 주세요."),
     RUN_ALREADY_RUNNING(HttpStatus.CONFLICT, "RUN_ALREADY_RUNNING", "이 분석이 이미 진행 중입니다."),

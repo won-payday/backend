@@ -70,7 +70,11 @@ public class AnalysisRunStore {
     public record Lease(long owner, UUID id, long revision, long lockVersion, UUID token) {}
     public record Started(Run response, Lease lease) {}
     record Work(Lease lease, long deposit, long budget, UUID snapshot, V5References.Saved aliases,
-                AnalysisWorkflow.Draft meeting) {}
+                AnalysisWorkflow.Draft meeting, AnalysisQuestionState questions) {
+        Work(Lease lease, long deposit, long budget, UUID snapshot, V5References.Saved aliases, AnalysisWorkflow.Draft meeting) {
+            this(lease, deposit, budget, snapshot, aliases, meeting, AnalysisQuestionState.empty());
+        }
+    }
 
     @Transactional
     public Created create(long owner, String requestKey, SessionInput request) {
@@ -152,6 +156,80 @@ public class AnalysisRunStore {
                 new Lease(owner, id, session.getDataVersion(), session.getLockVersion(), token));
     }
 
+    /** 고객→세션 잠금 안에서 현재 질문·원금·조회 버전과 멱등 영수증을 검증한다. */
+    @Transactional
+    public Started answer(long owner, UUID id, String questionId, String requestKey, AnswerInput input) {
+        String key = SetupReceipts.keyHash(requestKey);
+        lockCustomer(owner);
+        var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        requireLive(session, now());
+        var state = currentState(owner, session, now());
+        if (state.setupInvalidated() || state.input() == null) throw error(ErrorCode.STALE_VERSION);
+        String fingerprint = SetupReceipts.hash(List.of(id, questionId, input));
+        var receipt = checkedReceipt(state.questions().receipts().get(key), fingerprint, session.getDataVersion());
+        if (receipt != null) return new Started(run(session, state), null);
+        var pending = state.questions().pending();
+        if (session.getStatus() != AnalysisSessionStatus.NEEDS_INPUT || pending == null
+                || !pending.question().questionId().equals(questionId)
+                || input.revision() != session.getDataVersion()
+                || pending.revision() != session.getDataVersion()
+                || !Objects.equals(input.factPackVersion(), pending.factPackVersion()))
+            throw error(ErrorCode.STALE_VERSION);
+        var principal = requirePrincipal(owner, state.input().salaryId(), session.getPrincipalAmount());
+        var proof = mydata.requireVerifiedSync(owner);
+        if (principal.depositTxnId() != session.getDepositTxnId()
+                || principal.unallocatedKrw() != state.input().unallocatedKrw()
+                || !state.questions().matches(proof.syncId(), proof.sourceAsOf()))
+            throw error(ErrorCode.STALE_VERSION);
+        Long amount = pending.resolve(input);
+        boolean changed = pending.global() && amount != null;
+        OffsetDateTime time = now();
+        requireLive(session, time);
+        if (changed) session.setDataVersion(Math.incrementExact(session.getDataVersion()));
+        var next = state.questions().answered(pending, amount, input.answerType(), key,
+                new Receipt(fingerprint, session.getDataVersion()), changed);
+        state = state.withQuestions(next, changed);
+        session.setStatus(AnalysisSessionStatus.RUNNING);
+        touch(session, time);
+        UUID token = UUID.randomUUID();
+        session.setWorkToken(token);
+        session.setWorkExpiresAt(earlier(time.plus(workTtl), session.getExpiresAt()));
+        session.setSessionData(JSON.writeValueAsString(state));
+        sessions.flush();
+        return new Started(run(session, state),
+                new Lease(owner, id, session.getDataVersion(), session.getLockVersion(), token));
+    }
+
+    /** 검증된 서버 질문 한 개만 공개한다. 이전 작업권이나 다른 조회의 질문은 저장하지 않는다. */
+    @Transactional
+    public boolean pauseQuestion(Lease lease, String syncId, V5References.Saved aliases,
+                                 AnalysisQuestionState.Pending question) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        if (!currentWorker(session, lease, now())) return false;
+        var state = read(session);
+        var principal = requirePrincipal(lease.owner(), state.input().salaryId(), session.getPrincipalAmount());
+        var proof = mydata.requireVerifiedSync(lease.owner());
+        if (principal.depositTxnId() != session.getDepositTxnId()
+                || principal.unallocatedKrw() != state.input().unallocatedKrw()
+                || aliases == null || aliases.owner() != lease.owner() || !aliases.runId().equals(lease.id())
+                || aliases.version() != lease.revision() || question.revision() != lease.revision()
+                || !Objects.equals(syncId, proof.syncId()) || !question.matches(syncId, proof.sourceAsOf())
+                || !aliases.asOf().isEqual(proof.sourceAsOf())
+                || !state.questions().matches(syncId, proof.sourceAsOf())
+                || state.questions().pending() != null)
+            throw error(ErrorCode.STALE_VERSION);
+        OffsetDateTime time = now();
+        if (!currentWorker(session, lease, time)) return false;
+        state = state.withMeeting(aliases, state.meeting()).withQuestions(state.questions().withPending(question), false);
+        session.setSessionData(JSON.writeValueAsString(state));
+        session.setStatus(AnalysisSessionStatus.NEEDS_INPUT);
+        clearLease(session);
+        touch(session, time);
+        sessions.flush();
+        return true;
+    }
+
     @Transactional
     public Run get(long owner, UUID id) {
         lockCustomer(owner);
@@ -184,7 +262,7 @@ public class AnalysisRunStore {
         if (!ownsWork(session, lease, now())) return null;
         var state = read(session);
         return new Work(lease, session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(),
-                state.aliases(), state.meeting());
+                state.aliases(), state.meeting(), state.questions());
     }
 
     @Transactional
@@ -261,6 +339,11 @@ public class AnalysisRunStore {
 
     private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
         var state = read(session);
+        if (state.questions().hasHistory()) {
+            var proof = mydata.findVerifiedSync(owner);
+            if (proof.isEmpty() || !state.questions().matches(proof.get().syncId(), proof.get().sourceAsOf()))
+                return state.invalidated();
+        }
         if (session.getStatus() != AnalysisSessionStatus.READY) return state;
         var result = state.published();
         if (result == null || pastExecution(result, time)) return state.invalidated();
@@ -367,10 +450,16 @@ public class AnalysisRunStore {
         Long version = progress != null ? Long.valueOf(progress.version()) : meeting == null ? null : Long.valueOf(meeting.version());
         var asOf = progress != null ? progress.dataAsOf() : meeting == null ? null : meeting.asOf();
         var speeches = progress != null ? progress.speeches() : meeting == null ? List.of() : meeting.speeches();
+        var pending = "NEEDS_INPUT".equals(runState) ? state.questions().pending() : null;
+        if (pending != null) {
+            phase = "common".equals(pending.asker()) ? "ANALYZE" : "PREPARE";
+            version = pending.factPackVersion();
+            asOf = pending.asOf();
+        }
         return new Run(id, INITIAL_PLAN_VERSION, entity.getDataVersion(), state.snapshotId(),
                 version, phase, runState,
                 entity.getDataVersion() > 1 ? "REANALYSIS" : "INITIAL", true, id,
-                asOf, null, speeches,
+                asOf, pending == null ? null : pending.question(), speeches,
                 null, issue == null ? List.of() : List.of(issue), entity.getExpiresAt());
     }
 
