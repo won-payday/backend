@@ -45,12 +45,14 @@ public enum ErrorCode {
     EXCEEDS_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "EXCEEDS_AVAILABLE", "선택 금액이 현재 배분 가능액을 초과합니다."),
     DUPLICATE_PLAN(HttpStatus.CONFLICT, "DUPLICATE_PLAN", "이미 이 급여에 적용된 배분안이 있습니다."),
     INVALID_ANSWER(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ANSWER", "현재 질문에 허용된 답변을 확인해 주세요."),
-    INVALID_CANDIDATE(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_CANDIDATE", "현재 검증된 후보를 선택해 주세요."),
     INVALID_OPPONENT(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_OPPONENT", "후보 주인이 아닌 상대 역할을 선택해 주세요."),
     STALE_VERSION(HttpStatus.CONFLICT, "STALE_VERSION", "최신 분석 상태를 확인하고 다시 요청해 주세요."),
     RUN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "RUN_NOT_AVAILABLE", "유효한 분석 세션을 찾을 수 없습니다. 새로 분석해 주세요."),
     RUN_ALREADY_RUNNING(HttpStatus.CONFLICT, "RUN_ALREADY_RUNNING", "이 분석이 이미 진행 중입니다."),
     RUN_NOT_READY(HttpStatus.CONFLICT, "RUN_NOT_READY", "검증된 분석 후보가 아직 준비되지 않았습니다."),
+    INVALID_CANDIDATE(HttpStatus.CONFLICT, "INVALID_CANDIDATE", "현재 분석의 검증된 후보를 선택해 주세요."),
+    SELECTION_LOCKED(HttpStatus.CONFLICT, "SELECTION_LOCKED", "수정 비교가 진행 중입니다. 최신 상태를 확인해 주세요."),
+    INVALID_EDIT(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_EDIT", "선택 원금, 필수 배정액 및 현재 검증된 금융 조건을 확인해 주세요."),
 
     // 대시보드·캘린더·이력 (#23)
     INVALID_MONTH(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "조회 월을 YYYY-MM 형식으로 입력해 주세요."),

@@ -65,6 +65,9 @@ class AnalysisOpinionProjectionTest {
         var t = AnalysisOpinionProjection.topics(conditional,"DOOJI","PUDDING").getFirst();
         assertTrue(t.summary().contains("절감 전제 생활비"));
         assertTrue(t.reply().contains("재검산"));
+        var zero = row("totalNewAllocationKrw",1_000L,"lines",List.of(
+                line("zero","LIVING","KEEP","CONDITIONAL",0),line("living","LIVING","KEEP","CONFIRMED",1_000)));
+        assertEquals("opinion-v2-no-choice",AnalysisOpinionProjection.topics(zero,"DOOJI","PUDDING").getFirst().id());
     }
 
     @Test

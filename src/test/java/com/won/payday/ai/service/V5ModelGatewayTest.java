@@ -42,6 +42,22 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("선택적 비교 사용 가능 여부는 등록표 승인과 공급자 설정이 모두 필요하다")
+    void comparisonRequiresApprovedRegistryAndEnabledProvider() {
+        assertFalse(gateway.comparisonEnabled());
+        verifyNoInteractions(client);
+        when(registry.activationAllowed()).thenReturn(true);
+        when(client.enabled()).thenReturn(false);
+        assertFalse(gateway.comparisonEnabled());
+        var disabled = new com.won.payday.ai.client.DisabledLlmClient();
+        assertFalse(new V5ModelGateway(registry,schema,guard,disabled).comparisonEnabled());
+        when(client.enabled()).thenReturn(true);
+        assertTrue(gateway.comparisonEnabled());
+        verify(client,never()).generate(anyString(),anyString());
+        verify(registry,never()).loadForInspection(anyString());
+    }
+
+    @Test
     @DisplayName("모델 호출이 비활성화되어 있으면 공급자를 호출하지 않는다")
     void disabledRegistryNeverCallsProvider() {
         doThrow(new IllegalStateException("disabled")).when(registry).requireActivationAllowed();

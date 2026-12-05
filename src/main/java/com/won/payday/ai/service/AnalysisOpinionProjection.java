@@ -35,7 +35,7 @@ final class AnalysisOpinionProjection {
         var result = work.result();
         var entry = work.entry();
         var lease = work.lease();
-        var scope = new V5RequestAssembler.Scope(lease.owner(),lease.id(),lease.revision(),result.dataAsOf());
+        var scope = new V5RequestAssembler.Scope(lease.owner(),lease.id(),lease.factPackVersion(),result.dataAsOf());
         if (work.meeting()==null || work.meeting().version()!=result.version()
                 || !Objects.equals(work.meeting().syncId(),result.syncId())
                 || !work.meeting().asOf().isEqual(result.dataAsOf())
@@ -157,7 +157,7 @@ final class AnalysisOpinionProjection {
     private static boolean optionalLine(Map<String,Object> line) {
         long value = amount(line.get("amountKrw"));
         String category = (String)line.get("category");
-        if ("LIVING".equals(category)) return value>=0 && "CONDITIONAL".equals(line.get("certainty"));
+        if ("LIVING".equals(category)) return value>0 && "CONDITIONAL".equals(line.get("certainty"));
         if (value<=0) return false;
         return Set.of("EXTRA_CASH","EXTRA_DEBT").contains(category)
                 || Set.of("SAVING","INVESTMENT").contains(category) && !"KEEP".equals(line.get("timing"));
@@ -229,8 +229,8 @@ final class AnalysisOpinionProjection {
         };
         String reply = switch(owner) {
             case "PUDDING" -> "음... "+angle.answer();
-            case "WIBEE" -> "그 지점은 맞아. "+angle.answer();
-            case "DOOJI" -> "좋아, 그건 인정! "+angle.answer();
+            case "WIBEE" -> "내 안의 기준은 이거야. "+angle.answer();
+            case "DOOJI" -> "내 선택은 분명해! "+angle.answer();
             default -> throw new IllegalStateException("의견 화자 오류");
         };
         if (challenge.isBlank() || reply.isBlank() || challenge.codePointCount(0,challenge.length())>120

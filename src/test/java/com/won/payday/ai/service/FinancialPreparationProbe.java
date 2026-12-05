@@ -361,6 +361,43 @@ public final class FinancialPreparationProbe {
                 "evidence_ids",limit.evidenceIds().stream().sorted().toList());
     }
 
+    /** 실제 검산 원천과 기존 회의 작업을 이용하며 외부 모델은 호출하지 않는다. */
+    public static void publishForSelection(ApplicationContext context, AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        var result=context.getBean(AnalysisWorkflow.class).run(input,loaded.syncId(),work.meeting(),request -> {
+            String[] key=request.key().split("\\.");
+            if ("analyze".equals(key[1])) return new V5ModelGateway.WireResult("common","common","analyze",
+                    V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
+            if ("prepare".equals(key[1])) return testPlan(input,key[0],null);
+            if ("open".equals(key[1])) return new V5ModelGateway.WireResult("opening",key[0],"open",
+                    V5ReservationProjection.row("text","검산용 발표","responds_to",null,"evidence_ids",List.of()));
+            throw new AssertionError("불필요한 모델 단계");
+        },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft))));
+        store.publish(current.get(),loaded.syncId(),loaded.aliases(),result);
+    }
+
+    /** 실제 검산 원본을 이용해 외부 모델 없이 해당 쌍의 한 발언을 저장한다. */
+    public static boolean finishOpinionStep(ApplicationContext context,AnalysisRunStore store,AnalysisRunStore.OpinionLease lease) {
+        var work=java.util.Objects.requireNonNull(store.opinionWork(lease));
+        var gateway=context.getBean(V5ModelGateway.class);
+        var result=context.getBean(AnalysisWorkflow.class).opinion(work,gateway::opinionEnabled,
+                request -> { throw new AssertionError("격리 테스트 외부 의견 모델 호출 금지"); });
+        return store.publishOpinion(lease,result);
+    }
+
+    public static boolean finishSelectionRevision(ApplicationContext context,AnalysisRunStore store,AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.revisionWork(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work.work());
+        // 테스트 런타임의 실제 승인 잠금/공급자 OFF 설정을 이용한다. 외부 모델은 절대 호출하지 않는다.
+        var gateway=context.getBean(V5ModelGateway.class);
+        var result=context.getBean(AnalysisWorkflow.class).revise(java.util.Objects.requireNonNull(loaded.prepared()),work,
+                gateway::comparisonEnabled, request -> { throw new AssertionError("통합 테스트 외부 모델 호출 금지"); });
+        return store.finishRevision(lease,work.revision(),loaded.syncId(),result);
+    }
+
     public static List<Map<String,Object>> resumedRolePayloads(ApplicationContext context,AnalysisRunStore store,
                                                               AnalysisRunStore.Lease lease) {
         var prepared=java.util.Objects.requireNonNull(context.getBean(AnalysisFinancialInputs.class).load(store.work(lease)).prepared());

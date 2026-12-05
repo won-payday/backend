@@ -262,8 +262,8 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*MockMydataPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          # 기존 30건 + 요청 의견 저장·재시도·만료 검증 1건. 누락/skip도 실패 처리한다.
-          assert len(cases) == 31 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          # 기존 29건 + 이전 9턴 세션 무효화/새 분석 답변 초기화 검증 1건. 누락/skip도 실패 처리한다.
+          assert len(cases) == 32 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증

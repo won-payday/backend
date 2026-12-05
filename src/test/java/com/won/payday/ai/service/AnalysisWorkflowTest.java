@@ -850,6 +850,195 @@ class AnalysisWorkflowTest {
                 row("operation","CASHFLOW","inputs",row("scenario_id","shape-test"),"evidence_ids",List.of("e1"))));
     }
 
+    @Test
+    @DisplayName("선택 원금 내 증권 입금 감액·여유금 증액을 다시 검산하며 원안을 유지한다")
+    void revisionRevalidatesWholeAllocationAndKeepsOriginal() throws Exception {
+        var seed = prepared();
+        var context = V5RequestAssembler.object(seed.analyze().payload().get("context"));
+        var living = AnalysisFinancialInputs.option("LIVING_RESERVE", "account-1", 500L, 500L, List.of("e1"));
+        var cash = AnalysisFinancialInputs.option("EXTRA_CASH_RESERVE", "account-1", 500L, 1L, List.of("e1"));
+        var securities = AnalysisFinancialInputs.option("SECURITIES_DEPOSIT", "account-1", 300L, 1L, List.of("e1"));
+        securities.put("target_ref", "securities-1");
+        securities.put("alternative_group", "securities-1");
+        securities.put("execution_total_krw", 300L);
+        securities.put("execution_day", 0L);
+        securities.put("validation_status", "CONDITIONAL");
+        securities.put("certainty", "conditional");
+        securities.put("conditions", List.of("실행 전 잔액 확인"));
+        var raw = new java.util.LinkedHashMap<>(securities);
+        raw.put("evidence_refs", raw.remove("evidence_ids"));
+        var calculations = new java.util.ArrayList<Map<String,Object>>();
+        for (var option : List.of(living, cash, securities)) {
+            String id = AnalysisCandidateVerifier.strings(option.get("calculation_refs")).getFirst();
+            calculations.add(row("request_id", id, "calculation_id", id, "context", context,
+                    "status", option == securities ? "CONDITIONAL" : "VERIFIED",
+                    "amount_krw", option.get("new_allocation_krw"), "effects", List.of(),
+                    "option", option == securities ? raw : null, "forecast", null, "asset_score", null,
+                    "blockers", List.of(), "evidence_refs", List.of("e1")));
+        }
+        var caps = Map.of("account-1", 500L);
+        var admitted = AnalysisFinancialInputs.admissibleOptional(securities, calculations, context, caps, 500L, 10);
+        assertNotNull(admitted);
+        var rules = List.of(AnalysisFinancialInputs.rule(living), AnalysisFinancialInputs.rule(cash),
+                AnalysisFinancialInputs.rule(admitted));
+        var request = new V5RequestAssembler.Request("common.analyze", seed.scope().runId().toString(), 1,
+                row("context", context, "server_fact_pack", seed.analyze().payload().get("server_fact_pack"),
+                        "calculation_results", calculations), Set.of("e1"));
+        var input = new AnalysisWorkflow.Prepared(seed.scope(), request, 1000L, rules, null, Map.of(), List.of(), caps);
+        var original = new AnalysisCandidateVerifier(guard).verify(seed.scope(), "pudding", context,
+                row("type", "PLAN", "payload", row("items", List.of(
+                        row("category","LIVING_RESERVE","amount_krw",500L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                        row("category","EXTRA_CASH_RESERVE","amount_krw",200L,"account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1")),
+                        row("category","SECURITIES_DEPOSIT","amount_krw",300L,"account_ref","account-1","execution_day",0L,"evidence_ids",List.of("e1"))),
+                        "premises",List.of(),"benefit","합성","tradeoff","합성","evidence_ids",List.of("e1"))),
+                1000L, rules, Set.of("e1"), Map.of(), caps);
+        var day = seed.scope().asOf().toLocalDate();
+        var card = AnalysisCandidateVerifier.publicCard(original, day);
+        var lines = AnalysisCandidateVerifier.rows(card.get("lines"));
+        var livingLine = lines.getFirst();
+        var cashLine = lines.get(1);
+        var securitiesLine = lines.get(2);
+        var work = new AnalysisRunStore.Work(new AnalysisRunStore.Lease(1,seed.scope().runId(),1,1,UUID.randomUUID()),
+                1,1000L,UUID.randomUUID(),null,null);
+        var edit = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)cashLine.get("lineId"),300L,null),
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)securitiesLine.get("lineId"),200L,day)));
+        UUID candidateId = UUID.fromString((String)card.get("candidateId"));
+        var revision = new AnalysisRunStore.RevisionWork(work,2,candidateId,edit,original,lines);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var result = workflow.revise(input,revision,() -> true,compare -> {
+            calls.incrementAndGet();
+            assertEquals("common.compare",compare.key());
+            return new WireResult("mock","common","compare",row(
+                    "changes",AnalysisCandidateVerifier.rows(compare.payload().get("changes")).stream()
+                            .map(c -> row("item_ref",c.get("item_ref"),"explanation","비공개 모델 원문","evidence_ids",List.of("e1"))).toList(),
+                    "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of("e1")));
+        });
+        assertEquals(1,calls.get());
+        assertTrue(result.impact().executable());
+        assertNotNull(result.impact().previewId());
+        assertEquals(lines,result.impact().original());
+        assertEquals(200L,AnalysisCandidateVerifier.amount(lines.get(1).get("amountKrw")));
+        assertEquals(List.of(500L,300L,200L),result.impact().edited().stream()
+                .map(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).toList());
+        assertFalse(schema.writeJson(result.impact()).contains("비공개 모델 원문"));
+        assertEquals(List.of(100L,-100L), result.impact().changes().stream()
+                .map(com.won.payday.ai.dto.AnalysisRunDtos.Change::deltaKrw).toList());
+        // 증감 설명이지 금융상 이익·손해 또는 점수 변화가 아니다.
+        assertEquals(List.of("추가 여유금 배정액 100원 증가"), result.impact().benefits());
+        assertEquals(List.of("증권계좌 입금 배정액 100원 감소",
+                "직접 실행 항목은 적용 및 실행 전에 최신 조건을 다시 확인해야 합니다."), result.impact().tradeoffs());
+        assertNull(result.impact().originalPostDepositScore());
+        assertNull(result.impact().editedPostDepositScore());
+
+        // ON 성공, OFF, 공급자 실패 및 응답 검증 실패는 모두 동일한 Java 검산 결과를 사용한다.
+        var failedNotice = "AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.";
+        var withoutModel = workflow.revise(input, revision, () -> false,
+                ignored -> { throw new AssertionError("OFF 상태에서는 모델을 호출하지 않는다"); });
+        assertValidFallback(result.impact(), withoutModel, null);
+        for (var code : List.of(ErrorCode.AI_DISABLED, ErrorCode.AI_CALL_FAILED, ErrorCode.AI_EMPTY_RESPONSE)) {
+            var failure = workflow.revise(input, revision, () -> true, ignored -> {
+                throw new BusinessException(code);
+            });
+            assertValidFallback(result.impact(), failure, code == ErrorCode.AI_DISABLED ? null : failedNotice);
+        }
+        var malformedResponse = workflow.revise(input, revision, () -> true, ignored ->
+                new WireResult("mock","common","compare",Map.of("changes",List.of())));
+        assertValidFallback(result.impact(), malformedResponse, failedNotice);
+        var wrongStage = workflow.revise(input, revision, () -> true, ignored ->
+                new WireResult("mock","pudding","open",Map.of()));
+        assertValidFallback(result.impact(), wrongStage, failedNotice);
+        // 내부 계약·버전 오류는 모델 장애가 아니므로 미리보기를 만들지 않는다.
+        assertEquals(ErrorCode.STALE_VERSION, assertThrows(BusinessException.class, () ->
+                workflow.revise(input, revision, () -> true, ignored -> {
+                    throw new BusinessException(ErrorCode.STALE_VERSION);
+                })).getErrorCode());
+        assertThrows(IllegalStateException.class, () ->
+                workflow.revise(input, revision, () -> true, ignored -> {
+                    throw new IllegalStateException("서버 요청 계약 오류");
+                }));
+
+        // 두 번째 수정도 선택 원안 기준. 이전 수정의 여유금 증액은 자동 누적하지 않는다.
+        var partialSecond = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)securitiesLine.get("lineId"),250L,day)));
+        var secondBlocked = workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,partialSecond,original,lines),
+                () -> { throw new AssertionError("잘못된 수정안은 모델 사용 가능 여부도 확인하지 않는다"); },
+                ignored -> { throw new AssertionError("원금 불일치 수정안은 AI에 전달하지 않는다"); });
+        assertFalse(secondBlocked.impact().executable());
+        assertNull(secondBlocked.impact().previewId());
+        assertEquals(lines,secondBlocked.impact().original());
+
+        // 일반 API 접수에서 차단되지만 내부 중복 요청도 무음 덮어쓰기/AI 호출 금지.
+        var duplicate = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                edit.items().getFirst(),edit.items().getFirst()));
+        assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class, () ->
+                workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,duplicate,original,lines),
+                () -> { throw new AssertionError("잘못된 수정안은 모델 사용 가능 여부도 확인하지 않는다"); },
+                        ignored -> { throw new AssertionError("중복 수정안은 AI에 전달하지 않는다"); })).getErrorCode());
+
+        var invalid = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)livingLine.get("lineId"),499L,null),
+                new com.won.payday.ai.dto.AnalysisRunDtos.EditLine((String)cashLine.get("lineId"),201L,null)));
+        var blocked = workflow.revise(input,new AnalysisRunStore.RevisionWork(work,3,candidateId,invalid,original,lines),
+                () -> { throw new AssertionError("잘못된 수정안은 모델 사용 가능 여부도 확인하지 않는다"); },
+                ignored -> { throw new AssertionError("미검증 수정안은 AI에 전달하지 않는다"); });
+        assertFalse(blocked.impact().executable());
+        assertNull(blocked.impact().previewId());
+        assertNull(blocked.checked());
+        assertEquals(lines,blocked.impact().original());
+        assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
+    }
+
+    private static void assertValidFallback(com.won.payday.ai.dto.AnalysisRunDtos.Impact expected,
+                                            AnalysisRevisionWorkflow.Result fallback, String notice) {
+        var actual = fallback.impact();
+        assertTrue(actual.executable());
+        assertNotNull(actual.previewId());
+        assertNotNull(fallback.checked());
+        assertEquals(expected.original(), actual.original());
+        assertEquals(expected.changes(), actual.changes());
+        assertEquals(expected.edited().stream().map(line -> line.get("amountKrw")).toList(),
+                actual.edited().stream().map(line -> line.get("amountKrw")).toList());
+        assertEquals(expected.edited().stream().map(line -> line.get("executionDate")).toList(),
+                actual.edited().stream().map(line -> line.get("executionDate")).toList());
+        assertEquals(expected.benefits(), actual.benefits());
+        var notices = new java.util.ArrayList<>(expected.tradeoffs());
+        if (notice != null) notices.add(notice);
+        assertEquals(notices, actual.tradeoffs());
+        assertTrue(actual.issues().isEmpty());
+        assertNull(actual.originalPostDepositScore());
+        assertNull(actual.editedPostDepositScore());
+    }
+
+    @Test
+    @DisplayName("선택·수정 JSON의 중복 항목 및 잘못된 금액·날짜를 거절한다")
+    void revisionInputsRejectInvalidValues() {
+        var line = row("lineId","a","amountKrw",100L,"executionDate",null);
+        var valid = row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(line));
+        assertEquals(100L,com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(valid).items().getFirst().amountKrw());
+        for (var bad : List.of(row("lineId","a","amountKrw",-1L,"executionDate",null),
+                row("lineId","a","amountKrw",1.5,"executionDate",null),
+                row("lineId","a","amountKrw","100","executionDate",null),
+                row("lineId","a","amountKrw",null,"executionDate",null),
+                row("lineId"," ","amountKrw",100L,"executionDate",null),
+                row("lineId",1,"amountKrw",100L,"executionDate",null),
+                row("lineId","a","amountKrw",100L,"executionDate","2026-02-30"))) {
+            assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class,() ->
+                    com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
+                            row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(bad)))).getErrorCode());
+        }
+        for (var bad : List.of(row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of(line,line)),
+                row("planVersion",0,"revision",0,"factPackVersion",1,"items",List.of(line)),
+                row("planVersion",0,"revision",1,"factPackVersion","1","items",List.of(line)),
+                row("planVersion",0,"revision",1,"factPackVersion",1,"items",List.of()))) {
+            assertEquals(ErrorCode.INVALID_EDIT,assertThrows(BusinessException.class,() ->
+                    com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(bad)).getErrorCode());
+        }
+        assertEquals(ErrorCode.INVALID_INPUT,assertThrows(BusinessException.class,() ->
+                com.won.payday.ai.dto.AnalysisRunDtos.SelectInput.fromJson(
+                        row("candidateId","a","planVersion",0,"revision",0,"factPackVersion",1))).getErrorCode());
+    }
+
     private AnalysisWorkflow.Prepared prepared() throws Exception {
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
         var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")

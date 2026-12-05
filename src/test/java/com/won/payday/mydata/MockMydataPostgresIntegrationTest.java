@@ -446,6 +446,143 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("선택·수정 세대와 원안 보존 및 미리보기 차단을 실제 PostgreSQL 세션에서 검증한다")
+    void selectionRevisionKeepsOriginalAndFencesRequests() throws Exception {
+        var p01=customer("P01");
+        var p02=customer("P02");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        var consents=all(p01);
+        start(p01,consents,"selection-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","selection-onboarding",Map.of(),200);
+        var body=Map.of("salaryId",fixture.required("salaryTransactionKey").asText(),
+                "principalKrw",fixture.required("salaryAmount").asLong());
+        var session=data(send(p01,"/runs","selection-create",body,201));
+        var id=UUID.fromString((String)session.get("runId"));
+        String path="/runs/"+id;
+        var early=Map.of("candidateId",UUID.randomUUID().toString(),"revision",1L,"factPackVersion",1L,"planVersion",0);
+        assertEquals("RUN_NOT_READY",error(write(p01,path+"/selection",null,early,409,false)));
+        assertEquals("RUN_NOT_AVAILABLE",error(write(p02,path+"/selection",null,early,404,false)));
+        var lease=skipDemoCommonQuestion(p01,id,analysisRuns.start(p01.id(),id,"selection-start",new RunInput(0,1L)).lease());
+        com.won.payday.ai.service.FinancialPreparationProbe.publishForSelection(context,analysisRuns,lease);
+        var candidates=data(read(p01,path+"/candidates",200));
+        var cards=(List<?>)candidates.get("candidates");
+        var first=(Map<?,?>)cards.getFirst();
+        var second=(Map<?,?>)cards.get(1);
+        var select=Map.of("candidateId",first.get("candidateId"),"revision",1L,"factPackVersion",1L,"planVersion",0);
+        assertEquals("INVALID_CANDIDATE",error(write(p01,path+"/selection",null,early,409,false)));
+        var selected=data(write(p01,path+"/selection",null,select,200,false));
+        assertEquals("SELECTED",selected.get("status"));
+        assertEquals(first.get("candidateId"),selected.get("selectedCandidateId"));
+        assertEquals(selected,data(write(p01,path+"/selection",null,select,200,false)));
+        // 같은 원본 factPackVersion에 대한 의견은 수정 REST revision과 독립이다.
+        String firstId=(String)first.get("candidateId");
+        String firstRole=(String)first.get("role");
+        String opponent=firstRole.equals("WIBEE")?"PUDDING":"WIBEE";
+        var firstOpinion=new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(firstId,opponent,1,1,0);
+        var opinion=analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-before",firstOpinion);
+        assertNotNull(opinion.lease());
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishOpinionStep(context,analysisRuns,opinion.lease()));
+        var storedChallenge=analysisRuns.get(p01.id(),id).opinions().getFirst().challengeMessageId();
+        assertNotNull(storedChallenge);
+        var lines=(List<?>)first.get("lines");
+        var living=lines.stream().map(x->(Map<?,?>)x).filter(x->"LIVING".equals(x.get("category"))).findFirst().orElseThrow();
+        var line=new java.util.LinkedHashMap<String,Object>();
+        line.put("lineId",living.get("lineId")); line.put("amountKrw",living.get("amountKrw")); line.put("executionDate",living.get("executionDate"));
+        var edit=Map.<String,Object>of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(line));
+        var malformed=new java.util.LinkedHashMap<>(line);
+        malformed.put("amountKrw","100");
+        assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-bad-type",
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(malformed)),422)));
+        malformed.put("amountKrw",100L);
+        malformed.put("lineId"," ");
+        assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-bad-id",
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(malformed)),422)));
+        // 빈 변경 목록은 본문 오류이며, 원안과 동일한 유효 행은 아래에서 정상 미리보기로 검증한다.
+        assertEquals("INVALID_EDIT",error(send(p01,path+"/revisions","selection-empty-items",
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of()),422)));
+        assertEquals(1,((Number)data(read(p01,path,200)).get("revision")).intValue());
+        assertNull(data(read(p01,path,200)).get("impact"));
+        var parsed=com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit);
+        var pending=analysisRuns.revise(p01.id(),id,"selection-edit",parsed);
+        assertNotNull(pending.lease());
+        assertEquals(2L,pending.response().revision());
+        assertEquals(1L,pending.response().factPackVersion());
+        assertNull(pending.response().impact());
+        assertNull(analysisRuns.revise(p01.id(),id,"selection-edit",parsed).lease());
+        assertEquals(cards,data(read(p01,path+"/candidates",200)).get("candidates"));
+        var samePair=new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(firstId,opponent,2,1,0);
+        assertNull(analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-reuse",samePair).lease());
+        assertEquals("STALE_VERSION",assertThrows(BusinessException.class,
+                () -> analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-stale",firstOpinion)).getErrorCode().getCode());
+        assertEquals("RUNNING",analysisRuns.get(p01.id(),id).state());
+        // 이미 진행 중인 의견의 재반박은 수정 작업권을 건드리지 않고 완료한다.
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishOpinionStep(context,analysisRuns,opinion.lease()));
+        assertEquals("COMPLETED",analysisRuns.get(p01.id(),id).opinions().getFirst().status());
+        assertEquals(storedChallenge,analysisRuns.get(p01.id(),id).opinions().getFirst().challengeMessageId());
+        String secondId=(String)second.get("candidateId"), secondRole=(String)second.get("role");
+        String secondOpponent=secondRole.equals("DOOJI")?"PUDDING":"DOOJI";
+        var secondInput=Map.of("candidateId",secondId,"opponentRole",secondOpponent,
+                "revision",2L,"factPackVersion",1L,"planVersion",0);
+        // 격리 테스트 트랜잭션의 락은 비동기 실행을 커밋 전 차단한다. HTTP 접수와 저장을 먼저 확인한다.
+        var acceptedOpinion=data(send(p01,path+"/opinions","selection-opinion-during",secondInput,202));
+        assertEquals("RUNNING",acceptedOpinion.get("state"));
+        assertEquals(2,((List<?>)acceptedOpinion.get("opinions")).size());
+        var reselect=Map.of("candidateId",second.get("candidateId"),"revision",2L,"factPackVersion",1L,"planVersion",0);
+        assertEquals("SELECTION_LOCKED",error(write(p01,path+"/selection",null,reselect,409,false)));
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishSelectionRevision(context,analysisRuns,pending.lease()));
+        var ready=data(read(p01,path,200));
+        var impact=(Map<?,?>)ready.get("impact");
+        assertEquals("READY",ready.get("state"));
+        assertEquals(true,impact.get("executable"));
+        assertNotNull(impact.get("previewId"));
+        assertEquals(lines,impact.get("original"));
+        assertEquals(lines,impact.get("edited"));
+        assertEquals(List.of(),impact.get("changes"));
+        assertEquals(List.of(),impact.get("benefits"));
+        assertEquals(List.of(),impact.get("tradeoffs")); // 변경 없는 OFF 미리보기에는 시스템 안내가 없다.
+        assertEquals(List.of(),impact.get("issues"));
+        assertEquals(List.of(),ready.get("issues"));
+        assertEquals(2,((List<?>)ready.get("opinions")).size());
+        assertEquals(storedChallenge,analysisRuns.get(p01.id(),id).opinions().getFirst().challengeMessageId());
+        assertNull(analysisRuns.revise(p01.id(),id,"selection-edit",parsed).lease());
+        var invalidLine=new java.util.LinkedHashMap<>(line);
+        invalidLine.put("amountKrw",0L);
+        var invalid=com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(
+                Map.of("planVersion",0,"revision",2L,"factPackVersion",1L,"items",List.of(invalidLine)));
+        var bad=analysisRuns.revise(p01.id(),id,"selection-invalid",invalid);
+        assertNull(bad.response().impact());
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishSelectionRevision(context,analysisRuns,bad.lease()));
+        var blocked=data(read(p01,path,200));
+        var blockedImpact=(Map<?,?>)blocked.get("impact");
+        assertEquals("BLOCKED",blocked.get("state"));
+        assertEquals(false,blockedImpact.get("executable"));
+        assertNull(blockedImpact.get("previewId"));
+        assertEquals(lines,blockedImpact.get("original"));
+        assertNull(analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-blocked",
+                new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(firstId,opponent,3,1,0)).lease());
+        assertEquals("BLOCKED",analysisRuns.get(p01.id(),id).state());
+        assertEquals("STALE_VERSION",error(write(p01,path+"/selection",null,reselect,409,false)));
+        var latest=new java.util.LinkedHashMap<>(reselect);latest.put("revision",3L);
+        var changed=data(write(p01,path+"/selection",null,latest,200,false));
+        assertEquals(4,((Number)changed.get("revision")).intValue());
+        assertEquals(second.get("candidateId"),changed.get("selectedCandidateId"));
+        assertNull(data(read(p01,path,200)).get("impact"));
+        assertEquals(storedChallenge,analysisRuns.get(p01.id(),id).opinions().getFirst().challengeMessageId());
+        assertNull(analysisRuns.requestOpinion(p01.id(),id,"selection-opinion-reselected",
+                new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(firstId,opponent,4,1,0)).lease());
+        assertFalse(analysisRuns.failRevision(pending.lease(),new Issue("LATE","지연",false),AnalysisSessionStatus.FAILED));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=? AND applied_session_id=?",
+                Long.class,p01.id(),id));
+        start(p01,consents,"selection-new-sync");
+        em.clear();
+        assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));
+        assertEquals(List.of(),data(read(p01,path,200)).get("opinions"));
+        assertEquals("RUN_NOT_READY",error(read(p01,path+"/candidates",409)));
+    }
+
+    @Test
     @DisplayName("의견 조합의 멱등·동시 작업·부분 재시도·만료와 후보 READY를 격리 DB에서 검증한다")
     void requestedOpinionStorage() throws Exception {
         Customer p01 = customer("P01"), p02 = customer("P02");
@@ -484,7 +621,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("INVALID_OPPONENT",error(send(p01,path+"/opinions","self",Map.of(
                 "candidateId","DOOJI","opponentRole","DOOJI","revision",1,"factPackVersion",1,"planVersion",0),422)));
         assertEquals("INVALID_CANDIDATE",error(send(p01,path+"/opinions","missing",Map.of(
-                "candidateId","unknown","opponentRole","WIBEE","revision",1,"factPackVersion",1,"planVersion",0),422)));
+                "candidateId","unknown","opponentRole","WIBEE","revision",1,"factPackVersion",1,"planVersion",0),409)));
         assertEquals("STALE_VERSION",error(send(p01,path+"/opinions","stale",Map.of(
                 "candidateId","DOOJI","opponentRole","WIBEE","revision",1,"factPackVersion",2,"planVersion",0),409)));
         var first = analysisRuns.requestOpinion(p01.id(),id,"pair-a",input);
