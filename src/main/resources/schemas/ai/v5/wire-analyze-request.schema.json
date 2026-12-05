@@ -258,10 +258,17 @@
                               "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
                             },
                             "account_ref": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 128,
-                              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128,
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "day": {
                               "type": "integer"
@@ -287,7 +294,9 @@
                                 "VARIABLE_LIVING",
                                 "VARIABLE_EXCLUDED",
                                 "TRANSFER_DUPLICATE",
-                                "NEEDS_CONFIRMATION"
+                                "NEEDS_CONFIRMATION",
+                                "SALARY",
+                                "UNKNOWN"
                               ]
                             },
                             "consumption_included": {
@@ -1490,36 +1499,6 @@
                           }
                         ]
                       },
-                      "maturity_payout_krw": {
-                        "anyOf": [
-                          {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "maturity_available_day": {
-                        "anyOf": [
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "maturity_status": {
-                        "type": "string",
-                        "enum": [
-                          "CONFIRMED",
-                          "CONDITIONAL",
-                          "UNKNOWN"
-                        ]
-                      },
                       "terms_evidence_refs": {
                         "type": "array",
                         "items": {
@@ -1841,9 +1820,6 @@
                       "maintained_plan_krw",
                       "min_deposit_krw",
                       "additional_deposit_allowed",
-                      "maturity_payout_krw",
-                      "maturity_available_day",
-                      "maturity_status",
                       "terms_evidence_refs",
                       "deposit_history",
                       "benefits",

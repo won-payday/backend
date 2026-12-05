@@ -17,14 +17,10 @@ class V5InputProjectionTest {
     private final V5InputProjection projection = new V5InputProjection(schema, new V5WireGuard(schema));
 
     private V5InputProjection.ScopedAnswer answer(String id, String scope, String owner, Object value) {
-        var unknown = new LinkedHashMap<String,Object>();
-        unknown.put("label", "unknown");
-        unknown.put("value", null);
-        unknown.put("effect", "unknown");
         var q = Map.<String,Object>of("question_id", id, "context", "context", "question", "question",
                 "scope", scope, "evidence_ids", List.of("e1"), "choices", List.of(
                         Map.of("label", "yes", "value", 1, "effect", "yes"),
-                        Map.of("label", "no", "value", 0, "effect", "no"), unknown));
+                        Map.of("label", "no", "value", 0, "effect", "no")));
         var a = new LinkedHashMap<String,Object>();
         a.put("question_id", id);
         a.put("answer", value);

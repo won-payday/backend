@@ -160,7 +160,11 @@ class AnalysisFinancialInputs {
         var fact = row("as_of", 0, "facts", money, "forecasts", living.forecasts(), "global_constraints", List.of(),
                 "obligations", obligations, "existing_funds", living.existingFunds(), "discretionary_krw", remaining,
                 "options", List.of(), "unknowns", living.unknowns(), "evidence_ids", refs.evidenceIds().stream().sorted().toList());
-        var base = new V5RequestAssembler.Sections(List.of(), List.of(), List.of(), List.of(),
+        var projected = V5CashflowInputRows.project(data, refs, salary, next, batch.decisions(),
+                living, debt.obligations(), recurringInvestment);
+        // 실제 거래/예정 지출/청구 투영에서 등록한 근거도 같은 요청의 허용 목록에 포함한다.
+        fact.put("evidence_ids", refs.evidenceIds().stream().sorted().toList());
+        var base = new V5RequestAssembler.Sections(projected.cycles(), projected.flows(), projected.bills(), List.of(),
                 living.forecastPolicyRef(), Map.of(), Map.of(), work.budget(), fact, List.of());
         var sections = investments.combine(scope, refs, debts.combine(scope, refs, base, debt), saving);
         if (sections.serverFactPack() == null) return null;

@@ -21,8 +21,10 @@ class V5PromptRegistryTest {
         for (String key : expected) {
             String stage = key.substring(key.indexOf('.') + 1);
             var entry = registry.loadForInspection(key);
+            String source = Set.of("open","challenge","reply").contains(stage) ? "team-source/" : "team-source-1204/";
+            assertFalse(loader.load("prompts/personas-v5/team-source-1204/" + key + ".txt").isBlank());
             assertEquals(String.join("\n\n",
-                    loader.load("prompts/personas-v5/team-source/" + key + ".txt"),
+                    loader.load("prompts/personas-v5/" + source + key + ".txt"),
                     loader.load("prompts/personas-v5/server-contract/common.txt"),
                     loader.load("prompts/personas-v5/server-contract/" + stage + ".txt")), entry.prompt());
             assertEquals("schemas/ai/v5/wire-" + stage + "-response.schema.json", entry.responseSchema());

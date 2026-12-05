@@ -68,6 +68,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
             if (meeting != null && (!meeting.syncId().equals(loaded.syncId()) || saved == null
                     || !meeting.asOf().isEqual(saved.asOf()))) meeting = null;
             if (saved != null && !renew(current, saved, meeting)) return;
+            // 모델 없이도 확정된 필수 배정 부족액을 안내할 수 있다.
+            if (loaded.shortfall() != null) {
+                store.stopShortfall(current.get(), loaded.syncId(), saved, loaded.shortfall());
+                return;
+            }
             if (!prompts.activationAllowed()) {
                 store.stop(current.get(), DISABLED, BLOCKED);
                 return;

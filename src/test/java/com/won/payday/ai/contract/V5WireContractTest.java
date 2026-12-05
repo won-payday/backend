@@ -39,6 +39,49 @@ class V5WireContractTest {
         guard.validateResponse("analyze",calc,null,Set.of("e1"));
     }
 
+    @Test @DisplayName("개인 선호와 금액 질문은 두 선택지, 모름은 별도 null 답변")
+    void latestQuestionBoundary() {
+        var q = schema.readObject("""
+            {"type":"QUESTION","payload":{"question_id":"q1","context":"형식 예시","question":"선택",
+            "choices":[{"label":"첫째","value":0,"effect":"0원"},{"label":"둘째","value":1,"effect":"1원"}],
+            "scope":"local_preference","evidence_ids":["e1"]}}
+            """);
+        guard.validateResponse("prepare",q,null,Set.of("e1"));
+        var payload = obj(q.get("payload"));
+        var choices = new ArrayList<Object>((List<?>)payload.get("choices"));
+        choices.add(Map.of("label","셋째","value",2,"effect","2원"));
+        payload.put("choices",choices);
+        assertThrows(BusinessException.class, () -> guard.validateResponse("prepare",q,null,Set.of("e1")));
+        payload.put("scope","fact");
+        assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",q,null,Set.of("e1")));
+        choices.remove(2);
+        var unknown = new LinkedHashMap<String,Object>();
+        unknown.put("label","모름"); unknown.put("value",null); unknown.put("effect","보류");
+        choices.add(unknown);
+        assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",q,null,Set.of("e1")));
+    }
+
+    @Test @DisplayName("계약 만기일은 유지하고 만기 지급 정보는 AI 요청에서 차단")
+    void maturityPayoutBoundary() throws Exception {
+        var request = schema.readObject("""
+            {"run_id":"shape-run","data_version":1,"request_id":"req","role":"common","stage":"analyze","payload":{}}
+            """);
+        var input = fixture("analyze-input.json");
+        input.put("server_fact_pack",null);
+        request.put("payload",input);
+        var contract = obj(((List<?>)obj(input.get("saving_investment")).get("contracts")).get(0));
+        contract.put("maturity_day",30);
+        guard.validateRequest("common.analyze",request,"shape-run",1);
+        for (var entry : Map.of("maturity_payout_krw",10000,"maturity_available_day",31,
+                "maturity_status","CONFIRMED").entrySet()) {
+            assertFalse(contract.containsKey(entry.getKey()));
+            contract.put(entry.getKey(),entry.getValue());
+            assertThrows(BusinessException.class, () -> guard.validateRequest("common.analyze",request,"shape-run",1));
+            contract.remove(entry.getKey());
+        }
+        guard.validateRequest("common.analyze",request,"shape-run",1);
+    }
+
     @Test @DisplayName("태클·즉답 60~120자와 3~4줄, 실제 발언 ID를 검증한다")
     void speech() {
         String text = "가".repeat(20) + "\n" + "나".repeat(20) + "\n" + "다".repeat(20);
@@ -377,7 +420,7 @@ class V5WireContractTest {
     void answerValue() {
         var q = schema.readObject("""
             {"question_id":"q1","context":"예시","question":"선택",
-            "choices":[{"label":"첫째","value":0,"effect":"0원"},{"label":"둘째","value":1,"effect":"1원"},{"label":"모름","value":null,"effect":"보류"}],
+            "choices":[{"label":"첫째","value":0,"effect":"0원"},{"label":"둘째","value":1,"effect":"1원"}],
             "scope":"local_preference","evidence_ids":["e1"]}
             """);
         var answer = schema.readObject("""

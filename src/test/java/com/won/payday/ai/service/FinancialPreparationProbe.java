@@ -1,5 +1,6 @@
 package com.won.payday.ai.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;
@@ -8,7 +9,8 @@ import org.springframework.context.ApplicationContext;
 public final class FinancialPreparationProbe {
     private FinancialPreparationProbe() {}
 
-    public record Result(Map<String,Object> fact, Long shortfallKrw, Integer nextPaydayOffset) {}
+    public record Result(Map<String,Object> fact, Long shortfallKrw, Integer nextPaydayOffset,
+                         Map<String,Object> analyzePayload, List<Map<String,Object>> preparePayloads) {}
 
     // 만료 작업권이 publish 경계에서 무시되는지 검증하는 빈 결과. 유효 작업의 성공 후보를 뜻하지 않는다.
     public static void publishEmpty(AnalysisRunStore store, AnalysisRunStore.Lease lease, String syncId) {
@@ -29,6 +31,13 @@ public final class FinancialPreparationProbe {
         var contextFields = result.prepared() == null ? null
                 : V5RequestAssembler.object(result.prepared().analyze().payload().get("context"));
         Integer nextPaydayOffset = contextFields == null ? null : ((Number) contextFields.get("next_payday")).intValue();
-        return new Result(fact, result.shortfall() == null ? null : result.shortfall().amountKrw(), nextPaydayOffset);
+        var prepared = result.prepared();
+        var payload = prepared == null ? null : prepared.analyze().payload();
+        var rolePayloads = prepared == null ? List.<Map<String,Object>>of() : AnalysisWorkflow.SEATS.stream()
+                .map(role -> context.getBean(V5RequestAssembler.class).prepare(prepared.scope(), role, contextFields, fact,
+                        prepared.answers(), AnalysisCandidateVerifier.rows(payload.get("calculation_results")),
+                        null, prepared.analyze().evidenceIds()).payload()).toList();
+        return new Result(fact, result.shortfall() == null ? null : result.shortfall().amountKrw(), nextPaydayOffset,
+                payload, rolePayloads);
     }
 }

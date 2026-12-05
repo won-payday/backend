@@ -1,13 +1,13 @@
 {
   "contract_version": "5.0.0-review",
-  "source_status": "TEAM_SOURCE_VERIFIED_BACKEND_APPENDIX_REVIEW_INTEGRATION_PENDING",
+  "source_status": "TEAM_SOURCE_1204_VERIFIED_ANALYSIS_CONTRACT_REVIEW_MEETING_TRANSITION_PENDING",
   "activation_allowed": false,
   "entries": {
     "common.analyze": {
       "role": "common",
       "stage": "analyze",
       "prompt_files": [
-        "prompts/personas-v5/team-source/common.analyze.txt",
+        "prompts/personas-v5/team-source-1204/common.analyze.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/analyze.txt"
       ],
@@ -19,7 +19,7 @@
       "role": "common",
       "stage": "compare",
       "prompt_files": [
-        "prompts/personas-v5/team-source/common.compare.txt",
+        "prompts/personas-v5/team-source-1204/common.compare.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/compare.txt"
       ],
@@ -31,7 +31,7 @@
       "role": "pudding",
       "stage": "prepare",
       "prompt_files": [
-        "prompts/personas-v5/team-source/pudding.prepare.txt",
+        "prompts/personas-v5/team-source-1204/pudding.prepare.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/prepare.txt"
       ],
@@ -79,7 +79,7 @@
       "role": "wibee",
       "stage": "prepare",
       "prompt_files": [
-        "prompts/personas-v5/team-source/wibee.prepare.txt",
+        "prompts/personas-v5/team-source-1204/wibee.prepare.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/prepare.txt"
       ],
@@ -127,7 +127,7 @@
       "role": "dooji",
       "stage": "prepare",
       "prompt_files": [
-        "prompts/personas-v5/team-source/dooji.prepare.txt",
+        "prompts/personas-v5/team-source-1204/dooji.prepare.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/prepare.txt"
       ],

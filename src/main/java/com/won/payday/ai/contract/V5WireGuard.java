@@ -22,6 +22,7 @@ public class V5WireGuard {
         require(parts[0].equals(request.get("role")) && parts[1].equals(request.get("stage")), "등록 키 불일치");
         require(Objects.equals(runId,request.get("run_id")) && equal(dataVersion,request.get("data_version")), "분석 버전 불일치");
         var payload = object(request.get("payload"));
+        rejectMaturityPayoutFields(payload);
         if (!meeting) {
             if (parts[1].equals("compare")) {
                 checkVersion(object(object(payload.get("selected_original")).get("context")),runId,dataVersion);
@@ -50,6 +51,16 @@ public class V5WireGuard {
             }
         }
         if (meeting) validateMeetingRequest(parts[0],parts[1],payload);
+    }
+
+    private static void rejectMaturityPayoutFields(Object value) {
+        if (value instanceof Map<?,?> map) {
+            require(!map.containsKey("maturity_payout_krw") && !map.containsKey("maturity_available_day")
+                    && !map.containsKey("maturity_status"), "만기 지급 정보는 AI 입력 제외 대상");
+            map.values().forEach(V5WireGuard::rejectMaturityPayoutFields);
+        } else if (value instanceof List<?> list) {
+            list.forEach(V5WireGuard::rejectMaturityPayoutFields);
+        }
     }
 
     private void validateMeetingRequest(String speaker,String stage,Map<String,Object> payload) {
@@ -144,10 +155,14 @@ public class V5WireGuard {
                 List<Object> seen = new ArrayList<>();
                 for (Object entry : choices) {
                     Object value = object(entry).get("value");
+                    require(value != null, "모름 선택지 대신 서버 건너뛰기 사용");
                     require(seen.stream().noneMatch(v -> equal(v,value)), "중복 질문 선택값");
                     seen.add(value);
                 }
-                require(seen.stream().filter(Objects::nonNull).count() >= 2, "실행 가능한 선택 두 개 필요");
+                require(seen.size() >= 2, "실행 가능한 선택 두 개 필요");
+                if ("local_preference".equals(payload.get("scope")) || seen.stream().allMatch(Number.class::isInstance)) {
+                    require(seen.size() == 2, "개인 선호 및 금액 선택지는 정확히 두 개 필요");
+                }
                 if (stage.equals("analyze")) require(!"local_preference".equals(payload.get("scope")), "공통 분석 개인 질문 금지");
             }
             if ("CALC".equals(response.get("type"))) {
@@ -323,7 +338,7 @@ public class V5WireGuard {
         schema.validate("wire-answer",answer);
         require(Objects.equals(savedQuestion.get("question_id"),answer.get("question_id")), "질문 ID 불일치");
         Object value = answer.get("answer");
-        require(((List<?>)savedQuestion.get("choices")).stream()
+        require(value == null || ((List<?>)savedQuestion.get("choices")).stream()
                 .map(V5WireGuard::object).anyMatch(c -> equal(c.get("value"),value)), "허용되지 않은 선택값");
         List<Object> uniqueValues = new ArrayList<>();
         for (Object raw : (List<?>)savedQuestion.get("choices")) {

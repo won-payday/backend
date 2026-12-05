@@ -24,7 +24,13 @@ public final class AnalysisRunDtos {
     public record Session(UUID runId, String salaryId, long principalKrw, long unallocatedKrw, int planVersion,
                           long revision, String status, UUID selectedCandidateId, OffsetDateTime expiresAt) {}
 
-    public record Issue(String code, String message, boolean retryable) {}
+    public record Issue(String code, String message, boolean retryable,
+                        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                        Long shortfallKrw) {
+        public Issue(String code, String message, boolean retryable) {
+            this(code, message, retryable, null);
+        }
+    }
 
     public record Candidates(UUID runId, long revision, long factPackVersion, List<Map<String,Object>> candidates) {}
 
