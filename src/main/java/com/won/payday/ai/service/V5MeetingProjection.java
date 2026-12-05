@@ -62,11 +62,22 @@ public class V5MeetingProjection {
                                     boolean publicMeaningVerified) {
         require(publicMeaningVerified,"공개 발언 의미 검증 미완료");
         require(request.key().equals(result.role()+"."+result.stage()),"발언 단계 불일치");
+        return freezeResponse(request,result.stage(),result.response());
+    }
+
+    /** 서버 검산 논점의 결정적 발언. 실제 모델 응답 객체를 만들지 않는다. */
+    Map<String,Object> freezeServerOpinion(V5RequestAssembler.Request request,Map<String,Object> response) {
+        String stage = request.key().split("\\.")[1];
+        require(Set.of("challenge","reply").contains(stage),"서버 의견 단계 오류");
+        return freezeResponse(request,stage,response);
+    }
+
+    private Map<String,Object> freezeResponse(V5RequestAssembler.Request request,String stage,Map<String,Object> response) {
         var p=request.payload();
         Object reference=p.get("referenced_speech") instanceof Map<?,?> s?s.get("speech_id"):null;
-        guard.validateResponse(result.stage(),result.response(),reference,request.evidenceIds());
+        guard.validateResponse(stage,response,reference,request.evidenceIds());
         return row("speech_id",UUID.randomUUID().toString(),"turn_no",p.get("turn_no"),
-                "speaker",p.get("speaker"),"stage",result.stage(),"text",result.response().get("text"),
-                "responds_to",result.response().get("responds_to"),"evidence_ids",result.response().get("evidence_ids"));
+                "speaker",p.get("speaker"),"stage",stage,"text",response.get("text"),
+                "responds_to",response.get("responds_to"),"evidence_ids",response.get("evidence_ids"));
     }
 }

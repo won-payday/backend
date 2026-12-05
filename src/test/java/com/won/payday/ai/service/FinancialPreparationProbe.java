@@ -24,7 +24,7 @@ public final class FinancialPreparationProbe {
         return store.publishOpinion(lease,new AnalysisOpinionProjection.Proposed(
                 V5ReservationProjection.row("speech_id",messageId,"speaker",speaker,"stage",stage,
                         "turn_no","challenge".equals(stage)?4:5,"responds_to",reference,"text","합성 의견 저장 검증","evidence_ids",List.of("topic-"+stage)),
-                "topic","합성 공개 근거"));
+                "topic","합성 공개 근거",AnalysisOpinionProjection.Source.SERVER_MODEL_OFF));
     }
 
     /** 실제 격리 원천과 계산 규칙에서 두 검산 가능한 선택지를 생성한다. 실제 모델 호출은 없다. */

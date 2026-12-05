@@ -44,6 +44,11 @@ public class V5ModelGateway {
         }
     }
 
+    /** 의견의 선택적 호출만 판단. 실제 호출은 기존 승인 게이트를 다시 검증한다. */
+    boolean opinionEnabled() {
+        return registry.activationAllowed() && client.enabled();
+    }
+
     public WireResult invoke(String key, String runId, long dataVersion,
                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds) {
         registry.requireActivationAllowed();

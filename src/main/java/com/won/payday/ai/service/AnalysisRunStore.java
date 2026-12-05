@@ -352,7 +352,7 @@ public class AnalysisRunStore {
                 || !Objects.equals(reference,frozen.get("responds_to")) || proposed.topicId()==null
                 || !(frozen.get("turn_no") instanceof Number turn) || turn.intValue()!=(challenge?4:5)
                 || !List.of(proposed.topicId()+"-"+stage).equals(frozen.get("evidence_ids"))
-                || proposed.summary()==null || proposed.summary().isBlank()
+                || proposed.summary()==null || proposed.summary().isBlank() || proposed.source()==null
                 || !challenge && !Objects.equals(entry.topicId(),proposed.topicId())
                 || !(frozen.get("speech_id") instanceof String messageId) || messageId.isBlank()
                 || existing.stream().anyMatch(s -> messageId.equals(s.get("messageId")))
@@ -365,7 +365,7 @@ public class AnalysisRunStore {
                 "stage",stage.toUpperCase(java.util.Locale.ROOT),"message",message,"replyToMessageIds",List.of(reference),
                 "candidateId",speakerCandidate,"evidenceSummaries",List.of(proposed.summary()));
         touch(session,time);
-        var next = entry.accept(speech,proposed.topicId(),earlier(time.plus(workTtl),session.getExpiresAt()));
+        var next = entry.accept(speech,proposed.topicId(),proposed.source(),earlier(time.plus(workTtl),session.getExpiresAt()));
         session.setSessionData(JSON.writeValueAsString(state.withOpinions(state.opinions().replace(next))));
         sessions.flush();
         return true;

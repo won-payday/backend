@@ -99,7 +99,7 @@ class AnalysisWorkflowTest {
                 var entry = new AnalysisOpinionState.Entry(candidate,opponent,lease.token(),now.plusMinutes(3),
                         null,null,null,null);
                 var work = new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry);
-                var challenge = workflow.opinion(work,r -> {
+                var challenge = workflow.opinion(work,()->true,r -> {
                     calls.incrementAndGet();
                     assertEquals(opponent.toLowerCase(java.util.Locale.ROOT)+".challenge",r.key());
                     assertEquals(owner.toLowerCase(java.util.Locale.ROOT),r.payload().get("addressed_to"));
@@ -110,15 +110,16 @@ class AnalysisWorkflowTest {
                     return selectOpinion(r,false);
                 });
                 assertTrue(challenge.speech().get("text").toString().contains("1,000원"));
+                assertEquals(AnalysisOpinionProjection.Source.MODEL_SELECTED,challenge.source());
                 String openingId = (String)savedResult.speeches().stream().filter(s -> candidate.equals(s.get("candidateId")))
                         .findFirst().orElseThrow().get("messageId");
                 assertEquals(openingId,challenge.speech().get("responds_to"));
                 String challengeId = (String)challenge.speech().get("speech_id");
                 var rest = row("messageId",challengeId,"seq",opinionState.speeches(savedResult.speeches()).size()+1,
                         "message",challenge.speech().get("text"),"replyToMessageIds",List.of(openingId));
-                entry = entry.accept(rest,challenge.topicId(),now.plusMinutes(3));
+                entry = entry.accept(rest,challenge.topicId(),challenge.source(),now.plusMinutes(3));
                 opinionState = opinionState.replace(entry);
-                var reply = workflow.opinion(new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry),r -> {
+                var reply = workflow.opinion(new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry),()->true,r -> {
                     calls.incrementAndGet();
                     assertEquals(owner.toLowerCase(java.util.Locale.ROOT)+".reply",r.key());
                     assertEquals(4,((List<?>)r.payload().get("public_history")).size());
@@ -127,8 +128,9 @@ class AnalysisWorkflowTest {
                 });
                 assertEquals(challengeId,reply.speech().get("responds_to"));
                 assertEquals(challenge.topicId(),reply.topicId());
+                assertEquals(AnalysisOpinionProjection.Source.MODEL_SELECTED,reply.source());
                 opinionState = opinionState.replace(entry.accept(row("messageId",reply.speech().get("speech_id"),
-                        "seq",opinionState.speeches(savedResult.speeches()).size()+1),reply.topicId(),now));
+                        "seq",opinionState.speeches(savedResult.speeches()).size()+1),reply.topicId(),reply.source(),now));
             }
         }
         assertEquals(19,calls.get());
@@ -143,8 +145,19 @@ class AnalysisWorkflowTest {
         var entry = new AnalysisOpinionState.Entry(lease.candidateId(),"WIBEE",lease.token(),now.plusMinutes(3),
                 null,null,null,null);
         var badWork = new AnalysisRunStore.OpinionWork(lease,savedResult,restored,entry);
-        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,
-                () -> workflow.opinion(badWork,r -> selectOpinion(r,true))).getErrorCode());
+        var off = workflow.opinion(badWork,()->false,r -> { throw new AssertionError("OFF 모델 호출"); });
+        var fallback = workflow.opinion(badWork,()->true,r -> selectOpinion(r,true));
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,off.source());
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,fallback.source());
+        assertEquals(off.speech().get("text"),fallback.speech().get("text"));
+        assertEquals(off.topicId(),fallback.topicId());
+        var providerFailure = workflow.opinion(badWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_CALL_FAILED); });
+        assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,providerFailure.source());
+        assertThrows(IllegalStateException.class,()->workflow.opinion(badWork,()->true,
+                r -> { throw new IllegalStateException("서버 요청 오류"); }));
+        var wrongVersion = new AnalysisRunStore.OpinionWork(lease,savedResult,null,entry);
+        assertThrows(IllegalStateException.class,()->workflow.opinion(wrongVersion,()->false,
+                r -> { throw new AssertionError("검산 전 모델 호출"); }));
     }
 
     private WireResult selectOpinion(V5RequestAssembler.Request r,boolean bad) {

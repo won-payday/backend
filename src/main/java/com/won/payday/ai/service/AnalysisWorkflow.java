@@ -187,8 +187,9 @@ class AnalysisWorkflow {
         return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
     }
 
-    AnalysisOpinionProjection.Proposed opinion(AnalysisRunStore.OpinionWork work, Function<Request,WireResult> invoke) {
-        return AnalysisOpinionProjection.generate(assembler,meeting,work,invoke);
+    AnalysisOpinionProjection.Proposed opinion(AnalysisRunStore.OpinionWork work,
+            java.util.function.BooleanSupplier modelEnabled, Function<Request,WireResult> invoke) {
+        return AnalysisOpinionProjection.generate(assembler,meeting,work,modelEnabled,invoke);
     }
 
     static boolean openingsComplete(List<Map<String,Object>> cards, List<Map<String,Object>> speeches) {

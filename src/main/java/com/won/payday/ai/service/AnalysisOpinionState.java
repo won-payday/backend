@@ -25,20 +25,25 @@ record AnalysisOpinionState(List<Entry> entries, Map<String,AnalysisRunState.Rec
     AnalysisOpinionState reset() { return new AnalysisOpinionState(List.of(),receipts); }
 
     record Entry(String candidateId,String opponentRole,UUID token,OffsetDateTime workExpiresAt,
-                 Map<String,Object> challenge,Map<String,Object> reply,String topicId,Issue issue) {
+                 Map<String,Object> challenge,Map<String,Object> reply,String topicId,Issue issue,
+                 AnalysisOpinionProjection.Source challengeSource,AnalysisOpinionProjection.Source replySource) {
+        Entry(String candidateId,String opponentRole,UUID token,OffsetDateTime workExpiresAt,
+                Map<String,Object> challenge,Map<String,Object> reply,String topicId,Issue issue) {
+            this(candidateId,opponentRole,token,workExpiresAt,challenge,reply,topicId,issue,null,null);
+        }
         boolean active(OffsetDateTime time) {
             return token != null && workExpiresAt != null && workExpiresAt.isAfter(time);
         }
         Entry renew(UUID nextToken,OffsetDateTime expiry) {
-            return new Entry(candidateId,opponentRole,nextToken,expiry,challenge,reply,topicId,null);
+            return new Entry(candidateId,opponentRole,nextToken,expiry,challenge,reply,topicId,null,challengeSource,replySource);
         }
-        Entry accept(Map<String,Object> speech,String topic,OffsetDateTime expiry) {
+        Entry accept(Map<String,Object> speech,String topic,AnalysisOpinionProjection.Source source,OffsetDateTime expiry) {
             return challenge == null
-                    ? new Entry(candidateId,opponentRole,token,expiry,speech,null,topic,null)
-                    : new Entry(candidateId,opponentRole,null,null,challenge,speech,topicId,null);
+                    ? new Entry(candidateId,opponentRole,token,expiry,speech,null,topic,null,source,null)
+                    : new Entry(candidateId,opponentRole,null,null,challenge,speech,topicId,null,challengeSource,source);
         }
         Entry fail(Issue failure) {
-            return new Entry(candidateId,opponentRole,null,null,challenge,reply,topicId,failure);
+            return new Entry(candidateId,opponentRole,null,null,challenge,reply,topicId,failure,challengeSource,replySource);
         }
         Opinion view(OffsetDateTime time) {
             boolean complete = reply != null;

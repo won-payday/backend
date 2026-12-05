@@ -75,12 +75,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
             for (int i=0;i<2;i++) {
                 var work = store.opinionWork(lease);
                 if (work==null) return;
-                if (!prompts.activationAllowed()) {
-                    store.failOpinion(lease,DISABLED);
-                    return;
-                }
                 boolean reply = work.entry().challenge()!=null;
-                var proposed = workflow.opinion(work,request -> model.invoke(request.key(),request.runId(),
+                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request.key(),request.runId(),
                         request.dataVersion(),request.payload(),request.evidenceIds()));
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
