@@ -18,6 +18,15 @@ public final class FinancialPreparationProbe {
                 java.time.OffsetDateTime.parse("2026-11-25T12:00:00+09:00"), java.util.List.of(), java.util.List.of()));
     }
 
+    /** 합성 공개 발언으로 저장 경계만 검증한다. 실제 모델 또는 금융 계산 기대값이 아니다. */
+    public static boolean publishOpinionFixture(AnalysisRunStore store,AnalysisRunStore.OpinionLease lease,
+            String speaker,String stage,String reference,String messageId) {
+        return store.publishOpinion(lease,new AnalysisOpinionProjection.Proposed(
+                V5ReservationProjection.row("speech_id",messageId,"speaker",speaker,"stage",stage,
+                        "turn_no","challenge".equals(stage)?4:5,"responds_to",reference,"text","합성 의견 저장 검증","evidence_ids",List.of("topic-"+stage)),
+                "topic","합성 공개 근거",AnalysisOpinionProjection.Source.SERVER_MODEL_OFF));
+    }
+
     /** 실제 격리 원천과 계산 규칙에서 두 검산 가능한 선택지를 생성한다. 실제 모델 호출은 없다. */
     public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseVerifiedQuestion(ApplicationContext context,
             AnalysisRunStore store, AnalysisRunStore.Lease lease) {
@@ -368,6 +377,15 @@ public final class FinancialPreparationProbe {
             throw new AssertionError("불필요한 모델 단계");
         },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft))));
         store.publish(current.get(),loaded.syncId(),loaded.aliases(),result);
+    }
+
+    /** 실제 검산 원본을 이용해 외부 모델 없이 해당 쌍의 한 발언을 저장한다. */
+    public static boolean finishOpinionStep(ApplicationContext context,AnalysisRunStore store,AnalysisRunStore.OpinionLease lease) {
+        var work=java.util.Objects.requireNonNull(store.opinionWork(lease));
+        var gateway=context.getBean(V5ModelGateway.class);
+        var result=context.getBean(AnalysisWorkflow.class).opinion(work,gateway::opinionEnabled,
+                request -> { throw new AssertionError("격리 테스트 외부 의견 모델 호출 금지"); });
+        return store.publishOpinion(lease,result);
     }
 
     public static boolean finishSelectionRevision(ApplicationContext context,AnalysisRunStore store,AnalysisRunStore.Lease lease) {

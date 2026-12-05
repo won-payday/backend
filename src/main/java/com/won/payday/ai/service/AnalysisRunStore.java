@@ -72,6 +72,11 @@ public class AnalysisRunStore {
     public record Created(Session response, boolean newSession) {}
     public record Lease(long owner, UUID id, long revision, long lockVersion, UUID token) {}
     public record Started(Run response, Lease lease) {}
+    public record OpinionLease(long owner, UUID id, long factPackVersion, UUID snapshotId,
+                               String candidateId, String opponentRole, UUID token) {}
+    public record OpinionStarted(Run response, OpinionLease lease) {}
+    record OpinionWork(OpinionLease lease, AnalysisWorkflow.Published result, AnalysisWorkflow.Draft meeting,
+                       AnalysisOpinionState.Entry entry) {}
     record Work(Lease lease, long deposit, long budget, UUID snapshot, V5References.Saved aliases,
                 AnalysisWorkflow.Draft meeting, AnalysisQuestionState questions) {
         Work(Lease lease, long deposit, long budget, UUID snapshot, V5References.Saved aliases, AnalysisWorkflow.Draft meeting) {
@@ -243,6 +248,144 @@ public class AnalysisRunStore {
         return true;
     }
 
+    /** 고객과 세션을 잠근 뒤 요청 조합 및 멱등 영수증을 확인한다. 원본 후보를 보존하며 수정 작업 상태·작업권을 변경하지 않는다. */
+    @Transactional
+    public OpinionStarted requestOpinion(long owner, UUID id, String requestKey, OpinionInput input) {
+        String key = SetupReceipts.keyHash(requestKey);
+        lockCustomer(owner);
+        var session = sessions.lockOwnedById(id,owner).orElseThrow(AnalysisRunStore::unavailable);
+        var time = now();
+        requireLive(session,time);
+        var state = currentState(owner,session,time);
+        String fingerprint = SetupReceipts.hash(List.of(id,input));
+        long revision = state.revision(session.getDataVersion());
+        var receipt = checkedReceipt(state.opinions().receipts().get(key),fingerprint,revision);
+        requireSelectionVersions(session,state,input.revision(),input.factPackVersion(),input.planVersion());
+        var result = state.published();
+        if (!originalCandidatesReady(session,state)) throw error(ErrorCode.RUN_NOT_READY);
+        var target = result.candidates().stream().filter(c -> input.candidateId().equals(c.get("candidateId")))
+                .findFirst().orElseThrow(() -> error(ErrorCode.INVALID_CANDIDATE));
+        if (input.opponentRole().equals(target.get("role"))) throw error(ErrorCode.INVALID_OPPONENT);
+        requireSelectionPrincipal(owner,session,state);
+        time = now();
+        requireLive(session,time);
+        if (pastExecution(result,time)) throw error(ErrorCode.STALE_VERSION);
+        var opinions = state.opinions();
+        var entry = opinions.find(input.candidateId(),input.opponentRole());
+        if (receipt != null) return new OpinionStarted(run(session,state),null);
+        opinions = opinions.receipt(key,new Receipt(fingerprint,revision));
+        if (entry != null && (entry.reply()!=null || entry.active(time))) {
+            state = state.withOpinions(opinions);
+            session.setSessionData(JSON.writeValueAsString(state));
+            sessions.flush();
+            return new OpinionStarted(run(session,state),null);
+        }
+        if (entry == null) entry = new AnalysisOpinionState.Entry(input.candidateId(),input.opponentRole(),
+                null,null,null,null,null,null);
+        UUID token = UUID.randomUUID();
+        touch(session,time);
+        entry = entry.renew(token,earlier(time.plus(workTtl),session.getExpiresAt()));
+        state = state.withOpinions(opinions.replace(entry));
+        session.setSessionData(JSON.writeValueAsString(state));
+        sessions.flush();
+        return new OpinionStarted(run(session,state),new OpinionLease(owner,id,session.getDataVersion(),
+                state.snapshotId(),input.candidateId(),input.opponentRole(),token));
+    }
+
+    private AnalysisRunState currentOpinion(AnalysisSession session, OpinionLease lease, OffsetDateTime time) {
+        if (session==null || !session.getExpiresAt().isAfter(time)
+                || session.getDataVersion()!=lease.factPackVersion()) return null;
+        var state = currentState(lease.owner(),session,time);
+        if (state.setupInvalidated() || !originalCandidatesReady(session,state) || !Objects.equals(state.snapshotId(),lease.snapshotId())
+                || state.published().candidates().stream().noneMatch(c -> lease.candidateId().equals(c.get("candidateId"))))
+            return null;
+        var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
+        if (entry==null || !entry.active(time) || !Objects.equals(entry.token(),lease.token())) return null;
+        try { requireSelectionPrincipal(lease.owner(),session,state); }
+        catch (BusinessException invalid) { return null; }
+        var after = now();
+        return session.getExpiresAt().isAfter(after) && entry.active(after)
+                && !pastExecution(state.published(),after) ? state : null;
+    }
+
+    /** 쌍별 토큰을 다시 검증하고 다음 모델 호출 직전에 기한을 갱신한다. */
+    @Transactional
+    public OpinionWork opinionWork(OpinionLease lease) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(),lease.owner()).orElse(null);
+        var state = currentOpinion(session,lease,now());
+        if (state==null) return null;
+        var time = now();
+        var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
+        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)) return null;
+        touch(session,time);
+        entry = entry.renew(lease.token(),earlier(time.plus(workTtl),session.getExpiresAt()));
+        state = state.withOpinions(state.opinions().replace(entry));
+        session.setSessionData(JSON.writeValueAsString(state));
+        sessions.flush();
+        return new OpinionWork(lease,state.published(),state.meeting(),entry);
+    }
+
+    /** 응답 저장은 짧은 행 잠금 안에서 순번을 배정한다. 다른 쌍의 결과를 덮지 않는다. */
+    @Transactional
+    public boolean publishOpinion(OpinionLease lease, AnalysisOpinionProjection.Proposed proposed) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(),lease.owner()).orElse(null);
+        var state = currentOpinion(session,lease,now());
+        if (state==null) return false;
+        var time = now();
+        var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
+        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)) return false;
+        var result = state.published();
+        var target = result.candidates().stream().filter(c -> lease.candidateId().equals(c.get("candidateId")))
+                .findFirst().orElseThrow();
+        var frozen = proposed.speech();
+        boolean challenge = entry.challenge()==null;
+        String role = challenge ? lease.opponentRole() : (String)target.get("role");
+        String stage = challenge ? "challenge" : "reply";
+        Object reference = challenge ? result.speeches().stream()
+                .filter(s -> lease.candidateId().equals(s.get("candidateId"))).findFirst().orElseThrow().get("messageId")
+                : entry.challenge().get("messageId");
+        var existing = state.opinions().speeches(result.speeches());
+        int seq = existing.size()+1;
+        if (!stage.equals(frozen.get("stage")) || !role.equals(AnalysisWorkflow.role(frozen.get("speaker")))
+                || !Objects.equals(reference,frozen.get("responds_to")) || proposed.topicId()==null
+                || !(frozen.get("turn_no") instanceof Number turn) || turn.intValue()!=(challenge?4:5)
+                || !List.of(proposed.topicId()+"-"+stage).equals(frozen.get("evidence_ids"))
+                || proposed.summary()==null || proposed.summary().isBlank() || proposed.source()==null
+                || !challenge && !Objects.equals(entry.topicId(),proposed.topicId())
+                || !(frozen.get("speech_id") instanceof String messageId) || messageId.isBlank()
+                || existing.stream().anyMatch(s -> messageId.equals(s.get("messageId")))
+                || !(frozen.get("text") instanceof String message) || message.isBlank()
+                || message.codePointCount(0,message.length())>120 || seq>15)
+            throw new IllegalStateException("의견 결과 저장 조건 불일치");
+        String speakerCandidate = (String)result.candidates().stream().filter(c -> role.equals(c.get("role")))
+                .findFirst().orElseThrow().get("candidateId");
+        Map<String,Object> speech = V5ReservationProjection.row("messageId",messageId,"seq",seq,"role",role,
+                "stage",stage.toUpperCase(java.util.Locale.ROOT),"message",message,"replyToMessageIds",List.of(reference),
+                "candidateId",speakerCandidate,"evidenceSummaries",List.of(proposed.summary()));
+        touch(session,time);
+        var next = entry.accept(speech,proposed.topicId(),proposed.source(),earlier(time.plus(workTtl),session.getExpiresAt()));
+        session.setSessionData(JSON.writeValueAsString(state.withOpinions(state.opinions().replace(next))));
+        sessions.flush();
+        return true;
+    }
+
+    @Transactional
+    public boolean failOpinion(OpinionLease lease, Issue issue) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(),lease.owner()).orElse(null);
+        var state = currentOpinion(session,lease,now());
+        if (state==null) return false;
+        var time = now();
+        var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
+        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)) return false;
+        touch(session,time);
+        session.setSessionData(JSON.writeValueAsString(state.withOpinions(state.opinions().replace(entry.fail(issue)))));
+        sessions.flush();
+        return true;
+    }
+
     @Transactional
     public Run get(long owner, UUID id) {
         lockCustomer(owner);
@@ -258,11 +401,17 @@ public class AnalysisRunStore {
         requireLive(session, now());
         var state = currentState(owner, session, now());
         var result = state.published();
-        if ((session.getStatus() != AnalysisSessionStatus.READY && state.selection().candidateId() == null) || result == null
-                || result.version() != session.getDataVersion()
-                || !AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()))
-            throw error(ErrorCode.RUN_NOT_READY);
+        if (!originalCandidatesReady(session,state)) throw error(ErrorCode.RUN_NOT_READY);
         return new Candidates(id, state.revision(session.getDataVersion()), result.version(), result.candidates());
+    }
+
+    /** 원본 후보는 편집 작업의 상태와 독립적이다. 원본 자료 변경은 currentState에서 무효화한다. */
+    private static boolean originalCandidatesReady(AnalysisSession session, AnalysisRunState state) {
+        var result = state.published();
+        return !state.setupInvalidated()
+                && (session.getStatus() == AnalysisSessionStatus.READY || state.selection().candidateId() != null)
+                && result != null && result.version() == session.getDataVersion()
+                && AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches());
     }
 
     /** 원안 선택은 임시 세션만 변경하며 금융 원천·후보·자료 버전을 재확인한다. */
@@ -341,7 +490,7 @@ public class AnalysisRunStore {
     @Transactional(readOnly = true)
     public RevisionWork revisionWork(Lease lease) {
         var session = sessions.findOwnedById(lease.id(), lease.owner()).orElse(null);
-        if (!currentWorker(session, lease, now())) return null;
+        if (!currentRevisionWorker(session, lease, now())) return null;
         var state = read(session);
         var selection = state.selection();
         if (selection.pending() == null || selection.candidateId() == null) return null;
@@ -359,7 +508,7 @@ public class AnalysisRunStore {
         lockCustomer(lease.owner());
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         var time = now();
-        if (!currentWorker(session, lease, time)) return false;
+        if (!currentRevisionWorker(session, lease, time)) return false;
         var state = currentState(lease.owner(), session, time);
         if (state.setupInvalidated() || state.published() == null || !Objects.equals(syncId, state.published().syncId()))
             throw error(ErrorCode.STALE_VERSION);
@@ -369,7 +518,7 @@ public class AnalysisRunStore {
         if (!Objects.equals(syncId, proof.syncId()) || !proof.sourceAsOf().isEqual(state.published().dataAsOf()))
             throw error(ErrorCode.STALE_VERSION);
         time = now();
-        if (!currentWorker(session, lease, time)) return false;
+        if (!currentRevisionWorker(session, lease, time)) return false;
         if (result.impact().executable() && pastLines(result.impact().edited(), time))
             throw error(ErrorCode.STALE_VERSION);
         state = state.withSelection(state.selection().complete(result.impact(), result.checked()), null);
@@ -386,7 +535,7 @@ public class AnalysisRunStore {
         lockCustomer(lease.owner());
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         var time = now();
-        if (!currentWorker(session, lease, time)) return false;
+        if (!currentRevisionWorker(session, lease, time)) return false;
         var state = read(session);
         if (state.selection().pending() == null) return false;
         session.setSessionData(JSON.writeValueAsString(state.withSelection(state.selection().failed(), issue)));
@@ -623,6 +772,15 @@ public class AnalysisRunStore {
                 && session.getLockVersion() == lease.lockVersion();
     }
 
+    // 수정 접수 이후 의견 JSON의 독립 갱신으로 JPA lock_version은 바뀔 수 있다.
+    // 수정 토큰은 접수/인계마다 새로 발급되고 data_version과 기한을 유지한다.
+    // 결과 반영은 고객→세션 행 잠금에서 최신 pending/수정 revision을 다시 검사한다.
+    private static boolean currentRevisionWorker(AnalysisSession session, Lease lease, OffsetDateTime now) {
+        return session != null && session.getStatus() == AnalysisSessionStatus.RUNNING && session.getExpiresAt().isAfter(now)
+                && activeWork(session, now) && Objects.equals(session.getWorkToken(), lease.token())
+                && session.getDataVersion() == lease.revision();
+    }
+
     private static void clearLease(AnalysisSession session) {
         session.setWorkToken(null);
         session.setWorkExpiresAt(null);
@@ -646,7 +804,7 @@ public class AnalysisRunStore {
                 state.selection().candidateId() == null ? "DRAFT" : "SELECTED", state.selection().candidateId(), entity.getExpiresAt());
     }
 
-    private static Run run(AnalysisSession entity, AnalysisRunState state) {
+    private Run run(AnalysisSession entity, AnalysisRunState state) {
         UUID id = entity.getId();
         Issue issue = state.setupInvalidated() ? SETUP_CHANGED : state.issue();
         String runState = state.setupInvalidated() ? "NEEDS_REANALYSIS" : entity.getStatus().name();
@@ -658,7 +816,8 @@ public class AnalysisRunStore {
         Long version = progress != null ? Long.valueOf(progress.version())
                 : meeting == null || !meeting.commonAccepted() ? null : Long.valueOf(meeting.version());
         var asOf = progress != null ? progress.dataAsOf() : meeting == null ? null : meeting.asOf();
-        var speeches = progress != null ? progress.speeches() : meeting == null ? List.of() : meeting.speeches();
+        var speeches = progress != null ? state.opinions().speeches(progress.speeches()) : meeting == null ? List.of() : meeting.speeches();
+        var opinions = progress != null ? state.opinions().views(now()) : List.<Opinion>of();
         var pending = "NEEDS_INPUT".equals(runState) ? state.questions().pending() : null;
         if (pending != null) {
             phase = "common".equals(pending.asker()) ? "ANALYZE" : "PREPARE";
@@ -674,7 +833,7 @@ public class AnalysisRunStore {
                 editing ? "USER_EDIT" : entity.getDataVersion() > 1 ? "REANALYSIS" : "INITIAL", true, id,
                 asOf, pending == null ? null : pending.question(), speeches,
                 selection.impact(), issue != null ? List.of(issue) : selection.impact() != null
-                        ? selection.impact().issues() : List.of(), entity.getExpiresAt());
+                        ? selection.impact().issues() : List.of(), entity.getExpiresAt(), opinions);
     }
 
     private static AnalysisRunState read(AnalysisSession session) {

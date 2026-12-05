@@ -50,7 +50,7 @@ public class V5WireGuard {
                 validateOptionRanges(local);
             }
         }
-        if (meeting) validateMeetingRequest(parts[0],parts[1],payload);
+        if (meeting) validateMeetingRequest(parts[0],parts[1],payload,dataVersion);
     }
 
     private static void rejectMaturityPayoutFields(Object value) {
@@ -63,7 +63,7 @@ public class V5WireGuard {
         }
     }
 
-    private void validateMeetingRequest(String speaker,String stage,Map<String,Object> payload) {
+    private void validateMeetingRequest(String speaker,String stage,Map<String,Object> payload,long dataVersion) {
         require(speaker.equals(payload.get("speaker")), "화자 불일치");
         Set<Object> cardRoles = new HashSet<>(), planIds = new HashSet<>();
         Set<Object> publicIds = new HashSet<>();
@@ -73,54 +73,64 @@ public class V5WireGuard {
         for (Object raw : (List<?>) payload.get("public_cards")) {
             var card = object(raw);
             require(cardRoles.add(card.get("role")) && planIds.add(card.get("plan_ref")), "공개 카드 중복");
+            require(equal(dataVersion,card.get("version")), "공개 카드 자료 버전 불일치");
             require(publicIds.containsAll((List<?>) card.get("public_evidence_ids")), "공개 카드 근거 불일치");
         }
         require(cardRoles.equals(Set.of("pudding","wibee","dooji")), "공개 카드 역할 누락");
         var history = (List<?>)payload.get("public_history");
-        int turn = (int)number(payload.get("turn_no"));
-        require(history.size() == turn - 1, "공개 이력 누락");
-        List<Object> seenIds = new ArrayList<>();
-        List<String> seats = new ArrayList<>();
+        long turn = number(payload.get("turn_no"));
+        require(turn >= 1 && turn <= 15 && history.size() == turn - 1, "공개 이력 누락");
+        Map<Object,Map<String,Object>> seen = new HashMap<>();
+        Set<String> pairs = new HashSet<>();
+        Set<Object> replied = new HashSet<>();
+        List<String> seats = List.of("pudding","wibee","dooji");
         for (int i=0;i<history.size();i++) {
             var h = object(history.get(i));
             Object id = h.get("speech_id");
             int n = i + 1;
-            require(equal(n,h.get("turn_no")) && seenIds.stream().noneMatch(x -> equal(x,id)), "발언 순서 또는 ID 오류");
-            seenIds.add(id);
+            require(id instanceof String && equal(n,h.get("turn_no")) && !seen.containsKey(id),
+                    "발언 순서 또는 ID 오류");
             String role = (String)h.get("speaker");
             String actualStage = (String)h.get("stage");
             if (n <= 3) {
-                require("open".equals(actualStage) && h.get("responds_to") == null && !seats.contains(role), "첫 소개 이력 오류");
-                seats.add(role);
+                require("open".equals(actualStage) && h.get("responds_to") == null
+                        && seats.get(i).equals(role), "첫 소개 이력 오류");
             } else {
-                MeetingTurn expected = meetingTurn(seats,n);
-                require(expected.speaker().equals(role) && expected.stage().equals(actualStage)
-                        && equal(object(history.get(expected.referenceIndex())).get("speech_id"),h.get("responds_to")),
-                        "공개 발언 대상·참조 오류");
+                validateOpinionReference(role,actualStage,h.get("responds_to"),seen,pairs,replied);
             }
             validateSpeechText(actualStage,(String)h.get("text"));
             require(publicIds.containsAll((List<?>)h.get("evidence_ids")), "공개 발언 근거 불일치");
+            seen.put(id,h);
         }
         if (turn <= 3) {
-            require("open".equals(stage) && !seats.contains(speaker), "첫 소개 화자 중복");
+            require("open".equals(stage) && seats.get((int)turn-1).equals(speaker), "첫 소개 화자 오류");
             return;
         }
-        MeetingTurn expected = meetingTurn(seats,turn);
-        require(expected.speaker().equals(speaker) && expected.stage().equals(stage)
-                && expected.target().equals(payload.get("addressed_to")), "회의 좌석·대상 불일치");
         var referenced = object(payload.get("referenced_speech"));
-        require(deepEqual(object(history.get(expected.referenceIndex())),referenced),
-                "태클은 상대 첫 소개, 즉답은 직전 태클만 참조");
-        // 좌석은 첫 세 공개 발언 순서. 실제 서버 좌석과의 일치는 validateRequestAgainstSession에서 보장한다.
+        Object referenceId = referenced.get("speech_id");
+        require(seen.containsKey(referenceId) && deepEqual(seen.get(referenceId),referenced),
+                "서버 공개 발언 참조 불일치");
+        require(Objects.equals(referenced.get("speaker"),payload.get("addressed_to")),
+                "의견 대상 불일치");
+        validateOpinionReference(speaker,stage,referenceId,seen,pairs,replied);
     }
 
-    private record MeetingTurn(String speaker,String target,String stage,int referenceIndex) {}
-    private static MeetingTurn meetingTurn(List<String> seats,int turn) {
-        require(seats.size() == 3 && seats.contains("wibee") && turn >= 4 && turn <= 9, "회의 좌석 오류");
-        int challenger = Math.floorMod(seats.indexOf("wibee") - (turn - 4)/2,3);
-        int target = (challenger+1)%3;
-        if (turn%2 == 0) return new MeetingTurn(seats.get(challenger),seats.get(target),"challenge",target);
-        return new MeetingTurn(seats.get(target),seats.get(challenger),"reply",turn-2);
+    // 좌석이 아닌 고객 요청 조합을 검증한다. 실패 후 재개한 답변은 직전 턴이 아닐 수 있다.
+    private static void validateOpinionReference(String speaker,String stage,Object ref,
+            Map<Object,Map<String,Object>> seen,Set<String> pairs,Set<Object> replied) {
+        var target = seen.get(ref);
+        require(ref instanceof String && target != null && !speaker.equals(target.get("speaker")),
+                "의견 참조 또는 자기 상대 오류");
+        if ("challenge".equals(stage)) {
+            require("open".equals(target.get("stage"))
+                    && pairs.add(speaker+":"+target.get("speaker")), "동일 조합 반박 또는 첫 발표 참조 오류");
+        } else {
+            require("reply".equals(stage) && "challenge".equals(target.get("stage"))
+                    && replied.add(ref), "재반박 단계 또는 중복 참조 오류");
+            var opening = seen.get(target.get("responds_to"));
+            require(opening != null && "open".equals(opening.get("stage"))
+                    && speaker.equals(opening.get("speaker")), "재반박 안 주인 불일치");
+        }
     }
 
     private static void validateAnalysisPolicies(Map<String,Object> payload) {
@@ -399,9 +409,7 @@ public class V5WireGuard {
         if ("open".equalsIgnoreCase(stage)) {
             require(length <= 90, "첫 발언 길이 오류");
         } else {
-            String[] lines = text.split("\\n", -1);
-            require(length >= 60 && length <= 120 && lines.length >= 3 && lines.length <= 4
-                    && Arrays.stream(lines).noneMatch(String::isBlank) && !text.contains("\r"), "발언 길이 또는 줄 수 오류");
+            require(length <= 120, "의견 길이 오류");
         }
     }
     private static void checkEvidence(Map<String,Object> value, Set<String> allowed) {

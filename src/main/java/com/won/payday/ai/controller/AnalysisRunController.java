@@ -67,6 +67,19 @@ public class AnalysisRunController {
                 .body(ApiResponse.ok(runService.answer(customer.userId(), runId, questionId, key, AnswerInput.fromJson(input))));
     }
 
+    @Operation(summary = "고객 요청 의견 생성·재사용",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = OpinionInput.class))))
+    @PostMapping("/{runId}/opinions")
+    public ResponseEntity<ApiResponse<Run>> opinion(@AuthenticationPrincipal CustomerPrincipal customer,
+            @PathVariable UUID runId, @RequestHeader(IdempotencyKey.HEADER) String key,
+            @RequestBody Map<String,Object> input) {
+        var accepted = runService.opinion(customer.userId(),runId,key,OpinionInput.fromJson(input));
+        return ResponseEntity.status(accepted.accepted() ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .header("Link",statusLink(runId)).body(ApiResponse.ok(accepted.response()));
+    }
+
     @Operation(summary = "급여 분석 후보 조회")
     @GetMapping("/{runId}/candidates")
     public ApiResponse<Candidates> candidates(

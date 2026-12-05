@@ -24,6 +24,18 @@ class V5ModelGatewayTest {
     private final LlmClient client = mock(LlmClient.class);
     private final V5ModelGateway gateway = new V5ModelGateway(registry, schema, guard, client);
 
+    @Test
+    @DisplayName("선택적 의견은 등록표와 실제 공급자 두 조건이 모두 ON일 때만 활성화")
+    void optionalOpinionGate() {
+        assertFalse(gateway.opinionEnabled());
+        verifyNoInteractions(client);
+        when(registry.activationAllowed()).thenReturn(true);
+        assertFalse(gateway.opinionEnabled());
+        when(client.enabled()).thenReturn(true);
+        assertTrue(gateway.opinionEnabled());
+        verify(client,never()).generate(anyString(),anyString());
+    }
+
     private void registered() {
         when(registry.loadForInspection("common.analyze")).thenReturn(
                 new V5PromptRegistry.PromptEntry("common.analyze", "system", "request", "response"));

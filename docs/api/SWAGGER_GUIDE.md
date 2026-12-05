@@ -41,4 +41,4 @@ Backend AGENTS/조직 컨벤션에 대표 Gateway가 /api/v1를 WAS:8080으로 �
 4. 로그인/JWT 구현 후 합성 사용자로 API 호출. 401/403은 인증 확인, 502/504는 WAS/Gateway 연결·timeout 확인. 임시 분석 시작·수정은 /runs/{runId}/start 및 /runs/{runId}/revisions의 202 + GET /runs/{runId}, API-30 적용 이후 실제 planId로 /plans의 승인·실행을 호출한다. 실행은 202 + GET /executions/{executionId} 계약 제안.
 5. /v3/api-docs와 승인된 openapi.yaml을 경로/메서드/스키마/오류 기준 비교. 실제 테스트는 팀원이 승인된 DEV 환경에서 수행.
 
-12/03: 목표 OpenAPI와 현재 실행되는 Spring Swagger의 경로·필드가 다를 수 있습니다. API-32 및 회의 상태 변경은 후속 구현에서 실제 Swagger와 대조합니다.
+#90 작업 브랜치: POST `/api/v1/runs/{runId}/opinions`, OpinionInput 및 Run.opinions DTO를 추가했습니다. Swagger 실제 생성 및 실행 응답·200/202/오류 계약은 CI 및 DEV에서 대조합니다.
