@@ -374,11 +374,44 @@ class AnalysisWorkflowTest {
     void repeatedCalculationBlocksPublication() throws Exception {
         var input = withCalculationPort();
         var calls = new ConcurrentLinkedQueue<String>();
-        assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null, r -> {
+        var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null, r -> {
             calls.add(r.key());
             return cashflowRequest(r, "req-repeat-" + calls.size());
         }, () -> {}, ignored -> {}));
+        assertEquals(ErrorCode.AI_CALL_FAILED, failure.getErrorCode());
         assertEquals(List.of("common.analyze","common.analyze"), List.copyOf(calls));
+    }
+
+    @Test
+    @DisplayName("추가 계산 8회 이후 모델이 또 CALC를 요청하면 AI 실패로 종료한다")
+    void calculationLimitIsRetryableFailure() throws Exception {
+        var original = withCalculationPort();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var calculations = new java.util.concurrent.atomic.AtomicInteger();
+        // 한도 경계만 검증하기 위해 매 계산이 정상 재개되는 포트를 사용한다.
+        var input = new AnalysisWorkflow.Prepared(original.scope(), original.analyze(), original.budget(),
+                original.rules(), original.aliases(), original.existingFunds(), original.answers(),
+                original.optionalAccountCaps(), (request, response, previous, signatures, corrections) -> {
+                    calculations.incrementAndGet();
+                    return new V5Continuation.CalculationStep(V5Continuation.CalculationAction.RESUME,
+                            null, previous, signatures, corrections);
+                });
+        var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null,
+                r -> cashflowRequest(r, "req-limit-" + calls.incrementAndGet()),
+                () -> {}, ignored -> {}));
+        assertEquals(ErrorCode.AI_CALL_FAILED, failure.getErrorCode());
+        assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, calculations.get());
+        assertEquals(AnalysisWorkflow.MAX_CALC_STEPS + 1, calls.get());
+    }
+
+    @Test
+    @DisplayName("모델의 명시적 BLOCKED는 기존 자료 미확인 오류로 유지한다")
+    void explicitBlockedRemainsInputsUnverified() throws Exception {
+        var input = withCalculationPort();
+        var failure = assertThrows(BusinessException.class, () -> workflow.callWithCalculations(input, input.analyze(),
+                r -> new WireResult("req-blocked", "common", "analyze", row("type", "BLOCKED", "payload", Map.of())),
+                () -> {}));
+        assertEquals(ErrorCode.INVALID_INPUT, failure.getErrorCode());
     }
 
     private AnalysisWorkflow.Prepared withCalculationPort() throws Exception {

@@ -187,10 +187,10 @@ class AnalysisWorkflow {
             if (input.calculationPort() == null)
                 throw new IllegalStateException("서버 CALC 재개 경로 누락");
             if (count >= MAX_CALC_STEPS)
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 요청 한도에 도달했습니다.");
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED, "추가 계산 요청 한도에 도달했습니다.");
             var step = input.calculationPort().calculate(request,response,results,seen,corrections);
             if (step.action() == V5Continuation.CalculationAction.BLOCKED)
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 조건을 확인할 수 없습니다.");
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED, "추가 계산 조건을 확인할 수 없습니다.");
             results = step.calculations();
             seen = step.seenSignatures();
             corrections = step.remainingCorrections();
