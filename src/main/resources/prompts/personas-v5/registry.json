@@ -43,7 +43,7 @@
       "role": "pudding",
       "stage": "open",
       "prompt_files": [
-        "prompts/personas-v5/team-source/pudding.open.txt",
+        "prompts/personas-v5/team-source-1204/pudding.open.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/open.txt"
       ],
@@ -91,7 +91,7 @@
       "role": "wibee",
       "stage": "open",
       "prompt_files": [
-        "prompts/personas-v5/team-source/wibee.open.txt",
+        "prompts/personas-v5/team-source-1204/wibee.open.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/open.txt"
       ],
@@ -139,7 +139,7 @@
       "role": "dooji",
       "stage": "open",
       "prompt_files": [
-        "prompts/personas-v5/team-source/dooji.open.txt",
+        "prompts/personas-v5/team-source-1204/dooji.open.txt",
         "prompts/personas-v5/server-contract/common.txt",
         "prompts/personas-v5/server-contract/open.txt"
       ],

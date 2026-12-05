@@ -418,8 +418,12 @@ class MockMydataPostgresIntegrationTest {
         // 공개 가능한 후보를 저장한 세션에서 기존 요청 재전송과 새로운 금융조회를 구분한다.
         var cards = List.of("PUDDING","WIBEE","DOOJI").stream().map(role -> Map.of(
                 "candidateId", role, "role", role, "validationStatus", "VALID", "selectable", true, "lines", List.of())).toList();
+        var speeches=java.util.stream.IntStream.range(0,cards.size()).mapToObj(i->Map.of(
+                "messageId","opening-"+i,"seq",i+1,"role",cards.get(i).get("role"),
+                "stage","OPENING","message","검산용 첫 발표","candidateId",cards.get(i).get("candidateId"),
+                "replyToMessageIds",List.of())).toList();
         var published = Map.of("syncId", initialSync, "version", replacement.lease().revision(), "dataAsOf", "2026-11-25T12:00:00+09:00",
-                "candidates", cards, "speeches", java.util.Collections.nCopies(9, Map.of()));
+                "candidates", cards, "speeches", speeches);
         jdbc.update("""
                 UPDATE analysis_session SET status='READY', work_token=NULL, work_expires_at=NULL,
                 session_data=jsonb_set(session_data,'{published}',CAST(? AS jsonb)) WHERE id=?

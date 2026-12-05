@@ -43,28 +43,27 @@ class AnalysisWorkflowTest {
             new V5MeetingProjection(new V5ContractGuard(schema), guard, assembler), new AnalysisCandidateVerifier(guard));
 
     @Test
-    @DisplayName("모의 13회 응답으로 세 후보의 원금과 고정 9턴 및 참조 관계를 검증한다")
-    void runsThreeVerifiedCandidatesAndNineFixedTurns() throws Exception {
+    @DisplayName("모의 7회 응답으로 세 후보의 원금과 첫 발표 3개를 검증한다")
+    void runsThreeVerifiedCandidatesAndThreeOpenings() throws Exception {
         var requests = new ConcurrentLinkedQueue<String>();
         var input = prepared();
         var result = workflow.run(input, "sync", null, r -> {
             requests.add(r.key());
             return reply(r, false);
         }, () -> {}, ignored -> {});
-        assertEquals(13, requests.size());
+        assertEquals(7, requests.size());
         var calls = List.copyOf(requests);
         assertEquals("common.analyze", calls.getFirst());
         assertEquals(Set.of("pudding.prepare", "wibee.prepare", "dooji.prepare"), Set.copyOf(calls.subList(1, 4)));
-        assertEquals(List.of("pudding.open", "wibee.open", "dooji.open", "wibee.challenge", "dooji.reply",
-                "pudding.challenge", "wibee.reply", "dooji.challenge", "pudding.reply"), calls.subList(4, 13));
+        assertEquals(List.of("pudding.open", "wibee.open", "dooji.open"), calls.subList(4, 7));
         assertEquals(3, result.candidates().stream().map(c -> c.get("candidateId")).distinct().count());
         for (var candidate : result.candidates()) {
             assertEquals("VALID", candidate.get("validationStatus"));
             assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
         }
-        assertEquals(9, result.speeches().size());
-        assertEquals(List.of(result.speeches().get(2).get("messageId")), result.speeches().get(3).get("replyToMessageIds"));
-        assertEquals(List.of(result.speeches().get(3).get("messageId")), result.speeches().get(4).get("replyToMessageIds"));
+        assertEquals(3, result.speeches().size());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        assertTrue(result.speeches().stream().allMatch(s->List.of().equals(s.get("replyToMessageIds"))));
         assertTrue(result.speeches().stream().noneMatch(s -> s.get("message").toString().contains("비공개")));
         assertCandidatesEndpoint(input.scope(), result);
     }
@@ -101,6 +100,17 @@ class AnalysisWorkflowTest {
         assertEquals(ErrorCode.RUN_NOT_AVAILABLE,
                 assertThrows(BusinessException.class,
                         () -> endpoint.candidates(new CustomerPrincipal(2), scope.runId())).getErrorCode());
+        var partial=new AnalysisWorkflow.Published(result.syncId(),result.version(),result.dataAsOf(),
+                result.candidates(),result.speeches().subList(0,2));
+        entity.setSessionData(json.writeValueAsString(state.withResult(null,partial)));
+        assertEquals(ErrorCode.RUN_NOT_READY,assertThrows(BusinessException.class,
+                ()->endpoint.candidates(customer,scope.runId())).getErrorCode());
+        var swapped=new java.util.ArrayList<>(result.speeches());
+        java.util.Collections.swap(swapped,0,1);
+        var wrong=new AnalysisWorkflow.Published(result.syncId(),result.version(),result.dataAsOf(),result.candidates(),swapped);
+        entity.setSessionData(json.writeValueAsString(state.withResult(null,wrong)));
+        assertEquals(ErrorCode.RUN_NOT_READY,assertThrows(BusinessException.class,
+                ()->endpoint.candidates(customer,scope.runId())).getErrorCode());
     }
 
     @Test
@@ -173,7 +183,7 @@ class AnalysisWorkflowTest {
         var input = prepared();
         var checkpoint = new AtomicReference<AnalysisWorkflow.Draft>();
         assertThrows(IllegalStateException.class, () -> workflow.run(input, "sync", null, r -> {
-            if (r.key().equals("pudding.challenge")) throw new IllegalStateException("테스트 중단");
+            if (r.key().equals("dooji.open")) throw new IllegalStateException("테스트 중단");
             return reply(r, false);
         }, () -> {}, checkpoint::set));
         var json = JsonMapper.builder().build();
@@ -183,9 +193,32 @@ class AnalysisWorkflowTest {
             pending.add(r.key());
             return reply(r, false);
         }, () -> {}, ignored -> {});
-        assertEquals(List.of("pudding.challenge", "wibee.reply", "dooji.challenge", "pudding.reply"), pending);
-        assertEquals(saved.speeches(), result.speeches().subList(0, 5));
-        assertEquals(9, result.speeches().size());
+        assertEquals(List.of("dooji.open"), pending);
+        assertEquals(saved.speeches(), result.speeches().subList(0, 2));
+        assertEquals(3, result.speeches().size());
+    }
+
+    @Test
+    @DisplayName("완료한 첫 발표를 재사용하되 잘못된 후보 참조와 중복 후보는 공개하지 않는다")
+    void completedOpeningCheckpointIsValidatedWithoutModelCalls() throws Exception {
+        var input=prepared();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var result=workflow.run(input,"sync",null,r->reply(r,false),()->{},saved::set);
+        var completed=saved.get();
+        var restored=workflow.run(input,"sync",completed,r->{throw new AssertionError("중복 모델 호출");},()->{},ignored->{});
+        assertEquals(result.speeches(),restored.speeches());
+        assertEquals(result.candidates(),restored.candidates());
+        var bad=new java.util.ArrayList<>(completed.speeches());
+        var speech=new java.util.LinkedHashMap<>(bad.getFirst());
+        speech.put("candidateId",result.candidates().get(1).get("candidateId"));
+        bad.set(0,speech);
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",
+                completed.withMeeting(completed.validated(),completed.history(),bad),
+                r->{throw new AssertionError("잘못된 체크포인트 재호출");},()->{},ignored->{}));
+        var wrong=new java.util.ArrayList<>(completed.validated());
+        wrong.set(0,wrong.get(1));
+        assertThrows(BusinessException.class,()->workflow.run(input,"sync",completed.withCandidates(wrong),
+                r->{throw new AssertionError("중복 후보 공개");},()->{},ignored->{}));
     }
 
     @Test
@@ -363,10 +396,10 @@ class AnalysisWorkflowTest {
             }
             return reply(r, false);
         }, () -> {}, ignored -> {});
-        assertEquals(15, calls.size());
+        assertEquals(9, calls.size());
         assertEquals(Set.of("pudding.prepare","wibee.prepare","dooji.prepare"), Set.copyOf(seen));
         assertEquals(3, result.candidates().size());
-        assertEquals(9, result.speeches().size());
+        assertEquals(3, result.speeches().size());
     }
 
     @Test

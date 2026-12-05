@@ -250,13 +250,8 @@ public class AnalysisRunStore {
         requireLive(session, now());
         var result = currentState(owner, session, now()).published();
         if (session.getStatus() != AnalysisSessionStatus.READY || result == null
-                || result.version() != session.getDataVersion() || result.candidates().size() != 3
-                || result.speeches().size() != 9
-                || result.candidates().stream().anyMatch(c -> c.get("candidateId") == null
-                    || !"VALID".equals(c.get("validationStatus")) || !Boolean.TRUE.equals(c.get("selectable")))
-                || result.candidates().stream().map(c -> c.get("candidateId")).distinct().count() != 3
-                || !result.candidates().stream().map(c -> c.get("role")).collect(Collectors.toSet())
-                    .equals(Set.of("PUDDING", "WIBEE", "DOOJI")))
+                || result.version() != session.getDataVersion()
+                || !AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()))
             throw error(ErrorCode.RUN_NOT_READY);
         return new Candidates(id, session.getDataVersion(), result.version(), result.candidates());
     }
@@ -287,6 +282,8 @@ public class AnalysisRunStore {
         lockCustomer(lease.owner());
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         if (!currentWorker(session, lease, now()) || result.version() != lease.revision() || !syncId.equals(result.syncId())) return;
+        if (!AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()))
+            throw error(ErrorCode.RUN_NOT_READY);
         var state = read(session);
         var principal = requirePrincipal(lease.owner(), state.input().salaryId(), session.getPrincipalAmount());
         if (principal.depositTxnId() != session.getDepositTxnId()
@@ -344,6 +341,9 @@ public class AnalysisRunStore {
 
     private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
         var state = read(session);
+        // 이전 고정 9턴 세션은 새 계약의 READY 또는 부분 발표로 재사용하지 않는다.
+        if (state.meeting()!=null && (state.meeting().history().size()>AnalysisWorkflow.OPENING_COUNT
+                || state.meeting().speeches().size()>AnalysisWorkflow.OPENING_COUNT)) return state.invalidated();
         if (state.questions().hasHistory() || state.meeting()!=null) {
             var proof = mydata.findVerifiedSync(owner);
             var draft=state.meeting();
@@ -354,7 +354,9 @@ public class AnalysisRunStore {
         }
         if (session.getStatus() != AnalysisSessionStatus.READY) return state;
         var result = state.published();
-        if (result == null || pastExecution(result, time)) return state.invalidated();
+        if (result == null || result.version()!=session.getDataVersion()
+                || !AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches())
+                || pastExecution(result, time)) return state.invalidated();
         // 이전 세션은 발언 체크포인트에 조회 ID를 보관했다.
         String syncId = result.syncId() != null ? result.syncId() : state.meeting() == null ? null : state.meeting().syncId();
         var proof = mydata.findVerifiedSync(owner);

@@ -24,9 +24,9 @@ public class V5MeetingProjection {
     public V5RequestAssembler.Request next(V5RequestAssembler.Scope scope,
             List<Map<String,Object>> validated,List<String> seats,List<Map<String,Object>> publicHistory,
             List<Map<String,Object>> publicEvidence) {
-        contract.validateMeetingGate(validated,scope.runId().toString(),scope.dataVersion());
-        require(seats.size()==3 && new HashSet<>(seats).equals(Set.of("pudding","wibee","dooji")),"좌석 오류");
-        require(publicHistory.size()<9,"회의 완료");
+        validateCandidates(scope,validated);
+        require(seats.equals(AnalysisWorkflow.SEATS),"고정 좌석 오류");
+        require(publicHistory.size()<AnalysisWorkflow.OPENING_COUNT,"첫 발표 완료");
         Set<String> evidence=new HashSet<>();
         for(var e:publicEvidence) require(evidence.add((String)e.get("evidence_id")),"공개 근거 중복");
         List<Map<String,Object>> cards=new ArrayList<>();
@@ -47,22 +47,16 @@ public class V5MeetingProjection {
         for(int i=0;i<Math.min(3,publicHistory.size());i++)
             require(seats.get(i).equals(publicHistory.get(i).get("speaker")),"고정 좌석 불일치");
         int turn=publicHistory.size()+1;
-        String speaker,stage,target=null;
-        Map<String,Object> referenced=null;
-        if(turn<=3) { speaker=seats.get(turn-1);stage="open"; }
-        else {
-            int challenger=Math.floorMod(seats.indexOf("wibee")-(turn-4)/2,3);
-            int right=(challenger+1)%3;
-            boolean challenge=turn%2==0;
-            speaker=seats.get(challenge?challenger:right);
-            target=seats.get(challenge?right:challenger);
-            stage=challenge?"challenge":"reply";
-            referenced=publicHistory.get(challenge?right:turn-2);
-        }
-        return assembler.checked(speaker+"."+stage,scope,row("speaker",speaker,"addressed_to",target,
-                "turn_no",turn,"referenced_speech",referenced,"public_cards",cards,
+        String speaker=seats.get(turn-1);
+        return assembler.checked(speaker+".open",scope,row("speaker",speaker,"addressed_to",null,
+                "turn_no",turn,"referenced_speech",null,"public_cards",cards,
                 "public_evidence",publicEvidence,"public_history",publicHistory),evidence);
     }
+
+    void validateCandidates(V5RequestAssembler.Scope scope,List<Map<String,Object>> validated) {
+        contract.validateMeetingGate(validated,scope.runId().toString(),scope.dataVersion());
+    }
+
     /** 형식 확인 후 별도의 공개 의미 검증을 통과한 발언만 서버 ID로 고정한다. */
     public Map<String,Object> freeze(V5RequestAssembler.Request request,V5ModelGateway.WireResult result,
                                     boolean publicMeaningVerified) {

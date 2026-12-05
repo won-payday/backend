@@ -31,6 +31,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class AnalysisWorkflow {
     static final List<String> SEATS = List.of("pudding", "wibee", "dooji");
+    static final int OPENING_COUNT = SEATS.size();
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final V5RequestAssembler assembler;
@@ -146,12 +147,23 @@ class AnalysisWorkflow {
             AnalysisCalcCheckpoint.restore(input.analyze(),draft.calculations().get(input.analyze().key()));
         var validated = draft.validated().size() == SEATS.size() ? draft.validated()
                 : validateCandidates(input, progress, invoke, checkLease);
+        meeting.validateCandidates(scope, validated);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         var cards = validated.stream().map(c -> publicCard(c, day)).toList();
         var history = new ArrayList<>(draft.history());
         var speeches = new ArrayList<>(draft.speeches());
+        require(validOpeningPrefix(cards,speeches) && history.size()==speeches.size(), "첫 발표 체크포인트 오류");
+        for(int i=0;i<history.size();i++) {
+            var turn=history.get(i);var speech=speeches.get(i);
+            require(SEATS.get(i).equals(turn.get("speaker")) && "open".equals(turn.get("stage"))
+                    && turn.get("turn_no") instanceof Number n && n.longValue()==i+1
+                    && java.util.Objects.equals(turn.get("speech_id"),speech.get("messageId"))
+                    && java.util.Objects.equals(turn.get("text"),speech.get("message"))
+                    && turn.get("responds_to")==null && List.of().equals(turn.get("evidence_ids")),
+                    "저장된 첫 발표 불일치");
+        }
         // 비공개 답변·근거 상세는 회의 또는 REST 발언에 복사하지 않는다.
-        while (history.size() < 9) {
+        while (history.size() < OPENING_COUNT) {
             var request = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
             var proposed = call(request, invoke, checkLease);
             var reference = request.payload().get("referenced_speech") instanceof Map<?,?> r ? r.get("speech_id") : null;
@@ -171,7 +183,39 @@ class AnalysisWorkflow {
                     card.get("candidateId"), "evidenceSummaries", List.of()));
             progress.update(d -> d.withMeeting(validated,List.copyOf(history),List.copyOf(speeches)));
         }
+        checkLease.run();
+        require(openingsComplete(cards,speeches),"첫 발표 미완료");
         return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
+    }
+
+    static boolean openingsComplete(List<Map<String,Object>> cards,List<Map<String,Object>> speeches) {
+        return speeches.size()==OPENING_COUNT && validOpeningPrefix(cards,speeches);
+    }
+
+    private static boolean validOpeningPrefix(List<Map<String,Object>> cards,List<Map<String,Object>> speeches) {
+        if(cards.size()!=OPENING_COUNT || speeches.size()>OPENING_COUNT) return false;
+        var ids=new java.util.HashSet<Object>();
+        var roles=new java.util.HashSet<Object>();
+        for(var card:cards) {
+            if(!(card.get("candidateId") instanceof String id) || id.isBlank() || !ids.add(id)
+                    || !SEATS.stream().map(AnalysisWorkflow::role).toList().contains(card.get("role"))
+                    || !roles.add(card.get("role")) || !"VALID".equals(card.get("validationStatus"))
+                    || !Boolean.TRUE.equals(card.get("selectable"))) return false;
+        }
+        var messageIds=new java.util.HashSet<String>();
+        for(int i=0;i<speeches.size();i++) {
+            var speech=speeches.get(i);
+            String speaker=role(SEATS.get(i));
+            var card=cards.stream().filter(c->speaker.equals(c.get("role"))).findFirst().orElseThrow();
+            if(!speaker.equals(speech.get("role")) || !"OPENING".equals(speech.get("stage"))
+                    || !(speech.get("seq") instanceof Number n) || n.longValue()!=i+1
+                    || !(speech.get("messageId") instanceof String id) || id.isBlank() || !messageIds.add(id)
+                    || !java.util.Objects.equals(card.get("candidateId"),speech.get("candidateId"))
+                    || !List.of().equals(speech.get("replyToMessageIds"))
+                    || !(speech.get("message") instanceof String message) || message.isBlank()
+                    || message.codePointCount(0,message.length())>90) return false;
+        }
+        return true;
     }
 
     private List<Map<String,Object>> validateCandidates(Prepared input, Progress progress, Function<Request,WireResult> invoke,
