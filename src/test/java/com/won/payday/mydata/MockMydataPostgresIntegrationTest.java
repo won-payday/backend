@@ -812,7 +812,8 @@ class MockMydataPostgresIntegrationTest {
             opinionLease=opinion.lease();
             assertNotNull(opinionLease);
             assertEquals("RUNNING",opinion.response().opinions().getFirst().status());
-            openingId=(String)opinion.response().speeches().stream().filter(s->candidateId.equals(s.get("candidateId")))
+            openingId=(String)opinion.response().speeches().stream().map(s->(Map<?,?>)s)
+                    .filter(s->candidateId.equals(s.get("candidateId")))
                     .findFirst().orElseThrow().get("messageId");
         }
         assertEquals("RUN_NOT_AVAILABLE",error(send(p02,path+"/apply","foreign-apply",input,404)));
