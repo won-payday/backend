@@ -397,12 +397,22 @@ class AnalysisWorkflowTest {
                     return original.calculationPort().calculate(request,response,previous,Set.of(),corrections);
                 });
         var terminal = new AtomicReference<AnalysisWorkflow.Draft>();
+        var checkpointSteps = new java.util.ArrayList<Integer>();
         var failure = assertThrows(BusinessException.class, () -> workflow.run(input, "sync", null,
-                r -> cashflowRequest(r, "req-limit-" + calls.incrementAndGet()),
-                () -> {}, terminal::set));
+                r -> {
+                    // 다음 모델 호출 전에 직전까지의 각 계산 단계가 저장되어야 한다.
+                    assertEquals(calls.get(), checkpointSteps.size());
+                    return cashflowRequest(r, "req-limit-" + calls.incrementAndGet());
+                }, () -> {}, draft -> {
+                    terminal.set(draft);
+                    var saved = draft.calculations().get("common.analyze");
+                    if (saved != null && !saved.blocked()) checkpointSteps.add(saved.steps());
+                }));
         assertEquals(ErrorCode.AI_CALL_FAILED, failure.getErrorCode());
         assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, calculations.get());
         assertEquals(AnalysisWorkflow.MAX_CALC_STEPS + 1, calls.get());
+        assertEquals(java.util.stream.IntStream.rangeClosed(1, AnalysisWorkflow.MAX_CALC_STEPS)
+                .boxed().toList(), checkpointSteps);
         assertTrue(terminal.get().calculations().get("common.analyze").blocked());
         assertEquals(AnalysisWorkflow.MAX_CALC_STEPS, terminal.get().calculations().get("common.analyze").steps());
         assertEquals(ErrorCode.AI_CALL_FAILED, assertThrows(BusinessException.class, () ->
