@@ -905,3 +905,13 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - `askedBy=DOOJI`, `scope=LOCAL_PREFERENCE`, `allowDirectAmount=false`, `requiresGlobalConfirmation=false`. 서버 `text`, `choices[].label`, `optionId`로 표시한다. 선택 금액은 이번 급여 주기 전체 변동생활비(이미 사용한 금액 포함)이며 남은 생활비 또는 차감액이 아니다.
 - 절감/유지 OPTION은 최신 revision/factPackVersion 및 optionId만 보내고 globalApplicationConfirmed=false. SKIP은 optionId/amountKrw 생략. 202 후 API-16 재조회. 기존 공통 자료·다른 역할 후보를 초기화하지 않는다. 오류/재시도는 기존 API-16/17 규칙 유지.
 - 절감 후보는 실제 지출이 확정된 것이 아니므로 서버 후보 `premises` 및 생활비 행 `certainty=CONDITIONAL` 표시. 유지/SKIP은 공통 전망. 정상 Seed에서 절감 질문을 강제로 표시하지 않는다. #110 공통 조건 확정 이후 결합 제약 검증 및 #58/#68 실제 모델/FE/DEV 검증 별도.
+
+### #109/#110 공통 소비계획 우선 질문 (12/06 팀 합의)
+
+- 시연 P01의 최근 완료 급여 주기 계좌 변동생활비를 10/20/30만원으로 변경한다(기존 20/20/20). 합계 60만원·평균 20만원·현재 잔액 345만원·선택 원금 320만원 유지. 거래 19행(금액 2행, 잔액 18행)만 변경하며 다른 고객·현재 거래·카드/대출/자동납입·기존 독립 기대값은 유지한다.
+- 새로운 공통 분석에서는 실제 두 전망의 생활비/필수액 차이, 예산 충족, 근거 및 미응답을 검증한 경우에만 서버가 모델 호출 전에 질문을 발급한다. 저장된 CALC의 지문/종료/재개와 이미 확정된 공통 결과는 유지한다. P01 전용 분기나 무조건 질문 없음. 기존 모델 활성화 금지 및 분석 서비스의 비활성 차단은 유지하므로 실제 사용자 화면에서 확인하려면 별도 승인 및 통합 검증이 필요하다.
+- 평균 20만원 → 생활비 125만원/필수 205만원/선택 115만원, 최대 30만원 → 135/215/105만원. 두 OPTION은 전체 적용 확인 후 revision 증가, SKIP은 기본 전망과 revision 유지. 해당 수치는 별도 검산 후보이며 #58 독립 기대값 승인 전 TODO를 유지한다.
+- 두지 절감: 정상 P01 최저 관측액 10만원은 예정 변동지출 20만원 하한보다 작아 SKIP 후에도 질문하지 않는다. 평균/최대 확정 시에도 개인 절감 결합 금지. 기존 격리 20/30/40만원 예제로 절감/유지/SKIP과 다른 후보·공통 CALC 보존 회귀를 별도로 유지한다. 위비는 만기일·최소 부분상환금 미확인으로 모든 공통 답변 경로에서 추가 상환 후보 차단. #104 견적 만료 정책 및 #58/#68 검증은 별도.
+- 기존 실제 고객 거래 수정이나 공유 DB 적용은 하지 않는다. #70 승인·백업/복원·전 WAS drain·이전 조회/세션 호환성 확인 및 별도 실제 환경 검증 후 적용한다.
+
+**FE 연동 변경:** API-15 시작 → API-16 `NEEDS_INPUT`이 공통 AI 응답보다 먼저 나타날 수 있다. `askedBy=COMMON`, `scope=GLOBAL_CONSTRAINT`, `factPackVersion=null`, `allowDirectAmount=false`, `requiresGlobalConfirmation=true`. 기존 API-17의 OPTION은 최신 revision·factPackVersion(null)·optionId·globalApplicationConfirmed=true로 전송; SKIP은 optionId/amountKrw 없이 globalApplicationConfirmed=false. 202 이후 API-16 재조회하고 OPTION 이후 새 revision과 서버 금액을 사용한다. 질문이 없는 경우 기존 분석 진행 UI 유지. P01 시연 금액과 질문을 UI에 하드코딩하지 않는다. 기존 REST 경로/필드/enum 변경 없음.

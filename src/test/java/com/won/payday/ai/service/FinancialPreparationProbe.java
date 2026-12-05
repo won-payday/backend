@@ -72,6 +72,70 @@ public final class FinancialPreparationProbe {
         return waiting.pending().question();
     }
 
+    /** #109 실제 금융 원천의 새 공통 분석에서 모델 호출 전에 질문을 발급하는지 확인한다. */
+    public static com.won.payday.ai.dto.AnalysisRunDtos.Question pausePriorityVariableQuestion(ApplicationContext context,
+            AnalysisRunStore store,AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var prepared=java.util.Objects.requireNonNull(loaded.prepared());
+        var waiting=org.junit.jupiter.api.Assertions.assertThrows(AnalysisQuestionState.Waiting.class,
+                ()->context.getBean(AnalysisWorkflow.class).run(prepared,loaded.syncId(),work.meeting(),
+                        request->{throw new AssertionError("공통 소비계획 질문보다 먼저 모델을 호출하면 안 됨");},
+                        ()->{},ignored->{}));
+        org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(lease,loaded.syncId(),loaded.aliases(),waiting.pending()));
+        return waiting.pending().question();
+    }
+
+    /** 정상 Seed의 공통 답변 이후 세 역할의 실제 후보 검증까지 진행한다(모델은 합성 PLAN). */
+    public static void resumeDemoVariableQuestion(ApplicationContext context,AnalysisRunStore store,
+            AnalysisRunStore.Lease lease,long expectedLiving,Long expectedAnswer) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        org.junit.jupiter.api.Assertions.assertNull(input.reduction(),
+                "P01 정상 Seed 최저 관측액은 예정 변동지출 하한 미만");
+        var guard=context.getBean(com.won.payday.ai.contract.V5WireGuard.class);
+        org.junit.jupiter.api.Assertions.assertTrue(VariableSpendingQuestion.prioritized(guard,input,input.analyze(),loaded.syncId()).isEmpty());
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        var invoked=java.util.concurrent.ConcurrentHashMap.<String>newKeySet();
+        class BeforeMeeting extends RuntimeException {}
+        org.junit.jupiter.api.Assertions.assertThrows(BeforeMeeting.class,()->context.getBean(AnalysisWorkflow.class)
+                .run(input,loaded.syncId(),work.meeting(),request->{
+                    if(request.key().endsWith(".open"))throw new BeforeMeeting();
+                    org.junit.jupiter.api.Assertions.assertTrue(invoked.add(request.key()),"공통/역할 중복 호출");
+                    if("common.analyze".equals(request.key()))
+                        return new V5ModelGateway.WireResult("common","common","analyze",
+                                V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
+                    org.junit.jupiter.api.Assertions.assertTrue(request.key().endsWith(".prepare"));
+                    var common=AnalysisCandidateVerifier.rows(request.payload().get("common_answers"));
+                    org.junit.jupiter.api.Assertions.assertEquals(1,common.size());
+                    Object value=common.getFirst().get("answer");
+                    org.junit.jupiter.api.Assertions.assertEquals(expectedAnswer,
+                            value==null?null:Long.valueOf(AnalysisCandidateVerifier.amount(value)));
+                    org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.rows(request.payload().get("private_answers")).isEmpty());
+                    org.junit.jupiter.api.Assertions.assertNull(request.payload().get("local_context"));
+                    var facts=V5RequestAssembler.object(V5RequestAssembler.object(request.payload().get("fact_pack")).get("facts"));
+                    org.junit.jupiter.api.Assertions.assertEquals(expectedLiving,
+                            AnalysisCandidateVerifier.amount(facts.get("baseline_cash_need_krw")));
+                    return testPlan(input,request.key().split("\\.")[0],null);
+                },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft)))));
+        var saved=store.work(current.get()).meeting();
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare"),invoked);
+        org.junit.jupiter.api.Assertions.assertTrue(saved.commonAccepted());
+        org.junit.jupiter.api.Assertions.assertEquals(3,saved.validated().size());
+        for(var checked:saved.validated()) {
+            var candidate=V5RequestAssembler.object(checked.get("candidate"));
+            org.junit.jupiter.api.Assertions.assertEquals("VALID",checked.get("validation_status"));
+            org.junit.jupiter.api.Assertions.assertNull(candidate.get("scenario_id"));
+            org.junit.jupiter.api.Assertions.assertEquals(input.budget(),AnalysisCandidateVerifier.amount(candidate.get("total_new_allocation_krw")));
+            var items=AnalysisCandidateVerifier.rows(candidate.get("items"));
+            org.junit.jupiter.api.Assertions.assertEquals(expectedLiving,items.stream().filter(i->"LIVING_RESERVE".equals(i.get("purpose")))
+                    .mapToLong(i->AnalysisCandidateVerifier.amount(i.get("new_allocation_krw"))).sum());
+            org.junit.jupiter.api.Assertions.assertFalse(items.stream().anyMatch(i->"EXTRA_REPAYMENT".equals(i.get("purpose"))),
+                    "미확인 대출 약정으로 추가 상환 금지");
+        }
+    }
+
     /** 실제 격리 금융 옵션으로 역할 질문을 만들고 다른 두 후보까지 체크포인트에 저장한다. */
     public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseInvestmentQuestion(ApplicationContext context,
             AnalysisRunStore store, AnalysisRunStore.Lease lease) {
@@ -123,7 +187,9 @@ public final class FinancialPreparationProbe {
             if(request.key().endsWith(".open")) throw new BeforeMeeting();
             org.junit.jupiter.api.Assertions.assertEquals("dooji.prepare",request.key());
             org.junit.jupiter.api.Assertions.assertEquals(1,AnalysisCandidateVerifier.rows(request.payload().get("private_answers")).size());
-            org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.rows(request.payload().get("common_answers")).isEmpty());
+            var common=AnalysisCandidateVerifier.rows(request.payload().get("common_answers"));
+            org.junit.jupiter.api.Assertions.assertEquals(1,common.size());
+            org.junit.jupiter.api.Assertions.assertNull(common.getFirst().get("answer"),"선행 공통 소비계획 SKIP 보존");
             org.junit.jupiter.api.Assertions.assertNotNull(request.payload().get("local_context"));
             return testPlan(input,"dooji",optional);
         },()->{},draft->current.set(java.util.Objects.requireNonNull(

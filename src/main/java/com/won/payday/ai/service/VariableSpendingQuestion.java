@@ -79,6 +79,35 @@ final class VariableSpendingQuestion {
         if(!evidence.containsAll(strings(proposed.get("evidence_ids"))) || !request.evidenceIds().containsAll(evidence))
             throw invalid();
         guard.validateQuestionGate(reply.response(),reply.stage(),request.evidenceIds(),true,true,true,true);
+        return build(guard,input,request,syncId,choices);
+    }
+
+    /** 새 공통 분석에서는 검산된 선택지가 결과를 바꿀 때만 고객 계획을 먼저 확인한다. */
+    static Optional<AnalysisQuestionState.Pending> prioritized(V5WireGuard guard,AnalysisWorkflow.Prepared input,
+            V5RequestAssembler.Request request,String syncId) {
+        if (!"common.analyze".equals(request.key()) || !mayAsk(input.answers())
+                || !(request.payload().get("cashflow") instanceof Map<?,?> cash)
+                || !(cash.get("variable_plan_choices") instanceof List<?> raw) || raw.isEmpty())
+            return Optional.empty();
+        if (raw.size()!=2) throw new IllegalStateException("서버 소비계획 선택지 개수 불일치");
+        return Optional.of(build(guard,input,request,syncId,rows(raw)));
+    }
+
+    private static AnalysisQuestionState.Pending build(V5WireGuard guard,AnalysisWorkflow.Prepared input,
+            V5RequestAssembler.Request request,String syncId,List<Map<String,Object>> choices) {
+        var amounts=amounts(choices);
+        var evidence=evidence(choices);
+        var low=choices.getFirst();
+        var high=choices.getLast();
+        long lowLiving=integer(low.get("new_living_need_krw")), highLiving=integer(high.get("new_living_need_krw"));
+        long lowMandatory=integer(low.get("mandatory_need_krw")), highMandatory=integer(high.get("mandatory_need_krw"));
+        if (!"OBSERVED_AVERAGE".equals(low.get("basis")) || !"OBSERVED_MAXIMUM".equals(high.get("basis"))
+                || amounts.getFirst()>=amounts.getLast() || lowLiving>=highLiving
+                || lowMandatory>=highMandatory || lowMandatory<lowLiving || highMandatory<highLiving
+                || lowMandatory-lowLiving!=highMandatory-highLiving || highMandatory>input.budget()
+                || strings(low.get("evidence_ids")).isEmpty() || strings(high.get("evidence_ids")).isEmpty()
+                || !request.evidenceIds().containsAll(evidence))
+            throw new IllegalStateException("서버 소비계획 검산 선택지 불일치");
         String id="q-variable-living-global-"+UUID.randomUUID();
         String prompt=String.format(Locale.KOREA,"최근 세 급여 주기의 계좌·체크카드 변동생활비는 평균 %,d원, 최대 %,d원이었어요. 이번 급여 주기 전체(이미 쓴 금액 포함)는 어느 쪽에 가까울까요? 고정비와 신용카드 청구는 별도예요.",amounts.getFirst(),amounts.getLast());
         var publicChoices=List.of(new QuestionOption(UUID.randomUUID().toString(),label(amounts.getFirst(),"평균 기준"),amounts.getFirst()),

@@ -222,6 +222,28 @@ class VariableSpendingQuestionTest {
                 proposal("common","analyze",choices,max),"sync").wireQuestion().get("context"));
     }
 
+    @Test
+    @DisplayName("새 공통 분석은 검산된 소비계획을 우선 발급하고 빈 선택지 또는 이미 답한 조건은 건너뛴다")
+    void priorityQuestionUsesOnlyVerifiedChoices() throws Exception {
+        var scope=new V5RequestAssembler.Scope(1,UUID.randomUUID(),1,OffsetDateTime.parse("2026-11-25T12:00:00+09:00"));
+        var choices=VariableSpendingQuestion.choices(calculator.calculate(input(historical(),0,0,1000000,List.of("e1"))),
+                0,1000000);
+        var in=prepared(scope,choices,List.of(),Set.of("e1"));
+        var q=VariableSpendingQuestion.prioritized(guard,in,in.analyze(),"sync").orElseThrow();
+        assertEquals(VariableSpendingQuestion.TOPIC,q.wireQuestion().get("context"));
+        assertEquals(2,q.question().choices().size());
+        assertFalse(q.question().allowDirectAmount());
+        var none=prepared(scope,List.of(),List.of(),Set.of("e1"));
+        assertTrue(VariableSpendingQuestion.prioritized(guard,none,none.analyze(),"sync").isEmpty());
+        var answered=new V5InputProjection.ScopedAnswer(scope.runId().toString(),1,null,q.wireQuestion(),
+                row("question_id",q.question().questionId(),"answer",null));
+        var skip=prepared(scope,choices,List.of(answered),Set.of("e1"));
+        assertTrue(VariableSpendingQuestion.prioritized(guard,skip,skip.analyze(),"sync").isEmpty());
+        var invalidEvidence=prepared(scope,choices,List.of(),Set.of("other"));
+        assertThrows(IllegalStateException.class,()->VariableSpendingQuestion.prioritized(guard,invalidEvidence,
+                invalidEvidence.analyze(),"sync"));
+    }
+
     private static Map<String,Object> questionContext(V5RequestAssembler.Scope scope) {
         return row("run_id",scope.runId().toString(),"snapshot_id","test",
                 "revision",scope.dataVersion(),"data_version",scope.dataVersion(),
