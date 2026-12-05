@@ -287,7 +287,7 @@
       "response": "202 Run (data)",
       "responseModel": "Run",
       "errors": "STALE_VERSION, INVALID_ANSWER",
-      "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 및 공통 변동생활비 관측 기준 질문을 부분 연결. 공통 변동생활비 질문은 allowDirectAmount=false이며 OPTION/SKIP만 허용. 전체 적용 선택 시 Java가 현재 원천에서 생활비·필수 합계·선택 예산 및 후보 옵션을 재계산한다. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. 다른 질문 유형·실제 모델 활성화는 별도 검증 전 미지원.",
+      "description": "현재 runId·questionId·revision·factPackVersion 검증. OPTION=optionId만, DIRECT_AMOUNT=amountKrw만, SKIP 둘 다 생략. 공통 사실/전체 조건 변경 시 자료 버전 증가 및 이전 후보/회의/의견 무효화. 역할 선호는 해당 역할만 반영. 비공개 원문 미노출. #24 작업 브랜치에서 검산된 추가 현금 확보액 및 공통 변동생활비 관측 기준 질문을 부분 연결. 공통 변동생활비 질문은 allowDirectAmount=false이며 OPTION/SKIP만 허용. 전체 적용 선택 시 Java가 현재 원천에서 생활비·필수 합계·선택 예산 및 후보 옵션을 재계산한다. DIRECT_AMOUNT는 allowDirectAmount=true 및 실제 검산된 금액에 한함. SKIP은 미확인 null이며 조건 적용 없음. 두지 추가 증권계좌 입금액 및 위비 추가 상환일은 LOCAL_PREFERENCE, OPTION/SKIP만 허용한다. 날짜 선택지 amountKrw=null이며 label/optionId로 표시 및 선택하고 상대일을 금액으로 제출하지 않는다. 개인 선호는 globalApplicationConfirmed=false, 현재 factPackVersion·revision 사용, 다른 역할의 검증 후보와 공통 자료 버전 유지. 역할별 개인 질문은 결합 검산 전 최대 하나(SKIP 포함, 답변 후 반복 없음). 기타 질문 유형·실제 모델 활성화는 별도 검증 전 미지원.",
       "priority": "P0",
       "review": null,
       "contractStatus": "TARGET_WITH_PARTIAL_QUESTION_SUPPORT",

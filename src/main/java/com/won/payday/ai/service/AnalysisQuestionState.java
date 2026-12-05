@@ -62,8 +62,21 @@ record AnalysisQuestionState(Pending pending, List<Decision> answers, Map<String
                     if (!question.allowSkip()) throw invalid();
                     yield null;
                 }
-                case OPTION -> question.choices().stream().filter(c -> c.optionId().equals(input.optionId()))
-                        .findFirst().orElseThrow(AnalysisQuestionState::invalid).amountKrw();
+                case OPTION -> {
+                    var option = question.choices().stream().filter(c -> c.optionId().equals(input.optionId()))
+                            .findFirst().orElseThrow(AnalysisQuestionState::invalid);
+                    if (RoleAllocationQuestion.REPAYMENT_DAY.equals(wireQuestion.get("context"))) {
+                        // 날짜 선택은 공개 amountKrw=null이다. 서버가 보관한 동일 순서의 wire 값만 사용한다.
+                        var choices = AnalysisCandidateVerifier.rows(wireQuestion.get("choices"));
+                        int index = question.choices().indexOf(option);
+                        if (option.amountKrw()!=null || choices.size()!=question.choices().size()
+                                || index<0 || !Objects.equals(choices.get(index).get("label"),option.label()))
+                            throw invalid();
+                        yield RoleAllocationQuestion.integer(choices.get(index).get("value"));
+                    }
+                    if (option.amountKrw()==null) throw invalid();
+                    yield option.amountKrw();
+                }
                 case DIRECT_AMOUNT -> {
                     if (!question.allowDirectAmount()) throw invalid();
                     yield input.amountKrw();

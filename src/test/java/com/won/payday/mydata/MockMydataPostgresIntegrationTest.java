@@ -320,6 +320,30 @@ class MockMydataPostgresIntegrationTest {
             var cash=(Map<?,?>)result.analyzePayload().get("cashflow");
             assertEquals(List.of(),cash.get("variable_plan_choices"),
                     persona+" 정상 Seed에 평균/최대 공통 소비계획 질문 없음");
+            // P01은 같은 원금의 두 모의 견적이 있어도 만기일·최소 부분상환금 미확인으로
+            // 추가 상환 옵션을 생성할 수 없다. 원천 견적을 이용한 질문 제안도 서버에서 거절해야 한다.
+            if("P01".equals(persona)) {
+                assertEquals(1L,jdbc.queryForObject("""
+                        SELECT count(*) FROM loan WHERE user_id=? AND source_account_key='P01-L001'
+                        AND maturity_date IS NULL AND minimum_partial_repayment IS NULL
+                        """,Long.class,c.id()),"P01 정상 Seed의 미확인 대출 약정 보존");
+                var debt=(Map<?,?>)result.analyzePayload().get("debt");
+                var quotes=(List<?>)debt.get("quotes");
+                var comparable=quotes.stream().map(q->(Map<?,?>)q)
+                        .filter(q->q.get("principal_krw") instanceof Number p && p.longValue()==1_000_000L)
+                        .toList();
+                assertEquals(2,comparable.size(),"P01 동일 원금 모의 견적 두 건 보존");
+                assertEquals(Set.of(0L,6L),comparable.stream()
+                        .map(q->((Number)q.get("execution_day")).longValue())
+                        .collect(java.util.stream.Collectors.toSet()),"P01 견적 비교 날짜");
+                assertEquals(1L,comparable.stream().map(q->q.get("loan_ref")).distinct().count(),
+                        "P01 동일 대출 견적");
+                assertFalse(((List<?>)result.fact().get("options")).stream().map(o->(Map<?,?>)o)
+                        .anyMatch(o->"EXTRA_REPAYMENT".equals(o.get("purpose"))),"약정 미확인 추가 상환 옵션 금지");
+            }
+            var repaymentDays=com.won.payday.ai.service.FinancialPreparationProbe.repaymentQuestionDays(
+                    context,c.id(),deposit,expected.required("selected").asLong());
+            assertEquals(List.of(),repaymentDays,persona+" 정상 Seed의 위비 상환일 질문 차단");
         }
     }
 
@@ -486,6 +510,49 @@ class MockMydataPostgresIntegrationTest {
             assertEquals(common,rolePayload.get("common_answers"));
             assertEquals(List.of(),rolePayload.get("private_answers"));
         }
+    }
+
+    @Test
+    @DisplayName("실제 금융 자료의 두지 추가 입금 질문은 다른 후보와 공통 사실을 보존하고 같은 버전에서 재개한다")
+    void investmentPreferenceResumesOnlyDooji() throws Exception {
+        Customer p01=customer("P01");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray()).required("personas").get(0);
+        var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        long selected=fixture.required("selected").asLong();
+        start(p01,all(p01),"investment-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","investment-onboarding",Map.of(),200);
+        var session=data(send(p01,"/runs","investment-run",Map.of(
+                "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
+        UUID id=UUID.fromString((String)session.get("runId"));
+        var lease=analysisRuns.start(p01.id(),id,"investment-start",new RunInput(0,1L)).lease();
+        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseInvestmentQuestion(context,analysisRuns,lease);
+        assertEquals("LOCAL_PREFERENCE",q.scope());
+        assertEquals("DOOJI",q.askedBy());
+        assertFalse(q.allowDirectAmount());
+        assertEquals(0L,q.choices().getFirst().amountKrw().longValue());
+        long investment=q.choices().getLast().amountKrw().longValue();
+        assertTrue(investment>0 && investment<=fixture.required("discretionary").asLong());
+        var waiting=data(read(p01,"/runs/"+id,200));
+        assertEquals("NEEDS_INPUT",waiting.get("state"));
+        assertFalse(JSON.writeValueAsString(waiting).contains("모델 원문 비공개"));
+        var answer=Map.<String,Object>of("revision",1L,"factPackVersion",1L,"answerType","OPTION",
+                "optionId",q.choices().getLast().optionId(),"globalApplicationConfirmed",false);
+        var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"investment-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
+        assertNotNull(accepted.lease());
+        assertEquals(1L,accepted.lease().revision());
+        assertNull(analysisRuns.checkpoint(lease,null,null));
+        assertNull(analysisRuns.answer(p01.id(),id,q.questionId(),"investment-answer",
+                com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer)).lease());
+        var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        assertPreparedAmounts("P01 개인 투자 선호",(Map<String,Object>)payload.get("server_fact_pack"),
+                fixture.required("mandatory").asLong(),fixture.required("discretionary").asLong(),
+                fixture.required("living").asLong());
+        assertEquals(List.of(),payload.get("common_answers"));
+        com.won.payday.ai.service.FinancialPreparationProbe.resumeInvestmentQuestion(context,analysisRuns,accepted.lease(),investment);
     }
 
     @Test
