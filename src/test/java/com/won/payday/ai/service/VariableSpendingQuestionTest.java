@@ -151,31 +151,31 @@ class VariableSpendingQuestionTest {
                 cashRequest.payload(),cashRequest.evidenceIds());
         var local=AnalysisQuestionPolicy.accept(guard,cashInput,localRequest,
                 cashProposal("pudding","prepare","local_preference",remaining,remaining-optional,evidence),"sync");
-        state=state.withPending(local).answered(local,remaining,AnswerType.OPTION,"local",
+        var withLocal=state.withPending(local).answered(local,remaining,AnswerType.OPTION,"local",
                 new AnalysisRunState.Receipt("local-hash",2),false);
-        var beforeCash=AnalysisQuestionPolicy.restore(state,newScope,fields,rules,Map.of(),caps,
+        var beforeCash=AnalysisQuestionPolicy.restore(withLocal,newScope,fields,rules,Map.of(),caps,
                 restoredRefs.evidenceIds(),budget,choices);
         assertEquals(2,beforeCash.size());
         var cash=AnalysisQuestionPolicy.accept(guard,new AnalysisWorkflow.Prepared(newScope,cashRequest,budget,
                 rules,null,Map.of(),beforeCash,caps),cashRequest,
                 cashProposal("common","analyze","global_constraint",remaining,remaining-optional,evidence),"sync");
-        state=state.withPending(cash).answered(cash,remaining-optional,AnswerType.OPTION,"cash",
+        var answeredBoth=withLocal.withPending(cash).answered(cash,remaining-optional,AnswerType.OPTION,"cash",
                 new AnalysisRunState.Receipt("cash-hash",3),true);
-        state=json.readValue(json.writeValueAsString(state),AnalysisQuestionState.class);
-        assertEquals(2,state.answers().size());
-        assertTrue(state.answers().stream().allMatch(a->a.pending().global()));
+        var finalState=json.readValue(json.writeValueAsString(answeredBoth),AnalysisQuestionState.class);
+        assertEquals(2,finalState.answers().size());
+        assertTrue(finalState.answers().stream().allMatch(a->a.pending().global()));
         assertEquals(List.of(q.question().questionId(),cash.question().questionId()),
-                state.answers().stream().map(a->a.pending().question().questionId()).toList());
+                finalState.answers().stream().map(a->a.pending().question().questionId()).toList());
 
         var finalScope=new V5RequestAssembler.Scope(1,scope.runId(),3,asOf);
         var finalRefs=new V5References(1,scope.runId(),3,asOf);
         finalRefs.restore(restoredRefs.save());
         finalRefs.evidence(finalRefs.ref("test-source",1L),"MOCK_BANK",0,"confirmed","격리 정책 예제");
-        var finalPlan=VariableSpendingQuestion.confirmedPlan(state,finalScope,choices,finalRefs).orElseThrow();
+        var finalPlan=VariableSpendingQuestion.confirmedPlan(finalState,finalScope,choices,finalRefs).orElseThrow();
         assertEquals(max,finalPlan.totalKrw());
         var finalLiving=calculator.calculate(in,Optional.of(finalPlan));
         assertEquals(recalculated.baseline().mandatoryNeedKrw(),finalLiving.baseline().mandatoryNeedKrw());
-        var finalAnswers=AnalysisQuestionPolicy.restore(state,finalScope,questionContext(finalScope),rules,
+        var finalAnswers=AnalysisQuestionPolicy.restore(finalState,finalScope,questionContext(finalScope),rules,
                 Map.of(),caps,finalRefs.evidenceIds(),budget,choices);
         assertEquals(2,finalAnswers.size());
         assertTrue(finalAnswers.stream().allMatch(a->a.owner()==null));
@@ -188,7 +188,6 @@ class VariableSpendingQuestionTest {
             assertTrue(projected.privateAnswers().isEmpty());
         }
         assertFalse(VariableSpendingQuestion.mayAsk(finalAnswers));
-        var finalState=state;
         assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,()->
                 AnalysisQuestionPolicy.restore(finalState,finalScope,questionContext(finalScope),rules,
                         Map.of(),caps,finalRefs.evidenceIds(),budget,List.of())).getErrorCode());
