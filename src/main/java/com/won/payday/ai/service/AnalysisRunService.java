@@ -4,6 +4,7 @@ import static com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.BL
 import static com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.FAILED;
 
 import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
+import com.won.payday.ai.dto.AnalysisRunDtos.EditInput;
 import com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput;
 import com.won.payday.ai.dto.AnalysisRunDtos.Run;
 import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
@@ -52,6 +53,50 @@ public class AnalysisRunService implements AnalysisRunCommands {
     @Override
     public Run answer(long owner, UUID id, String questionId, String key, AnswerInput input) {
         return dispatch(owner, id, store.answer(owner, id, questionId, key, input));
+    }
+
+    @Override
+    public Run revise(long owner, UUID id, String key, EditInput input) {
+        var started = store.revise(owner, id, key, input);
+        if (started.lease() != null) {
+            try {
+                executor.execute(() -> compare(started.lease()));
+            } catch (TaskRejectedException rejected) {
+                store.failRevision(started.lease(), WORK_FAILED, FAILED);
+                return store.get(owner, id);
+            }
+        }
+        return started.response();
+    }
+
+    private void compare(AnalysisRunStore.Lease lease) {
+        try {
+            var work = store.revisionWork(lease);
+            if (work == null) return;
+            var loaded = financial.load(work.work());
+            if (loaded.prepared() == null || loaded.aliases() == null || work.work().meeting() == null
+                    || !work.work().meeting().syncId().equals(loaded.syncId())) {
+                store.failRevision(lease, INPUTS_UNVERIFIED, BLOCKED);
+                return;
+            }
+            var result = workflow.revise(loaded.prepared(), work, request -> {
+                if (store.revisionWork(lease) == null) throw new LeaseLost();
+                prompts.requireActivationAllowed();
+                return model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds());
+            });
+            store.finishRevision(lease, work.revision(), loaded.syncId(), result);
+        } catch (LeaseLost obsolete) {
+            // 이전 작업권 결과 저장 금지.
+        } catch (BusinessException rejected) {
+            switch (rejected.getErrorCode()) {
+                case AI_DISABLED -> store.failRevision(lease, DISABLED, BLOCKED);
+                case STALE_VERSION, INVALID_INPUT, INVALID_ANSWER ->
+                        store.failRevision(lease, INPUTS_UNVERIFIED, BLOCKED);
+                default -> store.failRevision(lease, WORK_FAILED, FAILED);
+            }
+        } catch (RuntimeException unexpected) {
+            store.failRevision(lease, WORK_FAILED, FAILED);
+        }
     }
 
     private Run dispatch(long owner, UUID id, AnalysisRunStore.Started started) {

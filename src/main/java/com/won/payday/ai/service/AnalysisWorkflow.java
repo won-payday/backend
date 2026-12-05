@@ -268,6 +268,11 @@ class AnalysisWorkflow {
         };
     }
 
+    AnalysisRevisionWorkflow.Result revise(Prepared input, AnalysisRunStore.RevisionWork work,
+                                            Function<Request,WireResult> invoke) {
+        return new AnalysisRevisionWorkflow(assembler, guard, verifier).compare(input, work, invoke);
+    }
+
     private List<Map<String,Object>> validateCandidates(Prepared input, Progress progress, Function<Request,WireResult> invoke,
                                                         Runnable checkLease) {
         Draft draft=progress.current();

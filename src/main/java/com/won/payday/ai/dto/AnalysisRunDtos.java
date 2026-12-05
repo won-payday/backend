@@ -13,6 +13,10 @@ import com.won.payday.global.exception.ErrorCode;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
@@ -92,6 +96,85 @@ public final class AnalysisRunDtos {
         }
         private static BusinessException invalidAnswer() { return new BusinessException(ErrorCode.INVALID_ANSWER); }
         @Override public String toString() { return "AnswerInput[redacted]"; }
+    }
+
+    /** 공통 자료 버전과 선택/수정 요청 세대를 독립 검증한다. */
+    public record SelectInput(String candidateId, long revision, long factPackVersion, int planVersion) {
+        public static SelectInput fromJson(Map<String,Object> body) {
+            if (body == null || !body.keySet().equals(Set.of("candidateId","revision","factPackVersion","planVersion")))
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            return new SelectInput(identifier(body.get("candidateId")), version(body.get("revision"), false),
+                    version(body.get("factPackVersion"), false), (int) version(body.get("planVersion"), true));
+        }
+    }
+
+    public record EditLine(String lineId, long amountKrw, LocalDate executionDate) {}
+
+    public record EditInput(int planVersion, long revision, long factPackVersion, List<EditLine> items) {
+        public EditInput {
+            items = List.copyOf(items);
+        }
+
+        /** JSON 숫자·날짜를 강제로 변환하지 않고 중복/추가 필드를 차단한다. */
+        public static EditInput fromJson(Map<String,Object> body) {
+            if (body == null || !body.keySet().equals(Set.of("planVersion","revision","factPackVersion","items"))
+                    || !(body.get("items") instanceof List<?> values) || values.isEmpty())
+                throw new BusinessException(ErrorCode.INVALID_EDIT);
+            var items = new ArrayList<EditLine>();
+            var ids = new HashSet<String>();
+            for (Object value : values) {
+                if (!(value instanceof Map<?,?> item)
+                        || !item.keySet().equals(Set.of("lineId","amountKrw","executionDate")))
+                    throw new BusinessException(ErrorCode.INVALID_EDIT);
+                String id = identifier(item.get("lineId"));
+                if (!ids.add(id)) throw new BusinessException(ErrorCode.INVALID_EDIT);
+                long amount = strictInteger(item.get("amountKrw"));
+                if (amount < 0 || amount > MAX_KRW) throw new BusinessException(ErrorCode.INVALID_EDIT);
+                LocalDate date = null;
+                if (item.get("executionDate") != null) {
+                    if (!(item.get("executionDate") instanceof String text) || !text.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
+                        throw new BusinessException(ErrorCode.INVALID_EDIT);
+                    try { date = LocalDate.parse(text); }
+                    catch (DateTimeParseException e) { throw new BusinessException(ErrorCode.INVALID_EDIT); }
+                }
+                items.add(new EditLine(id, amount, date));
+            }
+            items.sort(Comparator.comparing(EditLine::lineId));
+            return new EditInput((int) version(body.get("planVersion"), true), version(body.get("revision"), false),
+                    version(body.get("factPackVersion"), false), items);
+        }
+
+        @Override public String toString() { return "EditInput[redacted]"; }
+    }
+
+    private static String identifier(Object raw) {
+        if (!(raw instanceof String text) || text.isBlank() || text.length() > 128)
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return text;
+    }
+
+    private static long version(Object raw, boolean zeroAllowed) {
+        long value = strictInteger(raw);
+        if (value < (zeroAllowed ? 0 : 1) || value > Integer.MAX_VALUE)
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return value;
+    }
+
+    private static long strictInteger(Object raw) {
+        if (!(raw instanceof Integer || raw instanceof Long || raw instanceof BigInteger))
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        try { return new BigDecimal(raw.toString()).longValueExact(); }
+        catch (ArithmeticException | NumberFormatException e) { throw new BusinessException(ErrorCode.INVALID_INPUT); }
+    }
+
+    public record Change(String lineId, long deltaKrw, String description) {}
+
+    public record Impact(int planVersion, String previewId, List<Map<String,Object>> original,
+                         List<Map<String,Object>> edited, List<Change> changes, boolean executable,
+                         List<String> benefits, List<String> tradeoffs, List<Issue> issues,
+                         java.math.BigDecimal originalPostDepositScore, java.math.BigDecimal editedPostDepositScore,
+                         OffsetDateTime comparisonAsOf) {
+        @Override public String toString() { return "Impact[redacted]"; }
     }
 
     public record Candidates(UUID runId, long revision, long factPackVersion, List<Map<String,Object>> candidates) {}
