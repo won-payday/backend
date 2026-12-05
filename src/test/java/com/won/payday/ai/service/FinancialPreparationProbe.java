@@ -45,7 +45,8 @@ public final class FinancialPreparationProbe {
     /** 실제 조회·금융 준비 → 모의 공통 모델 QUESTION → 서버 검산 → 세션 대기 전이를 검증한다. */
     public static com.won.payday.ai.dto.AnalysisRunDtos.Question pauseVariableQuestion(ApplicationContext context,
             AnalysisRunStore store,AnalysisRunStore.Lease lease) {
-        var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
         var prepared=java.util.Objects.requireNonNull(loaded.prepared());
         var cash=V5RequestAssembler.object(prepared.analyze().payload().get("cashflow"));
         var choices=AnalysisCandidateVerifier.rows(cash.get("variable_plan_choices"));
@@ -59,8 +60,12 @@ public final class FinancialPreparationProbe {
                         "evidence_ids",choices.getFirst().get("evidence_ids"))));
         var workflow=context.getBean(AnalysisWorkflow.class);
         var waiting=org.junit.jupiter.api.Assertions.assertThrows(AnalysisQuestionState.Waiting.class,
-                ()->workflow.run(prepared,loaded.syncId(),null,request->{
+                ()->workflow.run(prepared,loaded.syncId(),work.meeting(),request->{
                     org.junit.jupiter.api.Assertions.assertEquals("common.analyze",request.key());
+                    if (work.meeting()!=null) {
+                        org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.rows(request.payload().get("calculation_results"))
+                                .stream().anyMatch(c->"checkpoint-test-cashflow".equals(c.get("request_id"))));
+                    }
                     return proposed;
                 },()->{},ignored->{}));
         org.junit.jupiter.api.Assertions.assertTrue(store.pauseQuestion(lease,loaded.syncId(),loaded.aliases(),waiting.pending()));
@@ -166,6 +171,8 @@ public final class FinancialPreparationProbe {
     public static void resumeReductionQuestion(ApplicationContext context,AnalysisRunStore store,
             AnalysisRunStore.Lease lease,long expectedLiving,long expectedCommonLiving) {
         var work=store.work(lease);var before=java.util.Objects.requireNonNull(work.meeting());
+        org.junit.jupiter.api.Assertions.assertTrue(before.commonAccepted());
+        var commonCheckpoint=java.util.Objects.requireNonNull(before.calculations().get("common.analyze"));
         org.junit.jupiter.api.Assertions.assertEquals(2,before.validated().size());
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
         var input=java.util.Objects.requireNonNull(loaded.prepared());
@@ -186,6 +193,8 @@ public final class FinancialPreparationProbe {
                     return testPlan(input.budget(),offer.options().rules(),"dooji",null);
                 },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft)))));
         var after=store.work(current.get()).meeting();
+        org.junit.jupiter.api.Assertions.assertTrue(after.commonAccepted());
+        org.junit.jupiter.api.Assertions.assertEquals(commonCheckpoint,after.calculations().get("common.analyze"));
         org.junit.jupiter.api.Assertions.assertEquals(3,after.validated().size());
         org.junit.jupiter.api.Assertions.assertEquals(before.validated(),after.validated().subList(0,2));
         var candidate=V5RequestAssembler.object(after.validated().getLast().get("candidate"));
@@ -281,6 +290,21 @@ public final class FinancialPreparationProbe {
         return AnalysisCandidateVerifier.amount(last.get("amount_krw"));
     }
 
+    /** 합성 종료 표지로 DB의 명시 재시도와 작업권 교체 경계를 검증한다. 금융 기대값은 바꾸지 않는다. */
+    public static AnalysisRunStore.Lease markCommonCalculationBlocked(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var draft=java.util.Objects.requireNonNull(work.meeting());
+        var saved=java.util.Objects.requireNonNull(draft.calculations().get("common.analyze"));
+        var terminal=new AnalysisCalcCheckpoint(saved.baseHash(),saved.additional(),saved.signatures(),
+                saved.remainingCorrections(),saved.steps(),true);
+        return store.checkpoint(lease,work.aliases(),draft.withCalculation("common.analyze",terminal));
+    }
+
+    public static boolean hasCommonCalculation(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        return work.meeting()!=null && work.meeting().calculations().containsKey("common.analyze");
+    }
+
     public static Map<String,Object> resumedPayload(ApplicationContext context, AnalysisRunStore store,
                                                     AnalysisRunStore.Lease lease) {
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(store.work(lease));
@@ -289,6 +313,52 @@ public final class FinancialPreparationProbe {
 
     public static Map<String,Object> prepare(ApplicationContext context, long owner, long deposit, long principal) {
         return inspect(context, owner, deposit, principal).fact();
+    }
+
+    /** 정상 원천의 비교 가능한 모의 견적에서 질문을 제안하고 실제 서버 허용 여부를 확인한다. 모델 호출 없음. */
+    public static List<Long> repaymentQuestionDays(ApplicationContext context,long owner,long deposit,long principal) {
+        var lease=new AnalysisRunStore.Lease(owner,UUID.randomUUID(),1L,1L,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,deposit,principal,UUID.randomUUID(),null,null);
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared(),"정상 시연 금융 준비 필요");
+        var payload=input.analyze().payload();
+        var debt=V5RequestAssembler.object(payload.get("debt"));
+        var quotes=AnalysisCandidateVerifier.rows(debt.get("quotes"));
+        var today=quotes.stream().filter(q->q.get("execution_day") instanceof Number d
+                && d.longValue()==0L && q.get("principal_krw") instanceof Number).toList();
+        if(today.isEmpty()) return List.of();
+        var request=context.getBean(V5RequestAssembler.class).prepare(input.scope(),"wibee",
+                V5RequestAssembler.object(payload.get("context")),V5RequestAssembler.object(payload.get("server_fact_pack")),
+                input.answers(),AnalysisCandidateVerifier.rows(payload.get("calculation_results")),null,input.analyze().evidenceIds());
+        var guard=context.getBean(com.won.payday.ai.contract.V5WireGuard.class);
+        var available=new java.util.TreeSet<Long>();
+        for(var first:today) {
+            // 허용 옵션이 이미 없어도 원천 견적의 같은 대출·원금 날짜 쌍을 제안해 서버의 거절 경로를 검증한다.
+            for(var second:quotes) {
+                if(!(second.get("execution_day") instanceof Number d) || d.longValue()<=0
+                        || !(second.get("principal_krw") instanceof Number p)
+                        || p.longValue()!=((Number)first.get("principal_krw")).longValue()
+                        || !java.util.Objects.equals(first.get("loan_ref"),second.get("loan_ref"))) continue;
+                long day=d.longValue();
+                var proposed=new V5ModelGateway.WireResult("test-repayment-question","wibee","prepare",
+                        V5ReservationProjection.row("type","QUESTION","payload",V5ReservationProjection.row(
+                                "question_id","model-test","context",RoleAllocationQuestion.REPAYMENT_DAY,
+                                "scope","local_preference","question","검산용 상환일 질문","choices",List.of(
+                                        V5ReservationProjection.row("label","오늘","value",0L,"effect","검산용"),
+                                        V5ReservationProjection.row("label","이후","value",day,"effect","검산용")),
+                                "evidence_ids",first.get("evidence_refs"))));
+                try {
+                    var pending=AnalysisQuestionPolicy.accept(guard,input,request,proposed,loaded.syncId());
+                    org.junit.jupiter.api.Assertions.assertEquals(List.of(0L,day),pending.allowedAmounts());
+                    org.junit.jupiter.api.Assertions.assertTrue(pending.question().choices().stream().allMatch(q->q.amountKrw()==null));
+                    org.junit.jupiter.api.Assertions.assertEquals("LOCAL_PREFERENCE",pending.question().scope());
+                    available.add(day);
+                } catch(com.won.payday.global.exception.BusinessException e) {
+                    if(e.getErrorCode()!=com.won.payday.global.exception.ErrorCode.INVALID_ANSWER) throw e;
+                }
+            }
+        }
+        return List.copyOf(available);
     }
 
     public static Result inspect(ApplicationContext context, long owner, long deposit, long principal) {
@@ -304,8 +374,8 @@ public final class FinancialPreparationProbe {
         var payload = prepared == null ? null : prepared.analyze().payload();
         var rolePayloads = prepared == null ? List.<Map<String,Object>>of() : AnalysisWorkflow.SEATS.stream()
                 .map(role -> context.getBean(V5RequestAssembler.class).prepare(prepared.scope(), role, contextFields, fact,
-                        prepared.answers(), AnalysisCandidateVerifier.rows(payload.get("calculation_results")),
-                        null, prepared.analyze().evidenceIds()).payload()).toList();
+                        prepared.answers(), DoojiReductionQuestion.calculations(prepared,role,AnalysisCandidateVerifier.rows(payload.get("calculation_results"))),
+                        DoojiReductionQuestion.localContext(prepared,role,contextFields), prepared.analyze().evidenceIds()).payload()).toList();
         return new Result(fact, result.shortfall() == null ? null : result.shortfall().amountKrw(), nextPaydayOffset,
                 payload, rolePayloads);
     }

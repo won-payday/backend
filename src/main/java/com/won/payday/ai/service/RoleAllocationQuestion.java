@@ -204,6 +204,9 @@ final class RoleAllocationQuestion {
             items.add(item(rule,rule.limits().minKrw()));
         }
         if(selected!=null) {
+            // 검산 가능한 단일 선택 출금만 시도한다. 한도 미확인/부족은 정상적인 질문 불가 조건이다.
+            Long cap=in.caps().get(selected.limits().accountRef());
+            if(cap==null || selected.limits().maxKrw()>cap) return null;
             remaining=Math.subtractExact(remaining,selected.limits().maxKrw());
             items.add(item(selected,selected.limits().maxKrw()));
         }
@@ -224,7 +227,10 @@ final class RoleAllocationQuestion {
                     in.rules(),in.evidence(),in.funds(),in.caps());
             AnalysisQuestionPolicy.verifyPreference(role,checked,in.answers());
             return Set.copyOf(evidence);
-        } catch (BusinessException | IllegalStateException e) {
+        } catch (BusinessException e) {
+            if(e.getErrorCode()!=ErrorCode.INVALID_INPUT && e.getErrorCode()!=ErrorCode.INVALID_ANSWER) throw e;
+            // 금융 선택지의 정상적인 검증 거절만 질문 불가로 처리한다.
+            // 서버 불변식/스키마 등 IllegalStateException은 상위 작업 실패 경계에 전달한다.
             return null;
         }
     }

@@ -262,7 +262,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*MockMydataPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          # 기존 21건 + 공통 소비계획/개인 입금/개인 절감 3건. 누락/skip도 실패 처리한다.
+          # 기존 23건 + 두지 조건부 소비 절감 검증 1건. 누락/skip도 실패 처리한다.
           assert len(cases) == 24 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify

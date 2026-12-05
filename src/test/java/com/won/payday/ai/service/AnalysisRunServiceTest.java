@@ -8,6 +8,7 @@ import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
 import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus;
+import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -63,6 +64,45 @@ class AnalysisRunServiceTest {
         new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, model).start(1, id, "key", input);
         verify(store).stopShortfall(renewed, "sync", aliases, shortfall);
         verifyNoInteractions(prompts, model, workflow);
+    }
+
+    @Test
+    @DisplayName("CALC 실패는 API-16에 재시도 가능한 AI 작업 실패로 저장한다")
+    void recordsRetryableCalculationFailure() {
+        assertWorkflowFailure(ErrorCode.AI_CALL_FAILED, AnalysisSessionStatus.FAILED,
+                ErrorCode.AI_CALL_FAILED.getCode(), true);
+    }
+
+    @Test
+    @DisplayName("명시적 자료 미확인 차단은 재시도 불가 상태를 유지한다")
+    void recordsNonRetryableInputsBlocked() {
+        assertWorkflowFailure(ErrorCode.INVALID_INPUT, AnalysisSessionStatus.BLOCKED,
+                "ANALYSIS_INPUTS_UNVERIFIED", false);
+    }
+
+    private void assertWorkflowFailure(ErrorCode failure, AnalysisSessionStatus status, String code, boolean retryable) {
+        var store = mock(AnalysisRunStore.class);
+        var prompts = mock(V5PromptRegistry.class);
+        var financial = mock(AnalysisFinancialInputs.class);
+        var workflow = mock(AnalysisWorkflow.class);
+        var id = UUID.randomUUID();
+        var input = new RunInput(0, 1L);
+        var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
+        var work = new AnalysisRunStore.Work(lease, 1, 1, UUID.randomUUID(), null, null);
+        var prepared = mock(AnalysisWorkflow.Prepared.class);
+        when(store.start(1, id, "key", input)).thenReturn(new AnalysisRunStore.Started(null, lease));
+        when(store.work(lease)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null, prepared, "sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        when(workflow.run(eq(prepared), eq("sync"), isNull(), any(), any(), any()))
+                .thenThrow(new BusinessException(failure));
+        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, mock(V5ModelGateway.class))
+                .start(1, id, "key", input);
+        var issue = ArgumentCaptor.forClass(Issue.class);
+        verify(store).stop(eq(lease), issue.capture(), eq(status));
+        assertEquals(code, issue.getValue().code());
+        assertEquals(retryable, issue.getValue().retryable());
+        verify(store, never()).publish(any(), any(), any(), any());
     }
 
     @Test

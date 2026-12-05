@@ -123,5 +123,118 @@ class VariableSpendingQuestionTest {
         var restored=AnalysisQuestionPolicy.restore(state,newScope,Map.of(),List.of(),Map.of(),Map.of(),
                 restoredRefs.evidenceIds(),1000000,choices);
         assertFalse(VariableSpendingQuestion.mayAsk(restored));
+
+        // 두 공통 주제를 순서대로 답해도 앞선 소비 계획을 보존하고 새 버전에서 다시 검증한다.
+        // 아래 선택 옵션은 세션/검증 계약 테스트용 합성값이며 독립 금융 정답이 아니다.
+        long budget=1000000L;
+        long living=recalculated.baseline().mandatoryNeedKrw();
+        long remaining=Math.subtractExact(budget,living);
+        long optional=remaining/2;
+        var evidence=ev;
+        var debt=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",optional,optional,evidence);
+        debt.put("option_id","test-debt");
+        debt.put("target_ref","loan-test");
+        debt.put("alternative_group","loan");
+        debt.put("quote_ref","quote-test");
+        debt.put("execution_day",0);
+        debt.put("execution_total_krw",optional);
+        var rules=List.of(
+                AnalysisFinancialInputs.rule(AnalysisFinancialInputs.option("LIVING_RESERVE","account-1",living,living,evidence)),
+                AnalysisFinancialInputs.rule(AnalysisFinancialInputs.option("EXTRA_CASH_RESERVE","account-1",remaining,1,evidence)),
+                AnalysisFinancialInputs.rule(debt));
+        var caps=Map.of("account-1",remaining);
+        var fields=questionContext(newScope);
+        var cashRequest=new V5RequestAssembler.Request("common.analyze",newScope.runId().toString(),2,
+                row("context",fields),restoredRefs.evidenceIds());
+        var cashInput=new AnalysisWorkflow.Prepared(newScope,cashRequest,budget,rules,null,Map.of(),restored,caps);
+        var localRequest=new V5RequestAssembler.Request("pudding.prepare",cashRequest.runId(),2,
+                cashRequest.payload(),cashRequest.evidenceIds());
+        var local=AnalysisQuestionPolicy.accept(guard,cashInput,localRequest,
+                cashProposal("pudding","prepare","local_preference",remaining,remaining-optional,evidence),"sync");
+        var withLocal=state.withPending(local).answered(local,remaining,AnswerType.OPTION,"local",
+                new AnalysisRunState.Receipt("local-hash",2),false);
+        var beforeCash=AnalysisQuestionPolicy.restore(withLocal,newScope,fields,rules,Map.of(),caps,
+                restoredRefs.evidenceIds(),budget,choices);
+        assertEquals(2,beforeCash.size());
+        var cash=AnalysisQuestionPolicy.accept(guard,new AnalysisWorkflow.Prepared(newScope,cashRequest,budget,
+                rules,null,Map.of(),beforeCash,caps),cashRequest,
+                cashProposal("common","analyze","global_constraint",remaining,remaining-optional,evidence),"sync");
+        var answeredBoth=withLocal.withPending(cash).answered(cash,remaining-optional,AnswerType.OPTION,"cash",
+                new AnalysisRunState.Receipt("cash-hash",3),true);
+        var finalState=json.readValue(json.writeValueAsString(answeredBoth),AnalysisQuestionState.class);
+        assertEquals(2,finalState.answers().size());
+        assertTrue(finalState.answers().stream().allMatch(a->a.pending().global()));
+        assertEquals(List.of(q.question().questionId(),cash.question().questionId()),
+                finalState.answers().stream().map(a->a.pending().question().questionId()).toList());
+
+        var finalScope=new V5RequestAssembler.Scope(1,scope.runId(),3,asOf);
+        var finalRefs=new V5References(1,scope.runId(),3,asOf);
+        finalRefs.restore(restoredRefs.save());
+        finalRefs.evidence(finalRefs.ref("test-source",1L),"MOCK_BANK",0,"confirmed","격리 정책 예제");
+        var finalPlan=VariableSpendingQuestion.confirmedPlan(finalState,finalScope,choices,finalRefs).orElseThrow();
+        assertEquals(max,finalPlan.totalKrw());
+        var finalLiving=calculator.calculate(in,Optional.of(finalPlan));
+        assertEquals(recalculated.baseline().mandatoryNeedKrw(),finalLiving.baseline().mandatoryNeedKrw());
+        var finalAnswers=AnalysisQuestionPolicy.restore(finalState,finalScope,questionContext(finalScope),rules,
+                Map.of(),caps,finalRefs.evidenceIds(),budget,choices);
+        assertEquals(2,finalAnswers.size());
+        assertTrue(finalAnswers.stream().allMatch(a->a.owner()==null));
+        assertEquals(List.of(max,remaining-optional),finalAnswers.stream()
+                .map(a->((Number)a.answer().get("answer")).longValue()).toList());
+        var projection=new V5InputProjection(new V5JsonSchemaValidator(),guard);
+        for(String seat:AnalysisWorkflow.SEATS) {
+            var projected=projection.answersFor(seat,finalScope.runId().toString(),3,finalAnswers);
+            assertEquals(2,projected.common().size());
+            assertTrue(projected.privateAnswers().isEmpty());
+        }
+        assertFalse(VariableSpendingQuestion.mayAsk(finalAnswers));
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,()->
+                AnalysisQuestionPolicy.restore(finalState,finalScope,questionContext(finalScope),rules,
+                        Map.of(),caps,finalRefs.evidenceIds(),budget,List.of())).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("공통 현금 금액 확정은 변동생활비 질문을 차단하되 공통 SKIP은 허용한다")
+    void variableQuestionOrderPreservesConfirmedCommonCash() throws Exception {
+        // 질문 순서 계약만 확인하는 합성 선택지/답변이다. 신규 독립 금융 기대값이 아니다.
+        var scope=new V5RequestAssembler.Scope(1,UUID.randomUUID(),2,OffsetDateTime.parse("2026-11-25T12:00:00+09:00"));
+        var choices=VariableSpendingQuestion.choices(calculator.calculate(input(historical(),0,0,1000000,List.of("e1"))),
+                0,1000000);
+        long max=policy().required("upperKrw").asLong();
+        assertEquals(2,choices.size());
+        var cashQuestion=V5RequestAssembler.object(cashProposal("common","analyze","global_constraint",
+                0L,100000L,List.of("e1")).response().get("payload"));
+        var questionId=cashQuestion.get("question_id");
+        for (Long amount:List.of(0L,100000L)) {
+            var confirmed=new V5InputProjection.ScopedAnswer(scope.runId().toString(),2,null,cashQuestion,
+                    row("question_id",questionId,"answer",amount));
+            assertFalse(VariableSpendingQuestion.mayAsk(List.of(confirmed)));
+            var blocked=prepared(scope,choices,List.of(confirmed),Set.of("e1"));
+            assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,()->
+                    AnalysisQuestionPolicy.accept(guard,blocked,blocked.analyze(),
+                            proposal("common","analyze",choices,max),"sync")).getErrorCode());
+        }
+        var skipped=new V5InputProjection.ScopedAnswer(scope.runId().toString(),2,null,cashQuestion,
+                row("question_id",questionId,"answer",null));
+        assertTrue(VariableSpendingQuestion.mayAsk(List.of(skipped)));
+        var allowed=prepared(scope,choices,List.of(skipped),Set.of("e1"));
+        assertEquals(VariableSpendingQuestion.TOPIC,AnalysisQuestionPolicy.accept(guard,allowed,allowed.analyze(),
+                proposal("common","analyze",choices,max),"sync").wireQuestion().get("context"));
+    }
+
+    private static Map<String,Object> questionContext(V5RequestAssembler.Scope scope) {
+        return row("run_id",scope.runId().toString(),"snapshot_id","test",
+                "revision",scope.dataVersion(),"data_version",scope.dataVersion(),
+                "contract_version","5.0.0-review","calculation_policy_version","test","score_policy_version","test",
+                "currency","KRW","rate_unit","DECIMAL_RATIO","tax_basis","UNKNOWN","timezone","Asia/Seoul",
+                "next_payday",30,"comparison_end_day",40);
+    }
+
+    private static V5ModelGateway.WireResult cashProposal(String role,String stage,String scope,long first,long second,
+                                                           List<String> evidence) {
+        return new V5ModelGateway.WireResult("req-cash",role,stage,row("type","QUESTION","payload",row(
+                "question_id","model-cash","context",AnalysisQuestionPolicy.TOPIC,"question","모의 현금 질문",
+                "scope",scope,"choices",List.of(row("label","첫 선택","value",first,"effect","모의 효과"),
+                        row("label","둘째 선택","value",second,"effect","모의 효과")),"evidence_ids",evidence)));
     }
 }

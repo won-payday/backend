@@ -49,14 +49,14 @@ class AnalysisWorkflow {
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
-                    Map<String,Long> optionalAccountCaps, CalculationPort calculationPort,DoojiReductionQuestion.Offer reduction) {
+                    Map<String,Long> optionalAccountCaps, CalculationPort calculationPort, DoojiReductionQuestion.Offer reduction) {
         Prepared {
             optionalAccountCaps = Map.copyOf(optionalAccountCaps);
         }
         Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                  Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
-                 Map<String,Long> optionalAccountCaps,CalculationPort calculationPort) {
-            this(scope,analyze,budget,rules,aliases,existingFunds,answers,optionalAccountCaps,calculationPort,null);
+                 Map<String,Long> optionalAccountCaps, CalculationPort calculationPort) {
+            this(scope, analyze, budget, rules, aliases, existingFunds, answers, optionalAccountCaps, calculationPort, null);
         }
         Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                  Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
@@ -108,6 +108,12 @@ class AnalysisWorkflow {
             else next.remove(pending.asker()+".prepare");
             return new Draft(syncId,version,asOf,validated,history,speeches,next,
                     commonAccepted && !pending.global());
+        }
+        Draft retryFailedCalculations() {
+            // 명시적 고객 재시도만 종료된 단계의 한도를 초기화한다. 미완료·완료 단계는 보존한다.
+            var next = new LinkedHashMap<>(calculations);
+            next.entrySet().removeIf(e -> e.getValue().blocked());
+            return new Draft(syncId,version,asOf,validated,history,speeches,next,commonAccepted);
         }
         @Override public String toString() { return "Draft[redacted]"; }
     }
@@ -186,7 +192,7 @@ class AnalysisWorkflow {
             var commonCall = callWithCalculations(input, common, invoke, checkLease,progress);
             var factResponse = commonCall.response();
             if ("QUESTION".equals(factResponse.response().get("type")))
-                throw new AnalysisQuestionState.Waiting(AnalysisQuestionPolicy.accept(guard, input, common, factResponse, draft.syncId()));
+                throw new AnalysisQuestionState.Waiting(acceptModelQuestion(input, common, factResponse, draft.syncId()));
             require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
             facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
             calculations=commonCall.calculations();
@@ -227,7 +233,7 @@ class AnalysisWorkflow {
                     proposal = responses.take().get();
                     if ("QUESTION".equals(proposal.response().get("type"))) {
                         var request = requests.get(proposal.role());
-                        questions.put(proposal.role(), AnalysisQuestionPolicy.accept(guard, input, request, proposal, draft.syncId()));
+                        questions.put(proposal.role(), acceptModelQuestion(input, request, proposal, draft.syncId()));
                         continue;
                     }
                     var local=DoojiReductionQuestion.selected(input,proposal.role());
@@ -260,6 +266,18 @@ class AnalysisWorkflow {
         return SEATS.stream().map(completed::get).toList();
     }
 
+    /** 모델이 제안한 질문의 의미 검증 실패는 고객 답변 오류가 아니라 재시도 가능한 AI 작업 실패다. */
+    private AnalysisQuestionState.Pending acceptModelQuestion(Prepared input, Request request, WireResult response,
+                                                              String syncId) {
+        try {
+            return AnalysisQuestionPolicy.accept(guard, input, request, response, syncId);
+        } catch (BusinessException e) {
+            if (e.getErrorCode() != ErrorCode.INVALID_ANSWER) throw e;
+            // 모델 원문·고객 답변·금액을 오류 메시지로 반사하지 않는다.
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI가 제안한 질문을 검증할 수 없습니다.");
+        }
+    }
+
     record CompletedCall(WireResult response, List<Map<String,Object>> calculations) {}
 
     /** 같은 run/version/role/stage에 서버 계산 결과를 누적하고 동일 프롬프트를 재호출한다. */
@@ -281,8 +299,11 @@ class AnalysisWorkflow {
             var port=roleLocal==null?input.calculationPort():roleLocal.port();
             if (port == null)
                 throw new IllegalStateException("서버 CALC 재개 경로 누락");
-            if (count >= MAX_CALC_STEPS)
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 요청 한도에 도달했습니다.");
+            if (count >= MAX_CALC_STEPS) {
+                // 한도에 도달한 작업은 작업권 교체만으로 재개되지 않는다.
+                progress.calculation(initial.key(),AnalysisCalcCheckpoint.capture(initial,results,seen,corrections,count,true));
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED, "추가 계산 요청 한도에 도달했습니다.");
+            }
             var step = port.calculate(request,response,results,seen,corrections);
             results = step.calculations();
             seen = step.seenSignatures();
@@ -291,7 +312,7 @@ class AnalysisWorkflow {
             // 서버 계산 결과/해시/횟수만 저장하고 모델 원문은 남기지 않는다.
             progress.calculation(initial.key(),AnalysisCalcCheckpoint.capture(initial,results,seen,corrections,count+1,blocked));
             if (blocked)
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "추가 계산 조건을 확인할 수 없습니다.");
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED, "추가 계산 조건을 확인할 수 없습니다.");
             request=withCalculations(input,initial,results);
         }
     }

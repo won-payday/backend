@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.Set;
@@ -83,8 +84,10 @@ public final class AnalysisRunDtos {
         }
 
         private static long integer(Object raw) {
-            if (!(raw instanceof Number n)) throw invalidAnswer();
-            try { return new BigDecimal(n.toString()).longValueExact(); }
+            // JSON 부동소수점 토큰은 정수처럼 보이거나 정밀도가 손실되어도 거절한다.
+            if (!(raw instanceof Integer || raw instanceof Long || raw instanceof BigInteger))
+                throw invalidAnswer();
+            try { return new BigDecimal(raw.toString()).longValueExact(); }
             catch (ArithmeticException | NumberFormatException e) { throw invalidAnswer(); }
         }
         private static BusinessException invalidAnswer() { return new BusinessException(ErrorCode.INVALID_ANSWER); }

@@ -315,6 +315,37 @@ class MockMydataPostgresIntegrationTest {
             assertEquals(29,result.nextPaydayOffset(),persona+" 실제 분석 입력의 다음 급여일");
             assertPreparedAmounts(persona,result.fact(),expected.required("mandatory").asLong(),
                     expected.required("discretionary").asLong(),expected.required("living").asLong());
+            // 정상 Seed는 고객별 세 완료 급여 주기의 변동생활비가 동일하다.
+            // 격리 소비계획 테스트와 구분하여 실제 급여일 규칙에서 질문 선택지가 없어야 한다.
+            var cash=(Map<?,?>)result.analyzePayload().get("cashflow");
+            assertEquals(List.of(),cash.get("variable_plan_choices"),
+                    persona+" 정상 Seed에 평균/최대 공통 소비계획 질문 없음");
+            assertTrue(result.preparePayloads().stream().allMatch(request->request.get("local_context")==null),
+                    persona+" 정상 Seed에서 두지 조건부 절감 시나리오 없음");
+            // P01은 같은 원금의 두 모의 견적이 있어도 만기일·최소 부분상환금 미확인으로
+            // 추가 상환 옵션을 생성할 수 없다. 원천 견적을 이용한 질문 제안도 서버에서 거절해야 한다.
+            if("P01".equals(persona)) {
+                assertEquals(1L,jdbc.queryForObject("""
+                        SELECT count(*) FROM loan WHERE user_id=? AND source_account_key='P01-L001'
+                        AND maturity_date IS NULL AND minimum_partial_repayment IS NULL
+                        """,Long.class,c.id()),"P01 정상 Seed의 미확인 대출 약정 보존");
+                var debt=(Map<?,?>)result.analyzePayload().get("debt");
+                var quotes=(List<?>)debt.get("quotes");
+                var comparable=quotes.stream().map(q->(Map<?,?>)q)
+                        .filter(q->q.get("principal_krw") instanceof Number p && p.longValue()==1_000_000L)
+                        .toList();
+                assertEquals(2,comparable.size(),"P01 동일 원금 모의 견적 두 건 보존");
+                assertEquals(Set.of(0L,6L),comparable.stream()
+                        .map(q->((Number)q.get("execution_day")).longValue())
+                        .collect(java.util.stream.Collectors.toSet()),"P01 견적 비교 날짜");
+                assertEquals(1L,comparable.stream().map(q->q.get("loan_ref")).distinct().count(),
+                        "P01 동일 대출 견적");
+                assertFalse(((List<?>)result.fact().get("options")).stream().map(o->(Map<?,?>)o)
+                        .anyMatch(o->"EXTRA_REPAYMENT".equals(o.get("purpose"))),"약정 미확인 추가 상환 옵션 금지");
+            }
+            var repaymentDays=com.won.payday.ai.service.FinancialPreparationProbe.repaymentQuestionDays(
+                    context,c.id(),deposit,expected.required("selected").asLong());
+            assertEquals(List.of(),repaymentDays,persona+" 정상 Seed의 위비 상환일 질문 차단");
         }
     }
 
@@ -430,7 +461,11 @@ class MockMydataPostgresIntegrationTest {
                 "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
         UUID id=UUID.fromString((String)session.get("runId"));
         var lease=analysisRuns.start(p01.id(),id,"variable-plan-start",new RunInput(0,1L)).lease();
-        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseVariableQuestion(context,analysisRuns,lease);
+        // 실제 검산을 저장한 뒤 같은 자료 버전에서 질문을 생성한다.
+        var checkpointed=com.won.payday.ai.service.FinancialPreparationProbe.saveCommonCalculation(context,analysisRuns,lease);
+        assertNotNull(checkpointed);
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,checkpointed));
+        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseVariableQuestion(context,analysisRuns,checkpointed);
         assertEquals("GLOBAL_CONSTRAINT",q.scope());
         assertEquals("COMMON",q.askedBy());
         assertEquals(2,q.choices().size());
@@ -450,8 +485,12 @@ class MockMydataPostgresIntegrationTest {
         var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"variable-plan-answer",
                 com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
         assertEquals(2L,accepted.lease().revision());
-        assertNull(analysisRuns.checkpoint(lease,null,null));
+        assertNull(analysisRuns.checkpoint(checkpointed,null,null));
+        assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,accepted.lease()),
+                "공통 소비계획 확정 시 이전 버전 CALC 체크포인트 폐기");
         var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        assertFalse(((List<?>)payload.get("calculation_results")).stream().map(v->(Map<?,?>)v)
+                .anyMatch(v->"checkpoint-test-cashflow".equals(v.get("request_id"))));
         // TODO: 기대값 팀 확인 필요 — 정책 예제와 정상 P01 기준을 조합한 격리 회귀 산술, #58 독립 기대값 별도.
         long changedLiving=Math.addExact(expected.required("living").asLong()-history.get(0).asLong(),
                 policy.required("upperKrw").asLong());
@@ -640,6 +679,20 @@ class MockMydataPostgresIntegrationTest {
         assertNull(analysisRuns.checkpoint(checkpointed,null,null));
         assertEquals(fixture.required("living").asLong(),
                 com.won.payday.ai.service.FinancialPreparationProbe.restoreCommonCalculation(context,analysisRuns,takeover));
+        // 종료된 CALC는 같은 접수 키 재전송으로 다시 시작되지 않는다. 새 고객 요청만 실패 단계를 초기화한다.
+        var terminal=com.won.payday.ai.service.FinancialPreparationProbe.markCommonCalculationBlocked(analysisRuns,takeover);
+        assertNotNull(terminal);
+        assertTrue(analysisRuns.stop(terminal,new Issue(ErrorCode.AI_CALL_FAILED.getCode(),"모의 CALC 실패",true),
+                AnalysisSessionStatus.FAILED));
+        var duplicate=analysisRuns.start(p01.id(),id,"question-calc-takeover",new RunInput(0,2L));
+        assertNull(duplicate.lease());
+        assertEquals("FAILED",duplicate.response().state());
+        var retried=analysisRuns.start(p01.id(),id,"question-calc-explicit-retry",new RunInput(0,2L)).lease();
+        assertNotNull(retried);
+        assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,retried));
+        assertEquals(1,((List<?>)com.won.payday.ai.service.FinancialPreparationProbe
+                .resumedPayload(context,analysisRuns,retried).get("common_answers")).size());
+        assertNull(analysisRuns.checkpoint(terminal,null,null));
         start(p01,consents,"question-new-sync");
         em.clear();
         assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));

@@ -130,6 +130,28 @@ class RoleAllocationQuestionTest {
     }
 
     @Test
+    @DisplayName("정상적인 선택 출금 한도 부족은 질문 불가지만 서버 불변식 오류는 전파한다")
+    void proofDoesNotSwallowServerInvariantFailure() {
+        var input=input(List.of());
+        var insufficient=new AnalysisWorkflow.Prepared(input.scope(),input.analyze(),input.budget(),input.rules(),
+                null,input.existingFunds(),List.of(),Map.of("account-1",99L));
+        assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,()->
+                ask(insufficient,"dooji",RoleAllocationQuestion.INVESTMENT,0,200,"local_preference")).getErrorCode());
+        // 실제 후보 검증기의 내부 불변식을 위반한다. 금액과 근거 ID는 그대로여서 매칭 자체는 성공한다.
+        var rules=input.rules().stream().map(rule->{
+            if(!rule.required() || !"LIVING_RESERVE".equals(rule.limits().category())) return rule;
+            var broken=new java.util.LinkedHashMap<>(rule.option());
+            broken.put("calculation_refs",List.of());
+            return new AnalysisCandidateVerifier.Rule(rule.limits(),broken,rule.required());
+        }).toList();
+        var corrupted=new AnalysisWorkflow.Prepared(input.scope(),input.analyze(),input.budget(),rules,
+                null,input.existingFunds(),List.of(),input.optionalAccountCaps());
+        var failure=assertThrows(IllegalStateException.class,()->
+                ask(corrupted,"dooji",RoleAllocationQuestion.INVESTMENT,0,200,"local_preference"));
+        assertEquals("검산 근거 누락",failure.getMessage());
+    }
+
+    @Test
     @DisplayName("위비 날짜 질문의 공개 금액은 null이고 서버 선택지의 실제 날짜/옵션을 재검증한다")
     void repaymentDateIsNotAnAmount() {
         var input=input(List.of());
@@ -147,10 +169,46 @@ class RoleAllocationQuestionTest {
                 ()->AnalysisQuestionPolicy.verifyPreference("wibee",invalid,answers)).getErrorCode());
         assertDoesNotThrow(()->AnalysisQuestionPolicy.verifyPreference("dooji",invalid,answers));
         assertEquals(10L,q.resolve(new AnswerInput(1,1L,AnswerType.OPTION,q.question().choices().getLast().optionId(),null,false)));
+        // 오늘(상대일 0)은 유효한 날짜 선택이지 미확인/null이 아니다.
+        assertEquals(0L,q.resolve(new AnswerInput(1,1L,AnswerType.OPTION,q.question().choices().getFirst().optionId(),null,false)));
         assertNull(q.resolve(new AnswerInput(1,1L,AnswerType.SKIP,null,null,false)));
+        assertThrows(BusinessException.class,()->q.resolve(new AnswerInput(1,1L,AnswerType.DIRECT_AMOUNT,null,10L,false)));
+        assertThrows(BusinessException.class,()->q.resolve(new AnswerInput(1,1L,AnswerType.OPTION,q.question().choices().getLast().optionId(),null,true)));
         assertThrows(BusinessException.class,()->q.resolve(new AnswerInput(1,1L,AnswerType.OPTION,"other",null,false)));
         var local=AnalysisQuestionPolicy.localContext("wibee",V5RequestAssembler.object(input.analyze().payload().get("context")),answers);
         assertTrue(schema.writeJson(local).contains("wait-loan"));
         assertNull(AnalysisQuestionPolicy.localContext("dooji",V5RequestAssembler.object(input.analyze().payload().get("context")),answers));
+        assertNull(AnalysisQuestionPolicy.localContext("wibee",V5RequestAssembler.object(input.analyze().payload().get("context")),answer(input,q,true)));
+    }
+
+    @Test
+    @DisplayName("위비 상환일 질문은 동일 원금 견적과 비용 비교 근거가 복원 시에도 있어야 한다")
+    void repaymentDateRequiresComparableQuotesOnRestore() {
+        var input=input(List.of());
+        var q=ask(input,"wibee",RoleAllocationQuestion.REPAYMENT_DAY,0,10,"local_preference");
+        var state=AnalysisQuestionState.empty().withPending(q).answered(q,10L,AnswerType.OPTION,"key",
+                new AnalysisRunState.Receipt("hash",1),false);
+        var json=JsonMapper.builder().build();
+        var restored=json.readValue(json.writeValueAsString(state),AnalysisQuestionState.class);
+        assertEquals(1,restore(input,restored).size());
+        var payload=input.analyze().payload();
+        var quotes=rows(V5RequestAssembler.object(payload.get("debt")).get("quotes"));
+        var calculations=rows(payload.get("calculation_results"));
+        // 같은 분석 버전에서 견적 하나 또는 비교 비용 근거가 없어지면 저장 답변도 재사용하지 않는다.
+        var changed=new java.util.LinkedHashMap<>(quotes.getLast());
+        changed.put("principal_krw",101L);
+        for(var altered:List.of(
+                row("debt",row("quotes",List.of(quotes.getFirst())),"calculation_results",calculations),
+                row("debt",row("quotes",List.of(quotes.getFirst(),changed)),"calculation_results",calculations),
+                row("debt",row("quotes",quotes),"calculation_results",List.of()))) {
+            var revised=new java.util.LinkedHashMap<>(payload);
+            revised.putAll(altered);
+            var req=new V5RequestAssembler.Request(input.analyze().key(),input.scope().runId().toString(),1,
+                    revised,input.analyze().evidenceIds());
+            var unavailable=new AnalysisWorkflow.Prepared(input.scope(),req,input.budget(),input.rules(),null,
+                    input.existingFunds(),List.of(),input.optionalAccountCaps());
+            assertThrows(BusinessException.class,()->ask(unavailable,"wibee",RoleAllocationQuestion.REPAYMENT_DAY,0,10,"local_preference"));
+            assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,()->restore(unavailable,restored)).getErrorCode());
+        }
     }
 }
