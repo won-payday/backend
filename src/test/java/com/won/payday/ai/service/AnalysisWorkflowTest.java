@@ -414,6 +414,74 @@ class AnalysisWorkflowTest {
         assertEquals(ErrorCode.INVALID_INPUT, failure.getErrorCode());
     }
 
+    @Test
+    @DisplayName("공통 현금 조건 확정 후 위비의 중복 개인 질문은 재시도 가능한 FAILED로 저장한다")
+    void rejectedPrivateModelQuestionIsRetryableWorkFailure() throws Exception {
+        var input=withConfirmedGlobalCash();
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(com.won.payday.ai.prompt.V5PromptRegistry.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var model=mock(V5ModelGateway.class);
+        var lease=new AnalysisRunStore.Lease(input.scope().authenticatedUserId(),input.scope().runId(),
+                input.scope().dataVersion(),1,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,1,input.budget(),UUID.randomUUID(),null,null);
+        var start=new com.won.payday.ai.dto.AnalysisRunDtos.RunInput(0,input.scope().dataVersion());
+        when(store.start(lease.owner(),lease.id(),"key",start)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.work(lease)).thenReturn(work);
+        when(store.checkpoint(eq(lease),isNull(),any(AnalysisWorkflow.Draft.class))).thenReturn(lease);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        var questioned=new ConcurrentLinkedQueue<String>();
+        when(model.invoke(anyString(),anyString(),anyLong(),anyMap(),anySet())).thenAnswer(invocation->{
+            var request=new V5RequestAssembler.Request(invocation.getArgument(0),invocation.getArgument(1),
+                    invocation.<Long>getArgument(2),invocation.getArgument(3),invocation.getArgument(4));
+            if ("wibee.prepare".equals(request.key())) {
+                questioned.add(request.key());
+                return repeatedCashQuestion("wibee","prepare","local_preference");
+            }
+            return reply(request,false);
+        });
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(lease.owner(),lease.id(),"key",start);
+        assertEquals(List.of("wibee.prepare"),List.copyOf(questioned));
+        var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
+        verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
+        assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());
+        assertTrue(issue.getValue().retryable());
+        verify(store,never()).pauseQuestion(any(),any(),any(),any());
+        verify(store,never()).publish(any(),any(),any(),any());
+    }
+
+    @Test
+    @DisplayName("이미 확정한 공통 질문을 모델이 반복하면 고객 답변 오류가 아닌 AI 실패로 종료한다")
+    void rejectedCommonModelQuestionIsRetryableWorkFailure() throws Exception {
+        var input=withConfirmedGlobalCash();
+        var failure=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,
+                r->repeatedCashQuestion("common","analyze","global_constraint"),()->{},ignored->{}));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+    }
+
+    private AnalysisWorkflow.Prepared withConfirmedGlobalCash() throws Exception {
+        var original=prepared();
+        // 필수 배정만 있는 합성 fixture로 0원 추가 현금을 이미 확정한 경계를 검증한다.
+        String id="q-extra-cash-global-test";
+        var question=row("question_id",id,"context",AnalysisQuestionPolicy.TOPIC,"question","추가 현금 선택",
+                "scope","global_constraint","choices",List.of(
+                        row("label","0원","value",0,"effect","추가 현금 없음"),
+                        row("label","1원","value",1,"effect","추가 현금 확보")),"evidence_ids",List.of("e1"));
+        var answer=new V5InputProjection.ScopedAnswer(original.scope().runId().toString(),original.scope().dataVersion(),
+                null,question,row("question_id",id,"answer",0));
+        return new AnalysisWorkflow.Prepared(original.scope(),original.analyze(),original.budget(),original.rules(),
+                original.aliases(),original.existingFunds(),List.of(answer),original.optionalAccountCaps(),original.calculationPort());
+    }
+
+    private WireResult repeatedCashQuestion(String role,String stage,String scope) {
+        return new WireResult("req-repeat-question",role,stage,row("type","QUESTION","payload",row(
+                "question_id","model-question","context",AnalysisQuestionPolicy.TOPIC,"question","다시 현금 선택",
+                "scope",scope,"choices",List.of(
+                        row("label","0원","value",0,"effect","추가 현금 없음"),
+                        row("label","1원","value",1,"effect","추가 현금 확보")),"evidence_ids",List.of("e1"))));
+    }
+
     private AnalysisWorkflow.Prepared withCalculationPort() throws Exception {
         var original = prepared();
         var payload = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/analyze-input.json")

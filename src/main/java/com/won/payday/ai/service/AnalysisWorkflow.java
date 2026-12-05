@@ -118,7 +118,7 @@ class AnalysisWorkflow {
         var commonCall = callWithCalculations(input, common, invoke, checkLease);
         var factResponse = commonCall.response();
         if ("QUESTION".equals(factResponse.response().get("type")))
-            throw new AnalysisQuestionState.Waiting(AnalysisQuestionPolicy.accept(guard, input, common, factResponse, draft.syncId()));
+            throw new AnalysisQuestionState.Waiting(acceptModelQuestion(input, common, factResponse, draft.syncId()));
         require("FACT_PACK".equals(factResponse.response().get("type")), "공통 자료 생성 미완료");
         var facts = guard.validateFactPack(factResponse.response(), serverFacts, common.evidenceIds());
 
@@ -154,7 +154,7 @@ class AnalysisWorkflow {
                     proposal = responses.take().get();
                     if ("QUESTION".equals(proposal.response().get("type"))) {
                         var request = requests.get(proposal.role());
-                        questions.put(proposal.role(), AnalysisQuestionPolicy.accept(guard, input, request, proposal, draft.syncId()));
+                        questions.put(proposal.role(), acceptModelQuestion(input, request, proposal, draft.syncId()));
                         continue;
                     }
                     candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
@@ -181,6 +181,18 @@ class AnalysisWorkflow {
             throw new AnalysisQuestionState.Waiting(questions.get(role));
         if (failed != null) throw failed;
         return SEATS.stream().map(completed::get).toList();
+    }
+
+    /** 모델이 제안한 질문의 의미 검증 실패는 고객 답변 오류가 아니라 재시도 가능한 AI 작업 실패다. */
+    private AnalysisQuestionState.Pending acceptModelQuestion(Prepared input, Request request, WireResult response,
+                                                              String syncId) {
+        try {
+            return AnalysisQuestionPolicy.accept(guard, input, request, response, syncId);
+        } catch (BusinessException e) {
+            if (e.getErrorCode() != ErrorCode.INVALID_ANSWER) throw e;
+            // 모델 원문·고객 답변·금액을 오류 메시지로 반사하지 않는다.
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI가 제안한 질문을 검증할 수 없습니다.");
+        }
     }
 
     record CompletedCall(WireResult response, List<Map<String,Object>> calculations) {}

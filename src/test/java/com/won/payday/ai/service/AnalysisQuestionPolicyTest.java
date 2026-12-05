@@ -111,6 +111,64 @@ class AnalysisQuestionPolicyTest {
     }
 
     @Test
+    @DisplayName("공통 추가 현금 확정 후 개인 질문은 차단하고 공통 SKIP 후에는 개인 질문을 허용한다")
+    void confirmedCommonCashSuppressesPrivateQuestionButSkipAllowsIt() {
+        var original=input(List.of());
+        var global=AnalysisQuestionPolicy.accept(guard,original,original.analyze(),
+                proposal("common","analyze","global_constraint",AnalysisQuestionPolicy.TOPIC,200,100),"sync");
+        var request=new V5RequestAssembler.Request("wibee.prepare",original.scope().runId().toString(),1,
+                original.analyze().payload(),original.analyze().evidenceIds());
+        var modelQuestion=proposal("wibee","prepare","local_preference",AnalysisQuestionPolicy.TOPIC,200,100);
+        for (Long amount : java.util.Arrays.asList(100L,0L,null)) {
+            var answer=new V5InputProjection.ScopedAnswer(original.scope().runId().toString(),1,null,
+                    global.wireQuestion(),row("question_id",global.question().questionId(),"answer",amount),
+                    amount!=null && amount==0L?Set.of(0L):Set.of());
+            var answered=new AnalysisWorkflow.Prepared(original.scope(),original.analyze(),original.budget(),
+                    original.rules(),null,original.existingFunds(),List.of(answer),original.optionalAccountCaps());
+            if (amount==null) {
+                assertDoesNotThrow(()->AnalysisQuestionPolicy.accept(guard,answered,request,modelQuestion,"sync"));
+            } else {
+                assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,()->
+                        AnalysisQuestionPolicy.accept(guard,answered,request,modelQuestion,"sync")).getErrorCode());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("JSON 소수·지수 표기 금액과 소수 버전은 정수 값으로 반올림되어도 422로 거절한다")
+    @SuppressWarnings("unchecked")
+    void rejectsFloatingPointJsonTokens() throws Exception {
+        var mapper=JsonMapper.builder().build();
+        String template="""
+                {"revision":1,"factPackVersion":null,"answerType":"DIRECT_AMOUNT",
+                 "globalApplicationConfirmed":true,"amountKrw":%s}
+                """;
+        for (String token : List.of("100000.0","100000.00000000000001","100000.5","1e5")) {
+            Map<String,Object> body=(Map<String,Object>)mapper.readValue(template.formatted(token),Map.class);
+            var failure=assertThrows(BusinessException.class,()->AnswerInput.fromJson(body),token);
+            assertEquals(ErrorCode.INVALID_ANSWER,failure.getErrorCode(),token);
+            assertEquals(422,failure.getErrorCode().getStatus().value(),token);
+        }
+        Map<String,Object> whole=(Map<String,Object>)mapper.readValue(template.formatted("100000"),Map.class);
+        assertEquals(100000L,AnswerInput.fromJson(whole).amountKrw());
+        whole.put("amountKrw",100000L);
+        assertEquals(100000L,AnswerInput.fromJson(whole).amountKrw());
+        whole.put("amountKrw",new java.math.BigInteger("100000"));
+        assertEquals(100000L,AnswerInput.fromJson(whole).amountKrw());
+        whole.put("amountKrw",new java.math.BigInteger("9223372036854775808"));
+        assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,
+                ()->AnswerInput.fromJson(whole)).getErrorCode());
+        whole.put("amountKrw",100000);
+        whole.put("revision",1.0);
+        assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,
+                ()->AnswerInput.fromJson(whole)).getErrorCode());
+        whole.put("revision",1);
+        whole.put("factPackVersion",1.0);
+        assertEquals(ErrorCode.INVALID_ANSWER,assertThrows(BusinessException.class,
+                ()->AnswerInput.fromJson(whole)).getErrorCode());
+    }
+
+    @Test
     @DisplayName("조건부 REST 답변 키의 null 혼합·누락과 잘못된 직접 금액을 차단한다")
     void strictRestAnswerShape() {
         var body=row("revision",1,"factPackVersion",null,"answerType","SKIP","globalApplicationConfirmed",false);
