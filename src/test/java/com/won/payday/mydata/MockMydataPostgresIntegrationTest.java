@@ -430,7 +430,11 @@ class MockMydataPostgresIntegrationTest {
                 "salaryId",salary.required("salaryTransactionKey").asText(),"principalKrw",selected),201));
         UUID id=UUID.fromString((String)session.get("runId"));
         var lease=analysisRuns.start(p01.id(),id,"variable-plan-start",new RunInput(0,1L)).lease();
-        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseVariableQuestion(context,analysisRuns,lease);
+        // 실제 검산을 저장한 뒤 같은 자료 버전에서 질문을 생성한다.
+        var checkpointed=com.won.payday.ai.service.FinancialPreparationProbe.saveCommonCalculation(context,analysisRuns,lease);
+        assertNotNull(checkpointed);
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,checkpointed));
+        var q=com.won.payday.ai.service.FinancialPreparationProbe.pauseVariableQuestion(context,analysisRuns,checkpointed);
         assertEquals("GLOBAL_CONSTRAINT",q.scope());
         assertEquals("COMMON",q.askedBy());
         assertEquals(2,q.choices().size());
@@ -450,8 +454,12 @@ class MockMydataPostgresIntegrationTest {
         var accepted=analysisRuns.answer(p01.id(),id,q.questionId(),"variable-plan-answer",
                 com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput.fromJson(answer));
         assertEquals(2L,accepted.lease().revision());
-        assertNull(analysisRuns.checkpoint(lease,null,null));
+        assertNull(analysisRuns.checkpoint(checkpointed,null,null));
+        assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,accepted.lease()),
+                "공통 소비계획 확정 시 이전 버전 CALC 체크포인트 폐기");
         var payload=com.won.payday.ai.service.FinancialPreparationProbe.resumedPayload(context,analysisRuns,accepted.lease());
+        assertFalse(((List<?>)payload.get("calculation_results")).stream().map(v->(Map<?,?>)v)
+                .anyMatch(v->"checkpoint-test-cashflow".equals(v.get("request_id"))));
         // TODO: 기대값 팀 확인 필요 — 정책 예제와 정상 P01 기준을 조합한 격리 회귀 산술, #58 독립 기대값 별도.
         long changedLiving=Math.addExact(expected.required("living").asLong()-history.get(0).asLong(),
                 policy.required("upperKrw").asLong());
@@ -548,6 +556,20 @@ class MockMydataPostgresIntegrationTest {
         assertNull(analysisRuns.checkpoint(checkpointed,null,null));
         assertEquals(fixture.required("living").asLong(),
                 com.won.payday.ai.service.FinancialPreparationProbe.restoreCommonCalculation(context,analysisRuns,takeover));
+        // 종료된 CALC는 같은 접수 키 재전송으로 다시 시작되지 않는다. 새 고객 요청만 실패 단계를 초기화한다.
+        var terminal=com.won.payday.ai.service.FinancialPreparationProbe.markCommonCalculationBlocked(analysisRuns,takeover);
+        assertNotNull(terminal);
+        assertTrue(analysisRuns.stop(terminal,new Issue(ErrorCode.AI_CALL_FAILED.getCode(),"모의 CALC 실패",true),
+                AnalysisSessionStatus.FAILED));
+        var duplicate=analysisRuns.start(p01.id(),id,"question-calc-takeover",new RunInput(0,2L));
+        assertNull(duplicate.lease());
+        assertEquals("FAILED",duplicate.response().state());
+        var retried=analysisRuns.start(p01.id(),id,"question-calc-explicit-retry",new RunInput(0,2L)).lease();
+        assertNotNull(retried);
+        assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,retried));
+        assertEquals(1,((List<?>)com.won.payday.ai.service.FinancialPreparationProbe
+                .resumedPayload(context,analysisRuns,retried).get("common_answers")).size());
+        assertNull(analysisRuns.checkpoint(terminal,null,null));
         start(p01,consents,"question-new-sync");
         em.clear();
         assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));
