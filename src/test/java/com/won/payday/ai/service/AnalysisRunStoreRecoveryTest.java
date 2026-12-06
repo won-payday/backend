@@ -106,21 +106,25 @@ class AnalysisRunStoreRecoveryTest {
         entity.setSessionData(JSON.writeValueAsString(state.withMeeting(saved,state.meeting())));
         when(sessions.findOwnedById(entity.getId(),1L)).thenReturn(Optional.of(entity));
         when(jdbc.queryForObject(startsWith("SELECT EXISTS"),eq(Boolean.class),eq(1L),eq(42L),
-                eq(SOURCE),eq(deadline),any(OffsetDateTime.class))).thenReturn(true);
+                argThat((OffsetDateTime t)->t!=null && SOURCE.isEqual(t)),
+                argThat((OffsetDateTime t)->t!=null && deadline.isEqual(t)),any(OffsetDateTime.class))).thenReturn(true);
         assertTrue(store.freshQuotes(entity,saved,deadline.minusNanos(1000)));
         assertFalse(store.freshQuotes(entity,saved,deadline));
         assertFalse(store.freshQuotes(entity,saved,deadline.plusNanos(1000)));
         var legacy=new V5References.Saved(1L,entity.getId(),1L,SOURCE,saved.aliases());
         assertFalse(store.freshQuotes(entity,legacy,NOW));
         assertTrue(store.freshQuotes(entity,new V5References(1L,entity.getId(),1L,SOURCE).save(),NOW));
-        var lease=new AnalysisRunStore.Lease(1L,entity.getId(),1L,entity.getLockVersion(),entity.getWorkToken());
+        org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+        var lease=new AnalysisRunStore.Lease(1L,entity.getId(),1L,0L,entity.getWorkToken());
         assertEquals("RUNNING",store.get(1L,entity.getId()).state());
         assertNotNull(store.work(lease));
         when(jdbc.queryForObject(startsWith("SELECT EXISTS"),eq(Boolean.class),eq(1L),eq(42L),
-                eq(SOURCE),eq(deadline),any(OffsetDateTime.class))).thenReturn(false);
+                argThat((OffsetDateTime t)->t!=null && SOURCE.isEqual(t)),
+                argThat((OffsetDateTime t)->t!=null && deadline.isEqual(t)),any(OffsetDateTime.class))).thenReturn(false);
         assertFalse(store.freshQuotes(entity,saved,NOW));
         when(jdbc.queryForObject(startsWith("SELECT EXISTS"),eq(Boolean.class),eq(1L),eq(42L),
-                eq(SOURCE),eq(deadline),any(OffsetDateTime.class))).thenReturn(true);
+                argThat((OffsetDateTime t)->t!=null && SOURCE.isEqual(t)),
+                argThat((OffsetDateTime t)->t!=null && deadline.isEqual(t)),any(OffsetDateTime.class))).thenReturn(true);
         when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
                 .thenReturn(deadline);
         var expires=entity.getExpiresAt();
