@@ -363,15 +363,32 @@ public final class FinancialPreparationProbe {
 
     /** 실제 검산 원천과 기존 회의 작업을 이용하며 외부 모델은 호출하지 않는다. */
     public static void publishForSelection(ApplicationContext context, AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        publishForSelection(context,store,lease,false);
+    }
+
+    /** 시연일의 검증된 직접 증권 입금 후보를 사용한다. 합성 모델 응답이며 원천 및 기대값은 그대로 유지한다. */
+    public static void publishForSelectionWithDirectInvestment(ApplicationContext context, AnalysisRunStore store,
+            AnalysisRunStore.Lease lease) {
+        publishForSelection(context,store,lease,true);
+    }
+
+    private static void publishForSelection(ApplicationContext context, AnalysisRunStore store,
+            AnalysisRunStore.Lease lease,boolean directInvestment) {
         var work=java.util.Objects.requireNonNull(store.work(lease));
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
         var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var investment=directInvestment?input.rules().stream()
+                .filter(r->!r.required() && r.limits()!=null && "SECURITIES_DEPOSIT".equals(r.limits().category())
+                        && r.option().get("obligation_ref")==null
+                        && java.util.Objects.equals(r.limits().executionDay(),0L)
+                        && r.limits().minKrw()==r.limits().maxKrw() && r.limits().maxKrw()>0)
+                .findFirst().orElseThrow(()->new AssertionError("검증된 당일 직접 증권 입금 후보 필요")):null;
         var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
         var result=context.getBean(AnalysisWorkflow.class).run(input,loaded.syncId(),work.meeting(),request -> {
             String[] key=request.key().split("\\.");
             if ("analyze".equals(key[1])) return new V5ModelGateway.WireResult("common","common","analyze",
                     V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
-            if ("prepare".equals(key[1])) return testPlan(input,key[0],null);
+            if ("prepare".equals(key[1])) return testPlan(input,key[0],"dooji".equals(key[0])?investment:null);
             if ("open".equals(key[1])) return new V5ModelGateway.WireResult("opening",key[0],"open",
                     V5ReservationProjection.row("text","검산용 발표","responds_to",null,"evidence_ids",List.of()));
             throw new AssertionError("불필요한 모델 단계");
@@ -545,6 +562,18 @@ public final class FinancialPreparationProbe {
         org.junit.jupiter.api.Assertions.assertEquals(List.of(),result.get("effects"));
         var wrong=input.calculationPort().calculate(request,calc.apply(168L),previous,java.util.Set.of(),2).calculation();
         org.junit.jupiter.api.Assertions.assertEquals("REJECTED",wrong.get("status"),"모델이 공통 비교 종료일을 변경할 수 없음");
+        var today=input.scope().asOf().atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul")).toLocalDate();
+        long futureMonth=java.time.temporal.ChronoUnit.DAYS.between(today,today.plusMonths(1).withDayOfMonth(1));
+        org.junit.jupiter.api.Assertions.assertTrue(futureMonth<end,"다음 달 첫날도 급여 주기 내");
+        var capacity=new V5ModelGateway.WireResult("dated-next-month-capacity","common","analyze",
+                V5ReservationProjection.row("type","CALC","payload",V5ReservationProjection.row(
+                        "operation","SAVING_CAPACITY","inputs",V5ReservationProjection.row(
+                                "target_ref",contract.get("contract_ref"),"execution_day",futureMonth),
+                        "evidence_ids",evidence)));
+        var nextMonth=input.calculationPort().calculate(request,capacity,previous,java.util.Set.of(),2).calculation();
+        org.junit.jupiter.api.Assertions.assertEquals("UNKNOWN",nextMonth.get("status"));
+        org.junit.jupiter.api.Assertions.assertNull(nextMonth.get("amount_krw"));
+        org.junit.jupiter.api.Assertions.assertNull(nextMonth.get("option"));
     }
 
     public static Result inspect(ApplicationContext context, long owner, long deposit, long principal) {

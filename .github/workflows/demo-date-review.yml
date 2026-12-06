@@ -110,7 +110,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*DemoDatePostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          assert len(cases) == 2 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
       - name: Prepare and restore-check isolated dated backup

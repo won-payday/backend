@@ -5,6 +5,7 @@ import com.won.payday.dashboard.dto.DashboardDtos.QuoteView;
 import com.won.payday.global.domain.WonAmount;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import java.math.BigInteger;
 import java.time.OffsetDateTime;
 import java.util.*;
 
@@ -48,10 +49,10 @@ public final class ApprovalDtos {
         @Override public String toString() { return "ExecutionCheckData[redacted]"; }
     }
     private static long integer(Object value,long max) {
-        if (!(value instanceof Integer || value instanceof Long || value instanceof java.math.BigInteger
+        if (!(value instanceof Integer || value instanceof Long || value instanceof BigInteger
                 || value instanceof Short || value instanceof Byte)) throw invalid();
         try {
-            long n=new java.math.BigInteger(value.toString()).longValueExact();
+            long n=new BigInteger(value.toString()).longValueExact();
             if(n<1 || n>max)throw invalid();
             return n;
         } catch (ArithmeticException e) { throw invalid(); }

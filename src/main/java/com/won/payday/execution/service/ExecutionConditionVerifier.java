@@ -96,6 +96,9 @@ public class ExecutionConditionVerifier {
                 capacity=quote.totalDebitKrw();
             }
             case SAVING_DEPOSIT -> {
+                // 분석의 V5SavingInvestmentAnalysis.capacity/admissibleOptional과 같은 보수적 경계.
+                // 미래 월 추가납입 및 미확인 FREE 후반부 한도는 정상 후보가 아니므로 승인에서 허용하지 않는다.
+                // 기존 기관 자동납입은 KEEP이며 이 직접 실행 분기를 호출하지 않는다.
                 var s=savings.findOwnedById(item.getSavingsContractId(),owner).orElseThrow(ExecutionConditionVerifier::unavailable);
                 if(s.getStatus()!=ContractStatus.ACTIVE || s.getAccumulationType()!=AccumulationType.FLEXIBLE
                         || s.getProductType()!=SavingsProductType.SAVINGS || !Objects.equals(s.getPaymentAccountId(),account.getId())

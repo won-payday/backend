@@ -4,6 +4,7 @@ import com.won.payday.execution.domain.ExecutionCheck;
 import java.util.UUID;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,11 +17,11 @@ public interface ExecutionCheckRepository extends JpaRepository<ExecutionCheck, 
     @Query("select e from ExecutionCheck e where e.id = :id and e.planRef.userId = :userId")
     Optional<ExecutionCheck> findOwnedById(@Param("id") UUID id, @Param("userId") Long userId);
 
-    @org.springframework.data.jpa.repository.Modifying(flushAutomatically=true)
+    @Modifying(flushAutomatically=true)
     @Query("delete from ExecutionCheck e where e.planId in (select p.id from AllocationPlan p where p.id=:planId and p.userId=:owner)")
     int deleteOwnedForPlan(@Param("owner") long owner,@Param("planId") long planId);
 
-    @org.springframework.data.jpa.repository.Modifying(flushAutomatically=true)
+    @Modifying(flushAutomatically=true)
     @Query("delete from ExecutionCheck e where e.itemId=:itemId and e.planId in (select p.id from AllocationPlan p where p.id=:planId and p.userId=:owner)")
     int deleteOwnedForItem(@Param("owner") long owner,@Param("planId") long planId,@Param("itemId") long itemId);
 }
