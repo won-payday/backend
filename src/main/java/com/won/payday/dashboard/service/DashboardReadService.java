@@ -226,12 +226,13 @@ public class DashboardReadService {
         var ownTransactions = transactions.findOwnedByIds(owner, transactionIds).stream()
                 .collect(Collectors.toMap(BankTransaction::getId, t -> t));
         var rows = new ArrayList<HistoryRow>();
+        var seenTransactions = new HashSet<Long>();
         for (var plan : page) {
             var salary = ownTransactions.get(plan.getDepositTxnId());
             if (salary == null || salary.getSourceRowKey() == null || !WonAmount.isValid(plan.getPrincipalAmount())
                     || plan.getPrincipalAmount() <= 0) throw conflict();
             long actual = 0;
-            var seenTransactions = new HashSet<Long>();
+            var succeededByItem = new java.util.HashMap<Long, Long>();
             for (var execution : executionsByPlan.getOrDefault(plan.getId(), List.of())) {
                 var item = ownItems.get(execution.getItemId());
                 if (item == null || !Objects.equals(item.getPlanId(), plan.getId())
@@ -241,9 +242,16 @@ public class DashboardReadService {
                     throw conflict();
                 // 현재 업무 버전의 성공액만 합산. 과거 실행은 상세 증빙에서 별도 제공한다.
                 if (!Objects.equals(execution.getPlanVersion(), plan.getPlanVersion())) continue;
-                if (execution.getMockTransactionId() != null
-                        && (!ownTransactions.containsKey(execution.getMockTransactionId())
-                        || !seenTransactions.add(execution.getMockTransactionId()))) throw conflict();
+                var debit = ownTransactions.get(execution.getMockTransactionId());
+                if (debit == null || debit.getDirection() != TransactionDirection.OUT
+                        || debit.getDedupStatus() != DedupStatus.CONFIRMED || debit.getReversalOfId() != null
+                        || !Objects.equals(debit.getAccountId(), item.getPaymentAccountId())
+                        || !Objects.equals(debit.getAmount(), execution.getExecutedAmount())
+                        || transactions.hasRelatedReversal(owner, execution.getMockTransactionId())
+                        || !seenTransactions.add(execution.getMockTransactionId())) throw conflict();
+                long itemTotal = add(succeededByItem.getOrDefault(item.getId(), 0L), execution.getExecutedAmount());
+                if (!WonAmount.isValid(item.getPlannedAmount()) || itemTotal > item.getPlannedAmount()) throw conflict();
+                succeededByItem.put(item.getId(), itemTotal);
                 actual = add(actual, execution.getExecutedAmount());
             }
             if (actual > plan.getPrincipalAmount()) throw conflict();

@@ -30,7 +30,8 @@ final class LivingBudgetProjection {
                 || plan.getThisPayday() == null || plan.getNextPayday() == null || asOf == null) return Amounts.unknown();
         var cutoff = plan.getAppliedSourceAsOf();
         LocalDate first = plan.getThisPayday(), end = plan.getNextPayday(), today = day(asOf);
-        if (cutoff.isAfter(asOf) || !inCycle(day(cutoff), first, end) || !inCycle(today, first, end))
+        if (cutoff.isAfter(asOf) || !inCycle(day(cutoff), first, end) || !inCycle(today, first, end)
+                || end.isAfter(first.plusMonths(2)))
             return Amounts.unknown();
         var living = items.stream().filter(i -> Objects.equals(i.getPlanVersion(), plan.getPlanVersion())
                 && i.getPurpose() == AllocationPurpose.LIVING_RESERVE).toList();

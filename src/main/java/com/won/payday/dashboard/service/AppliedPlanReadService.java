@@ -26,12 +26,14 @@ import com.won.payday.transaction.domain.BankTransaction;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Decision;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +55,7 @@ public class AppliedPlanReadService {
     private final PlannedCashflowRepository flows;
     private final LoanRepaymentQuoteRepository quotes;
     private final MockMydataService mydata;
+    private final JdbcTemplate jdbc;
 
     private record Stored(AllocationPlan plan, List<AllocationItem> current, Map<Long, AllocationItem> byId,
                           List<AllocationExecution> receipts, Map<Long, Long> succeeded, Set<Long> pending,
@@ -87,6 +90,8 @@ public class AppliedPlanReadService {
                 i.getPurpose() == AllocationPurpose.EXTRA_REPAYMENT && active(state, i));
         // 기존 영구 기록과 달리 최신 견적은 유효한 금융 조회 근거가 필요하다.
         VerifiedSync proof = needsQuote ? mydata.findVerifiedSync(owner).orElse(null) : null;
+        OffsetDateTime actualNow = proof == null ? null : jdbc.queryForObject("SELECT clock_timestamp()",
+                (rs, n) -> rs.getObject(1, OffsetDateTime.class));
         var lines = new ArrayList<Line>();
         var approvalQuotes = new ArrayList<ApprovalQuote>();
         for (var item : state.current()) {
@@ -99,7 +104,7 @@ public class AppliedPlanReadService {
                 if (!Objects.equals(original.getLoanId(), item.getLoanId())) throw conflict();
                 quoteRef = AllocationPlanReference.quote(owner, original);
                 if (item.getPurpose() == AllocationPurpose.EXTRA_REPAYMENT && direct && active(state, item)) {
-                    var view = currentQuote(owner, item, original, state, proof);
+                    var view = currentQuote(owner, item, original, state, proof, actualNow);
                     quoteRef = view.quoteRef();
                     certainty = view.certainty();
                     approvalQuotes.add(new ApprovalQuote(AllocationPlanReference.line(owner, item.getId()), view));
@@ -307,7 +312,10 @@ public class AppliedPlanReadService {
                             || (e.getStatus() == ExecutionStatus.EXECUTED && !Objects.equals(e.getExecutedAmount(), e.getRequestedAmount()))
                             || (e.getStatus() == ExecutionStatus.PARTIALLY_EXECUTED && e.getExecutedAmount() >= e.getRequestedAmount()))
                         throw conflict();
-                    if (e.getExecutionKind() == ExecutionKind.OBSERVED_SETTLEMENT && e.getMockTransactionId() == null) throw conflict();
+                    if (e.getMockTransactionId() == null) {
+                        if (calendarMonth != null) throw unavailable();
+                        throw conflict();
+                    }
                     LocalDate day = receiptDate(e, ownedTx);
                     if (day == null) throw conflict();
                     receiptDates.put(e.getId(), day);
@@ -315,7 +323,8 @@ public class AppliedPlanReadService {
                         var txn = ownedTx.get(e.getMockTransactionId());
                         // 상세/홈은 기존 엄격한 원천 대조를 유지한다. 캘린더의 당월
                         // 출금은 검증된 snapshot 단계에서 확인하여 미확인 시 503으로 구분한다.
-                        if (calendarMonth == null && !matchesDebit(txn, i, e)) throw conflict();
+                        if (calendarMonth == null && (!matchesDebit(txn, i, e)
+                                || transactions.hasRelatedReversal(owner, e.getMockTransactionId()))) throw conflict();
                         if (calendarMonth != null && !inMonth(day, calendarMonth)
                                 && !matchesDebit(txn, i, e)) throw unavailable();
                         if (!seenTransactions.add(e.getMockTransactionId())) throw conflict();
@@ -388,7 +397,8 @@ public class AppliedPlanReadService {
                 && i.getStatus() != ItemStatus.EXECUTED && remaining > 0;
     }
 
-    private QuoteView currentQuote(long owner, AllocationItem item, LoanRepaymentQuote original, Stored state, VerifiedSync proof) {
+    private QuoteView currentQuote(long owner, AllocationItem item, LoanRepaymentQuote original, Stored state, VerifiedSync proof,
+                                   OffsetDateTime actualNow) {
         if (!positive(original.getPrincipalAmount()) || original.getExecutionDate() == null
                 || !"MOCK_BANK".equals(original.getQuoteSource())) throw conflict();
         var originalView = new QuoteView(AllocationPlanReference.quote(owner, original), original.getPrincipalAmount(),
@@ -414,9 +424,17 @@ public class AppliedPlanReadService {
                 original.getPrincipalAmount(), proof.sourceAsOf(), state.remaining(item), WonAmount.MAX_KRW);
         if (!Boolean.TRUE.equals(assessed.feasible()) || assessed.quote() == null) return originalView;
         var q = assessed.quote();
+        if (!quoteCurrentlyValid(q.asOf(), q.validUntil(), q.executionDate(), actualNow)) return originalView;
         return new QuoteView(q.ref(), q.principal(), q.fee(), q.settlementInterest(), q.otherCost(),
                 assessed.totalDebit(), q.executionDate(), q.validUntil(), "MOCK_BANK",
                 assessed.quoteUsableNow() ? Certainty.CONFIRMED : Certainty.CONDITIONAL);
+    }
+
+    // 금융 원천 시계와 실제 서버의 견적 만료 시계는 별개다.
+    static boolean quoteCurrentlyValid(OffsetDateTime issued, OffsetDateTime expires, LocalDate date, OffsetDateTime actualNow) {
+        return issued != null && expires != null && date != null && actualNow != null
+                && !issued.isAfter(actualNow) && actualNow.isBefore(expires)
+                && !date.isBefore(actualNow.atZoneSameInstant(KST).toLocalDate());
     }
 
     private static Receipt receipt(long owner, Stored state, AllocationExecution e) {

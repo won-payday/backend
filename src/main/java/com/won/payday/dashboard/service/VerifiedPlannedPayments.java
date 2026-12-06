@@ -44,13 +44,14 @@ final class VerifiedPlannedPayments {
     }
 
     /** 단순 같은 날/금액은 지급 확정 근거가 아니다. 충돌 후보가 있으면 예정액을 합산하지 않는다. */
-    boolean possibleUnlinked(PlannedCashflow f, Set<Long> linkedBankIds) {
+    boolean possibleUnlinked(PlannedCashflow f, Set<Long> linkedBankIds, Long balance) {
         return bank.values().stream().anyMatch(t -> !linkedBankIds.contains(t.getId())
                 && t.getDedupStatus() != DedupStatus.DUPLICATE
                 && Objects.equals(t.getAccountId(), f.getPaymentAccountId())
                 && (Objects.equals(t.getTransDate(), due(f)) || Objects.equals(t.getTransDate(), f.getScheduledDate()))
                 && t.getDirection().name().equals(f.getDirection().name())
-                && (f.getAmount() == null || Objects.equals(t.getAmount(), f.getAmount())));
+                && (f.getAmount() == null || Objects.equals(t.getAmount(), f.getAmount())
+                        || Objects.equals(t.getAmount(), balance)));
     }
 
     /** 카드 청구 잔여액은 은행 출금과 청구 paid_amount의 일치까지 확인한다. */
@@ -85,7 +86,7 @@ final class VerifiedPlannedPayments {
         var flowLinks = links.stream().filter(m -> Objects.equals(m.getPlannedCashflowId(), f.getId())).toList();
         if (f.getDirection() == PlannedCashflowDirection.IN) {
             return f.getStatus() == PlannedCashflowStatus.SCHEDULED && flowLinks.isEmpty()
-                    && f.getMatchedTransactionId() == null && f.getProcessedAt() == null && !possibleUnlinked(f, Set.of())
+                    && f.getMatchedTransactionId() == null && f.getProcessedAt() == null && !possibleUnlinked(f, Set.of(), f.getAmount())
                     ? f.getAmount() : null;
         }
         if (f.getDirection() != PlannedCashflowDirection.OUT) return null;
@@ -117,7 +118,7 @@ final class VerifiedPlannedPayments {
         if (f.getStatus() == PlannedCashflowStatus.SCHEDULED && (paid != 0 || f.getMatchedTransactionId() != null || f.getProcessedAt() != null)
                 || f.getStatus() == PlannedCashflowStatus.PARTIALLY_PAID && (paid == 0 || balance == 0)
                 || f.getStatus() == PlannedCashflowStatus.PAID && balance != 0) return null;
-        if (balance > 0 && possibleUnlinked(f, ids)) return null;
+        if (balance > 0 && possibleUnlinked(f, ids, balance)) return null;
         return balance;
     }
 
@@ -135,6 +136,8 @@ final class VerifiedPlannedPayments {
                     || !WonAmount.isValid(t.getAmount()) || !WonAmount.isValid(amount) || amount == 0
                     || amount > t.getAmount() || d == null || !Objects.equals(d.accountMovementKrw(), -t.getAmount()))
                 return null;
+            if (kind == TransactionMatchType.CARD_SETTLEMENT && (d.reviewRequired()
+                    || !Objects.equals(d.externalMovementKrw(), -t.getAmount()))) return null;
             // 한 출금을 여러 일정에 배정할 때 전체 확정 매칭액이 실제 출금액을 넘지 않아야 한다.
             long allocated = 0;
             for (var link : bankLinks(t.getId())) {
