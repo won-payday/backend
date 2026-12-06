@@ -21,6 +21,7 @@ import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.domain.PaydayUser;
 import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.member.service.SetupMutationService;
 import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.mydata.repository.FinanceAccessRequestRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
@@ -35,6 +36,7 @@ import com.won.payday.payday.dto.SalaryDtos.Kind;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import com.won.payday.payday.repository.PayrollEventReceiptRepository;
 import com.won.payday.transaction.repository.BankTransactionRepository;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -96,11 +98,12 @@ class PayrollEventServiceTest {
         when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),
                 ArgumentMatchers.<RowMapper<OffsetDateTime>>any())).thenReturn(NOW);
         var policy = mock(MockMydataPolicy.class);
-        when(policy.requireEnabled(NOW))
+        when(policy.requireEnabled(owner,NOW))
                 .thenThrow(new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE)).thenReturn(NOW);
         var mydata = new MockMydataService(users, mock(FinanceConnectionRepository.class),
                 mock(FinanceAccessRequestRepository.class), jdbc, policy,
-                mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(com.won.payday.member.service.SetupMutationService.class));
+                mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(SetupMutationService.class),
+                mock(EntityManager.class));
         var payroll = new PayrollEventService(receipts, accounts, transactions, mock(PaydaySettingRepository.class),
                 users, mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
         String key = SetupReceipts.keyHash(ID);

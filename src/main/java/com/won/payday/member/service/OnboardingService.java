@@ -13,6 +13,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** API-01/11: 실제 고객 확인을 현재 동의·조회·설정 지문과 함께 검증한다. */
@@ -55,6 +56,19 @@ public class OnboardingService implements OnboardingCompletion {
         if(!verified.equals(mydata.requireVerifiedSync(owner)) || !digest.equals(fingerprint(owner,verified)))
             throw new BusinessException(ErrorCode.SYNC_CONFLICT);
         return new EntryData(EntryData.Next.DASHBOARD,true);
+    }
+
+    /** 이미 완료된 설정만 검증된 모의 실행의 새 원천으로 이어 간다. 신규 고객의 완료를 만들지 않는다. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void preserveAfterMockExecution(long owner,boolean previouslyComplete,VerifiedSync fresh,String executionRef) {
+        if(!previouslyComplete)return;
+        if(fresh.owner()!=owner||!fresh.equals(mydata.requireVerifiedSync(owner))
+                ||!payroll.ready(owner,fresh)||!expenses.ready(owner,fresh)||!classification.unclear(owner).isEmpty())
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        String digest=fingerprint(owner,fresh);
+        receipts.save(owner,"ONBOARDING","internal-execution-"+executionRef,digest,
+                Map.of("completed",true,"syncId",fresh.syncId(),"event","MOCK_EXECUTION_REFRESH"));
+        if(!receipts.completed(owner,digest))throw new BusinessException(ErrorCode.SYNC_CONFLICT);
     }
 
     // 해시만 저장한다. 회사명·원천 금액·거래명·내부 원문은 접수 기록에 복사하지 않는다.

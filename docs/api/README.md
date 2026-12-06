@@ -138,3 +138,5 @@ API-30 POST /runs/{runId}/apply 및 API-31 DELETE /runs/{runId} 구현. 목표 �
 - #91 리뷰 반영: 수정 비교 BLOCKED/FAILED에서도 보존된 원안의 CANDIDATE 적용은 가능하며 PREVIEW는 READY에서만 가능. 독립 의견 작업은 최종 적용을 차단하지 않으며 적용/취소 후 늦은 결과 폐기.
 
 - [승인·실행 전 확인 구현 및 검증](APPROVAL_IMPLEMENTATION.md) — #57, API-21/29; 실제 모의 거래 실행은 #92.
+
+- [모의 금융 실행 및 결과 조회](EXECUTION_IMPLEMENTATION.md) — API-22/23, #92 구현 PR 검증 중; 날짜별 실거래 모의 저장·원천 갱신·홈/캘린더/상세 회귀 검증 추가. 실제 배포/AI/FE 검증 별도.

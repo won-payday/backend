@@ -101,8 +101,19 @@ jobs:
       - name: P01 dated HTTP and Java regression with test-only future date
         env:
           PAYDAY_DATED_HTTP_TEST: 'true'
+          PAYDAY_DATED_EXECUTION_COMMIT_TEST: 'true'
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
+          test "$PGDATABASE" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          archive="$RUNNER_TEMP/pre-committed-execution.dump"
+          docker exec -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_dump -U postgres -d payday_seed_review --format=custom --no-owner --no-acl > "$archive"
+          test -s "$archive"
+          restore_initial() {
+            docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          }
+          trap restore_initial EXIT
           ./gradlew test --no-daemon --tests '*DemoDatePostgresIntegrationTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
@@ -110,8 +121,10 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*DemoDatePostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 2 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          assert len(cases) == 3 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
+          restore_initial
+          trap - EXIT
           python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
       - name: Prepare and restore-check isolated dated backup
         env:
