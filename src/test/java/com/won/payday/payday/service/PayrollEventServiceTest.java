@@ -96,8 +96,8 @@ class PayrollEventServiceTest {
         when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),
                 ArgumentMatchers.<RowMapper<OffsetDateTime>>any())).thenReturn(NOW);
         var policy = mock(MockMydataPolicy.class);
-        doThrow(new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE)).doNothing()
-                .when(policy).requireEnabled(NOW);
+        when(policy.requireEnabled(NOW))
+                .thenThrow(new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE)).thenReturn(NOW);
         var mydata = new MockMydataService(users, mock(FinanceConnectionRepository.class),
                 mock(FinanceAccessRequestRepository.class), jdbc, policy,
                 mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(com.won.payday.member.service.SetupMutationService.class));
