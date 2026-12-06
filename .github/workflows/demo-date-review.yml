@@ -21,6 +21,7 @@ permissions:
 jobs:
   demo-date:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +38,9 @@ jobs:
           --health-cmd "pg_isready -U postgres -d payday_seed_review"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: postgres
+      PAYDAY_JPA_TEST_DB_PASSWORD: review-only
       PGHOST: 127.0.0.1
       PGPORT: 5432
       PGUSER: postgres
@@ -48,15 +52,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Reproduce dated calculation and compare checked-in report
         run: |
           node scripts/project_demo_date_v21.mjs "$DEMO_DATE" --out "$RUNNER_TEMP/demo-date"
           node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const got=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/demo-date/verification.json")); const expected=JSON.parse(fs.readFileSync("docs/seed/v2.1/demo-date/verification.json")).dates.find(x=>x.date===process.env.DEMO_DATE); assert.deepEqual(got,expected);'
-      - name: Initialize isolated schema and seed with existing guards
+      - name: Create real Hibernate schema in empty review DB
+        env:
+          PAYDAY_JPA_CREATE_TEST: 'true'
         run: |
-          psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/schema.sql
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY
+      - name: Complete constraints and atomically seed dated data
+        run: |
+          set -euo pipefail
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          # seed inserts both product and customer rows; do not pre-insert products.
           python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE"
           python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
           psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
