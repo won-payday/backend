@@ -40,14 +40,33 @@ class LiveProviderSettingsTest {
     }
 
     @Test
-    @DisplayName("일반 CI 및 프로젝트 입력 전송 미승인 상태에서 실제 호출을 차단한다")
+    @DisplayName("공급자별 프로젝트 입력 승인: 누락·구 플래그·교차 승인·CI를 차단한다")
     void requiresExplicitApproval() {
         assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireLocal(Map.of("CI","true")));
-        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(Map.of()));
-        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(
-                Map.of("GITHUB_ACTIONS","true","PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED","true")));
-        assertDoesNotThrow(()->LiveProviderSettings.requireApprovedProjectInputs(
-                Map.of("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED","true")));
+        String approval="PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER";
+        var env=new HashMap<>(Map.of("PAYDAY_LIVE_AI_PROVIDER","OPENAI",
+                "OPENAI_MODEL","gpt-test","GEMINI_MODEL","gemini-test"));
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.put("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED","true");
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.put(approval,"true");
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.put(approval,"OPENAI");
+        assertEquals("OPENAI",LiveProviderSettings.requireApprovedProjectInputs(env).provider());
+        env.put("PAYDAY_LIVE_AI_PROVIDER","GEMINI");
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.put(approval,"GEMINI");
+        assertEquals("GEMINI",LiveProviderSettings.requireApprovedProjectInputs(env).provider());
+        env.put("GITHUB_ACTIONS","true");
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.remove("GITHUB_ACTIONS");
+        env.put("CI","true");
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.remove("CI");
+        env.put("PAYDAY_LIVE_AI_PROVIDER","OPENAI");
+        assertThrows(IllegalStateException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
+        env.put("PAYDAY_LIVE_AI_PROVIDER","OTHER");
+        assertThrows(IllegalArgumentException.class,()->LiveProviderSettings.requireApprovedProjectInputs(env));
     }
 
     @Test

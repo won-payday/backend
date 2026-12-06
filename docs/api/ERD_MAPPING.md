@@ -8,7 +8,7 @@
 | API-02 | POST `/api/v1/consents` | `finance_connection` |
 | API-03 | POST `/api/v1/syncs` | `finance_connection`, `finance_sync`, `bank_account`, `card`, `securities_account` |
 | API-04 | GET `/api/v1/syncs/{syncId}` | `finance_sync` |
-| API-05 | GET `/api/v1/assets` | `bank_account`, `savings_contract`, `securities_account`, `securities_holding`, `product_score_evidence`, `loan`, `payday_setting` |
+| API-05 | GET `/api/v1/assets` | `bank_account`, `savings_contract`, `securities_account`, `securities_holding`, `product_score_evidence`, `loan`, `payday_setting`, `bank_transaction`, `transaction_match` (추천 조회 전용) |
 | API-07 | PUT `/api/v1/settings/payroll` | `payday_setting`, `bank_account` |
 | API-08 | GET `/api/v1/expenses` | `expense_schedule`, `planned_cashflow`, `auto_transfer`, `loan_schedule`, `card_bill`, `bank_transaction`, `card_usage`, `transaction_match` |
 | API-09 | PATCH `/api/v1/expenses` | `expense_schedule`, `planned_cashflow`, `analysis_session` |

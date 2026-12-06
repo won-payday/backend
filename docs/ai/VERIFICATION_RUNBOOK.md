@@ -85,14 +85,14 @@
 - 실행 전 합성 원천 날짜, 승인된 테스트 전용 등록표/모델 및 비용 한도, DB 환경 변수와 키의 비밀 주입을 확인. 실제 모델 실행 및 독립 기대값 승인은 아직 NOT_RUN/대기다.
 - 이 하네스는 작업을 직접 동기 호출하므로 운영 비동기 worker/lease 경합, 실제 FE·선택형 의견·수정 비교·승인/실행을 전부 대체하지 않는다. 위 실제 API 시연 절차를 별도로 수행한다.
 
-**#121 공급자 교체:** 로컬 하네스에서 `PAYDAY_LIVE_AI_PROVIDER`를 OPENAI/GEMINI 중 명시하고 각각 별도 모델·키를 사용한다. `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED=true`는 선택한 공급자에 팀 프롬프트 및 합성 금융 원천을 전송해도 된다는 승인 후에만 설정한다. 무료 Gemini는 데이터 정책상 프로젝트 입력 승인이 없다면 [비기밀 smoke](README.md#로컬-공급자-교체-연결-확인-121)만 수행한다. 고정 HTTPS 주소, SDK 자동 재시도 비활성화, 일반 CI 실행 금지. 운영 기본 설정/등록표는 변경하지 않는다. 공급자별 동일 원천·질문 선택·메모 모드·등록표 버전을 대조하고 결과를 각각 기록한다.
+**#121 공급자 교체:** 로컬 하네스에서 `PAYDAY_LIVE_AI_PROVIDER`를 OPENAI/GEMINI 중 명시하고 각각 별도 모델·키를 사용한다. `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER`는 선택한 공급자에 팀 프롬프트 및 합성 금융 원천을 전송해도 된다는 승인 후 해당 공급자 이름(OPENAI 또는 GEMINI)으로 설정한다. `PAYDAY_LIVE_AI_PROVIDER`와 정확히 일치하지 않으면 Spring 테스트 컨텍스트 설정 전에 차단하며 구 `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED=true`는 인정하지 않는다. 공급자를 바꾸면 해당 공급자에 대한 별도 승인이 필요하다. 무료 Gemini는 데이터 정책상 프로젝트 입력 승인이 없다면 [비기밀 smoke](README.md#로컬-공급자-교체-연결-확인-121)만 수행한다. 고정 HTTPS 주소, SDK 자동 재시도 비활성화, 일반 CI 실행 금지. 운영 기본 설정/등록표는 변경하지 않는다. 공급자별 동일 원천·질문 선택·메모 모드·등록표 버전을 대조하고 결과를 각각 기록한다.
 
 승인 이후 Windows PowerShell 실행 예시(11/25 원본 사전 재현, 승인된 모델/비용 한도로 값 변경):
 
 ```powershell
 $env:PAYDAY_APPROVED_LIVE_AI_TEST="true"
 # 선택한 공급자에 프로젝트 프롬프트/합성 입력 전송을 팀이 명시 승인한 경우에만 설정
-$env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED="true"
+$env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER="OPENAI"
 $env:PAYDAY_LIVE_AI_PROVIDER="OPENAI"
 $env:OPENAI_MODEL="gpt-5-mini"
 $env:DEMO_DATE="2026-11-25"
@@ -100,11 +100,12 @@ $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
 $env:PAYDAY_LIVE_AI_MAX_CALLS="20"
 # OPENAI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 승인된 비밀 주입 경로에서 설정
-# Gemini를 별도 승인받은 경우 PAYDAY_LIVE_AI_PROVIDER=GEMINI, GEMINI_MODEL, GEMINI_API_KEY 사용
+# Gemini를 별도 승인받은 경우 PAYDAY_LIVE_AI_PROVIDER=GEMINI 및
+# PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER=GEMINI, GEMINI_MODEL, GEMINI_API_KEY 사용
 try {
     .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
 } finally {
-    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED -ErrorAction SilentlyContinue
+    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED -ErrorAction SilentlyContinue
 }
 ```
 

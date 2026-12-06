@@ -4,8 +4,8 @@
     "accounts": [
       {
         "accountRef": "P01-B001",
-        "label": "모의 급여 입출금 계좌",
-        "maskedNumber": null,
+        "label": "우리 급여통장",
+        "maskedNumber": "****4821",
         "institution": "BANK",
         "kind": "BANK",
         "balanceKrw": 3450000,
@@ -250,7 +250,13 @@
         "warning": null
       }
     ],
-    "asOf": "2026-11-25T12:00:00+09:00"
+    "asOf": "2026-11-25T12:00:00+09:00",
+    "payrollRecommendation": {
+      "salaryAccountRef": "P01-B001",
+      "employer": "모의회사 P01",
+      "payday": 25,
+      "sampleCount": 4
+    }
   },
   "error": null
 }

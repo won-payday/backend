@@ -89,8 +89,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @DynamicPropertySource
     static void isolated(DynamicPropertyRegistry r) {
         var env=System.getenv();
-        LiveProviderSettings.requireApprovedProjectInputs(env);
-        LiveProviderSettings.from(env).configure(r,env);
+        var provider=LiveProviderSettings.requireApprovedProjectInputs(env);
+        provider.configure(r,env);
         String url=ReviewDatabase.url();
         String user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
@@ -129,7 +129,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
     void approvedP01ModelWorkflow() throws Exception {
         // 실제 공급자 호출 전에 독립적인 두 승인/환경 조건을 모두 확인한다. 잠금을 우회하지 않는다.
         registry.requireActivationAllowed();
-        var provider=LiveProviderSettings.from(System.getenv());
+        var provider=LiveProviderSettings.requireApprovedProjectInputs(System.getenv());
         assertTrue(client.enabled(),"승인된 실제 공급자 필요");
         String mode=System.getenv("PAYDAY_LIVE_AI_ANSWER");
         String memoMode=System.getenv("PAYDAY_LIVE_AI_MEMO");
@@ -181,7 +181,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         String sync=(String)postData("/syncs","live-sync",Map.of("consentIds",ids),202).get("syncId");
         assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"));
         data(put("/api/v1/settings/payroll").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(
-                Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","MOCK_EMPLOYER_P01",
+                Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","모의회사 P01",
                         "payday",LocalDate.parse(day).getDayOfMonth(),"notifications",false,
                         "paydayShiftRule","PREVIOUS_BUSINESS_DAY"))),200);
         postData("/onboarding/complete","live-onboarding",Map.of(),200);

@@ -42,7 +42,7 @@ try {
 
 모델은 계정의 무료 입력·출력 할당량 및 지원 여부를 확인하고 바꾼다. [가격표](https://ai.google.dev/gemini-api/docs/pricing) 기준 무료 서비스는 입력/출력이 제품 개선에 활용될 수 있으므로 실제 고객 데이터, 내부 프롬프트/문서, 비밀값을 보내지 않는다. 결제 설정은 변경하지 않는다. 429는 한도/요청 제한 가능성이 있으므로 반복 호출하지 않고 계정 한도를 확인한다.
 
-결과는 Gradle 테스트 보고서의 PASS/FAIL 및 `PUBLIC_LLM_SMOKE` (공급자·모델·시간·사용량)만 공유한다. 프로젝트 금융 검증은 별도 팀 승인 및 등록표 잠금과 격리 DB가 필요한 [검증 가이드](VERIFICATION_RUNBOOK.md)를 따른다. OpenAI도 별도 승인된 `PAYDAY_LIVE_AI_PROVIDER=OPENAI`, `OPENAI_MODEL`, `OPENAI_API_KEY`로 같은 연결 테스트를 수행할 수 있다. 실제 공급자 응답은 테스트하기 전에는 NOT_RUN. 내부망 LLM 구축·전환은 [아키텍처 목표](../architecture/LLM_PORTABILITY.md)와 같이 별도 검증이 필요하다.
+결과는 Gradle 테스트 보고서의 PASS/FAIL 및 `PUBLIC_LLM_SMOKE` (공급자·모델·시간·사용량)만 공유한다. 프로젝트 금융 검증은 별도 팀 승인 및 등록표 잠금과 격리 DB가 필요한 [검증 가이드](VERIFICATION_RUNBOOK.md)를 따른다. 공급자별 프로젝트 입력 승인 변수 `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER`는 선택한 `PAYDAY_LIVE_AI_PROVIDER`와 정확히 일치해야 하며 비기밀 smoke에는 적용하지 않는다. OpenAI도 별도 승인된 `PAYDAY_LIVE_AI_PROVIDER=OPENAI`, `OPENAI_MODEL`, `OPENAI_API_KEY`로 같은 연결 테스트를 수행할 수 있다. 실제 공급자 응답은 테스트하기 전에는 NOT_RUN. 내부망 LLM 구축·전환은 [아키텍처 목표](../architecture/LLM_PORTABILITY.md)와 같이 별도 검증이 필요하다.
 
 ## DEV 배포 연동
 

@@ -22,6 +22,7 @@ import com.won.payday.mydata.dto.MydataDtos.Holding;
 import com.won.payday.mydata.dto.MydataDtos.Institution;
 import com.won.payday.mydata.dto.MydataDtos.ScopeResult;
 import com.won.payday.mydata.dto.MydataDtos.Status;
+import com.won.payday.mydata.dto.MydataDtos.PayrollRecommendation;
 import com.won.payday.mydata.service.MockSourceReplay.Proof;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
 import com.won.payday.payday.repository.PaydaySettingRepository;
@@ -52,6 +53,7 @@ public class MockAssetReader {
     private final PaydaySettingRepository settings;
     private final FinancialDataQueryService financialData;
     private final AssetCompositionCalculator scoreCalculator;
+    private final PayrollRecommendationReader payrollRecommendation;
 
     public Assets empty() {
         var scopes=Arrays.stream(Scope.values()).map(s->new ScopeResult(s.endpoint,Status.UNKNOWN,null,null,false,"조회 필요")).toList();
@@ -66,6 +68,7 @@ public class MockAssetReader {
         var settingRows=settings.findAllOwnedByUserId(owner);
         var setting=settingRows.size()==1?settingRows.getFirst():null;
         Long cash=null,savings=null,investment=null,debt=null;
+        PayrollRecommendation recommendation=null;
         var b=proof.get(Scope.BANK_DETAIL.key);
         if(complete(b) && complete(proof.get(Scope.BANK_ACCOUNT.key))
                 && complete(proof.get(Scope.BANK_SAVINGS.key))) {
@@ -74,7 +77,7 @@ public class MockAssetReader {
             if(count(b)==banks.size()+saves.size() && banks.stream().allMatch(a->ref(a.getSourceAccountKey())
                     && matches(b,a.getSyncId(),a.getBalanceAsOf()) && "KRW".equals(a.getCurrencyCode()))
                     && saves.stream().allMatch(a->ref(a.getSourceAccountKey()) && matches(b,a.getSyncId(),a.getBalanceAsOf()))) {
-                for(var a:banks) accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),null,Institution.BANK,"BANK",
+                for(var a:banks) accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),maskedSuffix(a.getAccountNumberMasked()),Institution.BANK,"BANK",
                         money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),
                         setting!=null&&Objects.equals(setting.getSalaryAccountId(),a.getId()),
                         setting!=null&&Objects.equals(setting.getLivingAccountId(),a.getId()),certainty(a.getBalance()),
@@ -86,6 +89,7 @@ public class MockAssetReader {
                             money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),false,false,certainty(a.getBalance()),
                             cashLike?CASH_GRADE:null,cashLike?GRADE_PAYDAY_RULE:null, SavingsMaturityDisplay.fromVerifiedContract(a)));
                 }
+                recommendation=payrollRecommendation.read(owner,banks,proof);
                 cash=sum(banks.stream().map(BankAccount::getBalance).toList());
                 savings=sum(saves.stream().map(SavingsContract::getBalance).toList());
             }
@@ -162,7 +166,7 @@ public class MockAssetReader {
                 total,debt,net,score==null?null:score.score(),score==null?null:score.classified(),
                 score==null?null:score.unclassified(),score==null?null:score.excluded(),
                 score==null?List.of():score.distribution().stream().map(d->new AssetDistribution(d.score(),d.amount())).toList(),
-                score==null?null:AssetCompositionCalculator.POLICY,scopes,asOf);
+                score==null?null:AssetCompositionCalculator.POLICY,scopes,asOf,recommendation);
     }
 
     private static boolean complete(Proof p) { return p!=null&&p.complete(); }
@@ -173,6 +177,10 @@ public class MockAssetReader {
     }
     private static boolean ref(String value) { return value!=null&&value.matches("P0[1-5]-[A-Za-z0-9_-]{1,120}"); }
     private static String label(String value) { return value==null||value.isBlank()?"모의 금융상품":value; }
+    // 검증된 마스킹 원천만 마지막 네 자리 표시용으로 제공. 전체 번호/임의 문자열은 차단한다.
+    static String maskedSuffix(String value) {
+        return value!=null&&value.matches("[*]{1,96}[0-9]{4}")?"****"+value.substring(value.length()-4):null;
+    }
     private static String time(OffsetDateTime value) { return value==null?null:value.toString(); }
     private static String certainty(Long value) { return money(value)==null?"UNKNOWN":"CONFIRMED"; }
     private static Long money(Long value) { return value==null||value<0||value>MAX_KRW?null:value; }

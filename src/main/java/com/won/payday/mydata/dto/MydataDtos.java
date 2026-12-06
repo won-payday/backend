@@ -81,11 +81,22 @@ public final class MydataDtos {
                           String gradeSource, String classification, BigDecimal pastReturn, String asOf) {}
     public record AssetGroup(String kind, Long amountKrw, BigDecimal ratio) {}
     public record AssetDistribution(int score, long amountKrw) {}
+    /** 고객 확인 전 임시 추천. 불확실한 회사/급여일은 null. */
+    public record PayrollRecommendation(String salaryAccountRef, String employer, Integer payday, int sampleCount) {}
     public record Assets(List<Account> accounts, List<Holding> holdings, List<AssetGroup> groups,
                          Long financialAssetsKrw, Long debtKrw, Long netAssetsKrw,
                          BigDecimal currentScore, Long classifiedKrw, Long unclassifiedKrw, Long excludedKrw,
                          List<AssetDistribution> scoreDistribution, String scorePolicyVersion,
-                         List<ScopeResult> scopes, String asOf) {}
+                         List<ScopeResult> scopes, String asOf, PayrollRecommendation payrollRecommendation) {
+        public Assets(List<Account> accounts, List<Holding> holdings, List<AssetGroup> groups,
+                      Long financialAssetsKrw, Long debtKrw, Long netAssetsKrw,
+                      BigDecimal currentScore, Long classifiedKrw, Long unclassifiedKrw, Long excludedKrw,
+                      List<AssetDistribution> scoreDistribution, String scorePolicyVersion,
+                      List<ScopeResult> scopes, String asOf) {
+            this(accounts,holdings,groups,financialAssetsKrw,debtKrw,netAssetsKrw,currentScore,classifiedKrw,
+                    unclassifiedKrw,excludedKrw,scoreDistribution,scorePolicyVersion,scopes,asOf,null);
+        }
+    }
 
     private static List<String> strings(Object value) {
         if (!(value instanceof List<?> list) || list.stream().anyMatch(x -> !(x instanceof String))) throw bad();

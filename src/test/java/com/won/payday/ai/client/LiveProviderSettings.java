@@ -34,10 +34,13 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
             throw new IllegalStateException("외부 모델 호출은 자동 CI에서 금지");
     }
 
-    public static void requireApprovedProjectInputs(Map<String,String> env) {
+    public static LiveProviderSettings requireApprovedProjectInputs(Map<String,String> env) {
         requireLocal(env);
-        if (!"true".equals(env.get("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED")))
-            throw new IllegalStateException("선택 공급자에 대한 프로젝트 프롬프트 및 합성 입력 전송 승인 필요");
+        var settings=from(env);
+        // 일반 true 플래그나 다른 공급자에 대한 이전 승인을 재사용하지 않는다.
+        if (!settings.provider().equals(env.get("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER")))
+            throw new IllegalStateException("선택 공급자와 일치하는 프로젝트 입력 전송 승인 필요");
+        return settings;
     }
 
     public void configure(DynamicPropertyRegistry registry,Map<String,String> env) {
