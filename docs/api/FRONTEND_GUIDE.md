@@ -572,20 +572,51 @@ API-30 `POST /runs/{runId}/apply`에 salaryId, revision, factPackVersion, expect
 | --- | --- | --- |
 | 최종 적용 계획 승인 | API-21 · `POST /plans/{planId}/approvals` | 실제 planId, planVersion, confirmed=true, confirmedQuotes[] → approvalId, items 확인 |
 | 실행할 항목 선택 후 조건 확인 | API-29 · `POST /plans/{planId}/items/{itemId}/execution-check` | `status`, `checkRef`, 견적·잔액·사유 확인 |
-| 조건이 맞는 경우 고객 실행 확인 | API-22 · `POST /plans/{planId}/items/{itemId}/executions` | `executionId` |
+| 조건이 맞는 경우 고객 실행 확인 | API-22 · `POST /plans/{planId}/items/{itemId}/executions` | 신규 202/PENDING의 `executionId` 저장 후 즉시 API-23 호출; 동일 키 200은 기존 상태 처리 |
 | 모의 실행 결과 확인 | API-23 · `GET /executions/{executionId}` | `status`, `executedKrw`, `remainingKrw` |
 
 승인 전에 API-27 상세의 approvalQuotes에서 미실행 견적 필요 항목의 최신 견적(원금·비용·총액·일자·유효시각)을 표시합니다. 고객이 확인한 lineId/quoteRef를 confirmedQuotes에 모두 담습니다(필요 항목이 없으면 [] 필수). 견적 변경 409 QUOTE_CHANGED는 API-27 재조회 후 고객이 다시 확인하고 새 멱등 키로 승인합니다.
 
 실행 URL의 itemId는 API-21 승인 항목 items[].lineId 또는 대시보드의 pending[].lineId입니다. 임시 후보 lineId를 사용하지 않습니다. READY이고 요청액이 remainingKrw 및 currentlyExecutableKrw 각각 이하이며 유효한 checkRef/expiresAt, requiresReapproval=false일 때만 실행을 확인받습니다. 금액 초과·미확인 또는 실행 불가이면 BLOCKED, 조건 변경에 따른 재승인 필요 시 NEEDS_REVIEW입니다. 두 상태 모두 토큰과 expiresAt은 null이며 실행 버튼을 막습니다. 재승인이 필요한 경우 동일 영구 계획의 미실행 잔여액에 대해 API-21로 새 승인을 받은 뒤 API-29를 다시 호출합니다. 확인 토큰은 일회성이며 로그에 남기지 않습니다. KEEP은 기존 계좌에 돈을 남기는 항목으로 별도 이체하지 않습니다. 증권계좌에 입금하는 것은 주식·ETF를 매수하는 것과 다릅니다.
 
-| 실행 결과 `status` | 화면 처리 |
+**API-22 신규 HTTP 202는 항상 접수 당시 PENDING 영수증입니다.** 모의 작업은 서버 요청 스레드 안에서 접수 커밋 후 별도 금융 트랜잭션으로 처리하지만 응답을 최종 상태로 바꾸지 않습니다. 202를 받으면 실행 ID를 저장하고 **즉시 API-23을 한 번 조회**합니다. 최종 상태이면 추가 폴링 없이 결과 화면으로 이동합니다. 조회에서도 PENDING/UNKNOWN인 경우에만 기존 ID를 적절한 간격으로 다시 조회하고, 화면 이탈 시 폴링을 중지하되 실행을 취소하지 않습니다. 재진입 시 알려진 ID로 다시 조회합니다. 동일 멱등 키/동일 본문의 HTTP 200도 현재 상태를 확인하여 아래와 같이 처리합니다.
+
+| API-23 결과 `status` | 화면 처리 예시 |
 | --- | --- |
-| PENDING | 처리 중. 실행 버튼을 막고 기존 실행 ID로 결과 조회 |
-| SUCCEEDED | 성공한 금액 표시. 완료 금액 다시 실행 금지 |
-| PARTIALLY_SUCCEEDED | 성공 금액과 남은 금액 표시. 나머지는 다시 확인 |
-| FAILED / DEFERRED | 실패 또는 보류 사유 표시. 최신 조건을 확인한 후 새 실행 안내 |
-| UNKNOWN | 결과 확인 필요. 확인 전 새 실행 금지 |
+| PENDING | '처리 중' 표시, 실행 버튼 비활성화, 기존 executionId 재조회 |
+| SUCCEEDED | '실행 완료' 표시. executedKrw·remainingKrw 사용, API-24/25/26/27 갱신. 증권 후속 안내는 investmentFollowupAvailable=true일 때만. 잔여액이 0보다 크면 해당 항목은 아직 미완료이므로 최신 API-29 확인 후 잔여만 실행 가능 |
+| PARTIALLY_SUCCEEDED | '일부 실행 완료' 및 실제 성공액/잔여액 표시. 나머지는 최신 확인 후 고객 확인 및 필요 시 재승인 |
+| FAILED | '실행 실패' 및 reason 표시. 실패 확정 후 최신 API-29 및 고객 확인(필요 시 재승인) 후 새 키 사용 |
+| DEFERRED | '실행 보류' 및 reason 표시. 변경 조건·견적을 API-27/29로 재확인, 필요 시 새 승인. 자동 재실행 금지 |
+| UNKNOWN | '결과 확인 필요' 표시, 금액 null을 0원으로 바꾸지 않음. 기존 ID 재조회 및 새 실행 차단 |
+| 조회 503/네트워크 오류 | '결과를 확인할 수 없어요' 및 재조회 안내. 기존 ID 보존, 성공/실패 단정 및 새 키 요청 금지 |
+
+**형식 예시(합성 ID·금액, 실제 금융 검산값 아님)**
+
+```text
+POST API-22 → 202 { data: { executionId: "example-execution", status: "PENDING" } }
+즉시 GET /api/v1/executions/example-execution → 200
+  SUCCEEDED → 완료/잔여액 화면 및 홈·캘린더·이력·상세 재조회
+  FAILED → 실패 사유 및 최신 조건 확인
+  DEFERRED → 보류 사유 및 견적/승인 재확인
+  PENDING / UNKNOWN → 기존 ID로만 재조회, 새 실행 금지
+```
+
+API-22의 409 `EXECUTION_IN_PROGRESS`에는 기존 목표 계약의 선택 필드 `error.executionId`가 #92에서 실제 반환됩니다. 일반 오류의 공통 필드(code, message)는 유지하고 해당 오류에만 본인 기존 실행 ID를 추가합니다.
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "EXECUTION_IN_PROGRESS",
+    "message": "동일 항목의 기존 실행이 처리 중입니다.",
+    "executionId": "example-execution"
+  }
+}
+```
+
+이 경우 신규 POST를 중단하고 `GET /api/v1/executions/example-execution`으로 바로 결과를 확인합니다. API-29의 `existingExecutionId`와 API-22의 `error.executionId`를 혼동하지 않습니다.
 
 #### 실행 버튼을 눌렀는데 응답이 없으면?
 
@@ -970,4 +1001,4 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 
 ### API-22/23 모의 실행 (#92 구현 PR)
 - API-29 READY의 최신 checkRef와 approvalId, planVersion, requestedKrw(총출금액), confirmed=true 및 Idempotency-Key를 API-22에 전달한다. 신규 202는 접수이며 성공이 아니다. 동일 키/동일 본문은 200 기존 결과, 키를 바꾸어 중복 실행하지 않는다.
-- 반환 executionId로 API-23을 조회한다. PENDING/UNKNOWN은 기존 ID 재조회, EXECUTION_IN_PROGRESS 409의 error.executionId 사용. FAILED/DEFERRED는 최신 확인/필요 시 재승인 후 새 요청. SUCCEEDED/PARTIALLY_SUCCEEDED는 실제 성공액 및 잔여액 사용. 성공 증권 입금 후만 후속 안내(매수 아님). API-24/25/27/26 재조회로 실제 원천 출금/잔여액 표시. FE 요청·응답 필드 변경 없음.
+- 반환 executionId로 API-23을 조회한다. PENDING/UNKNOWN은 기존 ID 재조회, EXECUTION_IN_PROGRESS 409의 error.executionId 사용. FAILED/DEFERRED는 최신 확인/필요 시 재승인 후 새 요청. SUCCEEDED/PARTIALLY_SUCCEEDED는 실제 성공액 및 잔여액 사용. 성공 증권 입금 후만 후속 안내(매수 아님). API-24/25/27/26 재조회로 실제 원천 출금/잔여액 표시. 요청/성공 응답 필드는 유지하되 공통 오류 DTO에 선택 필드 error.executionId 추가(API 변경, 호환 가능한 확장). 위 승인 및 항목별 모의 실행 절의 202 직후 조회와 오류 예시를 따른다.
