@@ -8246,6 +8246,7 @@
         ]
       },
       "FinancialEffect": {
+        "description": "검산된 특정 행의 효과. FEE=모의 견적 수수료, WAIT_COST_ADVANTAGE=동일 원금 오늘/대기 비용 차이(순효과 아님), GENERAL_INTEREST/OTHER=만기 기본이자 세전/세후 추정, BONUS_INTEREST=계약 전체 조건부 만기 우대 차액(세전), POST_DEPOSIT_SCORE=단일 직접 증권 입금 직후 구성. 기간/세금/확실성 별도, 합산 금지. 미확인 값은 생략 또는 null.",
         "type": "object",
         "properties": {
           "metric": {
@@ -8577,6 +8578,7 @@
             }
           },
           "postDepositScore": {
+            "description": "조회된 분류 자산의 단일 직접 증권 예수금 입금 직후 구성 내부 지표. 다른 계획 거래 및 매수 미반영. 미확인/직접 입금 없음은 null. 사용자에게 숫자가 아닌 위치/방향을 표시.",
             "anyOf": [
               {
                 "type": "number",
@@ -8589,6 +8591,7 @@
             ]
           },
           "hypotheticalPurchaseScore": {
+            "description": "12/02 확정 정책상 null. 매수 가정 숫자 및 실제 매수 미제공.",
             "anyOf": [
               {
                 "type": "number",
@@ -8900,6 +8903,7 @@
             }
           },
           "originalPostDepositScore": {
+            "description": "원안의 동일 검산된 단일 직접 증권 입금 직후 구성 내부 지표. 미확인은 null.",
             "anyOf": [
               {
                 "type": "number",
@@ -8912,6 +8916,7 @@
             ]
           },
           "editedPostDepositScore": {
+            "description": "수정안의 동일 검산된 단일 직접 증권 입금 직후 구성 내부 지표. 검산 실패/미확인은 null.",
             "anyOf": [
               {
                 "type": "number",
