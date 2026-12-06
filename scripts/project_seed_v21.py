@@ -38,6 +38,12 @@ def replace_once(value, old, new):
     return value.replace(old, new, 1)
 
 
+# #123: 원래 금융값을 그대로 둔 합성 표시 전용 정보. 원본 SQL은 보존한다.
+display_accounts = {f"P0{i}-B001" for i in range(1, 6)}
+display_salary_keys = {f"P0{i}-SAL-{d}" for i in range(1, 6)
+                       for d in ("20260825", "20260923", "20261023", "20261125")}
+projected_display_accounts = set()
+projected_display_salaries = set()
 count = 0
 sync_count = dict.fromkeys(history_specs, 0)
 moved = {key: set() for key in history_specs}
@@ -50,6 +56,25 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
         if replaced != 1:
             raise SystemExit("payday_setting의 값이 예상 형식과 다릅니다.")
         count += 1
+    elif "INSERT INTO bank_account (" in line:
+        match = re.search(r"SELECT '(P0[1-5]-B001)', id FROM inserted;$", line.rstrip("\\r\\n"))
+        if match:
+            key = match.group(1)
+            if key in projected_display_accounts:
+                raise SystemExit("합성 급여계좌 표시 중복")
+            mask = "'****4821'" if key == "P01-B001" else "NULL"
+            line = replace_once(line, f"'{key}', NULL, '모의 급여 입출금 계좌'",
+                                f"'{key}', {mask}, '우리 급여통장'")
+            projected_display_accounts.add(key)
+    elif "INSERT INTO bank_transaction (" in line:
+        match = re.search(r"SELECT '(P0[1-5]-SAL-\\d{8})', id FROM inserted;$", line.rstrip("\\r\\n"))
+        if match:
+            key = match.group(1)
+            if key not in display_salary_keys or key in projected_display_salaries:
+                raise SystemExit("합성 급여처 표시 대상 불일치")
+            line = replace_once(line, "'모의 급여', 'SALARY', 'CONFIRMED'",
+                                f"'급여: 모의회사 {key[:3]}', 'SALARY', 'CONFIRMED'")
+            projected_display_salaries.add(key)
     elif "INSERT INTO card_bill (" in line:
         for key in sorted(included_unpaid_bills):
             if f"SELECT '{key}', id FROM inserted;" not in line:
@@ -114,6 +139,17 @@ if count != 5 or "target_stable_ratio" in output or "target_risk_ratio" in outpu
 
 # 최신 JSON의 조회 근거, 납입 참조 및 결과 건수가 SQL 투영과 일치하는지 확인한다.
 tables = json.loads(fixture.read_text(encoding="utf-8"))["tables"]
+if projected_display_accounts != display_accounts or projected_display_salaries != display_salary_keys:
+    raise SystemExit("합성 계좌/급여처 표시 SQL 투영 대상 불일치")
+for row in tables["bank_account"]:
+    if row["_key"] in display_accounts:
+        expected_mask = "****4821" if row["_key"] == "P01-B001" else None
+        if row["product_name"] != "우리 급여통장" or row["account_number_masked"] != expected_mask:
+            raise SystemExit("합성 계좌 표시 JSON/SQL 불일치")
+for row in tables["bank_transaction"]:
+    if row["_key"] in display_salary_keys:
+        if row["category"] != "SALARY" or row["memo_masked"] != f"급여: 모의회사 {row['_key'][:3]}":
+            raise SystemExit("합성 급여처 표시 JSON/SQL 불일치")
 if projected_bills != included_unpaid_bills:
     raise SystemExit("카드 청구 SQL 투영 대상 불일치")
 bills = {row["_key"]: row for row in tables["card_bill"]}
