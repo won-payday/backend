@@ -1,0 +1,76 @@
+package com.won.payday.payday.service;
+
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 승인된 합성 원천 manifest만 읽는다. 요청으로 금액/계좌/회사/입금 시각을 받지 않는다. */
+@Component
+public class PendingPayrollSource {
+    private static final String RESOURCE="mock/payroll/pending-deposits.json";
+    private final List<Pending> deposits;
+
+    public record Manifest(int version,List<Pending> deposits) {}
+    public record Pending(String depositRef,LocalDate date,boolean defaultForDate,String persona,
+            String accountRef,String company,String companyToken,String withheldRef,String sourceScope,
+            OffsetDateTime sourceAsOf,Long amountKrw,Long beforeBalanceKrw,Long beforeWithdrawableKrw,
+            Integer beforeSourceCount,List<String> priorSalaryRefs) {
+        public Pending {
+            if(depositRef==null||!depositRef.matches("[A-Za-z0-9_-]{1,128}")||date==null
+                    ||persona==null||persona.isBlank()||accountRef==null||accountRef.isBlank()
+                    ||company==null||company.isBlank()||!CompanyMatchToken.of(company).equals(companyToken)
+                    ||withheldRef==null||withheldRef.isBlank()||withheldRef.equals(depositRef)
+                    ||sourceScope==null||!sourceScope.equals(persona+":MOCK_AGGREGATED")
+                    ||sourceAsOf==null||sourceAsOf.atZoneSameInstant(SalaryPrincipalService.KST).toLocalDate().isAfter(date)
+                    ||amountKrw==null||amountKrw<=0||beforeBalanceKrw==null||beforeBalanceKrw<0
+                    ||beforeWithdrawableKrw==null||beforeWithdrawableKrw<0||beforeWithdrawableKrw>beforeBalanceKrw
+                    ||beforeSourceCount==null||beforeSourceCount<0||priorSalaryRefs==null||priorSalaryRefs.isEmpty()
+                    ||priorSalaryRefs.stream().anyMatch(r->r==null||r.isBlank()||r.equals(withheldRef)||r.equals(depositRef))
+                    ||new HashSet<>(priorSalaryRefs).size()!=priorSalaryRefs.size())
+                throw new IllegalArgumentException("합성 급여 원천 manifest 오류");
+            Math.addExact(beforeBalanceKrw,amountKrw);
+            Math.addExact(beforeWithdrawableKrw,amountKrw);
+            Math.addExact(beforeSourceCount,1);
+            priorSalaryRefs=priorSalaryRefs.stream().sorted().toList();
+        }
+        public long afterBalanceKrw(){return Math.addExact(beforeBalanceKrw,amountKrw);}
+        public long afterWithdrawableKrw(){return Math.addExact(beforeWithdrawableKrw,amountKrw);}
+    }
+
+    public PendingPayrollSource() {
+        try(var stream=new ClassPathResource(RESOURCE).getInputStream()) {
+            deposits=validate(JsonMapper.builder().build().readValue(stream,Manifest.class));
+        } catch(IOException e) {
+            throw new IllegalStateException("승인된 합성 급여 원천을 읽을 수 없습니다.",e);
+        }
+    }
+
+    static List<Pending> validate(Manifest manifest) {
+        if(manifest==null||manifest.version()!=1||manifest.deposits()==null||manifest.deposits().isEmpty()
+                ||manifest.deposits().stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException("합성 급여 원천 manifest 버전/목록 오류");
+        var refs=new HashSet<String>();var dates=new HashSet<LocalDate>();var cycles=new HashSet<List<String>>();
+        for(var p:manifest.deposits()) {
+            if(!refs.add(p.depositRef())||p.defaultForDate()&&!dates.add(p.date())
+                    ||!cycles.add(List.of(p.persona(),p.accountRef(),p.date().toString())))
+                throw new IllegalArgumentException("합성 급여 원천 중복");
+        }
+        return List.copyOf(manifest.deposits());
+    }
+
+    public Pending resolve(LocalDate date,String ref) {
+        if(date==null||ref!=null&&ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
+        var found=deposits.stream().filter(p->date.equals(p.date())
+                &&(ref==null?p.defaultForDate():ref.equals(p.depositRef()))).toList();
+        if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return found.getFirst();
+    }
+}

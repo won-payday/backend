@@ -14,20 +14,18 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** P02 입금 전 전용 합성 원천에만 작동한다. 실제 은행 입금이나 임의 금액 이체 기능이 아니다. */
+/** 승인된 합성 예정 급여만 반영한다. 특정 고객/금액/날짜 및 실제 은행 입금 기능을 포함하지 않는다. */
 @Service
 public class DemoPayrollDepositService {
-    private static final Set<LocalDate> DATES=Set.of(LocalDate.parse("2026-12-07"),LocalDate.parse("2026-12-08"),
-            LocalDate.parse("2026-12-09"),LocalDate.parse("2026-12-10"));
-    private static final String ACCOUNT="P02-B001", COMPANY="모의회사 P02";
-    private static final long BEFORE=4700000L, AMOUNT=2800000L, AFTER=7500000L;
+    private final PendingPayrollSource pending;
     private final boolean enabled;
     private final JdbcTemplate jdbc;
     private final BankAccountRepository accounts;
@@ -42,10 +40,10 @@ public class DemoPayrollDepositService {
     public DemoPayrollDepositService(@Value("${app.payday.demo-deposit.enabled:false}") boolean enabled,
             JdbcTemplate jdbc,BankAccountRepository accounts,BankTransactionRepository transactions,
             PaydaySettingRepository settings,MockMydataService mydata,OnboardingService onboarding,
-            SetupReceipts receipts,PayrollEvents events,SalaryLookup salaries) {
+            SetupReceipts receipts,PayrollEvents events,SalaryLookup salaries,PendingPayrollSource pending) {
         this.enabled=enabled;this.jdbc=jdbc;this.accounts=accounts;this.transactions=transactions;
         this.settings=settings;this.mydata=mydata;this.onboarding=onboarding;this.receipts=receipts;
-        this.events=events;this.salaries=salaries;
+        this.events=events;this.salaries=salaries;this.pending=pending;
     }
 
     public record Deposit(String salaryId,OffsetDateTime creditedAt,long amountKrw,String state) {
@@ -56,95 +54,123 @@ public class DemoPayrollDepositService {
     }
 
     @Transactional
-    public Deposit deposit(LocalDate day) {
+    public Deposit deposit(LocalDate day,String requestedRef) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        if(day==null||!DATES.contains(day))throw error(ErrorCode.INVALID_INPUT);
-        var owners=jdbc.query("""
-                SELECT u.id FROM users u JOIN bank_account a ON a.user_id=u.id
-                WHERE u.email='p02@example.invalid' AND u.login_id='PAYDAY02'
-                  AND a.source_account_key=? AND a.institution_code='0010001'
-                """,(rs,n)->rs.getLong(1),ACCOUNT);
-        if(owners.size()!=1)throw conflict();
-        long owner=owners.getFirst();
+        var plan=pending.resolve(day,requestedRef);
+        var candidates=accounts.findByInstitutionCodeAndSourceAccountKey(
+                SalaryPrincipalService.WOORI_BANK,plan.accountRef());
+        if(candidates.size()!=1)throw conflict();
+        long owner=candidates.getFirst().getUserId();
         // 검증 조회가 고객 행 잠금을 획득하고 트랜잭션 끝까지 유지한다.
         var proof=mydata.requireVerifiedSync(owner);
         OffsetDateTime stamp=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         if(stamp==null||!day.equals(stamp.atZoneSameInstant(SalaryPrincipalService.KST).toLocalDate()))
             throw error(ErrorCode.INVALID_INPUT);
-        String ref="demo-payroll-P02-"+day;
+        String ref=plan.depositRef();
+        var account=PayrollSettingsService.resolve(accounts.findAllOwnedByUserId(owner),proof,plan.accountRef());
+        var bankProof=proof.proofs().get(Scope.BANK_TRANSACTION.key);
+        var syncIds=jdbc.query("""
+                SELECT id FROM finance_sync WHERE user_id=? AND endpoint_code='BANK-004'
+                  AND source_system='MOCK_MYDATA' AND scope_key=?
+                  AND data_as_of=? AND range_end>=?
+                """,(rs,n)->rs.getLong(1),owner,plan.sourceScope(),proof.sourceAsOf(),day);
+        if(bankProof==null||!bankProof.complete()||syncIds.size()!=1||!bankProof.evidenceIds().contains(syncIds.getFirst()))
+            throw conflict();
+        long syncId=syncIds.getFirst();
         var prior=transactions.findOwnedByReference(owner,ref);
         if(!prior.isEmpty()) {
             var old=prior.getFirst();
             if(prior.size()!=1||!ref.equals(old.getSourceRowKey())||!ref.equals(old.getExternalTxnId())
                     ||!SalaryPrincipalService.isSalarySource(old)||old.getTransAt()==null
-                    ||!day.equals(old.getTransDate())||!Objects.equals(old.getAmount(),AMOUNT)
-                    ||!CompanyMatchToken.of(COMPANY).equals(old.getCounterpartyToken())
-                    ||accounts.findOwnedById(old.getAccountId(),owner).filter(a->ACCOUNT.equals(a.getSourceAccountKey())).isEmpty())
+                    ||!day.equals(old.getTransDate())||!Objects.equals(old.getAmount(),plan.amountKrw())
+                    ||!plan.companyToken().equals(old.getCounterpartyToken())
+                    ||!Objects.equals(old.getAccountId(),account.getId())||!Objects.equals(old.getSyncId(),syncId)
+                    ||!Objects.equals(old.getBalanceAfter(),plan.afterBalanceKrw())
+                    ||!SetupReceipts.isNewSalary(old.getTransAt(),receipts.firstCompletedAt(owner)))
                 throw conflict();
-            return matched(ref,old.getTransAt());
+            return matched(plan,old.getTransAt());
         }
         if(!onboarding.entry(owner).completed())throw error(ErrorCode.SETUP_INCOMPLETE);
-        var account=PayrollSettingsService.resolve(accounts.findAllOwnedByUserId(owner),proof,ACCOUNT);
         var configured=settings.findAllOwnedByUserId(owner);
         if(configured.size()!=1)throw conflict();
         var setting=configured.getFirst();
         if(!Objects.equals(setting.getSalaryAccountId(),account.getId())
-                ||!CompanyMatchToken.of(COMPANY).equals(setting.getCompanyMatchToken())
+                ||!plan.companyToken().equals(setting.getCompanyMatchToken())
                 ||setting.getPaydayShiftRule()!=PayrollCalendar.RULE
                 ||!PayrollCalendar.expectedPayday(YearMonth.from(day),setting.getPaydayDayOfMonth()).filter(day::equals).isPresent()
-                ||!Objects.equals(account.getBalance(),BEFORE)||!Objects.equals(account.getWithdrawableAmount(),BEFORE)
-                ||!proof.sourceAsOf().isEqual(day.atTime(6,0).atZone(SalaryPrincipalService.KST).toOffsetDateTime())
+                ||!Objects.equals(account.getBalance(),plan.beforeBalanceKrw())
+                ||!Objects.equals(account.getWithdrawableAmount(),plan.beforeWithdrawableKrw())
+                ||!proof.sourceAsOf().isEqual(plan.sourceAsOf())
                 ||!stamp.isAfter(proof.sourceAsOf())||!SetupReceipts.isNewSalary(stamp,receipts.firstCompletedAt(owner)))
             throw conflict();
-        // 이미 입금/적용한 표준 자료와 다른 고객 또는 이전 사용 이력은 절대 수정하지 않는다.
+        // 표준 자료/이미 사용한 자료는 변경하지 않는다. 예정 원천의 이전 급여 참조를 정확히 대조한다.
         var ledger=transactions.findAllOwnedByUserId(owner);
-        if(ledger.stream().anyMatch(t->!t.getTransDate().isBefore(day))
-                ||ledger.stream().filter(t->Objects.equals(t.getAccountId(),account.getId())
-                    && SalaryPrincipalService.isSalarySource(t)).count()!=3
-                ||!Objects.equals(jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=?",Long.class,owner),0L))
+        var history=ledger.stream().filter(t->Objects.equals(t.getAccountId(),account.getId())
+                    && SalaryPrincipalService.isSalarySource(t))
+                .map(t->t.getSourceRowKey()).sorted().toList();
+        if(ledger.stream().anyMatch(t->!t.getTransDate().isBefore(day)||plan.withheldRef().equals(t.getSourceRowKey()))
+                ||!history.equals(plan.priorSalaryRefs())
+                ||!Objects.equals(jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=?",Long.class,owner),0L)
+                ||!Objects.equals(jdbc.queryForObject("SELECT result_count FROM finance_sync WHERE id=? AND user_id=?",
+                        Integer.class,syncId,owner),plan.beforeSourceCount()))
             throw conflict();
-        var bankProof=proof.proofs().get(Scope.BANK_TRANSACTION.key);
-        var syncIds=jdbc.query("""
-                SELECT id FROM finance_sync WHERE user_id=? AND endpoint_code='BANK-004'
-                  AND source_system='MOCK_MYDATA' AND scope_key='P02:MOCK_AGGREGATED'
-                  AND data_as_of=? AND result_count=21 AND range_end=?
-                """,(rs,n)->rs.getLong(1),owner,proof.sourceAsOf(),day);
-        if(bankProof==null||!bankProof.complete()||syncIds.size()!=1||!bankProof.evidenceIds().contains(syncIds.getFirst()))
-            throw conflict();
-        long syncId=syncIds.getFirst();
         one(jdbc.update("""
                 UPDATE bank_account SET balance=?,withdrawable_amount=?
                 WHERE id=? AND user_id=? AND balance=? AND withdrawable_amount=? AND balance_as_of=?
-                """,AFTER,AFTER,account.getId(),owner,BEFORE,BEFORE,proof.sourceAsOf()));
+                """,plan.afterBalanceKrw(),plan.afterWithdrawableKrw(),account.getId(),owner,
+                plan.beforeBalanceKrw(),plan.beforeWithdrawableKrw(),proof.sourceAsOf()));
         one(jdbc.update("""
                 INSERT INTO bank_transaction(account_id,sync_id,external_txn_id,source_row_key,dedup_status,
                     trans_date,trans_at,direction,amount,balance_after,memo_masked,category,classification_status,
                     consumption_included,cashflow_included,counterparty_token)
                 VALUES (?,?,?,?,'CONFIRMED',?,?,'IN',?,?,?,'SALARY','CONFIRMED',false,true,?)
-                """,account.getId(),syncId,ref,ref,day,stamp,AMOUNT,AFTER,"급여: "+COMPANY,setting.getCompanyMatchToken()));
-        // #92와 같은 현재 합성 관측값 재발행. 미확인/과거 관측과 다른 고객은 그대로 둔다.
-        for(String table:List.of("bank_account","savings_contract","loan"))
-            jdbc.update("UPDATE "+table+" SET balance_as_of=? WHERE user_id=? AND balance_as_of=?",stamp,owner,proof.sourceAsOf());
-        jdbc.update("UPDATE securities_account SET valuation_at=?,base_date=? WHERE user_id=? AND valuation_at=?",
-                stamp,day,owner,proof.sourceAsOf());
-        jdbc.update("""
-                UPDATE securities_holding h SET valuation_at=?,base_date=? FROM securities_account a
-                WHERE h.account_id=a.id AND a.user_id=? AND h.valuation_at=?
-                """,stamp,day,owner,proof.sourceAsOf());
-        jdbc.update("UPDATE card_bill SET as_of=? WHERE user_id=? AND as_of=?",stamp,owner,proof.sourceAsOf());
+                """,account.getId(),syncId,ref,ref,day,stamp,plan.amountKrw(),plan.afterBalanceKrw(),
+                "급여: "+plan.company(),plan.companyToken()));
+        // 검증된 합성 조회 세대에 연결된 관측 행만 재발행한다. 실제 외부 조회가 아님.
+        refreshObservations(proof,stamp,day,plan);
         var fresh=mydata.refreshAfterMockPayroll(proof,stamp,syncId,ref);
         onboarding.preserveAfterMockPayroll(owner,fresh,ref);
         var salary=salaries.get(owner,ref);
-        if(salary.eligibility()!=SalaryDtos.Eligibility.ELIGIBLE||!Objects.equals(salary.selectableMaxKrw(),AMOUNT))
+        if(salary.eligibility()!=SalaryDtos.Eligibility.ELIGIBLE||!Objects.equals(salary.selectableMaxKrw(),plan.amountKrw()))
             throw conflict();
-        // 기존 API-12의 판정/이벤트 접수/선택 알림을 동일 트랜잭션에서 재사용한다.
-        return matched(ref,stamp);
+        return matched(plan,stamp);
     }
 
-    private Deposit matched(String ref,OffsetDateTime at) {
-        var result=events.receive(new SalaryDtos.Event(ref,ref,ACCOUNT,COMPANY,at,AMOUNT,SalaryDtos.Kind.SALARY));
+    private void refreshObservations(MockMydataService.VerifiedSync proof,OffsetDateTime stamp,LocalDate day,
+            PendingPayrollSource.Pending plan) {
+        var ids=proof.proofs().values().stream().flatMap(p->p.evidenceIds().stream()).distinct().sorted().toList();
+        if(ids.isEmpty())throw conflict();
+        String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+        // 기존 원천 지문/건수를 확인한 뒤 증빙 FK가 정확히 속한 합성 행만 새 세대로 투영한다.
+        String linked=" AND x.sync_id IN ("+placeholders+") AND EXISTS (SELECT 1 FROM finance_sync f"
+                +" WHERE f.id=x.sync_id AND f.user_id=? AND f.data_as_of=? AND f.requested_at=?"
+                +" AND f.source_system IN ('MOCK_MYDATA','MOCK_WOORI_CARD') AND f.scope_key IN (?,?))";
+        for(String table:List.of("bank_account","savings_contract","loan"))
+            updateObserved("UPDATE "+table+" x SET balance_as_of=? WHERE x.user_id=? AND x.balance_as_of=?"+linked,
+                    List.of(stamp,proof.owner(),proof.sourceAsOf()),ids,proof,plan);
+        updateObserved("UPDATE securities_account x SET valuation_at=?,base_date=? WHERE x.user_id=? AND x.valuation_at=?"+linked,
+                List.of(stamp,day,proof.owner(),proof.sourceAsOf()),ids,proof,plan);
+        updateObserved("UPDATE securities_holding x SET valuation_at=?,base_date=? FROM securities_account a"
+                +" WHERE x.account_id=a.id AND a.user_id=? AND x.valuation_at=?"+linked,
+                List.of(stamp,day,proof.owner(),proof.sourceAsOf()),ids,proof,plan);
+        updateObserved("UPDATE card_bill x SET as_of=? WHERE x.user_id=? AND x.as_of=?"+linked,
+                List.of(stamp,proof.owner(),proof.sourceAsOf()),ids,proof,plan);
+    }
+
+    private void updateObserved(String sql,List<?> prefix,List<Long> ids,MockMydataService.VerifiedSync proof,
+            PendingPayrollSource.Pending plan) {
+        List<Object> args=new ArrayList<>(prefix);
+        args.addAll(ids);
+        args.addAll(List.of(proof.owner(),proof.sourceAsOf(),proof.sourceAsOf(),plan.sourceScope(),
+                plan.persona()+":MOCK_SAVINGS_HISTORY"));
+        jdbc.update(sql,args.toArray());
+    }
+
+    private Deposit matched(PendingPayrollSource.Pending plan,OffsetDateTime at) {
+        String ref=plan.depositRef();
+        var result=events.receive(new SalaryDtos.Event(ref,ref,plan.accountRef(),plan.company(),at,plan.amountKrw(),SalaryDtos.Kind.SALARY));
         if(result.state()!=SalaryDtos.Match.MATCHED||!ref.equals(result.salaryId()))throw conflict();
-        return new Deposit(ref,at,AMOUNT,result.state().name());
+        return new Deposit(ref,at,plan.amountKrw(),result.state().name());
     }
 
     private static void one(int n){if(n!=1)throw conflict();}

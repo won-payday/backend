@@ -20,10 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class DemoPayrollDepositController {
     private final DemoPayrollDepositService deposits;
 
-    public record Request(@NotNull LocalDate demoDate) {}
+    public record Request(@NotNull LocalDate demoDate, String depositRef) {}
 
     @PostMapping("/demo-payroll-deposits")
     public ApiResponse<DemoPayrollDepositService.Deposit> deposit(@Valid @RequestBody Request request) {
-        return ApiResponse.ok(deposits.deposit(request.demoDate()));
+        return ApiResponse.ok(deposits.deposit(request.demoDate(),request.depositRef()));
     }
 }
