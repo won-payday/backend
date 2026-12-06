@@ -60,7 +60,7 @@ class PayrollEventServiceTest {
     private final PaydayNotificationRepository notifications = mock(PaydayNotificationRepository.class);
     private final PayrollEventService service = new PayrollEventService(receipts, accounts, transactions,
             mock(PaydaySettingRepository.class), mock(MockMydataService.class),
-            mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+            mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), mock(SetupReceipts.class));
 
     @Test
     @DisplayName("성과급은 계좌나 급여 원본을 조회하지 않고 제외한다")
@@ -106,7 +106,7 @@ class PayrollEventServiceTest {
                 mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(SetupMutationService.class),
                 mock(EntityManager.class));
         var payroll = new PayrollEventService(receipts, accounts, transactions, mock(PaydaySettingRepository.class),
-                mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+                mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), mock(SetupReceipts.class));
         String key = SetupReceipts.keyHash(ID);
 
         var unavailable = assertThrows(BusinessException.class, () -> payroll.receive(event));

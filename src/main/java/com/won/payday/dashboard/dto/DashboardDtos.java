@@ -11,7 +11,7 @@ public final class DashboardDtos {
     public record Action(String lineId, String planId, String label, LocalDate dueDate,
                          long amountKrw, long remainingKrw, String status) {}
     public record Home(boolean hasPlan, Long reservedKrw, Long remainingLivingKrw, Long spentKrw,
-                       List<Action> pending, String currentSalaryId, OffsetDateTime asOf) {}
+                       List<Action> pending, String currentSalaryId, String availableSalaryId, OffsetDateTime asOf) {}
 
     public enum Direction { IN, OUT }
     public enum State { SCHEDULED, POSTED, ESTIMATED }

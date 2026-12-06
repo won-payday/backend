@@ -58,6 +58,20 @@ public class SetupReceipts {
                 """,Long.class,owner);
     }
 
+    /** 최초 고객 완료만 사용한다. 재완료/모의 실행 갱신은 입금 판정 경계를 이동시키지 않는다. */
+    public OffsetDateTime firstCompletedAt(long owner) {
+        return jdbc.queryForObject("""
+                SELECT min(created_at) FROM finance_access_request
+                WHERE user_id=? AND operation='ONBOARDING'
+                  AND payload_json->'completed'='true'::jsonb
+                  AND payload_json->>'event' IS NULL
+                """,(rs,n)->rs.getObject(1,OffsetDateTime.class),owner);
+    }
+
+    public static boolean isNewSalary(OffsetDateTime creditedAt, OffsetDateTime firstCompletedAt) {
+        return creditedAt != null && firstCompletedAt != null && creditedAt.isAfter(firstCompletedAt);
+    }
+
     public boolean completed(long owner,String fingerprint) {
         return journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,"ONBOARDING")
             .map(r->r.getRequestFingerprint().equals(fingerprint)
