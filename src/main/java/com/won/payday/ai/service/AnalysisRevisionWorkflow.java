@@ -96,7 +96,9 @@ final class AnalysisRevisionWorkflow {
         }
         // 재생성된 계산/검증 ID와 달리, 원안의 금액·날짜·약정·공개 줄은 불변이어야 한다.
         var baselineCard = AnalysisCandidateVerifier.publicCard(baseline.checked(), day);
-        if (!same(work.originalLines(), baselineCard.get("lines")))
+        var originalCard=AnalysisCandidateVerifier.publicCard(work.originalChecked(),day);
+        if (!same(work.originalLines(), baselineCard.get("lines"))
+                || !same(originalCard.get("postDepositScore"),baselineCard.get("postDepositScore")))
             throw new BusinessException(ErrorCode.STALE_VERSION);
         var edits = new HashMap<String,EditLine>();
         for (var line : work.input().items()) {
@@ -112,7 +114,7 @@ final class AnalysisRevisionWorkflow {
             var issue = new Issue(ErrorCode.INVALID_EDIT.getCode(), ErrorCode.INVALID_EDIT.getMessage(), false);
             return new Result(new Impact(0, null, work.originalLines(), draftLines(work.originalLines(), edits),
                     changes, false, List.of(), List.of("현재 검산 조건으로는 수정안을 적용할 수 없습니다."),
-                    List.of(issue), null, null, input.scope().asOf()), null);
+                    List.of(issue), AnalysisFinancialEffects.score(baselineCard), null, input.scope().asOf()), null);
         }
         // 미리보기의 금융 유효성은 Java 검산에서 결정한다. AI는 선택적 비교 설명 단계다.
         String modelNotice = null; // 의도적인 OFF는 고객 안내 없이 검산 결과만 반환한다.
@@ -149,7 +151,8 @@ final class AnalysisRevisionWorkflow {
         if (modelNotice != null) decreasesAndNotices.add(modelNotice);
         var card = AnalysisCandidateVerifier.publicCard(edited.checked(), day);
         return new Result(new Impact(0, UUID.randomUUID().toString(), work.originalLines(), rows(card.get("lines")),
-                changes, true, increases, List.copyOf(decreasesAndNotices), List.of(), null, null, input.scope().asOf()), edited.checked());
+                changes, true, increases, List.copyOf(decreasesAndNotices), List.of(),
+                AnalysisFinancialEffects.score(baselineCard), AnalysisFinancialEffects.score(card), input.scope().asOf()), edited.checked());
     }
 
     /**
@@ -267,6 +270,8 @@ final class AnalysisRevisionWorkflow {
         if (!allowEdit) candidate.put("plan_id", original.get("plan_id"));
         var local = DoojiReductionQuestion.selected(input, role);
         if (local != null) DoojiReductionQuestion.markConditional(checked, local);
+        var effectPort=local==null?input.calculationPort():local.port();
+        if (effectPort!=null) effectPort.attachEffects(checked,List.copyOf(selected.values()));
         schema.validate("internal/validated-candidate", checked);
         var availableIds = calculations.stream().map(c -> c.get("calculation_id")).collect(java.util.stream.Collectors.toSet());
         if (!availableIds.containsAll(strings(checked.get("calculation_refs"))))
