@@ -1,6 +1,8 @@
 package com.won.payday.ai.client;
 
 import com.won.payday.ai.prompt.V5PromptRegistry;
+import com.won.payday.ai.prompt.PromptLoader;
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -98,6 +100,42 @@ class LlmConfigurationTest {
         assertThrows(BusinessException.class, () -> client.generate("system", "user"));
         verify(delegate).generate("system", "user");
         verifyNoMoreInteractions(delegate);
+    }
+
+    @Test
+    @DisplayName("실제 시연 등록표와 WAS 설정을 결합해 OFF 및 정확한 승인 조합만 허용한다")
+    void activationCandidateWithRealRegistry() {
+        var actualRegistry = new V5PromptRegistry(new PromptLoader(), new V5JsonSchemaValidator());
+        var actualContext = new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(LlmConfiguration.class)
+                .withBean(V5PromptRegistry.class, () -> actualRegistry);
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=none", "OPENAI_API_KEY=", "GEMINI_API_KEY=")
+                .run(ctx -> {
+                    assertNull(ctx.getStartupFailure());
+                    assertInstanceOf(DisabledLlmClient.class, ctx.getBean(LlmClient.class));
+                    assertFalse(ctx.getBean(LlmClient.class).enabled());
+                });
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-3.5-flash-lite",
+                "GEMINI_API_KEY=synthetic-gemini", "OPENAI_API_KEY=")
+                .run(ctx -> {
+                    assertNull(ctx.getStartupFailure());
+                    assertEquals(1, ctx.getBeansOfType(LlmClient.class).size());
+                    assertTrue(ctx.getBean(LlmClient.class).enabled());
+                });
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-other",
+                "GEMINI_API_KEY=synthetic-gemini")
+                .run(ctx -> {
+                    assertNull(ctx.getStartupFailure());
+                    assertFalse(ctx.getBean(LlmClient.class).enabled());
+                });
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_MODEL=gpt-5-mini",
+                "OPENAI_API_KEY=synthetic-openai")
+                .run(ctx -> {
+                    assertNull(ctx.getStartupFailure());
+                    assertFalse(ctx.getBean(LlmClient.class).enabled());
+                });
+        // 실제 SDK 전송은 실행하지 않는다. 전송 직전 차단은 위 checksApprovalEverySend에서 모의 delegate로 검증한다.
     }
 
     @Test

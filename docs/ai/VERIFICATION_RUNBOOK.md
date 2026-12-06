@@ -149,7 +149,7 @@ try {
 - 먼저 `PAYDAY_APPROVED_PUBLIC_LLM_SMOKE=true`를 설정한 뒤 `./gradlew test --tests '*ApprovedPublicLlmSmokeTest' --rerun-tasks --no-daemon` (Windows `gradlew.bat`) 실행. 비기밀 고정 JSON 한 건의 실제 비용 발생. `PUBLIC_LLM_SMOKE ... jsonObjectMode=true ... finishReason=STOP`와 테스트 failures/errors/skipped=0 확인 후 해당 플래그 제거. 팀 프로젝트 자료 외부 전송 승인은 종전대로 별도 필수.
 - 기존 게이트웨이 최대 2회 호출을 유지한다. 첫 JSON_PARSE/RESPONSE_SCHEMA/RESPONSE_CONTRACT/ACK_BINDING/FACT_PACK_MISMATCH/EMPTY_OUTPUT/INCOMPLETE_FINISH 후 두 번째 호출에는 해당 분류별 고정 서버 안내만 시스템 프롬프트에 추가한다. 같은 요청 ID와 user JSON 유지, 이전 모델 원문·실패 경로·금융 수치 추가 전송 없음. 공급자 일반 호출 실패는 기존 그대로 한 번 재시도. 명시적 FILTERED/REFUSED 종료는 재전송하지 않으며 실패 처리. STOP/UNKNOWN(미제공) 이외 종료는 JSON 파싱 전에 실패 처리한다. 토큰 사용량 0만으로 정상 JSON을 거절하지 않는다. 사용량/종료 사유 미제공 또는 호환 API에서 OTHER로 변환된 원래 사유는 추정하지 않는다.
 - `AI_RESPONSE_REJECTED`의 고정 이유·finishReason·outputState·outputTokens, `AI_PROVIDER_ATTEMPT_FAILED`의 오류 코드, `LIVE_P01`의 jsonObjectMode, `LIVE_USAGE`의 outputState 확인. 원문/오류 상세/키를 로그에 남기지 않는다. 정상/미제공 종료의 빈 응답은 기존 예외를 유지하므로 실패 사용량이 LIVE_USAGE에 누락될 수 있다(클라이언트의 안전한 빈 응답 로그 확인). 비정상 종료의 빈 응답은 종료/사용량만 반환해 동일 게이트웨이 정책으로 거절한다.
-- 일반 CI/회귀는 등록표 false, 로컬 승인 실호출만 true. 공급자 모드 옵션/실제 SDK loopback 전송·교정 envelope 불변·중복 키/형식 거절·필터/거부 즉시 종료·작업권·사용량 미제공/0 회귀 확인. 실제 Gemini smoke 성공 후 동일 MAXIMUM/INJECTED부터 재검증, 이전 결과는 이전 커밋 근거로 보존한다. 모든 비용·호출 상한 및 금융 검증 유지.
+- #126 공급자 구현 전 일반 CI/회귀의 등록표는 false, 로컬 승인 실호출만 true였다. #128 시연 활성화 후보는 운영 등록표 true/정확한 Gemini 단일 조합으로 검증하되 일반 CI의 기본 공급자 OFF와 외부 모델 호출 금지는 유지한다. 공급자 모드 옵션/실제 SDK loopback 전송·교정 envelope 불변·중복 키/형식 거절·필터/거부 즉시 종료·작업권·사용량 미제공/0 회귀 확인. 실제 Gemini smoke 성공 후 동일 MAXIMUM/INJECTED부터 재검증, 이전 결과는 이전 커밋 근거로 보존한다. 모든 비용·호출 상한 및 금융 검증 유지.
 
 - 12/07 #126 SDK/중단 복구 회귀: application.yml 양쪽 max-retries=0 및 유효 옵션 검증, 실제 SDK loopback HTTP 500에서 한 adapter 호출=한 HTTP 전송, 작업권 상실 후 Gateway 재시도 차단 기존 회귀. 실제 PostgreSQL에서 PLAN 종료 표지 저장→작업권 만료→API-16 FAILED 복구(만료 연장 없음)→동일 키 실패 반환→새 키 즉시 재시도와 조회 없는 새 키 직접 재시도, 기존 CALC/답변/미소진 기록 보존·늦은 저장 차단을 검증한다. 모의 테스트의 실패 표지는 테스트 전용이며 독립 금융 기대값은 변경하지 않는다. 로컬 승인 실호출 결과는 각 커밋별 기록 유지.
 
@@ -158,7 +158,7 @@ try {
 - `LlmConfigurationTest`: 환경변수 바인딩, OFF, 두 공급자, 누락 키/모델, 오류 공급자, 잘못된 SDK 재시도 및 본문 관측 설정, 전송 전 승인 검사.
 - `LiveProviderSettingsTest`와 `OpenAiCompatibleEndpointTest`: 운영 옵션과 테스트 옵션의 공통화, 공급자별 주소/키/모델 및 JSON_OBJECT, 양쪽 HTTP 500에서 SDK 재전송 없음.
 - `V5PromptRegistryTest`: 시연 활성화 등록표의 정확한 Gemini 조합만 허용, 다른 모델/OpenAI/알 수 없는 공급자 거절. 별도 맵 입력 테스트에서 비활성 잠금과 누락·오류 승인 목록의 차단 유지. `V5PromptAppendixTest`는 활성화 후보의 정확한 목록과 14개 기존 프롬프트/스키마 계약을 검증한다. #126 Gateway/금융/보안 회귀는 별도 완주한다.
-- `ApprovedPublicLlmSmokeTest`는 승인된 고정 비기밀 입력 전용이며 운영 등록표나 고객 입력 승인을 증명하지 않는다. `ApprovedLiveModelPostgresIntegrationTest`는 로컬 격리 승인 조건에 더해 테스트 전용 등록표의 정확한 공급자·모델 승인 조합을 요구한다. 예를 들어 Gemini 테스트의 조합은 gemini / gemini-3.5-flash-lite이며, 공유 브랜치 및 실제 DEV 등록표는 별도 승인 전 false/빈 목록이다.
+- `ApprovedPublicLlmSmokeTest`는 승인된 고정 비기밀 입력 전용이며 운영 등록표나 고객 입력 승인을 증명하지 않는다. `ApprovedLiveModelPostgresIntegrationTest`는 로컬 격리 승인 조건에 더해 테스트 전용 등록표의 정확한 공급자·모델 승인 조합을 요구한다. 예를 들어 Gemini 테스트의 조합은 gemini / gemini-3.5-flash-lite이며, #127까지 공유 develop 및 배포 등록표는 false/빈 목록이며, #128 후보는 승인 검토용이다. 실제 운영 활성화 여부는 해당 승인·병합·배포 및 런타임 설정으로 판단한다.
 - 실제 모델 검증은 기존 Windows 명령 및 격리 DB/비용 조건을 따른다. #126의 여섯 가지 모드 성공은 서로 다른 SHA의 이력이고 #120 최신 head 재실행, 실제 당일·DEV·FE 검증을 대신하지 않는다. 사용자 승인 없이 외부 호출하지 않는다.
 
 ### #127 리뷰 후속 — 운영 전환 전 유효 설정 확인
@@ -171,4 +171,5 @@ try {
 
 - #58/#68의 11/25 격리 Gemini 합성 데이터 검증: AVERAGE/BASELINE 9389813 (43.942초), AVERAGE/INJECTED 5e88130 (19.510초), MAXIMUM/BASELINE 5e88130 (19.252초), MAXIMUM/INJECTED 355309d (18.635초), SKIP/BASELINE 5e88130 (17.382초), SKIP/INJECTED 355309d (19.533초). 서로 다른 커밋의 성공 사례이며 최종 동일 SHA 전체 반복 또는 당일 검증 통과가 아니다. 실패 이력은 #58/#68/#121 및 PR #126 참고.
 - #127 구현의 키 없는 CI와 공급자 검증, #126의 금융·보안·작업권 검증을 선행 근거로 사용한다. 사용자 요청에 따른 활성화 PR 준비와 운영 팀 승인/비용·외부 전송 범위 확정은 구분한다. #58/#68은 열린 상태이며 최종 실제 모델 결과, 팀 승인, DEV/FE 및 실제 비용은 미확인이다.
-- 머지/배포 전에 #127 선행 머지 및 정합화, 최종 CI, 팀 승인 및 Gemini 계정의 데이터 처리/비용 승인, #70 데이터 보존·날짜별 archive와 실제 배포 SHA, 루비님의 유효 환경 확인을 완료한다. 승인된 합성 시연 데이터만 사용하며 실제 고객 데이터/비밀은 외부 전송하지 않는다. 일반 CI에는 실호출 승인 플래그와 실제 키를 넣지 않는다.
+- #127은 b421c1e로 병합되었으며 #128은 해당 develop과 정합화한다. 머지/배포 전에 최종 CI, 팀 승인 및 Gemini 계정의 데이터 처리/비용 승인, #70 데이터 보존·날짜별 archive와 실제 배포 SHA, 루비님의 유효 환경 확인을 완료한다. 승인된 합성 시연 데이터만 사용하며 실제 고객 데이터/비밀은 외부 전송하지 않는다. 일반 CI에는 실호출 승인 플래그와 실제 키를 넣지 않는다.
+- #128 이전 후보 0691913의 Java CI는 V5ContractTest의 과거 활성화 금지 단언 1건 실패(342개 중 1건, 55 skip). 발언 예시 9개/오류 4개/중복 키 및 금융 기대값은 그대로 유지하고, 실제 등록표의 활성화 허용과 모의 false/누락/문자열 true 등록표의 차단을 분리한다. 실제 운영 등록표와 WAS 설정 조합의 OFF/허용 Gemini/다른 Gemini/OpenAI도 합성 키 및 enabled 검사로 확인한다. 외부 모델 호출은 하지 않는다.
