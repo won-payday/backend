@@ -1,6 +1,6 @@
 # DB 검증 및 기존 DEV 최초 적용 (#13)
 
-> 검토 기준: #48 ERD v2.1 및 #16/#17/#54 추가 제안(41개 테이블/660개 컬럼), #66 Entity/Repository와 #60 Seed(상품 24행 + 고객 관련 491행 = 515행)가 병합된 develop. 최종 설계 승인·실제 DEV 적용 여부는 별도다. 기존 DEV PostgreSQL, DB명·계정·WAS·Gateway·Jenkins 설정을 유지한다. [인프라 README](https://github.com/won-payday/infra/blob/develop/README.md)는 직접 DDL 실행 금지를 명시하므로 승인된 변경 실행 주체·경로를 확인하기 전 DEV 제약을 변경하지 않는다.
+> 최신 적용 준비 기준: develop e274b9b (39테이블/641컬럼, 초기 551행). [#70 운영 가이드](dev-apply/README.md)는 실제 DEV 조사·승인·보존·날짜별 적용·롤백의 우선 실행 절차다. 이 문서의 과거 PR별 변경 기록 및 예시 명령은 역사적 조건에 한정하며 일괄 실행 금지. 직접 DDL은 승인 경로에서만 수행. 실제 DEV 미확인.
 
 ## 1. 무엇이 다른가요?
 
@@ -14,19 +14,19 @@
 
 ### 카탈로그 대조
 
-- 41개 테이블, 660개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 9개), PK 41개, 단일 FK 116개, UNIQUE 50개, 일반 인덱스 11개(키·순서·방향), 명명된 CHECK 40개를 확인한다. #66의 Hibernate 생성 테스트는 234개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 234개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
-- 복합 FK 12개(계좌/고객·상품/약정·계획/버전 소유 관계), 부분 UNIQUE INDEX 4개(유효 승인/진행 중 실행/확보금 연결/이전 항목 연결)는 별도 보완 SQL을 사용한다. 정확히 존재하는 것은 생략한다. 잘못된 동일 이름/제약, 기존 데이터, 권한 불일치 시 실패·롤백한다. 참고 DDL 전체 재실행, 제약 임의 삭제 금지.
-- 일반 인덱스 11개 및 부분 인덱스 4개는 최신 참고 DDL의 15개 인덱스 기준이다. DB에서 실제로 생성된 것인지 검증한다. 새 확장/의존성은 설치하지 않는다.
+- 39개 테이블, 641개 컬럼(타입·NULL·IDENTITY·DB DEFAULT 7개), PK 39개, 단일 FK 110개, UNIQUE 49개, 일반 인덱스 11개(키·순서·방향), 명명된 테이블 CHECK 38개를 확인한다. #66의 Hibernate 생성 테스트는 224개 CHECK 조건의 실제 정의와 UNIQUE 대상까지 비교한다. 초기화 도구도 모델의 224개 조건을 같은 타입의 빈 TEMP 테이블에서 파싱하여 실제 CHECK 이름·검증 상태·표현식을 대조한다. FK는 키뿐 아니라 NO ACTION(삭제/갱신)·MATCH SIMPLE·비지연·검증 상태를 비교하며, 부분 인덱스는 TEMP 인덱스와 PostgreSQL 파서의 실제 조건을 비교한다. 같은 이름 또는 키의 잘못된 정의가 있으면 자동 삭제·수정하지 않고 중단한다.
+- 복합 FK 12개(계좌/고객·상품/약정·계획/버전 소유 관계), 부분 UNIQUE INDEX 2개(유효 승인/진행 중 실행)는 별도 보완 SQL을 사용한다. 정확히 존재하는 것은 생략한다. 잘못된 동일 이름/제약, 기존 데이터, 권한 불일치 시 실패·롤백한다. 참고 DDL 전체 재실행, 제약 임의 삭제 금지.
+- 일반 인덱스 11개 및 부분 인덱스 2개는 최신 참고 DDL의 13개 인덱스 기준이다. DB에서 실제로 생성된 것인지 검증한다. 새 확장/의존성은 설치하지 않는다.
 
 ## 2. 개인/CI에서 먼저 검증
 
 `JPA Seed 검증`은 PostgreSQL 17 격리 CI에서 다음을 수행한다.
 
 1. 참고 DDL 없이 빈 DB에서 `HibernateSchemaCreationTest` 실행 → 실제 Hibernate update로 테이블 생성 및 #66 카탈로그 대조.
-2. 보완 전 Seed 거부 → 복합 FK 12개와 부분 인덱스 4개 보완 → 동일 보완 재실행 → 카탈로그 검증. 합성 CI에서만 CHECK(true), 동일 키 CASCADE/지연 FK, 'PEN DING' 부분 인덱스를 의도적으로 구성하여 검사/보완 거부 및 기존 정의 보존을 재현한다. 접속 모드/TLS/식별값의 단위 테스트도 실행한다.
-3. 합성 P03 삽입을 의도적으로 실패시켜 상품/고객 전체 롤백 확인 → 오류 제거 → 상품/고객/검증을 한 트랜잭션으로 적재(515행). 이미 데이터가 있으면 재적재/초기 보완 거부.
+2. 보완 전 Seed 거부 → 복합 FK 12개와 부분 인덱스 2개 보완 → 동일 보완 재실행 → 카탈로그 검증. 합성 CI에서만 CHECK(true), 동일 키 CASCADE/지연 FK, 'PEN DING' 부분 인덱스를 의도적으로 구성하여 검사/보완 거부 및 기존 정의 보존을 재현한다. 접속 모드/TLS/식별값의 단위 테스트도 실행한다.
+3. 합성 P03 삽입을 의도적으로 실패시켜 상품/고객 전체 롤백 확인 → 오류 제거 → 상품/고객/검증을 한 트랜잭션으로 적재(현재 551행). 이미 데이터가 있으면 재적재/초기 보완 거부.
 4. #60의 12개 부정 데이터 검증과 [추가 6개 제약 검증](verify_hibernate_constraints.sql)을 수행하고 테스트 행은 롤백.
-5. 별도 Spring 테스트 컨텍스트에서 Hibernate update 재기동 및 Repository 읽기/타 고객 접근 거부/금융 데이터 조회/기존 확보금·납입 조회 근거 검증. 재기동 후 카탈로그와 515행 재검증. #24 공통 금융 DTO 및 실제 AI 호출은 포함하지 않는다. 조회 기대값은 [고정 합성 Seed fixture](../../../src/test/resources/fixtures/verification/v2.1/seed-read-expected.json)에서 읽고 저장 값(잔액·확보금·위험등급 점수)을 계산으로 다시 만들지 않는다. 출처는 #60의 validation.json 및 customer_seed.json의 고정 커밋/Blob이며 독립 금융 계산 58건의 기대값과 구분한다.
+5. 별도 Spring 테스트 컨텍스트에서 Hibernate update 재기동 및 Repository 읽기/타 고객 접근 거부/금융 데이터 조회/기존 확보금·납입 조회 근거 검증. 재기동 후 카탈로그와 초기 551행 재검증. #24 공통 금융 DTO 및 실제 AI 호출은 포함하지 않는다. 조회 기대값은 [고정 합성 Seed fixture](../../../src/test/resources/fixtures/verification/v2.1/seed-read-expected.json)에서 읽고 저장 값(잔액·확보금·위험등급 점수)을 계산으로 다시 만들지 않는다. 출처는 #60의 validation.json 및 customer_seed.json의 고정 커밋/Blob이며 독립 금융 계산 58건의 기대값과 구분한다.
 6. 격리 DB의 pg_dump/pg_restore로 별도 빈 복구 검증 DB에 복원한 뒤 [복원 검증 SQL](verify_backup_roundtrip.sql)로 모든 행의 비교용 해시, 컬럼, 제약, 인덱스, 시퀀스 정의 및 is_called를 대조한다. CHECK는 PostgreSQL 임시 테이블에서 동일한 파서로 다시 해석한 정의와 원래 제약의 상태를 비교한다. 실제 차이를 무시하지 않으며 불일치 시 합성 데이터 해시/카탈로그의 차이를 기록하고 실패한다. 실제 데이터나 비밀값을 출력·업로드하지 않는다.
 7. #15의 격리 PostgreSQL 인증 통합 테스트는 동일 P01을 테스트 트랜잭션에서 일시적으로 활성화해 실제 로그인·JWT·초기 CONNECT·계정 비활성화 후 기존 토큰 거절을 검사하고 롤백한다. 최신 원본 551행 검증 후 대문자 PAYDAY 및 PAYDAY02~PAYDAY05 계정의 내부 ID 보존, 시연 계정 활성화(cost 12), 다른 해시로 재실행 거부를 확인한다. #15 새 login_id CHECK를 실제 격리 DB에서 검증한다.
 
@@ -49,6 +49,8 @@ python scripts/dev_seed_v21.py --mode review --action verify
 위 명령은 단계별 성공 확인 후 다음 단계로 진행한다. Windows에서는 `gradlew.bat` 사용. Python 3, psql 및 개인 격리 DB 접속 환경변수가 필요하다. 테스트 실행 조건이 충족되지 않아 skipped이면 통과가 아니다. 12개 기존 부정 검증은 verify_integrity.sql, 추가 제약 검증은 verify_hibernate_constraints.sql에서 실행한다(#15 소문자 ID 거절 추가). 위 로컬 명령은 잘못된 스키마 정의 유도, P03 적재 실패 유도 및 백업/복원 비교·계정 활성화/중복 거절을 포함하지 않는다. 이 추가 검증의 실행 절차는 [JPA Seed CI](../../../.github/workflows/jpa-review.yml)에 있으며, 기본 로컬 검증 성공을 전체 CI 성공으로 간주하지 않는다. 실제 #13 CI 결과는 PR에서 확인한다.
 
 ## 3. 기존 DEV 최초 적용 (운영자 절차, 미실행)
+
+> 아래는 승인된 빈 DB에만 적용하는 #13 예시다. 실제 날짜별 #70 운영에는 [새 가이드](dev-apply/README.md)의 대상별 판단·5인 계정 활성화 절차를 우선한다.
 
 **실제 승인된 DEV 대상·접속 권한·변경 승인·작업 시간 및 백업/복구 경로를 먼저 확인한다.** 로컬 예시 DB명/계정, PRD 접속 정보, 실제 비밀번호를 이 문서나 Git/채팅에 넣지 않는다. 업무 쓰기를 중단한 상태에서 Hibernate 기동 및 보완·적재를 수행하며 애플리케이션 재시작마다 자동 실행하지 않는다. DBA/인프라의 직접 DDL 금지 규칙을 우회하지 않는다.
 
@@ -92,7 +94,7 @@ Remove-Item Env:PAYDAY_DEV_SYSTEM_IDENTIFIER -ErrorAction SilentlyContinue
 Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 ```
 
-- `inventory`는 `BEGIN READ ONLY`로 테이블·컬럼·행 수만 조회한다. `inspect`/`check`/`verify`는 public 업무 테이블을 조회하고 기대 제약 파싱용 세션 TEMP 테이블·인덱스만 생성/삭제하며 마지막에 ROLLBACK한다(엄밀한 READ ONLY 트랜잭션은 아님). TEMP 권한 및 인프라 승인 없이 DEV에서 실행하지 않는다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 41개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
+- `inventory`는 `BEGIN READ ONLY`로 테이블·컬럼·행 수만 조회한다. `inspect`/`check`/`verify`는 public 업무 테이블을 조회하고 기대 제약 파싱용 세션 TEMP 테이블·인덱스만 생성/삭제하며 마지막에 ROLLBACK한다(엄밀한 READ ONLY 트랜잭션은 아님). TEMP 권한 및 인프라 승인 없이 DEV에서 실행하지 않는다. `inspect`는 Hibernate 기본 스키마, `check`는 보완 제약 포함 검사다. `constraints`/ `seed`는 모든 업무 테이블에 락을 잡고 39개 테이블의 빈 상태를 검사한 후 실행한다. `seed`의 상품·고객·검증은 원자적이다. 오류 시 중단, 연결 단절/커밋 여부 미확인 시 먼저 대상과 데이터 상태 조회. 자동 삭제·재적재 금지.
 - 대상 확인값과 별도 TEMP/DDL 확인값에 더해 PostgreSQL 17·Primary·DB명/role 및 인프라가 독립 확인한 클러스터 system_identifier·DB OID를 대조한다(inventory 제외). pg_control_system() 실행 권한이 없거나 값이 다르면 중단하며 이 PR에서 권한을 자동 부여하지 않는다. 직접 원격 접속은 PGSSLMODE=verify-full 및 승인 CA가 필요하고 루프백/승인된 SSH 터널은 유지한다. 이 값들은 오입력 방지용이며 실제 승인이나 서버 권한 자체의 증명이 아니다. 식별값의 신뢰 가능한 제공/실행 주체 및 권한 확인은 #70의 실제 적용 선행 조건이다. PRD에서 쓰지 않는다. `review`는 로컬 전용 DB만 허용한다.
 - `verify`는 활성화 전 초기 Seed 전용이다. 활성화/시연 후에는 초기 행 수와 상태를 강제하지 않는다. 반복 시연의 고객 단위 복원은 #67, 실제 인증은 #15에서 별도 구현한다.
 - 승인된 원격 접속에서는 첫 inventory 이전에 verify-full과 승인 CA 파일의 실제 경로를 설정한다. 위 PowerShell 예시는 새 전용 터미널에서 사용하고 작업 종료 시 임시 접속/인증 설정을 제거하거나 터미널을 닫는다.
@@ -117,7 +119,11 @@ Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 
 관련: [DB 관리 규칙](../DB_RULES.md) · [JPA 매핑](JPA_IMPLEMENTATION.md) · [시연 운영안](../../seed/v2.1/DEMO_SETUP.md) · #13/#14/#53/#64/#67.
 
-#16 추가 테이블은 미승인 검토안이다. 기존 DEV에 39개 스키마가 있다면 초기 적재/전체 초기화로 처리하지 않는다. #70의 독립 확인 및 승인된 JPA 변경 경로·백업/복구·기존 행 보존 검증을 먼저 확정한다. 515행 초기 Seed 수는 동일하고 요청 기록은 초기 0행이다.
+## 과거 PR별 업그레이드 기록 (실행 지침 아님)
+
+아래는 당시 기준의 기록이다. 실제 배포 SHA와 스키마를 확인하지 않은 상태로 과거 명령을 실행하지 않는다. #114 등은 이미 병합되었고 실제 서버 배포는 미확인이다. 기존 변경 순서와 41/660·515는 당시 기준이다.
+
+#16 추가 테이블은 당시 미승인 검토안이었다. 기존 DEV에 39개 스키마가 있다면 초기 적재/전체 초기화로 처리하지 않는다. #70의 독립 확인 및 승인된 JPA 변경 경로·백업/복구·기존 행 보존 검증을 먼저 확정한다. 515행 초기 Seed 수는 동일하고 요청 기록은 초기 0행이다.
 
 ## #81 기존 CHECK 확장
 

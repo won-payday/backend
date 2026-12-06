@@ -1527,6 +1527,48 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(2,((List<?>)com.won.payday.ai.service.FinancialPreparationProbe
                 .resumedPayload(context,analysisRuns,retried).get("common_answers")).size());
         assertNull(analysisRuns.checkpoint(terminal,null,null));
+
+        // PLAN의 세 번째 거절 저장 후 FAILED 전이 직전 프로세스가 종료된 경계를 실제 DB로 검증한다.
+        // 앞선 CALC와 공통 답변, 미완료 위비의 1회 거절은 새 키의 두지 재시도에서도 보존한다.
+        var planCalc=com.won.payday.ai.service.FinancialPreparationProbe.saveCommonCalculation(context,analysisRuns,retried);
+        var exhausted=com.won.payday.ai.service.FinancialPreparationProbe.markPlanCorrectionExhausted(analysisRuns,planCalc);
+        assertNotNull(exhausted);
+        var expiry=analysisRuns.get(p01.id(),id).expiresAt();
+        assertEquals("RUNNING",analysisRuns.get(p01.id(),id).state(),"활성 작업의 다른 역할 체크포인트를 기다린다");
+        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?",id);
+        em.clear();
+        // GET은 이미 확정된 실패만 복구한다. 호출/TTL 갱신/한도 초기화는 없다.
+        var recovered=analysisRuns.get(p01.id(),id);
+        assertEquals("FAILED",recovered.state());
+        assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),recovered.issues().getFirst().code());
+        assertTrue(recovered.issues().getFirst().retryable());
+        assertEquals(expiry,recovered.expiresAt());
+        assertEquals("FAILED",jdbc.queryForObject("SELECT status FROM analysis_session WHERE id=?",String.class,id));
+        assertEquals(Boolean.TRUE,jdbc.queryForObject("SELECT work_token IS NULL AND work_expires_at IS NULL FROM analysis_session WHERE id=?",Boolean.class,id));
+        assertEquals("3",jdbc.queryForObject("SELECT session_data #>> '{meeting,planRejections,dooji.prepare}' FROM analysis_session WHERE id=?",String.class,id));
+        var replay=analysisRuns.start(p01.id(),id,"question-calc-explicit-retry",new RunInput(0,2L));
+        assertNull(replay.lease());
+        assertEquals("FAILED",replay.response().state());
+        assertFalse(analysisRuns.stop(exhausted,new Issue("LATE","지연 작업",false),AnalysisSessionStatus.BLOCKED));
+        var retryPlan=analysisRuns.start(p01.id(),id,"question-plan-retry",new RunInput(0,2L)).lease();
+        assertNotNull(retryPlan);
+        assertEquals(Map.of("wibee.prepare",1),com.won.payday.ai.service.FinancialPreparationProbe.planRejections(analysisRuns,retryPlan));
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,retryPlan));
+        assertNull(analysisRuns.checkpoint(exhausted,null,null));
+
+        // API-16 조회 없이 새 키로 직접 재시도해도 불필요한 인계/FAILED/재접수 단계를 거치지 않는다.
+        var secondExhausted=com.won.payday.ai.service.FinancialPreparationProbe.markPlanCorrectionExhausted(analysisRuns,retryPlan);
+        jdbc.update("UPDATE analysis_session SET work_expires_at=clock_timestamp() WHERE id=?",id);
+        em.clear();
+        var direct=analysisRuns.start(p01.id(),id,"question-plan-direct-retry",new RunInput(0,2L));
+        assertNotNull(direct.lease());
+        assertEquals("RUNNING",direct.response().state());
+        assertTrue(direct.response().issues().isEmpty());
+        assertEquals(Map.of("wibee.prepare",1),com.won.payday.ai.service.FinancialPreparationProbe.planRejections(analysisRuns,direct.lease()));
+        assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.hasCommonCalculation(analysisRuns,direct.lease()));
+        assertEquals(2,((List<?>)com.won.payday.ai.service.FinancialPreparationProbe
+                .resumedPayload(context,analysisRuns,direct.lease()).get("common_answers")).size());
+        assertNull(analysisRuns.checkpoint(secondExhausted,null,null));
         start(p01,consents,"question-new-sync");
         em.clear();
         assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));

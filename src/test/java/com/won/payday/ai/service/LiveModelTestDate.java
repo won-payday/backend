@@ -10,7 +10,7 @@ import java.util.Set;
 record LiveModelTestDate(OffsetDateTime source, boolean historical) {
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     private static final String ORIGINAL="2026-11-25";
-    private static final Set<String> DEMO_DATES=Set.of("2026-12-07","2026-12-08","2026-12-10");
+    private static final Set<String> DEMO_DATES=Set.of("2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10");
 
     static LiveModelTestDate require(String day,OffsetDateTime actualNow) {
         if(day==null || (!ORIGINAL.equals(day) && !DEMO_DATES.contains(day)))

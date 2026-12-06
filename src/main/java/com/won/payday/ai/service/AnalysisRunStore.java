@@ -42,6 +42,8 @@ public class AnalysisRunStore {
     private static final int INITIAL_PLAN_VERSION = 0;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Issue SETUP_CHANGED = new Issue("SETUP_INCOMPLETE", "최신 금융정보와 설정을 확인하고 새 분석을 시작해 주세요.", true);
+    private static final Issue EXHAUSTED_PLAN = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
+            "분석 작업을 처리할 수 없습니다. 다시 시도해 주세요.", true);
 
     private final AnalysisSessionRepository sessions;
     private final PaydayUserRepository users;
@@ -151,6 +153,10 @@ public class AnalysisRunStore {
         // 수정 비교의 RUNNING/FAILED/BLOCKED는 API-20의 작업이다. API-15로 원안 분석을 덮어쓰지 않는다.
         if (state.selection().candidateId() != null) return new Started(run(session, state), null);
         OffsetDateTime checkTime = now();
+        requireLive(session, checkTime);
+        // 소진 기록 저장 후 프로세스가 중단된 경우를 현재 접수 트랜잭션에서 먼저 실패로 확정한다.
+        // 동일 키는 실패 상태 반환, 새 키는 기존 명시 재시도 경로에서만 종료 한도를 초기화한다.
+        state = recoverExhaustedPlan(session,state,checkTime);
         if (receipt != null && (activeWork(session, checkTime) || session.getStatus() != AnalysisSessionStatus.RUNNING))
             return new Started(run(session, state), null);
         if (activeWork(session, checkTime)) throw error(ErrorCode.RUN_ALREADY_RUNNING);
@@ -163,7 +169,8 @@ public class AnalysisRunStore {
         OffsetDateTime now = now();
         requireLive(session, now);
         // 같은 접수 키의 재전송은 위에서 반환된다. 새 키의 명시적 FAILED 재시도만
-        // 종료된 CALC 단계를 초기화하고, 단순 작업권 교체는 저장한 한도를 유지한다.
+        // 종료된 CALC/PLAN 교정 단계를 초기화한다(만료된 소진 작업의 실패 복구 포함).
+        // 한도가 남은 작업권 교체는 저장한 한도를 유지한다.
         if (receipt == null && session.getStatus() == AnalysisSessionStatus.FAILED
                 && state.issue() != null && state.issue().retryable())
             state = state.retryFailedCalculations();
@@ -395,9 +402,31 @@ public class AnalysisRunStore {
     @Transactional
     public Run get(long owner, UUID id) {
         lockCustomer(owner);
-        var session = sessions.findOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
-        requireLive(session, now());
-        return run(session, currentState(owner, session, now()));
+        // 작업권 갱신/인계와 같은 행 잠금에서만 중단된 소진 상태를 복구한다.
+        var session = sessions.lockOwnedById(id, owner).orElseThrow(AnalysisRunStore::unavailable);
+        var time = now();
+        requireLive(session, time);
+        var state = currentState(owner, session, time);
+        return run(session, recoverExhaustedPlan(session,state,time));
+    }
+
+    /** 이미 확정된 PLAN 소진 결과만 복구한다. 고객→세션 행 잠금 안에서 호출한다. */
+    private AnalysisRunState recoverExhaustedPlan(AnalysisSession session, AnalysisRunState state, OffsetDateTime time) {
+        var draft = state.meeting();
+        if (state.setupInvalidated() || state.input() == null || state.published() != null
+                || state.selection().candidateId() != null || state.selection().pending() != null
+                || state.questions().pending() != null || draft == null || draft.version() != session.getDataVersion()
+                || session.getStatus() != AnalysisSessionStatus.RUNNING || !session.getExpiresAt().isAfter(time)
+                || session.getWorkToken() == null || session.getWorkExpiresAt() == null
+                || activeWork(session,time) || !draft.hasExhaustedPlan()) return state;
+        var recovered = state.withIssue(EXHAUSTED_PLAN);
+        session.setSessionData(JSON.writeValueAsString(recovered));
+        session.setStatus(AnalysisSessionStatus.FAILED);
+        clearLease(session);
+        // 조회가 중단 상태를 확정해도 idle/absolute TTL을 연장하지 않는다.
+        session.setUpdatedAt(time);
+        sessions.flush();
+        return recovered;
     }
 
     @Transactional

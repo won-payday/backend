@@ -2,31 +2,27 @@ package com.won.payday.ai.client;
 
 import java.util.Map;
 import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
 
 /** 승인된 로컬 테스트 전용. 운영 공급자와 등록표의 활성화 정책은 변경하지 않는다. */
 public record LiveProviderSettings(String provider, String baseUrl, String model, String keyVariable) {
     public static LiveProviderSettings from(Map<String,String> env) {
         String provider=env.get("PAYDAY_LIVE_AI_PROVIDER");
-        if ("OPENAI".equals(provider)) {
-            return select(provider,"https://api.openai.com/v1",env.get("OPENAI_MODEL"),"OPENAI_API_KEY","gpt-");
-        }
-        if ("GEMINI".equals(provider)) {
-            return select(provider,"https://generativelanguage.googleapis.com/v1beta/openai/",
-                    env.get("GEMINI_MODEL"),"GEMINI_API_KEY","gemini-");
-        }
-        throw new IllegalArgumentException("PAYDAY_LIVE_AI_PROVIDER=OPENAI 또는 GEMINI 명시 필요");
+        if (!"OPENAI".equals(provider) && !"GEMINI".equals(provider))
+            throw new IllegalArgumentException("PAYDAY_LIVE_AI_PROVIDER=OPENAI 또는 GEMINI 명시 필요");
+        var selected = LlmProvider.valueOf(provider);
+        return new LiveProviderSettings(provider, selected.baseUrl(),
+                selected.requireModel(env.get(provider + "_MODEL")), selected.keyVariable());
     }
 
-    private static LiveProviderSettings select(String provider,String endpoint,String model,String key,String prefix) {
-        if (model==null || !model.startsWith(prefix) || !model.matches("[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}"))
-            throw new IllegalArgumentException("공급자에 맞는 승인된 모델명 명시 필요");
-        return new LiveProviderSettings(provider,endpoint,model,key);
-    }
+    private LlmProvider selectedProvider() { return LlmProvider.valueOf(provider); }
 
     public String requireKey(Map<String,String> env) {
-        String key=env.get(keyVariable);
-        if (key==null || key.isBlank()) throw new IllegalArgumentException(keyVariable+" 환경 변수 필요");
-        return key;
+        return selectedProvider().requireKey(env.get(keyVariable));
+    }
+
+    org.springframework.ai.openai.OpenAiChatOptions.Builder optionsBuilder(Map<String,String> env) {
+        return selectedProvider().optionsBuilder(model, requireKey(env));
     }
 
     public static void requireLocal(Map<String,String> env) {
@@ -43,14 +39,17 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
         return settings;
     }
 
+    // 기존 OpenAI 경로는 유지하고 승인된 Gemini 호환 경로만 JSON 객체 모드로 검증한다.
+    public boolean jsonObjectMode() { return selectedProvider().jsonObjectMode(); }
+    public ResponseFormat responseFormat() { return selectedProvider().responseFormat(); }
+
     public void configure(DynamicPropertyRegistry registry,Map<String,String> env) {
         String secret=requireKey(env);
-        // Spring AI 2.0의 chat별 설정 우선순위에서도 다른 공급자 키가 섞이지 않도록 동일하게 고정한다.
-        registry.add("spring.ai.openai.base-url",this::baseUrl);
-        registry.add("spring.ai.openai.chat.base-url",this::baseUrl);
-        registry.add("spring.ai.openai.api-key",()->secret);
-        registry.add("spring.ai.openai.chat.api-key",()->secret);
-        registry.add("spring.ai.openai.chat.model",this::model);
+        // 통합 테스트도 실제 WAS 설정 경로와 승인 잠금을 사용한다.
+        var selected = selectedProvider();
+        registry.add("app.ai.provider", selected::id);
+        registry.add(selected.propertyPrefix() + ".model", this::model);
+        registry.add(selected.propertyPrefix() + ".api-key", ()->secret);
         // 통합 하네스의 호출 상한에 SDK 자동 재시도를 숨겨 더하지 않는다.
         registry.add("spring.ai.openai.max-retries",()->0);
         registry.add("spring.ai.openai.chat.max-retries",()->0);

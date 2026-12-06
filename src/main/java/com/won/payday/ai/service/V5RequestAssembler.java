@@ -87,7 +87,16 @@ public class V5RequestAssembler {
     }
 
     public record Request(String key, String runId, long dataVersion, Map<String,Object> payload,
-                          Set<String> evidenceIds) {
+                          Set<String> evidenceIds, boolean planCorrection) {
+        public Request(String key, String runId, long dataVersion, Map<String,Object> payload,
+                       Set<String> evidenceIds) {
+            this(key,runId,dataVersion,payload,evidenceIds,false);
+        }
+        public Request {
+            if (planCorrection && !Set.of("pudding.prepare","wibee.prepare","dooji.prepare").contains(key))
+                throw new IllegalArgumentException("PREPARE 역할의 서버 교정만 허용");
+        }
+        Request forPlanCorrection() { return new Request(key,runId,dataVersion,payload,evidenceIds,true); }
         @Override public String toString() { return "Request[redacted]"; }
     }
 

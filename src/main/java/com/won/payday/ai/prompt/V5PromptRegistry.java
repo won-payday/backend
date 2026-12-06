@@ -66,4 +66,17 @@ public class V5PromptRegistry {
     public boolean activationAllowed() {
         return Boolean.TRUE.equals(registry().get("activation_allowed"));
     }
+
+    /** 운영에서 전송할 공급자와 모델은 등록표의 명시적 승인 조합이어야 한다. */
+    public boolean permitsProvider(String provider, String model) {
+        return permitsProvider(registry(), provider, model);
+    }
+
+    static boolean permitsProvider(Map<String, Object> config, String provider, String model) {
+        if (!Boolean.TRUE.equals(config.get("activation_allowed"))
+                || provider == null || model == null || model.isBlank()) return false;
+        if (!(config.get("approved_models") instanceof Map<?, ?> approved)
+                || !(approved.get(provider) instanceof List<?> models)) return false;
+        return models.stream().allMatch(String.class::isInstance) && models.contains(model);
+    }
 }

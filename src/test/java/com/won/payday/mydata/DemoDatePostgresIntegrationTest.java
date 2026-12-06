@@ -27,6 +27,9 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.data.auditing.AuditingHandler;
+import org.springframework.data.auditing.DateTimeProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.TestMethodOrder;
@@ -78,9 +81,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DemoDatePostgresIntegrationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SENTINEL = "!MOCK_FIXTURE_LOGIN_DISABLED!";
-    private static final Set<String> DATES = Set.of("2026-12-07","2026-12-08","2026-12-10");
+    private static final Set<String> DATES = Set.of("2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10");
     @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired EntityManager em;
+    @Autowired AuditingHandler auditingHandler;
+    @Autowired DateTimeProvider auditDateTimeProvider;
+
+    @AfterEach
+    void restoreAuditClock() {
+        auditingHandler.setDateTimeProvider(auditDateTimeProvider);
+    }
     @Autowired WebApplicationContext context;
     @Autowired AnalysisRunStore runs;
     @Autowired MockMydataPolicy policy;
@@ -156,7 +166,12 @@ class DemoDatePostgresIntegrationTest {
     private void verifyDatedP01(boolean directInvestment,boolean execute) throws Exception {
         String day = date();
         LocalDate today = LocalDate.parse(day);
-        LocalDate next = LocalDate.parse("2026-12-07".equals(day) ? "2027-01-07" : "2027-01-08");
+        String credited = "2026-12-06".equals(day) ? "2026-12-04" : day;
+        LocalDate next = LocalDate.parse(switch (day) {
+            case "2026-12-06" -> "2027-01-06";
+            case "2026-12-07" -> "2027-01-07";
+            default -> "2027-01-08";
+        });
         OffsetDateTime source = OffsetDateTime.parse(day+"T06:00:00+09:00");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users WHERE password_hash=?",Long.class,SENTINEL));
@@ -171,8 +186,7 @@ class DemoDatePostgresIntegrationTest {
 
         // Scoped Mockito spy only: all other JDBC calls continue to hit real PostgreSQL.
         OffsetDateTime simulated = source.plusHours(6);
-        doReturn(simulated).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+        setTime(simulated);
         assertTrue(source.isEqual(policy.requireEnabled(simulated)),"DB date without runtime property");
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         long owner = jdbc.queryForObject("SELECT id FROM users WHERE login_id='P01'",Long.class);
@@ -212,7 +226,7 @@ class DemoDatePostgresIntegrationTest {
         String salaryId = (String)home.get("currentSalaryId");
         assertNotNull(salaryId);
         var salary = getData("/salaries/"+salaryId);
-        assertEquals(day,salary.get("creditedDate"));
+        assertEquals(credited,salary.get("creditedDate"));
         assertEquals("ELIGIBLE",salary.get("eligibility"));
         long deposit = jdbc.queryForObject("""
                 SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
@@ -235,7 +249,7 @@ class DemoDatePostgresIntegrationTest {
                 SELECT q.execution_date FROM loan_repayment_quote q JOIN loan l ON l.id=q.loan_id
                 WHERE l.user_id=? AND q.quote_key='Q001'
                 """,LocalDate.class,owner));
-        long fee="2026-12-07".equals(day)?4916L:4909L;
+        long fee=switch(day) { case "2026-12-06" -> 4922L; case "2026-12-07" -> 4916L; default -> 4909L; };
         assertEquals(1000000L+fee,jdbc.queryForObject("""
                 SELECT q.total_debit_amount FROM loan_repayment_quote q JOIN loan l ON l.id=q.loan_id
                 WHERE l.user_id=? AND q.quote_key='Q001' AND q.quote_as_of=? AND q.quote_valid_until=?
@@ -347,14 +361,12 @@ class DemoDatePostgresIntegrationTest {
                     WHERE p.user_id=?
                     """,String.class,owner));
             // 다음 날(동의 유효기간 안)에 READY 미발급, 이전 확인값 폐기.
-            doReturn(simulated.plusHours(13)).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                    ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+            setTime(simulated.plusHours(13));
             var wrongDay=postData(checkPath,"date-wrong-day",request,200);
             assertEquals("BLOCKED",wrongDay.get("status"));
             assertNull(wrongDay.get("checkRef"));
             assertEquals("EXECUTION_DATE_NOT_READY",((Map<?,?>)((List<?>)wrongDay.get("issues")).getFirst()).get("code"));
-            doReturn(simulated).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                    ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+            setTime(simulated);
         } else {
             assertTrue(approvedLines.stream().allMatch(x->"KEEP".equals(x.get("timing"))));
         }
@@ -364,7 +376,7 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(securitiesBalance,jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner));
         assertEquals(bankTransactions,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
         var dec = (List<?>)getData("/calendar?month=2026-12").get("entries");
-        assertTrue(dec.stream().map(x->(Map<?,?>)x).anyMatch(e->day.equals(e.get("date"))
+        assertTrue(dec.stream().map(x->(Map<?,?>)x).anyMatch(e->credited.equals(e.get("date"))
                 && "급여 입금".equals(e.get("label")) && "POSTED".equals(e.get("state"))));
         var jan = (List<?>)getData("/calendar?month=2027-01").get("entries");
         assertTrue(jan.stream().map(x->(Map<?,?>)x).anyMatch(e->next.toString().equals(e.get("date"))
@@ -381,6 +393,8 @@ class DemoDatePostgresIntegrationTest {
     }
 
     private void setTime(OffsetDateTime value) {
+        // Keep test-only JPA audit times consistent with the simulated database observation clock.
+        auditingHandler.setDateTimeProvider(()->java.util.Optional.of(value.withOffsetSameInstant(java.time.ZoneOffset.UTC)));
         doReturn(value).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
                 ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
     }

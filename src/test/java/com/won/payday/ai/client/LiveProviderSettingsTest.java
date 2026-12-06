@@ -70,19 +70,33 @@ class LiveProviderSettingsTest {
     }
 
     @Test
-    @DisplayName("실제 하네스 설정은 기본과 chat별 주소/키를 모두 동일 공급자로 고정한다")
-    void bindsBothPropertyScopes() {
+    @DisplayName("실제 하네스는 운영 공급자 설정을 사용하고 선택된 키만 주입한다")
+    void bindsOnlySelectedProvider() {
         var env=Map.of("PAYDAY_LIVE_AI_PROVIDER","GEMINI","GEMINI_MODEL","gemini-test",
                 "GEMINI_API_KEY","test-placeholder");
         var settings=LiveProviderSettings.from(env);
         var properties=new HashMap<String,Supplier<Object>>();
         DynamicPropertyRegistry registry=(name,supplier)->properties.put(name,supplier);
         settings.configure(registry,env);
-        assertEquals(settings.baseUrl(),properties.get("spring.ai.openai.base-url").get());
-        assertEquals(settings.baseUrl(),properties.get("spring.ai.openai.chat.base-url").get());
-        assertEquals("test-placeholder",properties.get("spring.ai.openai.api-key").get());
-        assertEquals("test-placeholder",properties.get("spring.ai.openai.chat.api-key").get());
-        assertEquals("gemini-test",properties.get("spring.ai.openai.chat.model").get());
+        assertEquals("gemini",properties.get("app.ai.provider").get());
+        assertEquals("test-placeholder",properties.get("app.ai.gemini.api-key").get());
+        assertEquals("gemini-test",properties.get("app.ai.gemini.model").get());
+        assertFalse(properties.containsKey("app.ai.openai.api-key"));
+        assertFalse(properties.containsKey("spring.ai.openai.base-url"));
         assertEquals(0,properties.get("spring.ai.openai.max-retries").get());
+        assertTrue(settings.jsonObjectMode());
+        assertEquals("JSON_OBJECT",settings.optionsBuilder(env).build().getResponseFormat().getType().name());
+        assertEquals("JSON_OBJECT",settings.responseFormat().getType().name());
+
+        properties.clear();
+        var openaiEnv=Map.of("PAYDAY_LIVE_AI_PROVIDER","OPENAI","OPENAI_MODEL","gpt-test",
+                "OPENAI_API_KEY","openai-placeholder");
+        var openai=LiveProviderSettings.from(openaiEnv);
+        openai.configure(registry,openaiEnv);
+        assertFalse(openai.jsonObjectMode());
+        assertEquals("openai",properties.get("app.ai.provider").get());
+        assertEquals("gpt-test",properties.get("app.ai.openai.model").get());
+        assertEquals("openai-placeholder",properties.get("app.ai.openai.api-key").get());
+        assertFalse(properties.containsKey("app.ai.gemini.api-key"));
     }
 }

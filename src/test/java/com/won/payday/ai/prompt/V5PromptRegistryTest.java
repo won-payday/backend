@@ -3,6 +3,8 @@ package com.won.payday.ai.prompt;
 import static org.junit.jupiter.api.Assertions.*;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import java.util.Set;
+import java.util.Map;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -35,8 +37,31 @@ class V5PromptRegistryTest {
     }
 
     @Test
-    @DisplayName("실제 모델 호출 비활성 상태를 유지한다")
-    void activationRemainsDisabled() {
-        assertThrows(IllegalStateException.class, registry::requireActivationAllowed);
+    @DisplayName("시연 활성화 등록표는 정확한 Gemini 모델만 허용한다")
+    void activationPermitsOnlyApprovedGeminiModel() {
+        assertDoesNotThrow(registry::requireActivationAllowed);
+        assertTrue(registry.permitsProvider("gemini", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("gemini", "gemini-other"));
+        assertFalse(registry.permitsProvider("openai", "gpt-5-mini"));
+        assertFalse(registry.permitsProvider("openai", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("other", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("gemini", null));
+    }
+
+    @Test
+    @DisplayName("활성화와 정확한 공급자·모델 조합을 모두 승인해야 한다")
+    void requiresExactApprovedPair() {
+        var pairs = Map.of("gemini", List.of("gemini-test"), "openai", List.of("gpt-test"));
+        Map<String,Object> allowed = Map.of("activation_allowed", true, "approved_models", pairs);
+        assertTrue(V5PromptRegistry.permitsProvider(allowed, "gemini", "gemini-test"));
+        assertTrue(V5PromptRegistry.permitsProvider(allowed, "openai", "gpt-test"));
+        assertFalse(V5PromptRegistry.permitsProvider(allowed, "gemini", "gpt-test"));
+        assertFalse(V5PromptRegistry.permitsProvider(allowed, "gemini", "gemini-other"));
+        assertFalse(V5PromptRegistry.permitsProvider(allowed, "other", "gemini-test"));
+        assertFalse(V5PromptRegistry.permitsProvider(Map.of("activation_allowed", false, "approved_models", pairs),
+                "gemini", "gemini-test"));
+        assertFalse(V5PromptRegistry.permitsProvider(Map.of("activation_allowed", true), "gemini", "gemini-test"));
+        assertFalse(V5PromptRegistry.permitsProvider(Map.of("activation_allowed", true,
+                "approved_models", Map.of("gemini", List.of("gemini-test", 1))), "gemini", "gemini-test"));
     }
 }

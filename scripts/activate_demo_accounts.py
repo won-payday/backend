@@ -12,7 +12,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 group = parser.add_mutually_exclusive_group()
 group.add_argument("--review", action="store_true")
 group.add_argument("--dev", action="store_true")
-parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),
+parser.add_argument("--demo-date", choices=("2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"),
                     help="날짜별 복원 직후 비활성 합성 원천을 명시적으로 검증")
 args = parser.parse_args()
 mode = "dev" if args.dev else "review"

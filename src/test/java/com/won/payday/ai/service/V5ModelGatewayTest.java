@@ -78,10 +78,10 @@ class V5ModelGatewayTest {
     }
 
     @Test
-    @DisplayName("응답 형식 오류 시 동일한 요청으로 한 번 재시도한다")
+    @DisplayName("응답 형식 오류 시 동일한 요청에 서버 고정 교정만 추가해 한 번 재시도한다")
     void retriesMalformedResponseWithSameEnvelope() {
         registered();
-        when(client.generate(eq("system"), anyString()))
+        when(client.generate(anyString(), anyString()))
                 .thenReturn(new LlmResult("{}", null, null, null, 1))
                 .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}", null, null, null, 1));
         // 첫 응답은 실제 스키마 검증 실패, 두 번째는 모의 검증을 통과시켜 재시도만 확인한다.
@@ -93,9 +93,95 @@ class V5ModelGatewayTest {
         var result = gateway.invoke("common.analyze", "run", 1, Map.of(), Set.of());
         assertEquals("BLOCKED", result.response().get("type"));
         var captured = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(client, times(2)).generate(eq("system"), captured.capture());
+        var system = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client, times(2)).generate(system.capture(), captured.capture());
+        assertEquals("system",system.getAllValues().getFirst());
+        assertTrue(system.getAllValues().getLast().contains("필수 키, 자료형, 허용 코드"));
         assertEquals(captured.getAllValues().get(0), captured.getAllValues().get(1));
         assertEquals(result.requestId(), schema.readObject(captured.getValue()).get("request_id"));
+    }
+
+    private Map<String,Object> shape(String name) throws Exception {
+        return schema.readObject(new org.springframework.core.io.ClassPathResource(
+                "fixtures/ai/personas-v5/shape/"+name).getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    @DisplayName("실제 가드의 짧은 완료 응답을 현재 요청에 결합해 기존 내부 FACT_PACK으로 정규화")
+    void commonAckNormalizesWithoutEchoingFinancialData() throws Exception {
+        registered();
+        var input = shape("analyze-input.json");
+        @SuppressWarnings("unchecked")
+        var facts = (Map<String,Object>)shape("wire-fact-pack-response.json").get("payload");
+        input.put("server_fact_pack",facts);
+        var real = new V5ModelGateway(registry,schema,new V5WireGuard(schema),client);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        when(client.generate(anyString(),anyString())).thenAnswer(invocation -> {
+            var envelope = schema.readObject(invocation.getArgument(1));
+            String id = (String)envelope.get("request_id");
+            // 첫 호출은 유효한 JSON이라도 현재 요청 ID와 다르므로 거절해야 한다.
+            var ack = Map.of("type","FACT_PACK_ACK","payload",Map.of("request_id",
+                    calls.getAndIncrement()==0?"stale-request":id));
+            return new LlmResult(schema.writeJson(ack),null,null,null,1,LlmResult.FinishReason.STOP);
+        });
+        var result = real.invoke("common.analyze","shape-run",1,input,Set.of("e1"));
+        assertEquals(Map.of("type","FACT_PACK","payload",facts),result.response());
+        assertNotSame(facts,result.response().get("payload"));
+        verify(client,times(2)).generate(anyString(),anyString());
+    }
+
+    @Test
+    @DisplayName("서버 확정 사실이 없으면 완료 응답을 수락하지 않고 기존 오류로 종료")
+    void commonAckWithoutFactsFailsClosed() throws Exception {
+        registered();
+        var input = shape("analyze-input.json");
+        input.put("server_fact_pack",null);
+        when(client.generate(anyString(),anyString())).thenAnswer(invocation ->
+                new LlmResult(schema.writeJson(Map.of("type","FACT_PACK_ACK","payload",
+                        Map.of("request_id",schema.readObject(invocation.getArgument(1)).get("request_id")))),
+                        null,null,null,1,LlmResult.FinishReason.STOP));
+        var real = new V5ModelGateway(registry,schema,new V5WireGuard(schema),client);
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,
+                ()->real.invoke("common.analyze","shape-run",1,input,Set.of("e1"))).getErrorCode());
+        verify(client,times(2)).generate(anyString(),anyString());
+    }
+
+    @Test
+    @DisplayName("종료 사유가 길이 제한이면 유효해 보이는 JSON도 수락하지 않는다")
+    void incompleteFinishIsRetriedWithoutTrustingPartialJson() {
+        registered();
+        String content="{\"type\":\"BLOCKED\",\"payload\":{}}";
+        when(client.generate(anyString(),anyString()))
+                .thenReturn(new LlmResult(content,null,null,null,1,LlmResult.FinishReason.LENGTH))
+                .thenReturn(new LlmResult(content,null,null,null,1,LlmResult.FinishReason.FILTERED));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,
+                ()->gateway.invoke("common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+        verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+        verify(client,times(2)).generate(anyString(),anyString());
+    }
+
+    @Test
+    @DisplayName("서버 교정 안내만 PREPARE 시스템 프롬프트에 붙이고 wire payload는 변경하지 않는다")
+    void planCorrectionUsesOnlyTrustedHint() {
+        when(registry.loadForInspection("dooji.prepare")).thenReturn(
+                new V5PromptRegistry.PromptEntry("dooji.prepare","system","request","response"));
+        when(client.generate(anyString(),anyString()))
+                .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",null,null,null,1));
+        var request=new V5RequestAssembler.Request("dooji.prepare","run",1,Map.of(),Set.of());
+        gateway.invoke(request);
+        gateway.invoke(request.forPlanCorrection());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertEquals("system",system.getAllValues().getFirst());
+        assertEquals("system"+V5ModelGateway.PLAN_CORRECTION,system.getAllValues().getLast());
+        var original=schema.readObject(user.getAllValues().getFirst());
+        var corrected=schema.readObject(user.getAllValues().getLast());
+        original.remove("request_id");
+        corrected.remove("request_id");
+        assertEquals(original,corrected);
+        assertThrows(IllegalArgumentException.class,()->new V5RequestAssembler.Request(
+                "common.analyze","run",1,Map.of(),Set.of()).forPlanCorrection());
     }
 
     @Test
@@ -108,6 +194,80 @@ class V5ModelGatewayTest {
         assertEquals("CALC", result.response().get("type"));
         verify(guard, never()).validateResponse(eq("analyze"), anyMap(), isNull(), anySet());
         verify(client, times(1)).generate(eq("system"), anyString());
+    }
+
+    @Test
+    @DisplayName("응답 검증 및 공급자 오류 후 작업권을 잃으면 두 번째 공급자 전송 금지")
+    void checksLeaseBeforeEveryAttempt() {
+        registered();
+        var request = new V5RequestAssembler.Request("common.analyze","run",1,Map.of(),Set.of());
+        for (boolean providerFailure : java.util.List.of(false,true)) {
+            reset(client);
+            if (providerFailure) {
+                when(client.generate(anyString(),anyString()))
+                        .thenThrow(new BusinessException(ErrorCode.AI_CALL_FAILED));
+            } else {
+                when(client.generate(anyString(),anyString()))
+                        .thenReturn(new LlmResult("not-json",null,null,null,1));
+            }
+            var checks = new java.util.concurrent.atomic.AtomicInteger();
+            var lost = new IllegalStateException("작업권 상실");
+            assertSame(lost,assertThrows(IllegalStateException.class,()->gateway.invoke(request,()->{
+                if (checks.incrementAndGet() == 2) throw lost;
+            })));
+            assertEquals(2,checks.get());
+            verify(client,times(1)).generate(anyString(),anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("JSON 문법 오류와 다른 비정상 종료는 안전하게 분류하며 실패한 원문을 교정 프롬프트에 반사하지 않는다")
+    void correctsMalformedJsonWithoutEchoingRejectedText() {
+        registered();
+        String privateResponse="not-json-synthetic-private-response";
+        when(client.generate(anyString(),anyString()))
+                .thenReturn(new LlmResult(privateResponse,12,3,15,1,LlmResult.FinishReason.STOP))
+                .thenReturn(new LlmResult("{}",12,0,12,1,LlmResult.FinishReason.OTHER));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(
+                "common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertEquals("system",system.getAllValues().getFirst());
+        assertTrue(system.getAllValues().getLast().contains("JSON 문법과 문자열 이스케이프"));
+        assertFalse(system.getAllValues().getLast().contains(privateResponse));
+        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
+        verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+    }
+
+    @Test
+    @DisplayName("명시적 필터/거부 종료는 부분 JSON을 수락하거나 재전송하지 않는다")
+    void filteredAndRefusedNeverRetry() {
+        registered();
+        for(var finish:java.util.List.of(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.REFUSED)) {
+            reset(client);
+            when(client.generate(anyString(),anyString()))
+                    .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",12,0,12,1,finish));
+            assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(
+                    "common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+            verify(client,times(1)).generate(anyString(),anyString());
+        }
+        verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+    }
+
+    @Test
+    @DisplayName("빈 응답은 안전 안내를 붙여 재요청하고 정상 종료의 사용량 0은 단독 거절 조건이 아니다")
+    void retriesEmptyResponseWithoutRejectingValidZeroReportedUsage() {
+        registered();
+        when(client.generate(anyString(),anyString()))
+                .thenThrow(new BusinessException(ErrorCode.AI_EMPTY_RESPONSE))
+                .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",12,0,12,1,LlmResult.FinishReason.STOP));
+        assertEquals("BLOCKED",gateway.invoke("common.analyze","run",1,Map.of(),Set.of()).response().get("type"));
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertTrue(system.getAllValues().getLast().contains("불필요한 설명 없이"));
+        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
     }
 
     @Test

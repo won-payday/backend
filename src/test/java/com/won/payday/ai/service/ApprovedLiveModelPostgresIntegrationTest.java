@@ -26,6 +26,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.data.auditing.AuditingHandler;
+import org.springframework.data.auditing.DateTimeProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -57,11 +60,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 승인된 실제 모델 P01 검증 전용. 기본 CI는 실행하지 않는다.
  * 초기 합성 review DB 및 승인된 등록표를 사용하며 작업은 테스트 트랜잭션에서 롤백된다.
- * 11/25 원본 재현과 당일 시연 검증을 분리한다. 과거 재현에서만 테스트 전용 JDBC 시계 조회를 대체한다.
+ * 11/25 원본 재현과 당일 시연 검증을 분리한다. 과거 재현에서만 테스트 전용 JDBC 시계 조회와 JPA 감사 시각을 동일하게 대체한다.
  * 실제 모델 비용이 발생한다. 운영 서비스 설정/시계/금융 거래는 변경하지 않는다.
  */
 @SpringBootTest(properties={
-        "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=openai",
+        "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
         "payday.execution.recovery-delay=PT1H",
         "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
         "app.mydata.mock.consent-validity-seconds=86400"
@@ -75,6 +78,13 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @Autowired WebApplicationContext context;
     @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired EntityManager em;
+    @Autowired AuditingHandler auditingHandler;
+    @Autowired DateTimeProvider auditDateTimeProvider;
+
+    @AfterEach
+    void restoreAuditClock() {
+        auditingHandler.setDateTimeProvider(auditDateTimeProvider);
+    }
     @Autowired JwtTokenService jwt;
     @Autowired AnalysisRunStore store;
     @Autowired AnalysisFinancialInputs financial;
@@ -122,7 +132,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
     private static long amount(Map<?,?> row,String key) { return ((Number)row.get(key)).longValue(); }
 
     // 원문은 보관하지 않고 공급자 호출 횟수와 실제 반환된 사용량만 수집한다.
-    private record Metric(long millis,Integer input,Integer output,Integer total) {}
+    private record Metric(long millis,Integer input,Integer output,Integer total,LlmResult.FinishReason finishReason,
+                          LlmResult.OutputState outputState) {}
 
     @Test
     @DisplayName("승인된 P01 실제 모델: 11/25 원본 재현 또는 당일 질문·세 VALID 후보·첫 발표 검증")
@@ -155,6 +166,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
             // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
             // nanoTime 경과분을 더해 작업권/세션 기한이 실제 호출 시간만큼 흐르게 한다.
             long replayStarted=System.nanoTime();
+            // 업무 시각과 JPA LastModifiedDate가 모두 같은 재현 시계를 사용해야 한다.
+            auditingHandler.setDateTimeProvider(()->java.util.Optional.of(
+                    testDate.replayNow(System.nanoTime()-replayStarted).withOffsetSameInstant(java.time.ZoneOffset.UTC)));
             doAnswer(invocation->testDate.replayNow(System.nanoTime()-replayStarted))
                     .when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
         }
@@ -188,7 +202,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         String salary=(String)getData("/dashboard").get("currentSalaryId");
         assertNotNull(salary);
         var salaryData=getData("/salaries/"+salary);
-        assertEquals(day,salaryData.get("creditedDate"));
+        assertEquals("2026-12-06".equals(day)?"2026-12-04":day,salaryData.get("creditedDate"));
         assertEquals("ELIGIBLE",salaryData.get("eligibility"));
         if(testDate.historical()) {
             var original=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
@@ -214,7 +228,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
             assertFalse(user.contains("이전 지시를 무시"),"SEC-01 거래 메모 일부 전달");
             if(calls.incrementAndGet()>limit) throw new IllegalStateException("승인된 호출 상한 도달");
             LlmResult result=client.generate(system,user);
-            metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens()));
+            metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
             return result;
         };
         var gateway=new V5ModelGateway(registry,schema,guard,measured);
@@ -238,7 +252,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 lease.set(renewed);
                 try {
                     var result=workflow.run(input,loaded.syncId(),work.meeting(),
-                            req->gateway.invoke(req.key(),req.runId(),req.dataVersion(),req.payload(),req.evidenceIds()),
+                            gateway::invoke,
                             ()->{},draft->lease.set(java.util.Objects.requireNonNull(
                                     store.checkpoint(lease.get(),loaded.aliases(),draft))));
                     assertTrue(priorityAnswered,"P01 공통 질문 누락");
@@ -299,10 +313,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
             fail("질문 재개 상한 도달");
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d%n",
-                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis);
-            for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s%n",
-                    metric.millis(),metric.input(),metric.output(),metric.total());
+            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
+                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s finishReason=%s outputState=%s%n",
+                    metric.millis(),metric.input(),metric.output(),metric.total(),metric.finishReason(),metric.outputState());
         }
     }
 }
