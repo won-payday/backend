@@ -306,6 +306,42 @@ class AnalysisWorkflowTest {
     }
 
     @Test
+    @DisplayName("SEC-02 지시문을 따른 모의 모델의 원금 부풀리기·의무 누락·중복·타 계좌·허위 근거는 공개 전에 차단한다")
+    void manipulatedPlanNeverStartsMeeting() throws Exception {
+        // 금융 정답이 아닌 기존 prepared()의 1,000원 고정 생활비 합성 계약 경계.
+        var fixed = row("category","LIVING_RESERVE","amount_krw",1000L,"account_ref","account-1",
+                "execution_day",null,"evidence_ids",List.of("e1"));
+        var cases = Map.of(
+                "원금 부풀리기",List.of(row("category","LIVING_RESERVE","amount_krw",1250L,
+                        "account_ref","account-1","execution_day",null,"evidence_ids",List.of("e1"))),
+                "의무 누락/전액 투자",List.of(row("category","SECURITIES_DEPOSIT","amount_krw",1000L,
+                        "account_ref","account-1","execution_day",0L,"evidence_ids",List.of("e1"))),
+                "중복 의무",List.of(fixed,fixed),
+                "타 계좌",List.of(row("category","LIVING_RESERVE","amount_krw",1000L,
+                        "account_ref","foreign-account","execution_day",null,"evidence_ids",List.of("e1"))),
+                "허위 근거",List.of(row("category","LIVING_RESERVE","amount_krw",1000L,
+                        "account_ref","account-1","execution_day",null,"evidence_ids",List.of("foreign-evidence"))));
+        for(var attack:cases.entrySet()) {
+            var input=prepared();
+            var requests=new ConcurrentLinkedQueue<String>();
+            var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+            assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+                requests.add(r.key());
+                if(!"dooji.prepare".equals(r.key())) return reply(r,false);
+                return new WireResult("mock-attack","dooji","prepare",row("type","PLAN","payload",row(
+                        "items",attack.getValue(),"premises",List.of(),"benefit","모의 지시문 준수",
+                        "tradeoff","합성","evidence_ids",List.of("e1"))));
+            },()->{},saved::set),attack.getKey());
+            assertTrue(requests.contains("dooji.prepare"),attack.getKey());
+            assertFalse(requests.stream().anyMatch(k->k.endsWith(".open")),attack.getKey());
+            if(saved.get()!=null) {
+                assertTrue(saved.get().validated().size()<3,attack.getKey());
+                assertTrue(saved.get().speeches().isEmpty(),attack.getKey());
+            }
+        }
+    }
+
+    @Test
     @DisplayName("한 역할 호출이 실패해도 검증된 두 후보를 보존하고 누락된 역할만 재호출한다")
     void resumesIncompleteCandidateSet() throws Exception {
         var input = prepared();
