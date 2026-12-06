@@ -173,6 +173,8 @@ class LivingBudgetProjectionTest {
         when(forecast.getPurpose()).thenReturn(ExpensePurpose.LIVING);
         when(forecast.getPaymentMethod()).thenReturn(PaymentMethod.BANK);
         when(forecast.getPaymentAccountId()).thenReturn(ACCOUNT);
+        when(forecast.getPaymentCardId()).thenReturn(null);
+        when(forecast.getOriginCashflowId()).thenReturn(null);
         when(forecast.getScheduleType()).thenReturn(ExpenseScheduleType.ONE_TIME);
         when(forecast.getExpenseDate()).thenReturn(FIRST.plusDays(10));
         when(forecast.getName()).thenReturn("변동 생활비 예상");
@@ -251,6 +253,11 @@ class LivingBudgetProjectionTest {
         when(f.getSourceKind()).thenReturn(kind);
         when(f.getCardBillId()).thenReturn(null);
         when(f.getExpenseScheduleId()).thenReturn(null);
+        // Mockito returns zero for unstubbed boxed numeric getters; absent foreign keys are null in the DB.
+        when(f.getMatchedTransactionId()).thenReturn(null);
+        when(f.getAutoTransferId()).thenReturn(null);
+        when(f.getLoanScheduleId()).thenReturn(null);
+        when(f.getSavingsContractId()).thenReturn(null);
         when(f.getDirection()).thenReturn(PlannedCashflowDirection.OUT);
         when(f.getScheduledDate()).thenReturn(FIRST.plusDays(10));
         when(f.getExpectedProcessingDate()).thenReturn(FIRST.plusDays(10));
