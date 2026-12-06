@@ -283,6 +283,35 @@ class V5DebtProjectionTest {
         assertEquals(prepared.options().size(),((List<?>)combined.serverFactPack().get("options")).size());
         assertEquals(required,amount(V5RequestAssembler.object(combined.serverFactPack().get("facts")),"mandatory_need_krw"));
         assertEquals(prepared.calculations().size(),combined.calculationResults().size());
+        // #141: 같은 원천 asOf에서도 실제 견적 만료 정각부터 사용 불가. 기존 금융 기대값은 그대로 사용한다.
+        for (var at : List.of(q002.quoteValidUntil().minusNanos(1000),q002.quoteValidUntil(),
+                q002.quoteValidUntil().plusNanos(1000))) {
+            var freshRefs=new V5References(1L,scope.runId(),1L,AT);
+            freshRefs.restore(refs.save());
+            freshRefs.evidence(flowRef,"MOCK_BANK",freshRefs.day(due),"estimated","예정 현금흐름");
+            var latest=analysis.prepare(scope,data,freshRefs,context,cashflow,at);
+            boolean valid=at.isBefore(q002.quoteValidUntil());
+            String quoteRef=freshRefs.ref("quote",q002.id());
+            assertEquals(required,latest.projection().mandatoryNewKrw());
+            assertEquals(valid,latest.options().stream().anyMatch(o->quoteRef.equals(o.get("quote_ref"))));
+            assertEquals(valid,freshRefs.save().liveQuoteDeadlines().containsKey(quoteRef));
+            var quoteResult=analysis.calculate(scope,data,freshRefs,latest,"req-freshness",row("operation","DEBT_QUOTE",
+                    "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),
+                            "execution_day",freshRefs.day(q002.executionDate())),
+                    "evidence_ids",List.of("ev-"+loanRef)));
+            if(valid) {
+                assertEquals(q002.totalDebitAmount(),amount(quoteResult,"amount_krw"));
+                assertNotNull(quoteResult.get("option"));
+            } else {
+                assertNull(quoteResult.get("amount_krw"));
+                assertNull(quoteResult.get("option"));
+                var effect=analysis.calculate(scope,data,freshRefs,latest,"req-expired-effect",row("operation","DEBT_EFFECT",
+                        "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),
+                                "execution_day",freshRefs.day(q002.executionDate()),"comparison_end_day",freshRefs.day(end)),
+                        "evidence_ids",List.of("ev-"+loanRef)));
+                assertNull(effect.get("amount_krw"));
+            }
+        }
         // 출금 계좌 잔액이 부족하면 외부에서 더 큰 숫자를 넘겨도 후보를 확정할 수 없다.
         var badAccount=new BankAccountRow(21L,"0010001","DEMAND_DEPOSIT","ACTIVE",false,1L,1L,"KRW",AT,1L);
         when(data.bankAccounts()).thenReturn(List.of(badAccount));
