@@ -59,8 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
     "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
     "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
     "app.mydata.mock.consent-validity-seconds=86400",
-    "app.mydata.mock.source-as-of=2026-11-25T12:00:00+09:00",
-    "payday.analysis.comparison-end-date=2027-01-05"
+    "app.mydata.mock.source-as-of=2026-11-25T12:00:00+09:00"
 })
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_MYDATA_INTEGRATION_TEST",matches="true")
@@ -313,6 +312,8 @@ class MockMydataPostgresIntegrationTest {
             var result=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,expected.required("selected").asLong());
             // 11/25 기준 29일 후 = 12/24. 원천 예정 출금은 모두 12/21 이전이므로 기존 금액을 그대로 대조한다.
             assertEquals(29,result.nextPaydayOffset(),persona+" 실제 분석 입력의 다음 급여일");
+            assertEquals(29L,((Number)((Map<?,?>)result.analyzePayload().get("context"))
+                    .get("comparison_end_day")).longValue(),persona+" 고객별 보정 급여일과 공통 비교 종료일 일치");
             assertPreparedAmounts(persona,result.fact(),expected.required("mandatory").asLong(),
                     expected.required("discretionary").asLong(),expected.required("living").asLong());
             // #109 P01만 10/20/30만원으로 변경. 다른 정상 Seed는 동일 관측액을 유지한다.

@@ -516,6 +516,43 @@ public final class FinancialPreparationProbe {
         return List.copyOf(available);
     }
 
+    /** 날짜별 P01의 실제 허용 옵션/CALC 경로에서 계약 만기 효과와 공통 비교 기간을 구분한다. */
+    public static void assertDatedSavingEffect(ApplicationContext context,long owner,long deposit,long principal) {
+        var lease=new AnalysisRunStore.Lease(owner,UUID.randomUUID(),1L,1L,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,deposit,principal,UUID.randomUUID(),null,null);
+        var input=java.util.Objects.requireNonNull(context.getBean(AnalysisFinancialInputs.class).load(work).prepared());
+        var request=input.analyze();
+        var fields=V5RequestAssembler.object(request.payload().get("context"));
+        long end=AnalysisCandidateVerifier.amount(fields.get("comparison_end_day"));
+        org.junit.jupiter.api.Assertions.assertEquals(AnalysisCandidateVerifier.amount(fields.get("next_payday")),end);
+        var fact=V5RequestAssembler.object(request.payload().get("server_fact_pack"));
+        var option=AnalysisCandidateVerifier.rows(fact.get("options")).stream()
+                .filter(o->"SAVING_DEPOSIT".equals(o.get("purpose"))&&o.get("obligation_ref")==null)
+                .findFirst().orElseThrow();
+        long amount=AnalysisCandidateVerifier.amount(option.get("new_allocation_krw"));
+        org.junit.jupiter.api.Assertions.assertEquals(500000L,amount,"P01 날짜별 검산 납입 한도");
+        var previous=AnalysisCandidateVerifier.rows(request.payload().get("calculation_results"));
+        var evidence=option.get("evidence_ids");
+        java.util.function.LongFunction<V5ModelGateway.WireResult> calc=day->new V5ModelGateway.WireResult(
+                "dated-saving-"+day,"common","analyze",V5ReservationProjection.row("type","CALC","payload",
+                V5ReservationProjection.row("operation","SAVING_EFFECT","inputs",V5ReservationProjection.row(
+                        "target_ref",option.get("target_ref"),"amount_krw",amount,
+                        "execution_day",option.get("execution_day"),"comparison_end_day",day),"evidence_ids",evidence)));
+        var result=input.calculationPort().calculate(request,calc.apply(end),previous,java.util.Set.of(),2).calculation();
+        org.junit.jupiter.api.Assertions.assertEquals("CONDITIONAL",result.get("status"));
+        org.junit.jupiter.api.Assertions.assertNull(result.get("amount_krw"),"다른 기간 이자를 공통 기간 효과로 반환 금지");
+        var effect=AnalysisCandidateVerifier.rows(result.get("effects")).stream()
+                .filter(e->"GENERAL_INTEREST".equals(e.get("metric"))).findFirst().orElseThrow();
+        // 500000 × 0.032 × 168 / 365, 합산 후 원 미만 절사 = 7364.
+        org.junit.jupiter.api.Assertions.assertEquals(7364L,AnalysisCandidateVerifier.amount(effect.get("amount_krw")));
+        org.junit.jupiter.api.Assertions.assertEquals(168L,AnalysisCandidateVerifier.amount(effect.get("comparison_end_day")));
+        org.junit.jupiter.api.Assertions.assertEquals("PRE_TAX",effect.get("tax_basis"));
+        org.junit.jupiter.api.Assertions.assertTrue(AnalysisCandidateVerifier.rows(result.get("blockers")).stream()
+                .anyMatch(b->"SAVING_TERM_END_MISMATCH".equals(b.get("code"))));
+        var wrong=input.calculationPort().calculate(request,calc.apply(168L),previous,java.util.Set.of(),2).calculation();
+        org.junit.jupiter.api.Assertions.assertEquals("REJECTED",wrong.get("status"),"모델이 공통 비교 종료일을 변경할 수 없음");
+    }
+
     public static Result inspect(ApplicationContext context, long owner, long deposit, long principal) {
         var lease = new AnalysisRunStore.Lease(owner, UUID.randomUUID(), 1L, 1L, UUID.randomUUID());
         var work = new AnalysisRunStore.Work(lease, deposit, principal, UUID.randomUUID(), null, null);

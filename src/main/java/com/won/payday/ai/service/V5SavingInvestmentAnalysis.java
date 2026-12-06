@@ -612,10 +612,13 @@ public class V5SavingInvestmentAnalysis {
                 &&Objects.equals(number(o.get("new_allocation_krw")),amount)&&Objects.equals(number(o.get("execution_day")),execution)).findFirst().orElse(null);
         if(keep!=null) {
             // 신규 배정액은 5만원이어도 실제 납입액은 기존 확보금 포함 30만원이다.
-            // 동일 종료일의 효과만 제공하고 다른 기간의 효과를 순효과로 반환하지 않는다.
-            var effects=maps(keep.get("effects")).stream().filter(e->Objects.equals(number(e.get("comparison_end_day")),end)).toList();
+            // 검증된 계약 만기 우대 효과는 실제 종료일을 유지한다. 공통 기간 순효과로 합산하지 않는다.
+            var effects=maps(keep.get("effects"));
+            var limits=new ArrayList<>(blockers("SAVING_NET_EFFECT_UNKNOWN","예정 인정·세율 및 만기 유지 확인 필요",c.evidence()));
+            if(effects.stream().anyMatch(e->!Objects.equals(number(e.get("comparison_end_day")),end)))
+                limits.addAll(blockers("SAVING_TERM_END_MISMATCH","계약 만기 효과는 별도 기간의 조건부 참고값이며 공통 비교 기간의 순효과가 아닙니다.",c.evidence()));
             return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),effects.isEmpty()?"UNKNOWN":"CONDITIONAL",null,effects,null,null,
-                    blockers("SAVING_NET_EFFECT_UNKNOWN","예정 인정·세율 및 만기 유지 확인 필요",c.evidence()),strings(keep.get("evidence_refs")));
+                    limits,strings(keep.get("evidence_refs")));
         }
         if(cap!=null&&amount>cap||prepared.optionalBudget()!=null&&amount>prepared.optionalBudget())
             return reject(prepared,requestId,"CALC_AMOUNT_INVALID","월 납입 한도 및 선택 예산 확인 필요");
@@ -628,18 +631,26 @@ public class V5SavingInvestmentAnalysis {
         if(!positive(cap)||!c.wonProduct()||!positive(prepared.optionalBudget())||!c.termsKnown())
             return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                     blockers("SAVING_TERMS_UNKNOWN","추가 납입 조건 확인 필요",c.evidence()),c.evidence());
-        if(c.source().maturityDate()==null||!today.plusDays(end).equals(c.source().maturityDate()))
+        // 공통 비교 종료일을 만기일/지급일로 바꾸지 않는다. 이자는 실제 계약 만기 기준으로만 계산한다.
+        LocalDate maturity=c.source().maturityDate();
+        if(maturity==null||!date.isBefore(maturity))
             return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
-                    blockers("SAVING_TERM_END_UNKNOWN","만기와 비교 종료일이 달라 실제 지급 이자 미확인",c.evidence()),c.evidence());
+                    blockers("SAVING_TERM_END_UNKNOWN","계약 만기와 납입 가능 기간 확인 필요",c.evidence()),c.evidence());
         var interest=calculator.interest(List.of(new SavingInvestmentCalculator.Deposit("proposed",date,amount,false)),
-                c.source().maturityDate(),c.source().appliedBaseRate(),c.basis(),true,c.source().taxRate());
+                maturity,c.source().appliedBaseRate(),c.basis(),true,c.source().taxRate());
         if(interest==null)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                 blockers("SAVING_INTEREST_UNKNOWN","고객 적용 이자 기준 확인 필요",c.evidence()),c.evidence());
+        long maturityDay=refs.day(maturity);
         var effects=new ArrayList<Map<String,Object>>();
-        effects.add(effect("GENERAL_INTEREST",interest.preTax(),end,"PRE_TAX","conditional",c.evidence()));
-        if(interest.afterTax()!=null)effects.add(effect("OTHER",interest.afterTax(),end,"AFTER_TAX","estimated",c.evidence()));
-        return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"CONDITIONAL",interest.preTax(),effects,null,null,
-                blockers("SAVING_NET_EFFECT_UNKNOWN","과세율·실제 세금 절사 및 만기 유지 확인 필요",c.evidence()),c.evidence());
+        effects.add(effect("GENERAL_INTEREST",interest.preTax(),maturityDay,"PRE_TAX","conditional",c.evidence()));
+        if(interest.afterTax()!=null)effects.add(effect("OTHER",interest.afterTax(),maturityDay,"AFTER_TAX","estimated",c.evidence()));
+        var limits=new ArrayList<>(blockers("SAVING_NET_EFFECT_UNKNOWN","과세율·실제 세금 절사 및 만기 유지 확인 필요",c.evidence()));
+        boolean sameEnd=maturityDay==end;
+        if(!sameEnd)
+            limits.addAll(blockers("SAVING_TERM_END_MISMATCH","계약 만기 효과는 별도 기간의 조건부 참고값이며 공통 비교 기간의 순효과가 아닙니다.",c.evidence()));
+        // 비교 기간이 다른 경우 공통 기간의 amount_krw를 채우지 않는다.
+        return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"CONDITIONAL",sameEnd?interest.preTax():null,effects,null,null,
+                limits,c.evidence());
     }
 
     private Map<String,Object> postDepositScore(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,

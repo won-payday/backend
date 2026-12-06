@@ -90,8 +90,6 @@ class DemoDatePostgresIntegrationTest {
         r.add("spring.datasource.password", () -> password);
         r.add("app.jwt.secret", () -> secret);
         r.add("app.mydata.mock.source-as-of", () -> date()+"T06:00:00+09:00");
-        // Test comparison horizon reaches the dated mock FREE maturity, after next salary.
-        r.add("payday.analysis.comparison-end-date", () -> LocalDate.parse(date()).plusDays(42).toString());
     }
 
     private Map<?,?> data(MockHttpServletRequestBuilder request,int code) throws Exception {
@@ -179,6 +177,11 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(1250000L,amount(facts,"baseline_cash_need_krw"));
         assertEquals(1150000L,amount(prepared.fact(),"discretionary_krw"));
         assertEquals((int)ChronoUnit.DAYS.between(today,next),prepared.nextPaydayOffset());
+        var comparison=(Map<?,?>)prepared.analyzePayload().get("context");
+        assertEquals(prepared.nextPaydayOffset().longValue(),amount(comparison,"comparison_end_day"));
+        for(var role:prepared.preparePayloads())
+            assertEquals(prepared.nextPaydayOffset().longValue(),amount((Map<?,?>)role.get("context"),"comparison_end_day"));
+        FinancialPreparationProbe.assertDatedSavingEffect(context,owner,deposit,3200000L);
         var cash = (Map<?,?>)prepared.analyzePayload().get("cashflow");
         assertEquals(3,((List<?>)cash.get("completed_salary_cycles")).size());
         assertEquals(2,((List<?>)cash.get("variable_plan_choices")).size());

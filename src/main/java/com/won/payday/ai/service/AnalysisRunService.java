@@ -185,9 +185,6 @@ public class AnalysisRunService implements AnalysisRunCommands {
             } catch (AnalysisQuestionState.Waiting waiting) {
                 store.pauseQuestion(current.get(), loaded.syncId(), saved, waiting.pending());
             }
-        } catch (AnalysisFinancialInputs.MissingComparisonDate missing) {
-            store.stop(current.get(), new Issue("COMPARISON_END_DATE_REQUIRED",
-                    "비교 종료일 설정을 확인한 뒤 분석을 다시 시작해 주세요.", false), BLOCKED);
         } catch (LeaseLost obsolete) {
             // 이전 토큰으로는 결과나 오류도 저장할 수 없다.
         } catch (BusinessException rejected) {
