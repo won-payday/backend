@@ -640,16 +640,11 @@ public class V5SavingInvestmentAnalysis {
                 maturity,c.source().appliedBaseRate(),c.basis(),true,c.source().taxRate());
         if(interest==null)return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"UNKNOWN",null,List.of(),null,null,
                 blockers("SAVING_INTEREST_UNKNOWN","고객 적용 이자 기준 확인 필요",c.evidence()),c.evidence());
-        long maturityDay=refs.day(maturity);
-        var effects=new ArrayList<Map<String,Object>>();
-        effects.add(effect("GENERAL_INTEREST",interest.preTax(),maturityDay,"PRE_TAX","conditional",c.evidence()));
-        if(interest.afterTax()!=null)effects.add(effect("OTHER",interest.afterTax(),maturityDay,"AFTER_TAX","estimated",c.evidence()));
+        var maturityEffect=maturityEffects(interest,refs.day(maturity),end,c.evidence());
         var limits=new ArrayList<>(blockers("SAVING_NET_EFFECT_UNKNOWN","과세율·실제 세금 절사 및 만기 유지 확인 필요",c.evidence()));
-        boolean sameEnd=maturityDay==end;
-        if(!sameEnd)
+        if(maturityEffect.comparableAmount()==null)
             limits.addAll(blockers("SAVING_TERM_END_MISMATCH","계약 만기 효과는 별도 기간의 조건부 참고값이며 공통 비교 기간의 순효과가 아닙니다.",c.evidence()));
-        // 비교 기간이 다른 경우 공통 기간의 amount_krw를 채우지 않는다.
-        return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"CONDITIONAL",sameEnd?interest.preTax():null,effects,null,null,
+        return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"CONDITIONAL",maturityEffect.comparableAmount(),maturityEffect.effects(),null,null,
                 limits,c.evidence());
     }
 
@@ -763,6 +758,15 @@ public class V5SavingInvestmentAnalysis {
     }
     private Map<String,Object> reject(Prepared p,String req,String code,String message) {return V5Continuation.rejectedCalculation(schema,p.context(),req,code,message);}
     private static List<Map<String,Object>> blockers(String code,String msg,List<String> ev){return List.of(row("code",code,"message",msg,"evidence_refs",ev));}
+    record MaturityEffects(Long comparableAmount,List<Map<String,Object>> effects) {}
+    static MaturityEffects maturityEffects(SavingInvestmentCalculator.Interest interest,long maturityDay,long end,List<String> evidence) {
+        var effects=new ArrayList<Map<String,Object>>();
+        effects.add(effect("GENERAL_INTEREST",interest.preTax(),maturityDay,"PRE_TAX","conditional",evidence));
+        if(interest.afterTax()!=null)
+            effects.add(effect("OTHER",interest.afterTax(),maturityDay,"AFTER_TAX","estimated",evidence));
+        // 비교 기간이 다른 경우 공통 기간의 amount_krw를 채우지 않는다.
+        return new MaturityEffects(maturityDay==end?interest.preTax():null,List.copyOf(effects));
+    }
     private static Map<String,Object> effect(String metric,long amount,long end,String tax,String certainty,List<String> ev) {
         return row("metric",metric,"amount_krw",amount,"score",null,"comparison_end_day",end,"tax_basis",tax,"certainty",certainty,"evidence_refs",ev);
     }

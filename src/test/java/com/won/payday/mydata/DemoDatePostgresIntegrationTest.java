@@ -181,7 +181,7 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(prepared.nextPaydayOffset().longValue(),amount(comparison,"comparison_end_day"));
         for(var role:prepared.preparePayloads())
             assertEquals(prepared.nextPaydayOffset().longValue(),amount((Map<?,?>)role.get("context"),"comparison_end_day"));
-        FinancialPreparationProbe.assertDatedSavingEffect(context,owner,deposit,3200000L);
+        FinancialPreparationProbe.assertDatedSavingEffectRejected(context,owner,deposit,3200000L);
         var cash = (Map<?,?>)prepared.analyzePayload().get("cashflow");
         assertEquals(3,((List<?>)cash.get("completed_salary_cycles")).size());
         assertEquals(2,((List<?>)cash.get("variable_plan_choices")).size());

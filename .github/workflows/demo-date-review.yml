@@ -111,3 +111,30 @@ jobs:
           assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+      - name: Prepare and restore-check isolated dated backup
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$PGDATABASE" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          mkdir -p "$RUNNER_TEMP/demo-archive"
+          archive="$RUNNER_TEMP/demo-archive/payday-demo-$DEMO_DATE.dump"
+          # Use PostgreSQL 17 client from this job's isolated service container.
+          docker exec -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_dump -U postgres -d payday_seed_review --format=custom --no-owner --no-acl > "$archive"
+          test -s "$archive"
+          docker exec -i "$POSTGRES_CONTAINER_ID" pg_restore --list < "$archive" > "$RUNNER_TEMP/demo-archive/TOC.txt"
+          # Destructive restore is confined to the disposable CI service, never DEV.
+          docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          python3 scripts/verify_demo_date_finance.py "$DEMO_DATE"
+          cd "$RUNNER_TEMP/demo-archive"
+          sha256sum "payday-demo-$DEMO_DATE.dump" > SHA256SUMS
+          printf 'tested_commit=%s\npr_head=%s\n' "$GITHUB_SHA" "$PR_HEAD_SHA" > COMMIT_SHA
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payday-demo-${{ matrix.date }}
+          path: ${{ runner.temp }}/demo-archive/
+          if-no-files-found: error
+          retention-days: 14
