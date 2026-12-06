@@ -22,6 +22,8 @@
 
 [SVG 원본](docs/architecture/payday_architecture_vector.svg) · [draw.io 편집용 원본](docs/architecture/payday_architecture_vector.drawio)
 
+**LLM 공급자 분리:** Java 금융 계산·검증과 `LlmClient` 호출 경계를 분리하여 승인된 OpenAI 호환 서버로 전환할 수 있는 구조를 검토합니다. [공급자 교체 검증 및 금융권 내부망 전환 목표](docs/architecture/LLM_PORTABILITY.md). Gemini 실제 검증 및 내부망 구축 여부는 검증 근거와 구분합니다.
+
 ---
 
 ## 기술 스택

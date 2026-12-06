@@ -12,6 +12,38 @@ $env:OPENAI_MODEL="gpt-5-mini"
 
 Spring Boot는 .env를 자동으로 읽지 않는다. 실제 키는 IDE 환경 변수 또는 배포 시 비밀 관리 경로를 이용한다. 프롬프트/응답 본문과 키, 실제 계좌번호는 로그에 남기지 않는다.
 
+## 로컬 공급자 교체 연결 확인 (#121)
+
+[Gemini 호환 API](https://ai.google.dev/gemini-api/docs/openai)는 별도의 Gemini 키·모델·HTTPS 주소로 같은 Spring AI OpenAI 인터페이스를 사용할 수 있다. `ApprovedPublicLlmSmokeTest`는 실제 DB/서버/등록표/프로젝트 프롬프트를 읽지 않고 고정 비기밀 JSON 한 건만 전송한다. 팀에서 실제 연결 확인 범위를 승인하고 무료 할당량을 확인한 뒤 사용한다. 기본 CI에서는 실행하지 않는다.
+
+Windows PowerShell (키가 화면이나 명령 기록에 나타나지 않도록 입력):
+
+```powershell
+$env:PAYDAY_LIVE_AI_PROVIDER="GEMINI"
+$env:GEMINI_MODEL="gemini-3.5-flash-lite"
+$secret = Read-Host "Gemini API key" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+try {
+    $env:GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+}
+try {
+    $env:PAYDAY_APPROVED_PUBLIC_LLM_SMOKE="true"
+    .\gradlew.bat test --tests '*ApprovedPublicLlmSmokeTest' --rerun-tasks --no-daemon
+} finally {
+    Remove-Item Env:PAYDAY_APPROVED_PUBLIC_LLM_SMOKE -ErrorAction SilentlyContinue
+    Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:PAYDAY_LIVE_AI_PROVIDER -ErrorAction SilentlyContinue
+    Remove-Item Env:GEMINI_MODEL -ErrorAction SilentlyContinue
+    Remove-Variable secret,ptr -ErrorAction SilentlyContinue
+}
+```
+
+모델은 계정의 무료 입력·출력 할당량 및 지원 여부를 확인하고 바꾼다. [가격표](https://ai.google.dev/gemini-api/docs/pricing) 기준 무료 서비스는 입력/출력이 제품 개선에 활용될 수 있으므로 실제 고객 데이터, 내부 프롬프트/문서, 비밀값을 보내지 않는다. 결제 설정은 변경하지 않는다. 429는 한도/요청 제한 가능성이 있으므로 반복 호출하지 않고 계정 한도를 확인한다.
+
+결과는 Gradle 테스트 보고서의 PASS/FAIL 및 `PUBLIC_LLM_SMOKE` (공급자·모델·시간·사용량)만 공유한다. 프로젝트 금융 검증은 별도 팀 승인 및 등록표 잠금과 격리 DB가 필요한 [검증 가이드](VERIFICATION_RUNBOOK.md)를 따른다. 공급자별 프로젝트 입력 승인 변수 `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER`는 선택한 `PAYDAY_LIVE_AI_PROVIDER`와 정확히 일치해야 하며 비기밀 smoke에는 적용하지 않는다. OpenAI도 별도 승인된 `PAYDAY_LIVE_AI_PROVIDER=OPENAI`, `OPENAI_MODEL`, `OPENAI_API_KEY`로 같은 연결 테스트를 수행할 수 있다. 실제 공급자 응답은 테스트하기 전에는 NOT_RUN. 내부망 LLM 구축·전환은 [아키텍처 목표](../architecture/LLM_PORTABILITY.md)와 같이 별도 검증이 필요하다.
+
 ## DEV 배포 연동
 
 기존 인프라 구성([backend #34](https://github.com/won-payday/backend/pull/34), [infra #8](https://github.com/won-payday/infra/issues/8))을 유지한다. Jenkins의 이미지 빌드·테스트에는 실제 API 키를 제공하지 않는다. AI를 활성화할 때만 승인된 비밀 관리 경로를 통해 WAS 컨테이너 런타임에 다음 값을 주입한다.

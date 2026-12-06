@@ -42,7 +42,7 @@
 - [팀 공통 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [백엔드 AI 작업 지침](../AGENTS.md).
 - [DB 관리 규칙](erd/DB_RULES.md), [ERD 관리](erd/README.md), [계산 계약](erd/v2.1/CALCULATION_CONTRACT.md).
 - [API 계약](api/README.md), [프론트 연동 가이드](api/FRONTEND_GUIDE.md), [정책 통합 변경 이력](api/POLICY_INTEGRATION.md).
-- [AI 계약](ai/CONTRACT_README.md), [프롬프트 관리](../src/main/resources/prompts/README.md), [이전 기획 보관](archive/life-planning/README.md).
+- [AI 계약](ai/CONTRACT_README.md), [프롬프트 관리](../src/main/resources/prompts/README.md), [LLM 공급자 교체 및 내부망 전환 설계](architecture/LLM_PORTABILITY.md), [이전 기획 보관](archive/life-planning/README.md).
 
 ## 내부 원본 자료 관리
 
