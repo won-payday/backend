@@ -41,8 +41,8 @@ public class PayrollSettingsService implements PayrollSettings {
         var accounts=bank.findAllOwnedByUserId(owner);
         BankAccount salary=resolve(accounts,verified,input.salaryAccountRef());
         BankAccount living=resolve(accounts,verified,input.livingAccountRef());
-        var login=users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED)).getLoginId();
-        String token=CompanyMatchToken.of(input.employer(),login);
+        users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
+        String token=CompanyMatchToken.of(input.employer());
         var shift=input.paydayShiftRule()==null?PayrollCalendar.RULE:input.paydayShiftRule();
         if (shift != PayrollCalendar.RULE) throw new BusinessException(ErrorCode.INVALID_INPUT);
         var rows=settings.findAllOwnedByUserId(owner);

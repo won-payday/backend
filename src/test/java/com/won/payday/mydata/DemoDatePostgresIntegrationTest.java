@@ -9,6 +9,7 @@ import com.won.payday.expense.service.SetupReferences;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.mydata.service.MockMydataPolicy;
 import com.won.payday.mydata.service.MockSourceReplay;
+import com.won.payday.payday.service.CompanyMatchToken;
 import com.won.payday.support.ReviewDatabase;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -188,9 +189,23 @@ class DemoDatePostgresIntegrationTest {
                 consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING")));
         String sync = (String)postData("/syncs","date-sync",Map.of("consentIds",ids),202).get("syncId");
         assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"));
-        putData("/settings/payroll",Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001",
-                "employer","MOCK_EMPLOYER_P01","payday",today.getDayOfMonth(),"notifications",false,
+        var assets=getData("/assets");
+        var recommendation=(Map<?,?>)assets.get("payrollRecommendation");
+        assertNotNull(recommendation,"dated salary recommendation required");
+        assertEquals("P01-B001",recommendation.get("salaryAccountRef"));
+        assertEquals("모의회사 P01",recommendation.get("employer"));
+        assertEquals(today.getDayOfMonth(),((Number)recommendation.get("payday")).intValue());
+        assertEquals(4,((Number)recommendation.get("sampleCount")).intValue());
+        var account=((List<?>)assets.get("accounts")).stream().map(v->(Map<?,?>)v)
+                .filter(v->"P01-B001".equals(v.get("accountRef"))).findFirst().orElseThrow();
+        assertEquals("우리 급여통장",account.get("label"));
+        assertEquals("****4821",account.get("maskedNumber"));
+        putData("/settings/payroll",Map.of("salaryAccountRef",recommendation.get("salaryAccountRef"),
+                "livingAccountRef","P01-B001","employer",recommendation.get("employer"),
+                "payday",recommendation.get("payday"),"notifications",false,
                 "paydayShiftRule","PREVIOUS_BUSINESS_DAY"));
+        assertEquals(CompanyMatchToken.of("모의회사 P01"),jdbc.queryForObject(
+                "SELECT company_match_token FROM payday_setting WHERE user_id=?",String.class,owner));
         postData("/onboarding/complete","date-onboarding",Map.of(),200);
         var home = getData("/dashboard");
         assertEquals(false,home.get("hasPlan"));

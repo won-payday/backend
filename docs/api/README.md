@@ -28,7 +28,7 @@
 | 문서 | 용도 |
 | --- | --- |
 | [OpenAPI](openapi.yaml) | 31개 목표 API, 89개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (67개 모델 항목) |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (68개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -55,7 +55,7 @@
 | API-02 | F02 | POST | `/api/v1/consents` | 기관별 연결 동의 기록 | 201 GrantResult | P0 |
 | API-03 | F03 | POST | `/api/v1/syncs` | 동의 범위 모의 조회 시작 | 202 Sync (신규 접수), 200 Sync (동일 요청) | P0 |
 | API-04 | F03 | GET | `/api/v1/syncs/{syncId}` | 조회 상태·실패 범위 확인 | 200 Sync | P0 |
-| API-05 | F04, F05 | GET | `/api/v1/assets` | 계좌·개별 보유 상품·현재 구성 점수 | 200 Assets | P0 |
+| API-05 | F04, F05, F06 | GET | `/api/v1/assets` | 계좌·개별 보유 상품·현재 구성 점수·최초 설정 급여 추천 | 200 Assets | P0 |
 | API-06 | F05 (이전) | — | — | 폐기: 고객 목표 구성 점수 설정 | — | 제외 |
 | API-07 | F06 | PUT | `/api/v1/settings/payroll` | 급여·생활비 계좌와 급여일·알림 저장 | 200 Settings | P0 |
 | API-08 | F07, F08 | GET | `/api/v1/expenses` | 정기지출 및 분류 확인 후보 조회 | 200 Expenses | P0 |
@@ -105,6 +105,7 @@ P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합�
 
 이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행.
 
+- API-05: #123 작업 브랜치 `payrollRecommendation` 선택 필드(조회 전용), 마스킹 계좌번호 표시 보완. [프론트 연동 가이드](FRONTEND_GUIDE.md#step-3-자산-조회-및-최초-설정); 실제 병합·DEV 연동은 별도.
 - API-07: #93 코드 급여일 1~31·말일→직전 영업일, PREVIOUS_BUSINESS_DAY 명시 또는 생략(동일 저장), `notifications=false` 정상. 다른 값 400; DEV 미검증. [12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약) 참조.
 - API-08/09: 기관 일정 4종 읽기 전용, 생활비 편집만 허용, 거래처 선택.
 - API-32 `POST /runs/{runId}/opinions`: Idempotency-Key, OpinionInput, 신규 202/재사용 200. API-16 `Run.opinions` 조회. 첫 발표 이후 바로 후보 선택 가능.

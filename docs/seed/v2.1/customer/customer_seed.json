@@ -1922,8 +1922,8 @@
         "user_id": "P01",
         "institution_code": "0010001",
         "source_account_key": "P01-B001",
-        "account_number_masked": null,
-        "product_name": "모의 급여 입출금 계좌",
+        "account_number_masked": "****4821",
+        "product_name": "우리 급여통장",
         "account_type": "DEMAND_DEPOSIT",
         "account_status": "ACTIVE",
         "is_minus": false,
@@ -1957,7 +1957,7 @@
         "institution_code": "0010001",
         "source_account_key": "P02-B001",
         "account_number_masked": null,
-        "product_name": "모의 급여 입출금 계좌",
+        "product_name": "우리 급여통장",
         "account_type": "DEMAND_DEPOSIT",
         "account_status": "ACTIVE",
         "is_minus": false,
@@ -1974,7 +1974,7 @@
         "institution_code": "0010001",
         "source_account_key": "P03-B001",
         "account_number_masked": null,
-        "product_name": "모의 급여 입출금 계좌",
+        "product_name": "우리 급여통장",
         "account_type": "DEMAND_DEPOSIT",
         "account_status": "ACTIVE",
         "is_minus": false,
@@ -1991,7 +1991,7 @@
         "institution_code": "0010001",
         "source_account_key": "P04-B001",
         "account_number_masked": null,
-        "product_name": "모의 급여 입출금 계좌",
+        "product_name": "우리 급여통장",
         "account_type": "DEMAND_DEPOSIT",
         "account_status": "ACTIVE",
         "is_minus": false,
@@ -2008,7 +2008,7 @@
         "institution_code": "0010001",
         "source_account_key": "P05-B001",
         "account_number_masked": null,
-        "product_name": "모의 급여 입출금 계좌",
+        "product_name": "우리 급여통장",
         "account_type": "DEMAND_DEPOSIT",
         "account_status": "ACTIVE",
         "is_minus": false,
@@ -2025,7 +2025,7 @@
         "_key": "P01-SETTING",
         "user_id": "P01",
         "salary_account_id": "P01-B001",
-        "company_match_token": "MOCK_EMPLOYER_P01",
+        "company_match_token": "company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb",
         "payday_day_of_month": 25,
         "payday_shift_rule": "CALENDAR_DAY",
         "target_stable_ratio": 0.6,
@@ -2039,7 +2039,7 @@
         "_key": "P02-SETTING",
         "user_id": "P02",
         "salary_account_id": "P02-B001",
-        "company_match_token": "MOCK_EMPLOYER_P02",
+        "company_match_token": "company_v1_1d25e28e669e1b37699a791fe5aadb409b5110429973ed3f5c85a3904eacc802",
         "payday_day_of_month": 25,
         "payday_shift_rule": "CALENDAR_DAY",
         "target_stable_ratio": 0.7,
@@ -2053,7 +2053,7 @@
         "_key": "P03-SETTING",
         "user_id": "P03",
         "salary_account_id": "P03-B001",
-        "company_match_token": "MOCK_EMPLOYER_P03",
+        "company_match_token": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606",
         "payday_day_of_month": 25,
         "payday_shift_rule": "CALENDAR_DAY",
         "target_stable_ratio": 0.8,
@@ -2067,7 +2067,7 @@
         "_key": "P04-SETTING",
         "user_id": "P04",
         "salary_account_id": "P04-B001",
-        "company_match_token": "MOCK_EMPLOYER_P04",
+        "company_match_token": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3",
         "payday_day_of_month": 25,
         "payday_shift_rule": "CALENDAR_DAY",
         "target_stable_ratio": 0.7,
@@ -2081,7 +2081,7 @@
         "_key": "P05-SETTING",
         "user_id": "P05",
         "salary_account_id": "P05-B001",
-        "company_match_token": "MOCK_EMPLOYER_P05",
+        "company_match_token": "company_v1_958a8edc7fc38ac67abfec58b7ff89ab24a9cb2a541b07b04c6e3e098700638d",
         "payday_day_of_month": 25,
         "payday_shift_rule": "CALENDAR_DAY",
         "target_stable_ratio": null,
@@ -3084,11 +3084,12 @@
         "direction": "IN",
         "amount": 3200000,
         "balance_after": 3450000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P01",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb"
       },
       {
         "_key": "P01-202609-RENT",
@@ -3286,11 +3287,12 @@
         "direction": "IN",
         "amount": 3200000,
         "balance_after": 3550000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P01",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb"
       },
       {
         "_key": "P01-202610-RENT",
@@ -3488,11 +3490,12 @@
         "direction": "IN",
         "amount": 3200000,
         "balance_after": 3550000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P01",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb"
       },
       {
         "_key": "P01-202611-RENT",
@@ -3690,11 +3693,12 @@
         "direction": "IN",
         "amount": 3200000,
         "balance_after": 3450000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P01",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb"
       },
       {
         "_key": "P01-BONUS-20261125",
@@ -3750,11 +3754,12 @@
         "direction": "IN",
         "amount": 2800000,
         "balance_after": 3000000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P02",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_1d25e28e669e1b37699a791fe5aadb409b5110429973ed3f5c85a3904eacc802"
       },
       {
         "_key": "P02-202609-RENT",
@@ -3872,11 +3877,12 @@
         "direction": "IN",
         "amount": 2800000,
         "balance_after": 4500000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P02",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_1d25e28e669e1b37699a791fe5aadb409b5110429973ed3f5c85a3904eacc802"
       },
       {
         "_key": "P02-202610-RENT",
@@ -3994,11 +4000,12 @@
         "direction": "IN",
         "amount": 2800000,
         "balance_after": 6000000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P02",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_1d25e28e669e1b37699a791fe5aadb409b5110429973ed3f5c85a3904eacc802"
       },
       {
         "_key": "P02-202611-RENT",
@@ -4116,11 +4123,12 @@
         "direction": "IN",
         "amount": 2800000,
         "balance_after": 7500000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P02",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_1d25e28e669e1b37699a791fe5aadb409b5110429973ed3f5c85a3904eacc802"
       },
       {
         "_key": "P03-SAL-20260825",
@@ -4136,11 +4144,12 @@
         "direction": "IN",
         "amount": 2000000,
         "balance_after": 2600000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P03",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606"
       },
       {
         "_key": "P03-202609-RENT",
@@ -4258,11 +4267,12 @@
         "direction": "IN",
         "amount": 2000000,
         "balance_after": 2500000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P03",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606"
       },
       {
         "_key": "P03-202610-RENT",
@@ -4380,11 +4390,12 @@
         "direction": "IN",
         "amount": 2000000,
         "balance_after": 2400000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P03",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606"
       },
       {
         "_key": "P03-202611-RENT",
@@ -4502,11 +4513,12 @@
         "direction": "IN",
         "amount": 2600000,
         "balance_after": 2900000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P03",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606"
       },
       {
         "_key": "P04-SAL-20260825",
@@ -4522,11 +4534,12 @@
         "direction": "IN",
         "amount": 2600000,
         "balance_after": 2700000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P04",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3"
       },
       {
         "_key": "P04-202609-RENT",
@@ -4644,11 +4657,12 @@
         "direction": "IN",
         "amount": 2600000,
         "balance_after": 3900000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P04",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3"
       },
       {
         "_key": "P04-202610-RENT",
@@ -4766,11 +4780,12 @@
         "direction": "IN",
         "amount": 2600000,
         "balance_after": 5100000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P04",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3"
       },
       {
         "_key": "P04-202611-RENT",
@@ -4888,11 +4903,12 @@
         "direction": "IN",
         "amount": 2600000,
         "balance_after": 6300000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P04",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3"
       },
       {
         "_key": "P05-SAL-20260825",
@@ -4908,11 +4924,12 @@
         "direction": "IN",
         "amount": 3000000,
         "balance_after": 3400000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P05",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_958a8edc7fc38ac67abfec58b7ff89ab24a9cb2a541b07b04c6e3e098700638d"
       },
       {
         "_key": "P05-202609-RENT",
@@ -5010,11 +5027,12 @@
         "direction": "IN",
         "amount": 3000000,
         "balance_after": 5200000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P05",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_958a8edc7fc38ac67abfec58b7ff89ab24a9cb2a541b07b04c6e3e098700638d"
       },
       {
         "_key": "P05-202610-RENT",
@@ -5112,11 +5130,12 @@
         "direction": "IN",
         "amount": 3000000,
         "balance_after": 7000000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P05",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_958a8edc7fc38ac67abfec58b7ff89ab24a9cb2a541b07b04c6e3e098700638d"
       },
       {
         "_key": "P05-202611-RENT",
@@ -5214,11 +5233,12 @@
         "direction": "IN",
         "amount": 3000000,
         "balance_after": 8800000,
-        "memo_masked": "모의 급여",
+        "memo_masked": "급여: 모의회사 P05",
         "category": "SALARY",
         "classification_status": "CONFIRMED",
         "consumption_included": false,
-        "cashflow_included": true
+        "cashflow_included": true,
+        "counterparty_token": "company_v1_958a8edc7fc38ac67abfec58b7ff89ab24a9cb2a541b07b04c6e3e098700638d"
       }
     ],
     "transaction_match": [

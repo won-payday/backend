@@ -176,7 +176,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         String sync=(String)postData("/syncs","live-sync",Map.of("consentIds",ids),202).get("syncId");
         assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"));
         data(put("/api/v1/settings/payroll").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(
-                Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","MOCK_EMPLOYER_P01",
+                Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","모의회사 P01",
                         "payday",LocalDate.parse(day).getDayOfMonth(),"notifications",false,
                         "paydayShiftRule","PREVIOUS_BUSINESS_DAY"))),200);
         postData("/onboarding/complete","live-onboarding",Map.of(),200);

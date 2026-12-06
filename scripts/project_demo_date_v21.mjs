@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 import crypto from "node:crypto";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
-const SHAS=["28e3fddd529ae178b10db05a4b27000b8f0918f9","88326c225e0391d8be6d572a0a4229e79752667b","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
+const SHAS=["76841aa5486ca52cacceb82d416ae42756780a1c","2e9890913e910c9366e4b88faf91860684580f2f","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
 const ALLOWED=["2026-12-07","2026-12-08","2026-12-10"];
 function project(base, sql, expected, proposed, target, holidayList) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
