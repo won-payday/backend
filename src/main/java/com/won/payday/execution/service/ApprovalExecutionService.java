@@ -91,6 +91,7 @@ public class ApprovalExecutionService {
         requirePlan(plan,now);
         if(!state.pending().isEmpty())throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
         var proof=mydata.requireVerifiedSync(owner);
+        if(proof.sourceAsOf().isBefore(plan.getAppliedSourceAsOf()))throw error(ErrorCode.SYNC_CONFLICT);
         var supplied=request.confirmedQuotes().stream().collect(Collectors.toMap(ConfirmedQuote::lineId,ConfirmedQuote::quoteRef));
         var expected=new TreeMap<String,String>();
         var checked=new ArrayList<ApprovedItem>();
@@ -157,10 +158,11 @@ public class ApprovalExecutionService {
         var prior=approved==null?null:approved.directItems().stream().filter(x->x.itemId()==item.getId()).findFirst().orElse(null);
         if(prior==null || remaining>prior.remainingKrw())
             return blocked(owner,state,item,request,now,remaining,null,null,null,true,"APPROVAL_CHANGED","최신 조건을 확인하고 승인해 주세요.",null);
-        if(!item.getScheduledDate().equals(now.atZoneSameInstant(KST).toLocalDate())
+        if(item.getScheduledDate()==null || plan.getAppliedSourceAsOf()==null || !item.getScheduledDate().equals(now.atZoneSameInstant(KST).toLocalDate())
                 || !now.atZoneSameInstant(KST).toLocalDate().isBefore(plan.getNextPayday()))
             return blocked(owner,state,item,request,now,remaining,0L,null,null,false,"EXECUTION_DATE_NOT_READY","계획의 실행일 및 급여 주기를 확인해 주세요.",null);
         var proof=mydata.requireVerifiedSync(owner);
+        if(proof.sourceAsOf().isBefore(plan.getAppliedSourceAsOf()))throw error(ErrorCode.SYNC_CONFLICT);
         var account=locked.accounts().get(item.getPaymentAccountId());
         ExecutionConditionVerifier.Condition condition;
         try { condition=conditions.verify(owner,item,account,proof,now,remaining,state.quotes().get(lineRef)); }
@@ -172,7 +174,13 @@ public class ApprovalExecutionService {
         }
         if(!prior.conditionFingerprint().equals(condition.fingerprint()))
             return blocked(owner,state,item,request,now,remaining,null,null,condition.quote(),true,"QUOTE_CHANGED","승인 당시 조건이 변경되었습니다.",null);
-        long available=available(owner,state,item,account,proof);
+        long available;
+        try { available=available(owner,state,item,account,proof); }
+        catch(BusinessException e) {
+            if(e.getErrorCode()!=ErrorCode.PLAN_NOT_EXECUTABLE)throw e;
+            return blocked(owner,state,item,request,now,remaining,null,null,condition.quote(),false,
+                    e.getErrorCode().getCode(),"출금 계좌와 재원 확인이 필요합니다.",null);
+        }
         long executable=Math.min(remaining,Math.min(available,condition.capacity()));
         if(request.requestedKrw()>executable)
             return blocked(owner,state,item,request,now,remaining,executable,available,condition.quote(),false,
@@ -241,7 +249,7 @@ public class ApprovalExecutionService {
                 if(!WonAmount.isValid(r.executedKrw())||r.executedKrw()<=0)throw error(ErrorCode.SYNC_CONFLICT);
                 done.merge(r.lineId(),r.executedKrw(),ApprovalExecutionService::add);
             } else if(Set.of("PENDING","UNKNOWN").contains(r.status())) {
-                if(pending.putIfAbsent(r.lineId(),r.executionId())!=null)throw error(ErrorCode.SYNC_CONFLICT);
+                if(r.executionId()==null || pending.putIfAbsent(r.lineId(),r.executionId())!=null)throw error(ErrorCode.SYNC_CONFLICT);
             }
         }
         var quoteMap=detail.approvalQuotes().stream().collect(Collectors.toMap(ApprovalQuote::lineId,ApprovalQuote::quote));
@@ -258,6 +266,18 @@ public class ApprovalExecutionService {
                     || i.getStatus()==ItemStatus.CANCELLED||i.getStatus()==ItemStatus.EXECUTED)continue;
             if(!WonAmount.isValid(i.getReservedAmount()))throw error(ErrorCode.SYNC_CONFLICT);
             other=add(other,Math.min(i.getReservedAmount(),state.remaining(owner,i)));
+        }
+        // 같은 계좌의 다른 계획에 남아 있는 예약 금액은 신규 출금 재원으로 사용하지 않는다.
+        var versions=plans.findAllOwnedByUserId(owner).stream()
+                .filter(p->!Objects.equals(p.getId(),state.locked().plan().getId()))
+                .filter(p->p.getStatus()!=PlanStatus.CANCELLED && p.getStatus()!=PlanStatus.COMPLETED)
+                .collect(Collectors.toMap(AllocationPlan::getId,AllocationPlan::getPlanVersion));
+        if(!versions.isEmpty())for(var i:items.findOwnedByPlanIds(owner,versions.keySet())) {
+            if(!Objects.equals(i.getPlanVersion(),versions.get(i.getPlanId()))
+                    || !Objects.equals(i.getPaymentAccountId(),account.getId())
+                    || i.getStatus()==ItemStatus.CANCELLED || i.getStatus()==ItemStatus.EXECUTED)continue;
+            if(!WonAmount.isValid(i.getReservedAmount()))throw error(ErrorCode.SYNC_CONFLICT);
+            other=add(other,i.getReservedAmount());
         }
         if(!WonAmount.isValid(item.getReservedAmount()))throw error(ErrorCode.SYNC_CONFLICT);
         long cash=Math.min(account.getBalance(),account.getWithdrawableAmount());
@@ -277,7 +297,11 @@ public class ApprovalExecutionService {
     private static ApprovedSnapshot snapshot(AllocationApproval a) {
         try {
             var s=JSON.readValue(a.getApprovedSnapshotJson(),ApprovedSnapshot.class);
-            return s!=null&&"approval-v1".equals(s.format())&&s.response()!=null&&s.directItems()!=null?s:null;
+            return s!=null&&"approval-v1".equals(s.format())&&s.response()!=null&&s.directItems()!=null
+                    &&s.response().planVersion()==a.getPlanVersion()
+                    &&Objects.equals(s.response().approvalId(),a.getApprovalRef())
+                    &&s.keyHash()!=null&&s.keyHash().matches("[0-9a-f]{64}")
+                    &&s.requestFingerprint()!=null&&s.requestFingerprint().matches("[0-9a-f]{64}")?s:null;
         } catch(RuntimeException malformed) { return null; }
     }
     private OffsetDateTime now() {
