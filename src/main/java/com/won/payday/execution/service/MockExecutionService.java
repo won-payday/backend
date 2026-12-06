@@ -37,7 +37,13 @@ import tools.jackson.databind.json.JsonMapper;
 public class MockExecutionService {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
-    private static final Duration DEADLINE=Duration.ofSeconds(120);
+    @org.springframework.beans.factory.annotation.Value("${payday.execution.accept-timeout:PT2M}")
+    private Duration deadline;
+    @jakarta.annotation.PostConstruct
+    void validateDeadline() {
+        if(deadline==null||deadline.compareTo(Duration.ofSeconds(30))<=0)
+            throw new IllegalStateException("execution accept timeout must exceed transaction timeout");
+    }
     private final PlatformTransactionManager manager;
     private final JdbcTemplate jdbc;
     private final EntityManager em;
@@ -162,7 +168,7 @@ public class MockExecutionService {
         OffsetDateTime now=now();
         if(snapshot==null||!"execution-accepted-v1".equals(snapshot.format())||snapshot.checked()==null
                 ||!Objects.equals(snapshot.checkId(),e.getCheckRef())
-                ||!now.isBefore(e.getAcceptedAt().plus(DEADLINE))||!now.isBefore(snapshot.expiresAt()))
+                ||!now.isBefore(e.getAcceptedAt().plus(deadline))||!now.isBefore(snapshot.expiresAt()))
             throw error(ErrorCode.CHECK_EXPIRED);
         var c=snapshot.checked();
         if(c.owner()!=owner||c.planId()!=e.getPlanId()||c.itemId()!=e.getItemId()||c.approvalId()!=e.getApprovalId()
@@ -172,7 +178,7 @@ public class MockExecutionService {
         var v=approvalService.validateExecution(owner,snapshot.planRef(),snapshot.lineRef(),snapshot.approvalRef(),c,ref);
         boolean completed=onboarding.entry(owner).completed();
         OffsetDateTime stamp=now();
-        if(!stamp.isBefore(snapshot.expiresAt())||!stamp.isBefore(e.getAcceptedAt().plus(DEADLINE))
+        if(!stamp.isBefore(snapshot.expiresAt())||!stamp.isBefore(e.getAcceptedAt().plus(deadline))
                 ||v.condition().quote()!=null&&!stamp.isBefore(v.condition().quote().validUntil()))throw error(ErrorCode.CHECK_EXPIRED);
         long amount=e.getRequestedAmount();
         String key="mock-execution-"+id;
@@ -215,12 +221,26 @@ public class MockExecutionService {
 
     private void finishFailure(long owner,long id,ExecutionStatus status,String code) {
         var e=lockExecution(owner,id);
-        if(e.getStatus()!=ExecutionStatus.PENDING||e.getMockTransactionId()!=null||e.getExecutedAmount()!=null||e.getMockResultKey()!=null)return;
+        if(e.getExecutionKind()!=ExecutionKind.MOCK_APPROVED||e.getStatus()!=ExecutionStatus.PENDING
+                ||e.getMockTransactionId()!=null||e.getExecutedAmount()!=null||e.getMockResultKey()!=null
+                ||e.getExecutedAt()!=null||e.getPrincipalAmount()!=null||e.getFeeAmount()!=null
+                ||e.getSettlementInterestAmount()!=null||e.getOtherSettlementAmount()!=null)return;
         // 성공 상태와 거래가 한 DB에서 같이 커밋된다. 비정상 거래 흔적이 있으면 UNKNOWN으로 보존한다.
+        String key="mock-execution-"+id;
         if(Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM bank_transaction b JOIN bank_account a ON a.id=b.account_id
-                    WHERE a.user_id=? AND b.source_row_key=?)
-                """,Boolean.class,owner,"mock-execution-"+id)))return;
+                SELECT EXISTS(
+                    SELECT 1 FROM bank_transaction b JOIN bank_account a ON a.id=b.account_id
+                    WHERE a.user_id=? AND b.source_row_key=?
+                    UNION ALL
+                    SELECT 1 FROM securities_transaction t JOIN securities_account a ON a.id=t.account_id
+                    WHERE a.user_id=? AND t.source_row_key=?
+                    UNION ALL
+                    SELECT 1 FROM savings_deposit t JOIN savings_contract a ON a.id=t.contract_id
+                    WHERE a.user_id=? AND t.source_row_key=?
+                    UNION ALL
+                    SELECT 1 FROM loan_repayment t JOIN loan a ON a.id=t.loan_id
+                    WHERE a.user_id=? AND t.source_row_key=?)
+                """,Boolean.class,owner,key,owner,key,owner,key,owner,key)))return;
         e.setStatus(status);e.setFailureCode(code);
     }
 
@@ -230,12 +250,12 @@ public class MockExecutionService {
         try { candidates=jdbc.query("""
                 SELECT p.user_id,e.id FROM allocation_execution e JOIN allocation_plan p ON p.id=e.plan_id
                 WHERE e.execution_kind='MOCK_APPROVED' AND e.status='PENDING'
-                AND e.accepted_at<=clock_timestamp()-interval '120 seconds' ORDER BY e.accepted_at LIMIT 100
-                """,(rs,n)->new Pending(rs.getLong(1),rs.getLong(2))); }
+                AND e.accepted_at<=? ORDER BY e.accepted_at LIMIT 100
+                """,(rs,n)->new Pending(rs.getLong(1),rs.getLong(2)),now().minus(deadline)); }
         catch(DataAccessException unavailable){return;}
         for(var p:candidates)try {
             tx(()->{var e=lockExecution(p.owner(),p.id());
-                if(e.getStatus()==ExecutionStatus.PENDING&&!now().isBefore(e.getAcceptedAt().plus(DEADLINE)))
+                if(e.getStatus()==ExecutionStatus.PENDING&&!now().isBefore(e.getAcceptedAt().plus(deadline)))
                     finishFailure(p.owner(),p.id(),ExecutionStatus.FAILED,"EXECUTION_INTERRUPTED");
                 return null;},false);
         } catch(RuntimeException unavailable){ /* 잠금/DB 미확인: 다음 주기에서 확인, 재실행 없음. */ }
@@ -265,7 +285,7 @@ public class MockExecutionService {
         String status=switch(e.getStatus()) {
             case EXECUTED -> "SUCCEEDED";case PARTIALLY_EXECUTED -> "PARTIALLY_SUCCEEDED";
             case FAILED -> "FAILED";case DEFERRED -> "DEFERRED";
-            case PENDING -> now().isBefore(e.getAcceptedAt().plus(DEADLINE))?"PENDING":"UNKNOWN";
+            case PENDING -> now().isBefore(e.getAcceptedAt().plus(deadline))?"PENDING":"UNKNOWN";
         };
         return new Receipt(AllocationPlanReference.execution(owner,e.getId()),AllocationPlanReference.line(owner,item.getId()),status,
                 e.getRequestedAmount(),success(e)?e.getExecutedAmount():null,"UNKNOWN".equals(status)?null:item.getPlannedAmount()-total,

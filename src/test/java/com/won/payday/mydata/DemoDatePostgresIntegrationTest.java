@@ -57,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
     "spring.jpa.hibernate.ddl-auto=validate", "spring.sql.init.mode=never", "spring.ai.model.chat=none",
+    "payday.execution.recovery-delay=PT1H",
     "app.mydata.mock.enabled=true", "app.mydata.mock.terms-version=demo-v1",
     "app.mydata.mock.consent-validity-seconds=86400"
 })
@@ -360,12 +361,15 @@ class DemoDatePostgresIntegrationTest {
                 org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
     }
     private String errorPost(String path,String key,Map<String,?> body,int code) throws Exception {
+        return (String)errorBody(path,key,body,code).get("code");
+    }
+    private Map<?,?> errorBody(String path,String key,Map<String,?> body,int code) throws Exception {
         var request=post("/api/v1"+path).header("Authorization","Bearer "+token).header("Idempotency-Key",key)
                 .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body));
         var response=JSON.readValue(mvc.perform(request).andExpect(status().is(code)).andReturn()
                 .getResponse().getContentAsString(StandardCharsets.UTF_8),Map.class);
         assertEquals(false,response.get("success"));
-        return (String)((Map<?,?>)response.get("error")).get("code");
+        return (Map<?,?>)response.get("error");
     }
 
     private void verifyCommitted(long owner,String raw,String day,OffsetDateTime source,OffsetDateTime simulated,
@@ -403,7 +407,8 @@ class DemoDatePostgresIntegrationTest {
             assertTrue(source.isEqual(policy.requireEnabled(owner,simulated.plusMinutes(6))));
         } finally { jdbc.execute("ALTER TABLE securities_transaction DROP CONSTRAINT ck_ci_execution_rollback"); }
 
-        setTime(simulated.plusMinutes(7));
+        verifyInterrupted(owner,simulated,planPath,direct,approved,checkPath,executePath,checkBody,first,bankTransactions,bankBalance);
+        setTime(simulated.plusMinutes(10));
         var ready=postData(checkPath,"commit-first-check",checkBody,200);
         assertEquals("READY",ready.get("status"));request.put("checkRef",ready.get("checkRef"));
         var intake=postData(executePath,"commit-first",request,202);
@@ -420,7 +425,7 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(bankBalance-first,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
         assertEquals(secBalance+first,jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner));
         assertEquals(bankTransactions+1,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
-        assertTrue(simulated.plusMinutes(7).isEqual(policy.requireEnabled(owner,simulated.plusMinutes(7))));
+        assertTrue(simulated.plusMinutes(10).isEqual(policy.requireEnabled(owner,simulated.plusMinutes(10))));
         assertEquals(62L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",Long.class,owner,source));
         assertEquals("DASHBOARD",getData("/entry").get("next"));
         var afterHome=getData("/dashboard");
@@ -437,13 +442,13 @@ class DemoDatePostgresIntegrationTest {
         assertTrue(((List<?>)detail.get("executions")).stream().map(x->(Map<?,?>)x)
                 .anyMatch(x->intake.get("executionId").equals(x.get("executionId"))&&"SUCCEEDED".equals(x.get("status"))));
 
-        setTime(simulated.plusMinutes(8));
+        setTime(simulated.plusMinutes(11));
         checkBody.put("requestedKrw",total-first);
         var last=postData(checkPath,"commit-final-check",checkBody,200);
         assertEquals("READY",last.get("status"));
         var finalRequest=new LinkedHashMap<String,Object>(checkBody);
         finalRequest.put("checkRef",last.get("checkRef"));finalRequest.put("confirmed",true);
-        var lastIntake=postData(executePath,"commit-final",finalRequest,202);
+        var lastIntake=concurrentSameKey(executePath,"commit-final",finalRequest);
         var result=getData("/executions/"+lastIntake.get("executionId"));
         assertEquals("SUCCEEDED",result.get("status"));assertEquals(0L,amount(result,"remainingKrw"));
         assertEquals(bankBalance-total,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
@@ -470,6 +475,80 @@ class DemoDatePostgresIntegrationTest {
                 .filter(x->"POSTED".equals(x.get("state"))&&day.equals(x.get("date"))&&"저축·투자 납입".equals(x.get("label"))).count());
         assertEquals("DASHBOARD",getData("/entry").get("next"));
         assertEquals(total,amount((Map<?,?>)((List<?>)getData("/plans").get("items")).getFirst(),"actualExecutedKrw"));
+    }
+
+    private void verifyInterrupted(long owner,OffsetDateTime simulated,String planPath,Map<?,?> direct,Map<?,?> approved,
+            String checkPath,String executePath,Map<String,Object> checkBody,long requested,long bankTransactions,long bankBalance) throws Exception {
+        // 격리 fixture: 접수 COMMIT 직후 프로세스가 중단된 상황을 유효한 API-29 스냅샷으로 재현한다.
+        var acceptedAt=simulated.plusMinutes(7);
+        setTime(acceptedAt);
+        var ready=postData(checkPath,"commit-interrupted-check",checkBody,200);
+        assertEquals("READY",ready.get("status"));
+        String checkToken=(String)ready.get("checkRef"),key="commit-interrupted";
+        String planRef=planPath.substring("/plans/".length()),lineRef=(String)direct.get("lineId");
+        String approvalRef=(String)approved.get("approvalId");
+        String tokenHash=MockSourceReplay.sha256(checkToken);
+        String fingerprint=MockSourceReplay.sha256(JSON.writeValueAsString(List.of("execution-v1",owner,planRef,lineRef,
+                approvalRef,amount(approved,"planVersion"),tokenHash,requested,true)));
+        long id=jdbc.queryForObject("""
+                WITH consumed AS (DELETE FROM execution_check WHERE token_hash=? RETURNING *)
+                INSERT INTO allocation_execution(item_id,execution_kind,quote_id,idempotency_key,request_fingerprint,
+                    accepted_at,requested_amount,available_amount_at_check,status,approved_at,checked_at,
+                    plan_id,plan_version,approval_id,check_ref,accepted_snapshot_json)
+                SELECT c.item_id,'MOCK_APPROVED',i.quote_id,?,?,?,c.requested_amount,
+                    (c.checked_snapshot_json->>'availableKrw')::bigint,'PENDING',a.approved_at,c.issued_at,
+                    c.plan_id,c.plan_version,c.approval_id,c.id::text,
+                    jsonb_build_object('format','execution-accepted-v1','planRef',?::text,'lineRef',?::text,
+                    'approvalRef',?::text,'checkId',c.id::text,'checked',c.checked_snapshot_json,'expiresAt',c.expires_at)
+                FROM consumed c JOIN allocation_approval a ON a.id=c.approval_id
+                JOIN allocation_item i ON i.id=c.item_id RETURNING id
+                """,Long.class,tokenHash,MockSourceReplay.sha256(key),fingerprint,acceptedAt,planRef,lineRef,approvalRef);
+        String ref=com.won.payday.allocation.service.AllocationPlanReference.execution(owner,id);
+        var request=new LinkedHashMap<String,Object>(checkBody);
+        request.put("checkRef",checkToken);request.put("confirmed",true);
+        var pending=postData(executePath,key,request,200);
+        assertEquals(ref,pending.get("executionId"));assertEquals("PENDING",pending.get("status"));
+        var conflict=errorBody(executePath,"other-pending-key",request,409);
+        assertEquals("EXECUTION_IN_PROGRESS",conflict.get("code"));assertEquals(ref,conflict.get("executionId"));
+        assertEquals("BLOCKED",postData(checkPath,"pending-check",checkBody,200).get("status"));
+        setTime(acceptedAt.plusMinutes(2));
+        var unknown=getData("/executions/"+ref);
+        assertEquals("UNKNOWN",unknown.get("status"));assertNull(unknown.get("executedKrw"));assertNull(unknown.get("remainingKrw"));
+        assertEquals(unknown,postData(executePath,key,request,200));
+        var service=context.getBean(com.won.payday.execution.service.MockExecutionService.class);
+        service.recoverExpired();service.recoverExpired();
+        var failed=getData("/executions/"+ref);
+        assertEquals("FAILED",failed.get("status"));assertEquals("EXECUTION_INTERRUPTED",failed.get("reason"));
+        assertEquals(failed,postData(executePath,key,request,200));
+        assertEquals(bankTransactions,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+        assertEquals(bankBalance,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
+    }
+
+    private Map<?,?> concurrentSameKey(String path,String key,Map<String,?> body) throws Exception {
+        var barrier=new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> send=()->{
+            barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+            return mvc.perform(post("/api/v1"+path).header("Authorization","Bearer "+token)
+                    .header("Idempotency-Key",key).contentType(MediaType.APPLICATION_JSON)
+                    .content(JSON.writeValueAsString(body))).andReturn();
+        };
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var a=pool.submit(send);var b=pool.submit(send);
+            var responses=List.of(a.get(45,java.util.concurrent.TimeUnit.SECONDS),b.get(45,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1L,responses.stream().filter(x->x.getResponse().getStatus()==202).count());
+            Map<?,?> accepted=null;
+            for(var response:responses) {
+                int status=response.getResponse().getStatus();
+                assertTrue(Set.of(200,202,503).contains(status),"unexpected concurrent HTTP "+status);
+                if(status==202) {
+                    var envelope=JSON.readValue(response.getResponse().getContentAsString(StandardCharsets.UTF_8),Map.class);
+                    accepted=(Map<?,?>)envelope.get("data");
+                }
+            }
+            assertNotNull(accepted);
+            assertEquals(accepted.get("executionId"),postData(path,key,body,200).get("executionId"));
+            return accepted;
+        }
     }
 
     private void assertPostedOnce(long owner,String day,long amount) throws Exception {
