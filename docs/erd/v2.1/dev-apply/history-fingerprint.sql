@@ -52,7 +52,10 @@ FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace ORDER BY e.extna
 SELECT jsonb_build_array('relation',n.nspname,c.relname,c.relkind,pg_get_userbyid(c.relowner),c.relacl,c.relrowsecurity,c.relforcerowsecurity)
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
 AND c.relkind IN ('r','p','v','m','S') ORDER BY n.nspname COLLATE "C",c.relname COLLATE "C";
-SELECT jsonb_build_array('column',n.nspname,c.relname,a.attnum,a.attname,format_type(a.atttypid,a.atttypmod),
+-- Logical ordinal of surviving columns: pg_dump compacts dropped-column slots.
+-- Keep attnum for ordering and catalog joins; never compare old/new fingerprint formats.
+SELECT jsonb_build_array('column',n.nspname,c.relname,
+ row_number() OVER (PARTITION BY a.attrelid ORDER BY a.attnum),a.attname,format_type(a.atttypid,a.atttypmod),
  a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid),a.attacl)
 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
 LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum

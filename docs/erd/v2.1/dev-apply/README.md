@@ -68,7 +68,11 @@ psql -X -w -qAt -v ON_ERROR_STOP=1 -v expected_db="$APPROVED_DB" -v expected_db_
 ```
 
 3. 전체 `pg_dump -Fc`는 owner/ACL 생략 없이 백업한다. 인프라 런타임이 실제 승인·확인되면 `wlp-dev.sh backup`(postgres 역할) 및 `wlp-dev.sh restore <dump> <new-wlp_restore_name>`을 신규 별도 복원 시험에 활용. 이 도구의 새 DB 이름 제한을 해제하거나 기존 wlp에 복원하도록 변경하지 않는다. 미확인 런타임이라면 관리자 승인 경로로 수행한다. dump 체크섬, TOC, 크기, 생성 시각, 원본 SHA/digest, 원본 DB 식별 증거를 비공개 보관. PowerShell에서는 `pg_dump --format=custom --file=<private-path>`를 사용하고 바이너리 파이프/리디렉션으로 파일을 훼손하지 않는다.
-4. 별도 비어 있는 격리 DB에 owner/ACL을 유지한 복원(`pg_restore --exit-on-error --single-transaction --dbname=<new-isolated-db> <dump>`) 후 새 대상의 독립 식별값으로 fingerprint를 생성한다. `Get-FileHash` 또는 `sha256sum`으로 before/after를 비교한다. 다른 DB에 접근하지 않도록 접속 옵션과 대상을 명시한다. 불일치, 권한 부족, foreign table/large object 발견, 예상 밖 객체 또는 오류 시 중단.
+4. **복원 전용 터미널**을 따로 열고 승인된 신규 격리 DB의 PGHOST/PGPORT/PGDATABASE/PGUSER 및 인증 경로를 직접 설정한다. 조사 터미널의 환경 변수를 자동 상속한다고 가정하지 않는다. 해당 신규 DB의 이름/OID/system_identifier, Primary 여부, 역할/권한 및 빈 상태를 독립 확인한다. PGSERVICE/PGSERVICEFILE/PGHOSTADDR 등 우회 접속 설정이 없어야 하며 원본 DEV 연결이나 다른 기존 DB라면 중단한다. 원본 조사 터미널의 읽기 전용 설정은 유지한다.
+
+   확인된 격리 복원 터미널에서만 조사 단계의 PGOPTIONS 읽기 전용 설정을 해제한다(PowerShell: `Remove-Item Env:PGOPTIONS -ErrorAction SilentlyContinue`, Linux: `unset PGOPTIONS`). 다른 필수 연결 옵션이 있었다면 승인된 값만 복원 전용으로 재설정한다. 명시한 동일 접속 대상으로 새 연결을 열어 `SHOW transaction_read_only;`가 off인지 확인한다. 서버/역할 차원의 읽기 전용을 강제로 변경하지 말고 on이면 중단한다. 복원 예시(격리 DB만, owner/ACL 유지): `pg_restore --host=<approved-isolated-host> --port=<approved-isolated-port> --username=<approved-restore-role> --dbname=<new-isolated-db> --exit-on-error --single-transaction <dump>`. 접속 인증은 승인 경로를 사용한다.
+
+   복원 후 읽기 전용 검사 세션에서 복원 대상의 독립 식별값을 사용해 fingerprint를 생성한다. **삭제된 컬럼의 물리적 빈 슬롯(attnum)은 pg_dump/restore 과정에서 압축될 수 있다.** fingerprint는 남은 컬럼의 attnum 순서를 기준으로 연속 논리 순번을 사용하며 컬럼 이름·순서·타입·정의·권한 대조는 유지한다. 출력 형식이 바뀌었으므로 원본과 복원본 모두 동일한 최신 스크립트로 지문을 다시 생성한다. 기존 버전 지문과 직접 비교하지 않는다. `Get-FileHash` 또는 `sha256sum`으로 before/after를 비교한다. 불일치, 권한 부족, foreign table/large object 발견, 예상 밖 객체 또는 오류 시 중단.
 5. fingerprint는 행/스키마/컬럼/제약/인덱스/시퀀스/일부 ACL·owner를 대조하는 보조 도구이다. 모든 DB 전역 객체·DB 수준 ACL/owner·설정·역할/멤버십·확장·함수/뷰 정의·트리거/RLS 정책·외부 의존성·tablespace를 완전히 보증하지 않는다. 관리자 별도 카탈로그·schema-only dump 및 실제 앱 역할 테스트로 대조한다. 실제 데이터/권한을 무조건 복사하거나 roles dump를 공유하지 않는다. 보관/정리/복구 책임자 및 만료를 기록한다. 승인 전 원본/백업/복원 DB 삭제 금지.
 
 ## 5. 대상 상태별 적용 결정 (실제 쓰기 명령은 승인 계획에서 확정)
@@ -86,8 +90,18 @@ psql -X -w -qAt -v ON_ERROR_STOP=1 -v expected_db="$APPROVED_DB" -v expected_db_
 
 ## 6. 초기 적용 뒤 검증 및 계정 활성화
 
-승인된 정확한 배포 SHA의 코드에서 아래 확인값을 해당 대상에만 설정한다. 초기 비활성 상태에서만 verify. `check`/`verify`는 세션 TEMP DDL을 사용하므로 엄밀한 읽기 전용 모드가 아니다. 읽기 전용 조사와 다른 승인된 작업 터미널을 사용한다. 권한이 없으면 중단. Linux에서는 동일 이름을 export하고 python3를 사용한다.
+승인된 정확한 배포 SHA의 코드에서 아래 확인값을 해당 대상에만 설정한다. 초기 비활성 상태에서만 verify. `check`/`verify`는 세션 TEMP DDL을 사용하므로 엄밀한 읽기 전용 모드가 아니다. 읽기 전용 조사와 다른 승인된 작업 터미널을 사용한다. 새 터미널에서 승인된 실제 대상 PGHOST/PGPORT/PGDATABASE/PGUSER를 다시 명시하고, PGSERVICE/PGSERVICEFILE/PGHOSTADDR 등 우회 접속 설정을 확인한다. 직접 원격 접속이면 승인된 TLS/CA 설정을 유지한다. **psql -w는 비밀번호를 묻지 않으므로** 접근 제한된 PGPASSFILE(또는 승인된 libpq 비대화형 인증)을 먼저 준비한다. 비밀값은 CLI/문서/출력에 넣지 않는다. 대상 식별값과 역할/권한을 독립 확인한 후에만 해당 작업 터미널의 조사용 PGOPTIONS를 해제하고, 새 연결의 읽기 전용 설정을 확인한다. 권한·인증 부족이나 예상 밖 연결이면 중단한다. Linux에서는 동일 이름을 export하고 python3를 사용한다.
 ```powershell
+# 별도 작업 터미널에서 실제 승인값으로 치환. 경로는 비밀값이 없는 접근 제한 파일 경로.
+$env:PGHOST = '<approved-host>'
+$env:PGPORT = '<approved-port>'
+$env:PGDATABASE = '<approved-dev-db>'
+$env:PGUSER = '<approved-work-role>'
+# PGPASSFILE 등 승인된 비대화형 인증 및 연결 보안 설정 준비
+# 독립 대상/권한 확인 후 이 작업 터미널에만 적용
+Remove-Item Env:PGOPTIONS -ErrorAction SilentlyContinue
+psql -X -w -P pager=off -v ON_ERROR_STOP=1 -c "SELECT current_database(),current_user,current_setting('transaction_read_only'),pg_is_in_recovery();"
+# 대상/역할 일치, read_only=off, recovery=false가 아니면 중단
 $env:PAYDAY_DEV_SEED_CONFIRM = "DEV:${env:PGHOST}:${env:PGPORT}/${env:PGDATABASE}"
 $env:PAYDAY_DEV_SYSTEM_IDENTIFIER = '<independently-confirmed-system-id>'
 $env:PAYDAY_DEV_DATABASE_OID = '<independently-confirmed-db-oid>'
@@ -111,5 +125,5 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 
 - 최종 e274b9b 날짜별 CI 5/5: Hibernate 생성, 제약 보완/원자 적재, 중복 적재 거절, 독립 산술, HTTP/Java 회귀, archive 복원/활성화 가드. 실제 Gemini/FE/운영 권한은 이 CI로 증명하지 않음.
 - 12/07 담당자 Windows 로그: PostgreSQL 17.12 클라이언트 + 별도 postgres:17 컨테이너, archive SHA/commit/TOC/원자 복원 성공. 39/641/5/78 및 기준시각 일치, check/verify exit 0(초기 UnicodeDecodeError는 UTF-8 환경 설정 후 오류 없는 재실행으로 해결). 독립 산술 4916/863/2945/48842/52749원 일치(적금은 산술값).
-- 읽기 전용 SQL 3종 정상 실행 및 별도 신규 로컬 DB에 full custom dump(owner/ACL 생략 없음) 복원, fingerprint 전후 6/6 일치. 이 증거는 담당자 제공 로그이며 초기 합성 DB와 postgres 역할에 한정한다. 실제 사용 이력/운영 권한·DB 전역 설정은 미확인.
+- 읽기 전용 SQL 3종 정상 실행 및 별도 신규 로컬 DB에 full custom dump(owner/ACL 생략 없음) 복원, fingerprint 전후 6/6 일치. 이 증거는 담당자 제공 로그이며 이전 fingerprint 형식, 초기 합성 DB와 postgres 역할에 한정한다. 리뷰 후 논리 컬럼 순번 형식으로 원본/복원본을 다시 생성해야 한다. 실제 사용 이력/운영 권한·DB 전역 설정은 미확인. 새 PostgreSQL 17 CI의 삭제 컬럼/읽기 전용/논리 순서 회귀는 별도 실행 결과로 판단한다.
 - 로컬 Gradle 전체 테스트를 이번 문서 작업에서 새로 실행하지 않았다. 기존 final SHA CI와 담당자 로그를 구분하며 이 PR의 CI/리뷰는 별도로 확인한다. 실제 서버가 중지되어 읽기 전용 조사도 아직 못 했으므로 적용 명령과 권한은 서버 가동 후 확정.
