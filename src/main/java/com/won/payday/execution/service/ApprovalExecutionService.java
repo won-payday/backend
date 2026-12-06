@@ -224,6 +224,82 @@ public class ApprovalExecutionService {
                 List.of(new Issue(code,message,false)),existing);
     }
 
+    // #92: 동일한 승인/실행 조건을 접수와 금융 커밋 직전에 재검증한다.
+    record ExecutionValidation(AllocationPlan plan,AllocationItem item,BankAccount account,
+            AllocationApproval approval,VerifiedSync proof,long remaining,long available,
+            ExecutionConditionVerifier.Condition condition) {}
+
+    ExecutionValidation validateExecution(long owner,String planRef,String lineRef,String approvalRef,
+            CheckedSnapshot checked,String ownPending) {
+        var locked=lock(owner,planRef);
+        var plan=locked.plan();
+        version(plan,checked.planVersion());
+        var item=locked.current().stream().filter(i->AllocationPlanReference.line(owner,i.getId()).equals(lineRef))
+                .findFirst().orElseThrow(()->error(ErrorCode.NOT_FOUND));
+        var state=state(owner,locked);
+        String pending=state.pending().get(lineRef);
+        if(pending!=null&&!Objects.equals(pending,ownPending))throw new ExecutionInProgressException(pending);
+        OffsetDateTime now=now();
+        requirePlan(plan,now);
+        long remaining=state.remaining(owner,item);
+        if(remaining==0||item.getStatus()==ItemStatus.EXECUTED)throw error(ErrorCode.ALREADY_EXECUTED);
+        if(!direct(item)||item.getStatus()==ItemStatus.CANCELLED||plan.getStatus()==PlanStatus.READY_FOR_CONFIRMATION
+                ||!Objects.equals(item.getScheduledDate(),now.atZoneSameInstant(KST).toLocalDate()))
+            throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
+        var active=approvals.findOwnedByPlanId(owner,plan.getId()).stream()
+                .filter(a->a.getRevokedAt()==null&&Objects.equals(a.getPlanVersion(),plan.getPlanVersion())).toList();
+        if(active.size()!=1||!Objects.equals(active.getFirst().getApprovalRef(),approvalRef))
+            throw error(ErrorCode.QUOTE_CHANGED);
+        var approval=active.getFirst();
+        var approved=snapshot(approval);
+        var prior=approved==null?null:approved.directItems().stream().filter(x->x.itemId()==item.getId()).findFirst().orElse(null);
+        if(prior==null||remaining>prior.remainingKrw()||!"execution-check-v1".equals(checked.format())
+                ||checked.owner()!=owner||checked.planId()!=plan.getId()||checked.itemId()!=item.getId()
+                ||checked.approvalId()!=approval.getId()||!Objects.equals(checked.paymentAccountId(),item.getPaymentAccountId())
+                ||!Objects.equals(checked.loanId(),item.getLoanId())||!Objects.equals(checked.savingsContractId(),item.getSavingsContractId())
+                ||!Objects.equals(checked.securitiesAccountId(),item.getSecuritiesAccountId())
+                ||!Objects.equals(checked.executionDate(),item.getScheduledDate())||!item.getPurpose().name().equals(checked.purpose())
+                ||checked.remainingKrw()!=remaining||checked.requestedKrw()<=0||checked.requestedKrw()>remaining
+                ||checked.requestedKrw()>checked.currentlyExecutableKrw()||checked.requestedKrw()>checked.availableKrw())
+            throw error(ErrorCode.QUOTE_CHANGED);
+        var proof=mydata.requireVerifiedSync(owner);
+        if(!Objects.equals(checked.sourceSyncId(),proof.syncId())||checked.sourceAsOf()==null
+                ||!checked.sourceAsOf().isEqual(proof.sourceAsOf())||proof.sourceAsOf().isBefore(plan.getAppliedSourceAsOf()))
+            throw error(ErrorCode.SYNC_CONFLICT);
+        var account=locked.accounts().get(item.getPaymentAccountId());
+        var condition=conditions.verify(owner,item,account,proof,now,remaining,state.quotes().get(lineRef));
+        if(!Objects.equals(prior.conditionFingerprint(),condition.fingerprint())
+                ||!Objects.equals(checked.conditionFingerprint(),condition.fingerprint())
+                ||!sameQuote(checked.quote(),condition.quote())
+                ||!sameQuote(prior.quote(),condition.quote()))
+            throw error(ErrorCode.QUOTE_CHANGED);
+        long available=available(owner,state,item,account,proof);
+        if(condition.capacity()==null||checked.requestedKrw()>Math.min(available,condition.capacity()))
+            throw error(ErrorCode.INSUFFICIENT_FUNDS);
+        if(condition.quote()!=null&&(condition.quote().certainty()!=Certainty.CONFIRMED
+                ||!Objects.equals(condition.quote().totalDebitKrw(),checked.requestedKrw())
+                ||!Objects.equals(checked.requestedPrincipalKrw(),condition.quote().principalKrw())
+                ||!now.isBefore(condition.quote().validUntil())))
+            throw error(ErrorCode.QUOTE_CHANGED);
+        if(condition.quote()==null&&checked.requestedPrincipalKrw()!=null&&checked.requestedPrincipalKrw()!=checked.requestedKrw())
+            throw error(ErrorCode.QUOTE_CHANGED);
+        if(!proof.equals(mydata.requireVerifiedSync(owner)))throw error(ErrorCode.SYNC_CONFLICT);
+        return new ExecutionValidation(plan,item,account,approval,proof,remaining,available,condition);
+    }
+
+    // TIMESTAMPTZ의 표시 offset과 실제 시각을 구분한다.
+    private static boolean sameQuote(QuoteView a,QuoteView b) {
+        if(a==null||b==null)return a==b;
+        return Objects.equals(a.quoteRef(),b.quoteRef())&&a.principalKrw()==b.principalKrw()
+                &&Objects.equals(a.feeKrw(),b.feeKrw())&&Objects.equals(a.settlementInterestKrw(),b.settlementInterestKrw())
+                &&Objects.equals(a.otherCostKrw(),b.otherCostKrw())&&Objects.equals(a.totalDebitKrw(),b.totalDebitKrw())
+                &&Objects.equals(a.executionDate(),b.executionDate())&&a.validUntil()!=null&&b.validUntil()!=null
+                &&a.validUntil().isEqual(b.validUntil())&&Objects.equals(a.source(),b.source());
+    }
+
+    // 이전 버전의 동일 멱등 요청도 먼저 읽을 수 있도록 고객/계좌/계획 잠금만 얻는다.
+    AllocationPlan lockExecutionPlan(long owner,String planRef) { return lock(owner,planRef).plan(); }
+
     private Locked lock(long owner,String planRef) {
         if(!AllocationPlanReference.isPlanRef(planRef))throw error(ErrorCode.NOT_FOUND);
         users.lockAuthenticatedCustomer(owner).orElseThrow(()->error(ErrorCode.UNAUTHORIZED));

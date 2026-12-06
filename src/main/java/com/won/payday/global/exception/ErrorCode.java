@@ -60,6 +60,9 @@ public enum ErrorCode {
     PLAN_REAPPLY_BLOCKED(HttpStatus.CONFLICT, "PLAN_REAPPLY_BLOCKED", "이미 이 급여에 적용된 배분안이 있습니다."),
     PLAN_NOT_EXECUTABLE(HttpStatus.CONFLICT, "PLAN_NOT_EXECUTABLE", "현재 금융 조건에서 적용할 수 있는 배분안이 아닙니다."),
     QUOTE_CHANGED(HttpStatus.CONFLICT, "QUOTE_CHANGED", "견적이 변경되었거나 만료되었습니다. 최신 계획 상세에서 다시 확인해 주세요."),
+    CHECK_EXPIRED(HttpStatus.CONFLICT, "CHECK_EXPIRED", "실행 확인값이 만료되었거나 이미 사용되었습니다."),
+    ALREADY_EXECUTED(HttpStatus.CONFLICT, "ALREADY_EXECUTED", "이미 실행된 항목입니다."),
+    EXECUTION_IN_PROGRESS(HttpStatus.CONFLICT, "EXECUTION_IN_PROGRESS", "동일 항목의 기존 실행이 처리 중입니다."),
 
     // 대시보드·캘린더·이력 (#23)
     INVALID_MONTH(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "조회 월을 YYYY-MM 형식으로 입력해 주세요."),

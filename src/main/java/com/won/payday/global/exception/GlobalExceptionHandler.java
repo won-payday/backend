@@ -29,6 +29,9 @@ public class GlobalExceptionHandler {
         if (errorCode.getStatus() == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
+        if(e instanceof com.won.payday.execution.service.ExecutionInProgressException pending)
+            return response.body(new ApiResponse<>(false,null,new com.won.payday.global.response.ErrorResponse(
+                    errorCode.getCode(),errorCode.getMessage(),pending.executionId())));
         return response.body(ApiResponse.fail(errorCode, e.getMessage()));
     }
 
