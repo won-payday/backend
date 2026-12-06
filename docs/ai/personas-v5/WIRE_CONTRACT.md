@@ -65,3 +65,6 @@
 selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 후보이며 items의 기존 item_ref를 보존한다. changes에는 서버가 계산한 change_krw와 허용 evidence_ids만 포함한다. 검산에 실패한 수정안은 모델에 보내지 않는다. 검산 성공 후 등록표 승인과 공급자가 활성인 경우에만 모델에 보내고 응답은 변경 item_ref와 실행 문제 issue_ref의 정확한 집합을 검증하며 자유 서술을 공개·저장하지 않는다. 비활성(AI_DISABLED 포함)은 별도 시스템 안내 없이, 공급자 실패/빈 응답/응답 계약 거절은 비차단 서버 안내와 함께 Java 검산 결과를 반환한다. 서버 wire 요청 조립 및 세션/버전/작업권 오류는 예외를 전파하며 유효 결과 저장을 우회하지 않는다. 원문·서버 부록·wire 스키마 변경 없음. 새 수정 revision은 REST/임시 세션에서만 관리하며 wire data_version은 공통 자료 버전이다. 실제 호출 활성화는 기존 설정 그대로 금지한다.
 
 #90 통합: 실제 모델은 원본 factPackVersion으로 호출하며 REST 수정 revision과 별개다. 서버 모델 OFF/오류 대체도 같은 wire·발언 참조 계약 검증을 통과한다. 최초 분석 AI 필수 유지.
+
+### 공통 비교 기간 산출 (12/06)
+- `context.comparison_end_day = context.next_payday`(실제 선택 급여 및 서버 보정 달력). CALC의 동일 종료일 검증은 유지한다. 계약 만기 효과는 기존 `effects[].comparison_end_day`에 실제 만기 상대일을 붙이며 공통 기간과 다르면 공통 금액은 null, `SAVING_TERM_END_MISMATCH`로 표시한다. 동일 기간·과세 기준이 아닌 금액은 직접 비교하지 않는다. REST/DB/JSON 스키마/팀 원문 14종 변경 없음. 서버 계약 부록만 의미를 명시한다.

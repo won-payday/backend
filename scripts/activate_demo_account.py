@@ -2,15 +2,23 @@
 기본 비밀번호/해시, 공유 DB 초기화 및 실제 로그인 API 구현은 포함하지 않는다.
 Python 3 및 psql이 필요하며 해시는 CLI 인자 대신 COPY 표준 입력으로 전달한다.
 """
+import argparse
 import os
 import re
 import sys
 
 # 기본 실행은 #60의 검토 DB 전용이다. DEV는 #13의 명시적 확인 경로만 사용한다.
-if sys.argv[1:] not in ([], ["--review"], ["--dev"]):
-    raise SystemExit("사용법: activate_demo_account.py [--review | --dev]")
-mode = "dev" if sys.argv[1:] == ["--dev"] else "review"
-from dev_seed_v21 import target, begin, lock_all, schema_checks, verify_seed, literal, run_psql
+parser = argparse.ArgumentParser(description=__doc__)
+group = parser.add_mutually_exclusive_group()
+group.add_argument("--review", action="store_true")
+group.add_argument("--dev", action="store_true")
+parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),
+                    help="날짜별 복원 직후 비활성 합성 원천을 명시적으로 검증")
+args = parser.parse_args()
+mode = "dev" if args.dev else "review"
+if args.demo_date and mode == "dev" and os.environ.get("PAYDAY_DEMO_SEED_DATE_CONFIRM") != args.demo_date:
+    raise SystemExit("시연 날짜를 독립 확인하고 PAYDAY_DEMO_SEED_DATE_CONFIRM을 설정하세요.")
+from dev_seed_v21 import target, begin, lock_all, schema_checks, verify_seed, demo_date_checks, literal, run_psql
 connection = target(mode, "activate")
 DB = connection[2]
 full_schema = bool(sys.argv[1:])
@@ -74,6 +82,8 @@ body = body.replace("current_database() <> 'payday_seed_review'",
                     "current_database() <> " + literal(DB), 1)
 payload = (begin(connection, "activate", mode=mode) + lock_all()
            + (schema_checks(full=True) if full_schema else "")
-           + verify_seed(connection) + body + "\nCOMMIT;\n")
+           + verify_seed(connection)
+           + (demo_date_checks(args.demo_date) if args.demo_date else "")
+           + body + "\nCOMMIT;\n")
 run_psql(connection, payload)
 print("시연 계정 활성화 완료: P01 → PAYDAY (동일 내부 ID 유지).")

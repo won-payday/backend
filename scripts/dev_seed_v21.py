@@ -98,6 +98,7 @@ def run_psql(connection, sql, *, show_review_errors=False):
     env.pop("PAYDAY_DEV_SEED_CONFIRM", None)
     env.pop("PAYDAY_DEV_DDL_CONFIRM", None)
     env.pop("PAYDAY_DEMO_DB_CONFIRM", None)
+    env.pop("PAYDAY_DEMO_SEED_DATE_CONFIRM", None)
     env.pop("PAYDAY_DEV_SYSTEM_IDENTIFIER", None)
     env.pop("PAYDAY_DEV_DATABASE_OID", None)
     # verify-full 원격 접속이 GSS 우선 협상으로 TLS를 우회하지 않도록 한다.
@@ -170,17 +171,44 @@ def fk_exists(table, source, target_table, dest):
 
 
 def check_expression(table, checks):
-    """같은 컬럼 타입의 빈 임시 테이블로 기대 CHECK를 PostgreSQL에서 직접 파싱한다."""
+    """실제 PostgreSQL 파서로 모델 CHECK 및 dump/restore 왕복 정의를 엄격히 대조한다."""
     expression = " AND ".join(x.removeprefix("CHECK ") for x in checks)
     name = "ck_" + table + "_erd_v21"
-    condition = (
-        f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='c' AND c.convalidated AND NOT c.connoinherit "
-        f"AND c.conrelid='public.{table}'::regclass AND c.conname={literal(name)} "
-        f"AND pg_get_expr(c.conbin,c.conrelid)=(SELECT pg_get_expr(e.conbin,e.conrelid) FROM pg_constraint e "
-        f"WHERE e.conrelid='pg_temp.payday_v21_check_probe'::regclass AND e.conname='payday_v21_expected'))")
+    # pg_dump가 사용하는 PostgreSQL의 CHECK 출력/재파싱에서 명시적 캐스트 등의
+    # 표기가 달라질 수 있다. 원본과 모델을 같은 파서에 한 번 더 통과시킨 정의만
+    # 허용한다. 문자열에서 조건/캐스트를 제거하거나 CHECK 이름만 검사하지 않는다.
+    # public DDL 변경 없이 TEMP probe에서만 실행하고 잘못된 상태/정의는 거절한다.
     return f"""CREATE TEMP TABLE payday_v21_check_probe (LIKE public.{table}) ON COMMIT DROP;
 ALTER TABLE pg_temp.payday_v21_check_probe ADD CONSTRAINT payday_v21_expected CHECK ({expression});
-{require(condition, f"Missing or invalid CHECK: {table}")}
+DO $check_roundtrip$
+DECLARE actual_def text; expected_def text; actual_raw text; expected_raw text;
+        actual_normalized text; expected_normalized text;
+BEGIN
+  SELECT pg_get_constraintdef(c.oid, false), pg_get_expr(c.conbin,c.conrelid)
+    INTO actual_def, actual_raw
+  FROM pg_constraint c WHERE c.contype='c' AND c.convalidated AND NOT c.connoinherit
+    AND c.conrelid='public.{table}'::regclass AND c.conname={literal(name)};
+  SELECT pg_get_constraintdef(e.oid, false), pg_get_expr(e.conbin,e.conrelid)
+    INTO STRICT expected_def, expected_raw
+  FROM pg_constraint e WHERE e.conrelid='pg_temp.payday_v21_check_probe'::regclass
+    AND e.conname='payday_v21_expected';
+  IF actual_def IS NULL OR actual_raw IS NULL THEN
+    RAISE EXCEPTION {literal(f"Missing or invalid CHECK: {table}")};
+  END IF;
+  IF actual_raw IS DISTINCT FROM expected_raw THEN
+    EXECUTE 'ALTER TABLE pg_temp.payday_v21_check_probe ADD CONSTRAINT payday_v21_actual_roundtrip ' || actual_def;
+    EXECUTE 'ALTER TABLE pg_temp.payday_v21_check_probe ADD CONSTRAINT payday_v21_expected_roundtrip ' || expected_def;
+    SELECT pg_get_constraintdef(c.oid, true) INTO STRICT actual_normalized
+      FROM pg_constraint c WHERE c.conrelid='pg_temp.payday_v21_check_probe'::regclass
+        AND c.conname='payday_v21_actual_roundtrip';
+    SELECT pg_get_constraintdef(c.oid, true) INTO STRICT expected_normalized
+      FROM pg_constraint c WHERE c.conrelid='pg_temp.payday_v21_check_probe'::regclass
+        AND c.conname='payday_v21_expected_roundtrip';
+    IF actual_normalized IS DISTINCT FROM expected_normalized THEN
+      RAISE EXCEPTION {literal(f"Missing or invalid CHECK: {table}")};
+    END IF;
+  END IF;
+END $check_roundtrip$;
 DROP TABLE pg_temp.payday_v21_check_probe;"""
 
 
@@ -315,9 +343,10 @@ END $columns$;""")
     return "\n".join(checks) + "\n"
 
 
-def unwrap_review_sql(relative_path, db):
+def unwrap_review_sql(relative_path, db, *, sql=None):
     """업무 SQL은 유지하고 예상과 다른 외부 트랜잭션/DB 가드는 거부한다."""
-    sql = (ROOT / relative_path).read_text(encoding="utf-8")
+    if sql is None:
+        sql = (ROOT / relative_path).read_text(encoding="utf-8")
     lines = sql.splitlines()
     starts = [i for i, l in enumerate(lines) if l.strip() in ("BEGIN;", "BEGIN READ ONLY;")]
     ends = [i for i, l in enumerate(lines) if l.strip() == "COMMIT;"]
@@ -333,12 +362,53 @@ def verify_seed(connection):
     return unwrap_review_sql("docs/seed/v2.1/verify_seed_counts.sql", connection[2])
 
 
+def demo_date_checks(demo_date):
+    as_of = literal(demo_date + "T06:00:00+09:00") + "::timestamptz"
+    expires = literal(demo_date + "T23:59:59+09:00") + "::timestamptz"
+    date = literal(demo_date) + "::date"
+    nominal = int(demo_date[-2:])
+    return "\n".join([
+        require(f"(SELECT count(*) FROM finance_sync WHERE requested_at={as_of} AND data_as_of={as_of})=78",
+                "Demo source timestamp mismatch"),
+        require(f"(SELECT count(*) FROM payday_setting WHERE payday_day_of_month={nominal} AND payday_shift_rule='PREVIOUS_BUSINESS_DAY')=5",
+                "Demo payroll setting mismatch"),
+        require(f"(SELECT count(*) FROM bank_transaction WHERE category='SALARY' AND trans_date={date})=5",
+                "Demo payroll date mismatch"),
+        require(f"(SELECT count(*) FROM loan_repayment_quote WHERE quote_as_of={as_of} AND quote_valid_until={expires} AND execution_date>={date} AND quote_source='MOCK_BANK' AND verification_status='MOCK_CONFIRMED')=3",
+                "Demo quote validity mismatch"),
+        require(f"(SELECT count(*) FROM planned_cashflow WHERE expected_processing_date>={date} AND status='SCHEDULED')=24",
+                "Demo planned flow dates mismatch"),
+    ]) + "\n"
+
+
+def dated_customer_sql(demo_date, db):
+    # Only deterministic, repository-pinned input; do not pass database secrets to Node.
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("시연 날짜 변형 생성에는 Node.js 22가 필요합니다.")
+    try:
+        result = subprocess.run(
+            [node, str(ROOT / "scripts/project_demo_date_v21.mjs"), demo_date, "--sql"],
+            text=True, encoding="utf-8", env={"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"},
+            capture_output=True, timeout=30, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise SystemExit("시연 원천 생성/검산 실패. 원본 버전 및 대상 날짜를 확인하세요.")
+    return unwrap_review_sql("generated demo-date SQL", db, sql=result.stdout)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("review", "dev"), required=True)
     parser.add_argument("--action", choices=("inventory", "inspect", "check", "constraints", "seed", "verify"), required=True)
+    parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),
+                        help="별도 합성 시연 초기 적재용 날짜; 기존 데이터 덮어쓰기 금지")
     args = parser.parse_args()
     op = args.action
+    if args.demo_date and op not in ("seed", "verify"):
+        parser.error("--demo-date is only supported for seed/verify")
+    if args.demo_date and args.mode == "dev" and os.getenv("PAYDAY_DEMO_SEED_DATE_CONFIRM") != args.demo_date:
+        raise SystemExit("시연 날짜를 독립 확인하고 PAYDAY_DEMO_SEED_DATE_CONFIRM을 설정하세요.")
     connection = target(args.mode, op)
     # TEMP 파서 검증은 READ ONLY 트랜잭션에서 실행할 수 없다.
     # inventory만 READ ONLY, inspect/check/verify는 public 읽기 및 TEMP DDL 후 ROLLBACK.
@@ -368,10 +438,15 @@ COMMIT;
         sql += schema_checks(full=True)
     elif op == "seed":
         sql += unwrap_review_sql("docs/seed/v1/seed_products.sql", connection[2])
-        sql += unwrap_review_sql("docs/seed/v2.1/customer/seed_customers.sql", connection[2])
+        if args.demo_date:
+            sql += dated_customer_sql(args.demo_date, connection[2])
+        else:
+            sql += unwrap_review_sql("docs/seed/v2.1/customer/seed_customers.sql", connection[2])
         sql += verify_seed(connection)
     elif op == "verify":
         sql += verify_seed(connection)
+    if args.demo_date:
+        sql += demo_date_checks(args.demo_date)
     sql += "\nCOMMIT;\n" if mutating else "\nROLLBACK;\n"
     run_psql(connection, sql, show_review_errors=args.mode == "review")
     print(f"{op}: 명시적으로 확인한 {args.mode} 대상에서 검증 완료.")

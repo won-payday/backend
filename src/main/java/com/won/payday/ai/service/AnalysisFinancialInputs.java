@@ -25,7 +25,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,14 +41,13 @@ class AnalysisFinancialInputs {
     private final PlannedCashflowRepository planned;
     private final ScheduledSecuritiesTransfers securities;
     private final AnalysisCalculationRouter calculationRouter;
-    private final LocalDate comparisonEnd;
     static final String SELECTED_PRINCIPAL_POLICY = "selected-principal-v2";
 
     AnalysisFinancialInputs(OnboardingService onboarding, VerifiedTransactionReader verified,
                             FinancialDataQueryService query, V5RequestAssembler assembler,
                             V5CashflowProjection cashflow, V5DebtAnalysis debts, V5SavingInvestmentAnalysis investments,
                             MockMydataService mydata, PlannedCashflowRepository planned, ScheduledSecuritiesTransfers securities,
-                            AnalysisCalculationRouter calculationRouter, @Value("${payday.analysis.comparison-end-date:}") String comparisonEnd) {
+                            AnalysisCalculationRouter calculationRouter) {
         this.onboarding = onboarding;
         this.verified = verified;
         this.query = query;
@@ -61,10 +59,7 @@ class AnalysisFinancialInputs {
         this.planned = planned;
         this.securities = securities;
         this.calculationRouter = calculationRouter;
-        this.comparisonEnd = comparisonEnd.isBlank() ? null : LocalDate.parse(comparisonEnd);
     }
-
-    static final class MissingComparisonDate extends RuntimeException {}
 
     // 내부 진단값. 후보 생성/거래 승인과 구분하며 미확인 원천은 부족액 0원으로 처리하지 않는다.
     record BudgetShortfall(long selectedKrw, long mandatoryKrw) {
@@ -116,8 +111,8 @@ class AnalysisFinancialInputs {
                 .findFirst().orElse(null);
         if (setting == null || setting.livingAccountId() == null) return null;
         LocalDate next = nextPayday(today, salary.transDate(), setting);
-        if (comparisonEnd == null) throw new MissingComparisonDate();
-        if (next == null || comparisonEnd.isBefore(next)) return null;
+        // 공통 비교는 실제 선택 급여의 다음 보정 급여일까지. 계약 만기 효과는 별도 기간으로 표기한다.
+        if (next == null) return null;
         // 동일 원천의 별도 필수 투자 배정이 검증된 경우만 생활비 전망에서 제외한다.
         var recurringInvestment = recurringInvestmentOptions(data, scheduled, refs, today, next, salary.accountId());
         if (recurringInvestment == null) return null;
@@ -153,7 +148,7 @@ class AnalysisFinancialInputs {
                 "contract_version", "5.0.0-review", "calculation_policy_version", SELECTED_PRINCIPAL_POLICY,
                 "score_policy_version", AssetCompositionCalculator.POLICY, "currency", "KRW",
                 "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN", "timezone", "Asia/Seoul",
-                "next_payday", refs.day(next), "comparison_end_day", refs.day(comparisonEnd));
+                "next_payday", refs.day(next), "comparison_end_day", refs.day(next));
         var debt = debts.prepare(scope, data, refs, context, living);
         // 약정 의무의 검증된 합계가 생활비 계산의 대출 부분과 일치해야 한다.
         if (!Objects.equals(debt.projection().mandatoryNewKrw(),

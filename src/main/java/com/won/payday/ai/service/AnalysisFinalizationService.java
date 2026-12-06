@@ -124,8 +124,6 @@ public class AnalysisFinalizationService {
             // 저장·삭제·반환은 같은 DB 트랜잭션이며, 실패하면 모두 롤백된다.
             runs.deleteApplied(work.session());
             return response(owner, plan, request.salaryId());
-        } catch (AnalysisFinancialInputs.MissingComparisonDate e) {
-            throw invalid();
         } catch (BusinessException e) {
             throw switch (e.getErrorCode()) {
                 case DUPLICATE_PLAN, SALARY_ALREADY_PLANNED -> error(ErrorCode.PLAN_REAPPLY_BLOCKED);
