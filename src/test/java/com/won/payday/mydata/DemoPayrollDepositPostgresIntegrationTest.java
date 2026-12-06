@@ -5,8 +5,7 @@ import com.won.payday.ai.service.AnalysisRunStore;
 import com.won.payday.ai.service.FinancialPreparationProbe;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
-import com.won.payday.member.service.OnboardingService;
-import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
+import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.payday.service.DemoPayrollDepositService;
 import com.won.payday.support.ReviewDatabase;
 import java.nio.charset.StandardCharsets;
@@ -64,7 +63,7 @@ class DemoPayrollDepositPostgresIntegrationTest {
     private static final String OPERATOR=randomToken(), BANK=randomToken(), SENTINEL="!MOCK_FIXTURE_LOGIN_DISABLED!";
     private static final Set<String> DAYS=Set.of("2026-12-07","2026-12-08","2026-12-09","2026-12-10");
     @MockitoSpyBean JdbcTemplate jdbc;
-    @MockitoSpyBean OnboardingService onboarding;
+    @MockitoSpyBean SetupReceipts setupReceipts;
     @Autowired WebApplicationContext context;
     @Autowired AuditingHandler auditing;
     @Autowired DateTimeProvider auditClock;
@@ -151,8 +150,8 @@ class DemoPayrollDepositPostgresIntegrationTest {
         String ref="demo-payroll-P02-"+day;
         setTime(credited);
         // 실제 원장/조회 갱신이 이뤄진 다음 완료 증빙 단계에서 실패를 주입하여 전체 롤백을 확인한다.
-        doThrow(new BusinessException(ErrorCode.SYNC_CONFLICT)).doCallRealMethod().when(onboarding)
-                .preserveAfterMockPayroll(eq(owner),any(VerifiedSync.class),eq(ref));
+        doThrow(new BusinessException(ErrorCode.SYNC_CONFLICT)).doCallRealMethod().when(setupReceipts)
+                .save(eq(owner),eq("ONBOARDING"),eq("internal-payroll-"+ref),anyString(),anyMap());
         deposit(date,OPERATOR,409);
         assertEquals(4700000L,balance(owner));
         assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
