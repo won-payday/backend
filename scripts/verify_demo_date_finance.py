@@ -11,8 +11,10 @@ import subprocess
 import sys
 
 EXPECTED = {
+    "2026-12-06": (4922, 986, 48698, 52594),
     "2026-12-07": (4916, 863, 48842, 52749),
     "2026-12-08": (4909, 740, 48842, 52749),
+    "2026-12-09": (4909, 740, 48780, 52683),
     "2026-12-10": (4909, 740, 48821, 52727),
 }
 DAY = sys.argv[1] if len(sys.argv) == 2 else ""
@@ -62,7 +64,8 @@ FROM savings_contract WHERE source_account_key='P01-S-WON'
 """)
 won_days = (dt.date.fromisoformat(won[0])-today).days
 won_interest = (Decimal(200000)*Decimal(won[1])*won_days/365).quantize(Decimal(1),rounding=ROUND_DOWN)
-assert won_days == 168 and won_interest == 2945
+expected_won = (166, 2910) if DAY == "2026-12-06" else (168, 2945)
+assert (won_days, won_interest) == expected_won
 free = single("""
 SELECT s.maturity_date,s.applied_base_rate
 FROM savings_contract s WHERE s.source_account_key='P01-S-FREE'

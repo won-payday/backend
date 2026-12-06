@@ -168,16 +168,33 @@ class V5WireContractTest {
         assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(),Set.of("e1")));
         var ambiguous = new V5WireGuard.AllowedOptionRange("option2",null,"EXTRA_CASH_RESERVE","a1",null,null,
                 1,500,5,null,Set.of("e1"));
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(option,ambiguous),Set.of("e1")));
+        assertEquals(V5WireGuard.PlanRejected.Reason.AMBIGUOUS,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,101,List.of(option,ambiguous),Set.of("e1"))).reason());
         var item = obj(((List<?>)obj(response.get("payload")).get("items")).get(0));
         item.put("amount_krw",102);
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,102,List.of(option),Set.of("e1")));
+        assertEquals(V5WireGuard.PlanRejected.Reason.AMOUNT_OR_STEP,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,102,List.of(option),Set.of("e1"))).reason());
         item.put("amount_krw",501);
         assertThrows(BusinessException.class, () -> guard.matchPlan(response,501,List.of(option),Set.of("e1")));
         item.put("amount_krw",0);
         assertThrows(BusinessException.class, () -> guard.matchPlan(response,1,List.of(option),Set.of("e1")));
         assertThrows(BusinessException.class, () -> new V5WireGuard.AllowedOptionRange(
                 "fixed",null,"REQUIRED_PAYMENT","a1",null,"loan1",1,500,1,1L,Set.of("e1")));
+        item.put("amount_krw",101);
+        item.put("account_ref","a2");
+        assertEquals(V5WireGuard.PlanRejected.Reason.ACCOUNT,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,101,List.of(option),Set.of("e1"))).reason());
+        item.put("account_ref","a1");
+        item.put("evidence_ids",List.of("e2"));
+        assertEquals(V5WireGuard.PlanRejected.Reason.EVIDENCE,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,101,List.of(option),Set.of("e1","e2"))).reason());
+        item.put("evidence_ids",List.of("e1"));
+        assertFalse(assertThrows(BusinessException.class,
+                () -> guard.matchPlan(response,101,List.of(),Set.of("e1"))) instanceof V5WireGuard.PlanRejected);
         // 두 계좌의 선택지가 같은 alternative_group이면 둘 다 쓰지 못한다.
         item.put("amount_krw",101);
         var second = new LinkedHashMap<String,Object>(item); second.put("account_ref","a2");
@@ -230,6 +247,25 @@ class V5WireContractTest {
         assertThrows(BusinessException.class, () -> guard.validateFactPack(response,expected,Set.of("e1")));
         payload.put("forecasts","not-array");
         assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",response,null,Set.of("e1")));
+    }
+
+    @Test @DisplayName("공통 완료 확인은 현재 요청과 검증된 서버 사실에만 결합하며 다른 단계와 임의 필드를 거절")
+    void factPackAckRequiresCurrentRequestAndAuthoritativeFacts() throws Exception {
+        var facts = obj(fixture("wire-fact-pack-response.json").get("payload"));
+        var ack = Map.<String,Object>of("type","FACT_PACK_ACK","payload",Map.of("request_id","req-current"));
+        var accepted = guard.validateFactPackAck(ack,"req-current",facts,Set.of("e1"));
+        assertEquals(facts,accepted);
+        assertNotSame(facts,accepted);
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-stale",facts,Set.of("e1")));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-current",null,Set.of("e1")));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-current",facts,Set.of()));
+        assertThrows(BusinessException.class,()->guard.validateResponse("prepare",ack,null,Set.of("e1")));
+        var extra = Map.<String,Object>of("type","FACT_PACK_ACK","payload",
+                Map.of("request_id","req-current","allocation_budget_krw",1));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(extra,"req-current",facts,Set.of("e1")));
+        var forecasts = objects(facts.get("forecasts"));
+        forecasts.get(0).put("scenario_id",forecasts.get(1).get("scenario_id"));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-current",facts,Set.of("e1")));
     }
 
     @Test @DisplayName("절사·중도해지·위험등급·주문 상태 입력과 분류표 버전")

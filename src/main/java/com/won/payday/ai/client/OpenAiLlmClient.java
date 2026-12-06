@@ -9,6 +9,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.template.NoOpTemplateRenderer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -19,7 +20,11 @@ import org.springframework.stereotype.Component;
 public class OpenAiLlmClient implements LlmClient {
     private final ChatClient chatClient;
 
-    public OpenAiLlmClient(ChatClient.Builder builder) {
+    public OpenAiLlmClient(ChatClient.Builder builder, OpenAiChatModel model) {
+        // Spring AI 2.x의 SDK는 모델 생성 시 재시도 옵션을 적용한다.
+        // 배포 환경의 상위/개별 옵션 덮어쓰기까지 확인하고 위험한 설정에서는 시작하지 않는다.
+        if (model.getOptions().getMaxRetries() != 0)
+            throw new IllegalStateException("AI SDK 자동 재시도는 0이어야 합니다.");
         this.chatClient = builder.build();
     }
 
@@ -49,20 +54,29 @@ public class OpenAiLlmClient implements LlmClient {
         String content = response == null || response.getResult() == null
                 || response.getResult().getOutput() == null
                 ? null : response.getResult().getOutput().getText();
+        var generation = response == null ? null : response.getResult();
+        var metadata = generation == null ? null : generation.getMetadata();
+        var finishReason = LlmResult.FinishReason.fromProvider(metadata == null ? null : metadata.getFinishReason());
+        Usage usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        boolean usageAvailable = usage != null && !(usage instanceof EmptyUsage);
         if (content == null || content.isBlank()) {
-            log.warn("AI 모델 빈 응답");
-            throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
+            log.warn("AI 모델 빈 응답: finishReason={} outputTokens={}",finishReason,
+                    usageAvailable ? usage.getCompletionTokens() : null);
+            // 비정상 종료는 게이트웨이에서 동일한 안전 정책을 적용할 수 있도록 종료/사용량만 반환한다.
+            // 정상 종료/메타데이터 미제공의 빈 응답은 기존 오류 계약 유지.
+            if (finishReason == LlmResult.FinishReason.STOP || finishReason == LlmResult.FinishReason.UNKNOWN)
+                throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
+            content = "";
         }
 
-        Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
-        if (usage == null || usage instanceof EmptyUsage) {
-            return new LlmResult(content, null, null, null, elapsedMillis);
+        if (!usageAvailable) {
+            return new LlmResult(content, null, null, null, elapsedMillis,finishReason);
         }
         Integer promptTokens = usage.getPromptTokens();
         Integer completionTokens = usage.getCompletionTokens();
         Integer totalTokens = promptTokens == null || completionTokens == null
                 ? null : usage.getTotalTokens();
-        return new LlmResult(content, promptTokens, completionTokens, totalTokens, elapsedMillis);
+        return new LlmResult(content, promptTokens, completionTokens, totalTokens, elapsedMillis,finishReason);
     }
 
     private void logFailure(RuntimeException exception) {

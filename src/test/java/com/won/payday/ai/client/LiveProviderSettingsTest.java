@@ -84,5 +84,16 @@ class LiveProviderSettingsTest {
         assertEquals("test-placeholder",properties.get("spring.ai.openai.chat.api-key").get());
         assertEquals("gemini-test",properties.get("spring.ai.openai.chat.model").get());
         assertEquals(0,properties.get("spring.ai.openai.max-retries").get());
+        assertTrue(settings.jsonObjectMode());
+        assertEquals("JSON_OBJECT",properties.get("spring.ai.openai.chat.response-format.type").get());
+        assertEquals("JSON_OBJECT",settings.responseFormat().getType().name());
+
+        properties.clear();
+        var openaiEnv=Map.of("PAYDAY_LIVE_AI_PROVIDER","OPENAI","OPENAI_MODEL","gpt-test",
+                "OPENAI_API_KEY","openai-placeholder");
+        var openai=LiveProviderSettings.from(openaiEnv);
+        openai.configure(registry,openaiEnv);
+        assertFalse(openai.jsonObjectMode());
+        assertFalse(properties.containsKey("spring.ai.openai.chat.response-format.type"));
     }
 }

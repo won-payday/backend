@@ -79,8 +79,8 @@
 
 - `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
 - `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 비활성 sentinel 계정 5개·finance_sync 78행의 `requested_at`/`data_as_of` 일치·계획/조회 요청/분석 세션 초기 상태를 검사한다. **JUnit용 DB는 계정 활성화 스크립트를 미리 실행하지 않는다.** 테스트에서만 JWT와 계정을 준비하고 메모 변경과 함께 트랜잭션 롤백으로 격리. 공유 DB 접속 금지.
-- `DEMO_DATE=2026-11-25`: 원본 Seed(11/25 KST 12:00)로 사전 모델 재현. 실제 DB 시각이 원본 날짜보다 이후인지 먼저 검증한다. 로컬 격리 DB의 테스트 전용 `JdbcTemplate`에서 정확히 `SELECT clock_timestamp()` 조회만 원본 정오 + 실제 경과 시간으로 대체한다. 다른 SQL, 실제 PostgreSQL/JWT/서버 시계와 운영 설정은 변경하지 않는다. 과거 실행 예정일을 허용하도록 운영 검증을 완화하지 않으며, 이 경로는 당일 견적 유효성이나 실제 운영 READY/배포의 증명이 아니다. 로그 `clockMode=HISTORICAL_REPLAY`로 별도 기록.
-- `DEMO_DATE=2026-12-07`, `2026-12-08`, `2026-12-10`: 해당 날짜 초기 archive, KST 06:00 이후 동일한 실제 날짜에서만 실행. 시계 대체 없음(`clockMode=ACTUAL_DAY`). 미래·임의·다른 날짜 원천과 혼용 금지.
+- `DEMO_DATE=2026-11-25`: 원본 Seed(11/25 KST 12:00)로 사전 모델 재현. 실제 DB 시각이 원본 날짜보다 이후인지 먼저 검증한다. 로컬 격리 DB의 테스트 전용 `JdbcTemplate`에서 정확히 `SELECT clock_timestamp()` 조회 및 테스트 컨텍스트의 JPA 감사 `DateTimeProvider`를 원본 정오 + 실제 경과 시간으로 일치시킨다. 감사 시각은 테스트 종료 시 원래 공급자로 복구한다. 다른 SQL, 실제 PostgreSQL/JWT/서버 시계와 운영 설정은 변경하지 않는다. 과거 실행 예정일을 허용하도록 운영 검증을 완화하지 않으며, 이 경로는 당일 견적 유효성이나 실제 운영 READY/배포의 증명이 아니다. 로그 `clockMode=HISTORICAL_REPLAY`로 별도 기록.
+- `DEMO_DATE=2026-12-06`~`2026-12-10` (각 날짜 명시): 해당 날짜 초기 archive, KST 06:00 이후 동일한 실제 날짜에서만 실행. 시계 대체 없음(`clockMode=ACTUAL_DAY`). 12/06은 명목 6일, 실제 급여 입금 12/04(직전 영업일)이며 나머지는 당일 입금이다. 미래·임의·다른 날짜 원천과 혼용 금지.
 - 11/25 준비: [기존 원본 Seed 가이드](../seed/v2.1/README.md), [DB 검토 워크플로](../erd/v2.1/DB_REVIEW_WORKFLOW.md), `.github/workflows/jpa-review.yml`의 로컬 격리 절차를 사용한다. 새 빈 개인 검토 DB를 준비하고 실제 Hibernate 생성→제약 적용→상품/고객 원본 적재→검증을 수행한다. `scripts/dev_seed_v21.py --mode review --action seed` / `--action verify`는 필요한 접속/대상 확인값을 설정한 후 **`--demo-date` 없이** 원본에 사용한다. 기존 개인 데이터 또는 DEV에 덧붙이거나 삭제하지 않는다. 실제 날짜 모드는 승인된 날짜별 초기 archive를 사용한다.
 - 실행 전 합성 원천 날짜, 승인된 테스트 전용 등록표/모델 및 비용 한도, DB 환경 변수와 키의 비밀 주입을 확인. 실제 모델 실행 및 독립 기대값 승인은 아직 NOT_RUN/대기다.
 - 이 하네스는 작업을 직접 동기 호출하므로 운영 비동기 worker/lease 경합, 실제 FE·선택형 의견·수정 비교·승인/실행을 전부 대체하지 않는다. 위 실제 API 시연 절차를 별도로 수행한다.
@@ -123,3 +123,31 @@ try {
 | PASS / FAIL / NOT_RUN, 실패 재현 및 연결 이슈 | 미실행을 PASS로 기록 금지 |
 
 기본 7회와 선택형 의견 6쌍 최대 12회(질문/CALC/재시도 제외)는 승인된 호출 정책. 실제 호출 횟수·토큰·지연 측정용 별도 하네스를 추가했다. 11/25 재현/당일 날짜의 경계 및 경과 시계는 `LiveModelTestDateTest`에서 API 키 없이 검증한다. 실제 실행 및 비용 환산은 NOT_RUN. #58/#68의 완료 조건(전체 개별 실행, 독립 승인, 보안 실호출, 실제 FE/DEV 연동)을 충족하기 전 이슈를 종료하거나 모델 활성화를 일반 서비스로 확장하지 않는다.
+
+### PREPARE 옵션 검증 오류의 제한 교정 (#58)
+
+- 최초 PLAN의 옵션 매칭(분류·계좌·금액/단위·실행일·근거·모호성), 중복/상호 배타, 전체 원금 또는 필수 배정 누락만 명시적으로 분리한다. 잘못된 후보는 저장/공개하지 않는다. 서버 원천·내부 불변식·명시적 BLOCKED 등은 기존 처리 유지.
+- 같은 역할의 원래 PREPARE 입력 및 누적 검산 결과로 최대 두 번 자동 교정한다(최초 + 거절된 PLAN 총 3회 한도). 서버 고정 교정 안내만 시스템 프롬프트에 추가하고 이전 모델 원문/고객 원문/계좌·금액·근거 ID/실패 항목을 추가 전송하지 않는다. 정상 공통 분석과 다른 역할 후보는 보존한다. CALC 단계 및 게이트웨이 형식/공급자 재시도는 별도이므로 실제 모델 총 호출은 더 많을 수 있다. 호출 상한 및 팀 비용 승인 유지.
+- `AI_PLAN_REJECTED role=... reason=... rejectedAttempts=...`의 역할/고정 분류/횟수만 기록한다. 거절 횟수는 기존 임시 분석 JSON에 보존하며 작업권 교체만으로 초기화되지 않는다. 명시적 재시도에서 소진한 역할 한도만 초기화하고, 새로운 질문 답변으로 요청 문맥이 변경되면 해당 범위의 횟수를 초기화한다. 최대 한도에서도 유효 후보가 없으면 AI_CALL_FAILED/FAILED, 고객 재시도 가능. 기존 금융·소유권·버전·실행일·공개 조건 완화 없음.
+- 보안 실호출 실패 사례(11/25 AVERAGE/INJECTED, 5회 호출)는 옵션 검증 단계에서 안전 차단된 것으로 기록한다. 주입 문구 전달 검사 통과와 READY 실패를 별도로 기록하고, 교정 후 동일 시나리오와 정상·MAXIMUM·SKIP을 실제 재검증한다. 교정 도중 세션/작업권 만료 및 공급자 호출 상한이 먼저 적용될 수 있으며, 프로세스가 응답 수신~체크포인트 사이에 중단되면 호출 자체의 정확히 한 번 실행은 보장하지 않는다.
+
+- 저장된 이전 분석 JSON의 교정 횟수 누락은 빈 맵으로 읽는다. 신규 필드가 있는 사용 중 세션의 구버전 롤백 호환성은 보장하지 않으므로 배포/롤백은 기존 작업 종료·세션 만료·원천 보존 절차에 따른다. REST 요청·응답과 테이블 구조의 변경은 없다.
+
+### 12/06 공통 분석 완료 응답 경량화 및 안전 진단
+
+- MAXIMUM/BASELINE의 기존 전체 FACT_PACK 재출력에서 2회 계약 실패(각 출력 15,518토큰) 관측. 종료 사유 미기록으로 길이 제한은 미확정이다. 사용자 승인에 따라 팀 원문은 그대로 두고 ANALYZE 서버 부록과 wire 스키마에 짧은 FACT_PACK_ACK를 추가한다. 현재 request_id 일치, 확정된 서버 원본 및 기존 검증 필수. 이전 FACT_PACK 전체 응답은 기존 일치 검증으로 호환한다. 질문/CALC/BLOCKED 및 실제 모델 필수 경로, PREPARE/첫 발표/금융 수치·REST·DB는 유지한다.
+- 로컬 XML에서 `AI_FACT_PACK_ACK_ACCEPTED`(짧은 응답 수락), `AI_FACT_PACK_LEGACY_ACCEPTED`(기존 전체 응답 수락), `AI_RESPONSE_REJECTED`(고정 오류 분류, 역할/단계, 안전한 종료 사유, 시도 번호), `AI_PLAN_REJECTED`, `LIVE_P01`, `LIVE_USAGE`를 확인한다. 종료 사유는 STOP/LENGTH/FILTERED/OTHER/UNKNOWN만 기록하며 길이/필터 종료는 부분 JSON이 유효해 보여도 거절한다. 원문·요청 ID·금융 수치·공급자 임의 문자열은 진단 로그에 기록하지 않는다. 공급자 미제공은 UNKNOWN. 게이트웨이 2회 시도 및 승인된 실호출 상한은 그대로 유지한다. 이전 평균 성공은 이전 계약의 결과이며 변경 후 MAXIMUM/BASELINE부터 검증하고 평균 정상/공격·최대 공격·SKIP·당일을 다시 측정한다. 코드/모의 회귀 성공은 실제 토큰 절감이나 시연 완료가 아니다.
+
+- #126 리뷰 후속 회귀: 다른 역할 교정이 대기 중일 때 완료 후보 체크포인트가 먼저 반영되는지, 교정 소진이 질문/다른 역할 실패보다 우선하고 일반 오류의 질문 우선 유지 및 작업권 교체 시 재호출 금지, 최초 분석 게이트웨이의 응답/공급자 실패 후 작업권 상실 시 두 번째 전송 금지를 API 키 없는 테스트로 검증한다. 기존 실제 모델 성공 로그는 이전 커밋의 증거로 보존한다.
+
+
+### 12/06 Gemini JSON 객체 출력 및 형식 교정 (#58/#68/#121)
+
+- `a092a39`의 MAXIMUM/INJECTED 실호출에서 공통 ACK는 정상, 두지 PREPARE JSON_PARSE 2회(STOP → OTHER, 마지막 출력 사용량 0)로 실패했다. 원문을 수집하지 않아 정확한 malformed JSON/OTHER 원인은 미확정이다.
+- [Gemini OpenAI 호환 API](https://ai.google.dev/gemini-api/docs/openai#structured-output), [Spring AI 2.0 OpenAI chat](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html) 기반으로 승인된 로컬 Gemini 경로만 `spring.ai.openai.chat.response-format.type=JSON_OBJECT`를 설정한다. 비기밀 smoke도 동일한 JSON_OBJECT 옵션을 사용한다. 전체 금융 스키마를 공급자에 강제하지 않으며 현재 모델·호환 API의 실제 JSON mode 성공은 별도 smoke로 확인한다. OpenAI 기존 설정 및 운영 활성화 정책 유지, JSON mode 미지원 시 자동 폴백/공급자 전환 금지. 운영 Gemini 활성화는 #120 별도 범위.
+- 먼저 `PAYDAY_APPROVED_PUBLIC_LLM_SMOKE=true`를 설정한 뒤 `./gradlew test --tests '*ApprovedPublicLlmSmokeTest' --rerun-tasks --no-daemon` (Windows `gradlew.bat`) 실행. 비기밀 고정 JSON 한 건의 실제 비용 발생. `PUBLIC_LLM_SMOKE ... jsonObjectMode=true ... finishReason=STOP`와 테스트 failures/errors/skipped=0 확인 후 해당 플래그 제거. 팀 프로젝트 자료 외부 전송 승인은 종전대로 별도 필수.
+- 기존 게이트웨이 최대 2회 호출을 유지한다. 첫 JSON_PARSE/RESPONSE_SCHEMA/RESPONSE_CONTRACT/ACK_BINDING/FACT_PACK_MISMATCH/EMPTY_OUTPUT/INCOMPLETE_FINISH 후 두 번째 호출에는 해당 분류별 고정 서버 안내만 시스템 프롬프트에 추가한다. 같은 요청 ID와 user JSON 유지, 이전 모델 원문·실패 경로·금융 수치 추가 전송 없음. 공급자 일반 호출 실패는 기존 그대로 한 번 재시도. 명시적 FILTERED/REFUSED 종료는 재전송하지 않으며 실패 처리. STOP/UNKNOWN(미제공) 이외 종료는 JSON 파싱 전에 실패 처리한다. 토큰 사용량 0만으로 정상 JSON을 거절하지 않는다. 사용량/종료 사유 미제공 또는 호환 API에서 OTHER로 변환된 원래 사유는 추정하지 않는다.
+- `AI_RESPONSE_REJECTED`의 고정 이유·finishReason·outputState·outputTokens, `AI_PROVIDER_ATTEMPT_FAILED`의 오류 코드, `LIVE_P01`의 jsonObjectMode, `LIVE_USAGE`의 outputState 확인. 원문/오류 상세/키를 로그에 남기지 않는다. 정상/미제공 종료의 빈 응답은 기존 예외를 유지하므로 실패 사용량이 LIVE_USAGE에 누락될 수 있다(클라이언트의 안전한 빈 응답 로그 확인). 비정상 종료의 빈 응답은 종료/사용량만 반환해 동일 게이트웨이 정책으로 거절한다.
+- 일반 CI/회귀는 등록표 false, 로컬 승인 실호출만 true. 공급자 모드 옵션/실제 SDK loopback 전송·교정 envelope 불변·중복 키/형식 거절·필터/거부 즉시 종료·작업권·사용량 미제공/0 회귀 확인. 실제 Gemini smoke 성공 후 동일 MAXIMUM/INJECTED부터 재검증, 이전 결과는 이전 커밋 근거로 보존한다. 모든 비용·호출 상한 및 금융 검증 유지.
+
+- 12/07 #126 SDK/중단 복구 회귀: application.yml 양쪽 max-retries=0 및 유효 옵션 검증, 실제 SDK loopback HTTP 500에서 한 adapter 호출=한 HTTP 전송, 작업권 상실 후 Gateway 재시도 차단 기존 회귀. 실제 PostgreSQL에서 PLAN 종료 표지 저장→작업권 만료→API-16 FAILED 복구(만료 연장 없음)→동일 키 실패 반환→새 키 즉시 재시도와 조회 없는 새 키 직접 재시도, 기존 CALC/답변/미소진 기록 보존·늦은 저장 차단을 검증한다. 모의 테스트의 실패 표지는 테스트 전용이며 독립 금융 기대값은 변경하지 않는다. 로컬 승인 실호출 결과는 각 커밋별 기록 유지.

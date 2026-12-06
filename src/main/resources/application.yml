@@ -15,8 +15,10 @@ spring:
     openai:
       api-key: ${OPENAI_API_KEY:}
       timeout: 60s
-      max-retries: 1
+      # Gateway가 작업권·승인·호출 한도를 재검사한 뒤에만 재시도한다.
+      max-retries: 0
       chat:
+        max-retries: 0
         model: ${OPENAI_MODEL:gpt-5-mini}
     chat:
       client:

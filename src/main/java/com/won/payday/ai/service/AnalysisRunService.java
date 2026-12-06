@@ -170,14 +170,15 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 return;
             }
             try {
+                Runnable checkLease = () -> {
+                    // 병렬 PREPARE와 게이트웨이 재시도가 최신 체크포인트의 작업권을 확인한다.
+                    synchronized (current) {
+                        if (store.work(current.get()) == null) throw new LeaseLost();
+                    }
+                };
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
-                    request -> model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds()),
-                    () -> {
-                        // 병렬 PREPARE의 재호출과 조정 작업의 체크포인트가 같은 lease 갱신과 경쟁하지 않게 한다.
-                        synchronized (current) {
-                            if (store.work(current.get()) == null) throw new LeaseLost();
-                        }
-                    },
+                    request -> model.invoke(request,checkLease),
+                    checkLease,
                     draft -> {
                         if (!renew(current, saved, draft)) throw new LeaseLost();
                     });

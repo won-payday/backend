@@ -472,6 +472,21 @@ public final class FinancialPreparationProbe {
         return store.checkpoint(lease,work.aliases(),draft.withCalculation("common.analyze",terminal));
     }
 
+    /** 검증용 PLAN 종료/미완료 표지를 실제 체크포인트 트랜잭션에 저장한다. 외부 호출 없음. */
+    public static AnalysisRunStore.Lease markPlanCorrectionExhausted(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var draft=java.util.Objects.requireNonNull(work.meeting()).withCommonAccepted();
+        while(draft.planRejections().getOrDefault("dooji.prepare",0)<AnalysisWorkflow.MAX_PLAN_REJECTIONS)
+            draft=draft.withPlanRejection("dooji.prepare");
+        if(!draft.planRejections().containsKey("wibee.prepare"))
+            draft=draft.withPlanRejection("wibee.prepare");
+        return store.checkpoint(lease,work.aliases(),draft);
+    }
+
+    public static Map<String,Integer> planRejections(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
+        return java.util.Objects.requireNonNull(store.work(lease)).meeting().planRejections();
+    }
+
     public static boolean hasCommonCalculation(AnalysisRunStore store, AnalysisRunStore.Lease lease) {
         var work=java.util.Objects.requireNonNull(store.work(lease));
         return work.meeting()!=null && work.meeting().calculations().containsKey("common.analyze");

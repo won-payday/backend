@@ -12,6 +12,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.template.NoOpTemplateRenderer;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -37,7 +39,19 @@ class OpenAiLlmClientTest {
         when(request.system(anyString())).thenReturn(request);
         when(request.user(anyString())).thenReturn(request);
         when(request.call()).thenReturn(call);
-        llm = new OpenAiLlmClient(builder);
+        var model = mock(OpenAiChatModel.class);
+        when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().maxRetries(0).build());
+        llm = new OpenAiLlmClient(builder,model);
+    }
+
+    @Test
+    @DisplayName("실제 적용된 모델 옵션에 SDK 재시도가 남아 있으면 공급자 어댑터 초기화를 차단")
+    void rejectsUnsafeSdkRetryOverride() {
+        var builder = mock(ChatClient.Builder.class);
+        var model = mock(OpenAiChatModel.class);
+        when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().maxRetries(1).build());
+        assertThrows(IllegalStateException.class,()->new OpenAiLlmClient(builder,model));
+        verifyNoInteractions(builder);
     }
 
     @Test
@@ -49,6 +63,7 @@ class OpenAiLlmClientTest {
         when(usage.getCompletionTokens()).thenReturn(3);
         when(usage.getTotalTokens()).thenReturn(15);
         when(response.getMetadata().getUsage()).thenReturn(usage);
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("stop");
         when(call.chatResponse()).thenReturn(response);
 
         LlmResult result = llm.generate("system {example}", "{\"input\":1}");
@@ -56,12 +71,29 @@ class OpenAiLlmClientTest {
         assertEquals(12, result.promptTokens());
         assertEquals(3, result.completionTokens());
         assertEquals(15, result.totalTokens());
+        assertEquals(LlmResult.FinishReason.STOP,result.finishReason());
         assertTrue(result.elapsedMillis() >= 0);
         assertFalse(result.toString().contains("OK"));
         verify(request).templateRenderer(any(NoOpTemplateRenderer.class));
         verify(request).system("system {example}");
         verify(request).user("{\"input\":1}");
         verify(call, times(1)).chatResponse();
+    }
+
+    @Test
+    @DisplayName("공급자 종료 사유는 고정 분류만 보존하고 임의 문자열을 로그에 노출하지 않는다")
+    void safeFinishReason(CapturedOutput output) {
+        var response = responseWith("OK");
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("MAX_TOKENS");
+        when(call.chatResponse()).thenReturn(response);
+        assertEquals(LlmResult.FinishReason.LENGTH,llm.generate("system","input").finishReason());
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("synthetic-private-reason");
+        var result = llm.generate("system","input");
+        assertEquals(LlmResult.FinishReason.OTHER,result.finishReason());
+        assertFalse(result.toString().contains("synthetic-private-reason"));
+        assertFalse(output.toString().contains("synthetic-private-reason"));
+        assertEquals(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.fromProvider("content_filter"));
+        assertEquals(LlmResult.FinishReason.UNKNOWN,LlmResult.FinishReason.fromProvider(null));
     }
 
     @Test
@@ -85,6 +117,28 @@ class OpenAiLlmClientTest {
         assertFailure(ErrorCode.AI_EMPTY_RESPONSE, () -> llm.generate("system", "input"));
         when(call.chatResponse()).thenReturn(null);
         assertFailure(ErrorCode.AI_EMPTY_RESPONSE, () -> llm.generate("system", "input"));
+    }
+
+    @Test
+    @DisplayName("비정상 종료의 빈 응답은 종료 사유와 사용량을 게이트웨이에 보존한다")
+    void preservesEmptyAbnormalFinishMetadata(CapturedOutput output) {
+        var response=responseWith("");
+        var usage=mock(Usage.class);
+        when(usage.getPromptTokens()).thenReturn(12);
+        when(usage.getCompletionTokens()).thenReturn(0);
+        when(usage.getTotalTokens()).thenReturn(12);
+        when(response.getMetadata().getUsage()).thenReturn(usage);
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("unexpected_tool_call");
+        when(call.chatResponse()).thenReturn(response);
+        var result=llm.generate("system","input");
+        assertEquals(LlmResult.FinishReason.TOOL_CALL,result.finishReason());
+        assertEquals(LlmResult.OutputState.EMPTY,result.outputState());
+        assertEquals(0,result.completionTokens());
+        assertTrue(output.toString().contains("finishReason=TOOL_CALL outputTokens=0"));
+        assertEquals(LlmResult.FinishReason.REFUSED,LlmResult.FinishReason.fromProvider("refusal"));
+        assertEquals(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.fromProvider("image_safety"));
+        assertEquals(LlmResult.OutputState.ZERO_REPORTED,new LlmResult("{}",12,0,12,1).outputState());
+        assertEquals(LlmResult.OutputState.TEXT,new LlmResult("{}",null,null,null,1).outputState());
     }
 
     @Test

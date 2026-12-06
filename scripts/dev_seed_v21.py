@@ -367,12 +367,14 @@ def demo_date_checks(demo_date):
     expires = literal(demo_date + "T23:59:59+09:00") + "::timestamptz"
     date = literal(demo_date) + "::date"
     nominal = int(demo_date[-2:])
+    # 12/06 is Sunday: the nominal 6th is credited on Friday 12/04.
+    salary_date = literal("2026-12-04" if demo_date == "2026-12-06" else demo_date) + "::date"
     return "\n".join([
         require(f"(SELECT count(*) FROM finance_sync WHERE requested_at={as_of} AND data_as_of={as_of})=78",
                 "Demo source timestamp mismatch"),
         require(f"(SELECT count(*) FROM payday_setting WHERE payday_day_of_month={nominal} AND payday_shift_rule='PREVIOUS_BUSINESS_DAY')=5",
                 "Demo payroll setting mismatch"),
-        require(f"(SELECT count(*) FROM bank_transaction WHERE category='SALARY' AND trans_date={date})=5",
+        require(f"(SELECT count(*) FROM bank_transaction WHERE category='SALARY' AND trans_date={salary_date})=5",
                 "Demo payroll date mismatch"),
         require(f"(SELECT count(*) FROM loan_repayment_quote WHERE quote_as_of={as_of} AND quote_valid_until={expires} AND execution_date>={date} AND quote_source='MOCK_BANK' AND verification_status='MOCK_CONFIRMED')=3",
                 "Demo quote validity mismatch"),
@@ -401,7 +403,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("review", "dev"), required=True)
     parser.add_argument("--action", choices=("inventory", "inspect", "check", "constraints", "seed", "verify"), required=True)
-    parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),
+    parser.add_argument("--demo-date", choices=("2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"),
                         help="별도 합성 시연 초기 적재용 날짜; 기존 데이터 덮어쓰기 금지")
     args = parser.parse_args()
     op = args.action

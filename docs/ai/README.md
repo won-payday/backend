@@ -46,7 +46,7 @@ try {
 
 ## DEV 배포 연동
 
-기존 인프라 구성([backend #34](https://github.com/won-payday/backend/pull/34), [infra #8](https://github.com/won-payday/infra/issues/8))을 유지한다. Jenkins의 이미지 빌드·테스트에는 실제 API 키를 제공하지 않는다. AI를 활성화할 때만 승인된 비밀 관리 경로를 통해 WAS 컨테이너 런타임에 다음 값을 주입한다.
+기존 인프라 구성([backend #34](https://github.com/won-payday/backend/pull/34), [infra #8](https://github.com/won-payday/infra/issues/8))을 유지한다. #126의 SDK 재시도 차단 이후에는 [DEV AI 배포 전 확인표](DEV_AI_PREFLIGHT.md)를 먼저 확인한다. Gemini 운영 공급자 연결과 JSON 모드 설정은 #120의 별도 구현·승인 대상이다. Jenkins의 이미지 빌드·테스트에는 실제 API 키를 제공하지 않는다. AI를 활성화할 때만 승인된 비밀 관리 경로를 통해 WAS 컨테이너 런타임에 다음 값을 주입한다.
 
 | 환경 변수 | 설정 |
 |---|---|
@@ -87,7 +87,7 @@ String response = result.content(); // 응답 본문은 로그에 남기지 않�
 
 ### 호출 제한과 측정
 
-[Spring AI 2.0 OpenAI 연결 설정](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html)의 `spring.ai.openai.timeout` 및 `spring.ai.openai.max-retries`를 사용한다(현재 60초, 최대 재시도 1회). SDK 재시도 대기 및 전체 분석의 여러 호출을 포함하면 120초나 세션 lease 180초 내 종료를 보장할 수 없다. `elapsedMillis`는 SDK 내부 재시도·대기 포함 호출 경과 시간이며 실제 재시도 횟수는 반환하지 않는다. #58에서 승인된 합성 데이터의 호출별 토큰·소요시간과 전체 분석 시간을 측정하고, 재시도 관측 및 lease 갱신/CAS를 확인한 뒤 설정을 조정한다. 키 없이 실제 모델 호출·타임아웃 동작을 검증했다고 간주하지 않는다.
+[Spring AI 2.0 OpenAI 연결 설정](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html)의 `spring.ai.openai.timeout` 및 공통/채팅별 `max-retries`를 사용한다(기본 60초, SDK 자동 재시도 0). 활성 OpenAI 호환 어댑터는 실제 모델 옵션의 재시도 횟수가 0이 아니면 기동을 차단한다. 최초 분석의 Gateway는 작업권을 확인하고 최대 두 번 전송한다(명시적 안전 필터/거부는 즉시 실패). 전체 분석에는 여러 역할·계산·교정이 포함되므로 120초 또는 세션 작업권 180초 내 종료를 보장하지 않는다. `elapsedMillis`는 해당 어댑터 호출의 경과 시간이며 전체 작업 시간과 구분한다. #58에서 승인된 합성 데이터의 호출별 토큰·소요시간과 전체 분석 시간을 측정하고, 재시도 관측 및 lease 갱신/CAS를 확인한 뒤 설정을 조정한다. 키 없이 실제 모델 호출·타임아웃 동작을 검증했다고 간주하지 않는다.
 
 ## 테스트
 ```powershell

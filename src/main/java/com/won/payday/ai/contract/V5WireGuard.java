@@ -199,6 +199,20 @@ public class V5WireGuard {
         return schema.readObject(schema.writeJson(serverFacts));
     }
 
+    /**
+     * ANALYZE 완료 확인은 현재 서버 요청 ID에만 유효하다.
+     * 금융 자료나 승인 권한을 모델 응답으로부터 생성하지 않고, 기존 FACT_PACK 검증을
+     * 서버 원본 자체에 적용하여 스키마·근거·옵션 범위·중복 ID 검증과 독립 복사를 유지한다.
+     */
+    public Map<String,Object> validateFactPackAck(Map<String,Object> response, String requestId,
+                                                  Map<String,Object> serverFacts, Set<String> allowedEvidence) {
+        validateResponse("analyze",response,null,allowedEvidence);
+        require("FACT_PACK_ACK".equals(response.get("type")) && requestId != null && !requestId.isBlank()
+                && requestId.equals(object(response.get("payload")).get("request_id")), "공통 완료 확인 요청 불일치");
+        require(serverFacts != null,"서버 공통 자료 미확정");
+        return validateFactPack(Map.of("type","FACT_PACK","payload",serverFacts),serverFacts,allowedEvidence);
+    }
+
     /** 공통·개인 옵션의 교차 필드 규칙. 두 계약 가드에서 동일하게 적용한다. */
     static void validateOptionRanges(Map<String,Object> facts) {
         for (Object raw : (List<?>)facts.get("options")) {
@@ -259,11 +273,33 @@ public class V5WireGuard {
     public record PlanMatch(String optionId,String category,String accountRef,String targetRef,
                             String obligationRef,long amountKrw,Long executionDay) {}
 
+    /**
+     * 모델 PLAN 자체의 거절 사유. 원문, 계좌·금액·근거 ID를 보존하지 않는다.
+     * 다른 호출자의 기존 INVALID_INPUT 계약은 유지하고 PREPARE 작업만 이를 별도로 교정한다.
+     */
+    public static final class PlanRejected extends BusinessException {
+        public enum Reason {
+            CATEGORY, ACCOUNT, AMOUNT_OR_STEP, EXECUTION_DAY, EVIDENCE, AMBIGUOUS,
+            BUDGET, DUPLICATE_OPTION, EXCLUSIVE_OPTIONS, REQUIRED_MISSING
+        }
+        private final Reason reason;
+        public PlanRejected(Reason reason, String safeMessage) {
+            super(ErrorCode.INVALID_INPUT, safeMessage);
+            this.reason = Objects.requireNonNull(reason);
+        }
+        public Reason reason() { return reason; }
+    }
+
+    private static void requirePlan(boolean condition, PlanRejected.Reason reason, String message) {
+        if (!condition) throw new PlanRejected(reason, message);
+    }
+
     /** 범위와 원금의 사전 검증. 반환된 매칭은 VALID/승인/고정안이 아니다. */
     public List<PlanMatch> matchPlan(Map<String,Object> response, long allocationBudget,
                                      List<AllowedOptionRange> options, Set<String> allowedEvidence) {
         validateResponse("prepare",response,null,allowedEvidence);
         require("PLAN".equals(response.get("type")) && allocationBudget > 0, "배분 원금 오류");
+        require(!options.isEmpty(), "서버 배분 범위 없음");
         Set<String> knownOptions = new HashSet<>();
         for (AllowedOptionRange o : options) {
             require(knownOptions.add(o.optionId()),"서버 옵션 ID 중복");
@@ -276,22 +312,30 @@ public class V5WireGuard {
         for (Object raw : (List<?>) payload.get("items")) {
             var item = object(raw);
             long amount = number(item.get("amount_krw"));
-            require(amount > 0 && amount <= remaining, "신규 원금 초과 또는 0원 항목");
+            requirePlan(amount > 0 && amount <= remaining, PlanRejected.Reason.BUDGET, "신규 원금 초과 또는 0원 항목");
             remaining -= amount;
             List<?> evidenceIds = (List<?>) item.get("evidence_ids");
-            var matches = options.stream().filter(o -> Objects.equals(o.category(),item.get("category"))
-                    && Objects.equals(o.accountRef(),item.get("account_ref"))
-                    && amount >= o.minKrw() && amount <= o.maxKrw() && (amount-o.minKrw())%o.stepKrw() == 0
-                    && equal(o.executionDay(),item.get("execution_day"))
-                    && o.evidenceIds().containsAll(evidenceIds)).toList();
-            require(matches.size() == 1, "허용 범위의 옵션이 없거나 모호함");
+            // 동일한 매칭 조건을 단계별로 적용해 안전한 실패 분류만 제공한다.
+            final String mismatch = "허용 범위의 옵션이 없거나 모호함";
+            var matches = options.stream().filter(o -> Objects.equals(o.category(),item.get("category"))).toList();
+            requirePlan(!matches.isEmpty(), PlanRejected.Reason.CATEGORY, mismatch);
+            matches = matches.stream().filter(o -> Objects.equals(o.accountRef(),item.get("account_ref"))).toList();
+            requirePlan(!matches.isEmpty(), PlanRejected.Reason.ACCOUNT, mismatch);
+            matches = matches.stream().filter(o -> amount >= o.minKrw() && amount <= o.maxKrw()
+                    && (amount-o.minKrw())%o.stepKrw() == 0).toList();
+            requirePlan(!matches.isEmpty(), PlanRejected.Reason.AMOUNT_OR_STEP, mismatch);
+            matches = matches.stream().filter(o -> equal(o.executionDay(),item.get("execution_day"))).toList();
+            requirePlan(!matches.isEmpty(), PlanRejected.Reason.EXECUTION_DAY, mismatch);
+            matches = matches.stream().filter(o -> o.evidenceIds().containsAll(evidenceIds)).toList();
+            requirePlan(!matches.isEmpty(), PlanRejected.Reason.EVIDENCE, mismatch);
+            requirePlan(matches.size() == 1, PlanRejected.Reason.AMBIGUOUS, mismatch);
             var option = matches.get(0);
-            require(selected.add(option.optionId()),"동일 옵션 중복 사용");
-            if (option.alternativeGroup() != null) require(alternatives.add(option.alternativeGroup()),"상호 배타 옵션 중복");
+            requirePlan(selected.add(option.optionId()), PlanRejected.Reason.DUPLICATE_OPTION, "동일 옵션 중복 사용");
+            if (option.alternativeGroup() != null) requirePlan(alternatives.add(option.alternativeGroup()), PlanRejected.Reason.EXCLUSIVE_OPTIONS, "상호 배타 옵션 중복");
             matched.add(new PlanMatch(option.optionId(),option.category(),option.accountRef(),option.targetRef(),
                     option.obligationRef(),amount,option.executionDay()));
         }
-        require(remaining == 0, "배분 원금 미충족");
+        requirePlan(remaining == 0, PlanRejected.Reason.BUDGET, "배분 원금 미충족");
         // 고정 생활비 및 필수 납부 전체의 충족 여부는 의무 목록/기존 재원을 사용한 전체 검산에서 확인.
         return List.copyOf(matched);
     }

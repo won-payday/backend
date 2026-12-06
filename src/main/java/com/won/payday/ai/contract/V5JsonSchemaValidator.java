@@ -57,7 +57,7 @@ public class V5JsonSchemaValidator {
             check(schema(name), value, "$", 0, name);
         } catch (Violation e) {
             // 입력 값 자체는 오류에 포함하지 않는다.
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "AI JSON 계약 위반: " + e.getMessage());
+            throw new ContractViolation(e.getMessage());
         }
     }
 
@@ -242,6 +242,13 @@ public class V5JsonSchemaValidator {
 
     private static BigDecimal decimal(Number n) { return new BigDecimal(n.toString()); }
     private static void fail(String path, String rule) { throw new Violation(path + " (" + rule + ")"); }
+    /** 안전한 오류 분류 전용. 기존 INVALID_INPUT 계약을 유지한다. */
+    public static final class ContractViolation extends BusinessException {
+        private ContractViolation(String detail) {
+            super(ErrorCode.INVALID_INPUT, "AI JSON 계약 위반: " + detail);
+        }
+    }
+
     private static final class Violation extends RuntimeException {
         private Violation(String message) { super(message); }
     }
