@@ -11,7 +11,9 @@ on:
       - 'docs/seed/v1/**'
       - 'docs/erd/v2.1/**'
       - 'src/test/resources/fixtures/verification/v2.1/**'
-      - 'src/main/java/com/won/payday/payday/service/PayrollCalendar.java'
+      - 'src/main/java/**'
+      - 'src/test/java/**'
+      - 'scripts/verify_demo_date_finance.py'
       - '.github/workflows/demo-date-review.yml'
   workflow_dispatch:
 
@@ -90,4 +92,22 @@ jobs:
             echo "Unexpected successful overwrite"
             exit 1
           fi
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+
+      - name: Independently recheck persisted financial arithmetic
+        run: python3 scripts/verify_demo_date_finance.py "$DEMO_DATE"
+      - name: P01 dated HTTP and Java regression with test-only future date
+        env:
+          PAYDAY_DATED_HTTP_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*DemoDatePostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*DemoDatePostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY
           python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
