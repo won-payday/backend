@@ -10,6 +10,7 @@ on:
       - 'docs/seed/v2.1/**'
       - 'src/main/java/**'
       - 'src/main/resources/application.yml'
+      - 'src/main/resources/mock/payroll/**'
       - 'src/test/java/**'
       - '.github/workflows/pre-credit-review.yml'
   workflow_dispatch:
@@ -24,7 +25,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        date: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
+        include:
+          - {date: '2026-12-07', persona: 'P02'}
+          - {date: '2026-12-08', persona: 'P02'}
+          - {date: '2026-12-09', persona: 'P02'}
+          - {date: '2026-12-10', persona: 'P02'}
+          - {date: '2026-12-07', persona: 'P03'}
     services:
       postgres:
         image: postgres:17
@@ -46,6 +52,7 @@ jobs:
       PGPASSWORD: review-only
       PGDATABASE: payday_seed_review
       DEMO_DATE: ${{ matrix.date }}
+      PRE_CREDIT_PERSONA: ${{ matrix.persona }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,16 +71,16 @@ jobs:
           ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
           python3 scripts/dev_seed_v21.py --mode review --action constraints
           python3 scripts/dev_seed_v21.py --mode review --action check
-      - name: Generate independent P02 pre-credit data and verify initial state
+      - name: Generate approved pre-credit variant and verify initial state
         run: |
           set -euo pipefail
-          node scripts/project_demo_date_v21.mjs "$DEMO_DATE" --out "$RUNNER_TEMP/pre-credit-projection" --pre-credit-p02
-          python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE" --pre-credit-p02
-          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" --pre-credit-p02
+          node scripts/project_demo_date_v21.mjs "$DEMO_DATE" --out "$RUNNER_TEMP/pre-credit-projection" --pre-credit-persona "$PRE_CREDIT_PERSONA"
+          python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"
           if python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"; then
             echo "Unexpected standard verification of pre-credit source"; exit 1
           fi
-          if python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE" --pre-credit-p02; then
+          if python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"; then
             echo "Unexpected overwrite"; exit 1
           fi
           psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
@@ -88,7 +95,9 @@ jobs:
           test "$PGDATABASE" = payday_seed_review
           test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
           mkdir -p "$RUNNER_TEMP/pre-credit-archive"
-          archive="$RUNNER_TEMP/pre-credit-archive/payday-pre-credit-p02-$DEMO_DATE.dump"
+          variant="pre-credit-${PRE_CREDIT_PERSONA,,}"
+          archive="$RUNNER_TEMP/pre-credit-archive/payday-$variant-$DEMO_DATE.dump"
+          cp "$RUNNER_TEMP/pre-credit-projection/pending_deposit.json" "$RUNNER_TEMP/pre-credit-archive/pending_deposit.json"
           docker exec -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_dump -U postgres -d payday_seed_review --format=custom --no-owner --no-acl > "$archive"
           test -s "$archive"
           docker exec -i "$POSTGRES_CONTAINER_ID" pg_restore --list < "$archive" > "$RUNNER_TEMP/pre-credit-archive/TOC.txt"
@@ -124,7 +133,7 @@ jobs:
           assert len(cases)==1 and all(c.find(t) is None for c in cases for t in ('failure','error','skipped'))
           PY
           restore_initial
-          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" --pre-credit-p02
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"
           psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
           export PAYDAY_DEMO_DB_CONFIRM=payday_seed_review
           for persona in P01 P02 P03 P04 P05; do
@@ -133,20 +142,21 @@ jobs:
           if python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE"; then
             echo "Unexpected standard activation"; exit 1
           fi
-          python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE" --pre-credit-p02
+          python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"
           test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id='PAYDAY02' AND email='p02@example.invalid'")" = 1
-          if python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE" --pre-credit-p02; then
+          if python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"; then
             echo "Unexpected repeated activation"; exit 1
           fi
           unset PAYDAY_DEMO_PASSWORD_HASH_P01 PAYDAY_DEMO_PASSWORD_HASH_P02 PAYDAY_DEMO_PASSWORD_HASH_P03 PAYDAY_DEMO_PASSWORD_HASH_P04 PAYDAY_DEMO_PASSWORD_HASH_P05
           psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'
           restore_initial
-          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" --pre-credit-p02
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" --pre-credit-persona "$PRE_CREDIT_PERSONA"
           trap - EXIT
           cd "$RUNNER_TEMP/pre-credit-archive"
-          sha256sum "payday-pre-credit-p02-$DEMO_DATE.dump" > SHA256SUMS
-          printf 'tested_commit=%s\npr_head=%s\nvariant=pre-credit-p02\n' "$GITHUB_SHA" "$PR_HEAD_SHA" > COMMIT_SHA
+          sha256sum "payday-$variant-$DEMO_DATE.dump" pending_deposit.json > SHA256SUMS
+          printf 'tested_commit=%s\npr_head=%s\nvariant=%s\n' "$GITHUB_SHA" "$PR_HEAD_SHA" "$variant" > COMMIT_SHA
       - uses: actions/upload-artifact@v4
+        if: matrix.persona == 'P02'
         with:
           name: payday-pre-credit-p02-${{ matrix.date }}
           path: ${{ runner.temp }}/pre-credit-archive/

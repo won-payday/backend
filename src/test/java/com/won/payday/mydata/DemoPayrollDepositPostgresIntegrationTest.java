@@ -6,7 +6,6 @@ import com.won.payday.ai.service.FinancialPreparationProbe;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.SetupReceipts;
-import com.won.payday.payday.service.DemoPayrollDepositService;
 import com.won.payday.support.ReviewDatabase;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -18,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashMap;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,7 +49,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 별도 P02 입금 전 archive에서만 실행한다. 테스트 전용 시계 외 실제 서비스와 커밋/롤백을 검증한다. */
+/** 승인된 별도 입금 전 archive에서만 실행한다. 두 고객의 실제 서비스와 커밋/롤백을 검증한다. */
 @SpringBootTest(properties={
         "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
         "payday.execution.recovery-delay=PT1H","app.mydata.mock.enabled=true",
@@ -62,6 +62,15 @@ class DemoPayrollDepositPostgresIntegrationTest {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final String OPERATOR=randomToken(), BANK=randomToken(), SENTINEL="!MOCK_FIXTURE_LOGIN_DISABLED!";
     private static final Set<String> DAYS=Set.of("2026-12-07","2026-12-08","2026-12-09","2026-12-10");
+    // 독립 selected-principal-expected.json과 원본 합성 원장의 수치; 운영 manifest에서 기대값을 복사하지 않는다.
+    private record Expected(String persona,String login,String account,String company,long before,long amount,long after,
+                            long sourceBefore,long sourceRows,long mandatory,long discretionary) {}
+    private static final Expected P02=new Expected("P02","PAYDAY02","P02-B001","모의회사 P02",
+            4700000L,2800000L,7500000L,21L,16L,1000000L,1800000L);
+    private static final Expected P03=new Expected("P03","PAYDAY03","P03-B001","모의회사 P03",
+            300000L,2600000L,2900000L,18L,15L,2100000L,500000L);
+    private Expected expected;
+    private String requestedRef;
     @MockitoSpyBean JdbcTemplate jdbc;
     @MockitoSpyBean SetupReceipts setupReceipts;
     @Autowired WebApplicationContext context;
@@ -96,64 +105,84 @@ class DemoPayrollDepositPostgresIntegrationTest {
     }
     private Map<?,?> send(String path,String key,Map<String,?> value,int code)throws Exception{return body(request(postBody(path,key,value),jwt,code));}
     private Map<?,?> read(String path)throws Exception{return body(request(get("/api/v1"+path),jwt,200));}
-    private Map<?,?> deposit(String date,String auth,int code)throws Exception{return request(postBody("/internal/demo-payroll-deposits","ignored",Map.of("demoDate",date)),auth,code);}
+    private Map<?,?> deposit(String date,String auth,int code)throws Exception{
+        return deposit(date,requestedRef,auth,code);
+    }
+    private Map<?,?> deposit(String date,String ref,String auth,int code)throws Exception{
+        Map<String,Object> payload=new HashMap<>();payload.put("demoDate",date);
+        if(ref!=null)payload.put("depositRef",ref);
+        return request(postBody("/internal/demo-payroll-deposits","ignored",payload),auth,code);
+    }
     private String consent(String institution,List<String> scopes)throws Exception{
         return (String)send("/consents","pre-credit-"+institution,Map.of("institution",institution,"scopes",scopes,"accepted",true,"termsVersion","demo-v1"),201).get("consentId");
     }
     private long scalar(String sql,Object... args){return jdbc.queryForObject(sql,Long.class,args);}
-    private long balance(long owner){return scalar("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P02-B001'",owner);}
+    private long balance(long owner){return scalar("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",owner,expected.account());}
 
     @Test
     @DisplayName("실제 모의 입금 전 대기, 원장/조회/완료 증빙 원자 갱신 및 중복 거절을 검증한다")
     void committedDepositAndRollback()throws Exception{
         String date=System.getenv("DEMO_DATE");
         assertTrue(DAYS.contains(date),"approved weekday fixture required");
+        String persona=System.getenv().getOrDefault("PRE_CREDIT_PERSONA","P02");
+        expected=switch(persona){case "P02"->P02;case "P03"->P03;default->throw new AssertionError("approved fixture required");};
         LocalDate day=LocalDate.parse(date);
+        String ref="demo-payroll-"+expected.persona()+"-"+day;
+        // 기존 날짜만 보내는 요청도 계속 검증하고, 다른 합성 원천은 승인 참조로 선택한다.
+        requestedRef=expected==P02?null:ref;
         OffsetDateTime source=OffsetDateTime.parse(date+"T06:00:00+09:00"),completed=source.plusHours(1),credited=completed.plusMinutes(1);
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,scalar("SELECT count(*) FROM users WHERE password_hash=?",SENTINEL));
         assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
         assertEquals(78L,scalar("SELECT count(*) FROM finance_sync WHERE data_as_of=?",source));
-        long owner=scalar("SELECT id FROM users WHERE login_id='P02' AND email='p02@example.invalid'");
-        assertEquals(4700000L,balance(owner));
+        long owner=scalar("SELECT id FROM users WHERE login_id=? AND email=lower(?)||'@example.invalid'",expected.persona(),expected.persona());
+        assertEquals(expected.before(),balance(owner));
         setTime(completed);
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String password=UUID.randomUUID().toString();
-        assertEquals(1,jdbc.update("UPDATE users SET login_id='PAYDAY02',password_hash=? WHERE id=? AND password_hash=?",
-                new BCryptPasswordEncoder(12).encode(password),owner,SENTINEL));
-        jwt=(String)body(request(postBody("/auth/login","pre-credit-login",Map.of("loginId","PAYDAY02","password",password)),null,200)).get("accessToken");
+        assertEquals(1,jdbc.update("UPDATE users SET login_id=?,password_hash=? WHERE id=? AND password_hash=?",
+                expected.login(),new BCryptPasswordEncoder(12).encode(password),owner,SENTINEL));
+        jwt=(String)body(request(postBody("/auth/login","pre-credit-login",Map.of("loginId",expected.login(),"password",password)),null,200)).get("accessToken");
         assertNotNull(jwt);
         deposit(date,null,401);deposit(date,BANK,401);deposit(date,jwt,403);
         deposit("2026-12-06",OPERATOR,400);
+        deposit(date,"not-approved-source",OPERATOR,400);
         deposit(date,OPERATOR,409);
-        assertEquals(4700000L,balance(owner));
+        assertEquals(expected.before(),balance(owner));
         var ids=List.of(consent("BANK",List.of("ACCOUNT","TRANSACTION","LOAN")),consent("CARD",List.of("ACCOUNT","BILL","TRANSACTION")),consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING")));
         String sync=(String)send("/syncs","pre-credit-sync",Map.of("consentIds",ids),202).get("syncId");
         assertEquals("COMPLETED",read("/syncs/"+sync).get("state"));
         var recommend=(Map<?,?>)read("/assets").get("payrollRecommendation");
-        assertNotNull(recommend);assertEquals("P02-B001",recommend.get("salaryAccountRef"));
-        assertEquals("모의회사 P02",recommend.get("employer"));assertEquals(3,((Number)recommend.get("sampleCount")).intValue());
-        var setting=Map.of("salaryAccountRef","P02-B001","livingAccountRef","P02-B001","employer","모의회사 P02",
+        assertNotNull(recommend);assertEquals(expected.account(),recommend.get("salaryAccountRef"));
+        assertEquals(expected.company(),recommend.get("employer"));assertEquals(3,((Number)recommend.get("sampleCount")).intValue());
+        var setting=Map.of("salaryAccountRef",expected.account(),"livingAccountRef",expected.account(),"employer",expected.company(),
                 "payday",day.getDayOfMonth(),"notifications",true,"paydayShiftRule","PREVIOUS_BUSINESS_DAY");
         body(request(put("/api/v1/settings/payroll").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(setting)),jwt,200));
         deposit(date,OPERATOR,409); // 명시적 최초 완료 전
         send("/onboarding/complete","pre-credit-complete",Map.of(),200);
+        if(date.equals("2026-12-07")){
+            String wrong="demo-payroll-"+(expected==P02?"P03":"P02")+"-"+day;
+            deposit(date,wrong,OPERATOR,409);
+            assertEquals(expected.before(),balance(owner));
+            assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
+        }
         var waiting=read("/dashboard");assertNull(waiting.get("currentSalaryId"));
         String old=(String)waiting.get("availableSalaryId");assertNotNull(old);
         var oldSalary=read("/salaries/"+old);assertEquals("ELIGIBLE",oldSalary.get("eligibility"));
         // 같은 고객의 기존 미적용 세션은 새 원천 갱신 때 폐기되어야 한다.
-        UUID oldRun=UUID.fromString((String)send("/runs","pre-credit-old-run",Map.of("salaryId",old,"principalKrw",2800000L),201).get("runId"));
+        long oldMax=((Number)oldSalary.get("selectableMaxKrw")).longValue();
+        assertTrue(oldMax>0);
+        UUID oldRun=UUID.fromString((String)send("/runs","pre-credit-old-run",Map.of("salaryId",old,"principalKrw",oldMax),201).get("runId"));
         long journal=scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner);
         long foreignSources=scalar("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",owner,source);
         long otherBalance=scalar("SELECT sum(balance) FROM bank_account WHERE user_id<>?",owner);
         long oldVersion=scalar("SELECT data_version FROM analysis_session WHERE id=?",oldRun);
-        String ref="demo-payroll-P02-"+day;
         setTime(credited);
         // 실제 원장/조회 갱신이 이뤄진 다음 완료 증빙 단계에서 실패를 주입하여 전체 롤백을 확인한다.
         doThrow(new BusinessException(ErrorCode.SYNC_CONFLICT)).doCallRealMethod().when(setupReceipts)
                 .save(eq(owner),eq("ONBOARDING"),eq("internal-payroll-"+ref),anyString(),anyMap());
         deposit(date,OPERATOR,409);
-        assertEquals(4700000L,balance(owner));
+        assertEquals(expected.before(),balance(owner));
         assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
         assertEquals(journal,scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner));
         assertEquals(oldVersion,scalar("SELECT data_version FROM analysis_session WHERE id=?",oldRun));
@@ -161,12 +190,12 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertNull(read("/dashboard").get("currentSalaryId"));
         var received=body(deposit(date,OPERATOR,200));
         assertEquals(ref,received.get("salaryId"));assertEquals("MATCHED",received.get("state"));
-        assertEquals(2800000L,((Number)received.get("amountKrw")).longValue());
+        assertEquals(expected.amount(),((Number)received.get("amountKrw")).longValue());
         assertTrue(credited.isEqual(OffsetDateTime.parse((String)received.get("creditedAt"))));
-        assertEquals(7500000L,balance(owner));
+        assertEquals(expected.after(),balance(owner));
         assertEquals(106L,scalar("SELECT count(*) FROM bank_transaction"));
-        assertEquals(22L,scalar("SELECT result_count FROM finance_sync WHERE user_id=? AND scope_key='P02:MOCK_AGGREGATED' AND endpoint_code='BANK-004'",owner));
-        assertEquals(16L,scalar("SELECT count(*) FROM finance_sync WHERE user_id=? AND data_as_of=? AND requested_at=?",owner,credited,credited));
+        assertEquals(expected.sourceBefore()+1,scalar("SELECT result_count FROM finance_sync WHERE user_id=? AND scope_key=? AND endpoint_code='BANK-004'",owner,expected.persona()+":MOCK_AGGREGATED"));
+        assertEquals(expected.sourceRows(),scalar("SELECT count(*) FROM finance_sync WHERE user_id=? AND data_as_of=? AND requested_at=?",owner,credited,credited));
         assertEquals(foreignSources,scalar("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",owner,source));
         assertEquals(otherBalance,scalar("SELECT sum(balance) FROM bank_account WHERE user_id<>?",owner));
         assertEquals("BLOCKED",jdbc.queryForObject("SELECT status FROM analysis_session WHERE id=?",String.class,oldRun));
@@ -179,7 +208,7 @@ class DemoPayrollDepositPostgresIntegrationTest {
         setTime(credited.plusSeconds(1));
         assertEquals(received,body(deposit(date,OPERATOR,200)));
         assertEquals(afterJournal,scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner));
-        assertEquals(7500000L,balance(owner));
+        assertEquals(expected.after(),balance(owner));
         assertEquals(1L,scalar("SELECT count(*) FROM payroll_event_receipt"));
         assertTrue(credited.isEqual(jdbc.queryForObject("SELECT trans_at FROM bank_transaction WHERE source_row_key=?",
                 (rs,n)->rs.getObject(1,OffsetDateTime.class),ref)));
@@ -188,13 +217,15 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(ref,read("/dashboard").get("currentSalaryId"));
         assertEquals(ref,read("/dashboard").get("availableSalaryId"));
         var salary=read("/salaries/"+ref);
-        assertEquals("ELIGIBLE",salary.get("eligibility"));assertEquals(2800000L,((Number)salary.get("selectableMaxKrw")).longValue());
+        assertEquals("ELIGIBLE",salary.get("eligibility"));assertEquals(expected.amount(),((Number)salary.get("selectableMaxKrw")).longValue());
         long txn=scalar("SELECT id FROM bank_transaction WHERE source_row_key=?",ref);
-        var prepared=FinancialPreparationProbe.inspect(context,owner,txn,2800000L);
+        var prepared=FinancialPreparationProbe.inspect(context,owner,txn,expected.amount());
         assertNotNull(prepared.fact());
-        assertEquals(1000000L,((Number)((Map<?,?>)prepared.fact().get("facts")).get("mandatory_need_krw")).longValue());
-        assertEquals(1800000L,((Number)prepared.fact().get("discretionary_krw")).longValue());
-        UUID run=UUID.fromString((String)send("/runs","pre-credit-new-run",Map.of("salaryId",ref,"principalKrw",2800000L),201).get("runId"));
+        assertEquals(expected.mandatory(),((Number)((Map<?,?>)prepared.fact().get("facts")).get("mandatory_need_krw")).longValue());
+        assertEquals(expected.discretionary(),((Number)prepared.fact().get("discretionary_krw")).longValue());
+        UUID run=UUID.fromString((String)send("/runs","pre-credit-new-run",Map.of("salaryId",ref,"principalKrw",expected.amount()),201).get("runId"));
+        // 두 번째 고객은 같은 서비스에서 독립 산술과 분석 시작까지 확인한다. P02 전용 후보/적용 시연은 기존대로 유지한다.
+        if(expected==P03){assertNotNull(run);return;}
         var lease=runs.start(owner,run,"pre-credit-start",new AnalysisRunDtos.RunInput(0,1L)).lease();
         FinancialPreparationProbe.publishForSelection(context,runs,lease);
         String path="/runs/"+run;
@@ -206,7 +237,7 @@ class DemoPayrollDepositPostgresIntegrationTest {
                 "expectedPlanVersion",0,"candidateId",candidate,"source","CANDIDATE"),200);
         var applied=read("/dashboard");
         assertEquals(true,applied.get("hasPlan"));assertNull(applied.get("currentSalaryId"));assertNull(applied.get("availableSalaryId"));
-        assertEquals(2800000L,scalar("SELECT principal_amount FROM allocation_plan WHERE user_id=?",owner));
+        assertEquals(expected.amount(),scalar("SELECT principal_amount FROM allocation_plan WHERE user_id=?",owner));
         assertEquals(106L,scalar("SELECT count(*) FROM bank_transaction"));
     }
 }

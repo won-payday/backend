@@ -57,15 +57,18 @@ public class DemoPayrollDepositService {
     public Deposit deposit(LocalDate day,String requestedRef) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
         var plan=pending.resolve(day,requestedRef);
-        var candidates=accounts.findByInstitutionCodeAndSourceAccountKey(
-                SalaryPrincipalService.WOORI_BANK,plan.accountRef());
-        if(candidates.size()!=1)throw conflict();
-        long owner=candidates.getFirst().getUserId();
+        // 고객 잠금 이전에는 JPA 엔티티를 읽지 않아 이전 잔액이 1차 캐시에 남지 않게 한다.
+        var owners=jdbc.query("""
+                SELECT user_id FROM bank_account WHERE institution_code=? AND source_account_key=?
+                """,(rs,n)->rs.getLong(1),SalaryPrincipalService.WOORI_BANK,plan.accountRef());
+        if(owners.size()!=1)throw conflict();
+        long owner=owners.getFirst();
         // 검증 조회가 고객 행 잠금을 획득하고 트랜잭션 끝까지 유지한다.
         var proof=mydata.requireVerifiedSync(owner);
         OffsetDateTime stamp=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         if(stamp==null||!day.equals(stamp.atZoneSameInstant(SalaryPrincipalService.KST).toLocalDate()))
             throw error(ErrorCode.INVALID_INPUT);
+        var evidenceIds=validatedEvidence(proof,plan);
         String ref=plan.depositRef();
         var account=PayrollSettingsService.resolve(accounts.findAllOwnedByUserId(owner),proof,plan.accountRef());
         var bankProof=proof.proofs().get(Scope.BANK_TRANSACTION.key);
@@ -107,7 +110,7 @@ public class DemoPayrollDepositService {
         var ledger=transactions.findAllOwnedByUserId(owner);
         var history=ledger.stream().filter(t->Objects.equals(t.getAccountId(),account.getId())
                     && SalaryPrincipalService.isSalarySource(t))
-                .map(t->t.getSourceRowKey()).sorted().toList();
+                .map(t->t.getSourceRowKey()).filter(Objects::nonNull).sorted().toList();
         if(ledger.stream().anyMatch(t->!t.getTransDate().isBefore(day)||plan.withheldRef().equals(t.getSourceRowKey()))
                 ||!history.equals(plan.priorSalaryRefs())
                 ||!Objects.equals(jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=?",Long.class,owner),0L)
@@ -127,7 +130,7 @@ public class DemoPayrollDepositService {
                 """,account.getId(),syncId,ref,ref,day,stamp,plan.amountKrw(),plan.afterBalanceKrw(),
                 "급여: "+plan.company(),plan.companyToken()));
         // 검증된 합성 조회 세대에 연결된 관측 행만 재발행한다. 실제 외부 조회가 아님.
-        refreshObservations(proof,stamp,day,plan);
+        refreshObservations(proof,stamp,day,plan,evidenceIds);
         var fresh=mydata.refreshAfterMockPayroll(proof,stamp,syncId,ref);
         onboarding.preserveAfterMockPayroll(owner,fresh,ref);
         var salary=salaries.get(owner,ref);
@@ -136,10 +139,23 @@ public class DemoPayrollDepositService {
         return matched(plan,stamp);
     }
 
-    private void refreshObservations(MockMydataService.VerifiedSync proof,OffsetDateTime stamp,LocalDate day,
-            PendingPayrollSource.Pending plan) {
+    private List<Long> validatedEvidence(MockMydataService.VerifiedSync proof,PendingPayrollSource.Pending plan) {
         var ids=proof.proofs().values().stream().flatMap(p->p.evidenceIds().stream()).distinct().sorted().toList();
         if(ids.isEmpty())throw conflict();
+        var args=new ArrayList<Object>();
+        args.add(proof.owner());args.addAll(ids);
+        args.addAll(List.of(plan.sourceScope(),plan.persona()+":MOCK_SAVINGS_HISTORY",
+                proof.sourceAsOf(),proof.sourceAsOf()));
+        var count=jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE user_id=? AND id IN ("
+                +String.join(",",Collections.nCopies(ids.size(),"?"))+") AND scope_key IN (?,?)"
+                +" AND source_system IN ('MOCK_MYDATA','MOCK_WOORI_CARD') AND data_as_of=? AND requested_at=?",
+                Long.class,args.toArray());
+        if(!Objects.equals(count,(long)ids.size()))throw conflict();
+        return ids;
+    }
+
+    private void refreshObservations(MockMydataService.VerifiedSync proof,OffsetDateTime stamp,LocalDate day,
+            PendingPayrollSource.Pending plan,List<Long> ids) {
         String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
         // 기존 원천 지문/건수를 확인한 뒤 증빙 FK가 정확히 속한 합성 행만 새 세대로 투영한다.
         String linked=" AND x.sync_id IN ("+placeholders+") AND EXISTS (SELECT 1 FROM finance_sync f"
