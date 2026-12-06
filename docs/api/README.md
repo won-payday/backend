@@ -136,3 +136,6 @@ P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합�
 API-30 POST /runs/{runId}/apply 및 API-31 DELETE /runs/{runId} 구현. 목표 계약의 요청·응답 유지. 적용 후 영구 planId로 API-24/27 조회하며 승인·실행은 #57/#92 별도. 과거 “제안” 표기는 기준선 이력이다. PR/CI/실제 연동 미확인.
 
 - #91 리뷰 반영: 수정 비교 BLOCKED/FAILED에서도 보존된 원안의 CANDIDATE 적용은 가능하며 PREVIEW는 READY에서만 가능. 독립 의견 작업은 최종 적용을 차단하지 않으며 적용/취소 후 늦은 결과 폐기.
+
+### #23 3차 (12/06)
+API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결, API-25 명시 매칭으로 확인된 부분 지급 잔여, API-26 성공 출금 대조, API-27 실제 DB 견적 만료 확인. 기존 REST 구조·DB·Seed 유지. 상세는 [DASHBOARD_IMPLEMENTATION.md](DASHBOARD_IMPLEMENTATION.md). PR/CI/FE/DEV 검증 및 #57/#92 실제 흐름은 별도.
