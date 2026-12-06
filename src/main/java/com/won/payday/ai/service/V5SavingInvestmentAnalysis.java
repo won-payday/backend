@@ -692,8 +692,36 @@ public class V5SavingInvestmentAnalysis {
         if (interest==null) return List.of();
         var evidence=new LinkedHashSet<>(c.evidence());
         evidence.addAll(strings(item.get("evidence_refs")));
-        return maturityEffects(interest,refs.day(s.maturityDate()),integer(prepared.context().get("comparison_end_day")),
-                List.copyOf(evidence)).effects();
+        var effects=new ArrayList<>(maturityEffects(interest,refs.day(s.maturityDate()),integer(prepared.context().get("comparison_end_day")),
+                List.copyOf(evidence)).effects());
+        // 기존 S13의 11회 인정 모의 비교기를 재사용한다. 계약 전체 우대 차액을 한 회차에만 연결한다.
+        // 여러 미래 회차/복수 우대 조건이면 합산 또는 중복 표시하지 않는다.
+        if (c.freeProduct() && data.plannedCashflows().stream().filter(other->Objects.equals(other.savingsContractId(),s.id())
+                && !"CANCELLED".equals(other.status()) && !"PAID".equals(other.status())).count()==1
+                && Objects.equals(f.amount(),s.plannedMonthlyAmount())
+                && !s.maturityDate().isBefore(s.subscribedAt().plusMonths(12))) {
+            var benefits=data.savingsBenefits().stream().filter(v->Objects.equals(v.termsId(),s.appliedTermsId())
+                    && "AUTO_TRANSFER_11".equals(v.conditionCode()) && Boolean.TRUE.equals(v.maturityRequired())
+                    && v.thresholdCount()!=null && v.thresholdCount()>0 && rate(v.bonusRate())).toList();
+            if (benefits.size()==1) {
+                var bonus=benefits.getFirst();
+                var progress=data.savingsBenefitProgress().stream().filter(p->Objects.equals(p.contractId(),s.id())
+                        && Objects.equals(p.benefitId(),bonus.id()) && Objects.equals(p.termsId(),s.appliedTermsId())
+                        && "CONDITIONAL".equals(p.status()) && Set.of("MOCK","CUSTOMER_CONFIRMED").contains(Objects.toString(p.sourceType(),""))
+                        && p.evaluatedAt()!=null && !p.evaluatedAt().isAfter(scope.asOf())).toList();
+                if (progress.size()==1 && Objects.equals(progress.getFirst().recognizedCount(),bonus.thresholdCount()-1)
+                        && data.savingsDeposits().stream().filter(d->Objects.equals(d.contractId(),s.id())
+                                && "COMPLETED".equals(d.status()) && "DEPOSIT".equals(d.transactionType())
+                                && "AUTO_TRANSFER".equals(d.transferMethod()) && d.reversalOfId()==null
+                                && d.transactionDate()!=null && !d.transactionDate().isAfter(today)).count()==progress.getFirst().recognizedCount()) {
+                    var deposits=new ArrayList<>(c.deposits());
+                    deposits.add(new SavingInvestmentCalculator.Deposit((String)item.get("obligation_ref"),date,principal,false));
+                    effects.addAll(plannedBonusEffects(progress.getFirst(),date,deposits,s.maturityDate(),s.appliedBaseRate(),
+                            bonus.bonusRate(),c.basis(),refs.day(s.maturityDate()),List.copyOf(evidence)));
+                }
+            }
+        }
+        return List.copyOf(effects);
     }
 
     private Map<String,Object> postDepositScore(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,
