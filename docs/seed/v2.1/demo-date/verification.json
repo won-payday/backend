@@ -1,13 +1,13 @@
 {
-  "sourceCommit": "8f83088374e38d7fd572d1b78350f705e1bfe348",
+  "sourceCommit": "561f77e0740cb02e9df52f789d7ff9a0b7ac7fa8",
   "sourceBlobs": [
     {
       "path": "docs/seed/v2.1/customer/customer_seed.json",
-      "sha": "28e3fddd529ae178b10db05a4b27000b8f0918f9"
+      "sha": "58032f2f1548a4c34491322a2f8beb93ebfb62c9"
     },
     {
       "path": "docs/seed/v2.1/customer/seed_customers.sql",
-      "sha": "88326c225e0391d8be6d572a0a4229e79752667b"
+      "sha": "e2646eb1e964d109fa92b1dd1fb38e846f6b51d7"
     },
     {
       "path": "src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json",
@@ -459,5 +459,7 @@
       "rewrittenRows": 518,
       "rewrittenFields": 981
     }
-  ]
+  ],
+  "previousFinancialBaseline": "8f83088374e38d7fd572d1b78350f705e1bfe348",
+  "displayOnlyRevision": "2026-12-06 #123; only synthetic account labels, masked number and salary memo display changed; existing dated financial reports retained, reproduction subject to CI."
 }
