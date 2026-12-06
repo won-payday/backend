@@ -249,6 +249,25 @@ class V5WireContractTest {
         assertThrows(BusinessException.class, () -> guard.validateResponse("analyze",response,null,Set.of("e1")));
     }
 
+    @Test @DisplayName("공통 완료 확인은 현재 요청과 검증된 서버 사실에만 결합하며 다른 단계와 임의 필드를 거절")
+    void factPackAckRequiresCurrentRequestAndAuthoritativeFacts() throws Exception {
+        var facts = obj(fixture("wire-fact-pack-response.json").get("payload"));
+        var ack = Map.<String,Object>of("type","FACT_PACK_ACK","payload",Map.of("request_id","req-current"));
+        var accepted = guard.validateFactPackAck(ack,"req-current",facts,Set.of("e1"));
+        assertEquals(facts,accepted);
+        assertNotSame(facts,accepted);
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-stale",facts,Set.of("e1")));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-current",null,Set.of("e1")));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-current",facts,Set.of()));
+        assertThrows(BusinessException.class,()->guard.validateResponse("prepare",ack,null,Set.of("e1")));
+        var extra = Map.<String,Object>of("type","FACT_PACK_ACK","payload",
+                Map.of("request_id","req-current","allocation_budget_krw",1));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(extra,"req-current",facts,Set.of("e1")));
+        var forecasts = objects(facts.get("forecasts"));
+        forecasts.get(0).put("scenario_id",forecasts.get(1).get("scenario_id"));
+        assertThrows(BusinessException.class,()->guard.validateFactPackAck(ack,"req-current",facts,Set.of("e1")));
+    }
+
     @Test @DisplayName("절사·중도해지·위험등급·주문 상태 입력과 분류표 버전")
     void inputPolicies() throws Exception {
         var input = fixture("analyze-input.json"); input.put("server_fact_pack",null);

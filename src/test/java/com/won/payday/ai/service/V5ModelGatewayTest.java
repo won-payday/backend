@@ -98,6 +98,65 @@ class V5ModelGatewayTest {
         assertEquals(result.requestId(), schema.readObject(captured.getValue()).get("request_id"));
     }
 
+    private Map<String,Object> shape(String name) throws Exception {
+        return schema.readObject(new org.springframework.core.io.ClassPathResource(
+                "fixtures/ai/personas-v5/shape/"+name).getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    @DisplayName("실제 가드의 짧은 완료 응답을 현재 요청에 결합해 기존 내부 FACT_PACK으로 정규화")
+    void commonAckNormalizesWithoutEchoingFinancialData() throws Exception {
+        registered();
+        var input = shape("analyze-input.json");
+        @SuppressWarnings("unchecked")
+        var facts = (Map<String,Object>)shape("wire-fact-pack-response.json").get("payload");
+        input.put("server_fact_pack",facts);
+        var real = new V5ModelGateway(registry,schema,new V5WireGuard(schema),client);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        when(client.generate(anyString(),anyString())).thenAnswer(invocation -> {
+            var envelope = schema.readObject(invocation.getArgument(1));
+            String id = (String)envelope.get("request_id");
+            // 첫 호출은 유효한 JSON이라도 현재 요청 ID와 다르므로 거절해야 한다.
+            var ack = Map.of("type","FACT_PACK_ACK","payload",Map.of("request_id",
+                    calls.getAndIncrement()==0?"stale-request":id));
+            return new LlmResult(schema.writeJson(ack),null,null,null,1,LlmResult.FinishReason.STOP);
+        });
+        var result = real.invoke("common.analyze","shape-run",1,input,Set.of("e1"));
+        assertEquals(Map.of("type","FACT_PACK","payload",facts),result.response());
+        assertNotSame(facts,result.response().get("payload"));
+        verify(client,times(2)).generate(anyString(),anyString());
+    }
+
+    @Test
+    @DisplayName("서버 확정 사실이 없으면 완료 응답을 수락하지 않고 기존 오류로 종료")
+    void commonAckWithoutFactsFailsClosed() throws Exception {
+        registered();
+        var input = shape("analyze-input.json");
+        input.put("server_fact_pack",null);
+        when(client.generate(anyString(),anyString())).thenAnswer(invocation ->
+                new LlmResult(schema.writeJson(Map.of("type","FACT_PACK_ACK","payload",
+                        Map.of("request_id",schema.readObject(invocation.getArgument(1)).get("request_id")))),
+                        null,null,null,1,LlmResult.FinishReason.STOP));
+        var real = new V5ModelGateway(registry,schema,new V5WireGuard(schema),client);
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,
+                ()->real.invoke("common.analyze","shape-run",1,input,Set.of("e1"))).getErrorCode());
+        verify(client,times(2)).generate(anyString(),anyString());
+    }
+
+    @Test
+    @DisplayName("종료 사유가 길이 제한이면 유효해 보이는 JSON도 수락하지 않는다")
+    void incompleteFinishIsRetriedWithoutTrustingPartialJson() {
+        registered();
+        String content="{\"type\":\"BLOCKED\",\"payload\":{}}";
+        when(client.generate(anyString(),anyString()))
+                .thenReturn(new LlmResult(content,null,null,null,1,LlmResult.FinishReason.LENGTH))
+                .thenReturn(new LlmResult(content,null,null,null,1,LlmResult.FinishReason.FILTERED));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,
+                ()->gateway.invoke("common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+        verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+        verify(client,times(2)).generate(anyString(),anyString());
+    }
+
     @Test
     @DisplayName("서버 교정 안내만 PREPARE 시스템 프롬프트에 붙이고 wire payload는 변경하지 않는다")
     void planCorrectionUsesOnlyTrustedHint() {

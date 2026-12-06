@@ -49,20 +49,23 @@ public class OpenAiLlmClient implements LlmClient {
         String content = response == null || response.getResult() == null
                 || response.getResult().getOutput() == null
                 ? null : response.getResult().getOutput().getText();
+        var generation = response == null ? null : response.getResult();
+        var metadata = generation == null ? null : generation.getMetadata();
+        var finishReason = LlmResult.FinishReason.fromProvider(metadata == null ? null : metadata.getFinishReason());
         if (content == null || content.isBlank()) {
-            log.warn("AI 모델 빈 응답");
+            log.warn("AI 모델 빈 응답: finishReason={}",finishReason);
             throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
         }
 
         Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
         if (usage == null || usage instanceof EmptyUsage) {
-            return new LlmResult(content, null, null, null, elapsedMillis);
+            return new LlmResult(content, null, null, null, elapsedMillis,finishReason);
         }
         Integer promptTokens = usage.getPromptTokens();
         Integer completionTokens = usage.getCompletionTokens();
         Integer totalTokens = promptTokens == null || completionTokens == null
                 ? null : usage.getTotalTokens();
-        return new LlmResult(content, promptTokens, completionTokens, totalTokens, elapsedMillis);
+        return new LlmResult(content, promptTokens, completionTokens, totalTokens, elapsedMillis,finishReason);
     }
 
     private void logFailure(RuntimeException exception) {

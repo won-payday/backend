@@ -49,6 +49,7 @@ class OpenAiLlmClientTest {
         when(usage.getCompletionTokens()).thenReturn(3);
         when(usage.getTotalTokens()).thenReturn(15);
         when(response.getMetadata().getUsage()).thenReturn(usage);
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("stop");
         when(call.chatResponse()).thenReturn(response);
 
         LlmResult result = llm.generate("system {example}", "{\"input\":1}");
@@ -56,12 +57,29 @@ class OpenAiLlmClientTest {
         assertEquals(12, result.promptTokens());
         assertEquals(3, result.completionTokens());
         assertEquals(15, result.totalTokens());
+        assertEquals(LlmResult.FinishReason.STOP,result.finishReason());
         assertTrue(result.elapsedMillis() >= 0);
         assertFalse(result.toString().contains("OK"));
         verify(request).templateRenderer(any(NoOpTemplateRenderer.class));
         verify(request).system("system {example}");
         verify(request).user("{\"input\":1}");
         verify(call, times(1)).chatResponse();
+    }
+
+    @Test
+    @DisplayName("공급자 종료 사유는 고정 분류만 보존하고 임의 문자열을 로그에 노출하지 않는다")
+    void safeFinishReason(CapturedOutput output) {
+        var response = responseWith("OK");
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("MAX_TOKENS");
+        when(call.chatResponse()).thenReturn(response);
+        assertEquals(LlmResult.FinishReason.LENGTH,llm.generate("system","input").finishReason());
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("synthetic-private-reason");
+        var result = llm.generate("system","input");
+        assertEquals(LlmResult.FinishReason.OTHER,result.finishReason());
+        assertFalse(result.toString().contains("synthetic-private-reason"));
+        assertFalse(output.toString().contains("synthetic-private-reason"));
+        assertEquals(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.fromProvider("content_filter"));
+        assertEquals(LlmResult.FinishReason.UNKNOWN,LlmResult.FinishReason.fromProvider(null));
     }
 
     @Test

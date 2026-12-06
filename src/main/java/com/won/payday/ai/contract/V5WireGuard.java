@@ -199,6 +199,20 @@ public class V5WireGuard {
         return schema.readObject(schema.writeJson(serverFacts));
     }
 
+    /**
+     * ANALYZE 완료 확인은 현재 서버 요청 ID에만 유효하다.
+     * 금융 자료나 승인 권한을 모델 응답으로부터 생성하지 않고, 기존 FACT_PACK 검증을
+     * 서버 원본 자체에 적용하여 스키마·근거·옵션 범위·중복 ID 검증과 독립 복사를 유지한다.
+     */
+    public Map<String,Object> validateFactPackAck(Map<String,Object> response, String requestId,
+                                                  Map<String,Object> serverFacts, Set<String> allowedEvidence) {
+        validateResponse("analyze",response,null,allowedEvidence);
+        require("FACT_PACK_ACK".equals(response.get("type")) && requestId != null && !requestId.isBlank()
+                && requestId.equals(object(response.get("payload")).get("request_id")), "공통 완료 확인 요청 불일치");
+        require(serverFacts != null,"서버 공통 자료 미확정");
+        return validateFactPack(Map.of("type","FACT_PACK","payload",serverFacts),serverFacts,allowedEvidence);
+    }
+
     /** 공통·개인 옵션의 교차 필드 규칙. 두 계약 가드에서 동일하게 적용한다. */
     static void validateOptionRanges(Map<String,Object> facts) {
         for (Object raw : (List<?>)facts.get("options")) {

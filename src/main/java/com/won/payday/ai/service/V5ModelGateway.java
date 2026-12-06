@@ -8,6 +8,7 @@ import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
@@ -24,8 +25,10 @@ import java.util.UUID;
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class V5ModelGateway {
     private static final Set<String> MEETING = Set.of("open", "challenge", "reply");
+    private enum Rejection { INCOMPLETE_FINISH, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING }
     // 서버 고정 안내만 추가한다. 이전 모델 응답/실패한 항목/고객 원문은 재전송하지 않는다.
     static final String PLAN_CORRECTION = """
 
@@ -96,6 +99,11 @@ public class V5ModelGateway {
         request.put("payload", payload);
         try {
             guard.validateRequestAgainstSession(key, request, runId, dataVersion, payload);
+            if ("analyze".equals(stage) && payload.get("server_fact_pack") != null) {
+                // 서버 투영 자체가 잘못된 경우 모델 요청/교정으로 숨기지 않는다.
+                var serverFacts = object(payload.get("server_fact_pack"));
+                guard.validateFactPack(Map.of("type","FACT_PACK","payload",serverFacts),serverFacts,evidence);
+            }
         } catch (BusinessException e) {
             if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
             throw new IllegalStateException("서버 AI 요청 계약 검증 실패");
@@ -132,16 +140,32 @@ public class V5ModelGateway {
                 if (attempt == 1) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
                 continue;
             }
+            Rejection rejection = Rejection.INCOMPLETE_FINISH;
             try {
+                if (result.finishReason() == LlmResult.FinishReason.LENGTH
+                        || result.finishReason() == LlmResult.FinishReason.FILTERED)
+                    throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 종료 상태 오류");
+                rejection = Rejection.JSON_PARSE;
                 var response = schema.readObject(result.content());
+                rejection = Rejection.RESPONSE_CONTRACT;
                 // ANALYZE/PREPARE의 CALC는 재개 경계에서 형식·연산·대상·근거를 함께 검증한다.
                 // 잘못된 CALC도 안전한 REJECTED로 교정할 수 있도록 여기서 먼저 소모하지 않는다.
                 boolean calculation = "CALC".equals(response.get("type")) && Set.of("analyze","prepare").contains(stage);
                 if (!calculation) guard.validateResponse(stage, response, expectedSpeechId, evidence);
-                if ("FACT_PACK".equals(response.get("type"))) {
-                    // 설명 수정이 허용된 경우에도 모델이 만든 사실은 사용하지 않는다.
+                if ("FACT_PACK_ACK".equals(response.get("type"))) {
+                    rejection = Rejection.ACK_BINDING;
+                    if (!"common.analyze".equals(key))
+                        throw new BusinessException(ErrorCode.INVALID_INPUT,"공통 완료 확인 단계 오류");
+                    var facts = guard.validateFactPackAck(response,requestId,object(payload.get("server_fact_pack")),evidence);
+                    // 내부 워크플로는 기존 FACT_PACK 형태만 받는다. ACK/모델 원문을 저장하지 않는다.
+                    response = new LinkedHashMap<>(Map.of("type","FACT_PACK","payload",facts));
+                    log.info("AI_FACT_PACK_ACK_ACCEPTED role={} stage={}",role,stage);
+                } else if ("FACT_PACK".equals(response.get("type"))) {
+                    rejection = Rejection.FACT_PACK_MISMATCH;
+                    // 이전 공급자의 전체 응답은 기존 비교 검증을 그대로 적용한다.
                     var facts = guard.validateFactPack(response, object(payload.get("server_fact_pack")), evidence);
                     response = new LinkedHashMap<>(Map.of("type", "FACT_PACK", "payload", facts));
+                    log.info("AI_FACT_PACK_LEGACY_ACCEPTED role={} stage={}",role,stage);
                 } else if ("compare".equals(stage)) {
                     guard.validateCompare(response, evidence, ids((List<?>) payload.get("changes"), "item_ref"),
                             ids((List<?>) object(payload.get("validation")).get("blockers"), "issue_ref"));
@@ -149,6 +173,10 @@ public class V5ModelGateway {
                 return new WireResult(requestId, role, stage, response);
             } catch (BusinessException e) {
                 if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
+                if (e instanceof V5JsonSchemaValidator.ContractViolation) rejection = Rejection.RESPONSE_SCHEMA;
+                // 오류 메시지·JSON 경로·모델 원문·요청 ID·금융 값은 기록하지 않는다.
+                log.warn("AI_RESPONSE_REJECTED role={} stage={} reason={} finishReason={} attempt={}",
+                        role,stage,rejection,result.finishReason(),attempt+1);
                 if (attempt == 1) {
                     // 거절된 JSON, 고객 답변, 공급자 오류 상세는 응답에 포함하지 않는다.
                     throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
