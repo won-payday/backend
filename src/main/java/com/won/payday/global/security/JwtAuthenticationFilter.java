@@ -24,14 +24,22 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final PaydayUserRepository users;
     private final SecurityErrorWriter errors;
     private final byte[] payrollToken;
+    private final byte[] depositToken;
 
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken) {
+        this(tokens, users, errors, payrollToken, "");
+    }
+
+    JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
+                            SecurityErrorWriter errors, String payrollToken, String depositToken) {
         this.tokens = tokens;
         this.users = users;
         this.errors = errors;
         this.payrollToken = payrollToken.matches("[A-Za-z0-9_-]{43,128}")
                 ? payrollToken.getBytes(StandardCharsets.US_ASCII) : new byte[0];
+        this.depositToken = depositToken.matches("[A-Za-z0-9_-]{43,128}") && !depositToken.equals(payrollToken)
+                ? depositToken.getBytes(StandardCharsets.US_ASCII) : new byte[0];
     }
 
     @Override
@@ -60,6 +68,14 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && payrollToken.length > 0 && credential.length() == payrollToken.length
                 && MessageDigest.isEqual(payrollToken, credential.getBytes(StandardCharsets.UTF_8))) {
             authenticate("mock-payroll-bank", "ROLE_MOCK_PAYROLL_BANK");
+            chain.doFilter(request, response);
+            return;
+        }
+        if ("POST".equals(request.getMethod())
+                && request.getRequestURI().equals(request.getContextPath() + SecurityConfig.DEMO_DEPOSIT_PATH)
+                && depositToken.length > 0 && credential.length() == depositToken.length
+                && MessageDigest.isEqual(depositToken, credential.getBytes(StandardCharsets.UTF_8))) {
+            authenticate("mock-payroll-deposit", "ROLE_MOCK_PAYROLL_DEPOSIT");
             chain.doFilter(request, response);
             return;
         }

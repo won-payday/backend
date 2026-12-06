@@ -283,6 +283,18 @@ public class MockMydataService implements MydataOperations {
     @Transactional(propagation=Propagation.MANDATORY)
     public VerifiedSync refreshAfterMockExecution(VerifiedSync previous,OffsetDateTime stamp,
             Map<Long,Integer> increments,String executionRef) {
+        return refreshAfterMockMovement(previous,stamp,increments,executionRef,"execution");
+    }
+
+    /** 별도 승인된 모의 급여 원장의 새 세대만 발행한다. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public VerifiedSync refreshAfterMockPayroll(VerifiedSync previous,OffsetDateTime stamp,
+            long bankSyncId,String depositRef) {
+        return refreshAfterMockMovement(previous,stamp,Map.of(bankSyncId,1),depositRef,"payroll");
+    }
+
+    private VerifiedSync refreshAfterMockMovement(VerifiedSync previous,OffsetDateTime stamp,
+            Map<Long,Integer> increments,String movementRef,String kind) {
         long owner=previous.owner();
         OffsetDateTime now=dbNow();
         if(!stamp.isAfter(previous.sourceAsOf())||stamp.isAfter(now)||increments.isEmpty())throw bad(ErrorCode.SYNC_CONFLICT);
@@ -324,10 +336,11 @@ public class MockMydataService implements MydataOperations {
         }
         UUID ref=UUID.randomUUID(); String syncId="sync_"+ref;
         var snap=new Snapshot(syncId,old.syncId(),old.rootId(),old.consentIds(),fresh);
-        save(owner,SYNC,null,MockSourceReplay.sha256("internal-execution:"+executionRef),
-                fingerprint(List.of("mock-execution-refresh",owner,executionRef,old.syncId(),stamp.toInstant().toString())),
+        save(owner,SYNC,null,MockSourceReplay.sha256("internal-"+kind+":"+movementRef),
+                fingerprint(List.of("mock-"+kind+"-refresh",owner,movementRef,old.syncId(),stamp.toInstant().toString())),
                 ref,snap,stamp);
-        mutations.invalidateSessions(owner);
+        if ("payroll".equals(kind)) mutations.invalidateSessionsAt(owner,stamp);
+        else mutations.invalidateSessions(owner);
         requireCurrent(owner,dbNow(),old.consentIds());
         return verifyComplete(owner,begin(owner,null));
     }

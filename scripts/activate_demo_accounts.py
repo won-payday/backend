@@ -14,7 +14,16 @@ group.add_argument("--review", action="store_true")
 group.add_argument("--dev", action="store_true")
 parser.add_argument("--demo-date", choices=("2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"),
                     help="날짜별 복원 직후 비활성 합성 원천을 명시적으로 검증")
+parser.add_argument("--pre-credit-p02", action="store_true", help="전용 P02 입금 전 초기 자료")
+parser.add_argument("--pre-credit-persona", help="승인된 별도 입금 전 자료 고객 키")
 args = parser.parse_args()
+if args.pre_credit_p02 and args.pre_credit_persona:
+    parser.error("choose one pre-credit variant")
+pre_credit = "P02" if args.pre_credit_p02 else args.pre_credit_persona
+if pre_credit and not args.demo_date:
+    parser.error("pre-credit requires --demo-date")
+if pre_credit and args.dev and os.environ.get("PAYDAY_DEMO_PRE_CREDIT_CONFIRM") != pre_credit + ":" + args.demo_date:
+    raise SystemExit("별도 입금 전 자료 적용 확인값 필요")
 mode = "dev" if args.dev else "review"
 if args.demo_date and mode == "dev" and os.environ.get("PAYDAY_DEMO_SEED_DATE_CONFIRM") != args.demo_date:
     raise SystemExit("시연 날짜를 독립 확인하고 PAYDAY_DEMO_SEED_DATE_CONFIRM을 설정하세요.")
@@ -75,8 +84,8 @@ body = body.replace("current_database() <> 'payday_seed_review'",
                     "current_database() <> " + literal(DB), 1)
 payload = (begin(connection, "activate", mode=mode) + lock_all()
            + (schema_checks(full=True) if full_schema else "")
-           + verify_seed(connection)
-           + (demo_date_checks(args.demo_date) if args.demo_date else "")
+           + verify_seed(connection, pre_credit)
+           + (demo_date_checks(args.demo_date, pre_credit) if args.demo_date else "")
            + body + "\nCOMMIT;\n")
 run_psql(connection, payload)
 print("시연 계정 5개 활성화 완료 (동일 내부 ID 유지).")
