@@ -147,6 +147,12 @@ class DemoPayrollDepositPostgresIntegrationTest {
         deposit(date,null,401);deposit(date,BANK,401);deposit(date,jwt,403);
         deposit("2026-12-06",OPERATOR,400);
         deposit(date,"not-approved-source",OPERATOR,400);
+        // 형식 오류는 DTO 경계에서, 형식이 올바른 미승인 참조는 원천 조회에서 거절한다.
+        for(String malformed:List.of("", " ", "a/b", "a".repeat(129)))
+            deposit(date,malformed,OPERATOR,400);
+        assertEquals(expected.before(),balance(owner));
+        assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
+        assertEquals(0L,scalar("SELECT count(*) FROM payroll_event_receipt"));
         deposit(date,OPERATOR,409);
         assertEquals(expected.before(),balance(owner));
         var ids=List.of(consent("BANK",List.of("ACCOUNT","TRANSACTION","LOAN")),consent("CARD",List.of("ACCOUNT","BILL","TRANSACTION")),consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING")));
