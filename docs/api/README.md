@@ -136,3 +136,5 @@ P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합�
 API-30 POST /runs/{runId}/apply 및 API-31 DELETE /runs/{runId} 구현. 목표 계약의 요청·응답 유지. 적용 후 영구 planId로 API-24/27 조회하며 승인·실행은 #57/#92 별도. 과거 “제안” 표기는 기준선 이력이다. PR/CI/실제 연동 미확인.
 
 - #91 리뷰 반영: 수정 비교 BLOCKED/FAILED에서도 보존된 원안의 CANDIDATE 적용은 가능하며 PREVIEW는 READY에서만 가능. 독립 의견 작업은 최종 적용을 차단하지 않으며 적용/취소 후 늦은 결과 폐기.
+
+- [승인·실행 전 확인 구현 및 검증](APPROVAL_IMPLEMENTATION.md) — #57, API-21/29; 실제 모의 거래 실행은 #92.

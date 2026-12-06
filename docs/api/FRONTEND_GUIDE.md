@@ -963,3 +963,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - API-24/27의 KEEP은 기존 기관 일정 정보이며 수동 실행 버튼을 만들지 않는다. 생활비 사용/잔여 미확인값은 #23까지 null 표시. FE 실연동은 담당자 확인 필요.
 
 - #91 리뷰 반영: 의견 RUNNING만으로 적용을 차단하지 않습니다. 최초 분석/수정 비교 작업이 RUNNING 또는 pending이면 차단합니다. 수정 BLOCKED/FAILED에서는 원안 적용 버튼과 수정안 적용 버튼을 분리하고, PREVIEW는 최신 READY/executable=true/previewId에서만 활성화합니다. 적용·취소 성공 후 해당 runId의 폴링 및 늦은 의견 결과 표시를 중단합니다.
+
+### #57 승인 및 실행 전 확인 (구현 PR)
+- API-21: 최종 적용 후 `POST /plans/{planId}/approvals`에 기존 계약의 `planVersion`, `confirmed:true`, 최신 API-27 견적별 `confirmedQuotes`를 전달한다. 같은 Idempotency-Key/같은 요청은 기존 승인(200), 신규 승인 201이다. 견적 변경/만료 시 최신 상세 조회와 재승인. KEEP 항목은 실행 대상이 아니다.
+- API-29: `POST /plans/{planId}/items/{itemId}/execution-check`에 승인 ID, 현재 계획 버전, 요청 출금액(대출은 원금 별도)을 전달한다. READY의 `checkRef`만 후속 실행 요청에 사용한다. 최대 5분, 견적 만료/일자 경계 이전까지 유효하며 새 확인 발급 시 이전 확인값은 무효화된다. BLOCKED/NEEDS_REVIEW에는 실행 확인값이 없다. 실제 모의 실행은 #92 구현 이후 가능하다. 기존 응답 구조 변경 없음.

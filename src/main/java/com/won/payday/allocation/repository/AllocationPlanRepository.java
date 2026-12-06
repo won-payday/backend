@@ -1,11 +1,13 @@
 package com.won.payday.allocation.repository;
 
 import com.won.payday.allocation.domain.AllocationPlan;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -43,4 +45,8 @@ public interface AllocationPlanRepository extends JpaRepository<AllocationPlan, 
 
     @Query("select e from AllocationPlan e where e.id = :id and e.userId = :userId")
     Optional<AllocationPlan> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from AllocationPlan e where e.id = :id and e.userId = :owner")
+    Optional<AllocationPlan> lockOwnedById(@Param("id") long id,@Param("owner") long owner);
 }

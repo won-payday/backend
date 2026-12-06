@@ -64,6 +64,15 @@ public class ExecutionCheck {
     @Column(name = "expires_at", nullable = false, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime expiresAt;
 
+    public static ExecutionCheck issue(AllocationPlan plan,AllocationItem item,AllocationApproval approval,String tokenHash,
+                                       long amount,String snapshot,OffsetDateTime issued,OffsetDateTime expires) {
+        var check=new ExecutionCheck();
+        check.id=UUID.randomUUID(); check.planId=plan.getId(); check.planVersion=plan.getPlanVersion();
+        check.itemId=item.getId(); check.approvalId=approval.getId(); check.tokenHash=tokenHash;
+        check.requestedAmount=amount; check.checkedSnapshotJson=snapshot; check.issuedAt=issued; check.expiresAt=expires;
+        return check;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
