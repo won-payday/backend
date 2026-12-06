@@ -62,12 +62,21 @@ public class OnboardingService implements OnboardingCompletion {
     @Transactional(propagation=Propagation.MANDATORY)
     public void preserveAfterMockExecution(long owner,boolean previouslyComplete,VerifiedSync fresh,String executionRef) {
         if(!previouslyComplete)return;
+        preserveAfterMockMovement(owner,fresh,executionRef,"execution","MOCK_EXECUTION_REFRESH");
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void preserveAfterMockPayroll(long owner,VerifiedSync fresh,String depositRef) {
+        preserveAfterMockMovement(owner,fresh,depositRef,"payroll","MOCK_PAYROLL_REFRESH");
+    }
+
+    private void preserveAfterMockMovement(long owner,VerifiedSync fresh,String ref,String kind,String event) {
         if(fresh.owner()!=owner||!fresh.equals(mydata.requireVerifiedSync(owner))
                 ||!payroll.ready(owner,fresh)||!expenses.ready(owner,fresh)||!classification.unclear(owner).isEmpty())
             throw new BusinessException(ErrorCode.SYNC_CONFLICT);
         String digest=fingerprint(owner,fresh);
-        receipts.save(owner,"ONBOARDING","internal-execution-"+executionRef,digest,
-                Map.of("completed",true,"syncId",fresh.syncId(),"event","MOCK_EXECUTION_REFRESH"));
+        receipts.save(owner,"ONBOARDING","internal-"+kind+"-"+ref,digest,
+                Map.of("completed",true,"syncId",fresh.syncId(),"event",event));
         if(!receipts.completed(owner,digest))throw new BusinessException(ErrorCode.SYNC_CONFLICT);
     }
 

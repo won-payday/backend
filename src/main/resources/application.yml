@@ -79,3 +79,6 @@ app:
     secret: ${JWT_SECRET:}
   payday:
     mock-payroll-token: ${APP_PAYDAY_MOCK_PAYROLL_TOKEN:}
+    demo-deposit:
+      enabled: ${APP_PAYDAY_DEMO_DEPOSIT_ENABLED:false}
+      token: ${APP_PAYDAY_DEMO_DEPOSIT_TOKEN:}
