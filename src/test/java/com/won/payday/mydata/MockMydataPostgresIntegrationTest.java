@@ -22,6 +22,7 @@ import com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.payday.service.SalaryPrincipalService;
+import com.won.payday.payday.service.CompanyMatchToken;
 import com.won.payday.expense.service.SetupReferences;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
@@ -133,7 +134,7 @@ class MockMydataPostgresIntegrationTest {
         return JSON.readValue(response,Map.class);
     }
     Map<String,Object> payroll(boolean notifications) {
-        return Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","MOCK_EMPLOYER_P01",
+        return Map.of("salaryAccountRef","P01-B001","livingAccountRef","P01-B001","employer","모의회사 P01",
             "payday",25,"notifications",notifications,"paydayShiftRule","PREVIOUS_BUSINESS_DAY");
     }
     Map<?,?> data(Map<?,?> response) { assertEquals(true,response.get("success")); return (Map<?,?>)response.get("data"); }
@@ -329,7 +330,7 @@ class MockMydataPostgresIntegrationTest {
                     """,String.class,c.id());
             // 이전 독립 검산(CALENDAR_DAY)은 그대로 보존한다. 신규 API로 계좌를 저장한 뒤 격리 DB에서만 구정책을 복원한다.
             data(write(c,"/settings/payroll",null,Map.of("salaryAccountRef",account,"livingAccountRef",account,
-                    "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false,
+                    "employer","모의회사 "+persona,"payday",25,"notifications",false,
                     "paydayShiftRule","PREVIOUS_BUSINESS_DAY"),200,false));
             assertEquals(1,jdbc.update("UPDATE payday_setting SET payday_shift_rule='CALENDAR_DAY' WHERE user_id=?",c.id()));
             em.clear();
@@ -410,7 +411,7 @@ class MockMydataPostgresIntegrationTest {
                     WHERE s.user_id=?
                     """,String.class,c.id());
             var input=new java.util.HashMap<String,Object>(Map.of("salaryAccountRef",account,"livingAccountRef",account,
-                    "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false));
+                    "employer","모의회사 "+persona,"payday",25,"notifications",false));
             // 명시 요청과 생략 요청을 모두 실제 API로 검증한다.
             if (!"P01".equals(persona)) input.put("paydayShiftRule","PREVIOUS_BUSINESS_DAY");
             assertEquals("PREVIOUS_BUSINESS_DAY",data(write(c,"/settings/payroll",null,input,200,false)).get("paydayShiftRule"));
@@ -522,7 +523,7 @@ class MockMydataPostgresIntegrationTest {
         String initial=start(c,consents,"maturity-baseline-sync");
         assertEquals("COMPLETED",data(read(c,"/syncs/"+initial,200)).get("state"));
         write(c,"/settings/payroll",null,Map.of("salaryAccountRef","P02-B001","livingAccountRef","P02-B001",
-                "employer","MOCK_EMPLOYER_P02","payday",25,"notifications",false,
+                "employer","모의회사 P02","payday",25,"notifications",false,
                 "paydayShiftRule","PREVIOUS_BUSINESS_DAY"),200,false);
         send(c,"/onboarding/complete","maturity-baseline-onboarding",Map.of(),200);
         var baseline=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
@@ -1545,7 +1546,7 @@ class MockMydataPostgresIntegrationTest {
         String salaryPath = "/salaries/" + salaryId;
         var event = new java.util.HashMap<String, Object>(Map.of(
                 "eventId", "payroll-event-1", "accountRef", salaryAccount.required("key").asText(), "transactionRef", salaryId,
-                "payerLabel", "MOCK_EMPLOYER_P01", "postedAt", "2026-11-25T09:00:00+09:00",
+                "payerLabel", "모의회사 P01", "postedAt", "2026-11-25T09:00:00+09:00",
                 "amountKrw", deposit, "kind", "SALARY"));
         String institution = "Bearer " + MOCK_PAYROLL_TOKEN;
         payrollEvent(p01.token(), event, 403);
@@ -1717,7 +1718,7 @@ class MockMydataPostgresIntegrationTest {
                     WHERE s.user_id=?
                     """,String.class,customer.id());
             write(customer,"/settings/payroll",null,Map.of("salaryAccountRef",account,"livingAccountRef",account,
-                    "employer","MOCK_EMPLOYER_"+persona,"payday",25,"notifications",false,
+                    "employer","모의회사 "+persona,"payday",25,"notifications",false,
                     "paydayShiftRule","PREVIOUS_BUSINESS_DAY"),200,false);
             send(customer,"/onboarding/complete","normal-onboarding",Map.of(),200);
             assertEquals(true,data(read(customer,"/entry",200)).get("completed"),persona);
@@ -1937,7 +1938,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("P01-B001",settings.get("salaryAccountRef"));
         assertEquals(settings.get("salaryAccountRef"),settings.get("livingAccountRef"));
         assertEquals(false,settings.get("notifications"));
-        assertEquals("MOCK_EMPLOYER_P01",jdbc.queryForObject("SELECT company_match_token FROM payday_setting WHERE user_id=?",String.class,p01.id()));
+        assertEquals(CompanyMatchToken.of("모의회사 P01"),jdbc.queryForObject("SELECT company_match_token FROM payday_setting WHERE user_id=?",String.class,p01.id()));
         assertEquals(true,jdbc.queryForObject("SELECT living_account_id=salary_account_id AND salary_notification_enabled=false FROM payday_setting WHERE user_id=?",Boolean.class,p01.id()));
         var unknownShift=new java.util.HashMap<>(payroll(false));
         unknownShift.remove("paydayShiftRule");

@@ -661,7 +661,7 @@
         ],
         "operationId": "getAssets",
         "summary": "계좌·개별 보유 상품·현재 구성 점수",
-        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다. 기존 예적금 조회 정보에 accounts[].maturity(계약 만기일 date, 확인된 지급 예정 금액 amount, 지급 예정일 payoutDate)를 선택적으로 제공. 지급 미확인·재예치·수동 해지는 금액과 지급일 null. 기존 자산 합계와 배분에는 합산하지 않음. 자산 상세에 계약 만기일과 지급 예정일 구분. 지급 예정일 미확인 시 캘린더 예정 수입 생성 금지. 확정된 활성 자동해지 지급일과 0원 초과 지급액만 amount/payoutDate로 제공. 금액 0원 이하·상한 초과, 날짜 오류·미확인·재예치·수동해지는 두 필드 모두 null. 계약 만기일 date는 유지하며 자산·배분 합계 불변.\n\n#123 최초 설정용 payrollRecommendation(선택적 객체 또는 null)을 추가한다. 유효한 본인 조회 원천의 우리은행 활성 원화 입출금계좌·최근 3회 이상 확인 급여를 대상으로 조회 전용 추천. 중복·취소·연결 이체 등 제외, 단일 반복 계좌가 아니면 null. 명목 급여일 후보는 기존 말일/직전 영업일 규칙으로 대조하며 복수·미확인은 null. 회사명은 현재 합성 시연 원천의 명시된 반복 표시만 제공하며 자유 메모/회사 해시 추론 금지. accounts[].isSalaryAccount는 기존 저장 설정의 표시이며 추천값과 별개다. accounts[].maskedNumber는 마스킹된 검증 원천만 ****와 끝 네 자리로 정규화하며 미확인은 null. 표시값은 시연 합성 데이터이며 실제 계좌나 회사가 아니다. 고객이 추천을 확인·수정하고 API-07로 저장한다. 기존 자산 금액/설정 저장/급여 판정 계약 유지.",
+        "description": "고객 소유 금융 자산과 대출. 금융자산+대출 잔액 기준 비중과 순자산은 백엔드 계산. #56 API 변경(값 채움): 기존 응답 필드와 타입은 유지한다. currentScore, classifiedKrw, unclassifiedKrw, excludedKrw, scoreDistribution, scorePolicyVersion은 검증 성공 시 채운다. 분류 자산 0원 또는 조회·기준시각·합계 미확정 시 currentScore=null; 화면은 '구성 지표 확인 중'으로 표시한다. 금액 null과 확인된 0원은 구분한다. 생활비·대출 대기금 등 제외액 및 미분류액 분리. 가정 매수(isExecution=false)는 실제 holdings 및 투자 합계에서 제외한다. 아래 예시는 P01 원천 기반 구성 지표 미확정 상태의 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\nSYNC_CONFLICT(409): 자산을 조회하는 도중 원천이 변경된 경우. 기존 자산 합계를 확정하지 않고 현재 유효한 consentIds 3개와 새 Idempotency-Key로 최초 조회를 접수한 뒤 완료 상태를 확인하고 자산을 다시 조회한다. 기존 예적금 조회 정보에 accounts[].maturity(계약 만기일 date, 확인된 지급 예정 금액 amount, 지급 예정일 payoutDate)를 선택적으로 제공. 지급 미확인·재예치·수동 해지는 금액과 지급일 null. 기존 자산 합계와 배분에는 합산하지 않음. 자산 상세에 계약 만기일과 지급 예정일 구분. 지급 예정일 미확인 시 캘린더 예정 수입 생성 금지. 확정된 활성 자동해지 지급일과 0원 초과 지급액만 amount/payoutDate로 제공. 금액 0원 이하·상한 초과, 날짜 오류·미확인·재예치·수동해지는 두 필드 모두 null. 계약 만기일 date는 유지하며 자산·배분 합계 불변.\n\n#123 최초 설정용 payrollRecommendation(선택적 객체 또는 null)을 추가한다. 유효한 본인 조회 원천의 우리은행 활성 원화 입출금계좌·최근 3회 이상 확인 급여를 대상으로 조회 전용 추천. 중복·취소·연결 이체 등 제외, 단일 반복 계좌가 아니면 null. 명목 급여일 후보는 기존 말일/직전 영업일 규칙으로 대조하며 복수·미확인은 null. 회사명은 동일 반복 급여의 명시적 마스킹 표시와 일반 회사명 정규화 SHA-256 토큰이 모두 일치할 때만 제공한다. 자유 메모나 해시 자체는 노출하지 않는다. 실기관 연동 시 검증된 별도 급여처 표시 필드 필요. accounts[].isSalaryAccount는 기존 저장 설정의 표시이며 추천값과 별개다. accounts[].maskedNumber는 마스킹된 검증 원천만 ****와 끝 네 자리로 정규화하며 미확인은 null. 표시값은 시연 합성 데이터이며 실제 계좌나 회사가 아니다. 고객이 추천을 확인·수정하고 API-07로 저장한다. 기존 자산 금액/설정 저장/급여 판정 계약 유지.",
         "x-api-id": "API-05",
         "x-feature-id": "F04, F05, F06",
         "x-priority": "P0",
@@ -1038,7 +1038,7 @@
               "example": {
                 "salaryAccountRef": "P01-B001",
                 "livingAccountRef": "P01-B001",
-                "employer": "MOCK_EMPLOYER_P01",
+                "employer": "모의회사 P01",
                 "payday": 25,
                 "notifications": false,
                 "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
@@ -1059,7 +1059,7 @@
                   "data": {
                     "salaryAccountRef": "P01-B001",
                     "livingAccountRef": "P01-B001",
-                    "employer": "MOCK_EMPLOYER_P01",
+                    "employer": "모의회사 P01",
                     "payday": 25,
                     "notifications": false,
                     "paydayShiftRule": "PREVIOUS_BUSINESS_DAY"
@@ -10929,7 +10929,7 @@
                 "type": "null"
               }
             ],
-            "description": "반복된 확인 가능 급여처 표시값. 현재 합성 시연 원천의 명시된 급여처만 제공. 없거나 불일치 시 null."
+            "description": "반복된 확인 가능 급여처 표시값. 반복된 명시 마스킹 급여처와 원천 회사 토큰이 모두 일치할 때만 제공. 없거나 불일치 시 null."
           },
           "payday": {
             "anyOf": [

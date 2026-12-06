@@ -2,6 +2,7 @@ package com.won.payday.mydata.service;
 
 import com.won.payday.payday.service.CompanyMatchToken;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,8 @@ class PayrollRecommendationReaderTest {
     private static final String REF="P01-B001", MEMO="급여: 모의회사 P01";
 
     private static PayrollRecommendationReader.Observation row(String ref,String day,String memo) {
-        return new PayrollRecommendationReader.Observation(ref,LocalDate.parse(day),memo);
+        return new PayrollRecommendationReader.Observation(ref,LocalDate.parse(day),memo,
+                CompanyMatchToken.of("모의회사 P01"));
     }
 
     private static List<PayrollRecommendationReader.Observation> original(String memo) {
@@ -57,12 +59,35 @@ class PayrollRecommendationReaderTest {
     }
 
     @Test
+    @DisplayName("임의 계좌와 급여처도 검증 토큰 일치 시 추천, 누락·변조·혼합 시 보류")
+    void employerRequiresMatchingSourceTokenWithoutPersonaBranch() {
+        String label="한빛상사";
+        String token=CompanyMatchToken.of(label);
+        var dates=List.of("2026-08-25","2026-09-23","2026-10-23","2026-11-25");
+        var rows=dates.stream().map(d->new PayrollRecommendationReader.Observation(
+                "account-ref-123",LocalDate.parse(d),"급여: "+label,token)).toList();
+        assertEquals(label,infer(rows,TODAY).employer());
+        assertEquals("account-ref-123",infer(rows,TODAY).salaryAccountRef());
+        var noToken=dates.stream().map(d->new PayrollRecommendationReader.Observation(
+                "account-ref-123",LocalDate.parse(d),"급여: "+label,null)).toList();
+        assertNull(infer(noToken,TODAY).employer());
+        var mismatch=new ArrayList<>(rows);
+        mismatch.set(0,new PayrollRecommendationReader.Observation("account-ref-123",
+                LocalDate.parse(dates.getFirst()),"급여: 다른회사",token));
+        assertNull(infer(mismatch,TODAY).employer());
+        mismatch.set(0,new PayrollRecommendationReader.Observation("account-ref-123",
+                LocalDate.parse(dates.getFirst()),"급여: 다른회사",CompanyMatchToken.of("다른회사")));
+        assertNull(infer(mismatch,TODAY).employer());
+    }
+
+    @Test
     @DisplayName("시연 날짜 재배치에도 동일 달력을 사용하며 말일 복수 후보는 확정하지 않는다")
     void dateVariants() {
         for(int day:List.of(7,8,10)) {
             var months=List.of(9,10,11,12);
             var rows=months.stream().map(month->new PayrollRecommendationReader.Observation(REF,
-                    com.won.payday.payday.service.PayrollCalendar.expectedPayday(java.time.YearMonth.of(2026,month),day).orElseThrow(),MEMO)).toList();
+                    com.won.payday.payday.service.PayrollCalendar.expectedPayday(java.time.YearMonth.of(2026,month),day).orElseThrow(),MEMO,
+                    CompanyMatchToken.of("모의회사 P01"))).toList();
             assertEquals(day,infer(rows,LocalDate.of(2026,12,day)).payday());
         }
         // 30일과 31일이 모두 같은 영업일에 해당하는 세 달.
@@ -78,9 +103,9 @@ class PayrollRecommendationReaderTest {
         assertNull(MockAssetReader.maskedSuffix("123456784821"));
         assertNull(MockAssetReader.maskedSuffix("4821"));
         assertNull(MockAssetReader.maskedSuffix(null));
-        assertEquals("MOCK_EMPLOYER_P01",CompanyMatchToken.of("모의회사 P01","P01"));
-        assertEquals(CompanyMatchToken.of("MOCK_EMPLOYER_P01","PAYDAY"),CompanyMatchToken.of("모의회사 P01","PAYDAY"));
-        assertEquals(CompanyMatchToken.of("MOCK_EMPLOYER_P02","PAYDAY02"),CompanyMatchToken.of("모의회사 P02","PAYDAY02"));
-        assertNotEquals("MOCK_EMPLOYER_P02",CompanyMatchToken.of("모의회사 P02","P01"));
+        assertEquals("company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb",
+                CompanyMatchToken.of("모의회사 P01"));
+        assertEquals(CompanyMatchToken.of("모의회사 P01"),CompanyMatchToken.of("  모의회사   Ｐ０１  "));
+        assertNotEquals(CompanyMatchToken.of("모의회사 P02"),CompanyMatchToken.of("모의회사 P01"));
     }
 }
