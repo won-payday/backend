@@ -1,0 +1,463 @@
+{
+  "sourceCommit": "8f83088374e38d7fd572d1b78350f705e1bfe348",
+  "sourceBlobs": [
+    {
+      "path": "docs/seed/v2.1/customer/customer_seed.json",
+      "sha": "28e3fddd529ae178b10db05a4b27000b8f0918f9"
+    },
+    {
+      "path": "docs/seed/v2.1/customer/seed_customers.sql",
+      "sha": "88326c225e0391d8be6d572a0a4229e79752667b"
+    },
+    {
+      "path": "src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json",
+      "sha": "98ce3fe1c2e409850e413f463a5729a7fbbaf257"
+    },
+    {
+      "path": "src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json",
+      "sha": "fbc212eea08a42a734cc072942f4e14a2455d0c8"
+    },
+    {
+      "path": "src/main/java/com/won/payday/payday/service/PayrollCalendar.java",
+      "sha": "6ba779dcba6b1ac3767a2d562f456643b118455b"
+    }
+  ],
+  "scope": "Static derived synthetic scenarios. Existing independent fixtures are unchanged. Separate Java/PostgreSQL/HTTP/DEV verification required.",
+  "dates": [
+    {
+      "date": "2026-12-07",
+      "sourceAsOf": "2026-12-07T06:00:00+09:00",
+      "nominalPaydayDay": 7,
+      "salaryDates": [
+        "2026-09-07",
+        "2026-10-07",
+        "2026-11-06",
+        "2026-12-07"
+      ],
+      "nextPayday": "2027-01-07",
+      "daysToNext": 31,
+      "scheduled": {
+        "rent": "2026-12-08",
+        "telecom": "2026-12-09",
+        "variableForecast": "2026-12-16",
+        "savingsNominal": "2026-12-17",
+        "savingsProcessing": "2026-12-17",
+        "loan": "2026-12-28",
+        "cardNominal": "2027-01-01",
+        "cardProcessing": "2027-01-04"
+      },
+      "quote": {
+        "asOf": "2026-12-07T06:00:00+09:00",
+        "validUntil": "2026-12-07T23:59:59+09:00",
+        "immediateDate": "2026-12-07",
+        "waitDate": "2026-12-14",
+        "days": 7,
+        "feeReferenceDate": "2025-12-14",
+        "feeTermEnd": "2028-12-14",
+        "immediateFeeKrw": 4916,
+        "immediateDebitKrw": 1004916,
+        "waitingFeeKrw": 0,
+        "waitingInterestKrw": 863,
+        "comparisonDifferenceKrw": 4053,
+        "waitingDebitKrw": 1000000,
+        "waitingHalfDebitKrw": 500000,
+        "p01OptionalBudgetKrw": 1150000,
+        "immediateResidualKrw": 145084,
+        "waitingResidualKrw": 150000
+      },
+      "saving": {
+        "wonMaturity": "2027-05-24",
+        "wonPaidCurrentMonthKrw": 0,
+        "wonCapacityKrw": 500000,
+        "wonDaysToMaturity": 168,
+        "wonAdditional200kGrossInterestKrw": 2945,
+        "freeMaturity": "2027-01-18",
+        "freePlannedInclusiveBaseGrossKrw": 48842,
+        "freePlannedInclusiveBonusGrossKrw": 52749,
+        "freeConditionalBonusIncrementKrw": 3907
+      },
+      "people": [
+        {
+          "id": "P01",
+          "salaryKrw": 3200000,
+          "livingKrw": 1250000,
+          "fixedAndCardKrw": 1050000,
+          "variableForecastKrw": 200000,
+          "debtKrw": 500000,
+          "savingKrw": 300000,
+          "mandatoryKrw": 2050000,
+          "discretionaryKrw": 1150000,
+          "completedVariableKrw": [
+            100000,
+            200000,
+            300000
+          ]
+        },
+        {
+          "id": "P02",
+          "salaryKrw": 2800000,
+          "livingKrw": 1000000,
+          "fixedAndCardKrw": 820000,
+          "variableForecastKrw": 180000,
+          "debtKrw": 0,
+          "savingKrw": 0,
+          "mandatoryKrw": 1000000,
+          "discretionaryKrw": 1800000,
+          "completedVariableKrw": [
+            180000,
+            180000,
+            180000
+          ]
+        },
+        {
+          "id": "P03",
+          "salaryKrw": 2600000,
+          "livingKrw": 1400000,
+          "fixedAndCardKrw": 1250000,
+          "variableForecastKrw": 150000,
+          "debtKrw": 700000,
+          "savingKrw": 0,
+          "mandatoryKrw": 2100000,
+          "discretionaryKrw": 500000,
+          "completedVariableKrw": [
+            150000,
+            150000,
+            150000
+          ]
+        },
+        {
+          "id": "P04",
+          "salaryKrw": 2600000,
+          "livingKrw": 1100000,
+          "fixedAndCardKrw": 920000,
+          "variableForecastKrw": 180000,
+          "debtKrw": 0,
+          "savingKrw": 300000,
+          "mandatoryKrw": 1400000,
+          "discretionaryKrw": 1200000,
+          "completedVariableKrw": [
+            180000,
+            180000,
+            180000
+          ]
+        },
+        {
+          "id": "P05",
+          "salaryKrw": 3000000,
+          "livingKrw": 1200000,
+          "fixedAndCardKrw": 1000000,
+          "variableForecastKrw": 200000,
+          "debtKrw": 0,
+          "savingKrw": 0,
+          "mandatoryKrw": 1200000,
+          "discretionaryKrw": 1800000,
+          "completedVariableKrw": [
+            200000,
+            200000,
+            200000
+          ]
+        }
+      ],
+      "replayCount": 106,
+      "counts": {
+        "customerRows": 527,
+        "financeSync": 78,
+        "quotes": 3
+      },
+      "status": "STATIC_PASS_POSTGRES_HTTP_NOT_RUN",
+      "source": "SYNTHETIC_MOCK",
+      "rewrittenRows": 518,
+      "rewrittenFields": 983
+    },
+    {
+      "date": "2026-12-08",
+      "sourceAsOf": "2026-12-08T06:00:00+09:00",
+      "nominalPaydayDay": 8,
+      "salaryDates": [
+        "2026-09-08",
+        "2026-10-08",
+        "2026-11-06",
+        "2026-12-08"
+      ],
+      "nextPayday": "2027-01-08",
+      "daysToNext": 31,
+      "scheduled": {
+        "rent": "2026-12-09",
+        "telecom": "2026-12-10",
+        "variableForecast": "2026-12-17",
+        "savingsNominal": "2026-12-18",
+        "savingsProcessing": "2026-12-18",
+        "loan": "2026-12-28",
+        "cardNominal": "2027-01-02",
+        "cardProcessing": "2027-01-04"
+      },
+      "quote": {
+        "asOf": "2026-12-08T06:00:00+09:00",
+        "validUntil": "2026-12-08T23:59:59+09:00",
+        "immediateDate": "2026-12-08",
+        "waitDate": "2026-12-14",
+        "days": 6,
+        "feeReferenceDate": "2025-12-14",
+        "feeTermEnd": "2028-12-14",
+        "immediateFeeKrw": 4909,
+        "immediateDebitKrw": 1004909,
+        "waitingFeeKrw": 0,
+        "waitingInterestKrw": 740,
+        "comparisonDifferenceKrw": 4169,
+        "waitingDebitKrw": 1000000,
+        "waitingHalfDebitKrw": 500000,
+        "p01OptionalBudgetKrw": 1150000,
+        "immediateResidualKrw": 145091,
+        "waitingResidualKrw": 150000
+      },
+      "saving": {
+        "wonMaturity": "2027-05-25",
+        "wonPaidCurrentMonthKrw": 0,
+        "wonCapacityKrw": 500000,
+        "wonDaysToMaturity": 168,
+        "wonAdditional200kGrossInterestKrw": 2945,
+        "freeMaturity": "2027-01-19",
+        "freePlannedInclusiveBaseGrossKrw": 48842,
+        "freePlannedInclusiveBonusGrossKrw": 52749,
+        "freeConditionalBonusIncrementKrw": 3907
+      },
+      "people": [
+        {
+          "id": "P01",
+          "salaryKrw": 3200000,
+          "livingKrw": 1250000,
+          "fixedAndCardKrw": 1050000,
+          "variableForecastKrw": 200000,
+          "debtKrw": 500000,
+          "savingKrw": 300000,
+          "mandatoryKrw": 2050000,
+          "discretionaryKrw": 1150000,
+          "completedVariableKrw": [
+            100000,
+            200000,
+            300000
+          ]
+        },
+        {
+          "id": "P02",
+          "salaryKrw": 2800000,
+          "livingKrw": 1000000,
+          "fixedAndCardKrw": 820000,
+          "variableForecastKrw": 180000,
+          "debtKrw": 0,
+          "savingKrw": 0,
+          "mandatoryKrw": 1000000,
+          "discretionaryKrw": 1800000,
+          "completedVariableKrw": [
+            180000,
+            180000,
+            180000
+          ]
+        },
+        {
+          "id": "P03",
+          "salaryKrw": 2600000,
+          "livingKrw": 1400000,
+          "fixedAndCardKrw": 1250000,
+          "variableForecastKrw": 150000,
+          "debtKrw": 700000,
+          "savingKrw": 0,
+          "mandatoryKrw": 2100000,
+          "discretionaryKrw": 500000,
+          "completedVariableKrw": [
+            150000,
+            150000,
+            150000
+          ]
+        },
+        {
+          "id": "P04",
+          "salaryKrw": 2600000,
+          "livingKrw": 1100000,
+          "fixedAndCardKrw": 920000,
+          "variableForecastKrw": 180000,
+          "debtKrw": 0,
+          "savingKrw": 300000,
+          "mandatoryKrw": 1400000,
+          "discretionaryKrw": 1200000,
+          "completedVariableKrw": [
+            180000,
+            180000,
+            180000
+          ]
+        },
+        {
+          "id": "P05",
+          "salaryKrw": 3000000,
+          "livingKrw": 1200000,
+          "fixedAndCardKrw": 1000000,
+          "variableForecastKrw": 200000,
+          "debtKrw": 0,
+          "savingKrw": 0,
+          "mandatoryKrw": 1200000,
+          "discretionaryKrw": 1800000,
+          "completedVariableKrw": [
+            200000,
+            200000,
+            200000
+          ]
+        }
+      ],
+      "replayCount": 106,
+      "counts": {
+        "customerRows": 527,
+        "financeSync": 78,
+        "quotes": 3
+      },
+      "status": "STATIC_PASS_POSTGRES_HTTP_NOT_RUN",
+      "source": "SYNTHETIC_MOCK",
+      "rewrittenRows": 518,
+      "rewrittenFields": 981
+    },
+    {
+      "date": "2026-12-10",
+      "sourceAsOf": "2026-12-10T06:00:00+09:00",
+      "nominalPaydayDay": 10,
+      "salaryDates": [
+        "2026-09-10",
+        "2026-10-08",
+        "2026-11-10",
+        "2026-12-10"
+      ],
+      "nextPayday": "2027-01-08",
+      "daysToNext": 29,
+      "scheduled": {
+        "rent": "2026-12-11",
+        "telecom": "2026-12-12",
+        "variableForecast": "2026-12-19",
+        "savingsNominal": "2026-12-20",
+        "savingsProcessing": "2026-12-21",
+        "loan": "2026-12-30",
+        "cardNominal": "2027-01-04",
+        "cardProcessing": "2027-01-04"
+      },
+      "quote": {
+        "asOf": "2026-12-10T06:00:00+09:00",
+        "validUntil": "2026-12-10T23:59:59+09:00",
+        "immediateDate": "2026-12-10",
+        "waitDate": "2026-12-16",
+        "days": 6,
+        "feeReferenceDate": "2025-12-16",
+        "feeTermEnd": "2028-12-16",
+        "immediateFeeKrw": 4909,
+        "immediateDebitKrw": 1004909,
+        "waitingFeeKrw": 0,
+        "waitingInterestKrw": 740,
+        "comparisonDifferenceKrw": 4169,
+        "waitingDebitKrw": 1000000,
+        "waitingHalfDebitKrw": 500000,
+        "p01OptionalBudgetKrw": 1150000,
+        "immediateResidualKrw": 145091,
+        "waitingResidualKrw": 150000
+      },
+      "saving": {
+        "wonMaturity": "2027-05-27",
+        "wonPaidCurrentMonthKrw": 0,
+        "wonCapacityKrw": 500000,
+        "wonDaysToMaturity": 168,
+        "wonAdditional200kGrossInterestKrw": 2945,
+        "freeMaturity": "2027-01-21",
+        "freePlannedInclusiveBaseGrossKrw": 48821,
+        "freePlannedInclusiveBonusGrossKrw": 52727,
+        "freeConditionalBonusIncrementKrw": 3906
+      },
+      "people": [
+        {
+          "id": "P01",
+          "salaryKrw": 3200000,
+          "livingKrw": 1250000,
+          "fixedAndCardKrw": 1050000,
+          "variableForecastKrw": 200000,
+          "debtKrw": 500000,
+          "savingKrw": 300000,
+          "mandatoryKrw": 2050000,
+          "discretionaryKrw": 1150000,
+          "completedVariableKrw": [
+            100000,
+            200000,
+            300000
+          ]
+        },
+        {
+          "id": "P02",
+          "salaryKrw": 2800000,
+          "livingKrw": 1000000,
+          "fixedAndCardKrw": 820000,
+          "variableForecastKrw": 180000,
+          "debtKrw": 0,
+          "savingKrw": 0,
+          "mandatoryKrw": 1000000,
+          "discretionaryKrw": 1800000,
+          "completedVariableKrw": [
+            180000,
+            180000,
+            180000
+          ]
+        },
+        {
+          "id": "P03",
+          "salaryKrw": 2600000,
+          "livingKrw": 1400000,
+          "fixedAndCardKrw": 1250000,
+          "variableForecastKrw": 150000,
+          "debtKrw": 700000,
+          "savingKrw": 0,
+          "mandatoryKrw": 2100000,
+          "discretionaryKrw": 500000,
+          "completedVariableKrw": [
+            150000,
+            150000,
+            150000
+          ]
+        },
+        {
+          "id": "P04",
+          "salaryKrw": 2600000,
+          "livingKrw": 1100000,
+          "fixedAndCardKrw": 920000,
+          "variableForecastKrw": 180000,
+          "debtKrw": 0,
+          "savingKrw": 300000,
+          "mandatoryKrw": 1400000,
+          "discretionaryKrw": 1200000,
+          "completedVariableKrw": [
+            180000,
+            180000,
+            180000
+          ]
+        },
+        {
+          "id": "P05",
+          "salaryKrw": 3000000,
+          "livingKrw": 1200000,
+          "fixedAndCardKrw": 1000000,
+          "variableForecastKrw": 200000,
+          "debtKrw": 0,
+          "savingKrw": 0,
+          "mandatoryKrw": 1200000,
+          "discretionaryKrw": 1800000,
+          "completedVariableKrw": [
+            200000,
+            200000,
+            200000
+          ]
+        }
+      ],
+      "replayCount": 106,
+      "counts": {
+        "customerRows": 527,
+        "financeSync": 78,
+        "quotes": 3
+      },
+      "status": "STATIC_PASS_POSTGRES_HTTP_NOT_RUN",
+      "source": "SYNTHETIC_MOCK",
+      "rewrittenRows": 518,
+      "rewrittenFields": 981
+    }
+  ]
+}
