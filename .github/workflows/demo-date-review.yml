@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/project_demo_date_v21.mjs'
       - 'scripts/dev_seed_v21.py'
+      - 'scripts/activate_demo_account.py'
+      - 'scripts/activate_demo_accounts.py'
       - 'docs/seed/v2.1/demo-date/**'
       - 'docs/seed/v2.1/customer/**'
       - 'docs/seed/v1/**'
@@ -161,6 +163,48 @@ jobs:
           python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
           fingerprint > "$RUNNER_TEMP/demo-final.txt"
           cmp "$RUNNER_TEMP/demo-before.txt" "$RUNNER_TEMP/demo-final.txt"
+          # Exercise the exact operator activation scripts against the dated restored seed,
+          # with fresh ephemeral hashes, a wrong-date guard, and no secrets in the artifact.
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
+          ids="$(psql -X -w -Atc "SELECT string_agg(id::text, ',' ORDER BY email) FROM users")"
+          export PAYDAY_DEMO_DB_CONFIRM=payday_seed_review
+          for persona in P01 P02 P03 P04 P05; do
+            export "PAYDAY_DEMO_PASSWORD_HASH_$persona=$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
+          done
+          wrong_date=2026-12-07
+          if [ "$DEMO_DATE" = "$wrong_date" ]; then wrong_date=2026-12-08; fi
+          export PAYDAY_DEMO_PASSWORD_HASH="$PAYDAY_DEMO_PASSWORD_HASH_P01"
+          if python3 scripts/activate_demo_account.py --review --demo-date "$wrong_date"; then
+            echo 'Unexpected single-account activation on wrong date'; exit 1
+          fi
+          if python3 scripts/activate_demo_accounts.py --review --demo-date "$wrong_date"; then
+            echo 'Unexpected five-account activation on wrong date'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 5
+          python3 scripts/activate_demo_account.py --review --demo-date "$DEMO_DATE"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id='PAYDAY' AND email='p01@example.invalid'")" = 1
+          if python3 scripts/activate_demo_account.py --review --demo-date "$DEMO_DATE"; then
+            echo 'Unexpected repeated single-account activation'; exit 1
+          fi
+          # Restore only the isolated CI service, never a shared database.
+          docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE"
+          test "$(psql -X -w -Atc "SELECT string_agg(id::text, ',' ORDER BY email) FROM users")" = "$ids"
+          for persona in P01 P02 P03 P04 P05; do
+            login=PAYDAY
+            if [ "$persona" != P01 ]; then login="PAYDAY${persona#P}"; fi
+            hash_var="PAYDAY_DEMO_PASSWORD_HASH_$persona"
+            test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='$login' AND email=lower('$persona') || '@example.invalid'")" = "${!hash_var}"
+          done
+          if python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE"; then
+            echo 'Unexpected repeated five-account activation'; exit 1
+          fi
+          unset PAYDAY_DEMO_PASSWORD_HASH PAYDAY_DEMO_PASSWORD_HASH_P01 PAYDAY_DEMO_PASSWORD_HASH_P02 PAYDAY_DEMO_PASSWORD_HASH_P03 PAYDAY_DEMO_PASSWORD_HASH_P04 PAYDAY_DEMO_PASSWORD_HASH_P05
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'
+          docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          fingerprint > "$RUNNER_TEMP/demo-after-activation.txt"
+          cmp "$RUNNER_TEMP/demo-before.txt" "$RUNNER_TEMP/demo-after-activation.txt"
           cd "$RUNNER_TEMP/demo-archive"
           sha256sum "payday-demo-$DEMO_DATE.dump" > SHA256SUMS
           printf 'tested_commit=%s\npr_head=%s\n' "$GITHUB_SHA" "$PR_HEAD_SHA" > COMMIT_SHA
