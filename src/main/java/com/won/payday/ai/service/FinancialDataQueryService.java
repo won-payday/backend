@@ -107,6 +107,15 @@ public class FinancialDataQueryService {
         return readSnapshot(proof.owner(), proof.sourceAsOf(), observedAt);
     }
 
+    /** 분석 전용 가드. 원천 기준일, 자산 조회 및 과거 독립 계산의 재현 시각은 변경하지 않는다. */
+    void requireFreshAnalysisQuotes(VerifiedSync proof) {
+        if (proof == null || proof.owner() <= 0 || proof.sourceAsOf() == null)
+            throw new BusinessException(ErrorCode.SYNC_CONFLICT);
+        OffsetDateTime observedAt = jdbc.queryForObject("SELECT clock_timestamp()",
+                (rs, n) -> rs.getObject(1, OffsetDateTime.class));
+        AnalysisQuoteFreshness.requireFresh(jdbc, proof.owner(), proof.sourceAsOf(), observedAt);
+    }
+
     private FinancialSnapshot readSnapshot(long userId, OffsetDateTime dataAsOf, OffsetDateTime observedAt) {
         if (userId <= 0 || dataAsOf == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
         if (!users.existsById(userId)) throw new BusinessException(ErrorCode.NOT_FOUND);
