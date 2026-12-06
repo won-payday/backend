@@ -29,6 +29,8 @@ public final class V5References {
     private final OffsetDateTime dataAsOf;
     private final Map<Source,String> refs = new LinkedHashMap<>();
     private final Map<String,Map<String,Object>> evidence = new LinkedHashMap<>();
+    // 실제 관측 시각에도 유효했던 모의 견적의 비공개 만료 증빙. wire/REST에 전달하지 않는다.
+    private final Map<String,OffsetDateTime> liveQuoteDeadlines = new LinkedHashMap<>();
 
     public V5References(long userId, UUID runId, long version, OffsetDateTime dataAsOf) {
         if (userId <= 0 || version <= 0 || runId == null || dataAsOf == null) invalid();
@@ -91,11 +93,18 @@ public final class V5References {
     public synchronized List<Map<String,Object>> evidenceRows() { return List.copyOf(evidence.values()); }
     public synchronized Set<String> evidenceIds() { return Set.copyOf(evidence.keySet()); }
 
+    synchronized void liveQuote(String ref, OffsetDateTime deadline) {
+        if (deadline == null || !refsOf("quote").contains(ref) || !deadline.isAfter(dataAsOf)) invalid();
+        var previous = liveQuoteDeadlines.putIfAbsent(ref, deadline);
+        if (previous != null && !previous.isEqual(deadline)) invalid();
+    }
+
     /** 같은 검증된 원천을 역할별로 다시 계산하되 공통 근거 맵은 변경하지 않는다. */
     synchronized V5References fork() {
         var copy=new V5References(userId,runId,version,dataAsOf);
         copy.refs.putAll(refs);
         copy.evidence.putAll(evidence);
+        copy.liveQuoteDeadlines.putAll(liveQuoteDeadlines);
         return copy;
     }
 
@@ -109,13 +118,22 @@ public final class V5References {
     public synchronized Mapping serverMapping() { return new Mapping(userId, runId, version, dataAsOf, refs); }
 
     record Alias(String kind, long id, String token) {}
-    record Saved(long owner, UUID runId, long version, OffsetDateTime asOf, List<Alias> aliases) {
+    record Saved(long owner, UUID runId, long version, OffsetDateTime asOf, List<Alias> aliases,
+                 Map<String,OffsetDateTime> liveQuoteDeadlines) {
+        Saved {
+            aliases = List.copyOf(aliases);
+            // null은 구 세션(만료 증빙 미기록), 빈 맵은 새 검산에서 유효 견적 없음이다.
+            liveQuoteDeadlines = liveQuoteDeadlines == null ? null : Map.copyOf(liveQuoteDeadlines);
+        }
+        Saved(long owner, UUID runId, long version, OffsetDateTime asOf, List<Alias> aliases) {
+            this(owner,runId,version,asOf,aliases,null);
+        }
         @Override public String toString() { return "Saved[redacted]"; }
     }
 
     synchronized Saved save() {
         return new Saved(userId, runId, version, dataAsOf, refs.entrySet().stream()
-                .map(e -> new Alias(e.getKey().kind(), e.getKey().id(), e.getValue())).toList());
+                .map(e -> new Alias(e.getKey().kind(), e.getKey().id(), e.getValue())).toList(), liveQuoteDeadlines);
     }
 
     void restore(Saved saved) {
@@ -125,6 +143,7 @@ public final class V5References {
             if (values.putIfAbsent(new Source(a.kind(), a.id()), a.token()) != null) invalid();
         }
         restoreMapping(new Mapping(saved.owner(), saved.runId(), saved.version(), saved.asOf(), values));
+        // 만료 증빙은 가명만 복원한 뒤 새 원천/실제 관측 시각으로 다시 작성한다.
     }
 
     /** 같은 run의 새 버전에도 참조를 유지하되 근거는 다시 생성한다. 저장/복원은 세션 CAS 안에서 수행. */
