@@ -1,8 +1,8 @@
 package com.won.payday.ai.service;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Set;
 
@@ -28,7 +28,8 @@ record LiveModelTestDate(OffsetDateTime source, boolean historical) {
     OffsetDateTime replayNow(long elapsedNanos) {
         if(!historical || elapsedNanos<0)
             throw new IllegalStateException("과거 원본 재현에서만 경과 시계 사용");
-        var now=source.plusNanos(elapsedNanos);
+        // PostgreSQL timestamptz의 실제 조회 정밀도(마이크로초)와 맞춘다.
+        var now=source.plusNanos(elapsedNanos).truncatedTo(ChronoUnit.MICROS);
         if(!now.toLocalDate().equals(source.toLocalDate()))
             throw new IllegalStateException("과거 원본 재현 날짜를 넘길 수 없음");
         return now;
