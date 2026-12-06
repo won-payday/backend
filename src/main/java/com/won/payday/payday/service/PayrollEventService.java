@@ -82,8 +82,8 @@ public class PayrollEventService implements PayrollEvents {
 
         var txn = matching.getFirst();
         var setting = customerSettings.getFirst();
-        var customer = users.findById(owner).orElseThrow();
-        String company = CompanyMatchToken.of(event.payerLabel(), customer.getLoginId());
+        users.findById(owner).orElseThrow();
+        String company = CompanyMatchToken.of(event.payerLabel());
         if (!Objects.equals(txn.getAccountId(), account.getId())
                 || !Objects.equals(setting.getSalaryAccountId(), account.getId())
                 || !company.equals(setting.getCompanyMatchToken())
