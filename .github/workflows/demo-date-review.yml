@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        date: ['2026-12-07', '2026-12-08', '2026-12-10']
+        date: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
     services:
       postgres:
         image: postgres:17
@@ -98,7 +98,7 @@ jobs:
 
       - name: Independently recheck persisted financial arithmetic
         run: python3 scripts/verify_demo_date_finance.py "$DEMO_DATE"
-      - name: P01 dated HTTP and Java regression with test-only future date
+      - name: P01 dated HTTP and Java regression with test-only dated clock
         env:
           PAYDAY_DATED_HTTP_TEST: 'true'
           PAYDAY_DATED_EXECUTION_COMMIT_TEST: 'true'
