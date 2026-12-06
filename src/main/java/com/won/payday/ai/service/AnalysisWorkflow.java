@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -351,64 +352,64 @@ class AnalysisWorkflow {
             require(!refs.isEmpty() && registered.containsAll(refs), "요청 범위에 없는 검산 결과");
         }
         var missing = SEATS.stream().filter(role -> !completed.containsKey(role)).toList();
-        RuntimeException failed = null;
+        // 이미 소진된 역할이 있으면 작업권만 바뀌어서는 분석/질문을 재개할 수 없다.
+        if (missing.stream().anyMatch(role -> progress.current().planRejections()
+                .getOrDefault(role+".prepare",0) >= MAX_PLAN_REJECTIONS))
+            throw planCorrectionsExhausted();
+        var failures = new LinkedHashMap<String,RuntimeException>();
         var questions = new LinkedHashMap<String,AnalysisQuestionState.Pending>();
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var responses = new ExecutorCompletionService<WireResult>(workers);
-            var requests = new LinkedHashMap<String,Request>();
+            var pending = new LinkedHashMap<Future<WireResult>,Request>();
             for (String role : missing) {
                 var request = assembler.prepare(scope, role, context, facts, input.answers(),
                         DoojiReductionQuestion.calculations(input,role,calculations),
                         DoojiReductionQuestion.localContext(input,role,context), common.evidenceIds());
-                requests.put(role, request);
                 checkLease.run();
                 // 각 역할의 추가 CALC 결과는 이 역할 요청 안에서만 유지한다.
-                responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response());
+                pending.put(responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response()),request);
             }
-            roleResults: for (int i = 0; i < missing.size(); i++) {
-                WireResult proposal;
+            while (!pending.isEmpty()) {
+                var finished = responses.take();
+                var request = Objects.requireNonNull(pending.remove(finished),"역할 요청 누락");
+                String role = request.key().substring(0,request.key().indexOf('.'));
                 Map<String,Object> candidate;
                 try {
-                    proposal = responses.take().get();
-                    for (;;) {
-                        if ("QUESTION".equals(proposal.response().get("type"))) {
-                            var request = requests.get(proposal.role());
-                            questions.put(proposal.role(), acceptModelQuestion(input, request, proposal, draft.syncId()));
-                            continue roleResults;
-                        }
-                        var local=DoojiReductionQuestion.selected(input,proposal.role());
-                        try {
-                            candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
-                                    local==null?input.rules():local.options().rules(), common.evidenceIds(),
-                                    local==null?input.existingFunds():local.options().funds(),
-                                    local==null?input.optionalAccountCaps():local.options().caps());
-                        } catch (PlanRejected rejected) {
-                            // 응답에서 유래한 명시적 PLAN 거절만 교정한다. 서버 불변식/원천 오류는 그대로 전파.
-                            String key = proposal.role()+".prepare";
-                            checkLease.run();
-                            progress.update(d -> d.withPlanRejection(key));
-                            int count = progress.current().planRejections().get(key);
-                            log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",
-                                    proposal.role(),rejected.reason(),count);
-                            if (count >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
-                            // 승인된 다른 역할 및 공통 검산 체크포인트는 보존. 실패 역할만 재호출.
-                            proposal = callWithCalculations(input, requests.get(proposal.role()),
-                                    invoke, checkLease,progress).response();
-                            continue;
-                        }
-                        AnalysisQuestionPolicy.verifyPreference(proposal.role(), candidate, input.answers());
-                        if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
-                        break;
+                    WireResult proposal = finished.get();
+                    if ("QUESTION".equals(proposal.response().get("type"))) {
+                        questions.put(role, acceptModelQuestion(input, request, proposal, draft.syncId()));
+                        continue;
                     }
+                    var local=DoojiReductionQuestion.selected(input,role);
+                    try {
+                        candidate = verifier.verify(scope, role, context, proposal.response(), input.budget(),
+                                local==null?input.rules():local.options().rules(), common.evidenceIds(),
+                                local==null?input.existingFunds():local.options().funds(),
+                                local==null?input.optionalAccountCaps():local.options().caps());
+                    } catch (PlanRejected rejected) {
+                        // 응답에서 유래한 명시적 PLAN 거절만 교정한다. 서버 불변식/원천 오류는 그대로 전파.
+                        String key = request.key();
+                        checkLease.run();
+                        progress.update(d -> d.withPlanRejection(key));
+                        int count = progress.current().planRejections().get(key);
+                        log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",
+                                role,rejected.reason(),count);
+                        if (count >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
+                        // 교정도 완료 큐에 등록한다. 소비자는 다른 완료 후보를 즉시 검산·저장할 수 있다.
+                        pending.put(responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response()),request);
+                        continue;
+                    }
+                    AnalysisQuestionPolicy.verifyPreference(role, candidate, input.answers());
+                    if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
                 } catch (ExecutionException e) {
-                    failed = e.getCause() instanceof RuntimeException cause ? cause
-                            : new IllegalStateException("후보 분석 호출 실패", e);
+                    failures.put(role,e.getCause() instanceof RuntimeException cause ? cause
+                            : new IllegalStateException("후보 분석 호출 실패", e));
                     continue;
                 } catch (RuntimeException e) {
-                    failed = e;
+                    failures.put(role,e);
                     continue;
                 }
-                completed.put(proposal.role(), candidate);
+                completed.put(role, candidate);
                 var validated = SEATS.stream().filter(completed::containsKey).map(completed::get).toList();
                 progress.update(d -> d.withCandidates(validated));
             }
@@ -416,10 +417,13 @@ class AnalysisWorkflow {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("분석 작업 중단", e);
         }
-        // 병렬 질문 중 하나만 좌석 순서로 공개한다. 이미 검증한 다른 역할은 체크포인트에 보존한다.
+        // 교정 소진은 다른 역할의 답변으로 해결되지 않는다. 반드시 실패를 먼저 안내한다.
+        for (String role : SEATS) if (failures.get(role) instanceof PlanCorrectionsExhausted exhausted)
+            throw exhausted;
+        // 그 밖의 질문 우선 정책은 유지한다. 복수 질문/일반 실패 모두 고정 좌석 순서로 결정한다.
         for (String role : SEATS) if (questions.containsKey(role))
             throw new AnalysisQuestionState.Waiting(questions.get(role));
-        if (failed != null) throw failed;
+        for (String role : SEATS) if (failures.containsKey(role)) throw failures.get(role);
         return SEATS.stream().map(completed::get).toList();
     }
 
@@ -476,8 +480,14 @@ class AnalysisWorkflow {
         }
     }
 
+    private static final class PlanCorrectionsExhausted extends BusinessException {
+        private PlanCorrectionsExhausted() {
+            super(ErrorCode.AI_CALL_FAILED, "AI 배분안 교정 한도에 도달했습니다.");
+        }
+    }
+
     private static BusinessException planCorrectionsExhausted() {
-        return new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 배분안 교정 한도에 도달했습니다.");
+        return new PlanCorrectionsExhausted();
     }
 
     private Request withCalculations(Prepared input,Request initial,List<Map<String,Object>> results) {

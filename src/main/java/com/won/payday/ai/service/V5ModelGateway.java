@@ -69,17 +69,22 @@ public class V5ModelGateway {
     }
 
     WireResult invoke(V5RequestAssembler.Request request) {
+        return invoke(request,()->{});
+    }
+
+    WireResult invoke(V5RequestAssembler.Request request, Runnable checkLease) {
         return invoke(request.key(),request.runId(),request.dataVersion(),request.payload(),
-                request.evidenceIds(),request.planCorrection());
+                request.evidenceIds(),request.planCorrection(),checkLease);
     }
 
     public WireResult invoke(String key, String runId, long dataVersion,
                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds) {
-        return invoke(key,runId,dataVersion,serverPayload,serverEvidenceIds,false);
+        return invoke(key,runId,dataVersion,serverPayload,serverEvidenceIds,false,()->{});
     }
 
     private WireResult invoke(String key, String runId, long dataVersion,
-                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds, boolean planCorrection) {
+                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds, boolean planCorrection,
+                              Runnable checkLease) {
         if (planCorrection && !Set.of("pudding.prepare","wibee.prepare","dooji.prepare").contains(key))
             throw new IllegalStateException("PREPARE 교정 범위 오류");
         registry.requireActivationAllowed();
@@ -124,6 +129,10 @@ public class V5ModelGateway {
         // 요청 자체 오류, 비활성 상태, BLOCKED 응답은 재시도하지 않는다.
         // SDK 자체 재시도는 별도 설정이다.
         for (int attempt = 0; attempt < 2; attempt++) {
+            // 공급자 재전송 직전에도 작업권과 활성화 잠금을 확인한다.
+            // 검사 실패는 모델 오류/응답 교정으로 처리하지 않는다.
+            checkLease.run();
+            if (attempt > 0) registry.requireActivationAllowed();
             LlmResult result;
             try {
                 result = client.generate(systemPrompt, userJson);

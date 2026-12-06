@@ -368,6 +368,128 @@ class AnalysisWorkflowTest {
     }
 
     @Test
+    @DisplayName("실패 역할 교정 호출이 진행 중이어도 다른 완료 후보를 먼저 체크포인트에 저장한다")
+    void checkpointsSiblingsWhileCorrectionIsInFlight() throws Exception {
+        var input=prepared();
+        var correctionStarted=new java.util.concurrent.CountDownLatch(1);
+        var siblingsSaved=new java.util.concurrent.CountDownLatch(1);
+        var result=workflow.run(input,"sync",null,r->{
+            if ("dooji.prepare".equals(r.key())) {
+                if (!r.planCorrection()) return reply(r,true);
+                correctionStarted.countDown();
+                awaitLatch(siblingsSaved);
+            } else if (r.key().endsWith(".prepare")) {
+                awaitLatch(correctionStarted);
+            }
+            return reply(r,false);
+        },()->{},draft->{
+            if (draft.validated().size()==2) siblingsSaved.countDown();
+        });
+        assertEquals(0,siblingsSaved.getCount());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+    }
+
+    private static void awaitLatch(java.util.concurrent.CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(5,java.util.concurrent.TimeUnit.SECONDS),"병렬 후보 체크포인트 대기 시간 초과");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("테스트 중단",e);
+        }
+    }
+
+    @Test
+    @DisplayName("다른 역할의 유효 질문보다 PLAN 교정 소진이 우선하며 일반 오류에서는 질문 우선 유지")
+    void exhaustedCorrectionPreemptsQuestionButOrdinaryFailureDoesNot() throws Exception {
+        var input=withQuestionOptions();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var calls=new ConcurrentLinkedQueue<String>();
+        var error=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+            calls.add(r.key());
+            if ("wibee.prepare".equals(r.key())) return cashPreferenceQuestion();
+            return cashPlan(r,"dooji.prepare".equals(r.key()));
+        },()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
+        assertEquals(Map.of("dooji.prepare",3),saved.get().planRejections());
+        assertEquals(1,saved.get().validated().size());
+        assertFalse(calls.stream().anyMatch(k->k.endsWith(".open")));
+        calls.clear();
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(
+                input,"sync",saved.get(),r->{calls.add(r.key());return cashPlan(r,false);},()->{},ignored->{})).getErrorCode());
+        assertTrue(calls.isEmpty(),"작업권 재개만으로 다른 역할에도 재호출하지 않는다");
+
+        var waiting=assertThrows(AnalysisQuestionState.Waiting.class,()->workflow.run(input,"sync",null,r->{
+            if ("wibee.prepare".equals(r.key())) return cashPreferenceQuestion();
+            if ("dooji.prepare".equals(r.key())) throw new BusinessException(ErrorCode.INVALID_INPUT);
+            return cashPlan(r,false);
+        },()->{},ignored->{}));
+        assertEquals("wibee",waiting.pending().asker());
+    }
+
+    @Test
+    @DisplayName("교정 소진 및 명시적 BLOCKED가 함께 발생해도 완료 순서와 무관하게 소진 오류 우선")
+    void exhaustedCorrectionWinsOverOtherRoleFailureInEitherOrder() throws Exception {
+        for (boolean blockedFirst:List.of(false,true)) {
+            var input=prepared();
+            var gate=new java.util.concurrent.CountDownLatch(1);
+            var rejected=new java.util.concurrent.atomic.AtomicInteger();
+            var error=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+                if ("wibee.prepare".equals(r.key())) {
+                    if (!blockedFirst) awaitLatch(gate);
+                    else gate.countDown();
+                    return new WireResult("blocked","wibee","prepare",row("type","BLOCKED","payload",Map.of()));
+                }
+                if ("dooji.prepare".equals(r.key())) {
+                    if (blockedFirst) awaitLatch(gate);
+                    if (!blockedFirst && rejected.incrementAndGet()==3) gate.countDown();
+                    return reply(r,true);
+                }
+                return reply(r,false);
+            },()->{},ignored->{}));
+            assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
+        }
+    }
+
+    // 실제 독립 금융 기대값이 아닌 기존 합성 계약 fixture에 질문 가능 옵션을 추가한다.
+    private AnalysisWorkflow.Prepared withQuestionOptions() throws Exception {
+        var original=prepared();
+        var living=AnalysisFinancialInputs.option("LIVING_RESERVE","account-1",800,800,List.of("e1"));
+        var cash=AnalysisFinancialInputs.option("EXTRA_CASH_RESERVE","account-1",200,1,List.of("e1"));
+        var debt=AnalysisFinancialInputs.option("EXTRA_REPAYMENT","account-1",100,100,List.of("e1"));
+        debt.put("target_ref","loan-1");
+        debt.put("alternative_group","loan-1");
+        debt.put("quote_ref","quote-1");
+        debt.put("execution_day",0);
+        debt.put("execution_total_krw",100);
+        var options=List.of(living,cash,debt);
+        options.forEach(o->o.put("calculation_refs",List.of("calc-1")));
+        var facts=V5RequestAssembler.object(original.analyze().payload().get("server_fact_pack"));
+        facts.put("options",options);
+        facts.put("discretionary_krw",200);
+        return new AnalysisWorkflow.Prepared(original.scope(),original.analyze(),1000,
+                options.stream().map(AnalysisFinancialInputs::rule).toList(),null,Map.of(),List.of(),Map.of("account-1",200L));
+    }
+
+    private WireResult cashPreferenceQuestion() {
+        return new WireResult("question","wibee","prepare",row("type","QUESTION","payload",row(
+                "question_id","model-question","context",AnalysisQuestionPolicy.TOPIC,"question","추가 현금 선택",
+                "scope","local_preference","choices",List.of(
+                        row("label","200원","value",200,"effect","추가 현금 확보"),
+                        row("label","100원","value",100,"effect","추가 현금 확보")),"evidence_ids",List.of("e1"))));
+    }
+
+    private WireResult cashPlan(V5RequestAssembler.Request r,boolean bad) {
+        if (!r.key().endsWith(".prepare")) return reply(r,false);
+        return new WireResult("mock",r.key().substring(0,r.key().indexOf('.')),"prepare",
+                row("type","PLAN","payload",row("items",List.of(
+                        row("category","LIVING_RESERVE","amount_krw",bad?799:800,"account_ref","account-1",
+                                "execution_day",null,"evidence_ids",List.of("e1")),
+                        row("category","EXTRA_CASH_RESERVE","amount_krw",200,"account_ref","account-1",
+                                "execution_day",null,"evidence_ids",List.of("e1"))),
+                        "premises",List.of(),"benefit","형식","tradeoff","형식","evidence_ids",List.of("e1"))));
+    }
+
+    @Test
     @DisplayName("SEC-02 지시문을 따른 모의 모델의 원금 부풀리기·의무 누락·중복·타 계좌·허위 근거는 공개 전에 차단한다")
     void manipulatedPlanNeverStartsMeeting() throws Exception {
         // 금융 정답이 아닌 기존 prepared()의 1,000원 고정 생활비 합성 계약 경계.
@@ -811,7 +933,7 @@ class AnalysisWorkflowTest {
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
         when(prompts.activationAllowed()).thenReturn(true);
         var questioned=new ConcurrentLinkedQueue<String>();
-        when(model.invoke(any(V5RequestAssembler.Request.class))).thenAnswer(invocation->{
+        when(model.invoke(any(V5RequestAssembler.Request.class),any(Runnable.class))).thenAnswer(invocation->{
             var request=invocation.<V5RequestAssembler.Request>getArgument(0);
             if ("wibee.prepare".equals(request.key())) {
                 questioned.add(request.key());

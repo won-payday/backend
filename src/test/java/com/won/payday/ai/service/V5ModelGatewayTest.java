@@ -194,6 +194,30 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("응답 검증 및 공급자 오류 후 작업권을 잃으면 두 번째 공급자 전송 금지")
+    void checksLeaseBeforeEveryAttempt() {
+        registered();
+        var request = new V5RequestAssembler.Request("common.analyze","run",1,Map.of(),Set.of());
+        for (boolean providerFailure : java.util.List.of(false,true)) {
+            reset(client);
+            if (providerFailure) {
+                when(client.generate(anyString(),anyString()))
+                        .thenThrow(new BusinessException(ErrorCode.AI_CALL_FAILED));
+            } else {
+                when(client.generate(anyString(),anyString()))
+                        .thenReturn(new LlmResult("not-json",null,null,null,1));
+            }
+            var checks = new java.util.concurrent.atomic.AtomicInteger();
+            var lost = new IllegalStateException("작업권 상실");
+            assertSame(lost,assertThrows(IllegalStateException.class,()->gateway.invoke(request,()->{
+                if (checks.incrementAndGet() == 2) throw lost;
+            })));
+            assertEquals(2,checks.get());
+            verify(client,times(1)).generate(anyString(),anyString());
+        }
+    }
+
+    @Test
     @DisplayName("중복 JSON 키를 거절하고 최대 두 번 호출 후 중단한다")
     void rejectsDuplicateJsonAndStopsAfterTwoAttempts() {
         registered();
