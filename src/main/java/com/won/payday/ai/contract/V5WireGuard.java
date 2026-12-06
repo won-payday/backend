@@ -285,6 +285,7 @@ public class V5WireGuard {
                                      List<AllowedOptionRange> options, Set<String> allowedEvidence) {
         validateResponse("prepare",response,null,allowedEvidence);
         require("PLAN".equals(response.get("type")) && allocationBudget > 0, "배분 원금 오류");
+        require(!options.isEmpty(), "서버 배분 범위 없음");
         Set<String> knownOptions = new HashSet<>();
         for (AllowedOptionRange o : options) {
             require(knownOptions.add(o.optionId()),"서버 옵션 ID 중복");

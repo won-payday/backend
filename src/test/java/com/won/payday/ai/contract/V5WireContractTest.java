@@ -168,16 +168,33 @@ class V5WireContractTest {
         assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(),Set.of("e1")));
         var ambiguous = new V5WireGuard.AllowedOptionRange("option2",null,"EXTRA_CASH_RESERVE","a1",null,null,
                 1,500,5,null,Set.of("e1"));
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,101,List.of(option,ambiguous),Set.of("e1")));
+        assertEquals(V5WireGuard.PlanRejected.Reason.AMBIGUOUS,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,101,List.of(option,ambiguous),Set.of("e1"))).reason());
         var item = obj(((List<?>)obj(response.get("payload")).get("items")).get(0));
         item.put("amount_krw",102);
-        assertThrows(BusinessException.class, () -> guard.matchPlan(response,102,List.of(option),Set.of("e1")));
+        assertEquals(V5WireGuard.PlanRejected.Reason.AMOUNT_OR_STEP,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,102,List.of(option),Set.of("e1"))).reason());
         item.put("amount_krw",501);
         assertThrows(BusinessException.class, () -> guard.matchPlan(response,501,List.of(option),Set.of("e1")));
         item.put("amount_krw",0);
         assertThrows(BusinessException.class, () -> guard.matchPlan(response,1,List.of(option),Set.of("e1")));
         assertThrows(BusinessException.class, () -> new V5WireGuard.AllowedOptionRange(
                 "fixed",null,"REQUIRED_PAYMENT","a1",null,"loan1",1,500,1,1L,Set.of("e1")));
+        item.put("amount_krw",101);
+        item.put("account_ref","a2");
+        assertEquals(V5WireGuard.PlanRejected.Reason.ACCOUNT,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,101,List.of(option),Set.of("e1"))).reason());
+        item.put("account_ref","a1");
+        item.put("evidence_ids",List.of("e2"));
+        assertEquals(V5WireGuard.PlanRejected.Reason.EVIDENCE,
+                assertThrows(V5WireGuard.PlanRejected.class,
+                        () -> guard.matchPlan(response,101,List.of(option),Set.of("e1","e2"))).reason());
+        item.put("evidence_ids",List.of("e1"));
+        assertFalse(assertThrows(BusinessException.class,
+                () -> guard.matchPlan(response,101,List.of(),Set.of("e1"))) instanceof V5WireGuard.PlanRejected);
         // 두 계좌의 선택지가 같은 alternative_group이면 둘 다 쓰지 못한다.
         item.put("amount_krw",101);
         var second = new LinkedHashMap<String,Object>(item); second.put("account_ref","a2");
