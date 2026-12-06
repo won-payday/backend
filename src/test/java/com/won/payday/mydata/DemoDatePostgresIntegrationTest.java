@@ -389,6 +389,10 @@ class DemoDatePostgresIntegrationTest {
         var base=Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"));
         var checkBody=new LinkedHashMap<String,Object>(base);checkBody.put("requestedKrw",first);
         var beforeHome=getData("/dashboard");
+        // 날짜별 독립 baseline 125만원 = 고정 예정 105만원 + 검증 전망 20만원.
+        assertEquals(1050000L,amount(beforeHome,"reservedKrw"));
+        assertEquals(200000L,amount(beforeHome,"remainingLivingKrw"));
+        assertEquals(0L,amount(beforeHome,"spentKrw"));
         var initial=postData(checkPath,"commit-initial",checkBody,200);
         assertEquals("READY",initial.get("status"));
         var request=new LinkedHashMap<String,Object>(checkBody);

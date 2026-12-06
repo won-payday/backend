@@ -1,6 +1,7 @@
 package com.won.payday.dashboard.service;
 
 import com.won.payday.account.domain.CardBill;
+import com.won.payday.ai.service.VariableLivingForecast;
 import com.won.payday.allocation.domain.AllocationItem;
 import com.won.payday.allocation.domain.AllocationPlan;
 import com.won.payday.expense.domain.ExpenseSchedule;
@@ -42,14 +43,14 @@ final class LivingBudgetProjection {
         if (account == null || !ownAccounts.contains(account) || !WonAmount.isValid(budget)
                 || item.getExecutionTiming() != ExecutionTiming.KEEP || item.getStatus() == ItemStatus.CANCELLED)
             return Amounts.unknown();
-        Long reserved = reserved(account, first, end, expenses, flows, bills, payments);
+        Long reserved = reserved(account, first, end, day(cutoff), expenses, flows, bills, payments);
         Long spent = spent(account, cutoff, asOf, first, end, bank, bankDecisions, cardDecisions, payments);
         // API는 음수 잔여/초과액 표현 계약이 없다. 실제 초과를 0 또는 임의 절삭으로 위장하지 않는다.
         if (reserved == null || spent == null || reserved > budget || spent > budget - reserved) return Amounts.unknown();
         return new Amounts(reserved, budget - reserved - spent, spent);
     }
 
-    private static Long reserved(Long account, LocalDate first, LocalDate end, List<ExpenseSchedule> expenses,
+    private static Long reserved(Long account, LocalDate first, LocalDate end, LocalDate appliedDay, List<ExpenseSchedule> expenses,
                                  List<PlannedCashflow> flows, List<CardBill> bills, VerifiedPlannedPayments payments) {
         var schedules = expenses.stream().collect(Collectors.toMap(ExpenseSchedule::getId, e -> e));
         var cardFlows = new HashMap<Long, PlannedCashflow>();
@@ -68,7 +69,9 @@ final class LivingBudgetProjection {
             if (e.getPaymentCardId() != null || e.getPaymentMethod() != PaymentMethod.BANK
                     || e.getOriginCashflowId() != null || !Objects.equals(e.getPaymentAccountId(), f.getPaymentAccountId())
                     || !Objects.equals(account, f.getPaymentAccountId())) return null;
-            Long remaining = payments.remaining(f);
+            // 이미 생활비 전망에 확보된 변동 예측은 확정 미납 의무가 아니다.
+            if (VariableLivingForecast.matches(f, e, appliedDay, end) && payments.flowLinks(f.getId()).isEmpty()) continue;
+            Long remaining = payments.livingRemaining(f);
             if (remaining == null || sum > WonAmount.MAX_KRW - remaining) return null;
             sum += remaining;
         }
@@ -90,15 +93,16 @@ final class LivingBudgetProjection {
         }
         for (var b : bills) {
             var f = cardFlows.remove(b.getId());
-            LocalDate due = f == null ? b.getPaymentDueDate() : VerifiedPlannedPayments.due(f);
+            LocalDate due = payments.cardDue(b);
             if (due == null) {
-                if (b.getStatus() == CardBillStatus.PAID && Objects.equals(b.getUnpaidAmount(), 0L)) continue;
+                if (b.getStatus() == CardBillStatus.PAID && Objects.equals(payments.billRemaining(b), 0L)) continue;
                 return null;
             }
             if (!inCycle(due, first, end)) continue;
-            if (!Objects.equals(account, b.getSettlementAccountId())) return null;
             Long remaining = f == null ? payments.billRemaining(b) : payments.remaining(f);
-            if (remaining == null || sum > WonAmount.MAX_KRW - remaining) return null;
+            if (remaining == null) return null;
+            if (remaining == 0) continue; // 검증된 완납은 타 계좌라도 추가 배정 의무가 없다.
+            if (!Objects.equals(account, b.getSettlementAccountId()) || sum > WonAmount.MAX_KRW - remaining) return null;
             sum += remaining;
         }
         // 연결되지 않은 청구서 FK는 누락으로 해석하지 않는다.
@@ -170,7 +174,7 @@ final class LivingBudgetProjection {
             var link = cardLinks.getFirst();
             if (link.getMatchType() == TransactionMatchType.CARD_SETTLEMENT) {
                 var bill = payments.bill(link.getCardBillId());
-                return bill != null && inCycle(bill.getPaymentDueDate(), first, end) && payments.billRemaining(bill) != null
+                return bill != null && inCycle(payments.cardDue(bill), first, end) && payments.billRemaining(bill) != null
                         ? t.getAmount() : null;
             }
             var card = cardDecisions.get(link.getCardUsageId());

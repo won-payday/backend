@@ -958,9 +958,10 @@ class MockMydataPostgresIntegrationTest {
         var independent=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
                 .getContentAsByteArray()).required("personas").get(0);
         assertEquals("P01",independent.required("id").asText());
-        assertEquals(independent.required("living").asLong(),((Number)home.get("reservedKrw")).longValue());
+        // 기존 독립 총 생활비 125만원은 보존; 기존 검증 전망 20만원만 자유 잔여로 분리.
+        assertEquals(independent.required("living").asLong()-200000L,((Number)home.get("reservedKrw")).longValue());
         assertEquals(0L,((Number)home.get("spentKrw")).longValue());
-        assertEquals(0L,((Number)home.get("remainingLivingKrw")).longValue());
+        assertEquals(200000L,((Number)home.get("remainingLivingKrw")).longValue());
         assertEquals(home,data(read(p01,"/dashboard",200)));
         var detail=data(read(p01,"/plans/"+planId,200));
         assertFalse(((List<?>)detail.get("latest")).isEmpty());

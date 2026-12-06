@@ -158,7 +158,8 @@ public class AppliedPlanReadService {
                 month, sourceFlows);
         var bankById = bank.stream().collect(Collectors.toMap(BankTransaction::getId, t -> t));
         var flowById = sourceFlows.stream().collect(Collectors.toMap(PlannedCashflow::getId, f -> f));
-        var reversed = bank.stream().map(BankTransaction::getReversalOfId).filter(Objects::nonNull).collect(Collectors.toSet());
+        var reversed = bank.stream().filter(t -> t.getDedupStatus() != DedupStatus.DUPLICATE)
+                .map(BankTransaction::getReversalOfId).filter(Objects::nonNull).collect(Collectors.toSet());
         var entryIds = original.stream().map(CalendarEntry::entryId).collect(Collectors.toCollection(HashSet::new));
         var result = new ArrayList<CalendarEntry>();
         for (var state : states) {
@@ -224,7 +225,8 @@ public class AppliedPlanReadService {
     }
 
     private static boolean matchesDebit(BankTransaction txn, AllocationItem item, AllocationExecution e) {
-        return txn != null && txn.getDirection() == TransactionDirection.OUT && txn.getReversalOfId() == null
+        return txn != null && txn.getDedupStatus() == DedupStatus.CONFIRMED
+                && txn.getDirection() == TransactionDirection.OUT && txn.getReversalOfId() == null
                 && Objects.equals(txn.getAccountId(), item.getPaymentAccountId())
                 && Objects.equals(txn.getAmount(), e.getExecutedAmount());
     }

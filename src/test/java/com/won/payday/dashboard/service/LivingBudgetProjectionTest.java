@@ -120,15 +120,91 @@ class LivingBudgetProjectionTest {
         when(reversal.getDirection()).thenReturn(TransactionDirection.IN);
         when(reversal.getReversalOfId()).thenReturn(11L);
         var payments = new VerifiedPlannedPayments(List.of(rentDebit, cardDebit, variableDebit, reversal),
-                decisions(), List.of(bill), List.of(rentMatch, cardMatch), NOW);
+                decisions(), List.of(bill), List.of(rentFlow, cardFlow), List.of(rentMatch, cardMatch), NOW);
         assertNull(payments.remaining(rentFlow));
         assertEquals(150L, payments.remaining(cardFlow));
     }
 
-    private LivingBudgetProjection.Amounts project() {
+    @Test
+    void cardProcessingDateDefinesCycleForBothReservedAndSpent() {
+        when(bill.getPaymentDueDate()).thenReturn(FIRST.minusDays(1));
+        when(cardFlow.getExpectedProcessingDate()).thenReturn(FIRST);
+        assertEquals(new LivingBudgetProjection.Amounts(600L, 100L, 300L), project());
+    }
+
+    @Test
+    void verifiedPaidCardOnOtherAccountDoesNotBlockLiving() {
+        when(bill.getSettlementAccountId()).thenReturn(20L);
+        when(cardFlow.getPaymentAccountId()).thenReturn(20L);
+        when(cardDebit.getAccountId()).thenReturn(20L);
+        when(cardFlow.getAmount()).thenReturn(50L);
+        when(cardFlow.getStatus()).thenReturn(PlannedCashflowStatus.PAID);
+        when(bill.getConfirmedAmount()).thenReturn(50L);
+        when(bill.getUnpaidAmount()).thenReturn(0L);
+        when(bill.getStatus()).thenReturn(CardBillStatus.PAID);
+        assertEquals(new LivingBudgetProjection.Amounts(450L, 300L, 250L), project());
+        when(cardMatch.getMatchStatus()).thenReturn(TransactionMatchStatus.CANDIDATE);
+        assertEquals(LivingBudgetProjection.Amounts.unknown(), project());
+    }
+
+    @Test
+    void nonLivingDebitCannotReduceLivingObligation() {
+        var changed = new java.util.HashMap<>(decisions());
+        changed.put(11L, decision(11L, 150L, TransactionCategory.FIXED_SAVING, false));
+        assertEquals(LivingBudgetProjection.Amounts.unknown(), project(changed, List.of(rentMatch, cardMatch)));
+    }
+
+    @Test
+    void unrelatedCrossKindLinksAreRejectedButExactCardAliasCountsOnce() {
+        var extraMatch = link(12L, 50L, TransactionMatchType.SCHEDULE_PAYMENT);
+        when(extraMatch.getPlannedCashflowId()).thenReturn(31L);
+        assertEquals(LivingBudgetProjection.Amounts.unknown(), project(decisions(), List.of(rentMatch, cardMatch, extraMatch)));
+        when(extraMatch.getPlannedCashflowId()).thenReturn(32L);
+        assertEquals(new LivingBudgetProjection.Amounts(600L, 100L, 300L),
+                project(decisions(), List.of(rentMatch, cardMatch, extraMatch)));
+    }
+
+    @Test
+    void forecastIsFreeBudgetButCustomerInputIsNot() {
+        var forecast = mock(ExpenseSchedule.class);
+        var flow = mock(PlannedCashflow.class);
+        when(forecast.getId()).thenReturn(22L);
+        when(forecast.getActive()).thenReturn(true);
+        when(forecast.getPurpose()).thenReturn(ExpensePurpose.LIVING);
+        when(forecast.getPaymentMethod()).thenReturn(PaymentMethod.BANK);
+        when(forecast.getPaymentAccountId()).thenReturn(ACCOUNT);
+        when(forecast.getScheduleType()).thenReturn(ExpenseScheduleType.ONE_TIME);
+        when(forecast.getExpenseDate()).thenReturn(FIRST.plusDays(10));
+        when(forecast.getName()).thenReturn("변동 생활비 예상");
+        when(forecast.getAmount()).thenReturn(200L);
+        when(forecast.getSourceType()).thenReturn(ExpenseSourceType.MOCK);
+        when(forecast.getConfirmationStatus()).thenReturn(ExpenseConfirmationStatus.ESTIMATED);
+        configureFlow(flow, 33L, 200L, CashflowSourceKind.EXPENSE);
+        when(flow.getExpenseScheduleId()).thenReturn(22L);
+        when(flow.getSourceType()).thenReturn(PlannedCashflowSourceType.MOCK);
+        when(flow.getStatus()).thenReturn(PlannedCashflowStatus.SCHEDULED);
+        when(flow.getCertainty()).thenReturn(Certainty.ESTIMATED);
+        when(living.getPlannedAmount()).thenReturn(1200L);
         var bank = List.of(rentDebit, cardDebit, variableDebit);
         var decisions = decisions();
-        var payments = new VerifiedPlannedPayments(bank, decisions, List.of(bill), List.of(rentMatch, cardMatch), NOW);
+        var flows = List.of(rentFlow, cardFlow, flow);
+        var payments = new VerifiedPlannedPayments(bank, decisions, List.of(bill), flows, List.of(rentMatch, cardMatch), NOW);
+        assertEquals(new LivingBudgetProjection.Amounts(600L, 300L, 300L),
+                LivingBudgetProjection.project(plan, List.of(living, extra), NOW, Set.of(ACCOUNT), bank, decisions,
+                        Map.of(), List.of(rent, forecast), flows, List.of(bill), payments));
+        when(forecast.getSourceType()).thenReturn(ExpenseSourceType.USER_INPUT);
+        assertEquals(new LivingBudgetProjection.Amounts(800L, 100L, 300L),
+                LivingBudgetProjection.project(plan, List.of(living, extra), NOW, Set.of(ACCOUNT), bank, decisions,
+                        Map.of(), List.of(rent, forecast), flows, List.of(bill), payments));
+    }
+
+    private LivingBudgetProjection.Amounts project() {
+        return project(decisions(), List.of(rentMatch, cardMatch));
+    }
+
+    private LivingBudgetProjection.Amounts project(Map<Long, Decision> decisions, List<TransactionMatch> matches) {
+        var bank = List.of(rentDebit, cardDebit, variableDebit);
+        var payments = new VerifiedPlannedPayments(bank, decisions, List.of(bill), List.of(rentFlow, cardFlow), matches, NOW);
         return LivingBudgetProjection.project(plan, List.of(living, extra), NOW, Set.of(ACCOUNT), bank, decisions,
                 Map.of(), List.of(rent), List.of(rentFlow, cardFlow), List.of(bill), payments);
     }

@@ -19,6 +19,7 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
     @Query("""
             select count(e) > 0 from BankTransaction e
             where e.accountRef.userId = :owner and e.reversalOfId = :txnId
+              and (e.dedupStatus is null or e.dedupStatus <> com.won.payday.global.domain.FinanceEnums.DedupStatus.DUPLICATE)
             """)
     boolean hasRelatedReversal(@Param("owner") long owner, @Param("txnId") long txnId);
 

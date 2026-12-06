@@ -19,14 +19,16 @@ final class VerifiedPlannedPayments {
     private final Map<Long, Decision> decisions;
     private final Map<Long, CardBill> bills;
     private final List<TransactionMatch> links;
+    private final Map<Long, PlannedCashflow> flows;
     private final Set<Long> reversed;
     private final OffsetDateTime asOf;
 
     VerifiedPlannedPayments(List<BankTransaction> bank, Map<Long, Decision> decisions,
-                            List<CardBill> bills, List<TransactionMatch> links, OffsetDateTime asOf) {
+                            List<CardBill> bills, List<PlannedCashflow> flows, List<TransactionMatch> links, OffsetDateTime asOf) {
         this.bank = bank.stream().collect(Collectors.toUnmodifiableMap(BankTransaction::getId, t -> t));
         this.decisions = decisions;
         this.bills = bills.stream().collect(Collectors.toUnmodifiableMap(CardBill::getId, b -> b));
+        this.flows = flows.stream().collect(Collectors.toUnmodifiableMap(PlannedCashflow::getId, f -> f));
         this.links = links.stream().filter(m -> m.getMatchStatus() != TransactionMatchStatus.REJECTED).toList();
         this.reversed = bank.stream().filter(t -> t.getDedupStatus() != DedupStatus.DUPLICATE)
                 .map(BankTransaction::getReversalOfId).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
@@ -37,6 +39,29 @@ final class VerifiedPlannedPayments {
 
     List<TransactionMatch> bankLinks(long bankId) {
         return links.stream().filter(m -> Objects.equals(m.getBankTransactionId(), bankId)).toList();
+    }
+
+    List<TransactionMatch> flowLinks(long flowId) {
+        return links.stream().filter(m -> Objects.equals(m.getPlannedCashflowId(), flowId)).toList();
+    }
+
+    LocalDate cardDue(CardBill b) {
+        var linked = flows.values().stream().filter(f -> Objects.equals(f.getCardBillId(), b.getId())
+                && f.getStatus() != PlannedCashflowStatus.CANCELLED).toList();
+        if (linked.size() > 1) return null;
+        return linked.isEmpty() ? b.getPaymentDueDate() : due(linked.getFirst());
+    }
+
+    Long livingRemaining(PlannedCashflow f) {
+        for (var m : flowLinks(f.getId())) {
+            var d = decisions.get(m.getBankTransactionId());
+            var t = bank.get(m.getBankTransactionId());
+            if (d == null || t == null || d.status() != ClassificationStatus.CONFIRMED || d.reviewRequired()
+                    || !Boolean.TRUE.equals(d.consumptionIncluded())
+                    || !Set.of(TransactionCategory.FIXED_LIVING, TransactionCategory.VARIABLE_INCLUDED).contains(d.category())
+                    || !Objects.equals(d.forecastConsumptionKrw(), t.getAmount())) return null;
+        }
+        return remaining(f);
     }
 
     static LocalDate due(PlannedCashflow flow) {
@@ -122,6 +147,35 @@ final class VerifiedPlannedPayments {
         return balance;
     }
 
+    /** 종류 간 이중 배정을 차단하되 동일 카드 지급의 명시된 일정 별칭만 한 번 센다. */
+    private boolean withinDebit(BankTransaction t) {
+        var rows = bankLinks(t.getId());
+        var aliasedBills = new HashSet<Long>();
+        long allocated = 0;
+        for (var link : rows) {
+            Long amount = link.getMatchedAmount();
+            if (link.getMatchStatus() != TransactionMatchStatus.CONFIRMED || !WonAmount.isValid(amount)
+                    || amount == 0 || amount > t.getAmount()) return false;
+            if (link.getMatchType() == TransactionMatchType.SCHEDULE_PAYMENT && link.getPlannedCashflowId() != null) {
+                var flow = flows.get(link.getPlannedCashflowId());
+                if (flow != null && flow.getSourceKind() == CashflowSourceKind.CARD) {
+                    var b = bill(flow.getCardBillId());
+                    if (b == null || flow.getStatus() == PlannedCashflowStatus.CANCELLED
+                            || !Objects.equals(flow.getPaymentAccountId(), t.getAccountId())
+                            || !Objects.equals(b.getSettlementAccountId(), t.getAccountId())) return false;
+                    var cardRows = rows.stream().filter(m -> m.getMatchType() == TransactionMatchType.CARD_SETTLEMENT
+                            && Objects.equals(m.getCardBillId(), b.getId())).toList();
+                    if (cardRows.size() != 1 || !Objects.equals(cardRows.getFirst().getMatchedAmount(), amount)
+                            || !aliasedBills.add(b.getId())) return false;
+                    continue;
+                }
+            }
+            if (allocated > t.getAmount() - amount) return false;
+            allocated += amount;
+        }
+        return true;
+    }
+
     private Long matchedAmount(List<TransactionMatch> rows, Long account, TransactionMatchType kind) {
         var seen = new HashSet<Long>();
         long total = 0;
@@ -138,15 +192,7 @@ final class VerifiedPlannedPayments {
                 return null;
             if (kind == TransactionMatchType.CARD_SETTLEMENT && (d.reviewRequired()
                     || !Objects.equals(d.externalMovementKrw(), -t.getAmount()))) return null;
-            // 한 출금을 여러 일정에 배정할 때 전체 확정 매칭액이 실제 출금액을 넘지 않아야 한다.
-            long allocated = 0;
-            for (var link : bankLinks(t.getId())) {
-                if (link.getMatchType() != kind) continue;
-                if (link.getMatchStatus() != TransactionMatchStatus.CONFIRMED
-                        || !WonAmount.isValid(link.getMatchedAmount()) || link.getMatchedAmount() == 0
-                        || allocated > t.getAmount() - link.getMatchedAmount()) return null;
-                allocated += link.getMatchedAmount();
-            }
+            if (!withinDebit(t)) return null;
             if (total > WonAmount.MAX_KRW - amount) return null;
             total += amount;
         }

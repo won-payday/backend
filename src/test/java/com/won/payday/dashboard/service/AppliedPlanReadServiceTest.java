@@ -120,6 +120,7 @@ class AppliedPlanReadServiceTest {
         when(txn.getAccountId()).thenReturn(10L);
         when(txn.getAmount()).thenReturn(40000L);
         when(txn.getDirection()).thenReturn(TransactionDirection.OUT);
+        when(txn.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
         when(txn.getReversalOfId()).thenReturn(null);
         when(txn.getTransDate()).thenReturn(postedDate);
         when(transactions.findOwnedByIds(eq(owner), anyCollection())).thenReturn(List.of(txn));
@@ -239,6 +240,7 @@ class AppliedPlanReadServiceTest {
         when(txn.getAccountId()).thenReturn(10L);
         when(txn.getAmount()).thenReturn(39999L);
         when(txn.getDirection()).thenReturn(TransactionDirection.OUT);
+        when(txn.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
         when(txn.getReversalOfId()).thenReturn(null);
         when(txn.getTransDate()).thenReturn(LocalDate.of(2026, 11, 30));
         when(transactions.findOwnedByIds(eq(owner), anyCollection())).thenReturn(List.of(txn));

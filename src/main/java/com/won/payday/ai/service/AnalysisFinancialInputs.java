@@ -315,23 +315,9 @@ class AnalysisFinancialInputs {
     static Set<Long> verifiedVariableFlowIds(FinancialSnapshot data, LocalDate today, LocalDate next) {
         var ids = new java.util.HashSet<Long>();
         for (var f : data.plannedCashflows()) {
-            if (!"EXPENSE".equals(f.sourceKind()) || !"MOCK".equals(f.sourceType())
-                    || !"OUT".equals(f.direction()) || !"SCHEDULED".equals(f.status())
-                    || !"ESTIMATED".equals(f.certainty()) || f.expenseScheduleId()==null
-                    || f.expectedProcessingDate()==null || f.expectedProcessingDate().isBefore(today)
-                    || !f.expectedProcessingDate().isBefore(next) || f.amount()==null || f.amount()<=0
-                    || f.paymentAccountId()==null || f.matchedTransactionId()!=null || f.processedAt()!=null
-                    || f.autoTransferId()!=null || f.loanScheduleId()!=null || f.cardBillId()!=null
-                    || f.savingsContractId()!=null) continue;
-            var sources = data.expenseSchedules().stream().filter(e -> Objects.equals(e.id(),f.expenseScheduleId())).toList();
-            if (sources.size()!=1) continue;
-            var e = sources.getFirst();
-            if ("MOCK".equals(e.sourceType()) && "변동 생활비 예상".equals(e.name())
-                    && "ONE_TIME".equals(e.scheduleType()) && "ESTIMATED".equals(e.confirmationStatus())
-                    && Boolean.TRUE.equals(e.active()) && "LIVING".equals(e.purpose())
-                    && "BANK".equals(e.paymentMethod()) && e.paymentCardId()==null && e.originCashflowId()==null
-                    && Objects.equals(e.paymentAccountId(),f.paymentAccountId())
-                    && Objects.equals(e.expenseDate(),f.scheduledDate()) && Objects.equals(e.amount(),f.amount()))
+            if (f.expenseScheduleId() == null) continue;
+            var sources = data.expenseSchedules().stream().filter(e -> Objects.equals(e.id(), f.expenseScheduleId())).toList();
+            if (sources.size() == 1 && VariableLivingForecast.matches(f, sources.getFirst(), today, next))
                 ids.add(f.id());
         }
         return Set.copyOf(ids);

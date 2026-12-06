@@ -103,10 +103,11 @@ public class DashboardReadService {
                 var plan = current.getFirst();
                 var bills = cardBills.findAllOwnedByUserId(owner);
                 var linked = matches.findAllOwnedByUserId(owner);
-                var payments = new VerifiedPlannedPayments(s.bank(), s.decisions(), bills, linked, s.proof().sourceAsOf());
+                var planned = flows.findAllOwnedByUserId(owner);
+                var payments = new VerifiedPlannedPayments(s.bank(), s.decisions(), bills, planned, linked, s.proof().sourceAsOf());
                 living = LivingBudgetProjection.project(plan, items.findOwnedByPlanIds(owner, List.of(plan.getId())),
                         s.proof().sourceAsOf(), s.accountIds(), s.bank(), s.decisions(), s.cardDecisions(),
-                        expenses.findAllOwnedByUserId(owner), flows.findAllOwnedByUserId(owner), bills, payments);
+                        expenses.findAllOwnedByUserId(owner), planned, bills, payments);
             }
         }
         recheck(owner, s.proof());
@@ -140,7 +141,7 @@ public class DashboardReadService {
         var planned = flows.findAllOwnedByUserId(owner);
         var ownBills = cardBills.findAllOwnedByUserId(owner);
         var ownMatches = matches.findAllOwnedByUserId(owner);
-        var payments = new VerifiedPlannedPayments(s.bank(), s.decisions(), ownBills, ownMatches, s.proof().sourceAsOf());
+        var payments = new VerifiedPlannedPayments(s.bank(), s.decisions(), ownBills, planned, ownMatches, s.proof().sourceAsOf());
         var ownedExpenses = expenses.findAllOwnedByUserId(owner);
         var activeExpenses = ownedExpenses.stream().filter(e -> Boolean.TRUE.equals(e.getActive()))
                 .collect(Collectors.toMap(e -> e.getId(), e -> e));
