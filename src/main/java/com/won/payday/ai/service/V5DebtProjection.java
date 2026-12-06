@@ -253,7 +253,8 @@ public class V5DebtProjection {
                 quotes.add(quote);
                 var assessed = calculator.assess(data.loanRepaymentQuotes().stream()
                                 .filter(other -> Objects.equals(other.loanId(),loan.id()))
-                                .filter(other -> other.quoteAsOf()==null || !other.quoteAsOf().isAfter(scope.asOf()))
+                                // 아래 검산 대상과 동일하게 원천 기준시각까지 발급된 유효한 시각의 견적만 사용한다.
+                                .filter(other -> other.quoteAsOf()!=null && !other.quoteAsOf().isAfter(scope.asOf()))
                                 .map(other -> new Quote(refs.ref("quote",other.id()),loanRef,other.executionDate(),other.principalAmount(),
                                         other.prepaymentFeeAmount(),other.accruedInterestAmount(),other.settlementInterestAmount(),
                                         other.otherSettlementAmount(),other.totalDebitAmount(),other.comparisonEndDate(),
