@@ -967,3 +967,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ### #57 승인 및 실행 전 확인 (구현 PR)
 - API-21: 최종 적용 후 `POST /plans/{planId}/approvals`에 기존 계약의 `planVersion`, `confirmed:true`, 최신 API-27 견적별 `confirmedQuotes`를 전달한다. 같은 Idempotency-Key/같은 요청은 기존 승인(200), 신규 승인 201이다. 견적 변경/만료 시 최신 상세 조회와 재승인. KEEP 항목은 실행 대상이 아니다.
 - API-29: `POST /plans/{planId}/items/{itemId}/execution-check`에 승인 ID, 현재 계획 버전, 요청 출금액(대출은 원금 별도)을 전달한다. READY의 `checkRef`만 후속 실행 요청에 사용한다. 최대 5분, 견적 만료/일자 경계 이전까지 유효하며 새 확인 발급 시 이전 확인값은 무효화된다. BLOCKED/NEEDS_REVIEW에는 실행 확인값이 없다. 실제 모의 실행은 #92 구현 이후 가능하다. 기존 응답 구조 변경 없음.
+
+### API-22/23 모의 실행 (#92 구현 PR)
+- API-29 READY의 최신 checkRef와 approvalId, planVersion, requestedKrw(총출금액), confirmed=true 및 Idempotency-Key를 API-22에 전달한다. 신규 202는 접수이며 성공이 아니다. 동일 키/동일 본문은 200 기존 결과, 키를 바꾸어 중복 실행하지 않는다.
+- 반환 executionId로 API-23을 조회한다. PENDING/UNKNOWN은 기존 ID 재조회, EXECUTION_IN_PROGRESS 409의 error.executionId 사용. FAILED/DEFERRED는 최신 확인/필요 시 재승인 후 새 요청. SUCCEEDED/PARTIALLY_SUCCEEDED는 실제 성공액 및 잔여액 사용. 성공 증권 입금 후만 후속 안내(매수 아님). API-24/25/27/26 재조회로 실제 원천 출금/잔여액 표시. FE 요청·응답 필드 변경 없음.

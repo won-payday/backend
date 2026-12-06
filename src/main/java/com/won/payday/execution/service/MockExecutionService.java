@@ -1,7 +1,6 @@
 package com.won.payday.execution.service;
 
 import com.won.payday.allocation.repository.AllocationItemRepository;
-import com.won.payday.allocation.repository.AllocationPlanRepository;
 import com.won.payday.allocation.service.AllocationPlanReference;
 import com.won.payday.dashboard.dto.DashboardDtos.Receipt;
 import com.won.payday.execution.domain.AllocationExecution;
@@ -45,7 +44,6 @@ public class MockExecutionService {
     private final ApprovalExecutionService approvalService;
     private final AllocationExecutionRepository executions;
     private final ExecutionCheckRepository checks;
-    private final AllocationPlanRepository plans;
     private final AllocationItemRepository items;
     private final MockMydataService mydata;
     private final MockExecutionLedger ledger;
@@ -172,7 +170,7 @@ public class MockExecutionService {
                 ||e.getExecutionKind()!=ExecutionKind.MOCK_APPROVED)throw error(ErrorCode.SYNC_CONFLICT);
         String ref=AllocationPlanReference.execution(owner,id);
         var v=approvalService.validateExecution(owner,snapshot.planRef(),snapshot.lineRef(),snapshot.approvalRef(),c,ref);
-        boolean completed=onboarding.entry(owner).onboardingCompleted();
+        boolean completed=onboarding.entry(owner).completed();
         OffsetDateTime stamp=now();
         if(!stamp.isBefore(snapshot.expiresAt())||!stamp.isBefore(e.getAcceptedAt().plus(DEADLINE))
                 ||v.condition().quote()!=null&&!stamp.isBefore(v.condition().quote().validUntil()))throw error(ErrorCode.CHECK_EXPIRED);
@@ -202,11 +200,15 @@ public class MockExecutionService {
     }
 
     private AllocationExecution lockExecution(long owner,long id) {
-        var initial=executions.findOwnedById(id,owner).orElseThrow(()->error(ErrorCode.NOT_FOUND));
-        var plan=plans.findOwnedById(initial.getPlanId(),owner).orElseThrow(()->error(ErrorCode.NOT_FOUND));
-        approvalService.lockExecutionPlan(owner,AllocationPlanReference.of(plan));
+        var refs=jdbc.query("""
+                SELECT p.id,p.deposit_txn_id FROM allocation_execution e JOIN allocation_plan p ON p.id=e.plan_id
+                WHERE e.id=? AND p.user_id=?
+                """,(rs,n)->new long[]{rs.getLong(1),rs.getLong(2)},id,owner);
+        if(refs.size()!=1)throw error(ErrorCode.NOT_FOUND);
+        var plan=approvalService.lockExecutionPlan(owner,AllocationPlanReference.of(refs.getFirst()[0],refs.getFirst()[1]));
         if(jdbc.query("SELECT id FROM allocation_execution WHERE id=? AND plan_id=? FOR UPDATE",(rs,n)->rs.getLong(1),id,plan.getId()).size()!=1)
             throw error(ErrorCode.NOT_FOUND);
+        var initial=executions.findOwnedById(id,owner).orElseThrow(()->error(ErrorCode.NOT_FOUND));
         em.refresh(initial);
         return initial;
     }
@@ -245,11 +247,19 @@ public class MockExecutionService {
                 ||!WonAmount.isValid(e.getRequestedAmount())||e.getRequestedAmount()<=0||e.getAcceptedAt()==null)
             throw error(ErrorCode.SYNC_CONFLICT);
         long total=0;
+        Set<Long> seenDebits=new HashSet<>();
         for(var row:executions.findOwnedByPlanIds(owner,List.of(e.getPlanId()))) {
             if(!Objects.equals(row.getItemId(),item.getId())||!success(row))continue;
             if(!WonAmount.isValid(row.getExecutedAmount())||row.getExecutedAmount()<=0||row.getMockTransactionId()==null
                     ||row.getMockResultKey()==null||row.getExecutedAt()==null||row.getExecutedAmount()>row.getRequestedAmount()
                     ||total>item.getPlannedAmount()-row.getExecutedAmount())throw error(ErrorCode.SYNC_CONFLICT);
+            if(!seenDebits.add(row.getMockTransactionId())||!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM bank_transaction b JOIN bank_account a ON a.id=b.account_id
+                        WHERE b.id=? AND a.user_id=? AND b.account_id=? AND b.direction='OUT'
+                        AND b.amount=? AND b.reversal_of_id IS NULL
+                        AND b.trans_date=(?::timestamptz AT TIME ZONE 'Asia/Seoul')::date)
+                    """,Boolean.class,row.getMockTransactionId(),owner,item.getPaymentAccountId(),
+                    row.getExecutedAmount(),row.getExecutedAt())))throw error(ErrorCode.SYNC_CONFLICT);
             total+=row.getExecutedAmount();
         }
         String status=switch(e.getStatus()) {
@@ -266,6 +276,7 @@ public class MockExecutionService {
     private <T> T tx(Supplier<T> work,boolean readOnly) {
         var t=new TransactionTemplate(manager);
         t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);t.setTimeout(30);t.setReadOnly(readOnly);
+        if(readOnly)t.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         return t.execute(status->{if(!readOnly)jdbc.execute("SET LOCAL lock_timeout='2s'");
             return work.get();});
     }

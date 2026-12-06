@@ -13,7 +13,6 @@ public record ExecutionRequest(String approvalId,long planVersion,String checkRe
         if(body==null||!body.keySet().equals(Set.of("approvalId","planVersion","checkRef","requestedKrw","confirmed"))
                 ||!Boolean.TRUE.equals(body.get("confirmed")))throw invalid();
         String token=ref(body.get("checkRef"));
-        if(!token.matches("[A-Za-z0-9_-]{43}"))throw invalid();
         return new ExecutionRequest(ref(body.get("approvalId")),integer(body.get("planVersion"),Integer.MAX_VALUE),
                 token,integer(body.get("requestedKrw"),WonAmount.MAX_KRW));
     }

@@ -72,7 +72,7 @@ class MockExecutionLedger {
                 long after=add(balance,amount);
                 // 자동납입 인정회차·중도해지 가능액은 직접 추가 납입의 결과로 추정하지 않는다.
                 one(jdbc.update("""
-                        UPDATE savings_contract SET balance=?
+                        UPDATE savings_contract SET balance=?,withdrawable_amount=NULL
                         WHERE id=? AND user_id=? AND balance=?
                         """,after,target,owner,balance));
                 long tx=required(jdbc.queryForObject("""

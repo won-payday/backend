@@ -20,6 +20,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.MethodOrderer;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -59,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_DATED_HTTP_TEST",matches="true")
 @Transactional
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DemoDatePostgresIntegrationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SENTINEL = "!MOCK_FIXTURE_LOGIN_DISABLED!";
@@ -119,17 +124,25 @@ class DemoDatePostgresIntegrationTest {
                 "accepted",true,"termsVersion","demo-v1"),201).get("consentId");
     }
 
-    @Test
+    @Test @Order(1)
     void datedP01FinancialPreparationSelectionPreviewApplyAndDashboard() throws Exception {
-        verifyDatedP01(false);
+        verifyDatedP01(false,false);
     }
 
-    @Test
+    @Test @Order(2)
     void datedP01DirectInvestmentApplyApproveAndExecutionCheck() throws Exception {
-        verifyDatedP01(true);
+        verifyDatedP01(true,false);
     }
 
-    private void verifyDatedP01(boolean directInvestment) throws Exception {
+    @Test @Order(3)
+    @EnabledIfEnvironmentVariable(named="PAYDAY_DATED_EXECUTION_COMMIT_TEST",matches="true")
+    void datedP01CommittedExecutionRefreshAndReconnect() throws Exception {
+        // CI는 격리 DB의 초기 archive를 먼저 보존하고 이 테스트 직후 복원/검증한다.
+        assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
+        verifyDatedP01(true,true);
+    }
+
+    private void verifyDatedP01(boolean directInvestment,boolean execute) throws Exception {
         String day = date();
         LocalDate today = LocalDate.parse(day);
         LocalDate next = LocalDate.parse("2026-12-07".equals(day) ? "2027-01-07" : "2027-01-08");
@@ -331,5 +344,141 @@ class DemoDatePostgresIntegrationTest {
         var jan = (List<?>)getData("/calendar?month=2027-01").get("entries");
         assertTrue(jan.stream().map(x->(Map<?,?>)x).anyMatch(e->next.toString().equals(e.get("date"))
                 && "급여 입금 예정".equals(e.get("label"))));
+        if(execute) {
+            var direct=approvedLines.stream().filter(x->"NOW".equals(x.get("timing"))
+                    && "SECURITIES_DEPOSIT".equals(x.get("purpose"))).findFirst().orElseThrow();
+            long total=amount(direct,"amountKrw");
+            assertTrue(total>=2);
+            // 접수/실행 REQUIRES_NEW가 실제로 독립 커밋하는 것을 확인한다.
+            TestTransaction.flagForCommit(); TestTransaction.end();
+            verifyCommitted(owner,raw,day,source,simulated,planPath,direct,approved,bankBalance,securitiesBalance,bankTransactions,total);
+        }
+    }
+
+    private void setTime(OffsetDateTime value) {
+        doReturn(value).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
+                org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+    }
+    private String errorPost(String path,String key,Map<String,?> body,int code) throws Exception {
+        var request=post("/api/v1"+path).header("Authorization","Bearer "+token).header("Idempotency-Key",key)
+                .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body));
+        var response=JSON.readValue(mvc.perform(request).andExpect(status().is(code)).andReturn()
+                .getResponse().getContentAsString(StandardCharsets.UTF_8),Map.class);
+        assertEquals(false,response.get("success"));
+        return (String)((Map<?,?>)response.get("error")).get("code");
+    }
+
+    private void verifyCommitted(long owner,String raw,String day,OffsetDateTime source,OffsetDateTime simulated,
+            String planPath,Map<?,?> direct,Map<?,?> approved,long bankBalance,long secBalance,long bankTransactions,long total) throws Exception {
+        String itemPath=planPath+"/items/"+direct.get("lineId");
+        String checkPath=itemPath+"/execution-check", executePath=itemPath+"/executions";
+        long first=total/2;
+        var base=Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"));
+        var checkBody=new LinkedHashMap<String,Object>(base);checkBody.put("requestedKrw",first);
+        var beforeHome=getData("/dashboard");
+        var initial=postData(checkPath,"commit-initial",checkBody,200);
+        assertEquals("READY",initial.get("status"));
+        var request=new LinkedHashMap<String,Object>(checkBody);
+        request.put("checkRef",initial.get("checkRef"));request.put("confirmed",true);
+        setTime(simulated.plusMinutes(5));
+        assertEquals("CHECK_EXPIRED",errorPost(executePath,"expired-attempt",request,409));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
+
+        // DB 제약을 이용해 실제 은행 출금 이후 대상 기관 쓰기가 실패하도록 한다.
+        // 이 임시 제약은 격리 CI DB에서만 적용되며 성공/실패 후 archive로 복구한다.
+        setTime(simulated.plusMinutes(6));
+        var failCheck=postData(checkPath,"commit-fail-check",checkBody,200);
+        assertEquals("READY",failCheck.get("status"));request.put("checkRef",failCheck.get("checkRef"));
+        jdbc.execute("ALTER TABLE securities_transaction ADD CONSTRAINT ck_ci_execution_rollback CHECK (source_row_key NOT LIKE 'mock-execution-%')");
+        try {
+            var accepted=postData(executePath,"commit-fail",request,202);
+            assertEquals("PENDING",accepted.get("status"));
+            var failed=getData("/executions/"+accepted.get("executionId"));
+            assertEquals("FAILED",failed.get("status"));
+            assertNull(failed.get("executedKrw"));
+            assertEquals(failed,postData(executePath,"commit-fail",request,200));
+            assertEquals(bankBalance,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
+            assertEquals(secBalance,jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner));
+            assertEquals(bankTransactions,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+            assertTrue(source.isEqual(policy.requireEnabled(owner,simulated.plusMinutes(6))));
+        } finally { jdbc.execute("ALTER TABLE securities_transaction DROP CONSTRAINT ck_ci_execution_rollback"); }
+
+        setTime(simulated.plusMinutes(7));
+        var ready=postData(checkPath,"commit-first-check",checkBody,200);
+        assertEquals("READY",ready.get("status"));request.put("checkRef",ready.get("checkRef"));
+        var intake=postData(executePath,"commit-first",request,202);
+        assertEquals("PENDING",intake.get("status"));
+        var firstResult=getData("/executions/"+intake.get("executionId"));
+        assertEquals("SUCCEEDED",firstResult.get("status"));
+        assertEquals(first,amount(firstResult,"executedKrw"));
+        assertEquals(total-first,amount(firstResult,"remainingKrw"));
+        assertEquals(true,firstResult.get("investmentFollowupAvailable"));
+        assertEquals(firstResult,postData(executePath,"commit-first",request,200));
+        var changed=new LinkedHashMap<String,Object>(request);changed.put("requestedKrw",first+1);
+        assertEquals("IDEMPOTENCY_CONFLICT",errorPost(executePath,"commit-first",changed,409));
+        assertEquals("CHECK_EXPIRED",errorPost(executePath,"consumed-other-key",request,409));
+        assertEquals(bankBalance-first,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
+        assertEquals(secBalance+first,jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner));
+        assertEquals(bankTransactions+1,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+        assertTrue(simulated.plusMinutes(7).isEqual(policy.requireEnabled(owner,simulated.plusMinutes(7))));
+        assertEquals(62L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",Long.class,owner,source));
+        assertEquals("DASHBOARD",getData("/entry").get("next"));
+        var afterHome=getData("/dashboard");
+        for(String field:List.of("reservedKrw","remainingLivingKrw","spentKrw"))assertEquals(beforeHome.get(field),afterHome.get(field));
+        assertEquals(1L,((List<?>)afterHome.get("pending")).stream().map(x->(Map<?,?>)x)
+                .filter(x->direct.get("lineId").equals(x.get("lineId"))&&amount(x,"remainingKrw")==total-first).count());
+        assertPostedOnce(owner,day,first);
+        // 실제 재로그인/재조회에서 새 검증 그룹과 거래를 재사용한다.
+        token=null;token=(String)postData("/auth/login","commit-relogin",Map.of("loginId","PAYDAY","password",raw),200).get("accessToken");
+        assertEquals("DASHBOARD",getData("/entry").get("next"));
+        assertEquals(firstResult,getData("/executions/"+intake.get("executionId")));
+        assertPostedOnce(owner,day,first);
+        var detail=getData(planPath);
+        assertTrue(((List<?>)detail.get("executions")).stream().map(x->(Map<?,?>)x)
+                .anyMatch(x->intake.get("executionId").equals(x.get("executionId"))&&"SUCCEEDED".equals(x.get("status"))));
+
+        setTime(simulated.plusMinutes(8));
+        checkBody.put("requestedKrw",total-first);
+        var last=postData(checkPath,"commit-final-check",checkBody,200);
+        assertEquals("READY",last.get("status"));
+        var finalRequest=new LinkedHashMap<String,Object>(checkBody);
+        finalRequest.put("checkRef",last.get("checkRef"));finalRequest.put("confirmed",true);
+        var lastIntake=postData(executePath,"commit-final",finalRequest,202);
+        var result=getData("/executions/"+lastIntake.get("executionId"));
+        assertEquals("SUCCEEDED",result.get("status"));assertEquals(0L,amount(result,"remainingKrw"));
+        assertEquals(bankBalance-total,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
+        assertEquals(secBalance+total,jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner));
+        assertEquals(bankTransactions+2,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+        assertEquals(2L,jdbc.queryForObject("""
+                SELECT count(*) FROM allocation_execution e JOIN bank_transaction b ON b.id=e.mock_transaction_id
+                JOIN securities_transaction s ON s.bank_transaction_id=b.id
+                JOIN transaction_match m ON m.bank_transaction_id=b.id AND m.securities_transaction_id=s.id
+                WHERE e.status='EXECUTED' AND b.category='FIXED_SAVING' AND b.consumption_included=false
+                AND s.trans_type='CASH_DEPOSIT' AND s.product_code IS NULL AND s.amount=b.amount
+                AND m.match_type='SECURITIES_TRANSFER' AND m.match_status='CONFIRMED' AND m.matched_amount=b.amount
+                """,Long.class));
+        assertEquals(total,jdbc.queryForObject("SELECT sum(executed_amount) FROM allocation_execution WHERE status='EXECUTED'",Long.class));
+        assertEquals(0L,jdbc.queryForObject("""
+                SELECT reserved_amount FROM allocation_item WHERE id=(SELECT item_id FROM allocation_execution WHERE status='EXECUTED' LIMIT 1)
+                """,Long.class));
+        var after=getData("/dashboard");
+        assertFalse(((List<?>)after.get("pending")).stream().map(x->(Map<?,?>)x).anyMatch(x->direct.get("lineId").equals(x.get("lineId"))));
+        for(String field:List.of("reservedKrw","remainingLivingKrw","spentKrw"))assertEquals(beforeHome.get(field),after.get(field));
+        assertEquals(result,postData(executePath,"commit-final",finalRequest,200));
+        assertEquals("ALREADY_EXECUTED",errorPost(executePath,"already-executed",finalRequest,409));
+        assertEquals(2L,((List<?>)getData("/calendar?month=2026-12").get("entries")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"POSTED".equals(x.get("state"))&&day.equals(x.get("date"))&&"저축·투자 납입".equals(x.get("label"))).count());
+        assertEquals("DASHBOARD",getData("/entry").get("next"));
+        assertEquals(total,amount((Map<?,?>)((List<?>)getData("/plans").get("items")).getFirst(),"actualExecutedKrw"));
+    }
+
+    private void assertPostedOnce(long owner,String day,long amount) throws Exception {
+        long id=jdbc.queryForObject("SELECT mock_transaction_id FROM allocation_execution WHERE status='EXECUTED'",Long.class);
+        String ref=com.won.payday.expense.service.SetupReferences.ref(owner,"calendar-bank",id);
+        var rows=((List<?>)getData("/calendar?month=2026-12").get("entries")).stream().map(x->(Map<?,?>)x)
+                .filter(x->ref.equals(x.get("entryId"))).toList();
+        assertEquals(1,rows.size());var posted=rows.getFirst();
+        assertEquals("POSTED",posted.get("state"));assertEquals(day,posted.get("date"));
+        assertEquals("OUT",posted.get("direction"));assertEquals(amount,amount(posted,"amountKrw"));
     }
 }
