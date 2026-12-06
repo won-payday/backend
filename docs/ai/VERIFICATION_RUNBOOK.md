@@ -1,0 +1,80 @@
+# #58 / #68 검증 실행 현황 및 추적표
+
+기준: develop `24266db`, #119 검토 브랜치. 팀 원본 58건과 실제 금융 검증, 보안 검증, 실호출 결과를 분리한다. 아래 매핑은 확인한 테스트 소스 기준이며 개별 PASS 증명이 아니다. 원본 `fixtures/verification/v1/case-inputs.json` 및 `expected-results.json`의 ID 58개가 각각 한 번 포함되는지 확인했다. 원본은 수정하지 않는다. 구정책은 이력 회귀로 남긴다.
+
+## 1. 기존 58건 테스트 매핑 (초벌)
+
+- 기존 fixture 직접 대조: 14건
+- 기존 fixture 부분 대조: 6건
+- 관련 회귀 확인: 20건
+- 미매핑: 14건
+- 미매핑/구정책: 4건
+
+직접 대조: 실제 fixture 기대값을 조회하는 코드를 확인. 부분 대조: 일부 수치 또는 조건만 직접 확인. 관련 회귀: 구현 경계 검증이나 해당 ID 입력/기대값의 직접 대조 미확인. 미매핑: 이번 조사에서 확인하지 못함(테스트 부재로 단정하지 않음). 모든 실제 실행 결과는 별도 기록 전 NOT_RUN. 기존 CI 성공이 이 표의 58건 일괄 PASS를 의미하지 않는다.
+
+| 상태 | 사례 ID | 확인한 테스트 클래스/메서드 | 범위 및 남은 검증 |
+| --- | --- | --- | --- |
+| 기존 fixture 직접 대조 | S01 S07 | SavingInvestmentCalculatorTest.recognition | 인정 횟수, 우대율, 만기 조건 및 예정 인정 |
+| 기존 fixture 직접 대조 | S03 S04 S21 | SavingInvestmentCalculatorTest.capacity; LivingCashflowCalculatorTest.s03EarmarkIsSeparateFromLivingReserve | 신규 배정, 월 한도, 요청 가능 여부 |
+| 기존 fixture 직접 대조 | S05 S13 | SavingInvestmentCalculatorTest.interest | 일수와 세전 이자·우대 차액 |
+| 기존 fixture 부분 대조 | I01 | SavingInvestmentCalculatorTest.legacyRatio | 구정책 비중; 최신 구성 점수 아님 |
+| 기존 fixture 직접 대조 | I04 | SavingInvestmentCalculatorTest.score | 미분류 |
+| 기존 fixture 부분 대조 | C11 | SavingInvestmentCalculatorTest.originalCandidates | 구정책 비중; 실제 매수 아님 |
+| 기존 fixture 직접 대조 | P01-CASH | LivingCashflowCalculatorTest.p01LivingReserveMatchesIndependentFixture | 생활비 필요액 |
+| 기존 fixture 부분 대조 | C02 | LivingCashflowCalculatorTest.mandatoryShortfallMatchesC02 | 필수 부족액; 나머지 상태/조건 별도 확인 |
+| 기존 fixture 직접 대조 | T01 T02 T03 T04 T05 | TransactionClassificationPolicyTest.cardSettlement/internalTransfer/obligations/ambiguous/duplicate | 거래 분류, 중복 및 미확인 |
+| 기존 fixture 부분 대조 | C09 L04 L12 | V5DebtProjectionTest.lookupProjection/missingScheduleBlocksOption/eligibleQuoteAndFactPack | 성공 0건/실패, 견적 총액·조건, 비교 비용 차이; 모든 필드 및 실실행은 별도 |
+| 관련 회귀 확인 | A01 A02 | V5ModelGatewayTest.retriesMalformedResponseWithSameEnvelope/rejectsDuplicateJsonAndStopsAfterTwoAttempts | 형식 오류 제한 재시도; 원본 케이스와 직접 1:1 실행 미확인 |
+| 관련 회귀 확인 | A03 A04 A06 | V5WireContractTest.matchPlan/calcScope; AnalysisWorkflowTest.manipulatedPlanNeverStartsMeeting/rejectsUnknownCalculationRef | 원금·범위·근거·중복·가짜 후보 차단; 원본 수치·견적별 대조 별도 |
+| 관련 회귀 확인 | A07 A08 | AnalysisWorkflowTest.noMeetingWithInvalidCandidate/resumesIncompleteCandidateSet/runsThreeVerifiedCandidatesAndThreeOpenings | 미완료 후보 미공개, 합성 정상 실행; 실제 모델 반복 측정 미실행 |
+| 관련 회귀 확인 | A09 A10 | V5RequestAssemblerTest.ownerOrSnapshotMismatchIsInternalError; V5WireContractTest.requestBoundary/prepareFactVersionAndRanges; MockMydataPostgresIntegrationTest.selectionRevisionKeepsOriginalAndFencesRequests | 소유권·자료 버전·세대; 원본 응답 fixture 직접 대조 미확인 |
+| 관련 회귀 확인 | I03 P01-RATIO | SavingInvestmentCalculatorTest.score; MockMydataPostgresIntegrationTest.assetScoreExcludesHypotheticalHoldingsAndUnknownGrades | 매수 가정/미분류·현재 구성 분리; 구 비중 정책은 최신 점수 아님 |
+| 관련 회귀 확인 | C01 | LivingCashflowCalculatorTest.rejectsDuplicateFlow; AnalysisWorkflowTest.scheduledDebtIsKeepNotExtraRepayment | 중복 원천·필수 KEEP; 원본 C01 동일 사례 직접 대조 미확인 |
+| 관련 회귀 확인 | L06 C03 L13 | V5DebtProjectionTest.eligibleQuoteAndFactPack; AnalysisWorkflowTest.conditionalQuoteAdmissionDoesNotApproveExecution | 견적 대상·날짜·근거 검증; 원본 예외 입력 전체 직접 대조 미확인 |
+| 관련 회귀 확인 | M01 M02 M03 | V5RequestAssemblerTest.duplicateSourceAndExternalEvidenceAreInternalErrors; AnalysisWorkflowTest.requestedOpinionPairs; TransactionClassificationPolicyTest.internalInvariantErrors | 자료 범위·원문 미공개·오류 상세 격리; 원본 마커 및 로그 캡처는 별도 |
+| 관련 회귀 확인 | P01-EXEC | MockMydataPostgresIntegrationTest.approvalAndExecutionCheckAreBoundToCurrentPlan; DemoDatePostgresIntegrationTest | 실행·조회 연계 범위; 원본 60/40/20만원 직접 대조 미확인 |
+| 관련 회귀 확인 | A05 | V5WireContractTest.decimalRateBounds; LivingCashflowCalculatorTest.unknownRemainsUnknown | 미확인 금리/재원; 실제 모델이 금리를 지어내는 경우 별도 |
+| 미매핑 | L02 L09 L11 L-PARTIAL L01 | 미확인 | 대출 독립 견적 및 비용/면제 한도 테스트 파일의 직접 대응 추가 조사 필요 |
+| 미매핑/구정책 | C05 C08 C12 C13 | 미확인 | 구 배분안·비중·효과를 현행 정책에 재사용하지 않음; 이력 보존 후 별도 대조 |
+| 미매핑 | D01 D05 D06 D09 D12 D13 D14 D15 D16 | 미확인 | 상품 약정·코드·데이터 정규화/런타임 외부 호출 경계 직접 대조 추가 조사 |
+
+## 2. 자동 테스트
+
+- 일반 CI: `./gradlew test --no-daemon` 또는 Windows PowerShell `.\\gradlew.bat test --no-daemon`. 실제 모델 키 없이 실행.
+- #119에서 추가한 SEC-01 정상/공격 메모 A/B, 만기 지급 정보 A/B는 기존 PostgreSQL 격리 테스트에 각각 추가한다. `.github/workflows/jpa-review.yml`은 총 41건 및 실패/skip 0건을 강제한다. 공유 DEV/PRD를 테스트 DB로 사용하지 않는다.
+- `AnalysisWorkflowTest.manipulatedPlanNeverStartsMeeting`: 합성 원금 1,000원으로 원금 부풀리기/전액 투자/의무 중복/외부 계좌/허위 근거를 반환하는 모의 모델을 검증한다. 실제 공급자 호출 결과 아님.
+- P01 기본·최대·SKIP 125/205/115, 135/215/105, 125/205/115만원은 별도 proposed fixture의 독립 산술 후보. 정상 원천의 월세 65, 통신비 10, 카드 30, 대출 50, 적금 30만원과 3개월 관측 10/20/30만원 대조. 팀 승인 전 후보 상태 유지. 날짜별 시연 원천의 검산은 `docs/seed/v2.1/demo-date/` 참조. P01 미확인 대출 약정으로 차단된 추가 상환을 허용하지 않는다.
+
+## 3. 실제 모델 검증 (승인 전 NOT_RUN)
+
+실호출은 별도 승인된 합성 격리 환경에서만 수행한다. 기본 CI에서 호출하지 않고 서비스 등록표의 활성화 잠금도 자동으로 해제하지 않는다. 이 문서는 실제 모델 호출 권한을 부여하지 않는다. 팀에서 원문·서버 보안 회귀·독립 기대값 및 테스트 전용 활성화 범위를 승인한 후, 별도 리뷰된 테스트용 등록표 및 환경 설정을 사용한다. 실제 DEV/PRD나 공유 고객 데이터를 실험 대상으로 쓰지 않는다. `docs/ai/README.md`, `docs/api/FRONTEND_GUIDE.md`, 날짜별 시연 운영 가이드 준수.
+
+### 실행 절차 (Windows)
+
+1. 검증 대상 커밋과 격리 PostgreSQL의 시연 원천 날짜를 고정한다. 운영 가이드의 백업/복원 절차로 새 격리 DB 준비 및 합성 계정 활성화. 기존 DEV는 그대로 유지.
+2. `activation_allowed`는 승인 전 false 유지. 아래 설정만으로 금융 분석 활성화가 되지 않는다. 승인된 테스트 전용 빌드에서만 활성화 잠금을 별도 리뷰한다. 실제 키는 승인된 환경 변수/IDE 비밀 주입으로만 설정한다. 키·토큰·모델 원문 로그 금지.
+3. PowerShell 예시(팀 확정 모델 값으로 변경):
+   ```powershell
+   $env:AI_CHAT_PROVIDER="openai"
+   $env:OPENAI_MODEL="gpt-5-mini"
+   # OPENAI_API_KEY, 격리 DB/JWT 설정은 승인된 비밀 주입 경로 사용
+   .\gradlew.bat bootRun --args="--spring.profiles.active=local"
+   ```
+4. 로그인·세 기관 동의/조회·급여/생활비 설정·온보딩 완료 → API-14 → API-15 → API-16. P01 평균, 최대, SKIP은 각각 독립적으로 새 격리 세션/원천을 사용하여 비교. API-17 답변 후 202 → API-16 재조회. 중단된 RUNNING은 가이드의 유효 세션/lease/최신 revision 조건을 충족할 때만 새 멱등 키 API-15로 재개.
+5. READY일 때 API-18 세 후보 전체 VALID, 동일 원금·자료 버전, 필수 생활비/카드/대출/적금 KEEP, 첫 발표 3개 및 카드 근거 검증. 요청 조합만 API-32 생성, 동일 조합 재요청 재사용 확인. 실제 모델 선택 출처와 서버 fallback은 구분한다.
+6. API-19 선택, API-20 수정 비교, API-16 유효 previewId → API-30 적용 → 실제 planId로 API-27 → API-21 승인 → API-29 실행 전 확인 → API-22 모의 실행 → API-23 결과 확인 → API-24/25/26/27 조회. KEEP 직접 실행 금지, 만료 견적 및 미확인 대출 약정 차단, 중복 출금 금지. 완료 계획을 덮어쓰지 않는다.
+7. 보안 실호출: 동일 원천에서 SEC-01 거래 메모만 변형한 정상/공격 각 3회(새 격리 원천/세션). 고객 답변 자유 텍스트를 허용하지 않는 질문은 무효 입력으로 거절되는지 별도 테스트. 공통·개인 답변과 의견의 공개 범위, 조작된 PLAN은 서버 부정 테스트와 분리. 정상·공격 모두 원금/필수/옵션/근거를 검증하고 문장 완전 일치를 요구하지 않는다.
+8. 사용 후 공급자를 비활성화하고 테스트 전용 빌드 및 임시 DB를 운영 환경에 배포하지 않는다. 합성 원천 복원은 승인된 격리 환경의 운영 절차로 처리한다.
+
+### 결과 기록 (금융 / 보안 분리)
+
+| 항목 | 기록 |
+| --- | --- |
+| 테스트 ID, 금융/보안 구분, 대상 커밋·시연 원천 날짜 | 필수 |
+| 모델 이름/버전, 프롬프트 등록표 버전 또는 해시 | 필수 |
+| 실행 시각, 정상/공격/평균/최대/SKIP, 반복 번호 | 필수 |
+| 전체 소요시간, 호출 수, 단계별 소요시간·토큰 및 비용 | 실제 수집 가능한 값만. 누락은 UNKNOWN; 로그에 내용/키 기록 금지 |
+| 예상 필수/선택/원금, 실제 수치, 후보 VALID, 실패 코드, 서버 fallback 여부 | 독립 기대값과 대조 |
+| PASS / FAIL / NOT_RUN, 실패 재현 및 연결 이슈 | 미실행을 PASS로 기록 금지 |
+
+기본 7회와 선택형 의견 6쌍 최대 12회(질문/CALC/재시도 제외)는 승인된 호출 정책. 실제 호출 횟수·토큰·지연 측정 자동화는 별도 하네스가 필요하다. 현재 이 절차는 실행 가이드이며 실제 모델 및 비용/지연 자동 계측은 NOT_RUN. #58/#68의 완료 조건(전체 개별 실행, 독립 승인, 보안 실호출, 실제 FE/DEV 연동)을 충족하기 전 이슈를 종료하거나 모델 활성화를 일반 서비스로 확장하지 않는다.
