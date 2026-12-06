@@ -6,6 +6,7 @@
 
 아래는 실행 순서 요약이다. 각 단계의 상세 가드(§1~7)를 모두 충족해야 하며, 한 항목이라도 실패/미확인이면 다음 단계로 넘어가지 않는다.
 
+- [ ] **배포 전 필수:** 서버 가동/자동 배포 전에 frontend#68/FE PR #70의 실제 수동 진입·자동 배너 연동과 호환 FE·BE 이미지 쌍, 배포 순서 확인. 호환 FE 미준비/미배포 또는 미검증이면 신규 BE 단독 배포·서비스 노출 보류 (§2).
 - [ ] 사전: 승인된 필수 PR 병합 → 최종 develop SHA 기록 → 팀 머지 동결 공지 → 같은 SHA의 두 수동 CI/archive 검증 및 기존 Jenkins 자동 배포 완료 확인 → 이미지 SHA/digest 대조 (§2).
 - [ ] 팀·Infra: 표준/P02 전용 선택, DB 교체 범위, 실제 모델 및 운영자 사용·종료 책임자 확인 (§2, §6~7).
 - [ ] Jenkins 실행·대기 작업 없음 및 DB 작업 중 재배포/자동 기동 없음 확인(필요 시에만 일시 보류); FE 요청 및 모든 WAS/배치/외부 쓰기 중지, 활성 작업권·미해결 실행 확인 (§1, §4).
@@ -19,6 +20,7 @@
 
 | 단계 | 담당 | 통과 조건 |
 | --- | --- | --- |
+| 배포 선행 조건 | BE + FE + Infra | #131 동작 계약의 FE 호환 검증, 신규/이전 이미지 쌍 및 배포·복구 순서 승인. 미충족 시 신규 BE 단독 배포 금지 |
 | 자료 확보 | BE | 실제 배포 대상 Git SHA와 이미지 digest, 같은 SHA의 날짜별 CI, ZIP/dump 검증 |
 | 대상 조사 | BE + Infra | 승인된 DEV 연결·독립 cluster ID/DB OID·Primary·역할·권한·합성 데이터 범위·확장·공간 |
 | 작업 중지 | Infra + BE | FE/외부 테스트 중단 공지, Jenkins 실행/대기 및 작업 중 자동 기동 없음 확인(필요 시 일시 보류), 모든 WAS·배치·청소·외부 쓰기 중지, 활성 작업권/미해결 실행 및 준비 트랜잭션 확인 |
@@ -52,15 +54,22 @@
 - 추천: 두 시나리오를 모두 촬영하기로 확정하면 P02 입금 전 전용 자료 하나를 사용한다. P02 입금 전 잔액/출금가능액 4,700,000원, 은행 거래 증빙 BANK-004 21건, 과거 급여 3건. 최초 설정 뒤 신규 2,800,000원 입금하면 7,500,000원/22건/전체 은행 거래 106건. P01(기존 월급 3,200,000원)은 그대로 유지. P03은 일반화 격리 검증 사례이며 DEV artifact가 아니다. [전용 자료 계약](../../../seed/v2.1/demo-date/PRE_CREDIT_P02.md) 참고. 표준 자료는 대체 촬영 후보이며 같은 자료에 모의 신규 입금을 다시 주입하지 않는다.
 - 자료 선택은 촬영 전 팀·Infra와 확정한다. P01 기존 월급 배분만 촬영한다면 표준 자료로 충분하며 신규 입금 기능은 OFF 유지. 두 흐름 모두 촬영한다면 P02 전용 하나를 선택하되 won-payday/frontend#68 및 FE PR #70의 수동 진입/자동 배너 연동, won-payday/infra#27의 전용 토큰·관리 경로 제한, 실제 운영자 호출 담당을 사전 확정한다. 자료 선택은 DB 교체 범위 승인과 연결하며 기존 wlp 사용 동의만으로 교체를 허용하지 않는다.
 
+### 배포 전 필수 확인: #131 FE·BE 호환성
+
+- #131/#133은 이미 develop에 병합되었다. 새 BE의 API-24는 기존 급여를 `availableSalaryId`(수동), 최초 설정 완료 후 실제 신규 입금만 `currentSalaryId`(자동 배너)로 반환한다. 구 FE에서 신규 BE를 단독 배포하면 기존 급여 진입이 막힐 수 있다. [#131 배포·롤백 계약](../../../api/FRONTEND_GUIDE.md)과 [PR #131](https://github.com/won-payday/backend/pull/131)을 우선한다. 이 조건은 P01만 촬영해도 필요하다.
+- 12/07 조회 기준 [FE PR #70](https://github.com/won-payday/frontend/pull/70)은 미머지(384079d)이며 [대시보드 코드](https://github.com/won-payday/frontend/blob/384079dd3411542d8268fe45efab1839670a1f74/src/features/dashboard/DashboardPage.tsx#L45-L56)는 `currentSalaryId`만 사용한다. FE develop도 동일 의미의 로직이 남아 있다. [frontend#68](https://github.com/won-payday/frontend/issues/68)의 수동 진입/API-13 자격 및 양수 한도, 신규 급여 자동 배너/이전 계획이 있어도 polling, 중복 진입 방지 및 구 응답 호환 검증을 실제 대상 FE에 반영해야 한다. PR 머지 여부만으로 호환성을 인정하지 않는다.
+- **12/08 서버 가동 또는 Jenkins 자동 배포 전** Infra와 FE 담당자가 위 조건을 충족하는 FE의 정확한 SHA/digest·테스트 결과 및 BE와의 배포 순서를 확인한다. 호환 FE가 배포되지 않았고 검증된 동반 배포 경로도 없거나 확인 불가하면 신규 BE 자동 배포/기동을 일시 보류한다. 서버 전체 또는 Jenkins 설정을 일괄 비활성화할 필요는 없지만, 가동 시 대기 Job/자동 감지로 신규 BE가 먼저 올라가지 않도록 필요한 보류 방법을 Infra가 확인해야 한다. 이미 비호환 쌍이 기동되었다면 요청 유입을 제한하고 합의한 호환 쌍으로 복구/전환한다.
+- 호환 FE를 먼저 배포하는 경로도 구 BE와의 호환 검증이 선행되어야 한다. 그렇지 않으면 요청 유입을 중단한 상태에서 검증된 새 FE·BE 쌍을 함께 전환하고 검증 후에만 고객 요청을 재개한다. 이전/신규 FE·BE 이미지 digest 쌍, DB/세션 호환성, 복구 책임 및 순서를 배포 전에 기록한다. 구 BE 호환 검증·승인 없는 BE 단독 롤백, DB 임의 초기화 및 거래 시각 조작 금지. 실제 FE 수정/배포·Jenkins 설정 상태는 미확인이다.
+
 ### 최종 커밋 확정 → 머지 동결 → archive·기존 자동 배포 확인
 
-1. 현재 남은 필수 PR(#129 등)은 최신 CI·팀원 승인 후 담당자가 병합한다. #125는 #126으로 대체된 중복 PR이므로 병합하지 않는다. 무관한 작업까지 병합할 필요는 없다. **기존 Jenkins 자동 배포 설정을 유지하는 것이 기본**이다. 단, 서버 기동/병합으로 새 WAS가 실행되기 전에 기존 DB의 스키마·권한 및 실제 Hibernate validate 설정과 호환성을 확인한다. 아직 확인할 수 없거나 선행 SQL이 필요한 경우 Infra와 기동·배포 순서를 조율하고 필요한 동안만 배포를 보류한다. 확인되지 않은 DB에 자동 스키마 변경 또는 업무 쓰기가 발생하도록 두지 않는다.
+1. 현재 남은 필수 PR(#129 등)은 최신 CI·팀원 승인 후 담당자가 병합한다. #125는 #126으로 대체된 중복 PR이므로 병합하지 않는다. 무관한 작업까지 병합할 필요는 없다. **기존 Jenkins 자동 배포 설정을 유지하는 것이 기본**이다. 단, 앞의 FE·BE 배포 선행 조건이 충족되어야 하며 서버 기동/병합으로 새 WAS가 실행되기 전에 기존 DB의 스키마·권한 및 실제 Hibernate validate 설정과 호환성을 확인한다. FE 미준비/미검증이면 BE 단독 배포를 보류한다. 아직 확인할 수 없거나 선행 SQL이 필요한 경우 Infra와 기동·배포 순서를 조율하고 필요한 동안만 배포를 보류한다. 확인되지 않은 DB에 자동 스키마 변경 또는 업무 쓰기가 발생하도록 두지 않는다.
 2. 실제 develop의 전체 40자 SHA를 기록하고 팀에 동결 대상·종료 조건을 공지/합의한다. **두 workflow 시작 전부터 12/08 촬영 종료 및 재개 승인까지** develop 병합을 보류한다. 이는 팀 운영 절차이며 브랜치 보호 설정을 임의 변경하거나 직접 병합하는 작업이 아니다.
 3. GitHub Actions에서 표준 및 입금 전 workflow의 Run workflow → develop을 각각 실행한다. 두 run의 head SHA와 archive 내부 COMMIT_SHA(tested_commit/pr_head)가 기록한 SHA와 동일해야 한다. 표준 5/5(12/06~10), 입금 전 5/5(P02 12/07~10 네 건 + P03 12/07 일반화 검증 한 건)를 확인한다. 업로드는 표준 5개와 P02 전용 4개, 총 9개가 정상이다. P03은 workflow에서 upload 조건으로 제외하므로 다섯 번째 전용 artifact를 요구하거나 운영에 사용하지 않는다. PR 후보 artifact는 최종 배포용이 아니다. 각 자료의 ZIP/dump/manifest/TOC 및 필요한 격리 복원 검증을 완료한다.
-4. 기존 Jenkins 자동 배포가 완료되면 해당 Job의 checkout SHA와 실제 WAS 이미지 digest를 기록하고 §2의 archive SHA와 대조한다. 두 workflow와 Jenkins 빌드가 같은 SHA라면 병행해도 된다. DB 호환성이 확인된 경우에는 자동 배포 자체를 막을 필요가 없다. DB 작업을 시작하기 전에 Jenkins 실행/대기 작업이 모두 종료되고, 작업 중 새 배포·WAS 재기동이 발생하지 않는지 Infra와 확인한다. 동결만으로 이를 보장할 수 없거나 배포가 남아 있으면 필요한 동안만 승인된 방법으로 일시 보류한다. 보장할 수 없으면 DB 작업을 시작하지 않는다. Jenkins 설정·브랜치 보호를 일괄 변경하지 않는다. 승인된 SHA/digest와 호환 FE 버전을 적용·스모크 단계에서 재확인한다.
+4. 기존 Jenkins 자동 배포가 완료되면 해당 Job의 checkout SHA와 실제 WAS 이미지 digest를 기록하고 §2의 archive SHA와 대조한다. 두 workflow와 Jenkins 빌드가 같은 SHA라면 병행해도 된다. FE·BE 배포 선행 조건과 DB 호환성이 모두 확인된 경우에만 기존 자동 배포를 유지한다. DB 작업을 시작하기 전에 Jenkins 실행/대기 작업이 모두 종료되고, 작업 중 새 배포·WAS 재기동이 발생하지 않는지 Infra와 확인한다. 동결만으로 이를 보장할 수 없거나 배포가 남아 있으면 필요한 동안만 승인된 방법으로 일시 보류한다. 보장할 수 없으면 DB 작업을 시작하지 않는다. Jenkins 설정·브랜치 보호를 일괄 변경하지 않는다. 사전에 승인·검증한 FE·BE SHA/digest 쌍을 적용·스모크 단계에서 재확인한다.
 5. 촬영 완료까지 동결 유지. 문서만 포함한 추가 merge라도 develop SHA가 바뀌면 이전 최종 후보를 무효로 표시하고 중단한다. 필요한 병합·승인 → 새 SHA 기록/동결 → 두 workflow/archive 및 같은 SHA Jenkins 빌드/digest 재검증을 진행한다. 서로 다른 SHA의 자료를 섞거나 이전 digest를 새 SHA로 간주하지 않는다. 촬영 후 팀과 재개/동결 해제를 합의한다.
 
-비공개 운영 기록에 최종 SHA, 동결 공지/합의 시각 및 해제 조건, 두 run ID와 결과(각 5/5), 9개 artifact 이름·ID·SHA-256·만료/보존 위치, Jenkins 빌드 번호 및 digest, 선택 variant/날짜·승인·FE 호환 버전·운영자 담당을 남긴다. 실제 값이나 동결 완료 여부는 아직 확정되지 않았다.
+비공개 운영 기록에 최종 SHA, 동결 공지/합의 시각 및 해제 조건, 두 run ID와 결과(각 5/5), 9개 artifact 이름·ID·SHA-256·만료/보존 위치, Jenkins 빌드 번호 및 digest, 선택 variant/날짜·승인·이전/신규 호환 FE·BE SHA/digest 쌍·배포 전 호환성 증거·운영자 담당을 남긴다. 실제 값이나 동결 완료 여부는 아직 확정되지 않았다.
 - 전용 archive 내부 `COMMIT_SHA`의 tested_commit/pr_head는 수동 develop 실행 SHA와 같아야 하며 variant=pre-credit-p02여야 한다. `SHA256SUMS`는 dump뿐 아니라 `pending_deposit.json`도 포함한다. 해당 JSON을 배포 SHA의 `src/main/resources/mock/payroll/pending-deposits.json`에서 persona=P02/date=2026-12-08/defaultForDate=true인 정확히 한 항목과 구조·값 전체 대조한다. depositRef, 날짜, 원천 기준시각, 계좌, 금액, 잔액, 거래/증빙 참조가 다르면 중단. 12/08 전용과 표준을 동일 이름으로 바꾸거나 혼합하지 않는다.
 - 최종 배포 전 동일 SHA의 12/08 전용 ZIP/dump/manifest/TOC를 확보하고, 별도 빈 격리 PostgreSQL 17에 복원해 `python scripts/dev_seed_v21.py --mode review --action check`, `python scripts/dev_seed_v21.py --mode review --action verify --demo-date 2026-12-08 --pre-credit-p02`, `python scripts/verify_demo_date_finance.py 2026-12-08`을 해당 승인된 격리 접속에서 실행한다. 표준 verify(전용 옵션 생략)는 실패해야 정상이다. 표준 archive를 선택한 경우 같은 날짜 표준 verify만 사용. 실제 DEV 적용 승인과 무관한 초기 자료 검증이다.
 - GitHub artifact digest와 ZIP SHA-256, 압축 해제된 `COMMIT_SHA`의 tested_commit/pr_head, `SHA256SUMS`의 dump SHA-256 및 `pg_restore --list` TOC를 대조한다. `Get-FileHash -Algorithm SHA256 <file>`(PowerShell), `sha256sum <file>` 및 압축 해제 경로에서 `sha256sum -c SHA256SUMS`(Linux). 불일치 시 중단.
@@ -159,7 +168,7 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 - Infra는 승인된 digest의 WAS를 기동하고 health, 스키마 validate, DB 연결/권한, JWT/약관/모의 금융 조회 설정 및 Gemini provider의 실제 주입을 확인한다. 이미 실행 중인 WAS의 환경 변경에는 승인된 컨테이너 재생성, 미기동이면 최초 기동 절차를 사용한다. 실제 모델 사용은 #120 승인 범위 내, [DEV AI 배포 전 확인표](../../../ai/DEV_AI_PREFLIGHT.md)를 따른다. 키/원문 로그 금지. 모델 비용을 health 호출에 포함하지 않는다.
 - 신규 입금 촬영 시에만 won-payday/infra#27의 전용 토큰/기능 활성화/관리자 경로 제한 검증을 선행한다. P01 기존 급여 수동 배분을 먼저 확인하고, P02는 과거 급여를 적용하지 않은 상태에서 최초 설정 및 API-24 대기(currentSalaryId=null, availableSalaryId 존재)를 확인한다. 승인된 운영자만 당일 06:00 이후 `POST /api/v1/internal/demo-payroll-deposits`에 12/08 실제 날짜를 전달한다. 반환 MATCHED/신규 salaryId/280만원 및 최초 입금 시각, API-24 자동 배너, API-13 한도·이후 배분, 재요청 중복 방지를 확인한다. 고객 브라우저에서 내부 API 또는 키를 사용하지 않는다. 이후 초기 verify 재실행 금지. 촬영 종료 후 기능 OFF·키 폐기 및 접근 차단 확인. 반복 신규 입금 재연을 위해 같은 고객 거래/시각을 임의 변경하지 않는다.
 - 당일 06:00 KST 이후 로그인, 세 기관 동의/조회, 급여·생활비 계좌 설정, 선택 원금, 분석/후보, 선택/수정, 최종 적용(KEEP), 승인/모의 실행 및 조회·캘린더/대시보드를 BE/FE 함께 확인. 실제 금융 거래 아님. 실패/미확인 조건을 우회하지 않는다. 사용자 승인 없는 모의 실행·교체 금지. 이전 JWT 및 만료 견적이 거절되는지 별도 검증.
-- 실패하면 서비스 쓰기/배포 재개 금지. 트랜잭션 중 오류는 롤백/실제 상태 확인; 커밋 여부가 불명확하면 재실행 금지. 커밋 후 오류는 보존된 직전 archive 및 호환 digest로 별도 승인 복구(이력 보존, 격리 시험·권한 검증, 재개 승인). 신규 KEEP 행/고객별 source 시각이 있는 DB에 구버전·구 CHECK를 강제 적용하지 않는다.
+- 실패하면 서비스 쓰기/배포 재개 금지. 트랜잭션 중 오류는 롤백/실제 상태 확인; 커밋 여부가 불명확하면 재실행 금지. 커밋 후 오류는 보존된 직전 archive 및 검증된 호환 FE·BE digest 쌍으로 별도 승인 복구(이력 보존, 격리 시험·권한 검증, 재개 승인). 구 BE 호환 검증·승인 없는 BE 단독 롤백 금지. 신규 KEEP 행/고객별 source 시각이 있는 DB에 구버전·구 CHECK를 강제 적용하지 않는다.
 - 날짜 교체 전 매회 실제 사용 이력 백업·격리 복원·교체 승인 반복. 정상 검증과 재개 승인 이후에만 일시 보류가 있었다면 기존 자동 배포 상태로 복구한다. 시연 종료 시 계정 폐기 및 접근 제한·기존 토큰 차단을 확인한다. #70은 실제 승인/적용/통합 검증까지 완료해야 종료한다.
 
 ## 8. 확인된 격리 증거 (실제 DEV 적용 아님)
