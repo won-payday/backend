@@ -11,7 +11,12 @@ public final class CompanyMatchToken {
     public static String of(String employer,String loginId) {
         String value=Normalizer.normalize(employer.strip(),Normalizer.Form.NFKC);
         // 기존 합성 원천의 자기 고객 회사 식별자는 변경하지 않는다. 실제 기관 토큰이 아니다.
-        if(loginId!=null && loginId.matches("P0[1-5]") && value.equals("MOCK_EMPLOYER_"+loginId)) return value;
+        String persona=loginId;
+        if("PAYDAY".equals(loginId)) persona="P01";
+        else if(loginId!=null && loginId.matches("PAYDAY0[2-5]")) persona="P"+loginId.substring(6);
+        if(persona!=null && persona.matches("P0[1-5]")
+                && (value.equals("MOCK_EMPLOYER_"+persona)||value.equals("모의회사 "+persona)))
+            return "MOCK_EMPLOYER_"+persona;
         return "company_v1_"+MockSourceReplay.sha256(value.toLowerCase(Locale.ROOT).replaceAll("\\s+"," "));
     }
 }
