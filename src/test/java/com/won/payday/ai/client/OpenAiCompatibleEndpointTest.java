@@ -23,6 +23,42 @@ class OpenAiCompatibleEndpointTest {
         verify("/v1beta/openai/","gemini-test",true);
     }
 
+    @Test
+    @DisplayName("운영 공통/채팅 SDK 재시도 설정은 0이며 실제 500 응답의 어댑터 호출 한 건은 HTTP 한 번만 전송")
+    void sdkDoesNotRetryTransientHttpError() throws Exception {
+        var loader = new org.springframework.beans.factory.config.YamlPropertiesFactoryBean();
+        loader.setResources(new org.springframework.core.io.ClassPathResource("application.yml"));
+        var properties = java.util.Objects.requireNonNull(loader.getObject());
+        assertEquals("0",properties.getProperty("spring.ai.openai.max-retries"));
+        assertEquals("0",properties.getProperty("spring.ai.openai.chat.max-retries"));
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/",exchange->{
+            try(exchange) {
+                attempts.incrementAndGet();
+                exchange.getRequestBody().readAllBytes();
+                byte[] body="{\"error\":{\"message\":\"synthetic-error\",\"type\":\"server_error\"}}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type","application/json");
+                exchange.sendResponseHeaders(500,body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try {
+            var model = OpenAiChatModel.builder().options(OpenAiChatOptions.builder()
+                    .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+"/v1")
+                    .apiKey("synthetic-loopback-only").model("gpt-test").timeout(Duration.ofSeconds(10))
+                    .maxRetries(Integer.parseInt(properties.getProperty("spring.ai.openai.chat.max-retries"))).build()).build();
+            var adapter = new OpenAiLlmClient(ChatClient.builder(model),model);
+            var error = assertThrows(com.won.payday.global.exception.BusinessException.class,
+                    ()->adapter.generate("Return JSON","{\"input\":1}"));
+            assertEquals(com.won.payday.global.exception.ErrorCode.AI_CALL_FAILED,error.getErrorCode());
+            assertEquals(1,attempts.get(),"게이트웨이 밖 SDK 재전송 금지");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private void verify(String basePath,String modelName,boolean jsonMode) throws Exception {
         var requestPath=new AtomicReference<String>();
         var requestBody=new AtomicReference<String>();
@@ -55,7 +91,7 @@ class OpenAiCompatibleEndpointTest {
                 builder.responseFormat(settings.responseFormat());
             }
             var model=OpenAiChatModel.builder().options(builder.build()).build();
-            LlmClient adapter=new OpenAiLlmClient(ChatClient.builder(model));
+            LlmClient adapter=new OpenAiLlmClient(ChatClient.builder(model),model);
             var result=adapter.generate("Public synthetic {system}","{\"input\":1}");
             assertEquals((basePath.endsWith("/")?basePath:basePath+"/")+"chat/completions",requestPath.get());
             assertEquals(Boolean.TRUE,authorized.get());

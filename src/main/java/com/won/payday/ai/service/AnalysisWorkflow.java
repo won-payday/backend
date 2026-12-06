@@ -138,6 +138,11 @@ class AnalysisWorkflow {
             return new Draft(syncId,version,asOf,validated,history,speeches,next,
                     commonAccepted && !pending.global(),rejected);
         }
+        boolean hasExhaustedPlan() {
+            return SEATS.stream().anyMatch(role -> planRejections.getOrDefault(role+".prepare",0) >= MAX_PLAN_REJECTIONS
+                    && validated.stream().noneMatch(candidate -> role.equals(object(candidate.get("candidate")).get("agent_type"))));
+        }
+
         Draft retryFailedCalculations() {
             // 명시적 고객 재시도만 종료된 단계의 한도를 초기화한다. 미완료·완료 단계는 보존한다.
             var next = new LinkedHashMap<>(calculations);
@@ -353,8 +358,7 @@ class AnalysisWorkflow {
         }
         var missing = SEATS.stream().filter(role -> !completed.containsKey(role)).toList();
         // 이미 소진된 역할이 있으면 작업권만 바뀌어서는 분석/질문을 재개할 수 없다.
-        if (missing.stream().anyMatch(role -> progress.current().planRejections()
-                .getOrDefault(role+".prepare",0) >= MAX_PLAN_REJECTIONS))
+        if (progress.current().hasExhaustedPlan())
             throw planCorrectionsExhausted();
         var failures = new LinkedHashMap<String,RuntimeException>();
         var questions = new LinkedHashMap<String,AnalysisQuestionState.Pending>();

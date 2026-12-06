@@ -12,6 +12,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.template.NoOpTemplateRenderer;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -37,7 +39,19 @@ class OpenAiLlmClientTest {
         when(request.system(anyString())).thenReturn(request);
         when(request.user(anyString())).thenReturn(request);
         when(request.call()).thenReturn(call);
-        llm = new OpenAiLlmClient(builder);
+        var model = mock(OpenAiChatModel.class);
+        when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().maxRetries(0).build());
+        llm = new OpenAiLlmClient(builder,model);
+    }
+
+    @Test
+    @DisplayName("실제 적용된 모델 옵션에 SDK 재시도가 남아 있으면 공급자 어댑터 초기화를 차단")
+    void rejectsUnsafeSdkRetryOverride() {
+        var builder = mock(ChatClient.Builder.class);
+        var model = mock(OpenAiChatModel.class);
+        when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().maxRetries(1).build());
+        assertThrows(IllegalStateException.class,()->new OpenAiLlmClient(builder,model));
+        verifyNoInteractions(builder);
     }
 
     @Test

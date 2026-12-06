@@ -9,6 +9,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.template.NoOpTemplateRenderer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -19,7 +20,11 @@ import org.springframework.stereotype.Component;
 public class OpenAiLlmClient implements LlmClient {
     private final ChatClient chatClient;
 
-    public OpenAiLlmClient(ChatClient.Builder builder) {
+    public OpenAiLlmClient(ChatClient.Builder builder, OpenAiChatModel model) {
+        // Spring AI 2.x의 SDK는 모델 생성 시 재시도 옵션을 적용한다.
+        // 배포 환경의 상위/개별 옵션 덮어쓰기까지 확인하고 위험한 설정에서는 시작하지 않는다.
+        if (model.getOptions().getMaxRetries() != 0)
+            throw new IllegalStateException("AI SDK 자동 재시도는 0이어야 합니다.");
         this.chatClient = builder.build();
     }
 

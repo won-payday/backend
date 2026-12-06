@@ -26,7 +26,7 @@ class ApprovedPublicLlmSmokeTest {
         if (settings.jsonObjectMode()) builder.responseFormat(settings.responseFormat());
         var options=builder.build();
         var model=OpenAiChatModel.builder().options(options).build();
-        LlmClient adapter=new OpenAiLlmClient(ChatClient.builder(model));
+        LlmClient adapter=new OpenAiLlmClient(ChatClient.builder(model),model);
         var result=adapter.generate("Return only one JSON object. No markdown. Do not add fields.",
                 "Return exactly {\"status\":\"OK\"}.");
         assertTrue(result.finishReason()==LlmResult.FinishReason.STOP

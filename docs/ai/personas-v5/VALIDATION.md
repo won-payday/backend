@@ -57,3 +57,5 @@
 
 
 - 12/06 JSON 응답 안정성: Gemini JSON_OBJECT 설정과 실제 SDK loopback request의 response_format 검증, OpenAI 설정 유지, 오류 분류별 고정 교정 및 동일 envelope/요청 ID, 원문 미반사, 중복 키/금융 검증 유지, 비정상 종료 및 빈 출력 분류/필터·거부 재호출 금지, 작업권/최대 호출 한도 회귀. 외부 모델 smoke와 MAXIMUM/INJECTED 재실행은 승인된 로컬에서 별도 수행한다.
+
+- 12/07 SDK/중단 복구: 운영 공통/채팅 max-retries=0, 유효 옵션 재검사 및 실제 HTTP 500 단일 전송 회귀. PLAN 3회 소진 기록과 만료 작업권의 실패 복구, 활성 작업/원천 변경/일반 미완료 작업 제외, 기존 키/새 키 구분 및 조회 TTL 불변, 실제 PostgreSQL 늦은 저장 거절과 공통 계산·답변·미소진 한도 보존을 확인한다. REST/금융/스키마 계약과 모델 활성화 잠금 유지.
