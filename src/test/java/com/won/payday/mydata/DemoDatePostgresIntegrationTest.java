@@ -223,7 +223,9 @@ class DemoDatePostgresIntegrationTest {
         postData("/onboarding/complete","date-onboarding",Map.of(),200);
         var home = getData("/dashboard");
         assertEquals(false,home.get("hasPlan"));
-        String salaryId = (String)home.get("currentSalaryId");
+        assertTrue(home.containsKey("currentSalaryId"));
+        assertNull(home.get("currentSalaryId"));
+        String salaryId = (String)home.get("availableSalaryId");
         assertNotNull(salaryId);
         var salary = getData("/salaries/"+salaryId);
         assertEquals(credited,salary.get("creditedDate"));

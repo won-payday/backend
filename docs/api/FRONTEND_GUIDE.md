@@ -640,7 +640,7 @@ API-22의 409 `EXECUTION_IN_PROGRESS`에는 기존 목표 계약의 선택 필�
 
 ### STEP 10. 대시보드·캘린더·배분 이력
 
-**#23 2차 연결 범위:** API-11 설정 완료 후 API-24/25를 요청하고, currentSalaryId가 있으면 API-13/14로 진입합니다. 계획이 없으면 생활비 금액 null, pending=[]입니다. 적용된 계획은 hasPlan=true 및 현재 업무 버전의 직접 미실행 항목을 조회할 수 있습니다. KEEP·기관 자동처리 항목은 수동 실행 카드가 아니며 성공액만 차감합니다. 생활비 세 금액은 적용 당시 금융 원천과 사용액 귀속이 검증되기 전 null(미확인)이며 0으로 채우지 않습니다. API-26의 planId로 API-27 상세·견적·기존 실행 증빙을 조회합니다. 견적이 필요한 항목의 approvalQuotes가 UNKNOWN이거나 총액/유효 조건 미확인이면 승인하지 않습니다. API-25는 직접 예정 항목을 ESTIMATED, 검증된 출금과 연결된 성공만 POSTED로 제공합니다. 성공 출금 대조는 조회 월과 해당 월의 연계 기관 일정에 한정하며, 취소 계획의 예정/실행 투영은 제외하되 실제 원천 거래는 보존합니다. 당월 예정 잔여액은 과거 성공액도 차감합니다. 해당 월 원천 연결 불일치·기관 지급 부분 잔여 미확인은 503 PAYDAY_TEMPORARILY_UNAVAILABLE입니다. #92의 실행 성공 후 금융 원천 기준시각 및 조회 증빙 갱신이 검증되기 전에는 성공 영수증만으로 실제 출금을 표시하지 않습니다. 503은 준비 중/일시 장애 안내와 재조회로 처리하고 적용·실행을 재요청하지 않습니다. #91/#57/#92 실제 저장·승인·실행 및 생활비 집계·기관 부분 지급 회귀는 시연 전 필수입니다. 상세: [#23 구현 범위](DASHBOARD_IMPLEMENTATION.md).
+**#23 2차 연결 범위:** API-11 설정 완료 후 API-24/25를 요청합니다. currentSalaryId는 최초 완료 후 실제 입금이 확인된 최신 급여 자동 배너용입니다. null이면 대기 화면; availableSalaryId가 있으면 별도 '기존 월급 배분하기' 버튼에서 API-13/14로 진입합니다. API-13 ELIGIBLE 및 양수 한도 확인 후 시작합니다. 계획이 없으면 생활비 금액 null, pending=[]입니다. 적용된 계획은 hasPlan=true 및 현재 업무 버전의 직접 미실행 항목을 조회할 수 있습니다. KEEP·기관 자동처리 항목은 수동 실행 카드가 아니며 성공액만 차감합니다. 생활비 세 금액은 적용 당시 금융 원천과 사용액 귀속이 검증되기 전 null(미확인)이며 0으로 채우지 않습니다. API-26의 planId로 API-27 상세·견적·기존 실행 증빙을 조회합니다. 견적이 필요한 항목의 approvalQuotes가 UNKNOWN이거나 총액/유효 조건 미확인이면 승인하지 않습니다. API-25는 직접 예정 항목을 ESTIMATED, 검증된 출금과 연결된 성공만 POSTED로 제공합니다. 성공 출금 대조는 조회 월과 해당 월의 연계 기관 일정에 한정하며, 취소 계획의 예정/실행 투영은 제외하되 실제 원천 거래는 보존합니다. 당월 예정 잔여액은 과거 성공액도 차감합니다. 해당 월 원천 연결 불일치·기관 지급 부분 잔여 미확인은 503 PAYDAY_TEMPORARILY_UNAVAILABLE입니다. #92의 실행 성공 후 금융 원천 기준시각 및 조회 증빙 갱신이 검증되기 전에는 성공 영수증만으로 실제 출금을 표시하지 않습니다. 503은 준비 중/일시 장애 안내와 재조회로 처리하고 적용·실행을 재요청하지 않습니다. #91/#57/#92 실제 저장·승인·실행 및 생활비 집계·기관 부분 지급 회귀는 시연 전 필수입니다. 상세: [#23 구현 범위](DASHBOARD_IMPLEMENTATION.md).
 
 **담당 이슈:** [#9](https://github.com/won-payday/frontend/issues/9) · [#35](https://github.com/won-payday/frontend/issues/35)
 
@@ -651,7 +651,7 @@ API-22의 409 `EXECUTION_IN_PROGRESS`에는 기존 목표 계약의 선택 필�
 
 | 화면 | 호출할 API | 화면에 사용할 값 |
 | --- | --- | --- |
-| 대시보드 | API-24 · `GET /dashboard` | `hasPlan`, `remainingLivingKrw`, `spentKrw`, `pending`, `currentSalaryId` |
+| 대시보드 | API-24 · `GET /dashboard` | `hasPlan`, `remainingLivingKrw`, `spentKrw`, `pending`, `currentSalaryId`, `availableSalaryId` |
 | 월별 캘린더 | API-25 · `GET /calendar?month=2026-12` | `days`, `entries` |
 | 이전 월급 배분 이력 | API-26 · `GET /plans` | `items`, `nextCursor` |
 | 이력 상세 | API-27 · `GET /plans/{planId}` | `plan`, `latest`, `selectedRole`, `executions`, `approvalQuotes` |
@@ -919,7 +919,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 
 ## 12/03 추가 연동 확인
 
-- 대시보드 currentSalaryId가 null이 아니면 아직 배분하지 않은 확인 급여의 배너 표시. 알림 동의와 독립, 해당 급여 적용 후 숨김. 기존 계획 조회는 계속 가능.
+- 대시보드 currentSalaryId가 null이 아니면 최초 완료 이후 실제 입금이 확인된 급여 자동 배너 표시. availableSalaryId는 최신 미적용 급여의 수동 선택용. 알림 동의와 독립, 해당 급여 적용 후 숨김. 기존 계획 조회는 계속 가능.
 - 필수금 부족은 Run BLOCKED + issues[].shortfallKrw(원). 조회 실패는 0원으로 처리하지 않음.
 - 만기금은 정보 제공용입니다. API-05의 `accounts[].maturity`는 활성 예적금 계약 만기일(`date`), 확인된 0원 초과 지급 예정액(`amount`), 지급 예정일(`payoutDate`)을 함께 제공합니다. 0원 이하인 지급 원천은 두 값 모두 null입니다. `maturity` 자체가 null/생략될 수 있고, 금액·지급일이 null이면 ‘확인 중’으로 표시합니다(0원/계약 만기일로 대체 금지). API-25는 #23 원천 캘린더 1차 구현으로 확인된 자동해지 지급일과 양수 금액이 있을 때만 지급 예정일 기준 예정 수입을 표시합니다. 실제 입금은 일반 거래로 표시하며 중복 제외합니다. 만기금은 생활비·선택 예산·배분 합계에 포함하지 않으며 전용 화면/실행은 없습니다.
 - [의견 요청 Mock](examples/opinion.json), [부족액 Mock](examples/insufficientPrincipal.json). API-32는 #90 작업 브랜치 구현 및 CI/DEV 확인 전 Mock으로 사용.

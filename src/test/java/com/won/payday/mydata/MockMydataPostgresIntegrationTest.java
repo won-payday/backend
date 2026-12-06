@@ -1621,8 +1621,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(deposit, principal.depositKrw());
         read(p01, "/salaries/P01-BONUS-20261125", 404);
 
-        // 동의한 뒤 새 이벤트를 접수할 때만 알림 후보를 한 건 등록한다.
+        // 알림 동의 후에도 설정 완료 이전 실제 입금에는 신규 알림을 만들지 않는다.
         write(p01, "/settings/payroll", null, payroll(true), 200, false);
+        send(p01,"/onboarding/complete","payroll-complete",Map.of(),200);
         assertEquals(silentMatch, data(payrollEvent(institution, withoutNotification, 200)));
         assertEquals(0L, jdbc.queryForObject(
                 "SELECT count(*) FROM payday_notification WHERE user_id=?", Long.class, p01.id()));
@@ -1642,8 +1643,26 @@ class MockMydataPostgresIntegrationTest {
         event.put("eventId", "payroll-event-bonus");
         event.put("kind", "BONUS");
         assertEquals("IGNORED", data(payrollEvent(institution, event, 200)).get("state"));
-        assertEquals(1L, jdbc.queryForObject(
+        assertEquals(0L, jdbc.queryForObject(
                 "SELECT count(*) FROM payday_notification WHERE user_id=? AND status='PENDING'", Long.class, p01.id()));
+
+        // 격리 테스트에서만 완료 증빙을 실제 입금 직전으로 이동해 신규 입금 판정 분기를 재현한다.
+        // 입금 원장/잔액/독립 검산은 바꾸지 않는다. 신규 입금 생성 통합 시험과는 구분한다.
+        assertEquals(1,jdbc.update("""
+                UPDATE finance_access_request SET created_at =
+                  (SELECT trans_at - interval '1 second' FROM bank_transaction WHERE source_row_key=?)
+                WHERE user_id=? AND operation='ONBOARDING' AND payload_json->>'event' IS NULL
+                """,salaryId,p01.id()));
+        em.clear();
+        event.put("kind","SALARY");
+        event.put("eventId","payroll-event-after-setup");
+        assertEquals("MATCHED",data(payrollEvent(institution,event,200)).get("state"));
+        assertEquals("MATCHED",data(payrollEvent(institution,event,200)).get("state"));
+        assertEquals(1L,jdbc.queryForObject(
+                "SELECT count(*) FROM payday_notification WHERE user_id=? AND status='PENDING'",Long.class,p01.id()));
+        var newHome=data(read(p01,"/dashboard",200));
+        assertEquals(salaryId,newHome.get("currentSalaryId"));
+        assertEquals(salaryId,newHome.get("availableSalaryId"));
 
         assertEquals(deposit, salaryPrincipal.requirePrincipal(p01.id(), salaryId, deposit).selectedKrw());
         var tooHigh = assertThrows(BusinessException.class,
@@ -2365,9 +2384,11 @@ class MockMydataPostgresIntegrationTest {
             assertNull(home.get(field));
         }
         assertEquals(List.of(),home.get("pending"));
-        assertEquals("P01-SAL-20261125",home.get("currentSalaryId"));
+        assertTrue(home.containsKey("currentSalaryId"));
+        assertNull(home.get("currentSalaryId"));
+        assertEquals("P01-SAL-20261125",home.get("availableSalaryId"));
         assertNotNull(home.get("asOf"));
-        assertEquals("ELIGIBLE",data(read(p01,"/salaries/"+home.get("currentSalaryId"),200)).get("eligibility"));
+        assertEquals("ELIGIBLE",data(read(p01,"/salaries/"+home.get("availableSalaryId"),200)).get("eligibility"));
 
         var november=data(read(p01,"/calendar?month=2026-11",200));
         var actual=dashboardEntries(november).stream().filter(e -> "2026-11-25".equals(e.get("date"))

@@ -4056,7 +4056,7 @@
         ],
         "operationId": "getDashboard",
         "summary": "생활비·모든 미실행 항목",
-        "description": "확정 계획의 생활비 배정액·사용액·잔여액 및 미실행 직접 거래만. 추가 여유금·입금 전 잔액·미배분액·만기금 생활비 제외. KEEP/기관 자동처리 예정액 수동 실행 제외. currentSalaryId=최신 확인 미적용 급여 ID, 없으면 null. 알림 동의와 무관한 배너; 해당 급여 적용 후 숨김. 이전 계획/실행 내역 보존. 1차 구현: 유효 최신 금융 조회 근거가 있는 고객의 최초 화면(계획 없음)은 hasPlan=false, 생활비 3개 금액 null, pending=[] 및 확인된 최신 미적용 급여 ID를 반환한다. 최신 급여가 적용된 경우 과거 급여 배너를 되살리지 않는다. 2차 구현: 영구 적용 계획이 있으면 hasPlan=true 및 현재 버전의 직접 미실행 항목(성공 실행액 차감)을 반환한다. KEEP·기관 일정은 직접 실행 대상에서 제외한다.\n3차(#23): #91의 applied_source_as_of와 최신 검증 원천을 대조한다. 현재 확인 급여의 최신 적용 계획 LIVING_RESERVE만 생활비 한도로 사용한다. reservedKrw=동일 급여 주기의 검증된 미납 예정 생활비·카드 청구 잔여액, spentKrw=적용 금융 기준시각 이후 해당 계좌의 검증된 실제 생활비 순출금, remainingLivingKrw=생활비 배정액-reservedKrw-spentKrw. 카드대금/체크카드 연결 출금은 한 번만 반영한다. 계획 없음, 해당 급여 미적용, 구 계획 원천시각 미보존, 동일 날짜 시간 미확인, 귀속·매칭 불일치, 초과 또는 복수 생활비 계좌 등 검증 불가면 생활비 세 값 null. 0은 확인된 0에 한정한다. 추가 여유금/기존 잔액/미배분액/만기금 제외. 과거 미실행 직접 항목 조회 유지. #92의 실거래 원천 갱신과 실제 실행 후 통합 검증은 별도.",
+        "description": "확정 계획의 생활비 배정액·사용액·잔여액 및 미실행 직접 거래만. 추가 여유금·입금 전 잔액·미배분액·만기금 생활비 제외. KEEP/기관 자동처리 예정액 수동 실행 제외. currentSalaryId=최초 설정 완료 이후 실제 입금 시각이 확인된 최신 미적용 급여 ID(자동 배너), availableSalaryId=최초 설정 완료 고객의 최신 확인 미적용 급여 ID(직접 배분 진입). 없으면 각각 null. 알림 동의와 무관, 시각 미확인 급여는 자동 배너 제외; 해당 급여 적용 후 둘 다 숨김. 이전 계획/실행 내역 보존. 1차 구현: 유효 최신 금융 조회 근거가 있는 고객의 최초 화면(계획 없음)은 hasPlan=false, 생활비 3개 금액 null, pending=[] 및 위 두 급여 참조를 반환한다. 최신 급여가 적용된 경우 과거 급여 배너를 되살리지 않는다. 2차 구현: 영구 적용 계획이 있으면 hasPlan=true 및 현재 버전의 직접 미실행 항목(성공 실행액 차감)을 반환한다. KEEP·기관 일정은 직접 실행 대상에서 제외한다.\n3차(#23): #91의 applied_source_as_of와 최신 검증 원천을 대조한다. 현재 확인 급여의 최신 적용 계획 LIVING_RESERVE만 생활비 한도로 사용한다. reservedKrw=동일 급여 주기의 검증된 미납 예정 생활비·카드 청구 잔여액, spentKrw=적용 금융 기준시각 이후 해당 계좌의 검증된 실제 생활비 순출금, remainingLivingKrw=생활비 배정액-reservedKrw-spentKrw. 카드대금/체크카드 연결 출금은 한 번만 반영한다. 계획 없음, 해당 급여 미적용, 구 계획 원천시각 미보존, 동일 날짜 시간 미확인, 귀속·매칭 불일치, 초과 또는 복수 생활비 계좌 등 검증 불가면 생활비 세 값 null. 0은 확인된 0에 한정한다. 추가 여유금/기존 잔액/미배분액/만기금 제외. 과거 미실행 직접 항목 조회 유지. #92의 실거래 원천 갱신과 실제 실행 후 통합 검증은 별도.",
         "x-api-id": "API-24",
         "x-feature-id": "F09, F24",
         "x-priority": "P0",
@@ -4084,7 +4084,8 @@
                     "remainingLivingKrw": null,
                     "spentKrw": null,
                     "pending": [],
-                    "currentSalaryId": "P01-SAL-20261125",
+                    "currentSalaryId": null,
+                     "availableSalaryId": "P01-SAL-20261125",
                     "asOf": "2026-11-25T12:00:00+09:00"
                   },
                   "error": null
@@ -9798,7 +9799,20 @@
                 "type": "null"
               }
             ],
-            "description": "최신 확인 미적용 급여 ID, 없으면 null. 알림 동의 무관, 적용 후 배너 숨김."
+            "description": "최초 설정 완료 이후 실제 입금 시각이 확인된 최신 미적용 급여 ID, 없으면 null. 자동 배너용."
+          },
+          "availableSalaryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "최초 설정 완료 고객의 최신 확인 미적용 급여 ID, 없으면 null. 수동 진입용; API-13으로 실제 배분 가능액 확인."
           },
           "asOf": {
             "anyOf": [
@@ -9819,6 +9833,7 @@
           "spentKrw",
           "pending",
           "currentSalaryId",
+          "availableSalaryId",
           "asOf"
         ],
         "additionalProperties": false
