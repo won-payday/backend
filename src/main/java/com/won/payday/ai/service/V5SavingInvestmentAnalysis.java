@@ -648,6 +648,54 @@ public class V5SavingInvestmentAnalysis {
                 limits,c.evidence());
     }
 
+    /** #134: 기존 자동납입 KEEP의 정확한 예정 회차에 대한 조건부 기본이자. 신규 납입 옵션을 만들지 않는다. */
+    List<Map<String,Object>> scheduledContributionEffects(V5RequestAssembler.Scope scope,FinancialSnapshot data,
+            V5References refs,Prepared prepared,Map<String,Object> item) {
+        if (!scope.equals(prepared.scope()) || !AnalysisCandidateVerifier.isScheduledSaving(item)
+                || !List.of().equals(item.get("existing_funding"))) return List.of();
+        validateContext(scope,refs,prepared.context());
+        var today=scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
+        var contracts=contracts(data,refs,bankComplete(data),today).stream()
+                .filter(c->Objects.equals(c.ref(),item.get("target_ref"))
+                        && Objects.equals(c.accountRef(),item.get("account_ref"))).toList();
+        if (contracts.size()!=1) return List.of();
+        var c=contracts.getFirst();
+        var s=c.source();
+        if (!c.termsKnown() || !c.historyKnown() || !money(s.monthlyDepositLimit())) return List.of();
+        var flows=data.plannedCashflows().stream().filter(f->Objects.equals(f.savingsContractId(),s.id())
+                && Objects.equals(refs.ref("flow",f.id()),item.get("obligation_ref"))).toList();
+        if (flows.size()!=1) return List.of();
+        var f=flows.getFirst();
+        LocalDate date=f.expectedProcessingDate();
+        Long principal=number(item.get("new_allocation_krw"));
+        if (date==null || date.isBefore(today) || !date.isBefore(s.maturityDate())
+                || !Objects.equals(Long.valueOf(refs.day(date)),number(item.get("execution_day")))
+                || !positive(principal) || !Objects.equals(principal,f.amount())
+                || !Objects.equals(principal,number(item.get("execution_total_krw")))
+                || !Objects.equals(f.paymentAccountId(),s.paymentAccountId()) || !"SCHEDULED".equals(f.status())
+                || !"AUTO_TRANSFER".equals(f.sourceKind()) || f.autoTransferId()==null
+                || f.matchedTransactionId()!=null || f.processedAt()!=null
+                || !YearMonth.from(date).equals(YearMonth.from(today))) return List.of();
+        Long month=c.paidThisMonth();
+        for (var other:data.plannedCashflows()) if (Objects.equals(other.savingsContractId(),s.id())
+                && !"CANCELLED".equals(other.status()) && !"PAID".equals(other.status())) {
+            if (other.expectedProcessingDate()==null) return List.of();
+            if (YearMonth.from(other.expectedProcessingDate()).equals(YearMonth.from(date))) month=sum(month,other.amount());
+        }
+        if (!money(month) || month>s.monthlyDepositLimit()) return List.of();
+        // 자유적금 후반부 한도/인정 조건이 불명확하면 효과를 표시하지 않는다.
+        if (c.freeProduct() && !date.isBefore(s.subscribedAt().plusDays(
+                java.time.temporal.ChronoUnit.DAYS.between(s.subscribedAt(),s.maturityDate())*2/3))
+                && (!money(c.balance()) || month>c.balance()/2)) return List.of();
+        var interest=calculator.interest(List.of(new SavingInvestmentCalculator.Deposit(
+                (String)item.get("obligation_ref"),date,principal,false)),s.maturityDate(),s.appliedBaseRate(),c.basis(),true,s.taxRate());
+        if (interest==null) return List.of();
+        var evidence=new LinkedHashSet<>(c.evidence());
+        evidence.addAll(strings(item.get("evidence_refs")));
+        return maturityEffects(interest,refs.day(s.maturityDate()),integer(prepared.context().get("comparison_end_day")),
+                List.copyOf(evidence)).effects();
+    }
+
     private Map<String,Object> postDepositScore(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,
             List<Map<String,Object>> allowedOptions,String requestId,Map<String,Object> in) {
         // 원금 이동 검증 전에는 전체 후보의 미래 점수를 확정하지 않는다.
