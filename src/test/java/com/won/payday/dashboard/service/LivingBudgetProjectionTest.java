@@ -56,6 +56,8 @@ class LivingBudgetProjectionTest {
         when(rent.getActive()).thenReturn(true);
         when(rent.getPurpose()).thenReturn(ExpensePurpose.LIVING);
         when(rent.getPaymentMethod()).thenReturn(PaymentMethod.BANK);
+        when(rent.getPaymentCardId()).thenReturn(null);
+        when(rent.getOriginCashflowId()).thenReturn(null);
         when(rent.getPaymentAccountId()).thenReturn(ACCOUNT);
         when(rent.getScheduleType()).thenReturn(ExpenseScheduleType.ONE_TIME);
         when(rent.getExpenseDate()).thenReturn(FIRST.plusDays(10));
@@ -149,6 +151,7 @@ class LivingBudgetProjectionTest {
         when(t.getAmount()).thenReturn(amount);
         when(t.getDirection()).thenReturn(TransactionDirection.OUT);
         when(t.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
+        when(t.getReversalOfId()).thenReturn(null);
         when(t.getTransAt()).thenReturn(at);
         when(t.getTransDate()).thenReturn(at.toLocalDate());
         return t;
@@ -160,6 +163,8 @@ class LivingBudgetProjectionTest {
         when(m.getMatchedAmount()).thenReturn(amount);
         when(m.getMatchType()).thenReturn(type);
         when(m.getMatchStatus()).thenReturn(TransactionMatchStatus.CONFIRMED);
+        when(m.getPlannedCashflowId()).thenReturn(null);
+        when(m.getCardBillId()).thenReturn(null);
         return m;
     }
 
@@ -168,6 +173,8 @@ class LivingBudgetProjectionTest {
         when(f.getPaymentAccountId()).thenReturn(ACCOUNT);
         when(f.getAmount()).thenReturn(amount);
         when(f.getSourceKind()).thenReturn(kind);
+        when(f.getCardBillId()).thenReturn(null);
+        when(f.getExpenseScheduleId()).thenReturn(null);
         when(f.getDirection()).thenReturn(PlannedCashflowDirection.OUT);
         when(f.getScheduledDate()).thenReturn(FIRST.plusDays(10));
         when(f.getExpectedProcessingDate()).thenReturn(FIRST.plusDays(10));
