@@ -75,7 +75,7 @@
 
 ### 실제 모델 전용 JUnit 하네스
 
-`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 등록표 승인 잠금을 우회하지 않는다. 11/25 과거 원본 재현과 실제 시연일 검증을 명시적으로 구분한다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, SDK 내부 재시도는 별도). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
+`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 등록표 승인 잠금을 우회하지 않는다. 11/25 과거 원본 재현과 실제 시연일 검증을 명시적으로 구분한다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, 로컬 하네스는 SDK 재시도 0으로 설정; Gateway 제한 재시도는 호출 상한에 포함). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
 
 - `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
 - `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 비활성 sentinel 계정 5개·finance_sync 78행의 `requested_at`/`data_as_of` 일치·계획/조회 요청/분석 세션 초기 상태를 검사한다. **JUnit용 DB는 계정 활성화 스크립트를 미리 실행하지 않는다.** 테스트에서만 JWT와 계정을 준비하고 메모 변경과 함께 트랜잭션 롤백으로 격리. 공유 DB 접속 금지.
@@ -85,19 +85,26 @@
 - 실행 전 합성 원천 날짜, 승인된 테스트 전용 등록표/모델 및 비용 한도, DB 환경 변수와 키의 비밀 주입을 확인. 실제 모델 실행 및 독립 기대값 승인은 아직 NOT_RUN/대기다.
 - 이 하네스는 작업을 직접 동기 호출하므로 운영 비동기 worker/lease 경합, 실제 FE·선택형 의견·수정 비교·승인/실행을 전부 대체하지 않는다. 위 실제 API 시연 절차를 별도로 수행한다.
 
+**#121 공급자 교체:** 로컬 하네스에서 `PAYDAY_LIVE_AI_PROVIDER`를 OPENAI/GEMINI 중 명시하고 각각 별도 모델·키를 사용한다. `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED=true`는 선택한 공급자에 팀 프롬프트 및 합성 금융 원천을 전송해도 된다는 승인 후에만 설정한다. 무료 Gemini는 데이터 정책상 프로젝트 입력 승인이 없다면 [비기밀 smoke](README.md#로컬-공급자-교체-연결-확인-121)만 수행한다. 고정 HTTPS 주소, SDK 자동 재시도 비활성화, 일반 CI 실행 금지. 운영 기본 설정/등록표는 변경하지 않는다. 공급자별 동일 원천·질문 선택·메모 모드·등록표 버전을 대조하고 결과를 각각 기록한다.
+
 승인 이후 Windows PowerShell 실행 예시(11/25 원본 사전 재현, 승인된 모델/비용 한도로 값 변경):
 
 ```powershell
 $env:PAYDAY_APPROVED_LIVE_AI_TEST="true"
+# 선택한 공급자에 프로젝트 프롬프트/합성 입력 전송을 팀이 명시 승인한 경우에만 설정
+$env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED="true"
+$env:PAYDAY_LIVE_AI_PROVIDER="OPENAI"
+$env:OPENAI_MODEL="gpt-5-mini"
 $env:DEMO_DATE="2026-11-25"
 $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
 $env:PAYDAY_LIVE_AI_MAX_CALLS="20"
-# AI_CHAT_PROVIDER, OPENAI_MODEL 및 OPENAI_API_KEY, PAYDAY_JPA_TEST_DB_*는 승인된 환경에서 설정
+# OPENAI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 승인된 비밀 주입 경로에서 설정
+# Gemini를 별도 승인받은 경우 PAYDAY_LIVE_AI_PROVIDER=GEMINI, GEMINI_MODEL, GEMINI_API_KEY 사용
 try {
     .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
 } finally {
-    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST -ErrorAction SilentlyContinue
+    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED -ErrorAction SilentlyContinue
 }
 ```
 
