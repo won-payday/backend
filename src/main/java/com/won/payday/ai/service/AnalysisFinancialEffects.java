@@ -48,7 +48,9 @@ final class AnalysisFinancialEffects {
                             add(effects,effect,item,allowed);
                     } else calculate(effects,scope,data,refs,investments,saving,sections,item,allowed,false);
                 }
-                if ("SECURITIES_DEPOSIT".equals(purpose) && !isScheduledSecurities(item))
+                if ("SECURITIES_DEPOSIT".equals(purpose) && !isScheduledSecurities(item)
+                        && rows(candidate.get("items")).stream().filter(i->"SECURITIES_DEPOSIT".equals(i.get("purpose"))
+                                && !isScheduledSecurities(i)).count()==1)
                     calculate(effects,scope,data,refs,investments,saving,sections,item,allowed,true);
                 projection.add(row("item_ref",id,"effects",List.copyOf(effects)));
             }
@@ -118,7 +120,9 @@ final class AnalysisFinancialEffects {
         if (!Set.of("VERIFIED","CONDITIONAL").contains(calc.get("status"))) return;
         var evidence=strings(calc.get("evidence_refs"));
         for (var effect:rows(calc.get("effects"))) {
-            if (metrics.contains(effect.get("metric")) && evidence.containsAll(strings(effect.get("evidence_refs"))))
+            if (metrics.contains(effect.get("metric")) && evidence.containsAll(strings(effect.get("evidence_refs")))
+                    && (!"WAIT_COST_ADVANTAGE".equals(effect.get("metric"))
+                            || equal(effect.get("comparison_end_day"),context.get("comparison_end_day"))))
                 add(out,effect,item,allowed);
         }
     }
@@ -162,7 +166,9 @@ final class AnalysisFinancialEffects {
     static Map<String,List<Map<String,Object>>> publicEffects(Map<String,Object> checked,LocalDate day) {
         var byId=new LinkedHashMap<String,List<Map<String,Object>>>();
         if (checked.get("financial_projection")==null) return byId;
-        var items=rows(object(checked.get("candidate")).get("items"));
+        var candidate=object(checked.get("candidate"));
+        var items=rows(candidate.get("items"));
+        var context=object(candidate.get("context"));
         for (var line:rows(checked.get("financial_projection"))) {
             String id=(String)line.get("item_ref");
             var matches=items.stream().filter(i->id.equals(i.get("item_ref"))).toList();
@@ -172,7 +178,10 @@ final class AnalysisFinancialEffects {
             for (var effect:rows(line.get("effects"))) {
                 String label=label(effect,matches.getFirst()),metric=(String)effect.get("metric");
                 if (label==null || !metrics.add(metric) || !Set.of("conditional","estimated").contains(effect.get("certainty"))
-                        || strings(effect.get("evidence_refs")).isEmpty()) throw new IllegalStateException("공개 효과 검증 오류");
+                        || !strings(effect.get("evidence_refs")).contains("ev-"+matches.getFirst().get("target_ref"))
+                        || "WAIT_COST_ADVANTAGE".equals(metric) && (!equal(effect.get("comparison_end_day"),context.get("comparison_end_day"))
+                                || !strings(effect.get("evidence_refs")).contains("ev-"+matches.getFirst().get("quote_ref"))))
+                    throw new IllegalStateException("공개 효과 검증 오류");
                 publicRows.add(row("metric",metric,"label",label,"amountKrw",effect.get("amount_krw"),"score",effect.get("score"),
                         "certainty",((String)effect.get("certainty")).toUpperCase(java.util.Locale.ROOT),
                         "comparisonEndDate",day.plusDays(number(effect.get("comparison_end_day"))).toString(),
