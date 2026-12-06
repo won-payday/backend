@@ -41,6 +41,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -232,7 +233,7 @@ public class DashboardReadService {
             if (salary == null || salary.getSourceRowKey() == null || !WonAmount.isValid(plan.getPrincipalAmount())
                     || plan.getPrincipalAmount() <= 0) throw conflict();
             long actual = 0;
-            var succeededByItem = new java.util.HashMap<Long, Long>();
+            var succeededByItem = new HashMap<Long, Long>();
             for (var execution : executionsByPlan.getOrDefault(plan.getId(), List.of())) {
                 var item = ownItems.get(execution.getItemId());
                 if (item == null || !Objects.equals(item.getPlanId(), plan.getId())

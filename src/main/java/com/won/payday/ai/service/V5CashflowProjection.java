@@ -1,5 +1,6 @@
 package com.won.payday.ai.service;
 
+import com.won.payday.account.service.CardBillBalance;
 import com.won.payday.ai.dto.FinancialSnapshot;
 import com.won.payday.ai.dto.FinancialSnapshot.BankAccountRow;
 import com.won.payday.ai.dto.FinancialSnapshot.BankTransactionRow;
@@ -654,7 +655,7 @@ public class V5CashflowProjection {
     }
 
     static Long cardRemaining(CardBillRow b) {
-        return com.won.payday.account.service.CardBillBalance.remaining(b.status(), b.confirmedAmount(),
+        return CardBillBalance.remaining(b.status(), b.confirmedAmount(),
                 b.estimatedAmount(), b.paidAmount(), b.unpaidAmount(), b.unpaidInConfirmedAmount());
     }
 
