@@ -6,7 +6,6 @@ import static com.won.payday.payday.service.SalaryPrincipalService.WOORI_BANK;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
-import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.notification.repository.PaydayNotificationRepository;
@@ -35,7 +34,6 @@ public class PayrollEventService implements PayrollEvents {
     private final BankAccountRepository accounts;
     private final BankTransactionRepository transactions;
     private final PaydaySettingRepository settings;
-    private final PaydayUserRepository users;
     private final MockMydataService mydata;
     private final SalaryPrincipalService salaries;
     private final PaydayNotificationRepository notifications;
@@ -72,6 +70,7 @@ public class PayrollEventService implements PayrollEvents {
         if (found.size() != 1) return Assessment.withoutMatch(Match.UNCONFIRMED);
         var account = found.getFirst();
         long owner = account.getUserId();
+        // 조회 검증에서 이미 고객 존재 확인과 행 잠금을 수행한다.
         var sync = mydata.findVerifiedSyncOrThrowIfUnavailable(owner);
         if (sync.isEmpty() || !PayrollSettingsService.eligible(account, sync.orElseThrow()))
             return Assessment.withoutMatch(Match.UNCONFIRMED);
@@ -82,7 +81,6 @@ public class PayrollEventService implements PayrollEvents {
 
         var txn = matching.getFirst();
         var setting = customerSettings.getFirst();
-        users.findById(owner).orElseThrow();
         String company = CompanyMatchToken.of(event.payerLabel());
         if (!Objects.equals(txn.getAccountId(), account.getId())
                 || !Objects.equals(setting.getSalaryAccountId(), account.getId())

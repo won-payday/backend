@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -58,7 +59,7 @@ class PayrollEventServiceTest {
     private final BankTransactionRepository transactions = mock(BankTransactionRepository.class);
     private final PaydayNotificationRepository notifications = mock(PaydayNotificationRepository.class);
     private final PayrollEventService service = new PayrollEventService(receipts, accounts, transactions,
-            mock(PaydaySettingRepository.class), mock(PaydayUserRepository.class), mock(MockMydataService.class),
+            mock(PaydaySettingRepository.class), mock(MockMydataService.class),
             mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
 
     @Test
@@ -105,7 +106,7 @@ class PayrollEventServiceTest {
                 mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(SetupMutationService.class),
                 mock(EntityManager.class));
         var payroll = new PayrollEventService(receipts, accounts, transactions, mock(PaydaySettingRepository.class),
-                users, mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+                mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
         String key = SetupReceipts.keyHash(ID);
 
         var unavailable = assertThrows(BusinessException.class, () -> payroll.receive(event));
@@ -117,6 +118,7 @@ class PayrollEventServiceTest {
         when(receipts.insertIfAbsent(key, fingerprint(event), "UNCONFIRMED", null, NOW)).thenReturn(1);
         assertEquals(UNCONFIRMED, payroll.receive(event).state());
         verify(receipts).insertIfAbsent(key, fingerprint(event), "UNCONFIRMED", null, NOW);
+        verify(users,times(2)).lockAuthenticatedCustomer(owner);
         verifyNoInteractions(notifications);
     }
 

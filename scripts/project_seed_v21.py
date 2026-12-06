@@ -44,9 +44,26 @@ def replace_once(value, old, new):
 display_accounts = {f"P0{i}-B001" for i in range(1, 6)}
 display_salary_keys = {f"P0{i}-SAL-{d}" for i in range(1, 6)
                        for d in ("20260825", "20260923", "20261023", "20261125")}
+# CompanyMatchToken.of의 순서: Java strip → NFKC → Locale.ROOT 소문자 → ASCII \s+ 압축.
+# Java Character.isWhitespace의 경계 공백(비분리 공백 제외)을 명시한다.
+JAVA_STRIP_WHITESPACE = "\t\n\v\f\r\x1c\x1d\x1e\x1f \u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+
+
+def company_name_token(label):
+    normalized = unicodedata.normalize("NFKC", label.strip(JAVA_STRIP_WHITESPACE)).lower()
+    normalized = re.sub(r"\s+", " ", normalized, flags=re.ASCII)
+    return "company_v1_" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
 def company_token(persona):
-    label = unicodedata.normalize("NFKC", f"모의회사 {persona}").strip().lower()
-    return "company_v1_" + hashlib.sha256(label.encode("utf-8")).hexdigest()
+    return company_name_token(f"모의회사 {persona}")
+
+
+# Java PayrollRecommendationReaderTest와 동일한 고정 검산 벡터: Seed SQL 투영 시 확인한다.
+if any(company_name_token(label) !=
+       "company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb"
+       for label in ("모의회사 P01", "  모의회사   Ｐ０１  ", "\t모의회사 \t  p01\n")):
+    raise SystemExit("회사 토큰 Java/Python 정규화 검산 불일치")
 
 
 projected_display_accounts = set()

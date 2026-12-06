@@ -106,6 +106,7 @@ class PayrollRecommendationReaderTest {
         assertEquals("company_v1_8d7301af5dc4fac8d0270cd7814ab4b9b621309e64a921a62b6e7afd6dd4a6bb",
                 CompanyMatchToken.of("모의회사 P01"));
         assertEquals(CompanyMatchToken.of("모의회사 P01"),CompanyMatchToken.of("  모의회사   Ｐ０１  "));
+        assertEquals(CompanyMatchToken.of("모의회사 P01"),CompanyMatchToken.of("\t모의회사 \t  p01\n"));
         assertNotEquals(CompanyMatchToken.of("모의회사 P02"),CompanyMatchToken.of("모의회사 P01"));
     }
 }
