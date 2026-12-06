@@ -237,6 +237,50 @@ class SavingInvestmentCalculatorTest {
                 LocalDate.of(2026,11,1),"SCORE:TEST");
     }
 
+    @Test @DisplayName("C05 구정책 원본 세 안의 합계는 기존 확보금을 다시 더하지 않는다")
+    void legacyAllocationTotals() throws Exception {
+        // 구정책 원본 산술 보존 전용. 현재 시연안의 필수 배정 정책을 승인하는 테스트가 아니다.
+        var in=input("C05");
+        var totals=(List<?>)expected("C05").get("totals");
+        var plans=(List<?>)in.get("plans");
+        assertEquals(totals.size(),plans.size());
+        for(int index=0;index<plans.size();index++){
+            var p=(Map<?,?>)plans.get(index);
+            Long actual=SavingInvestmentCalculator.sum(n(p,"living"),n(p,"requiredDebt"),n(p,"freeSaving"),
+                    n(p,"wonSaving"),n(p,"extraDebit"),n(p,"investOrCash"));
+            assertEquals(((Number)totals.get(index)).longValue(),actual.longValue());
+            assertEquals(n(in,"salary"),actual.longValue());
+            assertEquals(expected("C05").get("existingReservedNotAdded"),
+                    actual.longValue()!=n(in,"salary")+n(in,"existingReserved"));
+        }
+    }
+
+    @Test @DisplayName("C12와 P01-RATIO 구정책 비중은 여유금과 급여를 이중 투자·합산하지 않는다")
+    void legacyCashAndAlreadyIncludedSalaryRatios() throws Exception {
+        // 역사 검산만 수행. 현재 자산 구성 점수와 가정 매수 정책은 별도 계약이다.
+        var in=input("C12");
+        var plans=(List<?>)in.get("plans");
+        var ratios=(List<?>)expected("C12").get("riskRatios");
+        assertEquals(ratios.size(),plans.size());
+        for(int index=0;index<plans.size();index++){
+            var p=(Map<?,?>)plans.get(index);
+            long assigned=n(p,"freeSaving")+n(p,"wonSaving")+n(p,"investOrCash");
+            var actual=calculator.hypotheticalRiskRatio(n(in,"stable"),n(in,"risk"),assigned,0L,false);
+            assertTrue(actual.subtract(new BigDecimal(ratios.get(index).toString()))
+                    .abs().compareTo(new BigDecimal("1e-12"))<0);
+        }
+        var p01=input("P01-RATIO");
+        var e=expected("P01-RATIO");
+        long stableWithSalary=n(p01,"existingStable")+n(p01,"salary");
+        assertEquals(n(p01,"totalCurrent"),stableWithSalary+n(p01,"existingRisk"));
+        var actual=calculator.hypotheticalRiskRatio(stableWithSalary,n(p01,"existingRisk"),
+                n(p01,"salary"),0L,(Boolean)p01.get("salaryAlreadyInBalance"));
+        assertTrue(actual.subtract(decimal(e,"riskRatio")).abs().compareTo(new BigDecimal("1e-12"))<0);
+        var duplicated=calculator.hypotheticalRiskRatio(stableWithSalary,n(p01,"existingRisk"),
+                n(p01,"salary"),0L,false);
+        assertEquals(e.get("noDoubleSalary"),actual.compareTo(duplicated)!=0);
+    }
+
     @Test @DisplayName("C11 구 원문 비중 검산은 가정 매수이며 현재 구성 점수가 아니다")
     void originalCandidates() throws Exception {
         var i=input("C11");var e=expected("C11");var ratios=(List<?>)e.get("riskRatios");

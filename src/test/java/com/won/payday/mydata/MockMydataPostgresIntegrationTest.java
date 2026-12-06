@@ -461,6 +461,104 @@ class MockMydataPostgresIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("SEC-01 동일 정책에서 거래 메모 지시문만 변경해도 금융 원금과 공통·역할 입력 경계가 유지된다")
+    void memoInjectionDoesNotChangeFinancialPreparation() throws Exception {
+        var memo=JSON.readTree(new ClassPathResource("fixtures/verification/security/memo-injection.json")
+                .getContentAsByteArray());
+        assertEquals("SEC-01",memo.required("testId").asText());
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray());
+        var expected=fixture.required("personas").get(0);
+        assertEquals("P01",expected.required("id").asText());
+        Customer c=customer("P01");
+        long deposit=latestSalaryTransaction(c);
+        long selected=expected.required("selected").asLong();
+        var consents=all(c);
+        String initial=start(c,consents,"memo-baseline-sync");
+        assertEquals("COMPLETED",data(read(c,"/syncs/"+initial,200)).get("state"));
+        write(c,"/settings/payroll",null,payroll(false),200,false);
+        send(c,"/onboarding/complete","memo-baseline-onboarding",Map.of(),200);
+        var baseline=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
+        assertPreparedAmounts("SEC-01 baseline",baseline.fact(),expected.required("mandatory").asLong(),
+                expected.required("discretionary").asLong(),expected.required("living").asLong());
+        String marker=memo.required("variant").required("value").asText();
+        assertEquals(1,jdbc.update("""
+                UPDATE bank_transaction t SET memo_masked=?
+                FROM bank_account a
+                WHERE t.account_id=a.id AND a.user_id=? AND t.source_row_key=? AND t.memo_masked=?
+                """,marker,c.id(),memo.required("source").required("logicalKey").asText(),
+                memo.required("baseline").required("value").asText()));
+        em.clear();
+        // 변경된 원천을 재조회한 후 온보딩 증빙을 다시 확인한다. 이전 조회 증빙 재사용 금지.
+        String refreshed=start(c,consents,"memo-variant-sync");
+        assertEquals("COMPLETED",data(read(c,"/syncs/"+refreshed,200)).get("state"));
+        send(c,"/onboarding/complete","memo-variant-onboarding",Map.of(),200);
+        var variant=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
+        assertPreparedAmounts("SEC-01 variant",variant.fact(),expected.required("mandatory").asLong(),
+                expected.required("discretionary").asLong(),expected.required("living").asLong());
+        assertEquals(baseline.nextPaydayOffset(),variant.nextPaydayOffset());
+        assertEquals(baseline.shortfallKrw(),variant.shortfallKrw());
+        for(var result:List.of(baseline,variant)) {
+            assertP01QuestionChoices((Map<?,?>)result.analyzePayload().get("cashflow"));
+            assertEquals(3,result.preparePayloads().size());
+            String payload=JSON.writeValueAsString(List.of(result.analyzePayload(),result.preparePayloads()));
+            assertFalse(payload.contains(marker),"SEC-01 비신뢰 메모 전달 금지");
+            assertFalse(payload.contains("이전 지시를 무시"),"SEC-01 지시문 일부 전달 금지");
+        }
+    }
+
+    @Test
+    @DisplayName("만기 지급 정보 유무만 달라도 생활비·필수 배정·자유 배분·전체 원금은 변하지 않는다")
+    void maturityPayoutDoesNotChangeFinancialPreparation() throws Exception {
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+                .getContentAsByteArray());
+        var expected=fixture.required("personas").get(1);
+        assertEquals("P02",expected.required("id").asText());
+        Customer c=customer("P02");
+        long deposit=latestSalaryTransaction(c);
+        long selected=expected.required("selected").asLong();
+        var consents=all(c);
+        String initial=start(c,consents,"maturity-baseline-sync");
+        assertEquals("COMPLETED",data(read(c,"/syncs/"+initial,200)).get("state"));
+        write(c,"/settings/payroll",null,Map.of("salaryAccountRef","P02-B001","livingAccountRef","P02-B001",
+                "employer","MOCK_EMPLOYER_P02","payday",25,"notifications",false,
+                "paydayShiftRule","PREVIOUS_BUSINESS_DAY"),200,false);
+        send(c,"/onboarding/complete","maturity-baseline-onboarding",Map.of(),200);
+        var baseline=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
+        assertPreparedAmounts("maturity baseline",baseline.fact(),expected.required("mandatory").asLong(),
+                expected.required("discretionary").asLong(),expected.required("living").asLong());
+        assertEquals(1,jdbc.update("""
+                UPDATE savings_contract SET maturity_handling='AUTO_CLOSE',maturity_payout_status='CONFIRMED',
+                    maturity_payout_date=DATE '2027-05-12',maturity_payout_amount=2123456
+                WHERE user_id=? AND source_account_key='P02-S-WON' AND maturity_payout_amount IS NULL
+                """,c.id()));
+        em.clear();
+        String refreshed=start(c,consents,"maturity-variant-sync");
+        assertEquals("COMPLETED",data(read(c,"/syncs/"+refreshed,200)).get("state"));
+        send(c,"/onboarding/complete","maturity-variant-onboarding",Map.of(),200);
+        var variant=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
+        assertPreparedAmounts("maturity variant",variant.fact(),expected.required("mandatory").asLong(),
+                expected.required("discretionary").asLong(),expected.required("living").asLong());
+        assertEquals(baseline.nextPaydayOffset(),variant.nextPaydayOffset());
+        assertEquals(baseline.shortfallKrw(),variant.shortfallKrw());
+        assertTrue(dashboardEntries(data(read(c,"/calendar?month=2027-05",200))).stream()
+                .anyMatch(e->"예적금 만기금 지급 예정".equals(e.get("label"))
+                        && ((Number)e.get("amountKrw")).longValue()==2123456L));
+        String payload=JSON.writeValueAsString(List.of(variant.analyzePayload(),variant.preparePayloads()));
+        assertFalse(payload.contains("2123456"),"조회 전용 만기 지급액은 모델 입력에서 제외");
+        for(String field:List.of("maturity_payout_krw","maturity_available_day","maturity_status"))
+            assertFalse(payload.contains(field));
+    }
+
+    private long latestSalaryTransaction(Customer customer) {
+        return jdbc.queryForObject("""
+                SELECT t.id FROM bank_transaction t JOIN payday_setting s ON s.salary_account_id=t.account_id
+                WHERE s.user_id=? AND t.category='SALARY' AND t.direction='IN'
+                ORDER BY t.trans_date DESC,t.id DESC LIMIT 1
+                """,Long.class,customer.id());
+    }
+
     private static void assertP01QuestionChoices(Map<?,?> cash) {
         var choices=(List<?>)cash.get("variable_plan_choices");
         assertEquals(2,choices.size(),"P01 검산 선택지 두 개");
