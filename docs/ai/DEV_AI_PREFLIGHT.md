@@ -2,42 +2,43 @@
 
 ## 적용 범위와 담당
 
-#126의 SDK 재시도 차단과 ANALYZE 응답 안정성 변경에 대한 배포 선행 조건이다. 실제 운영 Gemini 구현은 [#120](https://github.com/won-payday/backend/issues/120), DB 준비·적용은 [#70](https://github.com/won-payday/backend/issues/70)이 담당한다. 이 문서는 #38의 기존 런타임 비밀 전달 계약을 유지하며 인프라 설정·등록표·실제 DEV를 변경하지 않는다. #126과 #120의 정확한 최종 배포 SHA 및 현재 설정을 대조한다. PR 후보의 검증은 배포 완료가 아니다.
+#126의 SDK 재시도 차단과 ANALYZE 응답 안정성 변경 및 [#120](https://github.com/won-payday/backend/issues/120)의 운영 공급자 구현에 대한 배포 선행 조건이다. DB 준비·적용은 [#70](https://github.com/won-payday/backend/issues/70)이 담당한다. 이 문서는 #38의 기존 런타임 비밀 전달 계약을 유지하며 인프라 설정·등록표·실제 DEV를 변경하지 않는다. #126과 #120의 정확한 최종 배포 SHA 및 현재 설정을 대조한다. PR 후보의 검증은 배포 완료가 아니다.
 
 ## 1. WAS 기동 전 점검 (인프라 담당 + 백엔드 담당)
 
-| 점검 대상 | 확인할 조건 |
+| 점검 대상 | #120 구현 기준 |
 |---|---|
-| `AI_CHAT_PROVIDER` / `SPRING_AI_MODEL_CHAT` | #126 기준 유효 Spring chat 값은 none 또는 openai. none일 때 DisabledLlmClient 사용. gemini 값은 #120 구현 확인 전 사용 금지 |
-| `SPRING_AI_OPENAI_MAX_RETRIES` | 미설정(기본 0) 또는 0 |
-| `SPRING_AI_OPENAI_CHAT_MAX_RETRIES` | 미설정(기본 0) 또는 0 |
-| `OPENAI_MODEL`, `SPRING_AI_OPENAI_CHAT_MODEL` | 승인된 공급자 모델과 실제 유효 모델 일치 |
-| `OPENAI_API_KEY`, `SPRING_AI_OPENAI_API_KEY`, `SPRING_AI_OPENAI_CHAT_API_KEY` | 승인된 공급자와 일치하는 키 존재 여부만 확인. 값 조회/공유 금지 |
-| 공통/채팅별 base URL 및 response format | 선택 공급자와 같은 설정. 다른 공급자의 override 잔존 금지 |
-| 프롬프트/응답 관측 로그 | log-prompt 및 log-completion 비활성 유지 |
+| `AI_CHAT_PROVIDER` | none(기본)/openai/gemini 중 하나 |
+| `SPRING_AI_MODEL_CHAT` | 미설정 또는 정확히 `none`. `openai`/`gemini` 등 다른 값은 OFF에서도 WAS 기동 실패 |
+| `OPENAI_MODEL`, `GEMINI_MODEL` | 선택 공급자의 정확한 승인 모델 |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY` | 선택 공급자 키만 안전하게 런타임 주입(또는 승인된 configtree의 app.ai.*.api-key) |
+| `SPRING_AI_OPENAI_MAX_RETRIES`, `SPRING_AI_OPENAI_CHAT_MAX_RETRIES` | 미설정 또는 0 |
+| 공통/채팅별 Spring AI base URL·키·모델·response format 직접 override | 새 명시적 공급자 설정에 사용하지 않음. 잔존 설정 제거 |
+| `SPRING_AI_OPENAI_TIMEOUT` / `SPRING_AI_OPENAI_CHAT_TIMEOUT` | 과거 override 제거. #120은 `LlmProvider`에서 SDK timeout 60초 고정(환경 설정으로 변경되지 않음) |
+| 관측 로그 | 프롬프트/응답 본문 비활성 |
 
-- [ ] 루비님이 배포에 사용되는 실제 Compose override, Jenkins/런타임 주입, Spring 프로필, 외부 설정 파일, SPRING_APPLICATION_JSON, JVM 시스템 속성 및 실행 인자 등 설정 우선순위를 확인한다. 환경 변수 이름만 확인해 끝내지 말고 최종 유효 모델 옵션과 비교한다. 실제 배포 구성은 인프라 담당자 확인 전 미확인이다.
-- [ ] 설정 및 키 확인은 권한 있는 환경에서만 수행하고 공유 결과는 공급자·모델·재시도 0 여부·JSON 모드·키 존재 여부 및 승인 여부의 PASS/FAIL로 한정한다. 전체 env/Compose 렌더링·컨테이너 inspect·Actuator env/configprops 출력, 비밀값·내부 접속 정보를 채팅·로그·이슈에 복사하지 않는다. 진단을 위해 Actuator 공개 범위를 늘리지 않는다.
-- [ ] 활성 OpenAiLlmClient는 실제 모델 옵션 maxRetries != 0이면 생성자에서 예외를 던진다. 자동 Jenkins 배포 전에 두 설정과 추가 override를 점검하고, 같은 배포 빌드·승인된 설정을 격리 환경에서 먼저 기동 확인한다. AI none이면 이 어댑터의 검사는 실행되지 않는다. 잘못된 설정을 우회하기 위해 코드의 안전 검사나 금융 검증을 제거하지 않는다.
-- [ ] 승인된 배포 절차에서 WAS 기동·기존 Actuator health·Gateway 경유 API 확인. 헬스체크에 실제 모델 호출을 넣지 않는다. 기동 실패 시 기존 정상 빌드/설정 복구 절차를 인프라 담당자와 적용하고 #70의 DB/세션 호환성 및 백업 경계를 확인한다. 승인 없는 자동 공급자 전환 금지.
+- [ ] 인프라 PR [#22](https://github.com/won-payday/infra/pull/22)의 가동 LXC 구성 사본은 `dev/runtime/compose.was.yml`에서 AI_CHAT_PROVIDER=none 고정 및 configtree 비밀 주입을 사용한다. 실제 가동 파일·Jenkins 관리자 설정·Spring 프로필/외부 설정 우선순위·JVM 인자 등을 루비님과 대조한다. `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` 및 기존 DB/JWT 계약을 변경하지 않는다.
+- [ ] **머지/자동 배포 전 필수:** 루비님은 Compose/override·Jenkins 런타임 환경·configtree·외부 프로필·SPRING_APPLICATION_JSON·JVM/실행 인자를 대조하여 실제 유효 `spring.ai.model.chat=none`을 확인한다. 잔존 `SPRING_AI_MODEL_CHAT=openai` 또는 `gemini`를 제거하거나 `none`으로 수정한다. 공급자 선택은 `AI_CHAT_PROVIDER` 하나로 관리하며 `app.ai.provider`를 중복 override하지 않는다. 현재 인프라 #22 후보 파일에는 `AI_CHAT_PROVIDER: "none"`이 있고 `SPRING_AI_MODEL_CHAT`은 직접 선언되어 있지 않지만, 실제 가동 서버 설정을 확인한 결과는 아니다. OFF 기동과 선택 공급자 기동을 격리 환경에서 확인하고 유효 설정의 PASS/FAIL만 공유한다. `AI_CHAT_PROVIDER=none`이어도 `SPRING_AI_MODEL_CHAT`이 `none`이 아니면 먼저 기동 실패한다.
+- [ ] 승인된 비밀 관리 경로로 WAS에만 키를 전달한다. configtree 예시는 [AI 개발 가이드](README.md#dev-배포-연동) 참고. 파일·컨테이너 사용자 권한과 유효 설정을 격리 기동에서 확인한다. 전체 env/Compose 렌더링·inspect·Actuator env/configprops를 출력하거나 채팅에 공유하지 않는다. 공급자·모델·재시도·JSON 모드·키 존재 여부와 승인 여부만 결과로 남긴다.
+- [ ] 잘못된 공급자, 누락 키, 0이 아닌 SDK 재시도, 본문 관측 활성화는 활성 공급자 WAS 기동 실패로 처리한다. SDK timeout은 60초 고정이며 이전 Spring timeout 속성은 무시되므로 남기지 않는다. 추후 timeout 변경은 코드 변경·회귀 검증·새 빌드가 필요하다. 60초는 전체 분석 완료 시간 보장이 아니다. none은 실제 어댑터를 만들지 않는다. 등록표 미승인/모델 불일치는 외부 호출 금지 상태다.
+- [ ] #70의 DB/세션 호환성과 작업권을 확인한다. 승인된 digest 배포에서 WAS만 재생성한다. 단순 restart로 환경 변경을 반영했다고 간주하지 않는다. `dev/runtime/deploy.sh was <승인된 이미지 digest 참조>`의 실제 실행 경로·락·상태 기록·헬스체크를 인프라 담당자와 확인한다. 현재 스크립트의 이미지 롤백은 이전 환경 설정까지 자동 복구하지 않으므로 이전 호환 설정도 준비한다. 실제 실행은 승인 후에만 한다.
 
 ## 2. Gemini 운영 활성화 조건 (#120)
 
-현재 #126에서 Gemini JSON_OBJECT를 설정하는 실제 경로는 src/test의 LiveProviderSettings와 비기밀 smoke이다. 테스트 설정을 DEV 적용 완료로 간주하지 않는다. #120 담당자가 최종 운영 설정의 이름과 우선순위를 확정해야 한다.
-
-OpenAI 호환 API 사용 시 **다음 실제 Spring 설정값**이 서로 일치하는지 검증한다. 아래 환경 변수는 Spring 바인딩 예시이지 #126에서 새로운 운영 공급자 선택 기능을 제공한다는 의미가 아니다. #120의 최종 설정 매핑을 따른다.
-
 | 설정 | 기대값 |
 |---|---|
-| `SPRING_AI_OPENAI_BASE_URL`, `SPRING_AI_OPENAI_CHAT_BASE_URL` | https://generativelanguage.googleapis.com/v1beta/openai/ (공통·채팅별 충돌 없음) |
-| `SPRING_AI_OPENAI_CHAT_MODEL` | gemini-3.5-flash-lite 또는 별도 승인·검증 모델 |
-| `SPRING_AI_OPENAI_CHAT_RESPONSE_FORMAT_TYPE` | JSON_OBJECT |
-| 공통 및 채팅별 API key 설정 | 같은 승인된 Gemini 키를 안전한 런타임 주입으로 전달(다른 공급자 키 혼용 금지) |
-| 공통 및 채팅별 max-retries | 0 |
+| AI_CHAT_PROVIDER | gemini |
+| GEMINI_MODEL | gemini-3.5-flash-lite 또는 별도 승인·검증 모델 |
+| GEMINI_API_KEY | 승인된 Gemini 키, OpenAI 키 재사용 금지 |
+| 실제 SDK endpoint | https://generativelanguage.googleapis.com/v1beta/openai/ |
+| SDK response_format | json_object |
+| SDK timeout / maxRetries | 60초 / 0 |
+| 등록표 | activation_allowed와 approved_models의 정확한 조합(현재 false, 빈 목록) |
 
-- [ ] #120의 실제 운영 경로가 JSON_OBJECT를 SDK의 response_format.type=json_object로 전송하는지 외부 비용 없는 loopback/설정 테스트로 확인한다. 필수 모드 누락·잘못된 공급자 설정·키 누락 시 안전 차단과 기존 OFF/OpenAI 경로 회귀 검증을 포함한다. 기존 엄격한 서버 검증·Gateway 재시도 한도를 유지한다.
-- [ ] 로컬 Gemini JSON 모드 실호출은 355309d의 비기밀 smoke 및 MAXIMUM/INJECTED·SKIP/INJECTED 성공 사례로 확인했다. 실제 운영 설정은 별도이며 JSON 모드가 모든 오류를 막는다는 보장은 없다. 팀 운영 활성화 승인 및 비용 한도를 확인한 뒤 비기밀 연결, 승인된 당일 합성 금융 분석 및 FE 통합 검증을 진행한다.
-- [ ] 등록표 activation_allowed의 운영 승인 잠금, 공급자별 입력 전송 승인, 키/모델/비용, OFF 및 복구 절차를 확인한다. 로컬 테스트의 true를 배포에 가져오지 않는다.
+- [ ] #120 실제 SDK loopback에서 두 공급자 요청 및 오류 시 1회 HTTP 전송, 잘못된 설정 차단과 OFF, 등록표/모델 불일치 검증. #126의 Gateway/금융/보안/작업권 회귀 확인.
+- [ ] 로컬 Gemini의 355309d 비기밀 smoke와 MAXIMUM/INJECTED·SKIP/INJECTED 성공은 이전 격리 검증 근거다. 운영 공급자 구현·실제 당일 시연 완료와 구분한다. JSON 모드가 모든 오류를 막는다는 보장은 없다.
+- [ ] #127은 호출 통로 구현이며 머지만으로 AI가 켜지지 않는다. #58/#68의 검증 근거·미확인 범위와 공급자별 외부 전송/데이터 정책·비용·명시적 운영 승인 근거를 기록한 뒤 별도 활성화 PR에서 서버 운영 등록표의 `activation_allowed`와 `approved_models`에 정확한 승인 조합을 검토한다. Gemini만 승인되면 Gemini의 승인 모델만 등록하고 OpenAI 목록은 비워 둔다. 팀 원본 등록표/프롬프트는 수정하지 않는다. 로컬 테스트용 true 및 테스트 데이터/설정은 배포에 포함하지 않는다. 등록표는 이미지 내부 classpath 리소스이므로 활성화 PR 병합 커밋에서 새 이미지를 빌드하고 digest를 확인한다. 환경변수 변경만으로 활성화할 수 없다.
+- [ ] 승인 후 최종 배포 SHA에 대응하는 #70 날짜별 archive·체크섬·격리 복원 및 기존 DEV 상태/백업/쓰기 중단·복구 경계를 확인한다. 기존 DEV를 이미 준비했다면 새 archive를 임의로 재적재하지 말고 #70 담당자와 정합성 및 보존 절차를 확인한다. 이후 승인된 런타임 설정으로 WAS 재생성·헬스체크 → 비기밀 연결 → 당일 합성 금융 분석 → FE 통합 및 실패/복구 검증. 장애 시 분석 시작/재개 차단 및 작업권 확인 후 none으로 변경하고 WAS 재생성; 필요시 이전 호환 이미지와 설정을 복구한다. 자동 공급자 전환, 공유 DB 초기화, 금융 검증 완화 금지.
 
 ## 3. 조회·재시도 및 시연 확인
 

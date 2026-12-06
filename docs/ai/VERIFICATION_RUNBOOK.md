@@ -59,12 +59,13 @@
 ### 실행 절차 (Windows)
 
 1. 검증 대상 커밋과 격리 PostgreSQL의 시연 원천 날짜를 고정한다. 운영 가이드의 백업/복원 절차로 새 격리 DB 준비 및 합성 계정 활성화. 기존 DEV는 그대로 유지.
-2. `activation_allowed`는 승인 전 false 유지. 아래 설정만으로 금융 분석 활성화가 되지 않는다. 승인된 테스트 전용 빌드에서만 활성화 잠금을 별도 리뷰한다. 실제 키는 승인된 환경 변수/IDE 비밀 주입으로만 설정한다. 키·토큰·모델 원문 로그 금지.
+2. `activation_allowed`는 승인 전 false, `approved_models`는 빈 목록 유지. 아래 설정만으로 금융 분석 활성화가 되지 않는다. 승인된 격리 테스트 전용 빌드에서만 활성화 잠금 및 정확한 공급자·모델 조합을 별도 리뷰한다. 운영 소스·일반 CI에는 테스트 승인 값을 반영하지 않는다. 실제 키는 승인된 환경 변수/IDE 비밀 주입으로만 설정한다. 키·토큰·모델 원문 로그 금지.
 3. PowerShell 예시(팀 확정 모델 값으로 변경):
    ```powershell
-   $env:AI_CHAT_PROVIDER="openai"
-   $env:OPENAI_MODEL="gpt-5-mini"
-   # OPENAI_API_KEY, 격리 DB/JWT 설정은 승인된 비밀 주입 경로 사용
+   $env:AI_CHAT_PROVIDER="gemini"
+   $env:GEMINI_MODEL="gemini-3.5-flash-lite"
+   # GEMINI_API_KEY, 격리 DB/JWT 설정은 승인된 비밀 주입 경로 사용
+   # 별도 OpenAI 승인 시 AI_CHAT_PROVIDER=openai, OPENAI_MODEL, OPENAI_API_KEY 사용
    .\gradlew.bat bootRun --args="--spring.profiles.active=local"
    ```
 4. 로그인·세 기관 동의/조회·급여/생활비 설정·온보딩 완료 → API-14 → API-15 → API-16. P01 평균, 최대, SKIP은 각각 독립적으로 새 격리 세션/원천을 사용하여 비교. API-17 답변 후 202 → API-16 재조회. 중단된 RUNNING은 가이드의 유효 세션/lease/최신 revision 조건을 충족할 때만 새 멱등 키 API-15로 재개.
@@ -77,7 +78,7 @@
 
 `ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 등록표 승인 잠금을 우회하지 않는다. 11/25 과거 원본 재현과 실제 시연일 검증을 명시적으로 구분한다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, 로컬 하네스는 SDK 재시도 0으로 설정; Gateway 제한 재시도는 호출 상한에 포함). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
 
-- `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
+- `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금, 정확한 approved_models 조합 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
 - `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 비활성 sentinel 계정 5개·finance_sync 78행의 `requested_at`/`data_as_of` 일치·계획/조회 요청/분석 세션 초기 상태를 검사한다. **JUnit용 DB는 계정 활성화 스크립트를 미리 실행하지 않는다.** 테스트에서만 JWT와 계정을 준비하고 메모 변경과 함께 트랜잭션 롤백으로 격리. 공유 DB 접속 금지.
 - `DEMO_DATE=2026-11-25`: 원본 Seed(11/25 KST 12:00)로 사전 모델 재현. 실제 DB 시각이 원본 날짜보다 이후인지 먼저 검증한다. 로컬 격리 DB의 테스트 전용 `JdbcTemplate`에서 정확히 `SELECT clock_timestamp()` 조회 및 테스트 컨텍스트의 JPA 감사 `DateTimeProvider`를 원본 정오 + 실제 경과 시간으로 일치시킨다. 감사 시각은 테스트 종료 시 원래 공급자로 복구한다. 다른 SQL, 실제 PostgreSQL/JWT/서버 시계와 운영 설정은 변경하지 않는다. 과거 실행 예정일을 허용하도록 운영 검증을 완화하지 않으며, 이 경로는 당일 견적 유효성이나 실제 운영 READY/배포의 증명이 아니다. 로그 `clockMode=HISTORICAL_REPLAY`로 별도 기록.
 - `DEMO_DATE=2026-12-06`~`2026-12-10` (각 날짜 명시): 해당 날짜 초기 archive, KST 06:00 이후 동일한 실제 날짜에서만 실행. 시계 대체 없음(`clockMode=ACTUAL_DAY`). 12/06은 명목 6일, 실제 급여 입금 12/04(직전 영업일)이며 나머지는 당일 입금이다. 미래·임의·다른 날짜 원천과 혼용 금지.
@@ -85,7 +86,7 @@
 - 실행 전 합성 원천 날짜, 승인된 테스트 전용 등록표/모델 및 비용 한도, DB 환경 변수와 키의 비밀 주입을 확인. 실제 모델 실행 및 독립 기대값 승인은 아직 NOT_RUN/대기다.
 - 이 하네스는 작업을 직접 동기 호출하므로 운영 비동기 worker/lease 경합, 실제 FE·선택형 의견·수정 비교·승인/실행을 전부 대체하지 않는다. 위 실제 API 시연 절차를 별도로 수행한다.
 
-**#121 공급자 교체:** 로컬 하네스에서 `PAYDAY_LIVE_AI_PROVIDER`를 OPENAI/GEMINI 중 명시하고 각각 별도 모델·키를 사용한다. `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER`는 선택한 공급자에 팀 프롬프트 및 합성 금융 원천을 전송해도 된다는 승인 후 해당 공급자 이름(OPENAI 또는 GEMINI)으로 설정한다. `PAYDAY_LIVE_AI_PROVIDER`와 정확히 일치하지 않으면 Spring 테스트 컨텍스트 설정 전에 차단하며 구 `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED=true`는 인정하지 않는다. 공급자를 바꾸면 해당 공급자에 대한 별도 승인이 필요하다. 무료 Gemini는 데이터 정책상 프로젝트 입력 승인이 없다면 [비기밀 smoke](README.md#로컬-공급자-교체-연결-확인-121)만 수행한다. 고정 HTTPS 주소, SDK 자동 재시도 비활성화, 일반 CI 실행 금지. 운영 기본 설정/등록표는 변경하지 않는다. 공급자별 동일 원천·질문 선택·메모 모드·등록표 버전을 대조하고 결과를 각각 기록한다.
+**#121 공급자 교체:** 로컬 하네스에서 `PAYDAY_LIVE_AI_PROVIDER`를 OPENAI/GEMINI 중 명시하고 각각 별도 모델·키를 사용한다. `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER`는 선택한 공급자에 팀 프롬프트 및 합성 금융 원천을 전송해도 된다는 승인 후 해당 공급자 이름(OPENAI 또는 GEMINI)으로 설정한다. `PAYDAY_LIVE_AI_PROVIDER`와 정확히 일치하지 않으면 Spring 테스트 컨텍스트 설정 전에 차단하며 구 `PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED=true`는 인정하지 않는다. 공급자를 바꾸면 해당 공급자에 대한 별도 승인이 필요하다. 무료 Gemini는 데이터 정책상 프로젝트 입력 승인이 없다면 [비기밀 smoke](README.md#로컬-공급자-교체-연결-확인-121)만 수행한다. 고정 HTTPS 주소, SDK 자동 재시도 비활성화, 일반 CI 실행 금지. #120 이후 하네스는 운영 LlmConfiguration과 같은 LlmProvider 옵션을 사용하며 선택 공급자의 app.ai.*만 주입한다. 운영 기본 설정/등록표는 변경하지 않는다. 공급자별 동일 원천·질문 선택·메모 모드·등록표 버전을 대조하고 결과를 각각 기록한다.
 
 승인 이후 Windows PowerShell 실행 예시(11/25 원본 사전 재현, 승인된 모델/비용 한도로 값 변경):
 
@@ -144,10 +145,24 @@ try {
 ### 12/06 Gemini JSON 객체 출력 및 형식 교정 (#58/#68/#121)
 
 - `a092a39`의 MAXIMUM/INJECTED 실호출에서 공통 ACK는 정상, 두지 PREPARE JSON_PARSE 2회(STOP → OTHER, 마지막 출력 사용량 0)로 실패했다. 원문을 수집하지 않아 정확한 malformed JSON/OTHER 원인은 미확정이다.
-- [Gemini OpenAI 호환 API](https://ai.google.dev/gemini-api/docs/openai#structured-output), [Spring AI 2.0 OpenAI chat](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html) 기반으로 승인된 로컬 Gemini 경로만 `spring.ai.openai.chat.response-format.type=JSON_OBJECT`를 설정한다. 비기밀 smoke도 동일한 JSON_OBJECT 옵션을 사용한다. 전체 금융 스키마를 공급자에 강제하지 않으며 현재 모델·호환 API의 실제 JSON mode 성공은 별도 smoke로 확인한다. OpenAI 기존 설정 및 운영 활성화 정책 유지, JSON mode 미지원 시 자동 폴백/공급자 전환 금지. 운영 Gemini 활성화는 #120 별도 범위.
+- [Gemini OpenAI 호환 API](https://ai.google.dev/gemini-api/docs/openai#structured-output), [Spring AI 2.0 OpenAI chat](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html) 기반으로 #126은 승인된 로컬 Gemini 경로에서 JSON_OBJECT를 설정했다. #120에서는 WAS와 로컬 테스트 모두 `LlmProvider`에서 동일한 JSON_OBJECT 옵션을 설정하며 Spring AI 직접 response-format override를 사용하지 않는다. 전체 금융 스키마를 공급자에 강제하지 않으며 현재 모델·호환 API의 실제 JSON mode 성공은 별도 smoke로 확인한다. OpenAI 기존 설정 및 운영 활성화 정책 유지, JSON mode 미지원 시 자동 폴백/공급자 전환 금지. 운영 Gemini 활성화는 구현과 분리하고 #120의 [배포 전 확인표](DEV_AI_PREFLIGHT.md)에 따라 별도 승인한다.
 - 먼저 `PAYDAY_APPROVED_PUBLIC_LLM_SMOKE=true`를 설정한 뒤 `./gradlew test --tests '*ApprovedPublicLlmSmokeTest' --rerun-tasks --no-daemon` (Windows `gradlew.bat`) 실행. 비기밀 고정 JSON 한 건의 실제 비용 발생. `PUBLIC_LLM_SMOKE ... jsonObjectMode=true ... finishReason=STOP`와 테스트 failures/errors/skipped=0 확인 후 해당 플래그 제거. 팀 프로젝트 자료 외부 전송 승인은 종전대로 별도 필수.
 - 기존 게이트웨이 최대 2회 호출을 유지한다. 첫 JSON_PARSE/RESPONSE_SCHEMA/RESPONSE_CONTRACT/ACK_BINDING/FACT_PACK_MISMATCH/EMPTY_OUTPUT/INCOMPLETE_FINISH 후 두 번째 호출에는 해당 분류별 고정 서버 안내만 시스템 프롬프트에 추가한다. 같은 요청 ID와 user JSON 유지, 이전 모델 원문·실패 경로·금융 수치 추가 전송 없음. 공급자 일반 호출 실패는 기존 그대로 한 번 재시도. 명시적 FILTERED/REFUSED 종료는 재전송하지 않으며 실패 처리. STOP/UNKNOWN(미제공) 이외 종료는 JSON 파싱 전에 실패 처리한다. 토큰 사용량 0만으로 정상 JSON을 거절하지 않는다. 사용량/종료 사유 미제공 또는 호환 API에서 OTHER로 변환된 원래 사유는 추정하지 않는다.
 - `AI_RESPONSE_REJECTED`의 고정 이유·finishReason·outputState·outputTokens, `AI_PROVIDER_ATTEMPT_FAILED`의 오류 코드, `LIVE_P01`의 jsonObjectMode, `LIVE_USAGE`의 outputState 확인. 원문/오류 상세/키를 로그에 남기지 않는다. 정상/미제공 종료의 빈 응답은 기존 예외를 유지하므로 실패 사용량이 LIVE_USAGE에 누락될 수 있다(클라이언트의 안전한 빈 응답 로그 확인). 비정상 종료의 빈 응답은 종료/사용량만 반환해 동일 게이트웨이 정책으로 거절한다.
 - 일반 CI/회귀는 등록표 false, 로컬 승인 실호출만 true. 공급자 모드 옵션/실제 SDK loopback 전송·교정 envelope 불변·중복 키/형식 거절·필터/거부 즉시 종료·작업권·사용량 미제공/0 회귀 확인. 실제 Gemini smoke 성공 후 동일 MAXIMUM/INJECTED부터 재검증, 이전 결과는 이전 커밋 근거로 보존한다. 모든 비용·호출 상한 및 금융 검증 유지.
 
 - 12/07 #126 SDK/중단 복구 회귀: application.yml 양쪽 max-retries=0 및 유효 옵션 검증, 실제 SDK loopback HTTP 500에서 한 adapter 호출=한 HTTP 전송, 작업권 상실 후 Gateway 재시도 차단 기존 회귀. 실제 PostgreSQL에서 PLAN 종료 표지 저장→작업권 만료→API-16 FAILED 복구(만료 연장 없음)→동일 키 실패 반환→새 키 즉시 재시도와 조회 없는 새 키 직접 재시도, 기존 CALC/답변/미소진 기록 보존·늦은 저장 차단을 검증한다. 모의 테스트의 실패 표지는 테스트 전용이며 독립 금융 기대값은 변경하지 않는다. 로컬 승인 실호출 결과는 각 커밋별 기록 유지.
+
+### #120 운영 공급자 검증 (외부 연결 없는 회귀 우선)
+
+- `LlmConfigurationTest`: 환경변수 바인딩, OFF, 두 공급자, 누락 키/모델, 오류 공급자, 잘못된 SDK 재시도 및 본문 관측 설정, 전송 전 승인 검사.
+- `LiveProviderSettingsTest`와 `OpenAiCompatibleEndpointTest`: 운영 옵션과 테스트 옵션의 공통화, 공급자별 주소/키/모델 및 JSON_OBJECT, 양쪽 HTTP 500에서 SDK 재전송 없음.
+- `V5PromptRegistryTest`: 기본 잠금 false와 빈 approved_models, 승인된 정확한 조합만 허용. #126 Gateway/금융/보안 회귀는 별도 완주한다.
+- `ApprovedPublicLlmSmokeTest`는 승인된 고정 비기밀 입력 전용이며 운영 등록표나 고객 입력 승인을 증명하지 않는다. `ApprovedLiveModelPostgresIntegrationTest`는 로컬 격리 승인 조건에 더해 테스트 전용 등록표의 정확한 공급자·모델 승인 조합을 요구한다. 예를 들어 Gemini 테스트의 조합은 gemini / gemini-3.5-flash-lite이며, 공유 브랜치 및 실제 DEV 등록표는 별도 승인 전 false/빈 목록이다.
+- 실제 모델 검증은 기존 Windows 명령 및 격리 DB/비용 조건을 따른다. #126의 여섯 가지 모드 성공은 서로 다른 SHA의 이력이고 #120 최신 head 재실행, 실제 당일·DEV·FE 검증을 대신하지 않는다. 사용자 승인 없이 외부 호출하지 않는다.
+
+### #127 리뷰 후속 — 운영 전환 전 유효 설정 확인
+
+- `SPRING_AI_MODEL_CHAT` 미설정/정확히 none만 허용. 기존 auto chat override가 남으면 AI_CHAT_PROVIDER=none이어도 기동 실패한다. `LlmConfigurationTest.refusesUnsafeConfig`의 기존 회귀를 유지한다. 실제 DEV의 유효 설정은 인프라 담당자 확인 및 격리 기동 전에는 NOT_RUN이다.
+- `LlmProvider`의 SDK timeout=60초 및 maxRetries=0은 현재 코드 고정값이다. 기존 Spring timeout 환경 override는 새 경로에 적용되지 않는다. 변경이 필요하면 별도 코드/검증/빌드 작업으로 관리한다.
+- 공급자 구현 PR과 운영 활성화 승인 PR을 분리한다. 운영 등록표의 activation_allowed/approved_models 변경은 명시적 승인 이후에만 진행하며 해당 병합 SHA로 새 이미지를 빌드한다. #70과 실제 배포 SHA/날짜별 archive 및 기존 데이터 보존 조건을 맞춘다. #127 리뷰만으로 운영 활성화나 DB 초기화가 승인된 것은 아니다.

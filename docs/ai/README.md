@@ -1,12 +1,14 @@
 # AI 개발 환경
 
-Spring AI 2.0.0 BOM 및 OpenAI Starter를 사용한다. AI는 기본 비활성화되며 키 없이 일반 기능을 개발할 수 있다.
+Spring AI 2.0.0 BOM 및 OpenAI Starter를 사용한다. #120은 동일 OpenAI 호환 SDK를 WAS의 단일 공급자 선택에 재사용한다. AI는 기본 비활성화되며 키 없이 일반 기능을 개발할 수 있다. 기존 금융 계산·REST·DB 구조를 변경하지 않는다.
 
 ## Windows PowerShell
 ```powershell
-$env:AI_CHAT_PROVIDER="openai"
-$env:OPENAI_MODEL="gpt-5-mini"
-# OPENAI_API_KEY는 승인된 비밀 전달 경로를 통해 환경 변수로 설정한다.
+$env:AI_CHAT_PROVIDER="none"
+# 승인된 격리 서비스 검증에서만 아래 중 하나를 선택하고 해당 모델·키를 주입한다.
+# $env:AI_CHAT_PROVIDER="gemini"; $env:GEMINI_MODEL="gemini-3.5-flash-lite"
+# $env:AI_CHAT_PROVIDER="openai"; $env:OPENAI_MODEL="gpt-5-mini"
+# 실제 키는 승인된 비밀 전달 경로로 주입한다.
 .\gradlew.bat bootRun --args="--spring.profiles.active=local"
 ```
 
@@ -46,21 +48,27 @@ try {
 
 ## DEV 배포 연동
 
-기존 인프라 구성([backend #34](https://github.com/won-payday/backend/pull/34), [infra #8](https://github.com/won-payday/infra/issues/8))을 유지한다. #126의 SDK 재시도 차단 이후에는 [DEV AI 배포 전 확인표](DEV_AI_PREFLIGHT.md)를 먼저 확인한다. Gemini 운영 공급자 연결과 JSON 모드 설정은 #120의 별도 구현·승인 대상이다. Jenkins의 이미지 빌드·테스트에는 실제 API 키를 제공하지 않는다. AI를 활성화할 때만 승인된 비밀 관리 경로를 통해 WAS 컨테이너 런타임에 다음 값을 주입한다.
+[#126 배포 전 확인표](DEV_AI_PREFLIGHT.md)와 #70 DB/세션 보존 절차를 먼저 확인한다. 인프라의 기존 Jenkins 이미지 빌드 및 digest 배포 경로를 유지하며 API 키를 빌드에 제공하지 않는다.
 
-| 환경 변수 | 설정 |
-|---|---|
-| AI_CHAT_PROVIDER | openai (기본 none) |
-| OPENAI_MODEL | gpt-5-mini 또는 팀 확정 모델 |
-| OPENAI_API_KEY | 인프라 비밀 관리 경로에서 주입 |
+| 환경 변수 | OFF (기본) | Gemini | OpenAI |
+|---|---|---|---|
+| AI_CHAT_PROVIDER | none | gemini | openai |
+| GEMINI_MODEL | 불필요 | 승인 모델명(현재 로컬 검증 예: gemini-3.5-flash-lite) | 불필요 |
+| GEMINI_API_KEY | 불필요 | WAS 런타임 비밀 | 불필요 |
+| OPENAI_MODEL | 불필요 | 불필요 | 승인 모델명(기본 gpt-5-mini) |
+| OPENAI_API_KEY | 불필요 | 불필요 | WAS 런타임 비밀 |
 
-Dockerfile, 이미지 레이어, 빌드 인자, 프론트엔드 VITE 변수, 저장소와 로그에 키를 넣지 않는다. 기존 DB/JWT 환경 변수와 실행 프로필을 그대로 유지한다. 실제 비밀값 전달 구현은 인프라 담당자와 협의하며, 현재 PR에서는 변경하지 않는다.
-
-AI 활성화 전 WAS에서 OpenAI API로의 HTTPS 외부 통신 가능 여부와 모델 권한을 확인한다. 합성 데이터로 실제 호출을 검증하고, Gateway의 응답 제한 시간과 프론트 요청 제한 시간(현재 15초)을 실제 AI 응답 시간과 비교한다. 장시간 호출이 필요한 분석 API의 시간 제한/비동기 처리 방식은 API 계약 확정 시 정하며 전역 타임아웃을 임의 변경하지 않는다. 헬스체크는 기존 Actuator 경로를 유지하고 유료 모델 호출을 헬스체크에 포함하지 않는다.
+- `LlmConfiguration`은 환경 변수를 `app.ai.provider`, `app.ai.openai.{model,api-key}`, `app.ai.gemini.{model,api-key}`로 읽는다. Spring AI 자동 chat 설정은 `none`으로 고정한다. `SPRING_AI_MODEL_CHAT`은 미설정 또는 정확히 `none`이어야 하며, `openai`/`gemini` 등 다른 값은 AI OFF인 WAS에서도 기동 실패로 처리한다. Compose/override, 외부 프로필, JVM 인자 등 최종 유효 값을 머지/자동 배포 전에 확인한다. 기존 `AI_CHAT_PROVIDER`와 키/모델 환경 변수는 유지한다. 직접적인 `SPRING_AI_OPENAI_*_BASE_URL/API_KEY/MODEL/RESPONSE_FORMAT` 계열 override는 새 공급자 옵션에 사용하지 않으므로 제거한다. SDK 상위·chat별 max-retries는 미설정 또는 0만 허용(활성 공급자 기준).
+- `LlmProvider`의 고정 HTTPS 주소는 OpenAI `https://api.openai.com/v1`, Gemini `https://generativelanguage.googleapis.com/v1beta/openai/`이다. Gemini만 JSON_OBJECT, 두 공급자 모두 SDK timeout 60초 및 SDK 재시도 0. 기존 `spring.ai.openai.timeout`/`spring.ai.openai.chat.timeout` (`SPRING_AI_OPENAI_TIMEOUT`/`SPRING_AI_OPENAI_CHAT_TIMEOUT`) 설정은 이 명시적 SDK 경로에서 적용되지 않으므로 제거한다. timeout은 현재 코드 고정값이며 변경 시 `LlmProvider` 수정·회귀 검증·이미지 재빌드가 필요하다. 공급자 장애에서 다른 공급자/모델로 자동 폴백하지 않는다. JSON_OBJECT는 금융 스키마 검증의 대체가 아니다.
+- 선택 공급자의 모델/키 누락 또는 잘못된 공급자 설정은 기동을 차단한다. 등록표 `activation_allowed=true`와 `approved_models`의 정확한 공급자·모델 조합이 모두 승인돼야 실제 호출한다. 구현 PR은 false 및 두 승인 목록을 비워 둔다. 키 주입만으로 활성화되지 않는다. 별도 승인 PR에서 운영 등록표를 변경하면 해당 병합 SHA의 새 이미지를 빌드·배포해야 한다. OpenAI 전환도 해당 모델 승인 후 환경 설정과 WAS 재생성으로 처리한다. 동적 전환 API는 없다.
+- 인프라 PR [#22](https://github.com/won-payday/infra/pull/22)의 DEV `dev/runtime/compose.was.yml`에는 현재 `AI_CHAT_PROVIDER: "none"`이 명시되어 있다. 루비님이 실제 서버의 override와 configtree 또는 승인된 런타임 비밀 주입을 확인한다. 예: 기존 configtree 계약에 맞는 읽기 전용 비밀 파일의 컨테이너 대상 이름 `/run/secrets/app.ai.gemini.api-key` 또는 `/run/secrets/app.ai.openai.api-key`를 검토한다. 파일 권한·WAS 사용자 읽기 여부·실제 유효 설정은 격리 기동에서 확인한다. 이 예는 인프라 변경 승인이나 실제 적용 완료가 아니다.
+- Dockerfile, 이미지 레이어, 빌드 인자, FE VITE 변수, 저장소, 로그에 키를 넣지 않는다. 전체 Compose 렌더링, 컨테이너 inspect, env/configprops 출력 금지. DB/JWT 및 실행 프로필은 유지한다.
+- 승인된 배포 전 공급자 HTTPS/인증·모델 권한·비용·데이터 처리 정책 확인. 진행 중 분석과 작업권을 종료/만료시키고 #70의 데이터/세션 호환성을 확인한 뒤 기존 digest 배포 절차에서 WAS만 재생성한다(단순 restart는 환경 변경 미반영 가능). 실제 승인된 당일 P01 및 FE 연동, Gateway/FE 지연과 오류를 확인한다. 장애 시 새 분석 차단 → AI_CHAT_PROVIDER=none 설정 → 기존 digest 기반 WAS 재생성/헬스체크. 필요시 승인된 이전 정상 이미지와 **이전 호환 설정**을 함께 복구한다. 모델 호출을 헬스체크로 추가하지 않는다.
 
 ## 공통 코드
 - LlmClient: 모델 호출 인터페이스
-- OpenAiLlmClient: ChatClient 기반 구현
+- LlmConfiguration / LlmProvider: 단일 운영 공급자 및 고정 SDK 옵션, 정확한 승인 조합 검사
+- OpenAiLlmClient: 두 공급자가 공유하는 ChatClient 기반 구현
 - DisabledLlmClient: 비활성화 시 명시적 실패
 - PromptLoader: 서버가 정한 classpath `.md`/`.txt` 로딩. `prompts/` 접두어 포함 여부 모두 지원.
 - LlmResult: 응답 문자열, 입력·출력·전체 토큰 수(미제공 null), 호출 소요시간(ms). `toString()`은 응답 본문을 포함하지 않음.
@@ -87,10 +95,10 @@ String response = result.content(); // 응답 본문은 로그에 남기지 않�
 
 ### 호출 제한과 측정
 
-[Spring AI 2.0 OpenAI 연결 설정](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html)의 `spring.ai.openai.timeout` 및 공통/채팅별 `max-retries`를 사용한다(기본 60초, SDK 자동 재시도 0). 활성 OpenAI 호환 어댑터는 실제 모델 옵션의 재시도 횟수가 0이 아니면 기동을 차단한다. 최초 분석의 Gateway는 작업권을 확인하고 최대 두 번 전송한다(명시적 안전 필터/거부는 즉시 실패). 전체 분석에는 여러 역할·계산·교정이 포함되므로 120초 또는 세션 작업권 180초 내 종료를 보장하지 않는다. `elapsedMillis`는 해당 어댑터 호출의 경과 시간이며 전체 작업 시간과 구분한다. #58에서 승인된 합성 데이터의 호출별 토큰·소요시간과 전체 분석 시간을 측정하고, 재시도 관측 및 lease 갱신/CAS를 확인한 뒤 설정을 조정한다. 키 없이 실제 모델 호출·타임아웃 동작을 검증했다고 간주하지 않는다.
+[Spring AI 2.0 OpenAI SDK](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html)의 timeout 60초 및 maxRetries 0을 `LlmProvider`가 설정한다. 기존 공통/채팅별 재시도 설정은 활성 공급자에서 0 이외의 값이 있으면 기동을 차단한다. 관측 및 메트릭은 기존 등록기를 사용하되 프롬프트/응답 본문 로그 활성화는 거절한다. 활성 OpenAI 호환 어댑터는 실제 모델 옵션의 재시도 횟수가 0이 아니면 기동을 차단한다. 최초 분석의 Gateway는 작업권을 확인하고 최대 두 번 전송한다(명시적 안전 필터/거부는 즉시 실패). 전체 분석에는 여러 역할·계산·교정이 포함되므로 120초 또는 세션 작업권 180초 내 종료를 보장하지 않는다. `elapsedMillis`는 해당 어댑터 호출의 경과 시간이며 전체 작업 시간과 구분한다. #58에서 승인된 합성 데이터의 호출별 토큰·소요시간과 전체 분석 시간을 측정하고, 재시도 관측 및 lease 갱신/CAS를 확인한다. timeout을 변경해야 하면 현재 코드 고정값에 대한 별도 변경 및 회귀 검증을 진행한다. 키 없이 실제 모델 호출·타임아웃 동작을 검증했다고 간주하지 않는다.
 
 ## 테스트
 ```powershell
 .\gradlew.bat test
 ```
-기본 테스트는 Mockito 및 프롬프트 로딩으로 검증하며 OpenAI API를 호출하지 않는다. 실제 연결 확인은 별도 승인된 키와 합성 데이터로 진행한다.
+기본 테스트는 Mockito, 프롬프트 로딩, 공급자 설정/등록표 승인 및 실제 SDK loopback HTTP로 검증하며 외부 API를 호출하지 않는다. `LlmConfigurationTest`, `LiveProviderSettingsTest`, `OpenAiCompatibleEndpointTest`, `V5PromptRegistryTest`, `OpenAiLlmClientTest`, `V5ModelGatewayTest`를 키 없이 우선 실행한다. 실제 연결 확인은 별도 승인된 키와 합성 데이터로 진행한다.

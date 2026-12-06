@@ -64,7 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 실제 모델 비용이 발생한다. 운영 서비스 설정/시계/금융 거래는 변경하지 않는다.
  */
 @SpringBootTest(properties={
-        "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=openai",
+        "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
         "payday.execution.recovery-delay=PT1H",
         "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
         "app.mydata.mock.consent-validity-seconds=86400"

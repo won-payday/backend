@@ -11,12 +11,8 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.template.NoOpTemplateRenderer;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 @Slf4j
-@Component
-@ConditionalOnProperty(name = "spring.ai.model.chat", havingValue = "openai")
 public class OpenAiLlmClient implements LlmClient {
     private final ChatClient chatClient;
 

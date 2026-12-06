@@ -5,7 +5,7 @@ spring:
     default: local
   ai:
     model:
-      chat: ${AI_CHAT_PROVIDER:none}
+      chat: none # 공급자 선택은 app.ai.provider에서 수행한다.
       embedding: none
       image: none
       audio:
@@ -13,13 +13,10 @@ spring:
         transcription: none
       moderation: none
     openai:
-      api-key: ${OPENAI_API_KEY:}
-      timeout: 60s
-      # Gateway가 작업권·승인·호출 한도를 재검사한 뒤에만 재시도한다.
+      # 기존 설정의 위험한 덮어쓰기를 검사한다. 실제 SDK 옵션은 LlmProvider에서 고정한다.
       max-retries: 0
       chat:
         max-retries: 0
-        model: ${OPENAI_MODEL:gpt-5-mini}
     chat:
       client:
         observations:
@@ -64,6 +61,14 @@ springdoc:
     path: /v3/api-docs
 
 app:
+  ai:
+    provider: ${AI_CHAT_PROVIDER:none}
+    openai:
+      model: ${OPENAI_MODEL:gpt-5-mini}
+      api-key: ${OPENAI_API_KEY:}
+    gemini:
+      model: ${GEMINI_MODEL:}
+      api-key: ${GEMINI_API_KEY:}
   # #16 정책/스키마 승인 후 런타임 주입. 기본값은 모의 조회 비활성.
   mydata:
     mock:
