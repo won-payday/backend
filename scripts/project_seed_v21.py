@@ -2,7 +2,9 @@
 2026-12-03: 초기 목적성 확보금 2건을 제거한 원본 SQL을 투영한다. 정상 시연 P03 급여 인상 및 P05 카드 원천 보완을 포함한다.
 폐기된 목표 비중, 합성 적금 조회 근거, 승인된 합성 카드 청구의 미납 포함 관계를 정합화한다.
 """
+import hashlib
 import json
+import unicodedata
 import pathlib
 import re
 import sys
@@ -42,6 +44,11 @@ def replace_once(value, old, new):
 display_accounts = {f"P0{i}-B001" for i in range(1, 6)}
 display_salary_keys = {f"P0{i}-SAL-{d}" for i in range(1, 6)
                        for d in ("20260825", "20260923", "20261023", "20261125")}
+def company_token(persona):
+    label = unicodedata.normalize("NFKC", f"모의회사 {persona}").strip().lower()
+    return "company_v1_" + hashlib.sha256(label.encode("utf-8")).hexdigest()
+
+
 projected_display_accounts = set()
 projected_display_salaries = set()
 count = 0
@@ -55,6 +62,11 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
         line, replaced = value_pattern.subn(r"\1, \2) RETURNING id)", line)
         if replaced != 1:
             raise SystemExit("payday_setting의 값이 예상 형식과 다릅니다.")
+        key = re.search(r"SELECT '(P0[1-5])-SETTING', id FROM inserted;$", line.strip())
+        if not key:
+            raise SystemExit("합성 설정 식별자 불일치")
+        persona = key.group(1)
+        line = replace_once(line, f"'MOCK_EMPLOYER_{persona}'", f"'{company_token(persona)}'")
         count += 1
     elif "INSERT INTO bank_account (" in line:
         match = re.search(r"SELECT '(P0[1-5]-B001)', id FROM inserted;$", line.strip())
@@ -74,6 +86,9 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
                 raise SystemExit("합성 급여처 표시 대상 불일치")
             line = replace_once(line, "'모의 급여', 'SALARY', 'CONFIRMED'",
                                 f"'급여: 모의회사 {key[:3]}', 'SALARY', 'CONFIRMED'")
+            line = replace_once(line, "cashflow_included) VALUES", "cashflow_included, counterparty_token) VALUES")
+            line = replace_once(line, "FALSE, TRUE) RETURNING id)",
+                                f"FALSE, TRUE, '{company_token(key[:3])}') RETURNING id)")
             projected_display_salaries.add(key)
     elif "INSERT INTO card_bill (" in line:
         for key in sorted(included_unpaid_bills):
@@ -148,8 +163,12 @@ for row in tables["bank_account"]:
             raise SystemExit("합성 계좌 표시 JSON/SQL 불일치")
 for row in tables["bank_transaction"]:
     if row["_key"] in display_salary_keys:
-        if row["category"] != "SALARY" or row["memo_masked"] != f"급여: 모의회사 {row['_key'][:3]}":
+        if (row["category"] != "SALARY" or row["memo_masked"] != f"급여: 모의회사 {row['_key'][:3]}"
+                or row["counterparty_token"] != company_token(row["_key"][:3])):
             raise SystemExit("합성 급여처 표시 JSON/SQL 불일치")
+for row in tables["payday_setting"]:
+    if row["company_match_token"] != company_token(row["_key"][:3]):
+        raise SystemExit("합성 급여 설정 회사 토큰 JSON/SQL 불일치")
 if projected_bills != included_unpaid_bills:
     raise SystemExit("카드 청구 SQL 투영 대상 불일치")
 bills = {row["_key"]: row for row in tables["card_bill"]}
