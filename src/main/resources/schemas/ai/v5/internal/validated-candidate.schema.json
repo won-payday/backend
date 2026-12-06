@@ -92,7 +92,8 @@
                     "WAIT_COST_ADVANTAGE",
                     "GENERAL_INTEREST",
                     "OTHER",
-                    "POST_DEPOSIT_SCORE"
+                    "POST_DEPOSIT_SCORE",
+                    "BONUS_INTEREST"
                   ]
                 },
                 "amount_krw": {
