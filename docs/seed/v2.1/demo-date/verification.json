@@ -1,13 +1,13 @@
 {
-  "sourceCommit": "561f77e0740cb02e9df52f789d7ff9a0b7ac7fa8",
+  "sourceCommit": "1c9292dbe5fe1d5e51a5cc282032314893e12bf1",
   "sourceBlobs": [
     {
       "path": "docs/seed/v2.1/customer/customer_seed.json",
-      "sha": "58032f2f1548a4c34491322a2f8beb93ebfb62c9"
+      "sha": "76841aa5486ca52cacceb82d416ae42756780a1c"
     },
     {
       "path": "docs/seed/v2.1/customer/seed_customers.sql",
-      "sha": "e2646eb1e964d109fa92b1dd1fb38e846f6b51d7"
+      "sha": "2e9890913e910c9366e4b88faf91860684580f2f"
     },
     {
       "path": "src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json",
@@ -461,5 +461,5 @@
     }
   ],
   "previousFinancialBaseline": "8f83088374e38d7fd572d1b78350f705e1bfe348",
-  "displayOnlyRevision": "2026-12-06 #123; only synthetic account labels, masked number and salary memo display changed; existing dated financial reports retained, reproduction subject to CI."
+  "displayOnlyRevision": "2026-12-06 #123; synthetic account labels, masked number, salary memo and matching tokens revised; financial values and dated expected results retained; reproduction subject to CI."
 }
