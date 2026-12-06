@@ -89,7 +89,6 @@ class DemoDatePostgresIntegrationTest {
         r.add("spring.datasource.username", () -> user);
         r.add("spring.datasource.password", () -> password);
         r.add("app.jwt.secret", () -> secret);
-        r.add("app.mydata.mock.source-as-of", () -> date()+"T06:00:00+09:00");
     }
 
     private Map<?,?> data(MockHttpServletRequestBuilder request,int code) throws Exception {
@@ -134,12 +133,13 @@ class DemoDatePostgresIntegrationTest {
         OffsetDateTime real = jdbc.queryForObject("SELECT pg_catalog.clock_timestamp()",
                 (rs,n)->rs.getObject(1,OffsetDateTime.class));
         if (real.isBefore(source)) assertThrows(BusinessException.class,()->policy.requireEnabled(real));
-        else policy.requireEnabled(real);
+        else assertTrue(source.isEqual(policy.requireEnabled(real)));
 
         // Scoped Mockito spy only: all other JDBC calls continue to hit real PostgreSQL.
         OffsetDateTime simulated = source.plusHours(6);
         doReturn(simulated).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
                 org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+        assertTrue(source.isEqual(policy.requireEnabled(simulated)),"DB date without runtime property");
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         long owner = jdbc.queryForObject("SELECT id FROM users WHERE login_id='P01'",Long.class);
         String raw = UUID.randomUUID().toString();

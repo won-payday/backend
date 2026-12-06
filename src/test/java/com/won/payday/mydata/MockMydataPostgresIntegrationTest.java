@@ -58,8 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(properties={
     "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
     "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
-    "app.mydata.mock.consent-validity-seconds=86400",
-    "app.mydata.mock.source-as-of=2026-11-25T12:00:00+09:00"
+    "app.mydata.mock.consent-validity-seconds=86400"
 })
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_MYDATA_INTEGRATION_TEST",matches="true")
@@ -73,6 +72,7 @@ class MockMydataPostgresIntegrationTest {
     @Autowired EntityManager em;
     @Autowired JwtTokenService jwt;
     @Autowired VerifiedTransactionReader verifiedTransactions;
+    @Autowired com.won.payday.mydata.service.MockMydataPolicy mockPolicy;
     @Autowired SalaryPrincipalService salaryPrincipal;
     @Autowired AnalysisRunStore analysisRuns;
     private MockMvc mvc;
@@ -170,6 +170,25 @@ class MockMydataPostgresIntegrationTest {
                         .content(JSON.writeValueAsString(event)))
                 .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return JSON.readValue(response, Map.class);
+    }
+
+    @Test
+    @DisplayName("원천 기준시각은 DB 공통 시각에서 읽고 혼합/미래 원천을 거절한다")
+    void sourceTimeComesFromSeedAndRejectsMixedOrFutureData() {
+        var source=java.time.OffsetDateTime.parse("2026-11-25T12:00:00+09:00");
+        var now=java.time.OffsetDateTime.parse("2026-12-10T12:00:00+09:00");
+        assertTrue(source.isEqual(mockPolicy.requireEnabled(now)));
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,
+                assertThrows(BusinessException.class,()->mockPolicy.requireEnabled(source.minusSeconds(1))).getErrorCode());
+        long first=jdbc.queryForObject("SELECT min(id) FROM finance_sync",Long.class);
+        assertEquals(1,jdbc.update("UPDATE finance_sync SET requested_at=requested_at+interval '1 hour',data_as_of=data_as_of+interval '1 hour' WHERE id=?",first));
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,
+                assertThrows(BusinessException.class,()->mockPolicy.requireEnabled(now)).getErrorCode());
+        assertEquals(1,jdbc.update("UPDATE finance_sync SET requested_at=requested_at-interval '1 hour',data_as_of=data_as_of-interval '1 hour' WHERE id=?",first));
+        assertTrue(source.isEqual(mockPolicy.requireEnabled(now)));
+        // 운영에서는 WAS를 멈춘 상태에서 전체 백업을 복원한다. 격리 테스트에서만 날짜 탐지를 확인한다.
+        assertEquals(78,jdbc.update("UPDATE finance_sync SET requested_at=requested_at+interval '1 day',data_as_of=data_as_of+interval '1 day'"));
+        assertTrue(source.plusDays(1).isEqual(mockPolicy.requireEnabled(now)));
     }
 
     @Test

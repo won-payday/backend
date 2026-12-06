@@ -62,7 +62,8 @@ public class MockMydataService implements MydataOperations {
     @Transactional
     @Override
     public Receipt<GrantResult> grant(long owner, String key, Grant input) {
-        OffsetDateTime now=begin(owner,key);
+        var read=begin(owner,key);
+        OffsetDateTime now=read.now();
         if(input==null || input.accepted()==null) throw bad(ErrorCode.INVALID_INPUT);
         List<String> scopes=policy.validateGrant(input.institution(),input.scopes(),input.termsVersion());
         var normalized=new Grant(input.institution(),scopes,input.accepted(),input.termsVersion());
@@ -70,6 +71,7 @@ public class MockMydataService implements MydataOperations {
         var existing=journal.findByUserIdAndOperationAndRequestKeyHash(owner,CONSENT,hash);
         if(existing.isPresent()) {
             requireSame(existing.orElseThrow(),fingerprint);
+            requireSameSource(read);
             return new Receipt<>(read(existing.orElseThrow(),GrantResult.class),true);
         }
         String code=input.institution().code();
@@ -97,13 +99,15 @@ public class MockMydataService implements MydataOperations {
                 expiry==null?null:expiry.toString());
         save(owner,CONSENT,code,hash,fingerprint,ref,data,now);
         mutations.invalidateSessions(owner);
+        requireSameSource(read);
         return new Receipt<>(data,false);
     }
 
     @Transactional
     @Override
     public Receipt<Sync> sync(long owner,String key,SyncInput input) {
-        OffsetDateTime now=begin(owner,key);
+        var read=begin(owner,key);
+        OffsetDateTime now=read.now();
         if(input==null || input.consentIds()==null || input.consentIds().size()!=3
                 || input.consentIds().stream().anyMatch(Objects::isNull)
                 || input.consentIds().stream().distinct().count()!=3
@@ -121,12 +125,13 @@ public class MockMydataService implements MydataOperations {
             requireSame(previous.orElseThrow(),fingerprint);
             Snapshot snapshot=read(previous.orElseThrow(),Snapshot.class);
             requireCurrent(owner,now,snapshot.consentIds());
-            Sync result=currentResult(snapshot,replay.snapshot(owner));
+            Sync result=currentResult(snapshot,replay.snapshot(owner,read.sourceAsOf()));
             requireCurrent(owner,dbNow(),snapshot.consentIds());
+            requireSameSource(read);
             return new Receipt<>(result,true);
         }
         requireCurrent(owner,now,consentIds);
-        Map<String,Proof> current=replay.snapshot(owner);
+        Map<String,Proof> current=replay.snapshot(owner,read.sourceAsOf());
         Map<String,Proof> cumulative=new LinkedHashMap<>();
         UUID ref=UUID.randomUUID();
         String syncId="sync_"+ref,root=syncId,parent=null;
@@ -155,36 +160,41 @@ public class MockMydataService implements MydataOperations {
         mutations.invalidateSessions(owner);
         // 외부 호출 없는 짧은 모의 재생은 접수 트랜잭션 안에서 종결한다.
         // 202는 접수 확인만 의미하며 GET에서 저장된 완료/부분/실패 결과를 읽는다.
+        requireSameSource(read);
         return new Receipt<>(new Sync(syncId,State.QUEUED,List.of()),false);
     }
 
     @Transactional
     @Override
     public Sync getSync(long owner,String id) {
-        OffsetDateTime now=begin(owner,null);
+        var read=begin(owner,null);
+        OffsetDateTime now=read.now();
         Snapshot snap=read(findSync(owner,id),Snapshot.class);
         requireCurrent(owner,now,snap.consentIds());
-        Sync result=currentResult(snap,replay.snapshot(owner));
+        Sync result=currentResult(snap,replay.snapshot(owner,read.sourceAsOf()));
         requireCurrent(owner,dbNow(),snap.consentIds());
+        requireSameSource(read);
         return result;
     }
 
     @Transactional
     @Override
     public Assets getAssets(long owner) {
-        OffsetDateTime now=begin(owner,null);
+        var read=begin(owner,null);
+        OffsetDateTime now=read.now();
         var active=currentConsentIds(owner,now);
         if(active.size()!=3) throw bad(ErrorCode.CONSENT_REQUIRED);
         var latest=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC);
         if(latest.isEmpty()) return assets.empty();
         Snapshot snap=read(latest.orElseThrow(),Snapshot.class);
         if(!snap.consentIds().equals(active)) return assets.empty();
-        Map<String,Proof> current=replay.snapshot(owner);
+        Map<String,Proof> current=replay.snapshot(owner,read.sourceAsOf());
         Map<String,Proof> valid=validProofs(snap,current);
         Assets result=assets.read(owner,valid,now);
         // 다른 업무에서 원천을 변경했다면 불일치 결과를 노출하지 않는다.
-        if(!current.equals(replay.snapshot(owner))) throw bad(ErrorCode.SYNC_CONFLICT);
+        if(!current.equals(replay.snapshot(owner,read.sourceAsOf()))) throw bad(ErrorCode.SYNC_CONFLICT);
         requireCurrent(owner,dbNow(),active);
+        requireSameSource(read);
         return result;
     }
 
@@ -192,16 +202,18 @@ public class MockMydataService implements MydataOperations {
 
     @Transactional
     public EntryData entry(long owner) {
-        OffsetDateTime now=begin(owner,null);
+        var read=begin(owner,null);
+        OffsetDateTime now=read.now();
         var active=currentConsentIds(owner,now);
         if(active.size()!=3) return new EntryData(EntryData.Next.CONNECT,false);
         var latest=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC);
         if(latest.isEmpty()) return new EntryData(EntryData.Next.CONNECT,false);
         Snapshot snapshot=read(latest.orElseThrow(),Snapshot.class);
         if(!snapshot.consentIds().equals(active) ||
-                state(validProofs(snapshot,replay.snapshot(owner)))!=State.COMPLETED)
+                state(validProofs(snapshot,replay.snapshot(owner,read.sourceAsOf())))!=State.COMPLETED)
             return new EntryData(EntryData.Next.CONNECT,false);
         if(!active.equals(currentConsentIds(owner,dbNow()))) return new EntryData(EntryData.Next.CONNECT,false);
+        requireSameSource(read);
         return new EntryData(EntryData.Next.SETTINGS,false);
     }
 
@@ -246,25 +258,32 @@ public class MockMydataService implements MydataOperations {
         }
     }
 
-    private VerifiedSync verifyComplete(long owner,OffsetDateTime now) {
+    private VerifiedSync verifyComplete(long owner,SourceRead read) {
+        OffsetDateTime now=read.now();
         List<String> active=currentConsentIds(owner,now);
         if(active.size()!=3) throw bad(ErrorCode.CONSENT_REQUIRED);
         var row=journal.findFirstByUserIdAndOperationOrderByIdDesc(owner,SYNC)
                 .orElseThrow(()->bad(ErrorCode.SETUP_INCOMPLETE));
         Snapshot snap=read(row,Snapshot.class);
         if(!snap.consentIds().equals(active)) throw bad(ErrorCode.SETUP_INCOMPLETE);
-        var valid=validProofs(snap,replay.snapshot(owner));
+        var valid=validProofs(snap,replay.snapshot(owner,read.sourceAsOf()));
         if(state(valid)!=State.COMPLETED) throw bad(ErrorCode.SETUP_INCOMPLETE);
         requireCurrent(owner,dbNow(),active);
-        return new VerifiedSync(owner,snap.syncId(),policy.sourceAsOf(),valid);
+        requireSameSource(read);
+        return new VerifiedSync(owner,snap.syncId(),read.sourceAsOf(),valid);
     }
 
-    private OffsetDateTime begin(long owner,String key) {
+    private record SourceRead(OffsetDateTime now,OffsetDateTime sourceAsOf) {}
+
+    private SourceRead begin(long owner,String key) {
         if(key!=null) keyHash(key);
         users.lockAuthenticatedCustomer(owner).orElseThrow(()->bad(ErrorCode.UNAUTHORIZED));
         OffsetDateTime now=dbNow();
-        policy.requireEnabled(now);
-        return now;
+        return new SourceRead(now,policy.requireEnabled(now));
+    }
+
+    private void requireSameSource(SourceRead read) {
+        if(!policy.requireEnabled(dbNow()).isEqual(read.sourceAsOf())) throw bad(ErrorCode.SYNC_CONFLICT);
     }
 
     private OffsetDateTime dbNow() {
