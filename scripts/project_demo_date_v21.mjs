@@ -220,8 +220,8 @@ function project(base, sql, expected, proposed, target, holidayList) {
 }
 const [date,mode,dir,...rest]=process.argv.slice(2);
 if(!ALLOWED.includes(date)||rest.length||!["--check","--sql","--out"].includes(mode)||(mode==="--out"? !dir:dir!==undefined))throw Error("Usage: node scripts/project_demo_date_v21.mjs YYYY-MM-DD --check | --sql | --out NEW_DIRECTORY");
-const data=SOURCES.map((p,i)=>{const buf=fs.readFileSync(path.join(ROOT,p));const sha=crypto.createHash("sha1").update("blob "+buf.length+"\\0".replace("\\0","\0")).update(buf).digest("hex");if(sha!==SHAS[i])throw Error("Source changed; review new baseline: "+p);return buf.toString("utf8");});
-const holidays=[...data[4].matchAll(/\\b202[67]-\\d{2}-\\d{2}\\b/g)].map(x=>x[0]);
+const data=SOURCES.map((p,i)=>{const buf=fs.readFileSync(path.join(ROOT,p));const sha=crypto.createHash("sha1").update(Buffer.from("blob "+buf.length,"utf8")).update(Buffer.from([0])).update(buf).digest("hex");if(sha!==SHAS[i])throw Error("Source changed; review new baseline: "+p);return buf.toString("utf8");});
+const holidays=[...data[4].matchAll(/\b202[67]-\d{2}-\d{2}\b/g)].map(x=>x[0]);
 const result=project(JSON.parse(data[0]),data[1],JSON.parse(data[2]),JSON.parse(data[3]),date,holidays);
 if(mode==="--sql")process.stdout.write(result.sql);
 else if(mode==="--check")console.log(JSON.stringify(result.report,null,2));

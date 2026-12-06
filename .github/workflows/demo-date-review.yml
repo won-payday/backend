@@ -1,0 +1,69 @@
+name: Demo date seed verification
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'scripts/project_demo_date_v21.mjs'
+      - 'scripts/dev_seed_v21.py'
+      - 'docs/seed/v2.1/demo-date/**'
+      - 'docs/seed/v2.1/customer/**'
+      - 'docs/seed/v1/**'
+      - 'docs/erd/v2.1/**'
+      - 'src/test/resources/fixtures/verification/v2.1/**'
+      - 'src/main/java/com/won/payday/payday/service/PayrollCalendar.java'
+      - '.github/workflows/demo-date-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo-date:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        date: ['2026-12-07', '2026-12-08', '2026-12-10']
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: review-only
+          POSTGRES_DB: payday_seed_review
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d payday_seed_review"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: review-only
+      PGDATABASE: payday_seed_review
+      DEMO_DATE: ${{ matrix.date }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Reproduce dated calculation and compare checked-in report
+        run: |
+          node scripts/project_demo_date_v21.mjs "$DEMO_DATE" --out "$RUNNER_TEMP/demo-date"
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const got=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/demo-date/verification.json")); const expected=JSON.parse(fs.readFileSync("docs/seed/v2.1/demo-date/verification.json")).dates.find(x=>x.date===process.env.DEMO_DATE); assert.deepEqual(got,expected);'
+      - name: Initialize isolated schema and seed with existing guards
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/erd/v2.1/schema.sql
+          python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE"
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+      - name: Refuse overwrite
+        run: |
+          if python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE"; then
+            echo "Unexpected successful overwrite"
+            exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"

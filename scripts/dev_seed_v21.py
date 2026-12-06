@@ -98,6 +98,7 @@ def run_psql(connection, sql, *, show_review_errors=False):
     env.pop("PAYDAY_DEV_SEED_CONFIRM", None)
     env.pop("PAYDAY_DEV_DDL_CONFIRM", None)
     env.pop("PAYDAY_DEMO_DB_CONFIRM", None)
+    env.pop("PAYDAY_DEMO_SEED_DATE_CONFIRM", None)
     env.pop("PAYDAY_DEV_SYSTEM_IDENTIFIER", None)
     env.pop("PAYDAY_DEV_DATABASE_OID", None)
     # verify-full 원격 접속이 GSS 우선 협상으로 TLS를 우회하지 않도록 한다.
@@ -315,9 +316,10 @@ END $columns$;""")
     return "\n".join(checks) + "\n"
 
 
-def unwrap_review_sql(relative_path, db):
+def unwrap_review_sql(relative_path, db, *, sql=None):
     """업무 SQL은 유지하고 예상과 다른 외부 트랜잭션/DB 가드는 거부한다."""
-    sql = (ROOT / relative_path).read_text(encoding="utf-8")
+    if sql is None:
+        sql = (ROOT / relative_path).read_text(encoding="utf-8")
     lines = sql.splitlines()
     starts = [i for i, l in enumerate(lines) if l.strip() in ("BEGIN;", "BEGIN READ ONLY;")]
     ends = [i for i, l in enumerate(lines) if l.strip() == "COMMIT;"]
@@ -333,12 +335,52 @@ def verify_seed(connection):
     return unwrap_review_sql("docs/seed/v2.1/verify_seed_counts.sql", connection[2])
 
 
+def demo_date_checks(demo_date):
+    as_of = literal(demo_date + "T06:00:00+09:00") + "::timestamptz"
+    expires = literal(demo_date + "T23:59:59+09:00") + "::timestamptz"
+    date = literal(demo_date) + "::date"
+    nominal = int(demo_date[-2:])
+    return "\n".join([
+        require(f"(SELECT count(*) FROM finance_sync WHERE requested_at={as_of} AND data_as_of={as_of})=78",
+                "Demo source timestamp mismatch"),
+        require(f"(SELECT count(*) FROM payday_setting WHERE payday_day_of_month={nominal} AND payday_shift_rule='PREVIOUS_BUSINESS_DAY')=5",
+                "Demo payroll setting mismatch"),
+        require(f"(SELECT count(*) FROM bank_transaction WHERE category='SALARY' AND trans_date={date})=5",
+                "Demo payroll date mismatch"),
+        require(f"(SELECT count(*) FROM loan_repayment_quote WHERE quote_as_of={as_of} AND quote_valid_until={expires} AND execution_date>={date} AND quote_source='MOCK_BANK' AND verification_status='MOCK_CONFIRMED')=3",
+                "Demo quote validity mismatch"),
+        require(f"(SELECT count(*) FROM planned_cashflow WHERE expected_processing_date>={date} AND status='SCHEDULED')=24",
+                "Demo planned flow dates mismatch"),
+    ]) + "\n"
+
+
+def dated_customer_sql(demo_date, db):
+    # Only deterministic, repository-pinned input; do not pass database secrets to Node.
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("시연 날짜 변형 생성에는 Node.js 22가 필요합니다.")
+    try:
+        result = subprocess.run(
+            [node, str(ROOT / "scripts/project_demo_date_v21.mjs"), demo_date, "--sql"],
+            text=True, encoding="utf-8", env={"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"},
+            capture_output=True, timeout=30, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise SystemExit("시연 원천 생성/검산 실패. 원본 버전 및 대상 날짜를 확인하세요.")
+    return unwrap_review_sql("generated demo-date SQL", db, sql=result.stdout)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("review", "dev"), required=True)
     parser.add_argument("--action", choices=("inventory", "inspect", "check", "constraints", "seed", "verify"), required=True)
+    parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),\n                        help="별도 합성 시연 초기 적재용 날짜; 기존 데이터 덮어쓰기 금지")
     args = parser.parse_args()
     op = args.action
+    if args.demo_date and op not in ("seed", "verify"):
+        parser.error("--demo-date is only supported for seed/verify")
+    if args.demo_date and args.mode == "dev" and os.getenv("PAYDAY_DEMO_SEED_DATE_CONFIRM") != args.demo_date:
+        raise SystemExit("시연 날짜를 독립 확인하고 PAYDAY_DEMO_SEED_DATE_CONFIRM을 설정하세요.")
     connection = target(args.mode, op)
     # TEMP 파서 검증은 READ ONLY 트랜잭션에서 실행할 수 없다.
     # inventory만 READ ONLY, inspect/check/verify는 public 읽기 및 TEMP DDL 후 ROLLBACK.
@@ -368,10 +410,15 @@ COMMIT;
         sql += schema_checks(full=True)
     elif op == "seed":
         sql += unwrap_review_sql("docs/seed/v1/seed_products.sql", connection[2])
-        sql += unwrap_review_sql("docs/seed/v2.1/customer/seed_customers.sql", connection[2])
+        if args.demo_date:
+            sql += dated_customer_sql(args.demo_date, connection[2])
+        else:
+            sql += unwrap_review_sql("docs/seed/v2.1/customer/seed_customers.sql", connection[2])
         sql += verify_seed(connection)
     elif op == "verify":
         sql += verify_seed(connection)
+    if args.demo_date:
+        sql += demo_date_checks(args.demo_date)
     sql += "\nCOMMIT;\n" if mutating else "\nROLLBACK;\n"
     run_psql(connection, sql, show_review_errors=args.mode == "review")
     print(f"{op}: 명시적으로 확인한 {args.mode} 대상에서 검증 완료.")
