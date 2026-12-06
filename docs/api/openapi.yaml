@@ -3524,7 +3524,9 @@
         ],
         "x-business-errors": [
           "STALE_VERSION",
-          "PLAN_NOT_EXECUTABLE"
+          "PLAN_NOT_EXECUTABLE",
+          "QUOTE_CHANGED",
+          "IDEMPOTENCY_CONFLICT"
         ],
         "parameters": [
           {
@@ -3728,8 +3730,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_REVIEW_PENDING",
+        "x-implementation-status": "IMPLEMENTED"
       }
     },
     "/plans/{planId}/items/{itemId}/executions": {
@@ -4819,8 +4821,8 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_REVIEW_PENDING",
+        "x-implementation-status": "IMPLEMENTED"
       }
     },
     "/runs/{runId}/apply": {

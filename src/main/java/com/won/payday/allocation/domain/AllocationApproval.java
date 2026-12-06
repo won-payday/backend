@@ -52,6 +52,13 @@ public class AllocationApproval {
     @Column(name = "revocation_reason", nullable = true, length = 64)
     private String revocationReason;
 
+    public static AllocationApproval approve(AllocationPlan plan,String reference,OffsetDateTime time,String snapshot) {
+        var a=new AllocationApproval();
+        a.planId=plan.getId(); a.planVersion=plan.getPlanVersion(); a.approvalRef=reference;
+        a.approvedAt=time; a.approvedSnapshotJson=snapshot;
+        return a;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

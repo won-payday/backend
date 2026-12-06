@@ -43,4 +43,8 @@ public interface AllocationPlanRepository extends JpaRepository<AllocationPlan, 
 
     @Query("select e from AllocationPlan e where e.id = :id and e.userId = :userId")
     Optional<AllocationPlan> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from AllocationPlan e where e.id = :id and e.userId = :owner")
+    Optional<AllocationPlan> lockOwnedById(@Param("id") long id,@Param("owner") long owner);
 }

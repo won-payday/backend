@@ -21,5 +21,12 @@ public class AnalysisSessionExpiry {
                     ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
                     AND expires_at <= statement_timestamp()
                 """);
+        jdbc.update("""
+                DELETE FROM execution_check
+                WHERE id IN (SELECT id FROM execution_check
+                    WHERE expires_at <= statement_timestamp()
+                    ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+                    AND expires_at <= statement_timestamp()
+                """);
     }
 }
