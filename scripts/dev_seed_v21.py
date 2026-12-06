@@ -171,17 +171,44 @@ def fk_exists(table, source, target_table, dest):
 
 
 def check_expression(table, checks):
-    """같은 컬럼 타입의 빈 임시 테이블로 기대 CHECK를 PostgreSQL에서 직접 파싱한다."""
+    """실제 PostgreSQL 파서로 모델 CHECK 및 dump/restore 왕복 정의를 엄격히 대조한다."""
     expression = " AND ".join(x.removeprefix("CHECK ") for x in checks)
     name = "ck_" + table + "_erd_v21"
-    condition = (
-        f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='c' AND c.convalidated AND NOT c.connoinherit "
-        f"AND c.conrelid='public.{table}'::regclass AND c.conname={literal(name)} "
-        f"AND pg_get_expr(c.conbin,c.conrelid)=(SELECT pg_get_expr(e.conbin,e.conrelid) FROM pg_constraint e "
-        f"WHERE e.conrelid='pg_temp.payday_v21_check_probe'::regclass AND e.conname='payday_v21_expected'))")
+    # pg_dump가 사용하는 PostgreSQL의 CHECK 출력/재파싱에서 명시적 캐스트 등의
+    # 표기가 달라질 수 있다. 원본과 모델을 같은 파서에 한 번 더 통과시킨 정의만
+    # 허용한다. 문자열에서 조건/캐스트를 제거하거나 CHECK 이름만 검사하지 않는다.
+    # public DDL 변경 없이 TEMP probe에서만 실행하고 잘못된 상태/정의는 거절한다.
     return f"""CREATE TEMP TABLE payday_v21_check_probe (LIKE public.{table}) ON COMMIT DROP;
 ALTER TABLE pg_temp.payday_v21_check_probe ADD CONSTRAINT payday_v21_expected CHECK ({expression});
-{require(condition, f"Missing or invalid CHECK: {table}")}
+DO $check_roundtrip$
+DECLARE actual_def text; expected_def text; actual_raw text; expected_raw text;
+        actual_normalized text; expected_normalized text;
+BEGIN
+  SELECT pg_get_constraintdef(c.oid, false), pg_get_expr(c.conbin,c.conrelid)
+    INTO actual_def, actual_raw
+  FROM pg_constraint c WHERE c.contype='c' AND c.convalidated AND NOT c.connoinherit
+    AND c.conrelid='public.{table}'::regclass AND c.conname={literal(name)};
+  SELECT pg_get_constraintdef(e.oid, false), pg_get_expr(e.conbin,e.conrelid)
+    INTO STRICT expected_def, expected_raw
+  FROM pg_constraint e WHERE e.conrelid='pg_temp.payday_v21_check_probe'::regclass
+    AND e.conname='payday_v21_expected';
+  IF actual_def IS NULL OR actual_raw IS NULL THEN
+    RAISE EXCEPTION {literal(f"Missing or invalid CHECK: {table}")};
+  END IF;
+  IF actual_raw IS DISTINCT FROM expected_raw THEN
+    EXECUTE 'ALTER TABLE pg_temp.payday_v21_check_probe ADD CONSTRAINT payday_v21_actual_roundtrip ' || actual_def;
+    EXECUTE 'ALTER TABLE pg_temp.payday_v21_check_probe ADD CONSTRAINT payday_v21_expected_roundtrip ' || expected_def;
+    SELECT pg_get_constraintdef(c.oid, true) INTO STRICT actual_normalized
+      FROM pg_constraint c WHERE c.conrelid='pg_temp.payday_v21_check_probe'::regclass
+        AND c.conname='payday_v21_actual_roundtrip';
+    SELECT pg_get_constraintdef(c.oid, true) INTO STRICT expected_normalized
+      FROM pg_constraint c WHERE c.conrelid='pg_temp.payday_v21_check_probe'::regclass
+        AND c.conname='payday_v21_expected_roundtrip';
+    IF actual_normalized IS DISTINCT FROM expected_normalized THEN
+      RAISE EXCEPTION {literal(f"Missing or invalid CHECK: {table}")};
+    END IF;
+  END IF;
+END $check_roundtrip$;
 DROP TABLE pg_temp.payday_v21_check_probe;"""
 
 

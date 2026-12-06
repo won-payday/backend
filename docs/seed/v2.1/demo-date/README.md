@@ -46,7 +46,7 @@ node scripts/project_demo_date_v21.mjs 2026-12-10 --out /tmp/payday-demo-2026121
 
 ### 날짜별 초기 백업과 안전한 교체
 
-1. 날짜별 CI는 별도 일회용 PostgreSQL 17 격리 DB에서 생성/검산한 초기 합성 원천을 custom-format archive로 백업하고, 같은 격리 DB에 트랜잭션 단위 복원한 뒤 재검증한다. 성공한 CI artifact `payday-demo-YYYY-MM-DD`의 dump와 SHA256SUMS를 승인된 안전한 경로에 보관한다. 포함 데이터는 합성 금융 원천/비활성 sentinel 계정이며 실제 비밀값/운영 고객 정보가 아니다. 배포 버전과 artifact의 커밋을 대조한다.
+1. 날짜별 CI는 별도 일회용 PostgreSQL 17 격리 DB에서 생성/검산한 초기 합성 원천을 custom-format archive로 백업하고, 같은 격리 DB의 합성 표시값을 변경한 후 트랜잭션 단위로 복원한다. 기존 `verify_backup_roundtrip.sql`로 복원 전후 전체 행 해시·컬럼·CHECK·인덱스·시퀀스를 대조하고, 기존 금융/무결성 검사와 의도적으로 약화된 CHECK(true) 거절도 확인한다. `dev_seed_v21.py`는 원본 정의 또는 PostgreSQL 자체 출력/재파싱의 동일 정의만 인정하며 제약 생략을 허용하지 않는다. 성공한 CI artifact `payday-demo-YYYY-MM-DD`의 dump와 SHA256SUMS를 승인된 안전한 경로에 보관한다. 포함 데이터는 합성 금융 원천/비활성 sentinel 계정이며 실제 비밀값/운영 고객 정보가 아니다. 배포 버전과 artifact의 커밋을 대조한다.
 2. 실제 대상은 `inventory`로 시스템 식별자·DB OID·DB 이름·호스트를 독립 확인한다. 기존 공유 DEV DB에는 복원/초기화 금지. 같은 이름 또는 비슷한 호스트라는 이유로 실행하지 않는다. 최초 시연 DB 권한 및 확장·스키마 소유권/ACL과 복원 역할 확인, 전체 WAS drain/중지·외부 요청/직접 쓰기 중단 및 남은 DB 연결 확인.
 3. **교체 전:** 현행 DB 전체 custom-format 백업(`pg_dump`)과 체크섬을 별도 저장, 별도 격리 복원·검증. 기록 보존/승인 확인 전 삭제/복원 금지.
 4. **교체:** 승인된 시연 DB만 대상으로 동일 DB 이름의 전체 archive 복원(`pg_restore --clean --if-exists --single-transaction --exit-on-error` 개념; 실제 커맨드·소유권·권한은 대상 검증 후 확정). CI artifact는 소유권/ACL 미포함이므로 실제 적용 역할, 앱 권한, 확장 및 archive 외 잔존 객체를 검증한다. 실패 시 전체 롤백 또는 직전 검증 백업으로 복구. 공유 DB에 직접 실행하는 명령은 제공하지 않는다. 초기 적재 도구의 빈 DB 보호 유지.
