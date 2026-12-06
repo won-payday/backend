@@ -179,7 +179,7 @@ public class MockAssetReader {
     private static String label(String value) { return value==null||value.isBlank()?"모의 금융상품":value; }
     // 검증된 마스킹 원천만 마지막 네 자리 표시용으로 제공. 전체 번호/임의 문자열은 차단한다.
     static String maskedSuffix(String value) {
-        return value!=null&&value.matches("\\\\*{1,96}[0-9]{4}")?"****"+value.substring(value.length()-4):null;
+        return value!=null&&value.matches("[*]{1,96}[0-9]{4}")?"****"+value.substring(value.length()-4):null;
     }
     private static String time(OffsetDateTime value) { return value==null?null:value.toString(); }
     private static String certainty(Long value) { return money(value)==null?"UNKNOWN":"CONFIRMED"; }
