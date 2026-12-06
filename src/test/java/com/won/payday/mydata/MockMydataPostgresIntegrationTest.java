@@ -1626,6 +1626,12 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(id,data(send(p01,"/syncs","initial",Map.of("consentIds",ids.reversed()),200)).get("syncId"));
         assertEquals("SETTINGS",data(read(p01,"/entry",200)).get("next"));
         var assets=data(read(p01,"/assets",200));
+        var recommended=(Map<?,?>)assets.get("payrollRecommendation");
+        assertNotNull(recommended);
+        assertEquals("P01-B001",recommended.get("salaryAccountRef"));
+        assertEquals("모의회사 P01",recommended.get("employer"));
+        assertEquals(25,((Number)recommended.get("payday")).intValue());
+        assertEquals(4,((Number)recommended.get("sampleCount")).intValue());
         assertNotNull(assets.get("financialAssetsKrw"));
         assertNotNull(assets.get("debtKrw"));
         // TODO: 기대값 팀 확인 필요 — 기존 독립 자산비중표는 새 점수 정책의 숫자 정답이 아님.
@@ -1639,6 +1645,9 @@ class MockMydataPostgresIntegrationTest {
         assertTrue(classified>0);
         // #56(12/02): 입출금 통장은 모두 제외액에 들어가고, 현금성 계좌는 서비스 규칙 6등급으로 표시한다.
         var accounts=((List<?>)assets.get("accounts")).stream().map(v->(Map<?,?>)v).toList();
+        var salaryAccount=accounts.stream().filter(a->"P01-B001".equals(a.get("accountRef"))).findFirst().orElseThrow();
+        assertEquals("우리 급여통장",salaryAccount.get("label"));
+        assertEquals("****4821",salaryAccount.get("maskedNumber"));
         long bankBalance=accounts.stream().filter(a->"BANK".equals(a.get("kind")))
                 .mapToLong(a->((Number)a.get("balanceKrw")).longValue()).sum();
         assertTrue(bankBalance>0);
@@ -1919,7 +1928,12 @@ class MockMydataPostgresIntegrationTest {
                 .get("payday")).intValue());
         assertEquals(31, jdbc.queryForObject(
                 "SELECT payday_day_of_month FROM payday_setting WHERE user_id=?", Integer.class, p01.id()));
-        var settings=data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        var recommendation=(Map<?,?>)data(read(p01,"/assets",200)).get("payrollRecommendation");
+        assertEquals(25,((Number)recommendation.get("payday")).intValue()); // 저장값 31일을 추천 근거로 쓰지 않는다.
+        var selectedRecommendation=new java.util.HashMap<>(payroll(false));
+        selectedRecommendation.put("employer",recommendation.get("employer"));
+        var settings=data(write(p01,"/settings/payroll",null,selectedRecommendation,200,false));
+        assertEquals("모의회사 P01",settings.get("employer"));
         assertEquals("P01-B001",settings.get("salaryAccountRef"));
         assertEquals(settings.get("salaryAccountRef"),settings.get("livingAccountRef"));
         assertEquals(false,settings.get("notifications"));
