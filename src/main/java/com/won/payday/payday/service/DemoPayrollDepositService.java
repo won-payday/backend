@@ -48,7 +48,12 @@ public class DemoPayrollDepositService {
         this.events=events;this.salaries=salaries;
     }
 
-    public record Deposit(String salaryId,OffsetDateTime creditedAt,long amountKrw,String state) {}
+    public record Deposit(String salaryId,OffsetDateTime creditedAt,long amountKrw,String state) {
+        public Deposit {
+            // PostgreSQL timestamptz 보존값과 최초 응답의 동일 instant를 같은 표기로 반환한다.
+            creditedAt=creditedAt.atZoneSameInstant(SalaryPrincipalService.KST).toOffsetDateTime();
+        }
+    }
 
     @Transactional
     public Deposit deposit(LocalDate day) {

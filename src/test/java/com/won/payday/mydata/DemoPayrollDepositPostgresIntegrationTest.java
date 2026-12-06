@@ -174,7 +174,15 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertTrue(completed.isEqual(jdbc.queryForObject("SELECT min(created_at) FROM finance_access_request WHERE user_id=? AND operation='ONBOARDING' AND payload_json->>'event' IS NULL",(rs,n)->rs.getObject(1,OffsetDateTime.class),owner)));
         assertEquals(1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=? AND status='PENDING'",owner));
         assertEquals(1L,scalar("SELECT count(*) FROM payroll_event_receipt"));
+        // 재요청은 현재 시각이 달라지고 DB가 timestamptz를 UTC로 반환해도 동일 응답이어야 한다.
+        long afterJournal=scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner);
+        setTime(credited.plusSeconds(1));
         assertEquals(received,body(deposit(date,OPERATOR,200)));
+        assertEquals(afterJournal,scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner));
+        assertEquals(7500000L,balance(owner));
+        assertEquals(1L,scalar("SELECT count(*) FROM payroll_event_receipt"));
+        assertTrue(credited.isEqual(jdbc.queryForObject("SELECT trans_at FROM bank_transaction WHERE source_row_key=?",
+                (rs,n)->rs.getObject(1,OffsetDateTime.class),ref)));
         assertEquals(106L,scalar("SELECT count(*) FROM bank_transaction"));
         assertEquals(1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",owner));
         assertEquals(ref,read("/dashboard").get("currentSalaryId"));

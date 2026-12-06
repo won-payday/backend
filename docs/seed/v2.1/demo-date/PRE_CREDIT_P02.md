@@ -14,7 +14,7 @@
 - 기본 OFF: `APP_PAYDAY_DEMO_DEPOSIT_ENABLED=false`. 별도 승인된 DEV 런타임에서만 true, 독립 고엔트로피 43~128자 URL-safe Bearer `APP_PAYDAY_DEMO_DEPOSIT_TOKEN` 주입. 기존 API-12 기관 키/JWT와 분리한다. 고객 JWT 및 기존 기관 키는 입금 경로에 접근할 수 없고 신규 키는 API-12/고객 API에 사용할 수 없다. 네트워크도 승인된 관리자 경로로 제한한다. 종료 후 OFF/키 폐기. PR 머지 또는 시연 자료 사용은 활성화 동의가 아니다.
 - 실제 당일 06:00 KST 이후 P02 로그인, API-05 과거 급여 추천, 급여/생활비 계좌 P02-B001, 회사 모의회사 P02, 당일 명목 급여일, 알림 선택, 세 기관 동의/조회, API-11 최초 설정 완료. API-24 currentSalaryId=null, availableSalaryId는 최신 이전 급여 참조.
 - 운영자만 `POST /api/v1/internal/demo-payroll-deposits`, `Authorization: Bearer <dedicated-operator-token>`, JSON `{"demoDate":"2026-12-07"}`. 브라우저에서 호출하거나 키를 공유하지 않는다. API-12 계약은 변경하지 않는다. 금액/고객/계좌/회사/입금 시간은 요청으로 받지 않는다.
-- 200 공통 응답 data: salaryId `demo-payroll-P02-2026-12-07`, creditedAt 실제 DB 시간, amountKrw=2800000, state=MATCHED. 같은 날 동일 요청은 원장·알림 중복 없이 최초 결과 재사용. 인증 오류 401/403, 날짜 오류 400, 준비 부족/원천 충돌 409, 비활성 503. 과거 날짜 재현을 위해 실제 서버 시계나 원천 시간을 조작하지 않는다.
+- 200 공통 응답 data: salaryId `demo-payroll-P02-2026-12-07`, creditedAt 실제 DB 시간(KST +09:00 동일 표기, 재요청에도 최초 입금 instant 유지), amountKrw=2800000, state=MATCHED. 같은 날 동일 요청은 원장·알림 중복 없이 최초 결과 재사용. 인증 오류 401/403, 날짜 오류 400, 준비 부족/원천 충돌 409, 비활성 503. 과거 날짜 재현을 위해 실제 서버 시계나 원천 시간을 조작하지 않는다.
 - 검증된 고객 잠금 안에서 원장, 잔액, 합성 원천 기준시각, 집계 수, 새 불변 조회 journal, 최초 설정 완료의 새 지문, 기존 임시 분석 무효화, API-12 MATCHED/선택 알림까지 같은 트랜잭션. 하나라도 실패하면 모두 롤백. 표준 자료에는 같은 회차 급여가 이미 있으므로 거절. 다른 고객·이미 적용된 계획은 변경하지 않음.
 - FE 담당자: API-24 기존 자동 배너 polling → 신규 salaryId → API-13 양수 한도 → API-14 이후 기존 흐름. 브라우저에서 신규 운영자 API를 호출하지 않는다. 기존 급여는 availableSalaryId 수동 진입용. 둘을 구분하며 기존 프론트 작업은 담당자와 조율한다.
 - 이 문서는 구현 검토 및 격리 CI 절차이며 실제 DEV/실제 Gemini/FE 촬영 성공 증거가 아니다. #131 선행, #70 배포 및 #132 실제 시연 승인 별도.

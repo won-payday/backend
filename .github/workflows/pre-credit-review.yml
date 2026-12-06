@@ -97,7 +97,24 @@ jobs:
             docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
           }
           trap restore_initial EXIT
-          ./gradlew test --no-daemon --tests '*DemoPayrollDepositPostgresIntegrationTest'
+          # Print only the failure class and assertion text from this synthetic test (not HTTP bodies or credentials).
+          if ! ./gradlew test --no-daemon --tests '*DemoPayrollDepositPostgresIntegrationTest'; then
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for file in Path('build/test-results/test').glob('TEST-*DemoPayrollDepositPostgresIntegrationTest.xml'):
+              for case in ET.parse(file).getroot().findall('testcase'):
+                  for tag in ('failure', 'error'):
+                      for failure in case.findall(tag):
+                          # Only assertion errors without request/response dumps.
+                          kind=failure.get('type', '')
+                          if kind == 'org.opentest4j.AssertionFailedError':
+                              print(kind, failure.get('message', '')[:500])
+                          else:
+                              print(kind)
+          PY
+            exit 1
+          fi
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
