@@ -9,12 +9,15 @@ import com.won.payday.mydata.dto.MydataDtos.PayrollRecommendation;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
 import com.won.payday.mydata.service.MockSourceReplay.Proof;
 import com.won.payday.payday.service.PayrollCalendar;
+import com.won.payday.payday.service.CompanyMatchToken;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.transaction.repository.TransactionMatchRepository;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +49,7 @@ public class PayrollRecommendationReader {
             excluded.add(m.getBankTransactionId());
             if(m.getOtherBankTransactionId()!=null) excluded.add(m.getOtherBankTransactionId());
         });
-        var accountById=new java.util.HashMap<Long,BankAccount>();
+        var accountById=new HashMap<Long,BankAccount>();
         accounts.forEach(a->accountById.put(a.getId(),a));
         var observations=rows.stream().filter(t->accountById.containsKey(t.getAccountId())
                 && !excluded.contains(t.getId()) && t.getDirection()==TransactionDirection.IN
@@ -57,7 +60,7 @@ public class PayrollRecommendationReader {
                 && (t.getTransAt()==null||(!t.getTransAt().isAfter(asOf)
                     && t.getTransAt().atZoneSameInstant(SEOUL).toLocalDate().equals(t.getTransDate()))))
                 .map(t->new Observation(accountById.get(t.getAccountId()).getSourceAccountKey(),
-                        t.getTransDate(),t.getMemoMasked())).toList();
+                        t.getTransDate(),t.getMemoMasked(),t.getCounterpartyToken())).toList();
         return infer(observations,today);
     }
 
@@ -68,7 +71,7 @@ public class PayrollRecommendationReader {
                 && a.getSourceAccountKey()!=null&&!a.getSourceAccountKey().isBlank();
     }
 
-    record Observation(String accountRef,LocalDate date,String maskedMemo) {}
+    record Observation(String accountRef,LocalDate date,String maskedMemo,String counterpartyToken) {}
 
     static PayrollRecommendation infer(List<Observation> observations,LocalDate today) {
         if(observations.size()<3||observations.stream().map(Observation::accountRef).distinct().count()!=1)
@@ -77,10 +80,10 @@ public class PayrollRecommendationReader {
         var dates=observations.stream().map(Observation::date).sorted().toList();
         if(dates.stream().distinct().count()!=dates.size()||dates.getLast().isBefore(today.minusMonths(2))) return null;
         // 월별 입금일을 단순 최빈값으로 결정하지 않는다. 모든 관측치에 대응하는 명목 급여 회차를 비교한다.
-        List<Integer> candidates=new java.util.ArrayList<>();
+        List<Integer> candidates=new ArrayList<>();
         for(int day=1;day<=31;day++) {
             final int candidate=day;
-            List<YearMonth> cycles=new java.util.ArrayList<>();
+            List<YearMonth> cycles=new ArrayList<>();
             for(LocalDate date:dates) {
                 var month=YearMonth.from(date);
                 var matching=List.of(month,month.plusMonths(1)).stream()
@@ -94,15 +97,20 @@ public class PayrollRecommendationReader {
         // 회차 추론도 연속된 실제 관측월도 확인되지 않으면 반복 급여라는 추천 자체를 보류한다.
         if(candidates.isEmpty()&&(observedMonths.size()!=dates.size()||!consecutive(observedMonths))) return null;
         Integer payday=candidates.size()==1?candidates.getFirst():null;
-        String memo=observations.getFirst().maskedMemo();
-        String employer=null;
-        // 현재 모의 원천에는 독립된 회사명 필드가 없다. 합성 시연용 명시 표기만 허용한다.
-        // 일반 자유 메모나 회사 해시를 회사명으로 추론/노출하지 않는다.
-        if(ref.matches("P0[1-5]-[A-Za-z0-9_-]+") && ("급여: 모의회사 "+ref.substring(0,3)).equals(memo)
-                && observations.stream().allMatch(o->Objects.equals(o.maskedMemo(),memo))) {
-            employer=memo.substring("급여: ".length());
-        }
+        String label=verifiedEmployer(observations.getFirst());
+        String employer=label!=null&&observations.stream()
+                .allMatch(o->label.equals(verifiedEmployer(o)))?label:null;
         return new PayrollRecommendation(ref,employer,payday,dates.size());
+    }
+
+    // 모의 기관의 명시적 마스킹 급여처 표기와 해당 원천 토큰이 일치할 때만 제공한다.
+    // 실기관 연동 시 독립된 검증된 표시 필드로 교체. 자유 메모/토큰 자체는 반환하지 않는다.
+    private static String verifiedEmployer(Observation o) {
+        String memo=o.maskedMemo();
+        if(memo==null||!memo.startsWith("급여: ")||o.counterpartyToken()==null) return null;
+        String label=memo.substring("급여: ".length()).strip();
+        if(label.isEmpty()||label.length()>100||!label.matches("[가-힣a-zA-Z0-9][가-힣a-zA-Z0-9 .()&-]*")) return null;
+        return CompanyMatchToken.of(label).equals(o.counterpartyToken())?label:null;
     }
 
     private static boolean consecutive(List<YearMonth> cycles) {
