@@ -92,3 +92,7 @@ node scripts/project_demo_date_v21.mjs 2026-12-10 --out /tmp/payday-demo-2026121
 ### 12/06·12/09 추가 검산
 
 P01 12/06 / 12/09의 WON 20만원 세전 근사 이자 2,910원(166일) / 2,945원(168일), 자유적금 예정 납입 포함 기본 48,698원 / 48,780원, 우대 조건부 52,594원 / 52,683원. 기존 12/07·08·10 결과와 11/25 원본은 변경하지 않는다. 생성기 및 별도 산술 검산 결과이며 실제 PostgreSQL/HTTP/backup restore/CI와 모델·DEV·FE 검증은 별도 필요하다. 12/06 날짜는 KST 23:59:59 견적 만료 이후 당일 실호출에 사용할 수 없다.
+
+### 12/07 최종 검증 및 운영 연결 (#70)
+
+#126/#127/#128 머지 후 develop e274b9b [날짜별 CI 5/5](https://github.com/won-payday/backend/actions/runs/47672906154), 12/07 담당자 Windows 격리 복원·초기 verify·독립 금융 산술·운영 SQL 3종 및 별도 백업 복원 fingerprint 일치. 실제 서버는 중지 상태로 미조사/미변경. [#70 운영 가이드](../../../erd/v2.1/dev-apply/README.md)를 실제 적용 전 우선 확인한다. 실제 배포 SHA가 변경되면 해당 SHA로 archive를 재확정한다.

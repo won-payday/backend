@@ -1,0 +1,129 @@
+# #70 DEV DB 적용·백업·복구 운영 가이드
+
+> 2026-12-07 준비 기준: develop `e274b9bffb363d99baef8c8bf5a7d0a53e8ca3cc`. 서버 중지 상태에서 문서·격리 검증만 완료. 실제 DEV 접속, 변경, 배포, 실제 모델 호출은 미수행. 기존 합성 DEV wlp 사용에 대한 인프라 동의와 데이터 교체 승인은 별개다. 공유 DB 전체 초기화 금지 원칙을 우회하지 않는다.
+
+## 1. 실행 판단 및 담당
+
+| 단계 | 담당 | 통과 조건 |
+| --- | --- | --- |
+| 자료 확보 | BE | 실제 배포 대상 Git SHA와 이미지 digest, 같은 SHA의 날짜별 CI, ZIP/dump 검증 |
+| 대상 조사 | BE + Infra | 승인된 DEV 연결·독립 cluster ID/DB OID·Primary·역할·권한·합성 데이터 범위·확장·공간 |
+| 작업 중지 | Infra + BE | FE/외부 테스트 중단 공지, Jenkins 배포 보류, 모든 WAS·배치·청소·외부 쓰기 중지, 활성 작업권/미해결 실행 및 준비 트랜잭션 확인 |
+| 보존 | Infra/승인된 DB 관리자 + BE | 전체 기존 백업, 해시/TOC, 별도 격리 복원, fingerprint 및 별도 DB 설정/권한/서비스 대조 |
+| 적용 | 승인된 DB 관리자 + BE | 실제 기존 상태별 변경 SQL/교체 범위 및 방법 승인, 복원 역할·객체별 소유권/ACL 검증, 실패 복구 계획 |
+| 검증·재개 | BE + Infra + FE | 초기 verify, 계정 수명/폐기 승인 후 활성화, 당일 06:00 KST 이후 실제 API/FE 및 승인 모델 검증 |
+
+하나라도 미확인/실패하면 중단. 대상 정보·비밀값·실제 백업과 운영 출력은 승인된 접근 제한 저장소에만 보관하며 Git/CI artifact/채팅에 올리지 않는다. 서버를 기동하거나 배포를 실행하는 권한은 인프라 담당자가 확인한다.
+
+## 2. 날짜별 초기 archive와 검증 자료
+
+기준: [develop CI](https://github.com/won-payday/backend/actions/runs/47672739978), [동일 SHA 수동 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154). 다음 archive는 비활성 초기 합성 데이터(24 상품 + 527 고객 관련 행 = 551행), 실제 사용 이력이 아님. GitHub artifact 만료 전에 승인된 안전한 위치에 보존한다.
+
+| 날짜(KST) | artifact | 용도 |
+| --- | --- | --- |
+| 12/06 | [15997068851](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15997068851) | 과거 재현만 |
+| 12/07 | [15997956154](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15997956154) | 당일 초기 |
+| 12/08 | [15997292751](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15997292751) | 당일 초기 |
+| 12/09 | [15997467311](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15997467311) | 당일 초기 |
+| 12/10 | [15996898792](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15996898792) | 당일 초기 |
+
+- 배포 SHA가 바뀌면 문서만 변경된 커밋도 동일 SHA 기준 자료를 다시 확정한다. 워크플로를 develop에서 수동 실행 후 5일 모두 성공/해당 SHA인지 확인. PR 후보 archive나 이전 날짜의 사용 이력을 초기 자료로 사용하지 않는다. PR 머지가 Jenkins 자동 배포를 유발할 수 있어 먼저 인프라와 배포 보류를 조율한다.
+- GitHub artifact digest와 ZIP SHA-256, 압축 해제된 `COMMIT_SHA`의 tested_commit/pr_head, `SHA256SUMS`의 dump SHA-256 및 `pg_restore --list` TOC를 대조한다. `Get-FileHash -Algorithm SHA256 <file>`(PowerShell), `sha256sum <file>` 및 압축 해제 경로에서 `sha256sum -c SHA256SUMS`(Linux). 불일치 시 중단.
+- 초기 금융 원천 78행은 해당 날짜 KST 06:00 동일 기준, 견적은 23:59:59부터 만료. 서버 시계를 바꾸지 않는다. 12/06은 실호출 금지. 12/07~10도 당일만 실제 시연. 11/25 원본과 독립 fixture는 별도 보존.
+- #118 모의 실행 뒤 finance_sync 시각·행 수와 거래/잔액/계획/승인/실행은 고객별로 달라질 수 있다. 사용 이력 archive에는 초기 verify/초기 78행 동일 시각 검사를 적용하지 않는다. 이전 토큰·원천 버전과 호환되는 WAS를 확인한다. #67 동일 날짜 지정 고객 반복 시연은 별도이며 전체 DB 날짜 전환으로 대체하지 않는다.
+
+## 3. 서버 가동 후 읽기 전용 조사
+
+실제 접속 경로는 인프라의 접근 제한 안내를 따른다. 다른 작업 터미널·포트를 재사용하지 않는다. 예: 기존 로컬 15432와 격리 검증 25432 사용 시 별도 미사용 루프백 포트를 선택한다. SSH 지문은 독립 확인하고 공유 키/비밀번호를 CLI나 출력에 넣지 않는다. Windows에서 기존 PostgreSQL 17 도구를 PATH에 추가하고 `-P pager=off`를 사용한다. Windows psql 지역화 출력 인코딩 오류가 발생하면 현재 터미널에서 `chcp 65001`, `PGCLIENTENCODING=UTF8`, `LC_ALL=C`, `LANG=C`, `PYTHONUTF8=1` 설정 후 재검증; traceback이 있으면 exit 0이라도 성공으로 기록하지 않는다.
+
+Windows PowerShell 예시(승인된 터널과 실제 역할을 확인한 뒤 값 입력):
+```powershell
+$env:PGHOST = '<approved-loopback-or-dev-host>'
+$env:PGPORT = '<approved-port>'
+$env:PGDATABASE = '<approved-dev-db>'
+$env:PGUSER = '<approved-inventory-role>'
+$env:PGCLIENTENCODING = 'UTF8'
+$env:PGOPTIONS = '-c default_transaction_read_only=on'
+# 직접 원격 접속이면 verify-full 및 승인 CA 경로 지정, SSH 터널은 서버 지문 검증.
+psql -X -W -P pager=off -v ON_ERROR_STOP=1 -c "SELECT current_database(),current_user,current_setting('transaction_read_only'),pg_is_in_recovery();"
+# 승인된 역할 이름만 전달. 운영 결과는 비공개 위치에 저장.
+psql -X -W -P pager=off -v ON_ERROR_STOP=1 -v app_role=wlp_app -f docs/erd/v2.1/dev-apply/inventory.sql -o '<private-dir>/inventory.txt'
+```
+
+Linux의 승인된 관리자 터미널에서도 같은 `psql` 명령을 사용한다. `export PGOPTIONS='-c default_transaction_read_only=on' PGCLIENTENCODING=UTF8`, 승인된 `PGHOST/PGPORT/PGDATABASE/PGUSER` 및 인증 경로를 준비한다. `PGSERVICE/PGSERVICEFILE/PGHOSTADDR` 등 우회 접속 설정이 없는지 확인한다. 직접 원격 연결은 `PGSSLMODE=verify-full`, `PGSSLROOTCERT` 승인 CA 및 `PGGSSENCMODE=disable`을 사용한다.
+
+inventory는 읽기 전용이다. 실제 연결 역할이 제한되어 전체 행 수, 다른 세션 상태, cluster ID 또는 권한을 볼 수 없으면 결과를 완료로 처리하지 않는다. DBA가 독립 경로로 확인한다. `app_role`은 실제 앱 역할로 대조하며 문서의 역할명이 실환경과 같다고 가정하지 않는다. `pg_control_system()` 권한을 임의 부여하지 않는다. `post-schema-check.sql`은 보조 조회이며 모델 전체의 check를 대신하지 않는다.
+
+인프라 [운영 PR #22](https://github.com/won-payday/infra/pull/22)는 아직 Draft 기준이며 `validate`와 AI none override가 기록되어 있다. 서버가 켜지면 실제 Compose 라벨·WAS 수·배포 digest/Git SHA의 연결 증거·DB 이미지/확장 버전·Jenkins 상태·실제 provider/모의 금융 설정을 확인한다. secret이 포함될 수 있는 전체 env/compose config를 출력하지 않는다. 개발 코드의 기본 update 설정을 실환경의 실제 설정으로 간주하지 않는다.
+
+## 4. 기존 DB 보존 및 복원 시험
+
+1. 작업 시간/범위와 복구 책임자를 합의하고 Jenkins 자동 배포 및 전 WAS 쓰기·외부 작업을 중지한다. 유효 analysis_session 작업권, PENDING/UNKNOWN 실행, 유효 승인·확인 증빙 및 준비 트랜잭션을 확인해 해결/보존 계획을 정한다. 임의 취소/삭제/세션 종료 금지. 중지 후 inventory 재실행.
+2. 승인된 관리자 역할로 원본 DB의 식별값을 독립 확인하고 `history-fingerprint.sql`을 실행한다. 쓰기 중단 상태에서만 유효한 비교 증거다. 같은 PostgreSQL major/확장·역할/locale 설정의 별도 복구 DB를 준비한다. 실제 원본과 복원 대상의 이름/OID/system_identifier를 각각 확인한다.
+
+```bash
+# Linux: 실제 값은 독립 확인 후 지정; 승인된 libpq 접속 및 보안 저장 경로 사용.
+psql -X -w -qAt -v ON_ERROR_STOP=1 -v expected_db="$APPROVED_DB" -v expected_db_oid="$APPROVED_DB_OID" -v expected_system_identifier="$APPROVED_SYSTEM_ID" -f docs/erd/v2.1/dev-apply/history-fingerprint.sql -o "$PRIVATE_DIR/before.txt"
+# Windows: 동일 psql 명령에서 $APPROVED_DB 등을 PowerShell 변수로 치환, psql -o 사용.
+```
+
+3. 전체 `pg_dump -Fc`는 owner/ACL 생략 없이 백업한다. 인프라 런타임이 실제 승인·확인되면 `wlp-dev.sh backup`(postgres 역할) 및 `wlp-dev.sh restore <dump> <new-wlp_restore_name>`을 신규 별도 복원 시험에 활용. 이 도구의 새 DB 이름 제한을 해제하거나 기존 wlp에 복원하도록 변경하지 않는다. 미확인 런타임이라면 관리자 승인 경로로 수행한다. dump 체크섬, TOC, 크기, 생성 시각, 원본 SHA/digest, 원본 DB 식별 증거를 비공개 보관. PowerShell에서는 `pg_dump --format=custom --file=<private-path>`를 사용하고 바이너리 파이프/리디렉션으로 파일을 훼손하지 않는다.
+4. **복원 전용 터미널**을 따로 열고 승인된 신규 격리 DB의 PGHOST/PGPORT/PGDATABASE/PGUSER 및 인증 경로를 직접 설정한다. 조사 터미널의 환경 변수를 자동 상속한다고 가정하지 않는다. 해당 신규 DB의 이름/OID/system_identifier, Primary 여부, 역할/권한 및 빈 상태를 독립 확인한다. PGSERVICE/PGSERVICEFILE/PGHOSTADDR 등 우회 접속 설정이 없어야 하며 원본 DEV 연결이나 다른 기존 DB라면 중단한다. 원본 조사 터미널의 읽기 전용 설정은 유지한다.
+
+   확인된 격리 복원 터미널에서만 조사 단계의 PGOPTIONS 읽기 전용 설정을 해제한다(PowerShell: `Remove-Item Env:PGOPTIONS -ErrorAction SilentlyContinue`, Linux: `unset PGOPTIONS`). 다른 필수 연결 옵션이 있었다면 승인된 값만 복원 전용으로 재설정한다. 명시한 동일 접속 대상으로 새 연결을 열어 `SHOW transaction_read_only;`가 off인지 확인한다. 서버/역할 차원의 읽기 전용을 강제로 변경하지 말고 on이면 중단한다. 복원 예시(격리 DB만, owner/ACL 유지): `pg_restore --host=<approved-isolated-host> --port=<approved-isolated-port> --username=<approved-restore-role> --dbname=<new-isolated-db> --exit-on-error --single-transaction <dump>`. 접속 인증은 승인 경로를 사용한다.
+
+   복원 후 읽기 전용 검사 세션에서 복원 대상의 독립 식별값을 사용해 fingerprint를 생성한다. **삭제된 컬럼의 물리적 빈 슬롯(attnum)은 pg_dump/restore 과정에서 압축될 수 있다.** fingerprint는 남은 컬럼의 attnum 순서를 기준으로 연속 논리 순번을 사용하며 컬럼 이름·순서·타입·정의·권한 대조는 유지한다. 출력 형식이 바뀌었으므로 원본과 복원본 모두 동일한 최신 스크립트로 지문을 다시 생성한다. 기존 버전 지문과 직접 비교하지 않는다. `Get-FileHash` 또는 `sha256sum`으로 before/after를 비교한다. 불일치, 권한 부족, foreign table/large object 발견, 예상 밖 객체 또는 오류 시 중단.
+5. fingerprint는 행/스키마/컬럼/제약/인덱스/시퀀스/일부 ACL·owner를 대조하는 보조 도구이다. 모든 DB 전역 객체·DB 수준 ACL/owner·설정·역할/멤버십·확장·함수/뷰 정의·트리거/RLS 정책·외부 의존성·tablespace를 완전히 보증하지 않는다. 관리자 별도 카탈로그·schema-only dump 및 실제 앱 역할 테스트로 대조한다. 실제 데이터/권한을 무조건 복사하거나 roles dump를 공유하지 않는다. 보관/정리/복구 책임자 및 만료를 기록한다. 승인 전 원본/백업/복원 DB 삭제 금지.
+
+## 5. 대상 상태별 적용 결정 (실제 쓰기 명령은 승인 계획에서 확정)
+
+| 실제 조사 결과 | 절차 |
+| --- | --- |
+| 완전히 빈 승인된 합성 DEV | #13 최신 스키마 생성 또는 승인된 초기 archive 복원 경로 중 하나만 선택. 제약·권한·초기 verify까지 확인. validate 모드로 빈 DB를 기동하지 않음 |
+| 기존 구스키마/보존 대상 데이터 | 기존 행·증빙 보존. 실제 정의와 변경 SQL 비교 후 승인된 좁은 변경만 적용. 신규 Seed 전체 재적재 금지 |
+| 기존 사용 이력이 있는 합성 wlp의 날짜 교체 | 기존 전체 백업 및 격리 복원 성공 + 교체 범위와 실행 역할, ACL/잔존 객체 및 롤백 승인 후 별도 운영 계획. 직접 `--clean`/DROP/TRUNCATE/DELETE 금지 |
+| 비합성·타 서비스·예상 밖 데이터/대상 | 중단. 인프라와 데이터 소유자 검토 |
+
+기존 스키마가 구 CHECK라면 [20261206_apply_keep.sql](../../changes/20261206_apply_keep.sql)은 정확한 구/신 CHECK 정의를 비교하며 nullable applied_source_as_of 추가 및 기존 NULL 보존을 수행한다. Hibernate update는 기존 CHECK 변경을 보장하지 않는다. 이미 신규 정의라면 다시 변경할 필요 없다. 실제 확인 후 관리자 승인 SQL을 별도 격리 검증하여 적용한다. 다른 기존 SQL도 과거 버전 전용이며 전부 순차 실행하지 않는다. 기존 값·증빙을 임의 수정하지 않는다. #114는 이미 머지되었지만 실제 배포 상태는 미확인이다.
+
+초기 CI archive는 owner/ACL을 생략했으므로 실제 DB의 소유권·기본 권한을 자동 복원하지 않는다. 승인된 격리 환경에서 실제 역할 구성과 schema/table/sequence 권한, pgvector 및 archive 외 객체를 먼저 대조한다. 앱 역할에 필요한 읽기/쓰기/시퀀스 및 finance_sync 갱신 권한과 Hibernate validate를 검증한다. 광범위 GRANT, 관리자 역할로 무조건 복원, 기존 권한 제거 금지. 공유 DEV 교체 명령은 현재 조사/승인 전에는 확정할 수 없다.
+
+## 6. 초기 적용 뒤 검증 및 계정 활성화
+
+승인된 정확한 배포 SHA의 코드에서 아래 확인값을 해당 대상에만 설정한다. 초기 비활성 상태에서만 verify. `check`/`verify`는 세션 TEMP DDL을 사용하므로 엄밀한 읽기 전용 모드가 아니다. 읽기 전용 조사와 다른 승인된 작업 터미널을 사용한다. 새 터미널에서 승인된 실제 대상 PGHOST/PGPORT/PGDATABASE/PGUSER를 다시 명시하고, PGSERVICE/PGSERVICEFILE/PGHOSTADDR 등 우회 접속 설정을 확인한다. 직접 원격 접속이면 승인된 TLS/CA 설정을 유지한다. **psql -w는 비밀번호를 묻지 않으므로** 접근 제한된 PGPASSFILE(또는 승인된 libpq 비대화형 인증)을 먼저 준비한다. 비밀값은 CLI/문서/출력에 넣지 않는다. 대상 식별값과 역할/권한을 독립 확인한 후에만 해당 작업 터미널의 조사용 PGOPTIONS를 해제하고, 새 연결의 읽기 전용 설정을 확인한다. 권한·인증 부족이나 예상 밖 연결이면 중단한다. Linux에서는 동일 이름을 export하고 python3를 사용한다.
+```powershell
+# 별도 작업 터미널에서 실제 승인값으로 치환. 경로는 비밀값이 없는 접근 제한 파일 경로.
+$env:PGHOST = '<approved-host>'
+$env:PGPORT = '<approved-port>'
+$env:PGDATABASE = '<approved-dev-db>'
+$env:PGUSER = '<approved-work-role>'
+# PGPASSFILE 등 승인된 비대화형 인증 및 연결 보안 설정 준비
+# 독립 대상/권한 확인 후 이 작업 터미널에만 적용
+Remove-Item Env:PGOPTIONS -ErrorAction SilentlyContinue
+psql -X -w -P pager=off -v ON_ERROR_STOP=1 -c "SELECT current_database(),current_user,current_setting('transaction_read_only'),pg_is_in_recovery();"
+# 대상/역할 일치, read_only=off, recovery=false가 아니면 중단
+$env:PAYDAY_DEV_SEED_CONFIRM = "DEV:${env:PGHOST}:${env:PGPORT}/${env:PGDATABASE}"
+$env:PAYDAY_DEV_SYSTEM_IDENTIFIER = '<independently-confirmed-system-id>'
+$env:PAYDAY_DEV_DATABASE_OID = '<independently-confirmed-db-oid>'
+$env:PAYDAY_DEV_DDL_CONFIRM = "APPROVED:$env:PAYDAY_DEV_SEED_CONFIRM"
+$env:PAYDAY_DEMO_SEED_DATE_CONFIRM = '<approved-YYYY-MM-DD>'
+python scripts/dev_seed_v21.py --mode dev --action check
+# 오류·traceback 없는 exit 0일 때만 다음 단계
+python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM
+```
+
+초기 기대값: 39테이블/641컬럼, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 승인된 비밀관리 경로에서 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입. `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`은 최초 1회, 내부 고객 ID 유지, 5개 계정 원자 활성화(PAYDAY/PAYDAY02~05). 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
+
+## 7. 스모크 및 실패 대응
+
+- Infra는 승인된 digest의 WAS를 기동하고 health, 스키마 validate, DB 연결/권한, JWT/약관/모의 금융 조회 설정 및 Gemini provider의 실제 주입을 확인한다. 실제 모델 사용은 #120 승인 범위 내, 키/원문 로그 금지. 모델 비용을 health 호출에 포함하지 않는다.
+- 당일 06:00 KST 이후 로그인, 세 기관 동의/조회, 급여·생활비 계좌 설정, 선택 원금, 분석/후보, 선택/수정, 최종 적용(KEEP), 승인/모의 실행 및 조회·캘린더/대시보드를 BE/FE 함께 확인. 실제 금융 거래 아님. 실패/미확인 조건을 우회하지 않는다. 사용자 승인 없는 모의 실행·교체 금지. 이전 JWT 및 만료 견적이 거절되는지 별도 검증.
+- 실패하면 서비스 쓰기/배포 재개 금지. 트랜잭션 중 오류는 롤백/실제 상태 확인; 커밋 여부가 불명확하면 재실행 금지. 커밋 후 오류는 보존된 직전 archive 및 호환 digest로 별도 승인 복구(이력 보존, 격리 시험·권한 검증, 재개 승인). 신규 KEEP 행/고객별 source 시각이 있는 DB에 구버전·구 CHECK를 강제 적용하지 않는다.
+- 날짜 교체 전 매회 실제 사용 이력 백업·격리 복원·교체 승인 반복. 시연 종료 시 계정 폐기 및 접근 제한·기존 토큰 차단을 확인한다. #70은 실제 승인/적용/통합 검증까지 완료해야 종료한다.
+
+## 8. 확인된 격리 증거 (실제 DEV 적용 아님)
+
+- 최종 e274b9b 날짜별 CI 5/5: Hibernate 생성, 제약 보완/원자 적재, 중복 적재 거절, 독립 산술, HTTP/Java 회귀, archive 복원/활성화 가드. 실제 Gemini/FE/운영 권한은 이 CI로 증명하지 않음.
+- 12/07 담당자 Windows 로그: PostgreSQL 17.12 클라이언트 + 별도 postgres:17 컨테이너, archive SHA/commit/TOC/원자 복원 성공. 39/641/5/78 및 기준시각 일치, check/verify exit 0(초기 UnicodeDecodeError는 UTF-8 환경 설정 후 오류 없는 재실행으로 해결). 독립 산술 4916/863/2945/48842/52749원 일치(적금은 산술값).
+- 읽기 전용 SQL 3종 정상 실행 및 별도 신규 로컬 DB에 full custom dump(owner/ACL 생략 없음) 복원, fingerprint 전후 6/6 일치. 이 증거는 담당자 제공 로그이며 이전 fingerprint 형식, 초기 합성 DB와 postgres 역할에 한정한다. 리뷰 후 논리 컬럼 순번 형식으로 원본/복원본을 다시 생성해야 한다. 실제 사용 이력/운영 권한·DB 전역 설정은 미확인. 새 PostgreSQL 17 CI의 삭제 컬럼/읽기 전용/논리 순서 회귀는 별도 실행 결과로 판단한다.
+- 로컬 Gradle 전체 테스트를 이번 문서 작업에서 새로 실행하지 않았다. 기존 final SHA CI와 담당자 로그를 구분하며 이 PR의 CI/리뷰는 별도로 확인한다. 실제 서버가 중지되어 읽기 전용 조사도 아직 못 했으므로 적용 명령과 권한은 서버 가동 후 확정.

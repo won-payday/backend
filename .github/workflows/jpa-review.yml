@@ -63,6 +63,70 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: '#70 격리 복원 읽기 전용 및 논리 컬럼 지문 회귀'
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = payday_seed_review
+          test -n "$POSTGRES_CONTAINER_ID"
+          # Only this disposable GitHub service; never modify payday_seed_review.
+          dbexec() { docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" "$@"; }
+          source_db=payday_history_source_ci
+          restore_db=payday_history_restore_ci
+          dbexec createdb -w -U wlp "$source_db"
+          dbexec createdb -w -U wlp "$restore_db"
+          dbexec psql -X -w -U wlp -d "$source_db" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE history_probe(id bigint NOT NULL, retired text, payload text, marker integer DEFAULT 1);
+          ALTER TABLE history_probe DROP COLUMN retired;
+          INSERT INTO history_probe(id,payload) VALUES (1,'sample'), (2,'sample');
+          SQL
+          scalar() { dbexec psql -X -w -qAt -U wlp -d "$1" -v ON_ERROR_STOP=1 -c "$2"; }
+          fingerprint() {
+            local db="$1" oid system_id
+            oid=$(scalar "$db" "SELECT oid::text FROM pg_database WHERE datname=current_database()")
+            system_id=$(scalar "$db" "SELECT system_identifier::text FROM pg_control_system()")
+            dbexec env PGOPTIONS='-c default_transaction_read_only=on' psql -X -w -qAt -U wlp -d "$db" -v ON_ERROR_STOP=1 \
+              -v expected_db="$db" -v expected_db_oid="$oid" -v expected_system_identifier="$system_id" \
+              < docs/erd/v2.1/dev-apply/history-fingerprint.sql
+          }
+          test "$(scalar "$source_db" "SELECT string_agg(attnum::text,',' ORDER BY attnum) FROM pg_attribute WHERE attrelid='history_probe'::regclass AND attnum>0 AND NOT attisdropped")" = 1,3,4
+          fingerprint "$source_db" > "$RUNNER_TEMP/history-before.txt"
+          dbexec pg_dump -w -U wlp -d "$source_db" -Fc > "$RUNNER_TEMP/history-ci.dump"
+          test -s "$RUNNER_TEMP/history-ci.dump"
+          # Inherited read-only prevents DDL; single transaction must leave target empty.
+          if dbexec env PGOPTIONS='-c default_transaction_read_only=on' pg_restore -w -U wlp -d "$restore_db" --single-transaction --exit-on-error < "$RUNNER_TEMP/history-ci.dump"; then
+            echo "Read-only restore unexpectedly succeeded"; exit 1
+          fi
+          test "$(scalar "$restore_db" "SELECT to_regclass('public.history_probe') IS NULL")" = t
+          test "$(dbexec env -u PGOPTIONS psql -X -w -At -U wlp -d "$restore_db" -v ON_ERROR_STOP=1 -c 'SHOW transaction_read_only')" = off
+          dbexec env -u PGOPTIONS pg_restore -w -U wlp -d "$restore_db" --single-transaction --exit-on-error < "$RUNNER_TEMP/history-ci.dump"
+          test "$(scalar "$restore_db" "SELECT string_agg(attnum::text,',' ORDER BY attnum) FROM pg_attribute WHERE attrelid='history_probe'::regclass AND attnum>0 AND NOT attisdropped")" = 1,2,3
+          fingerprint "$restore_db" > "$RUNNER_TEMP/history-after.txt"
+          cmp "$RUNNER_TEMP/history-before.txt" "$RUNNER_TEMP/history-after.txt"
+          # Same row values, different surviving logical column order must still differ.
+          dbexec psql -X -w -U wlp -d "$restore_db" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE history_probe DROP COLUMN payload;
+          ALTER TABLE history_probe ADD COLUMN payload text;
+          UPDATE history_probe SET payload='sample';
+          SQL
+          fingerprint "$restore_db" > "$RUNNER_TEMP/history-reordered.txt"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def records(name):
+              return [json.loads(line) for line in (Path(os.environ["RUNNER_TEMP"]) / name).read_text().splitlines()]
+          before, reordered = records("history-before.txt"), records("history-reordered.txt")
+          def probe(rows, kind):
+              return [r for r in rows if r[:3] == [kind, "public", "history_probe"]]
+          assert [r[4] for r in probe(before, "column")] == ["id", "payload", "marker"]
+          assert [r[4] for r in probe(reordered, "column")] == ["id", "marker", "payload"]
+          assert [r[3] for r in probe(reordered, "column")] == [1, 2, 3]
+          assert len(probe(before, "rows")) == 1
+          assert probe(before, "rows") == probe(reordered, "rows")
+          assert before != reordered
+          PY
       - name: 참고 DDL 없이 Hibernate로 실제 스키마 생성
         env:
           PAYDAY_JPA_CREATE_TEST: 'true'

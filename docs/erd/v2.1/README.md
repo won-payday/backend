@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-04 선택 원금 기준 검토안: 39개 테이블 / 640개 컬럼. 머지된 #89/#93/#96의 구조 기준. 기존 목적성 확보금 2종 제거. 격리 스키마/Seed 검증과 실제 서비스 통합 테스트 및 공유 DEV 적용은 별도.
+> 2026-12-07 develop e274b9b 검토 기준: 39개 테이블 / 641개 컬럼. #89/#93/#96/#114 머지 구조. 기존 목적성 확보금 2종 제거. 날짜별 격리 CI 및 12/07 로컬 복원·검산 통과, 실제 DEV·모델·FE 통합은 별도. [#70 운영 가이드](dev-apply/README.md).
 
 ## 기준 및 파일
 
@@ -31,7 +31,7 @@
 
 ## 검증
 
-모델·SQL·사전·ERD를 동일 생성기로 재생성. 39개 테이블, 640개 컬럼, 110개 단일 FK + 12개 복합 FK, 13개 인덱스. 격리 PostgreSQL 스키마/Seed는 이전 HEAD에서 검증했고 최신 커밋의 CI·실제 환경 결과는 별도로 확인한다. 신규 P01~P05 금융 준비 통합 검증 및 공용 DEV 적용 미확인.
+모델·SQL·사전·ERD는 동일 생성기 기준. 39개 테이블, 641개 컬럼, 110개 단일 FK + 12개 복합 FK, 224개 CHECK 조건, 49개 UNIQUE, 13개 명시적 인덱스(일반 11, 부분 UNIQUE 2). [최종 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154) 5/5 및 12/07 담당자 로컬 복원 검증 통과. 실제 DEV 적용 미확인.
 
 - 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md).
 
@@ -46,5 +46,5 @@
 [12/04 확정 계약 및 현재 연동 기준](../../api/DECISIONS.md#1204-확정-계약)을 단일 정책 원문으로 사용한다. #93 머지 코드 API-07은 PREVIOUS_BUSINESS_DAY 고정·생략 허용으로 구현되었다. #96 대문자 ID CHECK도 머지되었다. 공유 DEV 배포 전 실제 서버/DB 지원을 가정하지 않는다.
 39개 테이블·640개 컬럼·FK·인덱스 유지. #15에서 login_id CHECK만 대문자 영문·숫자로 강화하고 모델·참고 SQL·데이터 사전·Entity를 동기화했다. 관계 그림 구조와 급여 enum 유지. 기존 공유 DB 변경은 승인된 별도 작업이며 DEV 미변경.
 
-### #91 최종 적용 변경안 (2026-12-06)
-39개 테이블 / 641개 컬럼 제안. allocation_plan.applied_source_as_of nullable TIMESTAMPTZ 1개 추가, 기존 allocation_item CHECK 한 조건만 확장(개수 유지). 기존 Seed/독립 금융 기대값 그대로. 기관 예정 납부/적금/증권 이체는 해당 계획 현금흐름 ID와 날짜를 연결하여 KEEP으로 저장한다. 직접 실행은 WAIT/NOW, 추가 상환 KEEP 금지. 기존 행의 기준시각을 추정하여 채우지 않는다. 실제 변경 SQL·승인·검증은 [DB 절차](DB_REVIEW_WORKFLOW.md) 참조.
+### #91 최종 적용 변경 (#114 머지, 2026-12-06)
+39개 테이블 / 641개 컬럼. allocation_plan.applied_source_as_of nullable TIMESTAMPTZ 1개 추가, 기존 allocation_item CHECK 한 조건만 확장(개수 유지). 기존 Seed/독립 금융 기대값 그대로. 기관 예정 납부/적금/증권 이체는 해당 계획 현금흐름 ID와 날짜를 연결하여 KEEP으로 저장한다. 직접 실행은 WAIT/NOW, 추가 상환 KEEP 금지. 기존 행의 기준시각을 추정하여 채우지 않는다. 실제 변경 SQL·승인·검증은 [DB 절차](DB_REVIEW_WORKFLOW.md) 참조.

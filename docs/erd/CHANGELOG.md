@@ -57,3 +57,7 @@
 - 적용 버전 v2.1, 기준일 2026-12-02, 리뷰 중. DEV 미적용. 관련 #54, #85, 운영 적용 #70.
 - 급여 이벤트 최초 판정과 본문 충돌을 구분하기 위해 `payroll_event_receipt`와 6개 컬럼을 추가한다. 기존 테이블과 FK 구조를 보존한다. 모델은 41개 테이블·658개 컬럼, 초기 Seed는 515행이다.
 - `PayrollEventReceipt` Entity와 `PayrollEventReceiptRepository`를 추가한다. API-12의 중복 접수와 알림 중복 방지에 사용하며, API-13은 급여 조회와 배분 가능액을 제공한다. 금융 원천과 독립 기대값은 변경하지 않는다. [변경 SQL](changes/20261202_payroll_event_receipt.sql)
+
+## 2026-12-07 #70 운영 정합화
+
+#114 머지 후 develop e274b9b 기준 39/641, 단일 FK 110·복합 FK 12, CHECK 조건 224·UNIQUE 49, 명시적 인덱스 13(부분 UNIQUE 2). 실제 모델·Entity·DDL 변경 없음. 날짜별 CI 5/5 및 12/07 담당자 로컬 복원/금융 검산/운영 SQL/백업 fingerprint 일치. [운영 가이드](v2.1/dev-apply/README.md) 및 [산출물 대조](v2.1/dev-apply/SCHEMA_REVIEW.md). 실제 DEV 미적용·공유 데이터 변경 승인 별도.
