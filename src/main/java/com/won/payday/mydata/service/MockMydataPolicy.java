@@ -61,14 +61,14 @@ public class MockMydataPolicy {
         this.validitySeconds = validitySeconds;
         this.jdbc = jdbc;
     }
-    /**
-     * 승인된 모의 원천의 공통 기준시각만 읽는다. 최신/MAX 한 행 선택이나 실제 조회시각 대체는 금지.
-     * 실패/미연결 증빙의 data_as_of=null은 허용하고, 개별 성공/건수 검증은 Replay에서 유지한다.
-     * 날짜 교체는 전체 WAS 중지 아래 운영 절차로 수행한다. 매 작업마다 DB의 기준시각을 다시 확인한다.
-     */
-    // 전체 원천 검사는 초기 Seed 검증용으로 유지한다. 업무 경로는 고객별 원천 세대를 사용한다.
+    /** 초기 Seed 검증 전용. 모의 실행 후 고객별 원천 시각이 달라지면 정상 운영 DB라도 거절한다. */
     public OffsetDateTime requireEnabled(OffsetDateTime now) { return sourceTime(null,now); }
 
+    /**
+     * 업무에서는 해당 고객의 승인된 모의 원천 세대만 확인한다. 고객 내부의 혼합/미래/누락 기준시각은 거절한다.
+     * 실패/미연결 증빙의 data_as_of=null은 허용하고, 개별 성공/건수 검증은 Replay에서 유지한다.
+     * 고객 간 시각 차이는 #92의 검증된 모의 실행 이후 정상이다. 실제 업무 시계로 원천 시각을 대체하지 않는다.
+     */
     public OffsetDateTime requireEnabled(long owner,OffsetDateTime now) { return sourceTime(owner,now); }
 
     private OffsetDateTime sourceTime(Long owner,OffsetDateTime now) {

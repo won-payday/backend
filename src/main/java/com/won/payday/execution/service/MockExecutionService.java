@@ -19,9 +19,10 @@ import jakarta.persistence.EntityManager;
 import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -32,18 +33,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 접수·금융 실행·실패 기록의 독립 커밋. 성공 결과를 추정하거나 재실행하지 않는다. */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class MockExecutionService {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
-    @org.springframework.beans.factory.annotation.Value("${payday.execution.accept-timeout:PT2M}")
-    private Duration deadline;
-    @jakarta.annotation.PostConstruct
-    void validateDeadline() {
-        if(deadline==null||deadline.compareTo(Duration.ofSeconds(30))<=0)
-            throw new IllegalStateException("execution accept timeout must exceed transaction timeout");
-    }
+    private final Duration deadline;
     private final PlatformTransactionManager manager;
     private final JdbcTemplate jdbc;
     private final EntityManager em;
@@ -54,6 +48,27 @@ public class MockExecutionService {
     private final MockMydataService mydata;
     private final MockExecutionLedger ledger;
     private final OnboardingService onboarding;
+
+    public MockExecutionService(PlatformTransactionManager manager, JdbcTemplate jdbc, EntityManager em,
+            ApprovalExecutionService approvalService, AllocationExecutionRepository executions,
+            ExecutionCheckRepository checks, AllocationItemRepository items, MockMydataService mydata,
+            MockExecutionLedger ledger, OnboardingService onboarding,
+            @Value("${payday.execution.accept-timeout:PT2M}") Duration deadline) {
+        if (deadline == null || deadline.compareTo(Duration.ofSeconds(30)) <= 0) {
+            throw new IllegalStateException("execution accept timeout must exceed transaction timeout");
+        }
+        this.manager = manager;
+        this.jdbc = jdbc;
+        this.em = em;
+        this.approvalService = approvalService;
+        this.executions = executions;
+        this.checks = checks;
+        this.items = items;
+        this.mydata = mydata;
+        this.ledger = ledger;
+        this.onboarding = onboarding;
+        this.deadline = deadline;
+    }
 
     public record Accepted(Receipt receipt,boolean replayed) {}
     private record Intake(Accepted result,Long id) {}
@@ -73,7 +88,7 @@ public class MockExecutionService {
                 request.approvalId(),request.planVersion(),MockSourceReplay.sha256(request.checkRef()),request.requestedKrw(),true)));
         Intake intake;
         try { intake=tx(()->accept(owner,planRef,lineRef,keyHash,fingerprint,request),false); }
-        catch(org.springframework.dao.DataIntegrityViolationException e) {
+        catch(DataIntegrityViolationException e) {
             // 다른 고객이 같은 키를 동시에 사용해도 UNIQUE 위반에서 내부 정보 반환 금지.
             if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM allocation_execution WHERE idempotency_key=?)",
                     Boolean.class,keyHash)))throw error(ErrorCode.IDEMPOTENCY_CONFLICT);

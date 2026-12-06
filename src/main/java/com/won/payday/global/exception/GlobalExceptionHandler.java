@@ -1,6 +1,8 @@
 package com.won.payday.global.exception;
 
+import com.won.payday.execution.service.ExecutionInProgressException;
 import com.won.payday.global.response.ApiResponse;
+import com.won.payday.global.response.ErrorResponse;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -29,8 +31,8 @@ public class GlobalExceptionHandler {
         if (errorCode.getStatus() == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
-        if(e instanceof com.won.payday.execution.service.ExecutionInProgressException pending)
-            return response.body(new ApiResponse<>(false,null,new com.won.payday.global.response.ErrorResponse(
+        if(e instanceof ExecutionInProgressException pending)
+            return response.body(new ApiResponse<>(false,null,new ErrorResponse(
                     errorCode.getCode(),errorCode.getMessage(),pending.executionId())));
         return response.body(ApiResponse.fail(errorCode, e.getMessage()));
     }

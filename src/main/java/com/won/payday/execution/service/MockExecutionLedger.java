@@ -1,10 +1,12 @@
 package com.won.payday.execution.service;
 
+import com.won.payday.global.domain.FinanceEnums.AllocationPurpose;
 import com.won.payday.global.domain.WonAmount;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
 import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -26,7 +28,7 @@ class MockExecutionLedger {
         if(!at.isAfter(proof.sourceAsOf())||!day.equals(i.getScheduledDate())||!WonAmount.isValid(amount)||amount<=0)
             throw invalid();
         long bankSync=source(proof,Scope.BANK_TRANSACTION);
-        boolean debt=i.getPurpose()==com.won.payday.global.domain.FinanceEnums.AllocationPurpose.EXTRA_REPAYMENT;
+        boolean debt=i.getPurpose()==AllocationPurpose.EXTRA_REPAYMENT;
         long bankAfter=a.getBalance()-amount;
         if(bankAfter<0||a.getWithdrawableAmount()<amount)throw new BusinessException(ErrorCode.INSUFFICIENT_FUNDS);
         one(jdbc.update("""
@@ -103,7 +105,7 @@ class MockExecutionLedger {
                 // 면제 사용량 및 기타 정산의 상세 약정이 없으면 차감하지 않는다.
                 // 완납·일정 재산정/면제 사용을 추정하지 않고 보류한다.
                 LocalDate feeFree=current.get("fee_exempt_date")==null?null:
-                        (current.get("fee_exempt_date") instanceof LocalDate d?d:((java.sql.Date)current.get("fee_exempt_date")).toLocalDate());
+                        (current.get("fee_exempt_date") instanceof LocalDate d?d:((Date)current.get("fee_exempt_date")).toLocalDate());
                 boolean noUse=feeFree!=null&&!day.isBefore(feeFree)
                         ||Objects.equals(nullableMoney(current.get("exemption_remaining_amount")),0L);
                 if(!noUse||other!=0)throw changed();

@@ -3,6 +3,9 @@ package com.won.payday.mydata;
 import com.won.payday.ai.dto.AnalysisRunDtos;
 import com.won.payday.ai.service.AnalysisRunStore;
 import com.won.payday.ai.service.FinancialPreparationProbe;
+import com.won.payday.allocation.service.AllocationPlanReference;
+import com.won.payday.execution.service.MockExecutionService;
+import com.won.payday.expense.service.SetupReferences;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.mydata.service.MockMydataPolicy;
 import com.won.payday.mydata.service.MockSourceReplay;
@@ -19,12 +22,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.MethodOrderer;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -36,6 +44,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -162,7 +171,7 @@ class DemoDatePostgresIntegrationTest {
         // Scoped Mockito spy only: all other JDBC calls continue to hit real PostgreSQL.
         OffsetDateTime simulated = source.plusHours(6);
         doReturn(simulated).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+                ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
         assertTrue(source.isEqual(policy.requireEnabled(simulated)),"DB date without runtime property");
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         long owner = jdbc.queryForObject("SELECT id FROM users WHERE login_id='P01'",Long.class);
@@ -324,13 +333,13 @@ class DemoDatePostgresIntegrationTest {
                     """,String.class,owner));
             // 다음 날(동의 유효기간 안)에 READY 미발급, 이전 확인값 폐기.
             doReturn(simulated.plusHours(13)).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                    org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+                    ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
             var wrongDay=postData(checkPath,"date-wrong-day",request,200);
             assertEquals("BLOCKED",wrongDay.get("status"));
             assertNull(wrongDay.get("checkRef"));
             assertEquals("EXECUTION_DATE_NOT_READY",((Map<?,?>)((List<?>)wrongDay.get("issues")).getFirst()).get("code"));
             doReturn(simulated).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                    org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+                    ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
         } else {
             assertTrue(approvedLines.stream().allMatch(x->"KEEP".equals(x.get("timing"))));
         }
@@ -358,7 +367,7 @@ class DemoDatePostgresIntegrationTest {
 
     private void setTime(OffsetDateTime value) {
         doReturn(value).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),
-                org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+                ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
     }
     private String errorPost(String path,String key,Map<String,?> body,int code) throws Exception {
         return (String)errorBody(path,key,body,code).get("code");
@@ -385,7 +394,9 @@ class DemoDatePostgresIntegrationTest {
         var request=new LinkedHashMap<String,Object>(checkBody);
         request.put("checkRef",initial.get("checkRef"));request.put("confirmed",true);
         setTime(simulated.plusMinutes(5));
-        assertEquals("CHECK_EXPIRED",errorPost(executePath,"expired-attempt",request,409));
+        var expired=errorBody(executePath,"expired-attempt",request,409);
+        assertEquals("CHECK_EXPIRED",expired.get("code"));
+        assertFalse(expired.containsKey("executionId"),"다른 오류에 실행 ID를 노출하지 않는다");
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
 
         // DB 제약을 이용해 실제 은행 출금 이후 대상 기관 쓰기가 실패하도록 한다.
@@ -427,6 +438,15 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(bankTransactions+1,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
         assertTrue(simulated.plusMinutes(10).isEqual(policy.requireEnabled(owner,simulated.plusMinutes(10))));
         assertEquals(62L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",Long.class,owner,source));
+        // 초기 Seed 전용의 전체 공통 시각과 실행 후 고객별 시각을 구분한다.
+        OffsetDateTime executedAt=simulated.plusMinutes(10);
+        assertThrows(BusinessException.class,()->policy.requireEnabled(executedAt));
+        long otherOwner=jdbc.queryForObject("SELECT id FROM users WHERE login_id='P02'",Long.class);
+        assertTrue(source.isEqual(policy.requireEnabled(otherOwner,executedAt)));
+        assertEquals(16L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE user_id=? AND requested_at=? AND data_as_of=?",
+                Long.class,owner,executedAt,executedAt));
+        assertEquals(62L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE user_id<>? AND requested_at=? AND data_as_of=?",
+                Long.class,owner,source,source));
         assertEquals("DASHBOARD",getData("/entry").get("next"));
         var afterHome=getData("/dashboard");
         for(String field:List.of("reservedKrw","remainingLivingKrw","spentKrw"))assertEquals(beforeHome.get(field),afterHome.get(field));
@@ -503,7 +523,7 @@ class DemoDatePostgresIntegrationTest {
                 FROM consumed c JOIN allocation_approval a ON a.id=c.approval_id
                 JOIN allocation_item i ON i.id=c.item_id RETURNING id
                 """,Long.class,tokenHash,MockSourceReplay.sha256(key),fingerprint,acceptedAt,planRef,lineRef,approvalRef);
-        String ref=com.won.payday.allocation.service.AllocationPlanReference.execution(owner,id);
+        String ref=AllocationPlanReference.execution(owner,id);
         var request=new LinkedHashMap<String,Object>(checkBody);
         request.put("checkRef",checkToken);request.put("confirmed",true);
         var pending=postData(executePath,key,request,200);
@@ -515,7 +535,7 @@ class DemoDatePostgresIntegrationTest {
         var unknown=getData("/executions/"+ref);
         assertEquals("UNKNOWN",unknown.get("status"));assertNull(unknown.get("executedKrw"));assertNull(unknown.get("remainingKrw"));
         assertEquals(unknown,postData(executePath,key,request,200));
-        var service=context.getBean(com.won.payday.execution.service.MockExecutionService.class);
+        var service=context.getBean(MockExecutionService.class);
         service.recoverExpired();service.recoverExpired();
         var failed=getData("/executions/"+ref);
         assertEquals("FAILED",failed.get("status"));assertEquals("EXECUTION_INTERRUPTED",failed.get("reason"));
@@ -525,16 +545,16 @@ class DemoDatePostgresIntegrationTest {
     }
 
     private Map<?,?> concurrentSameKey(String path,String key,Map<String,?> body) throws Exception {
-        var barrier=new java.util.concurrent.CyclicBarrier(2);
-        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> send=()->{
-            barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+        var barrier=new CyclicBarrier(2);
+        Callable<MvcResult> send=()->{
+            barrier.await(10,TimeUnit.SECONDS);
             return mvc.perform(post("/api/v1"+path).header("Authorization","Bearer "+token)
                     .header("Idempotency-Key",key).contentType(MediaType.APPLICATION_JSON)
                     .content(JSON.writeValueAsString(body))).andReturn();
         };
-        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try(var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(send);var b=pool.submit(send);
-            var responses=List.of(a.get(45,java.util.concurrent.TimeUnit.SECONDS),b.get(45,java.util.concurrent.TimeUnit.SECONDS));
+            var responses=List.of(a.get(45,TimeUnit.SECONDS),b.get(45,TimeUnit.SECONDS));
             assertEquals(1L,responses.stream().filter(x->x.getResponse().getStatus()==202).count());
             Map<?,?> accepted=null;
             for(var response:responses) {
@@ -553,7 +573,7 @@ class DemoDatePostgresIntegrationTest {
 
     private void assertPostedOnce(long owner,String day,long amount) throws Exception {
         long id=jdbc.queryForObject("SELECT mock_transaction_id FROM allocation_execution WHERE status='EXECUTED'",Long.class);
-        String ref=com.won.payday.expense.service.SetupReferences.ref(owner,"calendar-bank",id);
+        String ref=SetupReferences.ref(owner,"calendar-bank",id);
         var rows=((List<?>)getData("/calendar?month=2026-12").get("entries")).stream().map(x->(Map<?,?>)x)
                 .filter(x->ref.equals(x.get("entryId"))).toList();
         assertEquals(1,rows.size());var posted=rows.getFirst();

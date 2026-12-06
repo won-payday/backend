@@ -21,7 +21,9 @@ import com.won.payday.mydata.dto.MydataDtos.SyncInput;
 import com.won.payday.mydata.repository.FinanceAccessRequestRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
 import com.won.payday.mydata.service.MockSourceReplay.Proof;
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -54,7 +56,7 @@ public class MockMydataService implements MydataOperations {
     private final MockSourceReplay replay;
     private final MockAssetReader assets;
     private final SetupMutationService mutations;
-    private final jakarta.persistence.EntityManager entityManager;
+    private final EntityManager entityManager;
 
     // 조회 근거와 현재 동의 세대를 함께 저장하고, 응답에는 내부 근거 ID를 포함하지 않는다.
     public record Snapshot(String syncId, String parentId, String rootId,
@@ -303,7 +305,7 @@ public class MockMydataService implements MydataOperations {
                     AND source_system IN ('MOCK_MYDATA','MOCK_WOORI_CARD')
                     AND scope_key ~ '^P0[1-5]:MOCK_(AGGREGATED|SAVINGS_HISTORY)$'
                     AND lookup_status='SUCCESS' AND all_pages_fetched=true AND result_count>=0
-                    """,stamp,stamp,delta,stamp.atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul")).toLocalDate(),
+                    """,stamp,stamp,delta,stamp.atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate(),
                     id,owner,previous.sourceAsOf(),previous.sourceAsOf());
             if(updated!=1)throw bad(ErrorCode.SYNC_CONFLICT);
         }
