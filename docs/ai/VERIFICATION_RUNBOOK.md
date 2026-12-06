@@ -160,3 +160,9 @@ try {
 - `V5PromptRegistryTest`: 기본 잠금 false와 빈 approved_models, 승인된 정확한 조합만 허용. #126 Gateway/금융/보안 회귀는 별도 완주한다.
 - `ApprovedPublicLlmSmokeTest`는 승인된 고정 비기밀 입력 전용이며 운영 등록표나 고객 입력 승인을 증명하지 않는다. `ApprovedLiveModelPostgresIntegrationTest`는 로컬 격리 승인 조건에 더해 테스트 전용 등록표의 정확한 공급자·모델 승인 조합을 요구한다. 예를 들어 Gemini 테스트의 조합은 gemini / gemini-3.5-flash-lite이며, 공유 브랜치 및 실제 DEV 등록표는 별도 승인 전 false/빈 목록이다.
 - 실제 모델 검증은 기존 Windows 명령 및 격리 DB/비용 조건을 따른다. #126의 여섯 가지 모드 성공은 서로 다른 SHA의 이력이고 #120 최신 head 재실행, 실제 당일·DEV·FE 검증을 대신하지 않는다. 사용자 승인 없이 외부 호출하지 않는다.
+
+### #127 리뷰 후속 — 운영 전환 전 유효 설정 확인
+
+- `SPRING_AI_MODEL_CHAT` 미설정/정확히 none만 허용. 기존 auto chat override가 남으면 AI_CHAT_PROVIDER=none이어도 기동 실패한다. `LlmConfigurationTest.refusesUnsafeConfig`의 기존 회귀를 유지한다. 실제 DEV의 유효 설정은 인프라 담당자 확인 및 격리 기동 전에는 NOT_RUN이다.
+- `LlmProvider`의 SDK timeout=60초 및 maxRetries=0은 현재 코드 고정값이다. 기존 Spring timeout 환경 override는 새 경로에 적용되지 않는다. 변경이 필요하면 별도 코드/검증/빌드 작업으로 관리한다.
+- 공급자 구현 PR과 운영 활성화 승인 PR을 분리한다. 운영 등록표의 activation_allowed/approved_models 변경은 명시적 승인 이후에만 진행하며 해당 병합 SHA로 새 이미지를 빌드한다. #70과 실제 배포 SHA/날짜별 archive 및 기존 데이터 보존 조건을 맞춘다. #127 리뷰만으로 운영 활성화나 DB 초기화가 승인된 것은 아니다.
