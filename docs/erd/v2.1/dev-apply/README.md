@@ -2,6 +2,19 @@
 
 > 2026-12-07 준비 기준: #131/#133 병합 develop `9b30b27456e83ad7b5b4494a44af22ee388ebe5a`. 12/07 서버 중지·12/08 가동 예정(담당자 전달). 문서·격리 검증만 완료하며 최종 배포 SHA는 #129 병합 및 추가 변경 여부 확인 후 다시 확정한다. 실제 DEV 접속, 변경, 배포, 실제 모델 호출은 미수행. 기존 합성 DEV wlp 사용에 대한 인프라 동의와 데이터 교체 승인은 별개다. 공유 DB 전체 초기화 금지 원칙을 우회하지 않는다.
 
+## 12/08 촬영 당일 빠른 체크리스트
+
+아래는 실행 순서 요약이다. 각 단계의 상세 가드(§1~7)를 모두 충족해야 하며, 한 항목이라도 실패/미확인이면 다음 단계로 넘어가지 않는다.
+
+- [ ] 사전: 승인된 필수 PR 병합 → 최종 develop SHA 기록 → 팀 머지 동결 공지 → 같은 SHA의 두 수동 CI와 archive 검증 → Jenkins 이미지 SHA/digest 확인 (§2).
+- [ ] 팀·Infra: 표준/P02 전용 선택, DB 교체 범위, 실제 모델 및 운영자 사용·종료 책임자 확인 (§2, §6~7).
+- [ ] Jenkins 자동 배포 보류 유지; FE 요청 및 모든 WAS/배치/외부 쓰기 중지, 활성 작업권·미해결 실행 확인 (§1, §4).
+- [ ] 읽기 전용 inventory → 독립 대상·역할/권한·공간·기존 데이터 확인 (§3).
+- [ ] 기존 전체 dump(owner/ACL 포함) → 체크섬·TOC → 별도 신규 DB 복원 → 동일 스크립트 fingerprint 및 별도 DB 설정/권한 대조 (§4).
+- [ ] 승인된 자료만 적용 → 초기 check/해당 variant verify → 계정 활성화 1회 및 기존 인증 폐기 확인 (§5~6).
+- [ ] 승인 digest로 WAS 기동/health → 당일 06:00 이후 P01 수동 배분·실제 AI·실행 스모크 → 선택 시 P02 신규 입금/자동 배너 (§7).
+- [ ] 촬영 종료: 모의 입금 OFF·전용 키 폐기, 계정 비활성화 및 이전 JWT 차단, 필요한 AI 종료/이력 보존 → 팀과 재개 승인·동결 해제 (§7).
+
 ## 1. 실행 판단 및 담당
 
 | 단계 | 담당 | 통과 조건 |
@@ -19,7 +32,7 @@
 
 ### 이전 검증 이력 (최종 배포용 아님)
 
-기준: develop e274b9b의 [CI](https://github.com/won-payday/backend/actions/runs/47672739978), [동일 SHA 수동 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154). 다음 archive는 과거의 표준 비활성 초기 합성 데이터(24 상품 + 527 고객 관련 행 = 551행), 실제 사용 이력이 아님. #131/#133 병합 이전 자료이므로 12/08 최종 배포용으로 그대로 사용하지 않는다. GitHub artifact 만료 전에 승인된 안전한 위치에 보존한다.
+기준: develop e274b9b의 [CI](https://github.com/won-payday/backend/actions/runs/47672739978), [동일 SHA 수동 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154). 다음 archive는 과거의 표준 비활성 초기 합성 데이터(24 상품 + 527 고객 관련 행 = 551행), 실제 사용 이력이 아님. #131/#133 병합 이전 자료이므로 12/08 최종 배포용으로 그대로 사용하지 않는다. 두 날짜별 workflow의 artifact 보관 설정은 14일이다. GitHub 링크는 영구 보존 증거가 아니다. BE 담당자는 Infra와 합의한 접근 제한 저장소를 정하고, 만료 전 필요한 ZIP·내부 dump/COMMIT_SHA/SHA256SUMS/TOC 및 검증 기록을 보존한다. 권장 분류는 `historical/e274b9b/<date>/`와 `initial/<full-deploy-sha>/<variant>/<date>/`이며 실제 저장 위치·접근권한·담당자·보존기한은 별도 비공개 기록에서 확정한다. 사용 이력 dump는 초기 합성 자료와 별도 경로로 보관하고 GitHub/CI artifact에 업로드하지 않는다. 아직 실제 보존 위치 확정 또는 복사를 완료한 것으로 간주하지 않는다.
 
 | 날짜(KST) | artifact | 용도 |
 | --- | --- | --- |
@@ -37,7 +50,17 @@
 | P02 입금 전 전용 | [Pre-credit payroll demo verification](https://github.com/won-payday/backend/actions/workflows/pre-credit-review.yml) | `payday-pre-credit-p02-2026-12-08` | 550행(24+526), 은행 거래 105건, 당일 급여 4건. P01 기존 급여는 그대로, P02만 미입금 상태. 두 흐름을 같은 자료로 시연하는 후보 |
 
 - 추천: 두 시나리오를 모두 촬영하기로 확정하면 P02 입금 전 전용 자료 하나를 사용한다. P02 입금 전 잔액/출금가능액 4,700,000원, 은행 거래 증빙 BANK-004 21건, 과거 급여 3건. 최초 설정 뒤 신규 2,800,000원 입금하면 7,500,000원/22건/전체 은행 거래 106건. P01(기존 월급 3,200,000원)은 그대로 유지. P03은 일반화 격리 검증 사례이며 DEV artifact가 아니다. [전용 자료 계약](../../../seed/v2.1/demo-date/PRE_CREDIT_P02.md) 참고. 표준 자료는 대체 촬영 후보이며 같은 자료에 모의 신규 입금을 다시 주입하지 않는다.
-- 배포 SHA가 바뀌면 문서만 변경된 커밋도 같은 SHA 기준 자료를 다시 확정한다. #129 병합 및 추가 변경 여부를 확인하고 Jenkins 자동 배포 보류를 인프라와 조율한 뒤 최종 develop SHA/digest를 기록한다. GitHub Actions에서 위 두 workflow의 Run workflow → develop을 각각 실행하여 동일 SHA인지 확인한다. 표준 5/5, 입금 전 5/5(P02 4일 + P03 1일) 성공 및 표준 5개/전용 P02 4개 artifact 생성 확인. PR 후보 archive나 이전 날짜 자료를 최종 배포용으로 사용하지 않는다. 중간 develop 변경 시 두 실행의 SHA를 혼합하지 않는다.
+- 자료 선택은 촬영 전 팀·Infra와 확정한다. P01 기존 월급 배분만 촬영한다면 표준 자료로 충분하며 신규 입금 기능은 OFF 유지. 두 흐름 모두 촬영한다면 P02 전용 하나를 선택하되 won-payday/frontend#68 및 FE PR #70의 수동 진입/자동 배너 연동, won-payday/infra#27의 전용 토큰·관리 경로 제한, 실제 운영자 호출 담당을 사전 확정한다. 자료 선택은 DB 교체 범위 승인과 연결하며 기존 wlp 사용 동의만으로 교체를 허용하지 않는다.
+
+### 최종 커밋 확정 → 머지 동결 → archive → 이미지
+
+1. Infra와 Jenkins 자동 배포 보류를 **최종 병합 전에** 조율한다. 현재 남은 필수 PR(#129 등)은 최신 CI·팀원 승인 후 담당자가 모두 병합한다. #125는 #126으로 대체된 중복 PR이므로 병합하지 않는다. 무관한 작업까지 병합할 필요는 없다.
+2. 실제 develop의 전체 40자 SHA를 기록하고 팀에 동결 대상·종료 조건을 공지/합의한다. **두 workflow 시작 전부터 12/08 촬영 종료 및 재개 승인까지** develop 병합을 보류한다. 이는 팀 운영 절차이며 브랜치 보호 설정을 임의 변경하거나 직접 병합하는 작업이 아니다.
+3. GitHub Actions에서 표준 및 입금 전 workflow의 Run workflow → develop을 각각 실행한다. 두 run의 head SHA와 archive 내부 COMMIT_SHA(tested_commit/pr_head)가 기록한 SHA와 동일해야 한다. 표준 5/5(12/06~10), 입금 전 5/5(P02 12/07~10 네 건 + P03 12/07 일반화 검증 한 건)를 확인한다. 업로드는 표준 5개와 P02 전용 4개, 총 9개가 정상이다. P03은 workflow에서 upload 조건으로 제외하므로 다섯 번째 전용 artifact를 요구하거나 운영에 사용하지 않는다. PR 후보 artifact는 최종 배포용이 아니다. 각 자료의 ZIP/dump/manifest/TOC 및 필요한 격리 복원 검증을 완료한다.
+4. 동일 SHA로 Jenkins 이미지를 빌드하고 commit→이미지 digest 연결을 기록한다. 빌드와 자동 배포가 결합되어 있으면 Infra가 승인된 보류/수동 실행 경로를 확보한다. DB 보존·적용 승인 및 작업 중지 전 실제 배포/기동을 강행하지 않는다. 승인된 SHA/digest와 호환 FE 버전을 적용·스모크 단계에서 재확인한다.
+5. 촬영 완료까지 동결 유지. 문서만 포함한 추가 merge라도 develop SHA가 바뀌면 이전 최종 후보를 무효로 표시하고 중단한다. 필요한 병합·승인 → 새 SHA 기록/동결 → 두 workflow 및 archive 검증 → 같은 SHA Jenkins 빌드/digest 확인 순서로 다시 진행한다. 서로 다른 SHA의 자료를 섞거나 이전 digest를 새 SHA로 간주하지 않는다. 촬영 후 팀과 재개/동결 해제를 합의한다.
+
+비공개 운영 기록에 최종 SHA, 동결 공지/합의 시각 및 해제 조건, 두 run ID와 결과(각 5/5), 9개 artifact 이름·ID·SHA-256·만료/보존 위치, Jenkins 빌드 번호 및 digest, 선택 variant/날짜·승인·FE 호환 버전·운영자 담당을 남긴다. 실제 값이나 동결 완료 여부는 아직 확정되지 않았다.
 - 전용 archive 내부 `COMMIT_SHA`의 tested_commit/pr_head는 수동 develop 실행 SHA와 같아야 하며 variant=pre-credit-p02여야 한다. `SHA256SUMS`는 dump뿐 아니라 `pending_deposit.json`도 포함한다. 해당 JSON을 배포 SHA의 `src/main/resources/mock/payroll/pending-deposits.json`에서 persona=P02/date=2026-12-08/defaultForDate=true인 정확히 한 항목과 구조·값 전체 대조한다. depositRef, 날짜, 원천 기준시각, 계좌, 금액, 잔액, 거래/증빙 참조가 다르면 중단. 12/08 전용과 표준을 동일 이름으로 바꾸거나 혼합하지 않는다.
 - 최종 배포 전 동일 SHA의 12/08 전용 ZIP/dump/manifest/TOC를 확보하고, 별도 빈 격리 PostgreSQL 17에 복원해 `python scripts/dev_seed_v21.py --mode review --action check`, `python scripts/dev_seed_v21.py --mode review --action verify --demo-date 2026-12-08 --pre-credit-p02`, `python scripts/verify_demo_date_finance.py 2026-12-08`을 해당 승인된 격리 접속에서 실행한다. 표준 verify(전용 옵션 생략)는 실패해야 정상이다. 표준 archive를 선택한 경우 같은 날짜 표준 verify만 사용. 실제 DEV 적용 승인과 무관한 초기 자료 검증이다.
 - GitHub artifact digest와 ZIP SHA-256, 압축 해제된 `COMMIT_SHA`의 tested_commit/pr_head, `SHA256SUMS`의 dump SHA-256 및 `pg_restore --list` TOC를 대조한다. `Get-FileHash -Algorithm SHA256 <file>`(PowerShell), `sha256sum <file>` 및 압축 해제 경로에서 `sha256sum -c SHA256SUMS`(Linux). 불일치 시 중단.
@@ -144,5 +167,5 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 - 이전 e274b9b 날짜별 CI 5/5: Hibernate 생성, 제약 보완/원자 적재, 중복 적재 거절, 독립 산술, HTTP/Java 회귀, archive 복원/활성화 가드. 실제 Gemini/FE/운영 권한은 이 CI로 증명하지 않음.
 - 12/07 담당자 Windows 로그: PostgreSQL 17.12 클라이언트 + 별도 postgres:17 컨테이너, archive SHA/commit/TOC/원자 복원 성공. 39/641/5/78 및 기준시각 일치, check/verify exit 0(초기 UnicodeDecodeError는 UTF-8 환경 설정 후 오류 없는 재실행으로 해결). 독립 산술 4916/863/2945/48842/52749원 일치(적금은 산술값).
 - 읽기 전용 SQL 3종 정상 실행 및 별도 신규 로컬 DB에 full custom dump(owner/ACL 생략 없음) 복원, fingerprint 전후 6/6 일치. 이 증거는 담당자 제공 로그이며 이전 fingerprint 형식, 초기 합성 DB와 postgres 역할에 한정한다. 리뷰 후 논리 컬럼 순번 형식으로 원본/복원본을 다시 생성해야 한다. 실제 사용 이력/운영 권한·DB 전역 설정은 미확인. 새 PostgreSQL 17 CI의 삭제 컬럼/읽기 전용/논리 순서 회귀는 별도 실행 결과로 판단한다.
-- #129 이전 1b25154의 [JPA PostgreSQL 격리 복원 회귀](https://github.com/won-payday/backend/actions/runs/47680721209/job/146180875556) 및 전체 CI 통과 확인. #133 최종 PR head 6243331의 [신규 입금 전용 CI 5/5](https://github.com/won-payday/backend/actions/runs/47683501814), [표준 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47683501822) 및 기타 검사 성공 확인. #133 병합 develop 9b30b27의 [push CI](https://github.com/won-payday/backend/actions/runs/47683824568) 성공. 서로 다른 head의 archive를 최종 배포 근거로 섞지 않는다. #129 정합화 후 최신 CI 및 실제 최종 배포 SHA 기준 두 수동 workflow 실행은 별도.
+- #129 이전 1b25154의 [JPA PostgreSQL 격리 복원 회귀](https://github.com/won-payday/backend/actions/runs/47680721209/job/146180875556) 및 전체 CI 통과 확인. #133 최종 PR head 6243331의 [신규 입금 전용 CI 5/5](https://github.com/won-payday/backend/actions/runs/47683501814), [표준 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47683501822) 및 기타 검사 성공 확인. #133 병합 develop 9b30b27의 [push CI](https://github.com/won-payday/backend/actions/runs/47683824568) 성공. 서로 다른 head의 archive를 최종 배포 근거로 섞지 않는다. #129 정합화 head 187e68e의 PR 검사 7회(규칙 2회 포함) 성공, [표준 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47685235703) artifact 5개 및 [입금 전 CI](https://github.com/won-payday/backend/actions/runs/47685235849) P02 artifact 4개 확인. 이는 이전 PR head의 검증 이력이며 새 문서 head 및 실제 최종 배포 SHA 기준 두 수동 workflow 실행은 별도.
 - 로컬 Gradle 전체 테스트를 이번 문서 작업에서 새로 실행하지 않았다. 기존 final SHA CI와 담당자 로그를 구분하며 이 PR의 CI/리뷰는 별도로 확인한다. 실제 서버가 중지되어 읽기 전용 조사도 아직 못 했으므로 적용 명령과 권한은 서버 가동 후 확정.
