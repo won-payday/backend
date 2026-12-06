@@ -991,7 +991,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 | 전체 분석 취소 | DELETE /api/v1/runs/{runId} | 본문 없음; 200 {runId,cancelled:true}. 분석·수정·의견 작업 진행 중에도 취소 가능. 홈/뒤로가기/수정 화면 닫기에는 호출하지 않음. |
 - API-30은 별도 멱등 키 없이 동일 URL 및 동일 정규화 본문으로 재전송한다. 적용 결과의 planId를 다시 받을 수 있다. 성공한 runId는 API-16/18에서 404. 다른 요청은 APPLY_CONFLICT, 기존 급여는 PLAN_REAPPLY_BLOCKED, 검산/활성 작업 문제는 PLAN_NOT_EXECUTABLE. 오류 시 최신 상태를 다시 조회하고 실제 적용 성공 전 화면 이동/성공 표시 금지.
 - API-31 중복/만료/타 고객은 404 RUN_NOT_AVAILABLE. 늦은 모델 응답은 저장하지 않으며, 이미 적용된 영구 계획 취소 API가 아니다.
-- API-24/27의 KEEP은 기존 기관 일정 정보이며 수동 실행 버튼을 만들지 않는다. 생활비 사용/잔여 미확인값은 #23까지 null 표시. FE 실연동은 담당자 확인 필요.
+- API-24/27의 KEEP은 기존 기관 일정 정보이며 수동 실행 버튼을 만들지 않는다. 생활비 사용/잔여 미확인값은 null 표시. #23 3차의 검증된 금액만 표시. FE 실연동은 담당자 확인 필요.
 
 - #91 리뷰 반영: 의견 RUNNING만으로 적용을 차단하지 않습니다. 최초 분석/수정 비교 작업이 RUNNING 또는 pending이면 차단합니다. 수정 BLOCKED/FAILED에서는 원안 적용 버튼과 수정안 적용 버튼을 분리하고, PREVIEW는 최신 READY/executable=true/previewId에서만 활성화합니다. 적용·취소 성공 후 해당 runId의 폴링 및 늦은 의견 결과 표시를 중단합니다.
 
@@ -1002,3 +1002,8 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ### API-22/23 모의 실행 (#92 구현 PR)
 - API-29 READY의 최신 checkRef와 approvalId, planVersion, requestedKrw(총출금액), confirmed=true 및 Idempotency-Key를 API-22에 전달한다. 신규 202는 접수이며 성공이 아니다. 동일 키/동일 본문은 200 기존 결과, 키를 바꾸어 중복 실행하지 않는다.
 - 반환 executionId로 API-23을 조회한다. PENDING/UNKNOWN은 기존 ID 재조회, EXECUTION_IN_PROGRESS 409의 error.executionId 사용. FAILED/DEFERRED는 최신 확인/필요 시 재승인 후 새 요청. SUCCEEDED/PARTIALLY_SUCCEEDED는 실제 성공액 및 잔여액 사용. 성공 증권 입금 후만 후속 안내(매수 아님). API-24/25/27/26 재조회로 실제 원천 출금/잔여액 표시. 요청/성공 응답 필드는 유지하되 공통 오류 DTO에 선택 필드 error.executionId 추가(API 변경, 호환 가능한 확장). 위 승인 및 항목별 모의 실행 절의 202 직후 조회와 오류 예시를 따른다.
+
+### #23 3차 홈·캘린더 연결 (12/06, PR 검증 전)
+- 생활비 막대는 회색 reservedKrw(미납 예정), 초록 remainingLivingKrw(자유 잔여), 빨강 spentKrw(적용 이후 순사용) 순서. 세 값이 모두 확인된 경우에만 표시하고 합계는 LIVING_RESERVE 배정액과 일치한다. 0은 실제 확인값; null은 확인 중. 기존 계획 총액·추가 여유금을 대체로 표시하지 않는다.
+- 현재 확인 급여의 적용안이 없더라도 과거 미실행 목록은 유지하고, 급여 배너를 과거 계획으로 대체하지 않는다. 계획 상세의 견적이 UNKNOWN이면 실행 승인 근거로 사용하지 않는다.
+- 부분 기관 지급과 카드대금은 검증된 잔여 일정만 표시. #92 실행 이후 GET /dashboard, /calendar, /plans, /plans/{planId} 재조회 검증 필요. 계약 구조 변경 없음.

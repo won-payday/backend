@@ -1,5 +1,6 @@
 package com.won.payday.ai.service;
 
+import com.won.payday.account.service.CardBillBalance;
 import com.won.payday.ai.dto.FinancialSnapshot;
 import com.won.payday.ai.dto.FinancialSnapshot.BankAccountRow;
 import com.won.payday.ai.dto.FinancialSnapshot.BankTransactionRow;
@@ -654,21 +655,8 @@ public class V5CashflowProjection {
     }
 
     static Long cardRemaining(CardBillRow b) {
-        if ("UNKNOWN".equals(b.status())) return null;
-        if ("ESTIMATED".equals(b.status())) {
-            // 예상 청구액과 기존 미납액의 중복 여부가 불명확하면 확정하지 않는다.
-            return Objects.equals(b.paidAmount(), 0L) && Objects.equals(b.unpaidAmount(), 0L)
-                    ? b.estimatedAmount() : null;
-        }
-        Long confirmed = b.confirmedAmount(), paid = b.paidAmount(), unpaid = b.unpaidAmount();
-        if (confirmed == null || paid == null || unpaid == null
-                || confirmed < 0 || paid < 0 || unpaid < 0 || paid > confirmed) return null;
-        long remaining = confirmed - paid;
-        if (unpaid == 0L) return remaining;
-        if (Boolean.TRUE.equals(b.unpaidInConfirmedAmount()))
-            return remaining == unpaid ? remaining : null;
-        if (Boolean.FALSE.equals(b.unpaidInConfirmedAmount())) return Math.addExact(remaining, unpaid);
-        return null;
+        return CardBillBalance.remaining(b.status(), b.confirmedAmount(),
+                b.estimatedAmount(), b.paidAmount(), b.unpaidAmount(), b.unpaidInConfirmedAmount());
     }
 
     private static boolean terminalOverride(ExpenseScheduleRow expense, Map<Long, PlannedCashflowRow> planned) {

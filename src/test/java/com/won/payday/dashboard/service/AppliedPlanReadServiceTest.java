@@ -38,6 +38,18 @@ import static org.mockito.Mockito.*;
 
 class AppliedPlanReadServiceTest {
     @Test
+    @DisplayName("금융 조회 기준시각과 관계없이 실제 견적 만료 및 지난 실행일 차단")
+    void quoteActualClockBoundary() {
+        var issued = OffsetDateTime.parse("2026-12-06T09:00:00+09:00");
+        var expires = issued.plusMinutes(5);
+        var date = LocalDate.of(2026, 12, 6);
+        assertTrue(AppliedPlanReadService.quoteCurrentlyValid(issued, expires, date, expires.minusNanos(1)));
+        assertFalse(AppliedPlanReadService.quoteCurrentlyValid(issued, expires, date, expires));
+        assertFalse(AppliedPlanReadService.quoteCurrentlyValid(issued, expires, date, issued.minusNanos(1)));
+        assertFalse(AppliedPlanReadService.quoteCurrentlyValid(issued, expires, date.minusDays(1), issued));
+    }
+
+    @Test
     @DisplayName("부분 성공액만 미실행액에서 차감하고 캘린더의 원천 거래를 중복 합산하지 않는다")
     void partialSuccessAndVerifiedCalendar() {
         long owner = 7L;
@@ -50,7 +62,7 @@ class AppliedPlanReadServiceTest {
                 mock(AllocationPlanRepository.class), items, executions, mock(AllocationApprovalRepository.class),
                 transactions, accounts, mock(LoanRepository.class), savings, mock(SecuritiesAccountRepository.class),
                 mock(PlannedCashflowRepository.class), mock(LoanRepaymentQuoteRepository.class),
-                mock(MockMydataService.class));
+                mock(MockMydataService.class), mock(org.springframework.jdbc.core.JdbcTemplate.class));
         var plan = mock(AllocationPlan.class);
         when(plan.getId()).thenReturn(1L);
         when(plan.getUserId()).thenReturn(owner);
@@ -108,6 +120,7 @@ class AppliedPlanReadServiceTest {
         when(txn.getAccountId()).thenReturn(10L);
         when(txn.getAmount()).thenReturn(40000L);
         when(txn.getDirection()).thenReturn(TransactionDirection.OUT);
+        when(txn.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
         when(txn.getReversalOfId()).thenReturn(null);
         when(txn.getTransDate()).thenReturn(postedDate);
         when(transactions.findOwnedByIds(eq(owner), anyCollection())).thenReturn(List.of(txn));
@@ -175,7 +188,7 @@ class AppliedPlanReadServiceTest {
                 transactions, mock(BankAccountRepository.class), mock(LoanRepository.class),
                 mock(SavingsContractRepository.class), mock(SecuritiesAccountRepository.class),
                 mock(PlannedCashflowRepository.class), mock(LoanRepaymentQuoteRepository.class),
-                mock(MockMydataService.class));
+                mock(MockMydataService.class), mock(org.springframework.jdbc.core.JdbcTemplate.class));
 
         var plan = mock(AllocationPlan.class);
         when(plan.getId()).thenReturn(1L);
@@ -227,6 +240,7 @@ class AppliedPlanReadServiceTest {
         when(txn.getAccountId()).thenReturn(10L);
         when(txn.getAmount()).thenReturn(39999L);
         when(txn.getDirection()).thenReturn(TransactionDirection.OUT);
+        when(txn.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
         when(txn.getReversalOfId()).thenReturn(null);
         when(txn.getTransDate()).thenReturn(LocalDate.of(2026, 11, 30));
         when(transactions.findOwnedByIds(eq(owner), anyCollection())).thenReturn(List.of(txn));

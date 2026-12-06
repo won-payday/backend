@@ -1,6 +1,7 @@
 package com.won.payday.dashboard.service;
 
 import com.won.payday.account.repository.BankAccountRepository;
+import com.won.payday.account.repository.CardBillRepository;
 import com.won.payday.account.repository.SavingsContractRepository;
 import com.won.payday.allocation.domain.AllocationItem;
 import com.won.payday.allocation.domain.AllocationPlan;
@@ -40,6 +41,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +71,7 @@ public class DashboardReadService {
     private final VerifiedTransactionReader verifiedTransactions;
     private final BankTransactionRepository transactions;
     private final BankAccountRepository accounts;
+    private final CardBillRepository cardBills;
     private final PaydaySettingRepository settings;
     private final PlannedCashflowRepository flows;
     private final ExpenseScheduleRepository expenses;
@@ -81,7 +84,7 @@ public class DashboardReadService {
     private final AppliedPlanReadService appliedPlans;
 
     private record Snapshot(VerifiedSync proof, LocalDate asOfDay, List<BankTransaction> bank,
-                            Map<Long, Decision> decisions, PaydaySetting setting,
+                            Map<Long, Decision> decisions, Map<Long, Decision> cardDecisions, PaydaySetting setting,
                             Set<Long> accountIds, List<BankTransaction> salaries) {}
 
     @Transactional
@@ -89,11 +92,27 @@ public class DashboardReadService {
         var s = snapshot(owner);
         var applied = plans.findAllOwnedByUserId(owner);
         String currentSalaryId = latestUnapplied(s.salaries(), applied);
-        // 적용 당시 금융 원천 기준시각과 사용액 귀속은 #91/#92 저장 경로에서 검증해야 한다.
-        // 적용 전 지출이나 계좌 전체 잔액을 생활비 사용액으로 임의 환산하지 않는다.
         var pending = appliedPlans.pending(owner, applied);
+        // 지난 회차의 미실행 항목은 유지하되 생활비 막대는 현재 확인 급여의 적용안 하나만 사용한다.
+        var living = LivingBudgetProjection.Amounts.unknown();
+        if (!s.salaries().isEmpty()) {
+            var latest = s.salaries().getFirst();
+            var current = applied.stream().filter(p -> Objects.equals(p.getDepositTxnId(), latest.getId())).toList();
+            if (current.size() > 1) throw conflict();
+            if (current.size() == 1 && current.getFirst().getAppliedSourceAsOf() != null) {
+                var plan = current.getFirst();
+                var bills = cardBills.findAllOwnedByUserId(owner);
+                var linked = matches.findAllOwnedByUserId(owner);
+                var planned = flows.findAllOwnedByUserId(owner);
+                var payments = new VerifiedPlannedPayments(s.bank(), s.decisions(), bills, planned, linked, s.proof().sourceAsOf());
+                living = LivingBudgetProjection.project(plan, items.findOwnedByPlanIds(owner, List.of(plan.getId())),
+                        s.proof().sourceAsOf(), s.accountIds(), s.bank(), s.decisions(), s.cardDecisions(),
+                        expenses.findAllOwnedByUserId(owner), planned, bills, payments);
+            }
+        }
         recheck(owner, s.proof());
-        return new Home(!applied.isEmpty(), null, null, null, pending, currentSalaryId, s.proof().sourceAsOf());
+        return new Home(!applied.isEmpty(), living.reserved(), living.remaining(), living.spent(), pending,
+                currentSalaryId, s.proof().sourceAsOf());
     }
 
     @Transactional
@@ -120,6 +139,9 @@ public class DashboardReadService {
                     decision.externalMovementKrw() == null ? Certainty.UNKNOWN : Certainty.CONFIRMED));
         }
         var planned = flows.findAllOwnedByUserId(owner);
+        var ownBills = cardBills.findAllOwnedByUserId(owner);
+        var ownMatches = matches.findAllOwnedByUserId(owner);
+        var payments = new VerifiedPlannedPayments(s.bank(), s.decisions(), ownBills, planned, ownMatches, s.proof().sourceAsOf());
         var ownedExpenses = expenses.findAllOwnedByUserId(owner);
         var activeExpenses = ownedExpenses.stream().filter(e -> Boolean.TRUE.equals(e.getActive()))
                 .collect(Collectors.toMap(e -> e.getId(), e -> e));
@@ -129,13 +151,12 @@ public class DashboardReadService {
                         Objects.equals(f.getExpenseScheduleId(), e.getId())
                         && f.getStatus() == PlannedCashflowStatus.SCHEDULED))
                 .map(e -> e.getOriginCashflowId()).collect(Collectors.toSet());
-        Set<Long> linkedFlows = matches.findAllOwnedByUserId(owner).stream()
+        Set<Long> linkedFlows = ownMatches.stream()
                 .filter(m -> m.getPlannedCashflowId() != null && m.getMatchStatus() != TransactionMatchStatus.REJECTED)
                 .map(m -> m.getPlannedCashflowId()).collect(Collectors.toSet());
         for (var f : planned) {
             if (f.getSourceKind() == CashflowSourceKind.SAVINGS_MATURITY || replacedOrigins.contains(f.getId())
-                    || linkedFlows.contains(f.getId()) || f.getStatus() != PlannedCashflowStatus.SCHEDULED
-                    || f.getMatchedTransactionId() != null || f.getProcessedAt() != null
+                    || (f.getStatus() != PlannedCashflowStatus.SCHEDULED && f.getStatus() != PlannedCashflowStatus.PARTIALLY_PAID)
                     || f.getPaymentAccountId() == null || !s.accountIds().contains(f.getPaymentAccountId())
                     || f.getExpenseScheduleId() != null && !activeExpenses.containsKey(f.getExpenseScheduleId()))
                 continue;
@@ -143,14 +164,24 @@ public class DashboardReadService {
             if (due == null || due.isBefore(s.asOfDay()) || !YearMonth.from(due).equals(month)) continue;
             // 같은 날·계좌·방향·금액의 실제 원천이 있으면 미연결 예정 건을 중복 표시하지 않는다.
             Direction direction = f.getDirection() == PlannedCashflowDirection.IN ? Direction.IN : Direction.OUT;
-            if (possiblySettled(s, f, due, direction)) continue;
-            var certainty = f.getExpectedProcessingDate() == null || !WonAmount.isValid(f.getAmount())
+            boolean partial = f.getStatus() == PlannedCashflowStatus.PARTIALLY_PAID;
+            Long amount = payments.remaining(f);
+            // 부분 납부 및 카드 청구의 잔여분은 실제 매칭으로만 확인한다.
+            if (partial || f.getSourceKind() == CashflowSourceKind.CARD) {
+                if (amount == null || amount == 0) continue;
+            } else {
+                if (linkedFlows.contains(f.getId()) || f.getMatchedTransactionId() != null || f.getProcessedAt() != null
+                        || possiblySettled(s, f, due, direction)) continue;
+                // 기존 미확인 예정값은 금액 null로 유지한다.
+                if (amount != null && amount == 0) continue;
+            }
+            var certainty = amount == null || f.getExpectedProcessingDate() == null || !WonAmount.isValid(f.getAmount())
                     ? Certainty.UNKNOWN : Certainty.valueOf(f.getCertainty().name());
             State state = certainty == Certainty.CONFIRMED ? State.SCHEDULED : State.ESTIMATED;
             String label = f.getExpenseScheduleId() == null ? flowLabel(f)
                     : activeExpenses.get(f.getExpenseScheduleId()).getName();
             entries.add(new CalendarEntry(ref(owner, "calendar-flow", f.getId()), due, direction,
-                    WonAmount.isValid(f.getAmount()) ? f.getAmount() : null, label, state, certainty));
+                    amount, label, state, certainty));
         }
         addEstimatedSalary(owner, month, s, entries);
         addMaturities(owner, s, planned, linkedFlows, entries);
@@ -197,12 +228,13 @@ public class DashboardReadService {
         var ownTransactions = transactions.findOwnedByIds(owner, transactionIds).stream()
                 .collect(Collectors.toMap(BankTransaction::getId, t -> t));
         var rows = new ArrayList<HistoryRow>();
+        var seenTransactions = new HashSet<Long>();
         for (var plan : page) {
             var salary = ownTransactions.get(plan.getDepositTxnId());
             if (salary == null || salary.getSourceRowKey() == null || !WonAmount.isValid(plan.getPrincipalAmount())
                     || plan.getPrincipalAmount() <= 0) throw conflict();
             long actual = 0;
-            var seenTransactions = new HashSet<Long>();
+            var succeededByItem = new HashMap<Long, Long>();
             for (var execution : executionsByPlan.getOrDefault(plan.getId(), List.of())) {
                 var item = ownItems.get(execution.getItemId());
                 if (item == null || !Objects.equals(item.getPlanId(), plan.getId())
@@ -212,9 +244,16 @@ public class DashboardReadService {
                     throw conflict();
                 // 현재 업무 버전의 성공액만 합산. 과거 실행은 상세 증빙에서 별도 제공한다.
                 if (!Objects.equals(execution.getPlanVersion(), plan.getPlanVersion())) continue;
-                if (execution.getMockTransactionId() != null
-                        && (!ownTransactions.containsKey(execution.getMockTransactionId())
-                        || !seenTransactions.add(execution.getMockTransactionId()))) throw conflict();
+                var debit = ownTransactions.get(execution.getMockTransactionId());
+                if (debit == null || debit.getDirection() != TransactionDirection.OUT
+                        || debit.getDedupStatus() != DedupStatus.CONFIRMED || debit.getReversalOfId() != null
+                        || !Objects.equals(debit.getAccountId(), item.getPaymentAccountId())
+                        || !Objects.equals(debit.getAmount(), execution.getExecutedAmount())
+                        || transactions.hasRelatedReversal(owner, execution.getMockTransactionId())
+                        || !seenTransactions.add(execution.getMockTransactionId())) throw conflict();
+                long itemTotal = add(succeededByItem.getOrDefault(item.getId(), 0L), execution.getExecutedAmount());
+                if (!WonAmount.isValid(item.getPlannedAmount()) || itemTotal > item.getPlannedAmount()) throw conflict();
+                succeededByItem.put(item.getId(), itemTotal);
                 actual = add(actual, execution.getExecutedAmount());
             }
             if (actual > plan.getPrincipalAmount()) throw conflict();
@@ -249,7 +288,9 @@ public class DashboardReadService {
                 && storedSetting.getPaydayDayOfMonth() <= 31 && ownAccounts.stream().anyMatch(a ->
                 Objects.equals(a.getId(), storedSetting.getSalaryAccountId()) && PayrollSettingsService.eligible(a, proof))
                 ? storedSetting : null;
-        return new Snapshot(proof, day, bank, decisions, setting, accountIds, confirmedSalaries(bank, decisions, setting));
+        var cardDecisions = batch.decisions().stream().filter(d -> d.ref().source() == Source.CARD)
+                .collect(Collectors.toMap(d -> d.ref().id(), d -> d));
+        return new Snapshot(proof, day, bank, decisions, cardDecisions, setting, accountIds, confirmedSalaries(bank, decisions, setting));
     }
 
     static List<BankTransaction> confirmedSalaries(List<BankTransaction> bank, Map<Long, Decision> decisions,

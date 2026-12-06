@@ -140,3 +140,6 @@ API-30 POST /runs/{runId}/apply 및 API-31 DELETE /runs/{runId} 구현. 목표 �
 - [승인·실행 전 확인 구현 및 검증](APPROVAL_IMPLEMENTATION.md) — #57, API-21/29; 실제 모의 거래 실행은 #92.
 
 - [모의 금융 실행 및 결과 조회](EXECUTION_IMPLEMENTATION.md) — API-22/23, #92 구현 PR 검증 중; 날짜별 실거래 모의 저장·원천 갱신·홈/캘린더/상세 회귀 검증 추가. 실제 배포/AI/FE 검증 별도.
+
+### #23 3차 (12/06)
+API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결, API-25 명시 매칭으로 확인된 부분 지급 잔여, API-26 성공 출금 대조, API-27 실제 DB 견적 만료 확인. 기존 REST 구조·DB·Seed 유지. 상세는 [DASHBOARD_IMPLEMENTATION.md](DASHBOARD_IMPLEMENTATION.md). PR/CI/FE/DEV 검증 및 #57/#92 실제 흐름은 별도.
