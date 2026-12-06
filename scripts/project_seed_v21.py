@@ -57,7 +57,7 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
             raise SystemExit("payday_setting의 값이 예상 형식과 다릅니다.")
         count += 1
     elif "INSERT INTO bank_account (" in line:
-        match = re.search(r"SELECT '(P0[1-5]-B001)', id FROM inserted;$", line.rstrip("\\r\\n"))
+        match = re.search(r"SELECT '(P0[1-5]-B001)', id FROM inserted;$", line.strip())
         if match:
             key = match.group(1)
             if key in projected_display_accounts:
@@ -67,7 +67,7 @@ for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
                                 f"'{key}', {mask}, '우리 급여통장'")
             projected_display_accounts.add(key)
     elif "INSERT INTO bank_transaction (" in line:
-        match = re.search(r"SELECT '(P0[1-5]-SAL-\\d{8})', id FROM inserted;$", line.rstrip("\\r\\n"))
+        match = re.search(r"SELECT '(P0[1-5]-SAL-[0-9]{8})', id FROM inserted;$", line.strip())
         if match:
             key = match.group(1)
             if key not in display_salary_keys or key in projected_display_salaries:
