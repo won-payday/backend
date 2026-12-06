@@ -25,9 +25,9 @@ class LiveModelTestDateTest {
     }
 
     @Test
-    @DisplayName("12/07·08·10은 실제 KST 당일 06시 이후만 허용하고 시계를 대체하지 않는다")
+    @DisplayName("12/06~10은 실제 KST 당일 06시 이후만 허용하고 시계를 대체하지 않는다")
     void actualDays() {
-        for(String day:List.of("2026-12-07","2026-12-08","2026-12-10")) {
+        for(String day:List.of("2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10")) {
             var date=LiveModelTestDate.require(day,at(day+"T06:00:00+09:00"));
             assertFalse(date.historical());
             assertEquals(at(day+"T06:00:00+09:00"),date.source());
@@ -43,7 +43,7 @@ class LiveModelTestDateTest {
     void rejectsInvalidDates() {
         var now=at("2026-12-06T20:00:00+09:00");
         assertThrows(IllegalArgumentException.class,()->LiveModelTestDate.require(null,now));
-        assertThrows(IllegalArgumentException.class,()->LiveModelTestDate.require("2026-12-06",now));
+        assertThrows(IllegalArgumentException.class,()->LiveModelTestDate.require("2026-12-05",now));
         assertThrows(IllegalArgumentException.class,()->LiveModelTestDate.require("2026-12-07",now));
         assertThrows(IllegalArgumentException.class,()->LiveModelTestDate.require("2026-11-25",at("2026-11-25T11:59:59+09:00")));
         assertThrows(IllegalArgumentException.class,()->LiveModelTestDate.require("2026-11-25",at("2026-11-25T13:00:00+09:00")));

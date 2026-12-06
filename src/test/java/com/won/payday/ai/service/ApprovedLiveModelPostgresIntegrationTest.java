@@ -26,6 +26,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.data.auditing.AuditingHandler;
+import org.springframework.data.auditing.DateTimeProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -57,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 승인된 실제 모델 P01 검증 전용. 기본 CI는 실행하지 않는다.
  * 초기 합성 review DB 및 승인된 등록표를 사용하며 작업은 테스트 트랜잭션에서 롤백된다.
- * 11/25 원본 재현과 당일 시연 검증을 분리한다. 과거 재현에서만 테스트 전용 JDBC 시계 조회를 대체한다.
+ * 11/25 원본 재현과 당일 시연 검증을 분리한다. 과거 재현에서만 테스트 전용 JDBC 시계 조회와 JPA 감사 시각을 동일하게 대체한다.
  * 실제 모델 비용이 발생한다. 운영 서비스 설정/시계/금융 거래는 변경하지 않는다.
  */
 @SpringBootTest(properties={
@@ -75,6 +78,13 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @Autowired WebApplicationContext context;
     @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired EntityManager em;
+    @Autowired AuditingHandler auditingHandler;
+    @Autowired DateTimeProvider auditDateTimeProvider;
+
+    @AfterEach
+    void restoreAuditClock() {
+        auditingHandler.setDateTimeProvider(auditDateTimeProvider);
+    }
     @Autowired JwtTokenService jwt;
     @Autowired AnalysisRunStore store;
     @Autowired AnalysisFinancialInputs financial;
@@ -155,6 +165,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
             // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
             // nanoTime 경과분을 더해 작업권/세션 기한이 실제 호출 시간만큼 흐르게 한다.
             long replayStarted=System.nanoTime();
+            // 업무 시각과 JPA LastModifiedDate가 모두 같은 재현 시계를 사용해야 한다.
+            auditingHandler.setDateTimeProvider(()->java.util.Optional.of(
+                    testDate.replayNow(System.nanoTime()-replayStarted).withOffsetSameInstant(java.time.ZoneOffset.UTC)));
             doAnswer(invocation->testDate.replayNow(System.nanoTime()-replayStarted))
                     .when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
         }
@@ -188,7 +201,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         String salary=(String)getData("/dashboard").get("currentSalaryId");
         assertNotNull(salary);
         var salaryData=getData("/salaries/"+salary);
-        assertEquals(day,salaryData.get("creditedDate"));
+        assertEquals("2026-12-06".equals(day)?"2026-12-04":day,salaryData.get("creditedDate"));
         assertEquals("ELIGIBLE",salaryData.get("eligibility"));
         if(testDate.historical()) {
             var original=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")

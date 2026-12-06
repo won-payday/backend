@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
 const SHAS=["76841aa5486ca52cacceb82d416ae42756780a1c","2e9890913e910c9366e4b88faf91860684580f2f","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
-const ALLOWED=["2026-12-07","2026-12-08","2026-12-10"];
+const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
 function project(base, sql, expected, proposed, target, holidayList) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
   const day=s=>Math.floor(Date.parse(s.slice(0,10)+"T00:00:00Z")/86400000);
@@ -23,7 +23,9 @@ function project(base, sql, expected, proposed, target, holidayList) {
   const nominal=Number(target.slice(-2));
   const boundaries=[9,10,11,12].map(m=>monthly(2026,m,nominal));
   const next=monthly(2027,1,nominal);
-  assert(boundaries[3]===now,"target is not a business payday");
+  // Weekend rehearsal observes the latest credited synthetic payday, not a fabricated weekend salary.
+  const credited=boundaries[3];
+  assert(credited<=now,"future payday");
   const used=new Set(oldBound);
   for(const rows of Object.values(base.tables))for(const row of rows)for(const v of Object.values(row))if(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(v)){let n=day(v);if(n>=oldBound[0]&&n<=orig)used.add(n)}
   const map=new Map();
@@ -34,18 +36,21 @@ function project(base, sql, expected, proposed, target, holidayList) {
     map.set(left,newLeft);
     let last=newLeft;
     between.forEach((n,j)=>{
-      const ideal=newLeft+Math.round((n-left)*(newRight-newLeft)/(right-left));
+      let ideal=newLeft+Math.round((n-left)*(newRight-newLeft)/(right-left));
+      // 12/06 has a shorter final salary interval. Keep the last paid card bill and matching debit
+      // in December (not a second November bill), without collapsing other source dates.
+      if(credited<now&&iso(n)==="2026-11-20")ideal=Math.max(ideal,day("2026-12-01"));
       const chosen=Math.max(last+1,Math.min(ideal,newRight-(between.length-j)));
       assert(chosen<newRight,"historical order");
       map.set(n,chosen); last=chosen;
     });
   }
-  map.set(orig,now);
+  map.set(orig,credited);
   const relocate=n=>n<oldBound[0]?n+boundaries[0]-oldBound[0]:n>orig?n+shift:map.get(n);
   const dateMap=s=>{let n=relocate(day(s));assert(Number.isFinite(n),"unmapped date "+s);return iso(n)};
   const asOf=target+"T06:00:00+09:00", validUntil=target+"T23:59:59+09:00";
   const reset=following(now+6), resetDate=iso(reset), originDate="2025"+resetDate.slice(4), feeEnd="2028"+resetDate.slice(4);
-  const plannedLoan=following(now+20), plannedCardNominal=now+25, plannedCard=following(plannedCardNominal), plannedSavings=now+10, processedSavings=following(plannedSavings);
+  const plannedLoan=following(now+20), plannedCardNominal=Math.max(now+25,day("2027-01-01")), plannedCard=following(plannedCardNominal), plannedSavings=now+10, processedSavings=following(plannedSavings);
   const round=(n,d)=>Number((2n*n+d)/(2n*d));
   const feeFor=(principal,start,end,today)=>round(BigInt(principal)*73n*BigInt(day(end)-day(today)),10000n*BigInt(day(end)-day(start)));
   assert(feeFor(1000000,"2025-12-01","2028-12-01",original)===4909,"historic fee derivation must reproduce independent L02");
@@ -56,11 +61,11 @@ function project(base, sql, expected, proposed, target, holidayList) {
   for(const [table,rows] of Object.entries(tables))for(const row of rows)for(const [field,v] of Object.entries(row)){
     if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(v))continue;
     if((table==="product_score_evidence"&&field==="source_as_of")||(table==="users"&&field==="created_at"))continue;
-    if(!v.includes("T"))row[field]=dateMap(v);
+    if(!v.includes("T"))row[field]=day(v)===orig&&table!=="bank_transaction"?target:dateMap(v);
     else if(v.slice(0,10)===original){
       if(v.slice(11)==="12:00:00+09:00")row[field]=asOf;
       else if(v.slice(11)==="23:59:59+09:00")row[field]=validUntil;
-      else {const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");row[field]=target+"T"+String(hh-6).padStart(2,"0")+v.slice(13)}
+      else {const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");row[field]=(table==="bank_transaction"?iso(credited):target)+"T"+String(hh-6).padStart(2,"0")+v.slice(13)}
     }else row[field]=dateMap(v)+v.slice(10);
   }
   for(const s of tables.payday_setting){s.payday_day_of_month=nominal;s.payday_shift_rule="PREVIOUS_BUSINESS_DAY"}
@@ -117,7 +122,7 @@ function project(base, sql, expected, proposed, target, holidayList) {
     q.quote_as_of=asOf;q.quote_valid_until=validUntil;
     q.assumptions_json={description:q._key==="Q001"?"합성 3년 체감 수수료 근사: 원금 × 0.73% × 잔여일수 / 전체일수, 원 단위 반올림; 공식 견적 아님":"모의 1천만원 면제 한도 갱신 및 별도 정산 0원 가정. 실행일 재견적 필수; 공식 견적 아님",test_only:false,execution_recheck_required:true,source_ids:["MOCK-SCENARIO-C",q._key],demo_date:target,fee_reference_date:originDate,fee_term_end:feeEnd,exemption_reset_date:resetDate};
   }
-  for(const profile of out.profiles){profile.snapshotId=profile.personaId+"-"+target.replaceAll("-","");profile.dataAsOf=asOf;profile.salaryDate=target;profile.nextPayday=iso(next)}
+  for(const profile of out.profiles){profile.snapshotId=profile.personaId+"-"+target.replaceAll("-","");profile.dataAsOf=asOf;profile.salaryDate=iso(credited);profile.nextPayday=iso(next)}
   out.metadata.datasetVersion="2026-12-demo-date-"+target;
   out.metadata.asOf=asOf;out.metadata.historyStart=iso(boundaries[0]);
   out.metadata.validationStatus="STATIC_DATE_PROJECTION_ONLY";
