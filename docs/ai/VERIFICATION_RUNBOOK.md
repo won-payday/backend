@@ -139,3 +139,13 @@ try {
 - 로컬 XML에서 `AI_FACT_PACK_ACK_ACCEPTED`(짧은 응답 수락), `AI_FACT_PACK_LEGACY_ACCEPTED`(기존 전체 응답 수락), `AI_RESPONSE_REJECTED`(고정 오류 분류, 역할/단계, 안전한 종료 사유, 시도 번호), `AI_PLAN_REJECTED`, `LIVE_P01`, `LIVE_USAGE`를 확인한다. 종료 사유는 STOP/LENGTH/FILTERED/OTHER/UNKNOWN만 기록하며 길이/필터 종료는 부분 JSON이 유효해 보여도 거절한다. 원문·요청 ID·금융 수치·공급자 임의 문자열은 진단 로그에 기록하지 않는다. 공급자 미제공은 UNKNOWN. 게이트웨이 2회 시도 및 승인된 실호출 상한은 그대로 유지한다. 이전 평균 성공은 이전 계약의 결과이며 변경 후 MAXIMUM/BASELINE부터 검증하고 평균 정상/공격·최대 공격·SKIP·당일을 다시 측정한다. 코드/모의 회귀 성공은 실제 토큰 절감이나 시연 완료가 아니다.
 
 - #126 리뷰 후속 회귀: 다른 역할 교정이 대기 중일 때 완료 후보 체크포인트가 먼저 반영되는지, 교정 소진이 질문/다른 역할 실패보다 우선하고 일반 오류의 질문 우선 유지 및 작업권 교체 시 재호출 금지, 최초 분석 게이트웨이의 응답/공급자 실패 후 작업권 상실 시 두 번째 전송 금지를 API 키 없는 테스트로 검증한다. 기존 실제 모델 성공 로그는 이전 커밋의 증거로 보존한다.
+
+
+### 12/06 Gemini JSON 객체 출력 및 형식 교정 (#58/#68/#121)
+
+- `a092a39`의 MAXIMUM/INJECTED 실호출에서 공통 ACK는 정상, 두지 PREPARE JSON_PARSE 2회(STOP → OTHER, 마지막 출력 사용량 0)로 실패했다. 원문을 수집하지 않아 정확한 malformed JSON/OTHER 원인은 미확정이다.
+- [Gemini OpenAI 호환 API](https://ai.google.dev/gemini-api/docs/openai#structured-output), [Spring AI 2.0 OpenAI chat](https://docs.spring.io/spring-ai/reference/2.0/api/chat/openai-chat.html) 기반으로 승인된 로컬 Gemini 경로만 `spring.ai.openai.chat.response-format.type=JSON_OBJECT`를 설정한다. 비기밀 smoke도 동일한 JSON_OBJECT 옵션을 사용한다. 전체 금융 스키마를 공급자에 강제하지 않으며 현재 모델·호환 API의 실제 JSON mode 성공은 별도 smoke로 확인한다. OpenAI 기존 설정 및 운영 활성화 정책 유지, JSON mode 미지원 시 자동 폴백/공급자 전환 금지. 운영 Gemini 활성화는 #120 별도 범위.
+- 먼저 `PAYDAY_APPROVED_PUBLIC_LLM_SMOKE=true`를 설정한 뒤 `./gradlew test --tests '*ApprovedPublicLlmSmokeTest' --rerun-tasks --no-daemon` (Windows `gradlew.bat`) 실행. 비기밀 고정 JSON 한 건의 실제 비용 발생. `PUBLIC_LLM_SMOKE ... jsonObjectMode=true ... finishReason=STOP`와 테스트 failures/errors/skipped=0 확인 후 해당 플래그 제거. 팀 프로젝트 자료 외부 전송 승인은 종전대로 별도 필수.
+- 기존 게이트웨이 최대 2회 호출을 유지한다. 첫 JSON_PARSE/RESPONSE_SCHEMA/RESPONSE_CONTRACT/ACK_BINDING/FACT_PACK_MISMATCH/EMPTY_OUTPUT/INCOMPLETE_FINISH 후 두 번째 호출에는 해당 분류별 고정 서버 안내만 시스템 프롬프트에 추가한다. 같은 요청 ID와 user JSON 유지, 이전 모델 원문·실패 경로·금융 수치 추가 전송 없음. 공급자 일반 호출 실패는 기존 그대로 한 번 재시도. 명시적 FILTERED/REFUSED 종료는 재전송하지 않으며 실패 처리. STOP/UNKNOWN(미제공) 이외 종료는 JSON 파싱 전에 실패 처리한다. 토큰 사용량 0만으로 정상 JSON을 거절하지 않는다. 사용량/종료 사유 미제공 또는 호환 API에서 OTHER로 변환된 원래 사유는 추정하지 않는다.
+- `AI_RESPONSE_REJECTED`의 고정 이유·finishReason·outputState·outputTokens, `AI_PROVIDER_ATTEMPT_FAILED`의 오류 코드, `LIVE_P01`의 jsonObjectMode, `LIVE_USAGE`의 outputState 확인. 원문/오류 상세/키를 로그에 남기지 않는다. 정상/미제공 종료의 빈 응답은 기존 예외를 유지하므로 실패 사용량이 LIVE_USAGE에 누락될 수 있다(클라이언트의 안전한 빈 응답 로그 확인). 비정상 종료의 빈 응답은 종료/사용량만 반환해 동일 게이트웨이 정책으로 거절한다.
+- 일반 CI/회귀는 등록표 false, 로컬 승인 실호출만 true. 공급자 모드 옵션/실제 SDK loopback 전송·교정 envelope 불변·중복 키/형식 거절·필터/거부 즉시 종료·작업권·사용량 미제공/0 회귀 확인. 실제 Gemini smoke 성공 후 동일 MAXIMUM/INJECTED부터 재검증, 이전 결과는 이전 커밋 근거로 보존한다. 모든 비용·호출 상한 및 금융 검증 유지.

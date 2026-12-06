@@ -54,3 +54,6 @@
 
 ### 12/06 공통 완료 응답 경량화 (#58)
 - ANALYZE의 현재 요청 ID 결합, 서버 원본 non-null/스키마/근거/옵션/중복 ID, 임의 필드 및 PREPARE 단계 거절, 기존 FACT_PACK 전체 비교 호환, 길이·필터 종료 거절, 공급자 종료 사유 고정 분류를 회귀한다. 기존 원문 및 독립 기대값을 수정하지 않는다. 새 CI·실제 MAXIMUM/BASELINE 및 전체 시나리오·당일 검증은 별도 기록한다.
+
+
+- 12/06 JSON 응답 안정성: Gemini JSON_OBJECT 설정과 실제 SDK loopback request의 response_format 검증, OpenAI 설정 유지, 오류 분류별 고정 교정 및 동일 envelope/요청 ID, 원문 미반사, 중복 키/금융 검증 유지, 비정상 종료 및 빈 출력 분류/필터·거부 재호출 금지, 작업권/최대 호출 한도 회귀. 외부 모델 smoke와 MAXIMUM/INJECTED 재실행은 승인된 로컬에서 별도 수행한다.

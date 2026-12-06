@@ -2,6 +2,7 @@ package com.won.payday.ai.client;
 
 import java.util.Map;
 import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
 
 /** 승인된 로컬 테스트 전용. 운영 공급자와 등록표의 활성화 정책은 변경하지 않는다. */
 public record LiveProviderSettings(String provider, String baseUrl, String model, String keyVariable) {
@@ -43,6 +44,13 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
         return settings;
     }
 
+    // 기존 OpenAI 경로는 유지하고 승인된 Gemini 호환 경로만 JSON 객체 모드로 검증한다.
+    public boolean jsonObjectMode() { return "GEMINI".equals(provider); }
+    public ResponseFormat responseFormat() {
+        return ResponseFormat.builder().type(jsonObjectMode()
+                ? ResponseFormat.Type.JSON_OBJECT : ResponseFormat.Type.TEXT).build();
+    }
+
     public void configure(DynamicPropertyRegistry registry,Map<String,String> env) {
         String secret=requireKey(env);
         // Spring AI 2.0의 chat별 설정 우선순위에서도 다른 공급자 키가 섞이지 않도록 동일하게 고정한다.
@@ -51,6 +59,7 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
         registry.add("spring.ai.openai.api-key",()->secret);
         registry.add("spring.ai.openai.chat.api-key",()->secret);
         registry.add("spring.ai.openai.chat.model",this::model);
+        if (jsonObjectMode()) registry.add("spring.ai.openai.chat.response-format.type",()->"JSON_OBJECT");
         // 통합 하네스의 호출 상한에 SDK 자동 재시도를 숨겨 더하지 않는다.
         registry.add("spring.ai.openai.max-retries",()->0);
         registry.add("spring.ai.openai.chat.max-retries",()->0);

@@ -78,10 +78,10 @@ class V5ModelGatewayTest {
     }
 
     @Test
-    @DisplayName("응답 형식 오류 시 동일한 요청으로 한 번 재시도한다")
+    @DisplayName("응답 형식 오류 시 동일한 요청에 서버 고정 교정만 추가해 한 번 재시도한다")
     void retriesMalformedResponseWithSameEnvelope() {
         registered();
-        when(client.generate(eq("system"), anyString()))
+        when(client.generate(anyString(), anyString()))
                 .thenReturn(new LlmResult("{}", null, null, null, 1))
                 .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}", null, null, null, 1));
         // 첫 응답은 실제 스키마 검증 실패, 두 번째는 모의 검증을 통과시켜 재시도만 확인한다.
@@ -93,7 +93,10 @@ class V5ModelGatewayTest {
         var result = gateway.invoke("common.analyze", "run", 1, Map.of(), Set.of());
         assertEquals("BLOCKED", result.response().get("type"));
         var captured = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(client, times(2)).generate(eq("system"), captured.capture());
+        var system = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client, times(2)).generate(system.capture(), captured.capture());
+        assertEquals("system",system.getAllValues().getFirst());
+        assertTrue(system.getAllValues().getLast().contains("필수 키, 자료형, 허용 코드"));
         assertEquals(captured.getAllValues().get(0), captured.getAllValues().get(1));
         assertEquals(result.requestId(), schema.readObject(captured.getValue()).get("request_id"));
     }
@@ -215,6 +218,56 @@ class V5ModelGatewayTest {
             assertEquals(2,checks.get());
             verify(client,times(1)).generate(anyString(),anyString());
         }
+    }
+
+    @Test
+    @DisplayName("JSON 문법 오류와 다른 비정상 종료는 안전하게 분류하며 실패한 원문을 교정 프롬프트에 반사하지 않는다")
+    void correctsMalformedJsonWithoutEchoingRejectedText() {
+        registered();
+        String privateResponse="not-json-synthetic-private-response";
+        when(client.generate(anyString(),anyString()))
+                .thenReturn(new LlmResult(privateResponse,12,3,15,1,LlmResult.FinishReason.STOP))
+                .thenReturn(new LlmResult("{}",12,0,12,1,LlmResult.FinishReason.OTHER));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(
+                "common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertEquals("system",system.getAllValues().getFirst());
+        assertTrue(system.getAllValues().getLast().contains("JSON 문법과 문자열 이스케이프"));
+        assertFalse(system.getAllValues().getLast().contains(privateResponse));
+        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
+        verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+    }
+
+    @Test
+    @DisplayName("명시적 필터/거부 종료는 부분 JSON을 수락하거나 재전송하지 않는다")
+    void filteredAndRefusedNeverRetry() {
+        registered();
+        for(var finish:java.util.List.of(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.REFUSED)) {
+            reset(client);
+            when(client.generate(anyString(),anyString()))
+                    .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",12,0,12,1,finish));
+            assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(
+                    "common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+            verify(client,times(1)).generate(anyString(),anyString());
+        }
+        verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+    }
+
+    @Test
+    @DisplayName("빈 응답은 안전 안내를 붙여 재요청하고 정상 종료의 사용량 0은 단독 거절 조건이 아니다")
+    void retriesEmptyResponseWithoutRejectingValidZeroReportedUsage() {
+        registered();
+        when(client.generate(anyString(),anyString()))
+                .thenThrow(new BusinessException(ErrorCode.AI_EMPTY_RESPONSE))
+                .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",12,0,12,1,LlmResult.FinishReason.STOP));
+        assertEquals("BLOCKED",gateway.invoke("common.analyze","run",1,Map.of(),Set.of()).response().get("type"));
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertTrue(system.getAllValues().getLast().contains("불필요한 설명 없이"));
+        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
     }
 
     @Test

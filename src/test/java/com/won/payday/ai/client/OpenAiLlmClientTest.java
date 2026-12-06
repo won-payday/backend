@@ -106,6 +106,28 @@ class OpenAiLlmClientTest {
     }
 
     @Test
+    @DisplayName("비정상 종료의 빈 응답은 종료 사유와 사용량을 게이트웨이에 보존한다")
+    void preservesEmptyAbnormalFinishMetadata(CapturedOutput output) {
+        var response=responseWith("");
+        var usage=mock(Usage.class);
+        when(usage.getPromptTokens()).thenReturn(12);
+        when(usage.getCompletionTokens()).thenReturn(0);
+        when(usage.getTotalTokens()).thenReturn(12);
+        when(response.getMetadata().getUsage()).thenReturn(usage);
+        when(response.getResult().getMetadata().getFinishReason()).thenReturn("unexpected_tool_call");
+        when(call.chatResponse()).thenReturn(response);
+        var result=llm.generate("system","input");
+        assertEquals(LlmResult.FinishReason.TOOL_CALL,result.finishReason());
+        assertEquals(LlmResult.OutputState.EMPTY,result.outputState());
+        assertEquals(0,result.completionTokens());
+        assertTrue(output.toString().contains("finishReason=TOOL_CALL outputTokens=0"));
+        assertEquals(LlmResult.FinishReason.REFUSED,LlmResult.FinishReason.fromProvider("refusal"));
+        assertEquals(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.fromProvider("image_safety"));
+        assertEquals(LlmResult.OutputState.ZERO_REPORTED,new LlmResult("{}",12,0,12,1).outputState());
+        assertEquals(LlmResult.OutputState.TEXT,new LlmResult("{}",null,null,null,1).outputState());
+    }
+
+    @Test
     @DisplayName("비활성화 상태에서 가짜 성공을 반환하지 않는다")
     void disabledClientFails() {
         assertFailure(ErrorCode.AI_DISABLED, () -> new DisabledLlmClient().generate("system", "input"));

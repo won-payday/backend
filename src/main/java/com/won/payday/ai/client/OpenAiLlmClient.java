@@ -52,13 +52,19 @@ public class OpenAiLlmClient implements LlmClient {
         var generation = response == null ? null : response.getResult();
         var metadata = generation == null ? null : generation.getMetadata();
         var finishReason = LlmResult.FinishReason.fromProvider(metadata == null ? null : metadata.getFinishReason());
+        Usage usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        boolean usageAvailable = usage != null && !(usage instanceof EmptyUsage);
         if (content == null || content.isBlank()) {
-            log.warn("AI 모델 빈 응답: finishReason={}",finishReason);
-            throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
+            log.warn("AI 모델 빈 응답: finishReason={} outputTokens={}",finishReason,
+                    usageAvailable ? usage.getCompletionTokens() : null);
+            // 비정상 종료는 게이트웨이에서 동일한 안전 정책을 적용할 수 있도록 종료/사용량만 반환한다.
+            // 정상 종료/메타데이터 미제공의 빈 응답은 기존 오류 계약 유지.
+            if (finishReason == LlmResult.FinishReason.STOP || finishReason == LlmResult.FinishReason.UNKNOWN)
+                throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
+            content = "";
         }
 
-        Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
-        if (usage == null || usage instanceof EmptyUsage) {
+        if (!usageAvailable) {
             return new LlmResult(content, null, null, null, elapsedMillis,finishReason);
         }
         Integer promptTokens = usage.getPromptTokens();

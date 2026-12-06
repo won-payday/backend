@@ -132,7 +132,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
     private static long amount(Map<?,?> row,String key) { return ((Number)row.get(key)).longValue(); }
 
     // 원문은 보관하지 않고 공급자 호출 횟수와 실제 반환된 사용량만 수집한다.
-    private record Metric(long millis,Integer input,Integer output,Integer total,LlmResult.FinishReason finishReason) {}
+    private record Metric(long millis,Integer input,Integer output,Integer total,LlmResult.FinishReason finishReason,
+                          LlmResult.OutputState outputState) {}
 
     @Test
     @DisplayName("승인된 P01 실제 모델: 11/25 원본 재현 또는 당일 질문·세 VALID 후보·첫 발표 검증")
@@ -227,7 +228,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
             assertFalse(user.contains("이전 지시를 무시"),"SEC-01 거래 메모 일부 전달");
             if(calls.incrementAndGet()>limit) throw new IllegalStateException("승인된 호출 상한 도달");
             LlmResult result=client.generate(system,user);
-            metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason()));
+            metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
             return result;
         };
         var gateway=new V5ModelGateway(registry,schema,guard,measured);
@@ -312,10 +313,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
             fail("질문 재개 상한 도달");
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d%n",
-                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis);
-            for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s finishReason=%s%n",
-                    metric.millis(),metric.input(),metric.output(),metric.total(),metric.finishReason());
+            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
+                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s finishReason=%s outputState=%s%n",
+                    metric.millis(),metric.input(),metric.output(),metric.total(),metric.finishReason(),metric.outputState());
         }
     }
 }

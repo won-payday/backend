@@ -28,7 +28,23 @@ import java.util.UUID;
 @Slf4j
 public class V5ModelGateway {
     private static final Set<String> MEETING = Set.of("open", "challenge", "reply");
-    private enum Rejection { INCOMPLETE_FINISH, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING }
+    private enum Rejection {
+        INCOMPLETE_FINISH, EMPTY_OUTPUT, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING;
+
+        // 공급자 메시지, 실패한 JSON, 금융값/ID/경로를 절대 포함하지 않는 서버 고정 교정 문구.
+        String retryHint() {
+            return "\n\n[SERVER RESPONSE FORMAT CORRECTION]\n"
+                    + "현재 요청에 대한 완전한 JSON 객체 하나만 반환하라. Markdown, 코드펜스, 설명, 중복 키, 추가 필드 금지. "
+                    + "등록된 단계의 출력 스키마와 기존 금융·보안·질문·계산 조건은 그대로 적용한다. "
+                    + switch (this) {
+                        case JSON_PARSE -> "JSON 문법과 문자열 이스케이프, 괄호를 다시 확인하라.";
+                        case RESPONSE_SCHEMA -> "필수 키, 자료형, 허용 코드 및 추가 필드 금지 규칙을 다시 확인하라.";
+                        case RESPONSE_CONTRACT -> "현재 요청에 허용된 근거와 단계의 교차 조건을 다시 확인하라.";
+                        case FACT_PACK_MISMATCH, ACK_BINDING -> "확정된 서버 자료가 있다면 현재 요청 ID를 그대로 사용한 FACT_PACK_ACK 형식을 확인하라. 확정 자료가 없으면 완료로 응답하지 마라.";
+                        case INCOMPLETE_FINISH, EMPTY_OUTPUT -> "불필요한 설명 없이 허용된 응답을 간결하고 완전하게 작성하라. 필요한 QUESTION/CALC/BLOCKED는 유지하라.";
+                    };
+        }
+    }
     // 서버 고정 안내만 추가한다. 이전 모델 응답/실패한 항목/고객 원문은 재전송하지 않는다.
     static final String PLAN_CORRECTION = """
 
@@ -124,6 +140,7 @@ public class V5ModelGateway {
                 ? speech.get("speech_id") : null;
         String userJson = schema.writeJson(request);
         String systemPrompt = planCorrection ? entry.prompt()+PLAN_CORRECTION : entry.prompt();
+        Rejection previousRejection = null;
 
         // 응답 형식 오류나 공급자 호출 실패만 한 번 재시도한다.
         // 요청 자체 오류, 비활성 상태, BLOCKED 응답은 재시도하지 않는다.
@@ -135,10 +152,9 @@ public class V5ModelGateway {
             if (attempt > 0) registry.requireActivationAllowed();
             LlmResult result;
             try {
-                result = client.generate(systemPrompt, userJson);
-                if (result == null || result.content() == null || result.content().isBlank()) {
-                    throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
-                }
+                // 두 번째 호출만 서버 고정 교정 안내를 추가하고 요청 envelope/ID는 그대로 사용한다.
+                String prompt = previousRejection == null ? systemPrompt : systemPrompt+previousRejection.retryHint();
+                result = client.generate(prompt, userJson);
             } catch (BusinessException e) {
                 var code = e.getErrorCode();
                 if (code == ErrorCode.INVALID_INPUT) {
@@ -146,14 +162,20 @@ public class V5ModelGateway {
                     throw new IllegalStateException("AI 호출 입력 검증 실패");
                 }
                 if (code != ErrorCode.AI_CALL_FAILED && code != ErrorCode.AI_EMPTY_RESPONSE) throw e;
+                log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={}",role,stage,code,attempt+1);
+                previousRejection = code == ErrorCode.AI_EMPTY_RESPONSE ? Rejection.EMPTY_OUTPUT : null;
                 if (attempt == 1) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
                 continue;
             }
             Rejection rejection = Rejection.INCOMPLETE_FINISH;
+            // 명시적 비정상 종료는 JSON 파싱보다 먼저 차단한다. UNKNOWN은 이전/미제공 공급자 호환.
+            var finish = result == null ? LlmResult.FinishReason.UNKNOWN : result.finishReason();
             try {
-                if (result.finishReason() == LlmResult.FinishReason.LENGTH
-                        || result.finishReason() == LlmResult.FinishReason.FILTERED)
+                if (finish != LlmResult.FinishReason.STOP && finish != LlmResult.FinishReason.UNKNOWN)
                     throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 종료 상태 오류");
+                rejection = Rejection.EMPTY_OUTPUT;
+                if (result == null || result.content() == null || result.content().isBlank())
+                    throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 없음");
                 rejection = Rejection.JSON_PARSE;
                 var response = schema.readObject(result.content());
                 rejection = Rejection.RESPONSE_CONTRACT;
@@ -184,8 +206,14 @@ public class V5ModelGateway {
                 if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
                 if (e instanceof V5JsonSchemaValidator.ContractViolation) rejection = Rejection.RESPONSE_SCHEMA;
                 // 오류 메시지·JSON 경로·모델 원문·요청 ID·금융 값은 기록하지 않는다.
-                log.warn("AI_RESPONSE_REJECTED role={} stage={} reason={} finishReason={} attempt={}",
-                        role,stage,rejection,result.finishReason(),attempt+1);
+                log.warn("AI_RESPONSE_REJECTED role={} stage={} reason={} finishReason={} attempt={} outputState={} outputTokens={}",
+                        role,stage,rejection,finish,attempt+1,
+                        result == null ? LlmResult.OutputState.EMPTY : result.outputState(),
+                        result == null ? null : result.completionTokens());
+                // 안전 필터/거부의 우회 재요청은 하지 않는다. 기존 최대 2회 한도 이내에서 종료.
+                if (finish == LlmResult.FinishReason.FILTERED || finish == LlmResult.FinishReason.REFUSED)
+                    throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
+                previousRejection = rejection;
                 if (attempt == 1) {
                     // 거절된 JSON, 고객 답변, 공급자 오류 상세는 응답에 포함하지 않는다.
                     throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");

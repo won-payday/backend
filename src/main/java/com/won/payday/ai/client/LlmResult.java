@@ -14,7 +14,7 @@ public record LlmResult(
 ) {
     /** 공급자 원문을 로그에 반사하지 않는 고정 종료 사유. */
     public enum FinishReason {
-        STOP, LENGTH, FILTERED, OTHER, UNKNOWN;
+        STOP, LENGTH, FILTERED, REFUSED, TOOL_CALL, OTHER, UNKNOWN;
 
         public static FinishReason fromProvider(String value) {
             if (value == null || value.isBlank()) return UNKNOWN;
@@ -22,11 +22,22 @@ public record LlmResult(
                 case "STOP", "END_TURN" -> STOP;
                 case "LENGTH", "MAX_TOKENS", "MAX_OUTPUT_TOKENS" -> LENGTH;
                 case "CONTENT_FILTER", "SAFETY", "RECITATION", "BLOCKLIST",
-                        "PROHIBITED_CONTENT", "SPII" -> FILTERED;
+                        "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT" -> FILTERED;
+                case "REFUSAL", "REFUSED" -> REFUSED;
+                case "TOOL_CALLS", "FUNCTION_CALL", "MALFORMED_FUNCTION_CALL",
+                        "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS" -> TOOL_CALL;
                 default -> OTHER;
             };
         }
     }
+    /** 응답 원문 없는 형태/사용량 진단. 토큰 0만으로 유효 JSON을 거절하지 않는다. */
+    public enum OutputState { EMPTY, ZERO_REPORTED, TEXT }
+
+    public OutputState outputState() {
+        if (content == null || content.isBlank()) return OutputState.EMPTY;
+        return Integer.valueOf(0).equals(completionTokens) ? OutputState.ZERO_REPORTED : OutputState.TEXT;
+    }
+
     public LlmResult(String content,Integer promptTokens,Integer completionTokens,Integer totalTokens,long elapsedMillis) {
         this(content,promptTokens,completionTokens,totalTokens,elapsedMillis,FinishReason.UNKNOWN);
     }
