@@ -1,5 +1,6 @@
 package com.won.payday.member.service;
 
+import java.time.OffsetDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -21,10 +22,16 @@ public class SetupMutationService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void invalidateSessions(long owner) {
+        invalidateSessionsAt(owner,null);
+    }
+
+    /** 새 원천 발행에서 검증한 실제 DB 시각을 같은 고객 잠금 안에서 재사용한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void invalidateSessionsAt(long owner,OffsetDateTime observedAt) {
         // #22의 CAS와 동일한 업무 버전/잠금 버전 증가. 이전 작업 토큰과 후보를 폐기한다.
         // 유효기간은 연장하지 않는다. 이미 만료된 세션은 청소 경로의 책임이다.
         jdbc.update("""
-                WITH stamp AS (SELECT clock_timestamp() AS now)
+                WITH stamp AS (SELECT COALESCE(CAST(? AS timestamptz),clock_timestamp()) AS now)
                 UPDATE analysis_session a
                 SET data_version=a.data_version+1, lock_version=a.lock_version+1,
                     status='BLOCKED',
@@ -35,6 +42,6 @@ public class SetupMutationService {
                     work_token=NULL, work_expires_at=NULL, updated_at=stamp.now
                 FROM stamp
                 WHERE a.user_id=? AND a.created_at<=stamp.now AND a.expires_at>stamp.now
-                """,owner);
+                """,observedAt,owner);
     }
 }

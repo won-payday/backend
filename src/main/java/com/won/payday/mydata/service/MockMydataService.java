@@ -339,7 +339,8 @@ public class MockMydataService implements MydataOperations {
         save(owner,SYNC,null,MockSourceReplay.sha256("internal-"+kind+":"+movementRef),
                 fingerprint(List.of("mock-"+kind+"-refresh",owner,movementRef,old.syncId(),stamp.toInstant().toString())),
                 ref,snap,stamp);
-        mutations.invalidateSessions(owner);
+        if ("payroll".equals(kind)) mutations.invalidateSessionsAt(owner,stamp);
+        else mutations.invalidateSessions(owner);
         requireCurrent(owner,dbNow(),old.consentIds());
         return verifyComplete(owner,begin(owner,null));
     }
