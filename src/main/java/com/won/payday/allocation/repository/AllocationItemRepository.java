@@ -1,10 +1,12 @@
 package com.won.payday.allocation.repository;
 
 import com.won.payday.allocation.domain.AllocationItem;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -21,4 +23,8 @@ public interface AllocationItemRepository extends JpaRepository<AllocationItem, 
 
     @Query("select e from AllocationItem e where e.id = :id and e.planRef.userId = :userId")
     Optional<AllocationItem> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from AllocationItem e where e.planRef.userId = :owner and e.planId = :planId and e.planVersion = :version order by e.id")
+    List<AllocationItem> lockOwnedCurrent(@Param("owner") long owner,@Param("planId") long planId,@Param("version") long version);
 }

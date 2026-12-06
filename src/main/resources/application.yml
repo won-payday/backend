@@ -68,7 +68,6 @@ app:
       enabled: ${APP_MYDATA_MOCK_ENABLED:false}
       terms-version: ${APP_MYDATA_MOCK_TERMS_VERSION:}
       consent-validity-seconds: ${APP_MYDATA_MOCK_CONSENT_VALIDITY_SECONDS:0}
-      source-as-of: ${APP_MYDATA_MOCK_SOURCE_AS_OF:}
   jwt:
     secret: ${JWT_SECRET:}
   payday:

@@ -143,6 +143,18 @@ public class AllocationExecution {
     @Column(name = "accepted_snapshot_json", nullable = true, columnDefinition = "JSONB")
     private String acceptedSnapshotJson;
 
+    public static AllocationExecution pending(long plan,long version,long item,long approval,Long quote,
+            String keyHash,String fingerprint,String checkId,String snapshot,OffsetDateTime accepted,
+            OffsetDateTime approved,OffsetDateTime checked,long requested,long available) {
+        var e=new AllocationExecution();
+        e.planId=plan; e.planVersion=version; e.itemId=item; e.approvalId=approval; e.quoteId=quote;
+        e.executionKind=ExecutionKind.MOCK_APPROVED; e.status=ExecutionStatus.PENDING;
+        e.idempotencyKey=keyHash; e.requestFingerprint=fingerprint; e.checkRef=checkId;
+        e.acceptedSnapshotJson=snapshot; e.acceptedAt=accepted; e.approvedAt=approved; e.checkedAt=checked;
+        e.requestedAmount=requested; e.availableAmountAtCheck=available;
+        return e;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

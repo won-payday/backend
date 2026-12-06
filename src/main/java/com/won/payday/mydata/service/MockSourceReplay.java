@@ -28,20 +28,20 @@ public class MockSourceReplay {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final FinanceSyncRepository source;
     private final JdbcTemplate jdbc;
-    private final MockMydataPolicy policy;
 
     public record Proof(ScopeResult result, String fingerprint, List<Long> evidenceIds) {
         public boolean complete() { return result.status()==Status.SUCCESS || result.status()==Status.EMPTY; }
     }
 
-    public Map<String,Proof> snapshot(long owner) {
+    public Map<String,Proof> snapshot(long owner, OffsetDateTime sourceAsOf) {
+        Objects.requireNonNull(sourceAsOf);
         var rows=source.findAllOwnedByUserId(owner);
         Map<String,Proof> result=new LinkedHashMap<>();
-        for (Scope scope:Scope.values()) result.put(scope.key, normalize(owner, scope, rows));
+        for (Scope scope:Scope.values()) result.put(scope.key, normalize(owner, scope, rows, sourceAsOf));
         return result;
     }
 
-    private Proof normalize(long owner, Scope scope, List<FinanceSync> rows) {
+    private Proof normalize(long owner, Scope scope, List<FinanceSync> rows, OffsetDateTime sourceAsOf) {
         var matching=rows.stream().filter(r -> Objects.equals(r.getUserId(),owner)
                 && scope.institution.code().equals(r.getInstitutionCode())
                 && scope.endpoint.equals(r.getEndpointCode())
@@ -55,11 +55,11 @@ public class MockSourceReplay {
         }
         List<FinanceSync> selected=new ArrayList<>(main);
         selected.addAll(history);
-        if (selected.stream().anyMatch(r -> r.getRequestedAt()==null || !r.getRequestedAt().toInstant().equals(policy.sourceAsOf().toInstant())
+        if (selected.stream().anyMatch(r -> r.getRequestedAt()==null || !r.getRequestedAt().toInstant().equals(sourceAsOf.toInstant())
                 || (r.getLookupStatus()==LookupStatus.SUCCESS && (r.getDataAsOf()==null
-                || !r.getDataAsOf().toInstant().equals(policy.sourceAsOf().toInstant())))
+                || !r.getDataAsOf().toInstant().equals(sourceAsOf.toInstant())))
                 || (r.getDataAsOf()!=null && (r.getDataAsOf().isAfter(r.getRequestedAt())
-                || !r.getDataAsOf().toInstant().equals(policy.sourceAsOf().toInstant())))
+                || !r.getDataAsOf().toInstant().equals(sourceAsOf.toInstant())))
                 || r.getRangeStart()==null || r.getRangeEnd()==null || r.getRangeEnd().isBefore(r.getRangeStart()))) {
             return unknown(scope,"합성 조회 기준시점 미확인");
         }
@@ -87,7 +87,7 @@ public class MockSourceReplay {
         long count=selected.stream().mapToLong(r -> r.getResultCount()).sum();
         if (count>Integer.MAX_VALUE) return unknown(scope,"조회 건수 초과");
         return new Proof(new ScopeResult(scope.key,count==0?Status.EMPTY:Status.SUCCESS,
-                policy.sourceAsOf().toString(),(int)count,true,null),fingerprint,ids);
+                sourceAsOf.toString(),(int)count,true,null),fingerprint,ids);
     }
 
     private static boolean key(FinanceSync row,String suffix) {

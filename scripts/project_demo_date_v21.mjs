@@ -1,0 +1,232 @@
+// #58 actual demo date variants. No production data or external calls.
+import fs from "node:fs";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import crypto from "node:crypto";
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
+const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
+const SHAS=["28e3fddd529ae178b10db05a4b27000b8f0918f9","88326c225e0391d8be6d572a0a4229e79752667b","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
+const ALLOWED=["2026-12-07","2026-12-08","2026-12-10"];
+function project(base, sql, expected, proposed, target, holidayList) {
+  const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
+  const day=s=>Math.floor(Date.parse(s.slice(0,10)+"T00:00:00Z")/86400000);
+  const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const original="2026-11-25", orig=day(original), now=day(target), shift=now-orig, dateOf=n=>Number(iso(n).slice(8,10));
+  const holidays=new Set(holidayList);
+  const open=n=>![0,6].includes(new Date(n*86400000).getUTCDay())&&!holidays.has(iso(n));
+  const prior=n=>{while(!open(n))n--;return n};
+  const following=n=>{while(!open(n))n++;return n};
+  const monthly=(year,month,d)=>prior(day(`${year}-${String(month).padStart(2,"0")}-${String(d).padStart(2,"0")}`));
+  const oldBound=["2026-08-25","2026-09-23","2026-10-23","2026-11-25"].map(day);
+  const nominal=Number(target.slice(-2));
+  const boundaries=[9,10,11,12].map(m=>monthly(2026,m,nominal));
+  const next=monthly(2027,1,nominal);
+  assert(boundaries[3]===now,"target is not a business payday");
+  const used=new Set(oldBound);
+  for(const rows of Object.values(base.tables))for(const row of rows)for(const v of Object.values(row))if(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(v)){let n=day(v);if(n>=oldBound[0]&&n<=orig)used.add(n)}
+  const map=new Map();
+  for(let i=0;i<3;i++){
+    let left=oldBound[i],right=oldBound[i+1],newLeft=boundaries[i],newRight=boundaries[i+1];
+    const between=[...used].filter(n=>n>left&&n<right).sort((a,b)=>a-b);
+    assert(between.length<newRight-newLeft,"too many distinct historical dates");
+    map.set(left,newLeft);
+    let last=newLeft;
+    between.forEach((n,j)=>{
+      const ideal=newLeft+Math.round((n-left)*(newRight-newLeft)/(right-left));
+      const chosen=Math.max(last+1,Math.min(ideal,newRight-(between.length-j)));
+      assert(chosen<newRight,"historical order");
+      map.set(n,chosen); last=chosen;
+    });
+  }
+  map.set(orig,now);
+  const relocate=n=>n<oldBound[0]?n+boundaries[0]-oldBound[0]:n>orig?n+shift:map.get(n);
+  const dateMap=s=>{let n=relocate(day(s));assert(Number.isFinite(n),"unmapped date "+s);return iso(n)};
+  const asOf=target+"T06:00:00+09:00", validUntil=target+"T23:59:59+09:00";
+  const reset=following(now+6), resetDate=iso(reset), originDate="2025"+resetDate.slice(4), feeEnd="2028"+resetDate.slice(4);
+  const plannedLoan=following(now+20), plannedCardNominal=now+25, plannedCard=following(plannedCardNominal), plannedSavings=now+10, processedSavings=following(plannedSavings);
+  const round=(n,d)=>Number((2n*n+d)/(2n*d));
+  const feeFor=(principal,start,end,today)=>round(BigInt(principal)*73n*BigInt(day(end)-day(today)),10000n*BigInt(day(end)-day(start)));
+  assert(feeFor(1000000,"2025-12-01","2028-12-01",original)===4909,"historic fee derivation must reproduce independent L02");
+  const fee=feeFor(1000000,originDate,feeEnd,target), waitingInterest=round(1000000n*45n*BigInt(reset-now),1000n*365n);
+  const out=clone(base);
+  const tables=out.tables;
+  // Translate only typed synthetic source dates. Never move actual public evidence/disclosure dates.
+  for(const [table,rows] of Object.entries(tables))for(const row of rows)for(const [field,v] of Object.entries(row)){
+    if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(v))continue;
+    if((table==="product_score_evidence"&&field==="source_as_of")||(table==="users"&&field==="created_at"))continue;
+    if(!v.includes("T"))row[field]=dateMap(v);
+    else if(v.slice(0,10)===original){
+      if(v.slice(11)==="12:00:00+09:00")row[field]=asOf;
+      else if(v.slice(11)==="23:59:59+09:00")row[field]=validUntil;
+      else {const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");row[field]=target+"T"+String(hh-6).padStart(2,"0")+v.slice(13)}
+    }else row[field]=dateMap(v)+v.slice(10);
+  }
+  for(const s of tables.payday_setting){s.payday_day_of_month=nominal;s.payday_shift_rule="PREVIOUS_BUSINESS_DAY"}
+  for(const e of tables.expense_schedule){
+    if(e.schedule_type==="RECURRING"){
+      const flow=tables.planned_cashflow.find(f=>f.expense_schedule_id===e._key);
+      assert(flow,"recurring expense flow absent");e.day_of_month=dateOf(day(flow.scheduled_date));
+    }
+  }
+  for(const b of tables.card_bill){
+    const origBill=base.tables.card_bill.find(x=>x._key===b._key);
+    if(origBill.status==="CONFIRMED"&&origBill.payment_due_date>original)b.payment_due_date=iso(plannedCard);
+    b.payment_day_of_month=dateOf(plannedCardNominal);
+    b.bill_month=b.payment_due_date.slice(0,7).replace("-","");
+  }
+  for(const c of tables.card){
+    const future=tables.card_bill.find(b=>b.user_id===c.user_id&&b.status==="CONFIRMED");
+    assert(future,"confirmed future bill absent");
+    c.payment_day_of_month=dateOf(plannedCardNominal);c.billing_cutoff_day=dateOf(day(future.period_end));
+  }
+  for(const tr of tables.auto_transfer){tr.cycle_detail_code=String(dateOf(plannedSavings)).padStart(2,"0");tr.end_date=iso(plannedSavings)}
+  for(const s of tables.savings_contract){
+    // Preserve one-year contractual term. Both public terms and original fixture remain unchanged.
+    const old=base.tables.savings_contract.find(x=>x._key===s._key);
+    const days=day(old.maturity_date)-day(old.subscribed_at);
+    s.maturity_date=iso(day(s.subscribed_at)+days);
+    const terms=tables.product_terms.find(t=>t._key===s.applied_terms_id);
+    assert(terms,"missing synthetic savings terms");terms.effective_from=s.subscribed_at;
+  }
+  for(const l of tables.loan){
+    l.payment_day_of_month=dateOf(now+20);l.next_interest_repay_date=iso(plannedLoan);
+    if(l._key==="P01-L001"){
+      l.original_loan_date=originDate;l.fee_rate_reference_date=originDate;l.next_exemption_date=resetDate;
+      const term=tables.product_terms.find(x=>x._key===l.applied_terms_id);
+      assert(term&&term.rules_json.source==="MOCK_CONTRACT","P01 mock contract");
+      term.effective_from=originDate;term.rules_json.annual_exemption_reset=resetDate;
+    }
+  }
+  for(const s of tables.loan_schedule)if(s.status!=="PAID"&&base.tables.loan_schedule.find(x=>x._key===s._key).due_date>original)s.due_date=iso(plannedLoan);
+  for(const f of tables.planned_cashflow){
+    if(f.source_kind==="CARD"){f.scheduled_date=iso(plannedCardNominal);f.expected_processing_date=iso(plannedCard)}
+    else if(f.source_kind==="AUTO_TRANSFER"){f.scheduled_date=iso(plannedSavings);f.expected_processing_date=iso(processedSavings)}
+    else if(f.source_kind==="LOAN"){f.scheduled_date=iso(plannedLoan);f.expected_processing_date=iso(plannedLoan)}
+    else if(f.source_kind==="EXPENSE"){
+      // Customer-specified rent/telecom dates are supplied mock dates, not payroll rules.
+      f.expected_processing_date=f.scheduled_date;
+    }else throw Error("unhandled planned source "+f.source_kind);
+  }
+  for(const q of tables.loan_repayment_quote){
+    assert(["Q001","Q002","Q003"].includes(q._key)&&q.quote_source==="MOCK_BANK"&&q.verification_status==="MOCK_CONFIRMED","unexpected quote");
+    q.execution_date=q._key==="Q001"?target:resetDate;
+    q.prepayment_fee_amount=q._key==="Q001"?fee:0;
+    q.total_debit_amount=q.principal_amount+q.prepayment_fee_amount+q.settlement_interest_amount+q.other_settlement_amount;
+    q.quote_as_of=asOf;q.quote_valid_until=validUntil;
+    q.assumptions_json={description:q._key==="Q001"?"합성 3년 체감 수수료 근사: 원금 × 0.73% × 잔여일수 / 전체일수, 원 단위 반올림; 공식 견적 아님":"모의 1천만원 면제 한도 갱신 및 별도 정산 0원 가정. 실행일 재견적 필수; 공식 견적 아님",test_only:false,execution_recheck_required:true,source_ids:["MOCK-SCENARIO-C",q._key],demo_date:target,fee_reference_date:originDate,fee_term_end:feeEnd,exemption_reset_date:resetDate};
+  }
+  for(const profile of out.profiles){profile.snapshotId=profile.personaId+"-"+target.replaceAll("-","");profile.dataAsOf=asOf;profile.salaryDate=target;profile.nextPayday=iso(next)}
+  out.metadata.datasetVersion="2026-12-demo-date-"+target;
+  out.metadata.asOf=asOf;out.metadata.historyStart=iso(boundaries[0]);
+  out.metadata.validationStatus="STATIC_DATE_PROJECTION_ONLY";
+  out.metadata.dateProjection={originalDatasetVersion:base.metadata.datasetVersion,originalAsOf:base.metadata.asOf,sourceAsOf:asOf,actualSalaryDates:boundaries.map(iso),nextPayday:iso(next),opaqueKeysPreserved:true,source:"SYNTHETIC_MOCK",approvalAndExecutionNotVerified:true};
+
+  const bank=new Map(tables.bank_transaction.map(t=>[t._key,t]));
+  const sync=new Map(tables.finance_sync.map(s=>[s._key,s]));
+  const sum=(rows,fn)=>rows.reduce((n,r)=>n+fn(r),0);
+  const people=[];
+  let replayCount=0;
+  for(const acct of tables.bank_account){
+    let tx=tables.bank_transaction.filter(t=>t.account_id===acct._key);
+    // Input order is retained for same-day date-only rows; no distinct dates collapsed.
+    tx=tx.map((t,i)=>({t,i})).sort((a,b)=>a.t.trans_date.localeCompare(b.t.trans_date)||String(a.t.trans_at??"").localeCompare(String(b.t.trans_at??""))||a.i-b.i).map(x=>x.t);
+    let balance=out.bankOpeningBalances[acct._key];
+    assert(Number.isSafeInteger(balance),"missing opening "+acct._key);
+    for(const t of tx){assert(t.trans_date<=target&&(!t.trans_at||t.trans_at<=asOf),"future actual bank transaction "+t._key);balance+=t.direction==="IN"?t.amount:-t.amount;assert(balance===t.balance_after,"ledger replay "+t._key);replayCount++}
+    assert(balance===acct.balance,"account ending balance "+acct._key);
+  }
+  for(const profile of out.profiles){
+    const id=profile.personaId, exp=expected.personas.find(x=>x.id===id);
+    assert(exp,"independent persona missing");
+    const salaries=tables.bank_transaction.filter(t=>t.account_id===profile.salaryAccountId&&t.category==="SALARY").sort((a,b)=>a.trans_date.localeCompare(b.trans_date));
+    assert(eq(salaries.map(t=>t.trans_date),boundaries.map(iso)),"four salary dates "+id);
+    assert(salaries.at(-1).amount===exp.salary,"latest salary "+id);
+    const flows=tables.planned_cashflow.filter(f=>f.user_id===id);
+    assert(flows.every(f=>f.status==="SCHEDULED"&&day(f.expected_processing_date)>=now&&day(f.expected_processing_date)<next&&day(f.scheduled_date)<=day(f.expected_processing_date)),"pending flow outside new cycle "+id);
+    const living=sum(flows.filter(f=>["EXPENSE","CARD"].includes(f.source_kind)),f=>f.amount);
+    const variable=sum(flows.filter(f=>f.source_kind==="EXPENSE"&&f.certainty==="ESTIMATED"),f=>f.amount);
+    const debt=sum(flows.filter(f=>f.source_kind==="LOAN"),f=>f.amount);
+    const saving=sum(flows.filter(f=>f.source_kind==="AUTO_TRANSFER"),f=>f.amount);
+    assert(living===exp.living&&debt===exp.debt&&saving===exp.saving&&living+debt+saving===exp.mandatory&&exp.salary-living-debt-saving===exp.discretionary,"independent selected principal "+id);
+    assert(flows.every(f=>f.payment_account_id===profile.salaryAccountId),"single living/payment account "+id);
+    for(const f of flows){
+      if(f.source_kind==="CARD"){const b=tables.card_bill.find(x=>x._key===f.card_bill_id);assert(b&&b.payment_due_date===f.expected_processing_date&&b.unpaid_amount===f.amount&&b.settlement_account_id===f.payment_account_id,"future card "+id)}
+      else if(f.source_kind==="EXPENSE"){const e=tables.expense_schedule.find(x=>x._key===f.expense_schedule_id);assert(e&&(e.schedule_type==="RECURRING"?e.day_of_month===dateOf(day(f.scheduled_date)):e.expense_date===f.scheduled_date),"expense schedule "+f._key)}
+      else if(f.source_kind==="AUTO_TRANSFER"){const tr=tables.auto_transfer.find(x=>x._key===f.auto_transfer_id),c=tables.savings_contract.find(x=>x._key===f.savings_contract_id);assert(tr&&c&&Number(tr.cycle_detail_code)===dateOf(day(f.scheduled_date))&&f.scheduled_date<=tr.end_date&&f.expected_processing_date<c.maturity_date,"savings schedule "+f._key)}
+      else if(f.source_kind==="LOAN"){const s=tables.loan_schedule.find(x=>x._key===f.loan_schedule_id);assert(s&&s.due_date===f.scheduled_date&&s.principal_due+s.interest_due+(s.other_due??0)===f.amount,"loan schedule "+f._key)}
+    }
+    const completed=boundaries.slice(0,3).map((from,i)=>sum(tables.bank_transaction.filter(t=>t.account_id===profile.salaryAccountId&&t.category==="VARIABLE_INCLUDED"&&day(t.trans_date)>=from&&day(t.trans_date)<boundaries[i+1]),t=>t.amount));
+    if(id==="P01")assert(eq(completed,proposed.completedVariableKrw),"P01 completed variable input");
+    people.push({id,salaryKrw:exp.salary,livingKrw:living,fixedAndCardKrw:living-variable,variableForecastKrw:variable,debtKrw:debt,savingKrw:saving,mandatoryKrw:living+debt+saving,discretionaryKrw:exp.salary-living-debt-saving,completedVariableKrw:completed});
+  }
+  for(const d of tables.savings_deposit){
+    const s=sync.get(d.sync_id),c=tables.savings_contract.find(x=>x._key===d.contract_id);
+    assert(s&&d.transaction_date>=s.range_start&&d.transaction_date<=s.range_end&&d.transaction_date<=target&&c&&d.transaction_date>=c.subscribed_at&&d.transaction_date<c.maturity_date,"savings history range "+d._key);
+    if(d.bank_transaction_id){const b=bank.get(d.bank_transaction_id);assert(b&&b.trans_date===d.transaction_date&&b.amount===d.amount,"savings bank match "+d._key)}
+  }
+  for(const d of tables.loan_repayment){const b=bank.get(d.bank_transaction_id),s=tables.loan_schedule.find(x=>x._key===d.schedule_id);assert(b&&s&&b.trans_date===d.trans_date&&b.amount===d.amount&&s.due_date===d.trans_date&&d.trans_date<=target,"loan bank/schedule "+d._key)}
+  for(const m of tables.transaction_match)if(m.match_type==="CARD_SETTLEMENT"){
+    const b=bank.get(m.bank_transaction_id),bill=tables.card_bill.find(x=>x._key===m.card_bill_id);assert(b&&bill&&b.trans_date===bill.payment_due_date&&b.amount===m.matched_amount&&bill.paid_amount===m.matched_amount,"card debit match "+m._key)
+  }
+  for(const user of out.profiles){
+    const bills=tables.card_bill.filter(b=>b.user_id===user.personaId);
+    assert(new Set(bills.map(b=>b.bill_month)).size===bills.length,"card billing month collision "+user.personaId);
+  }
+  for(const b of tables.card_bill)assert(b.period_start<=b.period_end&&b.period_end<b.payment_due_date,"card period "+b._key);
+  for(const u of tables.card_usage)assert(u.approval_date<=target&&(!u.canceled_date||u.canceled_date<=target),"future card usage "+u._key);
+  assert(tables.finance_sync.every(s=>s.requested_at===asOf&&s.data_as_of===asOf&&s.range_start<=s.range_end&&s.range_end<=target),"finance sync exact source time");
+  assert(tables.loan_repayment_quote.every(q=>q.quote_as_of===asOf&&q.quote_valid_until===validUntil&&q.execution_date>=target&&day(q.execution_date)<next&&q.total_debit_amount===q.principal_amount+q.prepayment_fee_amount+q.settlement_interest_amount+q.other_settlement_amount),"quote validity and arithmetic");
+  const won=tables.savings_contract.find(c=>c._key==="P01-S-WON");
+  const wonPaid=sum(tables.savings_deposit.filter(d=>d.contract_id===won._key&&d.transaction_date.slice(0,7)===target.slice(0,7)),d=>d.amount);
+  const wonCapacity=won.monthly_deposit_limit-wonPaid;
+  const wonDays=day(won.maturity_date)-now;
+  const wonInterest200k=Number(200000n*32n*BigInt(wonDays)/(1000n*365n));
+  const free=tables.savings_contract.find(c=>c._key==="P01-S-FREE");
+  let weighted=0n;
+  for(const d of tables.savings_deposit.filter(d=>d.contract_id===free._key))weighted+=BigInt(d.amount)*BigInt(day(free.maturity_date)-day(d.transaction_date));
+  weighted+=300000n*BigInt(day(free.maturity_date)-processedSavings);
+  const freeBase=Number(weighted*25n/(1000n*365n)),freeWithBonus=Number(weighted*27n/(1000n*365n));
+  const report={date:target,sourceAsOf:asOf,nominalPaydayDay:nominal,salaryDates:boundaries.map(iso),nextPayday:iso(next),daysToNext:next-now,scheduled:{rent:iso(now+1),telecom:iso(now+2),variableForecast:iso(now+9),savingsNominal:iso(plannedSavings),savingsProcessing:iso(processedSavings),loan:iso(plannedLoan),cardNominal:iso(plannedCardNominal),cardProcessing:iso(plannedCard)},quote:{asOf,validUntil,immediateDate:target,waitDate:resetDate,days:reset-now,feeReferenceDate:originDate,feeTermEnd:feeEnd,immediateFeeKrw:fee,immediateDebitKrw:1000000+fee,waitingFeeKrw:0,waitingInterestKrw:waitingInterest,comparisonDifferenceKrw:fee-waitingInterest,waitingDebitKrw:1000000,waitingHalfDebitKrw:500000,p01OptionalBudgetKrw:1150000,immediateResidualKrw:1150000-1000000-fee,waitingResidualKrw:150000},saving:{wonMaturity:won.maturity_date,wonPaidCurrentMonthKrw:wonPaid,wonCapacityKrw:wonCapacity,wonDaysToMaturity:wonDays,wonAdditional200kGrossInterestKrw:wonInterest200k,freeMaturity:free.maturity_date,freePlannedInclusiveBaseGrossKrw:freeBase,freePlannedInclusiveBonusGrossKrw:freeWithBonus,freeConditionalBonusIncrementKrw:freeWithBonus-freeBase},people,replayCount,counts:{customerRows:Object.values(tables).reduce((n,r)=>n+r.length,0),financeSync:tables.finance_sync.length,quotes:tables.loan_repayment_quote.length},status:"STATIC_PASS_POSTGRES_HTTP_NOT_RUN",source:"SYNTHETIC_MOCK"};
+  // Rewrite only known fields on each INSERT in the already reviewed projection; preserve SQL guards and FK staging keys.
+  const split=s=>{const a=[];let start=0,depth=0,quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==="'"){if(quoted&&s[i+1]==="'"){i++;continue}quoted=!quoted;continue}if(!quoted){if(c==="(")depth++;else if(c===")")depth--;else if(c===","&&depth===0){a.push(s.slice(start,i).trim());start=i+1}}}assert(!quoted&&depth===0,"SQL value parsing");a.push(s.slice(start).trim());return a};
+  const literal=v=>v===null?"NULL":typeof v==="boolean"?v?"TRUE":"FALSE":typeof v==="number"?String(v):typeof v==="object"?"'"+JSON.stringify(v).replaceAll("'","''")+"'::jsonb":"'"+v.replaceAll("'","''")+"'";
+  const lookup=new Map(), updates=new Set();
+  for(const [table,rows] of Object.entries(base.tables))for(const old of rows){
+    const row=tables[table].find(x=>x._key===old._key),changed=Object.keys(old).filter(k=>!eq(old[k],row[k]));
+    if(changed.length)lookup.set(table+":"+old._key,{old,row,changed});
+  }
+  let rewritten=0;
+  const rendered=sql.split("\n").map(line=>{
+    const m=line.match(/^WITH inserted AS \(INSERT INTO ([a-z_]+) \(([^)]+)\) VALUES \((.*)\) RETURNING id\) INSERT INTO payday_seed_ids SELECT '([^']+)', id FROM inserted;$/);
+    if(!m)return line;
+    const [,table,columns,values,key]=m;const item=lookup.get(table+":"+key);if(!item)return line;
+    const cols=columns.split(",").map(x=>x.trim()), vals=split(values);
+    assert(cols.length===vals.length,"SQL column count "+key);
+    for(const k of item.changed){const index=cols.indexOf(k);assert(index>=0,"projected SQL missing changed field "+key+"."+k);
+      const origVal=item.old[k], expectedLiteral=literal(origVal);
+      if(typeof origVal==="object"&&origVal!==null){const oldToken=vals[index];assert(oldToken.startsWith("'")&&oldToken.endsWith("'::jsonb"),"jsonb token "+key+"."+k);assert(eq(JSON.parse(oldToken.slice(1,-8).replaceAll("''","'")),origVal),"source JSON/SQL mismatch "+key+"."+k)}
+      else assert(vals[index]===expectedLiteral,"source SQL mismatch "+key+"."+k+": "+vals[index]+" != "+expectedLiteral);
+      vals[index]=literal(item.row[k]);rewritten++;
+    }
+    updates.add(table+":"+key);
+    return `WITH inserted AS (INSERT INTO ${table} (${columns}) VALUES (${vals.join(", ")}) RETURNING id) INSERT INTO payday_seed_ids SELECT '${key}', id FROM inserted;`;
+  }).join("\n");
+  assert(updates.size===lookup.size,"missing projected rows "+[...lookup.keys()].filter(k=>!updates.has(k)).slice(0,5).join(","));
+  assert(rendered.includes("current_database() <> 'payday_seed_review'")&&rendered.includes("Synthetic users already exist; no overwrite")&&rendered.includes("COMMIT;"),"review guard");
+  report.rewrittenRows=updates.size;report.rewrittenFields=rewritten;
+  return {seed:out,sql:`-- DATED SYNTHETIC REVIEW VARIANT ${target}; original fixture unchanged; isolated review only.\n`+rendered,report};
+}
+const [date,mode,dir,...rest]=process.argv.slice(2);
+if(!ALLOWED.includes(date)||rest.length||!["--check","--sql","--out"].includes(mode)||(mode==="--out"? !dir:dir!==undefined))throw Error("Usage: node scripts/project_demo_date_v21.mjs YYYY-MM-DD --check | --sql | --out NEW_DIRECTORY");
+const data=SOURCES.map((p,i)=>{const buf=fs.readFileSync(path.join(ROOT,p));const sha=crypto.createHash("sha1").update(Buffer.from("blob "+buf.length,"utf8")).update(Buffer.from([0])).update(buf).digest("hex");if(sha!==SHAS[i])throw Error("Source changed; review new baseline: "+p);return buf.toString("utf8");});
+// Only parse the actual HOLIDAYS Java text block, not dates in comments.
+const holidayBlock=data[4].match(/Set<LocalDate> HOLIDAYS\s*=\s*Arrays\.stream\(\(\s*"""([\s\S]*?)"""\)\.strip\(\)/);
+if(!holidayBlock)throw Error("Review PayrollCalendar HOLIDAYS format");
+const holidays=holidayBlock[1].trim().split(/\s+/);
+if(holidays.length===0||holidays.some(x=>!/^202[67]-\d{2}-\d{2}$/.test(x))||new Set(holidays).size!==holidays.length)throw Error("Invalid holiday list");
+const result=project(JSON.parse(data[0]),data[1],JSON.parse(data[2]),JSON.parse(data[3]),date,holidays);
+if(mode==="--sql")process.stdout.write(result.sql);
+else if(mode==="--check")console.log(JSON.stringify(result.report,null,2));
+else {fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,"customer_seed.json"),JSON.stringify(result.seed,null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"seed_customers.sql"),result.sql,{flag:"wx"});fs.writeFileSync(path.join(dir,"verification.json"),JSON.stringify(result.report,null,2)+"\n",{flag:"wx"});console.log(JSON.stringify(result.report,null,2));}

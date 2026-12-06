@@ -28,6 +28,25 @@ class SavingInvestmentCalculatorTest {
     private static long n(Map<?,?> m,String k){return ((Number)m.get(k)).longValue();}
     private static BigDecimal decimal(Map<?,?> m,String k){return new BigDecimal(m.get(k).toString());}
     @Test
+    @DisplayName("계약 만기 조건부 이자와 다음 급여일 공통 비교액을 분리한다")
+    void maturityEffectsUseActualTermNotCommonPayday() {
+        var today=LocalDate.of(2026,12,10);
+        var interest=calculator.interest(List.of(new SavingInvestmentCalculator.Deposit("proposed",today,200000L,false)),
+                today.plusDays(168),new BigDecimal("0.032"),365,true,null);
+        assertNotNull(interest);
+        assertEquals(2945L,interest.preTax()); // 날짜별 독립 파생 보고서의 20만원 예시
+        var distinct=V5SavingInvestmentAnalysis.maturityEffects(interest,168,29,List.of("ev-test"));
+        assertNull(distinct.comparableAmount());
+        assertEquals(1,distinct.effects().size());
+        var effect=distinct.effects().getFirst();
+        assertEquals(2945L,n(effect,"amount_krw"));
+        assertEquals(168L,n(effect,"comparison_end_day"));
+        assertEquals("PRE_TAX",effect.get("tax_basis"));
+        assertEquals("conditional",effect.get("certainty"));
+        assertEquals(2945L,V5SavingInvestmentAnalysis.maturityEffects(interest,168,168,List.of("ev-test")).comparableAmount());
+    }
+
+    @Test
     @DisplayName("최신 선택 급여의 저축·증권 후보 예산은 모든 필수 배정 이후의 한도만 사용한다")
     void optionalBudgetIncludesAllMandatoryReservations() {
         assertEquals(1150000L,V5SavingInvestmentAnalysis.boundedOptionalBudget(1650000L,1150000L,true));
