@@ -374,7 +374,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("review", "dev"), required=True)
     parser.add_argument("--action", choices=("inventory", "inspect", "check", "constraints", "seed", "verify"), required=True)
-    parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),\n                        help="별도 합성 시연 초기 적재용 날짜; 기존 데이터 덮어쓰기 금지")
+    parser.add_argument("--demo-date", choices=("2026-12-07", "2026-12-08", "2026-12-10"),
+                        help="별도 합성 시연 초기 적재용 날짜; 기존 데이터 덮어쓰기 금지")
     args = parser.parse_args()
     op = args.action
     if args.demo_date and op not in ("seed", "verify"):
