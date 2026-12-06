@@ -1,6 +1,6 @@
 # #70 DEV DB 적용·백업·복구 운영 가이드
 
-> 2026-12-07 준비 기준: develop `e274b9bffb363d99baef8c8bf5a7d0a53e8ca3cc`. 서버 중지 상태에서 문서·격리 검증만 완료. 실제 DEV 접속, 변경, 배포, 실제 모델 호출은 미수행. 기존 합성 DEV wlp 사용에 대한 인프라 동의와 데이터 교체 승인은 별개다. 공유 DB 전체 초기화 금지 원칙을 우회하지 않는다.
+> 2026-12-07 준비 기준: #131/#133 병합 develop `9b30b27456e83ad7b5b4494a44af22ee388ebe5a`. 12/07 서버 중지·12/08 가동 예정(담당자 전달). 문서·격리 검증만 완료하며 최종 배포 SHA는 #129 병합 및 추가 변경 여부 확인 후 다시 확정한다. 실제 DEV 접속, 변경, 배포, 실제 모델 호출은 미수행. 기존 합성 DEV wlp 사용에 대한 인프라 동의와 데이터 교체 승인은 별개다. 공유 DB 전체 초기화 금지 원칙을 우회하지 않는다.
 
 ## 1. 실행 판단 및 담당
 
@@ -17,7 +17,9 @@
 
 ## 2. 날짜별 초기 archive와 검증 자료
 
-기준: [develop CI](https://github.com/won-payday/backend/actions/runs/47672739978), [동일 SHA 수동 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154). 다음 archive는 비활성 초기 합성 데이터(24 상품 + 527 고객 관련 행 = 551행), 실제 사용 이력이 아님. GitHub artifact 만료 전에 승인된 안전한 위치에 보존한다.
+### 이전 검증 이력 (최종 배포용 아님)
+
+기준: develop e274b9b의 [CI](https://github.com/won-payday/backend/actions/runs/47672739978), [동일 SHA 수동 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154). 다음 archive는 과거의 표준 비활성 초기 합성 데이터(24 상품 + 527 고객 관련 행 = 551행), 실제 사용 이력이 아님. #131/#133 병합 이전 자료이므로 12/08 최종 배포용으로 그대로 사용하지 않는다. GitHub artifact 만료 전에 승인된 안전한 위치에 보존한다.
 
 | 날짜(KST) | artifact | 용도 |
 | --- | --- | --- |
@@ -27,10 +29,20 @@
 | 12/09 | [15997467311](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15997467311) | 당일 초기 |
 | 12/10 | [15996898792](https://github.com/won-payday/backend/actions/runs/47672906154/artifacts/15996898792) | 당일 초기 |
 
-- 배포 SHA가 바뀌면 문서만 변경된 커밋도 동일 SHA 기준 자료를 다시 확정한다. 워크플로를 develop에서 수동 실행 후 5일 모두 성공/해당 SHA인지 확인. PR 후보 archive나 이전 날짜의 사용 이력을 초기 자료로 사용하지 않는다. PR 머지가 Jenkins 자동 배포를 유발할 수 있어 먼저 인프라와 배포 보류를 조율한다.
+### 최종 배포 자료 선정 및 확보 (12/08 우선)
+
+| 초기 자료 종류 | 수동 workflow (develop) | archive (12/08) | 초기 상태/용도 |
+| --- | --- | --- | --- |
+| 표준 | [Demo date seed verification](https://github.com/won-payday/backend/actions/workflows/demo-date-review.yml) | `payday-demo-2026-12-08` | 551행, 은행 거래 106건, 당일 급여 5건. P01 기존 급여 수동 배분; P02 신규 입금 전 시연 불가 |
+| P02 입금 전 전용 | [Pre-credit payroll demo verification](https://github.com/won-payday/backend/actions/workflows/pre-credit-review.yml) | `payday-pre-credit-p02-2026-12-08` | 550행(24+526), 은행 거래 105건, 당일 급여 4건. P01 기존 급여는 그대로, P02만 미입금 상태. 두 흐름을 같은 자료로 시연하는 후보 |
+
+- 추천: 두 시나리오를 모두 촬영하기로 확정하면 P02 입금 전 전용 자료 하나를 사용한다. P02 입금 전 잔액/출금가능액 4,700,000원, 은행 거래 증빙 BANK-004 21건, 과거 급여 3건. 최초 설정 뒤 신규 2,800,000원 입금하면 7,500,000원/22건/전체 은행 거래 106건. P01(기존 월급 3,200,000원)은 그대로 유지. P03은 일반화 격리 검증 사례이며 DEV artifact가 아니다. [전용 자료 계약](../../../seed/v2.1/demo-date/PRE_CREDIT_P02.md) 참고. 표준 자료는 대체 촬영 후보이며 같은 자료에 모의 신규 입금을 다시 주입하지 않는다.
+- 배포 SHA가 바뀌면 문서만 변경된 커밋도 같은 SHA 기준 자료를 다시 확정한다. #129 병합 및 추가 변경 여부를 확인하고 Jenkins 자동 배포 보류를 인프라와 조율한 뒤 최종 develop SHA/digest를 기록한다. GitHub Actions에서 위 두 workflow의 Run workflow → develop을 각각 실행하여 동일 SHA인지 확인한다. 표준 5/5, 입금 전 5/5(P02 4일 + P03 1일) 성공 및 표준 5개/전용 P02 4개 artifact 생성 확인. PR 후보 archive나 이전 날짜 자료를 최종 배포용으로 사용하지 않는다. 중간 develop 변경 시 두 실행의 SHA를 혼합하지 않는다.
+- 전용 archive 내부 `COMMIT_SHA`의 tested_commit/pr_head는 수동 develop 실행 SHA와 같아야 하며 variant=pre-credit-p02여야 한다. `SHA256SUMS`는 dump뿐 아니라 `pending_deposit.json`도 포함한다. 해당 JSON을 배포 SHA의 `src/main/resources/mock/payroll/pending-deposits.json`에서 persona=P02/date=2026-12-08/defaultForDate=true인 정확히 한 항목과 구조·값 전체 대조한다. depositRef, 날짜, 원천 기준시각, 계좌, 금액, 잔액, 거래/증빙 참조가 다르면 중단. 12/08 전용과 표준을 동일 이름으로 바꾸거나 혼합하지 않는다.
+- 최종 배포 전 동일 SHA의 12/08 전용 ZIP/dump/manifest/TOC를 확보하고, 별도 빈 격리 PostgreSQL 17에 복원해 `python scripts/dev_seed_v21.py --mode review --action check`, `python scripts/dev_seed_v21.py --mode review --action verify --demo-date 2026-12-08 --pre-credit-p02`, `python scripts/verify_demo_date_finance.py 2026-12-08`을 해당 승인된 격리 접속에서 실행한다. 표준 verify(전용 옵션 생략)는 실패해야 정상이다. 표준 archive를 선택한 경우 같은 날짜 표준 verify만 사용. 실제 DEV 적용 승인과 무관한 초기 자료 검증이다.
 - GitHub artifact digest와 ZIP SHA-256, 압축 해제된 `COMMIT_SHA`의 tested_commit/pr_head, `SHA256SUMS`의 dump SHA-256 및 `pg_restore --list` TOC를 대조한다. `Get-FileHash -Algorithm SHA256 <file>`(PowerShell), `sha256sum <file>` 및 압축 해제 경로에서 `sha256sum -c SHA256SUMS`(Linux). 불일치 시 중단.
 - 초기 금융 원천 78행은 해당 날짜 KST 06:00 동일 기준, 견적은 23:59:59부터 만료. 서버 시계를 바꾸지 않는다. 12/06은 실호출 금지. 12/07~10도 당일만 실제 시연. 11/25 원본과 독립 fixture는 별도 보존.
-- #118 모의 실행 뒤 finance_sync 시각·행 수와 거래/잔액/계획/승인/실행은 고객별로 달라질 수 있다. 사용 이력 archive에는 초기 verify/초기 78행 동일 시각 검사를 적용하지 않는다. 이전 토큰·원천 버전과 호환되는 WAS를 확인한다. #67 동일 날짜 지정 고객 반복 시연은 별도이며 전체 DB 날짜 전환으로 대체하지 않는다.
+- #118 모의 실행 또는 #133 모의 신규 급여 입금 뒤 finance_sync 시각·행 수와 거래/잔액/계획/승인/실행은 고객별로 달라질 수 있다. 사용 이력 archive에는 초기 verify/초기 78행 동일 시각 검사를 적용하지 않는다. 이전 토큰·원천 버전과 호환되는 WAS를 확인한다. #67 동일 날짜 지정 고객 반복 시연은 별도이며 전체 DB 날짜 전환으로 대체하지 않는다.
 
 ## 3. 서버 가동 후 읽기 전용 조사
 
@@ -109,21 +121,28 @@ $env:PAYDAY_DEV_DDL_CONFIRM = "APPROVED:$env:PAYDAY_DEV_SEED_CONFIRM"
 $env:PAYDAY_DEMO_SEED_DATE_CONFIRM = '<approved-YYYY-MM-DD>'
 python scripts/dev_seed_v21.py --mode dev --action check
 # 오류·traceback 없는 exit 0일 때만 다음 단계
+# 아래 두 가지 자료 중 실제 승인한 하나만 선택한다.
+# 표준:
 python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM
+# P02 입금 전 전용 (표준 verify 대신):
+# $env:PAYDAY_DEMO_PRE_CREDIT_CONFIRM = "P02:$env:PAYDAY_DEMO_SEED_DATE_CONFIRM"
+# python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02
 ```
 
-초기 기대값: 39테이블/641컬럼, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 승인된 비밀관리 경로에서 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입. `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`은 최초 1회, 내부 고객 ID 유지, 5개 계정 원자 활성화(PAYDAY/PAYDAY02~05). 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
+초기 기대값: 두 자료 모두 39테이블/641컬럼, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. 표준 은행 거래 106건/당일 급여 5건(12/06은 12/04 보정 입금), 전용 105건/당일 급여 4건(P02만 미입금). 잘못된 variant의 verify가 실패한다고 DB 오류로 판단하거나 조건을 완화하지 않는다. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 승인된 비밀관리 경로에서 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입. 표준은 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`, P02 입금 전 전용은 같은 날짜·전용 확인값을 유지하고 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02`를 사용한다. 실제 선택한 자료에 맞는 명령 하나만 최초 1회 실행하여 내부 고객 ID 유지 및 5개 계정 원자 활성화(PAYDAY/PAYDAY02~05). 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
 
 ## 7. 스모크 및 실패 대응
 
-- Infra는 승인된 digest의 WAS를 기동하고 health, 스키마 validate, DB 연결/권한, JWT/약관/모의 금융 조회 설정 및 Gemini provider의 실제 주입을 확인한다. 실제 모델 사용은 #120 승인 범위 내, 키/원문 로그 금지. 모델 비용을 health 호출에 포함하지 않는다.
+- Infra는 승인된 digest의 WAS를 기동하고 health, 스키마 validate, DB 연결/권한, JWT/약관/모의 금융 조회 설정 및 Gemini provider의 실제 주입을 확인한다. 이미 실행 중인 WAS의 환경 변경에는 승인된 컨테이너 재생성, 미기동이면 최초 기동 절차를 사용한다. 실제 모델 사용은 #120 승인 범위 내, [DEV AI 배포 전 확인표](../../../ai/DEV_AI_PREFLIGHT.md)를 따른다. 키/원문 로그 금지. 모델 비용을 health 호출에 포함하지 않는다.
+- 신규 입금 촬영 시에만 won-payday/infra#27의 전용 토큰/기능 활성화/관리자 경로 제한 검증을 선행한다. P01 기존 급여 수동 배분을 먼저 확인하고, P02는 과거 급여를 적용하지 않은 상태에서 최초 설정 및 API-24 대기(currentSalaryId=null, availableSalaryId 존재)를 확인한다. 승인된 운영자만 당일 06:00 이후 `POST /api/v1/internal/demo-payroll-deposits`에 12/08 실제 날짜를 전달한다. 반환 MATCHED/신규 salaryId/280만원 및 최초 입금 시각, API-24 자동 배너, API-13 한도·이후 배분, 재요청 중복 방지를 확인한다. 고객 브라우저에서 내부 API 또는 키를 사용하지 않는다. 이후 초기 verify 재실행 금지. 촬영 종료 후 기능 OFF·키 폐기 및 접근 차단 확인. 반복 신규 입금 재연을 위해 같은 고객 거래/시각을 임의 변경하지 않는다.
 - 당일 06:00 KST 이후 로그인, 세 기관 동의/조회, 급여·생활비 계좌 설정, 선택 원금, 분석/후보, 선택/수정, 최종 적용(KEEP), 승인/모의 실행 및 조회·캘린더/대시보드를 BE/FE 함께 확인. 실제 금융 거래 아님. 실패/미확인 조건을 우회하지 않는다. 사용자 승인 없는 모의 실행·교체 금지. 이전 JWT 및 만료 견적이 거절되는지 별도 검증.
 - 실패하면 서비스 쓰기/배포 재개 금지. 트랜잭션 중 오류는 롤백/실제 상태 확인; 커밋 여부가 불명확하면 재실행 금지. 커밋 후 오류는 보존된 직전 archive 및 호환 digest로 별도 승인 복구(이력 보존, 격리 시험·권한 검증, 재개 승인). 신규 KEEP 행/고객별 source 시각이 있는 DB에 구버전·구 CHECK를 강제 적용하지 않는다.
 - 날짜 교체 전 매회 실제 사용 이력 백업·격리 복원·교체 승인 반복. 시연 종료 시 계정 폐기 및 접근 제한·기존 토큰 차단을 확인한다. #70은 실제 승인/적용/통합 검증까지 완료해야 종료한다.
 
 ## 8. 확인된 격리 증거 (실제 DEV 적용 아님)
 
-- 최종 e274b9b 날짜별 CI 5/5: Hibernate 생성, 제약 보완/원자 적재, 중복 적재 거절, 독립 산술, HTTP/Java 회귀, archive 복원/활성화 가드. 실제 Gemini/FE/운영 권한은 이 CI로 증명하지 않음.
+- 이전 e274b9b 날짜별 CI 5/5: Hibernate 생성, 제약 보완/원자 적재, 중복 적재 거절, 독립 산술, HTTP/Java 회귀, archive 복원/활성화 가드. 실제 Gemini/FE/운영 권한은 이 CI로 증명하지 않음.
 - 12/07 담당자 Windows 로그: PostgreSQL 17.12 클라이언트 + 별도 postgres:17 컨테이너, archive SHA/commit/TOC/원자 복원 성공. 39/641/5/78 및 기준시각 일치, check/verify exit 0(초기 UnicodeDecodeError는 UTF-8 환경 설정 후 오류 없는 재실행으로 해결). 독립 산술 4916/863/2945/48842/52749원 일치(적금은 산술값).
 - 읽기 전용 SQL 3종 정상 실행 및 별도 신규 로컬 DB에 full custom dump(owner/ACL 생략 없음) 복원, fingerprint 전후 6/6 일치. 이 증거는 담당자 제공 로그이며 이전 fingerprint 형식, 초기 합성 DB와 postgres 역할에 한정한다. 리뷰 후 논리 컬럼 순번 형식으로 원본/복원본을 다시 생성해야 한다. 실제 사용 이력/운영 권한·DB 전역 설정은 미확인. 새 PostgreSQL 17 CI의 삭제 컬럼/읽기 전용/논리 순서 회귀는 별도 실행 결과로 판단한다.
+- #129 이전 1b25154의 [JPA PostgreSQL 격리 복원 회귀](https://github.com/won-payday/backend/actions/runs/47680721209/job/146180875556) 및 전체 CI 통과 확인. #133 최종 PR head 6243331의 [신규 입금 전용 CI 5/5](https://github.com/won-payday/backend/actions/runs/47683501814), [표준 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47683501822) 및 기타 검사 성공 확인. #133 병합 develop 9b30b27의 [push CI](https://github.com/won-payday/backend/actions/runs/47683824568) 성공. 서로 다른 head의 archive를 최종 배포 근거로 섞지 않는다. #129 정합화 후 최신 CI 및 실제 최종 배포 SHA 기준 두 수동 workflow 실행은 별도.
 - 로컬 Gradle 전체 테스트를 이번 문서 작업에서 새로 실행하지 않았다. 기존 final SHA CI와 담당자 로그를 구분하며 이 PR의 CI/리뷰는 별도로 확인한다. 실제 서버가 중지되어 읽기 전용 조사도 아직 못 했으므로 적용 명령과 권한은 서버 가동 후 확정.

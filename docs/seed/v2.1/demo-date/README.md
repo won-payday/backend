@@ -93,6 +93,16 @@ node scripts/project_demo_date_v21.mjs 2026-12-10 --out /tmp/payday-demo-2026121
 
 P01 12/06 / 12/09의 WON 20만원 세전 근사 이자 2,910원(166일) / 2,945원(168일), 자유적금 예정 납입 포함 기본 48,698원 / 48,780원, 우대 조건부 52,594원 / 52,683원. 기존 12/07·08·10 결과와 11/25 원본은 변경하지 않는다. 생성기 및 별도 산술 검산 결과이며 실제 PostgreSQL/HTTP/backup restore/CI와 모델·DEV·FE 검증은 별도 필요하다. 12/06 날짜는 KST 23:59:59 견적 만료 이후 당일 실호출에 사용할 수 없다.
 
+## 신규 급여 자동 배너 전용 자료 (#132)
+
+[별도 P02 입금 전 시연](PRE_CREDIT_P02.md)은 표준 날짜별 자료와 구분한다. 기존 날짜별 독립 검산은 그대로 유지. 전용 12/07~10 artifact는 초기 원장 및 실제 DB 시각으로 입금하는 운영자 경로를 검증한 CI에서만 생성한다. 실제 DEV 적용 및 활성화는 #70 승인과 FE 담당자 협의 후 진행한다.
+
+입금 예정 참조는 승인 합성 manifest(`src/main/resources/mock/payroll/pending-deposits.json`)에 두고 생성 시 원본과 대조한다. P02 표준 시연 전용 자료 외 P03은 일반화 검증용 CI에서만 별도 복원해 실행하며 DEV용 artifact를 생성하지 않는다.
+
 ### 12/07 최종 검증 및 운영 연결 (#70)
 
 #126/#127/#128 머지 후 develop e274b9b [날짜별 CI 5/5](https://github.com/won-payday/backend/actions/runs/47672906154), 12/07 담당자 Windows 격리 복원·초기 verify·독립 금융 산술·운영 SQL 3종 및 별도 백업 복원 fingerprint 일치. 실제 서버는 중지 상태로 미조사/미변경. [#70 운영 가이드](../../../erd/v2.1/dev-apply/README.md)를 실제 적용 전 우선 확인한다. 실제 배포 SHA가 변경되면 해당 SHA로 archive를 재확정한다.
+
+### 12/08 적용 준비: 표준/입금 전 전용 자료 구분
+
+#131 및 #133 병합으로 신규 급여 자동 배너와 기존 미배분 급여 수동 진입을 구분한다. 서버는 12/07 중지 상태이며 12/08 가동 예정(담당자 전달). 실제 배포 SHA가 확정되면 develop의 `Demo date seed verification` 및 `Pre-credit payroll demo verification`을 각각 수동 실행한다. 기존 월급과 신규 입금 두 흐름의 촬영 후보는 같은 12/08 P02 입금 전 전용 archive(P01 그대로 보존)이다. 표준 자료를 사용하면 신규 입금은 이미 존재하므로 다시 주입할 수 없다. 초기 verify/계정 활성화 모두 전용 `--pre-credit-p02` 및 `PAYDAY_DEMO_PRE_CREDIT_CONFIRM=P02:2026-12-08`을 같은 날짜에 사용한다. 표준 자료와 전용 자료를 혼용하지 않는다. 실제 데이터 교체, 운영자 기능 활성화, Gemini 및 FE 검증은 별도 확인·승인 대상이다. [#70 운영 가이드](../../../erd/v2.1/dev-apply/README.md) 및 [전용 가이드](PRE_CREDIT_P02.md), won-payday/infra#27 참고.

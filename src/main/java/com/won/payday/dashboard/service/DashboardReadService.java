@@ -21,6 +21,7 @@ import com.won.payday.global.domain.WonAmount;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
@@ -82,6 +83,7 @@ public class DashboardReadService {
     private final AllocationExecutionRepository executions;
     private final PaydayUserRepository users;
     private final AppliedPlanReadService appliedPlans;
+    private final SetupReceipts setupReceipts;
 
     private record Snapshot(VerifiedSync proof, LocalDate asOfDay, List<BankTransaction> bank,
                             Map<Long, Decision> decisions, Map<Long, Decision> cardDecisions, PaydaySetting setting,
@@ -91,7 +93,11 @@ public class DashboardReadService {
     public Home home(long owner) {
         var s = snapshot(owner);
         var applied = plans.findAllOwnedByUserId(owner);
-        String currentSalaryId = latestUnapplied(s.salaries(), applied);
+        var firstCompleted = setupReceipts.firstCompletedAt(owner);
+        String availableSalaryId = firstCompleted == null ? null : latestUnapplied(s.salaries(), applied);
+        String currentSalaryId = availableSalaryId != null
+                && SetupReceipts.isNewSalary(s.salaries().getFirst().getTransAt(), firstCompleted)
+                ? availableSalaryId : null;
         var pending = appliedPlans.pending(owner, applied);
         // 지난 회차의 미실행 항목은 유지하되 생활비 막대는 현재 확인 급여의 적용안 하나만 사용한다.
         var living = LivingBudgetProjection.Amounts.unknown();
@@ -112,7 +118,7 @@ public class DashboardReadService {
         }
         recheck(owner, s.proof());
         return new Home(!applied.isEmpty(), living.reserved(), living.remaining(), living.spent(), pending,
-                currentSalaryId, s.proof().sourceAsOf());
+                currentSalaryId, availableSalaryId, s.proof().sourceAsOf());
     }
 
     @Transactional

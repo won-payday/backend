@@ -38,6 +38,7 @@ public class PayrollEventService implements PayrollEvents {
     private final SalaryPrincipalService salaries;
     private final PaydayNotificationRepository notifications;
     private final Clock clock;
+    private final SetupReceipts setupReceipts;
 
     private record Assessment(Match match, String salaryId, Long owner, Long transactionId, boolean notifyAllowed) {
         static Assessment withoutMatch(Match match) {
@@ -95,7 +96,8 @@ public class PayrollEventService implements PayrollEvents {
                 || !salaries.isVerifiedSalary(owner, txn.getId()))
             return Assessment.withoutMatch(Match.UNCONFIRMED);
         return new Assessment(Match.MATCHED, txn.getSourceRowKey(), owner, txn.getId(),
-                Boolean.TRUE.equals(setting.getSalaryNotificationEnabled()));
+                Boolean.TRUE.equals(setting.getSalaryNotificationEnabled())
+                        && SetupReceipts.isNewSalary(txn.getTransAt(), setupReceipts.firstCompletedAt(owner)));
     }
 
     private static boolean matchesPayday(LocalDate day, PaydaySetting setting) {

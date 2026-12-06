@@ -7,7 +7,7 @@ const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
 const SHAS=["76841aa5486ca52cacceb82d416ae42756780a1c","2e9890913e910c9366e4b88faf91860684580f2f","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
 const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
-function project(base, sql, expected, proposed, target, holidayList) {
+function project(base, sql, expected, proposed, target, holidayList, preCredit) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
   const day=s=>Math.floor(Date.parse(s.slice(0,10)+"T00:00:00Z")/86400000);
   const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
@@ -197,16 +197,55 @@ function project(base, sql, expected, proposed, target, holidayList) {
   // Rewrite only known fields on each INSERT in the already reviewed projection; preserve SQL guards and FK staging keys.
   const split=s=>{const a=[];let start=0,depth=0,quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==="'"){if(quoted&&s[i+1]==="'"){i++;continue}quoted=!quoted;continue}if(!quoted){if(c==="(")depth++;else if(c===")")depth--;else if(c===","&&depth===0){a.push(s.slice(start,i).trim());start=i+1}}}assert(!quoted&&depth===0,"SQL value parsing");a.push(s.slice(start).trim());return a};
   const literal=v=>v===null?"NULL":typeof v==="boolean"?v?"TRUE":"FALSE":typeof v==="number"?String(v):typeof v==="object"?"'"+JSON.stringify(v).replaceAll("'","''")+"'::jsonb":"'"+v.replaceAll("'","''")+"'";
+  const omitted=new Set();
+  if(preCredit){
+    assert(credited===now,"pre-credit rehearsal requires an actual weekday payday");
+    const profile=out.profiles.find(p=>p.personaId===preCredit.persona);
+    assert(profile&&profile.source==="SYNTHETIC_MOCK","pre-credit persona not found");
+    const tx=tables.bank_transaction.find(t=>t._key===profile.salaryTransactionId);
+    const acct=tables.bank_account.find(t=>t._key===profile.salaryAccountId);
+    const source=sync.get(tx.sync_id);
+    const prior=tables.bank_transaction.filter(t=>t.account_id===acct._key&&t._key!==tx._key);
+    const exp=expected.personas.find(x=>x.id===profile.personaId);
+    const before=acct.balance-tx.amount,withdrawable=acct.withdrawable_amount-tx.amount;
+    assert(tx.category==="SALARY"&&tx.direction==="IN"&&tx.amount===exp.salary
+      &&tx.trans_date===target&&acct.user_id===profile.personaId&&before===exp.opening
+      &&before>=0&&withdrawable>=0&&prior.every(t=>t.trans_date<target)&&prior.at(-1).balance_after===before
+      &&source.user_id===profile.personaId&&source.endpoint_code==="BANK-004"&&source.source_system==="MOCK_MYDATA"
+      &&source.result_count>0&&tx.memo_masked.startsWith("급여: "),"pre-credit source mismatch");
+    const salaries=prior.filter(t=>t.category==="SALARY").sort((a,b)=>a.trans_date.localeCompare(b.trans_date));
+    assert(salaries.length>=3&&salaries.every(t=>t.counterparty_token===tx.counterparty_token),"pre-credit salary history");
+    const derived={depositRef:"demo-payroll-"+profile.personaId+"-"+target,date:target,defaultForDate:preCredit.defaultForDate,
+      persona:profile.personaId,accountRef:acct.source_account_key,company:tx.memo_masked.slice("급여: ".length),
+      companyToken:tx.counterparty_token,withheldRef:tx.source_row_key,sourceScope:source.scope_key,sourceAsOf:asOf,
+      amountKrw:tx.amount,beforeBalanceKrw:before,beforeWithdrawableKrw:withdrawable,beforeSourceCount:source.result_count-1,
+      priorSalaryRefs:salaries.map(t=>t.source_row_key).sort()};
+    assert(eq(derived,preCredit),"approved pending deposit manifest differs from projected source");
+    assert(Object.entries(tables).every(([name,rows])=>name==="bank_transaction"||rows.every(r=>!Object.values(r).includes(tx._key))),"withheld salary has references");
+    omitted.add("bank_transaction:"+tx._key);
+    tables.bank_transaction=tables.bank_transaction.filter(t=>t._key!==tx._key);
+    acct.balance=before;acct.withdrawable_amount=withdrawable;source.result_count--;
+    const last=salaries.at(-1);
+    profile.salaryTransactionId=last._key;profile.salaryDate=last.trans_date;profile.nextPayday=target;
+    out.metadata.datasetVersion+="-pre-credit-"+profile.personaId.toLowerCase();
+    out.metadata.validationStatus="PRE_CREDIT_STATIC_ONLY";
+    out.metadata.preCredit=derived;
+    report.preCredit=derived;report.counts.customerRows--;report.replayCount--;
+    report.status="PRE_CREDIT_STATIC_ONLY";
+  }
   const lookup=new Map(), updates=new Set();
   for(const [table,rows] of Object.entries(base.tables))for(const old of rows){
+    if(omitted.has(table+":"+old._key))continue;
     const row=tables[table].find(x=>x._key===old._key),changed=Object.keys(old).filter(k=>!eq(old[k],row[k]));
     if(changed.length)lookup.set(table+":"+old._key,{old,row,changed});
   }
-  let rewritten=0;
-  const rendered=sql.split("\n").map(line=>{
+  let rewritten=0, skipped=0;
+  let rendered=sql.split("\n").map(line=>{
     const m=line.match(/^WITH inserted AS \(INSERT INTO ([a-z_]+) \(([^)]+)\) VALUES \((.*)\) RETURNING id\) INSERT INTO payday_seed_ids SELECT '([^']+)', id FROM inserted;$/);
     if(!m)return line;
-    const [,table,columns,values,key]=m;const item=lookup.get(table+":"+key);if(!item)return line;
+    const [,table,columns,values,key]=m;
+    if(omitted.has(table+":"+key)){skipped++;return "-- pre-credit: approved scheduled salary not yet posted";}
+    const item=lookup.get(table+":"+key);if(!item)return line;
     const cols=columns.split(",").map(x=>x.trim()), vals=split(values);
     assert(cols.length===vals.length,"SQL column count "+key);
     for(const k of item.changed){const index=cols.indexOf(k);assert(index>=0,"projected SQL missing changed field "+key+"."+k);
@@ -218,12 +257,22 @@ function project(base, sql, expected, proposed, target, holidayList) {
     updates.add(table+":"+key);
     return `WITH inserted AS (INSERT INTO ${table} (${columns}) VALUES (${vals.join(", ")}) RETURNING id) INSERT INTO payday_seed_ids SELECT '${key}', id FROM inserted;`;
   }).join("\n");
+  assert(skipped===omitted.size,"withheld INSERT count");
+  if(preCredit){
+    const marker="(SELECT count(*) FROM payday_seed_ids) <> 537";
+    assert(rendered.split(marker).length===2,"pre-credit SQL count guard");
+    rendered=rendered.replace(marker,"(SELECT count(*) FROM payday_seed_ids) <> 536");
+  }
   assert(updates.size===lookup.size,"missing projected rows "+[...lookup.keys()].filter(k=>!updates.has(k)).slice(0,5).join(","));
   assert(rendered.includes("current_database() <> 'payday_seed_review'")&&rendered.includes("Synthetic users already exist; no overwrite")&&rendered.includes("COMMIT;"),"review guard");
   report.rewrittenRows=updates.size;report.rewrittenFields=rewritten;
   return {seed:out,sql:`-- DATED SYNTHETIC REVIEW VARIANT ${target}; original fixture unchanged; isolated review only.\n`+rendered,report};
 }
-const [date,mode,dir,...rest]=process.argv.slice(2);
+const args=process.argv.slice(2);
+let persona=null;
+if(args.at(-1)==="--pre-credit-p02"){persona="P02";args.pop();}
+else if(args.at(-2)==="--pre-credit-persona"){persona=args.pop();args.pop();}
+const [date,mode,dir,...rest]=args;
 if(!ALLOWED.includes(date)||rest.length||!["--check","--sql","--out"].includes(mode)||(mode==="--out"? !dir:dir!==undefined))throw Error("Usage: node scripts/project_demo_date_v21.mjs YYYY-MM-DD --check | --sql | --out NEW_DIRECTORY");
 const data=SOURCES.map((p,i)=>{const buf=fs.readFileSync(path.join(ROOT,p));const sha=crypto.createHash("sha1").update(Buffer.from("blob "+buf.length,"utf8")).update(Buffer.from([0])).update(buf).digest("hex");if(sha!==SHAS[i])throw Error("Source changed; review new baseline: "+p);return buf.toString("utf8");});
 // Only parse the actual HOLIDAYS Java text block, not dates in comments.
@@ -231,7 +280,11 @@ const holidayBlock=data[4].match(/Set<LocalDate> HOLIDAYS\s*=\s*Arrays\.stream\(
 if(!holidayBlock)throw Error("Review PayrollCalendar HOLIDAYS format");
 const holidays=holidayBlock[1].trim().split(/\s+/);
 if(holidays.length===0||holidays.some(x=>!/^202[67]-\d{2}-\d{2}$/.test(x))||new Set(holidays).size!==holidays.length)throw Error("Invalid holiday list");
-const result=project(JSON.parse(data[0]),data[1],JSON.parse(data[2]),JSON.parse(data[3]),date,holidays);
+const manifest=JSON.parse(fs.readFileSync(path.join(ROOT,"src/main/resources/mock/payroll/pending-deposits.json"),"utf8"));
+if(manifest.version!==1||!Array.isArray(manifest.deposits))throw Error("Invalid pending deposit manifest");
+const selected=manifest.deposits.filter(d=>d.persona===persona&&d.date===date);
+if(persona&&selected.length!==1)throw Error("No uniquely approved pending deposit for requested variant");
+const result=project(JSON.parse(data[0]),data[1],JSON.parse(data[2]),JSON.parse(data[3]),date,holidays,persona?selected[0]:null);
 if(mode==="--sql")process.stdout.write(result.sql);
 else if(mode==="--check")console.log(JSON.stringify(result.report,null,2));
-else {fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,"customer_seed.json"),JSON.stringify(result.seed,null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"seed_customers.sql"),result.sql,{flag:"wx"});fs.writeFileSync(path.join(dir,"verification.json"),JSON.stringify(result.report,null,2)+"\n",{flag:"wx"});console.log(JSON.stringify(result.report,null,2));}
+else {fs.mkdirSync(dir);if(persona)fs.writeFileSync(path.join(dir,"pending_deposit.json"),JSON.stringify(selected[0],null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"customer_seed.json"),JSON.stringify(result.seed,null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"seed_customers.sql"),result.sql,{flag:"wx"});fs.writeFileSync(path.join(dir,"verification.json"),JSON.stringify(result.report,null,2)+"\n",{flag:"wx"});console.log(JSON.stringify(result.report,null,2));}

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.won.payday.member.repository.PaydayUserRepository;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,41 @@ class PayrollAuthenticationFilterTest {
                 (req, res) -> { throw new AssertionError("인증되지 않은 기관 요청이 도달했습니다."); });
         assertEquals(401, response.getStatus());
         assertTrue(response.getContentAsString().contains("COMMON_401"));
+    }
+
+    @Test
+    @DisplayName("급여 입금 운영 키와 기존 기관 이벤트 키의 권한을 분리한다")
+    void separatesDepositAndEventCredentials() throws Exception {
+        var jwt = mock(JwtTokenService.class);
+        var users = mock(PaydayUserRepository.class);
+        String bank = randomToken(), deposit = randomToken();
+        var filter = new JwtAuthenticationFilter(jwt,users,new SecurityErrorWriter(),bank,deposit);
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request("POST",SecurityConfig.DEMO_DEPOSIT_PATH,deposit),response,(req,res)->{
+            var roles=SecurityContextHolder.getContext().getAuthentication().getAuthorities();
+            assertEquals(1,roles.size());
+            assertEquals("ROLE_MOCK_PAYROLL_DEPOSIT",roles.iterator().next().getAuthority());
+        });
+        assertEquals(200,response.getStatus());
+        verifyNoInteractions(jwt,users);
+        SecurityContextHolder.clearContext();
+        for (var wrong : List.of(request("POST",SecurityConfig.DEMO_DEPOSIT_PATH,bank),
+                request("POST",SecurityConfig.PAYROLL_EVENT_PATH,deposit),
+                request("GET",SecurityConfig.DEMO_DEPOSIT_PATH,deposit))) {
+            var rejected=new MockHttpServletResponse();
+            filter.doFilter(wrong,rejected,(req,res)->{throw new AssertionError("잘못된 권한으로 진입");});
+            assertEquals(401,rejected.getStatus());
+        }
+        var duplicate=new JwtAuthenticationFilter(jwt,users,new SecurityErrorWriter(),bank,bank);
+        var rejected=new MockHttpServletResponse();
+        duplicate.doFilter(request("POST",SecurityConfig.DEMO_DEPOSIT_PATH,bank),rejected,
+                (req,res)->{throw new AssertionError("동일 키로 입금 권한 부여");});
+        assertEquals(401,rejected.getStatus());
+    }
+
+    private static String randomToken() {
+        byte[] key=new byte[32];new SecureRandom().nextBytes(key);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(key);
     }
 
     private static MockHttpServletRequest request(String method, String path, String token) {

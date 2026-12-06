@@ -199,7 +199,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         "payday",LocalDate.parse(day).getDayOfMonth(),"notifications",false,
                         "paydayShiftRule","PREVIOUS_BUSINESS_DAY"))),200);
         postData("/onboarding/complete","live-onboarding",Map.of(),200);
-        String salary=(String)getData("/dashboard").get("currentSalaryId");
+        var home=getData("/dashboard");
+        assertNull(home.get("currentSalaryId"));
+        String salary=(String)home.get("availableSalaryId");
         assertNotNull(salary);
         var salaryData=getData("/salaries/"+salary);
         assertEquals("2026-12-06".equals(day)?"2026-12-04":day,salaryData.get("creditedDate"));
