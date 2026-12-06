@@ -171,7 +171,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
             }
             try {
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
-                    request -> model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds()),
+                    model::invoke,
                     () -> {
                         // 병렬 PREPARE의 재호출과 조정 작업의 체크포인트가 같은 lease 갱신과 경쟁하지 않게 한다.
                         synchronized (current) {

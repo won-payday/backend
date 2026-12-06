@@ -65,7 +65,8 @@ class AnalysisCandidateVerifier {
         for (Rule rule : rules) {
             var source = rule.option();
             Long selected = rule.limits() == null ? Long.valueOf(0) : chosen.get(rule.limits().optionId());
-            require(!rule.required() || selected != null, "필수금 누락");
+            if (rule.required() && selected == null)
+                throw new V5WireGuard.PlanRejected(V5WireGuard.PlanRejected.Reason.REQUIRED_MISSING, "필수금 누락");
             if (selected == null) continue;
             String purpose = (String) source.get("purpose");
             var funding = rows(source.get("existing_funding"));

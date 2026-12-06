@@ -26,6 +26,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class V5ModelGateway {
     private static final Set<String> MEETING = Set.of("open", "challenge", "reply");
+    // 서버 고정 안내만 추가한다. 이전 모델 응답/실패한 항목/고객 원문은 재전송하지 않는다.
+    static final String PLAN_CORRECTION = """
+
+            [SERVER PREPARE 교정]
+            직전 PLAN은 서버의 옵션 또는 원금 검증을 통과하지 못했다.
+            현재 요청의 허용 options에서 항목마다 정확히 하나의 옵션을 식별하라.
+            category, account_ref, min/max/step, execution_day와 해당 옵션의 고유 evidence_ids를 다시 대조하라.
+            필수 배정, 고객 답변, 선택 원금 전액을 유지하고 중복·상호 배타 옵션은 제외하라.
+            기존 CALC/QUESTION/BLOCKED 계약과 모든 금융 제약은 그대로 적용한다.
+            """;
+
     private final V5PromptRegistry registry;
     private final V5JsonSchemaValidator schema;
     private final V5WireGuard guard;
@@ -54,8 +65,20 @@ public class V5ModelGateway {
         return registry.activationAllowed() && client.enabled();
     }
 
+    WireResult invoke(V5RequestAssembler.Request request) {
+        return invoke(request.key(),request.runId(),request.dataVersion(),request.payload(),
+                request.evidenceIds(),request.planCorrection());
+    }
+
     public WireResult invoke(String key, String runId, long dataVersion,
                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds) {
+        return invoke(key,runId,dataVersion,serverPayload,serverEvidenceIds,false);
+    }
+
+    private WireResult invoke(String key, String runId, long dataVersion,
+                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds, boolean planCorrection) {
+        if (planCorrection && !Set.of("pudding.prepare","wibee.prepare","dooji.prepare").contains(key))
+            throw new IllegalStateException("PREPARE 교정 범위 오류");
         registry.requireActivationAllowed();
         var entry = registry.loadForInspection(key);
         String[] parts = key.split("\\.");
@@ -87,6 +110,7 @@ public class V5ModelGateway {
         Object expectedSpeechId = payload.get("referenced_speech") instanceof Map<?,?> speech
                 ? speech.get("speech_id") : null;
         String userJson = schema.writeJson(request);
+        String systemPrompt = planCorrection ? entry.prompt()+PLAN_CORRECTION : entry.prompt();
 
         // 응답 형식 오류나 공급자 호출 실패만 한 번 재시도한다.
         // 요청 자체 오류, 비활성 상태, BLOCKED 응답은 재시도하지 않는다.
@@ -94,7 +118,7 @@ public class V5ModelGateway {
         for (int attempt = 0; attempt < 2; attempt++) {
             LlmResult result;
             try {
-                result = client.generate(entry.prompt(), userJson);
+                result = client.generate(systemPrompt, userJson);
                 if (result == null || result.content() == null || result.content().isBlank()) {
                     throw new BusinessException(ErrorCode.AI_EMPTY_RESPONSE);
                 }

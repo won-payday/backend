@@ -251,7 +251,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 lease.set(renewed);
                 try {
                     var result=workflow.run(input,loaded.syncId(),work.meeting(),
-                            req->gateway.invoke(req.key(),req.runId(),req.dataVersion(),req.payload(),req.evidenceIds()),
+                            gateway::invoke,
                             ()->{},draft->lease.set(java.util.Objects.requireNonNull(
                                     store.checkpoint(lease.get(),loaded.aliases(),draft))));
                     assertTrue(priorityAnswered,"P01 공통 질문 누락");
