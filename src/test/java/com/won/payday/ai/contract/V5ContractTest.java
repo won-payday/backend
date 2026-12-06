@@ -6,6 +6,7 @@ import java.util.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class V5ContractTest {
     private final V5JsonSchemaValidator schema = new V5JsonSchemaValidator();
@@ -133,8 +134,8 @@ class V5ContractTest {
         assertThrows(BusinessException.class, () -> guard.validateMeetingState(state));
     }
 
-    @Test @DisplayName("발언 예시 9개와 오류 4개를 검증하고 활성화 금지를 검사한다")
-    void speechAndActivation() throws Exception {
+    @Test @DisplayName("발언 예시 9개와 오류 4개 및 중복 JSON 키를 검증한다")
+    void speechAndInvalidResponses() throws Exception {
         for (int n = 1; n <= 9; n++) {
             String stage = n <= 3 ? "open" : n % 2 == 0 ? "challenge" : "reply";
             schema.validate("internal/" + stage + "-response", fixture("turn-" + n + "-" + stage + ".json"));
@@ -144,8 +145,20 @@ class V5ContractTest {
             var invalid = fixture("invalid/" + e.getKey() + ".json");
             assertThrows(BusinessException.class, () -> schema.validate("internal/" + e.getValue() + "-response", invalid));
         }
-        assertThrows(BusinessException.class, guard::requireActivation);
         assertThrows(BusinessException.class, () -> schema.readObject("{\"x\":1,\"x\":2}"));
+    }
+
+    @Test @DisplayName("시연 운영 등록표의 활성화와 잠긴 등록표의 차단을 모두 검사한다")
+    void activationGuard() {
+        assertDoesNotThrow(guard::requireActivation);
+        var lockedSchema = mock(V5JsonSchemaValidator.class);
+        var lockedGuard = new V5ContractGuard(lockedSchema);
+        when(lockedSchema.readObject(anyString())).thenReturn(Map.of("activation_allowed", false));
+        assertThrows(BusinessException.class, lockedGuard::requireActivation);
+        when(lockedSchema.readObject(anyString())).thenReturn(Map.of());
+        assertThrows(BusinessException.class, lockedGuard::requireActivation);
+        when(lockedSchema.readObject(anyString())).thenReturn(Map.of("activation_allowed", "true"));
+        assertThrows(BusinessException.class, lockedGuard::requireActivation);
     }
 
     private Map<String,Object> meeting(List<String> seats) {
