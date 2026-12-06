@@ -157,6 +157,8 @@ final class AnalysisFinancialEffects {
                     ? "오늘 대비 대기 비용 차이(양수: 대기 비용 감소)" : null;
             case "GENERAL_INTEREST" -> "SAVING_DEPOSIT".equals(purpose) && "PRE_TAX".equals(tax) && end>execution
                     ? "해당 납입액의 만기 예상 기본이자(세전)" : null;
+            case "BONUS_INTEREST" -> isScheduledSaving(item) && "PRE_TAX".equals(tax) && end>execution
+                    ? "계약 전체 만기 우대이자 차액(세전, 해당 회차 인정·만기 유지 가정)" : null;
             case "OTHER" -> "SAVING_DEPOSIT".equals(purpose) && "AFTER_TAX".equals(tax) && end>execution
                     ? "해당 납입액의 만기 예상 기본이자(세후 추정)" : null;
             default -> null;
@@ -187,6 +189,7 @@ final class AnalysisFinancialEffects {
                         "comparisonEndDate",day.plusDays(number(effect.get("comparison_end_day"))).toString(),
                         "taxBasis",effect.get("tax_basis"),"evidenceSummary",switch(metric) {
                             case "FEE","WAIT_COST_ADVANTAGE" -> "모의 견적 및 조건 검산. 실제 실행 전 재확인. 세후 순효과 아님.";
+                            case "BONUS_INTEREST" -> "기존 납입 이력과 1회 추가 인정 조건 검산. 모의 약정·인정 마감·만기 유지 재확인. 다른 효과와 합산 금지.";
                             case "GENERAL_INTEREST","OTHER" -> "적용 이자 기준 및 해당 납입 회차 검산. 만기 유지 가정, 실제 세금·우대조건 별도.";
                             default -> "조회된 분류 자산 및 입출금 재원 검산. 미분류 제외, 예수금 입금만 가정.";
                         }));
