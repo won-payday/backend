@@ -9,7 +9,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,6 +30,11 @@ class OpenAiCompatibleEndpointTest {
         var properties = java.util.Objects.requireNonNull(loader.getObject());
         assertEquals("0",properties.getProperty("spring.ai.openai.max-retries"));
         assertEquals("0",properties.getProperty("spring.ai.openai.chat.max-retries"));
+        verifyNoRetry(LlmProvider.OPENAI, "/v1", "gpt-test");
+        verifyNoRetry(LlmProvider.GEMINI, "/v1beta/openai/", "gemini-test");
+    }
+
+    private void verifyNoRetry(LlmProvider provider, String path, String modelName) throws Exception {
         var attempts = new java.util.concurrent.atomic.AtomicInteger();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/",exchange->{
@@ -45,10 +49,9 @@ class OpenAiCompatibleEndpointTest {
         });
         server.start();
         try {
-            var model = OpenAiChatModel.builder().options(OpenAiChatOptions.builder()
-                    .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+"/v1")
-                    .apiKey("synthetic-loopback-only").model("gpt-test").timeout(Duration.ofSeconds(10))
-                    .maxRetries(Integer.parseInt(properties.getProperty("spring.ai.openai.chat.max-retries"))).build()).build();
+            var model = OpenAiChatModel.builder().options(provider.optionsBuilder(modelName, "synthetic-loopback-only")
+                    .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+path)
+                    .timeout(Duration.ofSeconds(10)).build()).build();
             var adapter = new OpenAiLlmClient(ChatClient.builder(model),model);
             var error = assertThrows(com.won.payday.global.exception.BusinessException.class,
                     ()->adapter.generate("Return JSON","{\"input\":1}"));
@@ -81,15 +84,13 @@ class OpenAiCompatibleEndpointTest {
         });
         server.start();
         try {
-            var builder=OpenAiChatOptions.builder()
-                    .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+basePath)
-                    .apiKey("synthetic-loopback-only").model(modelName)
-                    .timeout(Duration.ofSeconds(10)).maxRetries(0);
-            if (jsonMode) {
-                var settings=LiveProviderSettings.from(java.util.Map.of(
-                        "PAYDAY_LIVE_AI_PROVIDER","GEMINI","GEMINI_MODEL",modelName));
-                builder.responseFormat(settings.responseFormat());
-            }
+            var provider = jsonMode ? LlmProvider.GEMINI : LlmProvider.OPENAI;
+            var builder = provider.optionsBuilder(modelName, "synthetic-loopback-only");
+            assertEquals(provider.baseUrl(), builder.build().getBaseUrl());
+            assertEquals(0, builder.build().getMaxRetries());
+            // 테스트에서만 고정 외부 주소를 loopback으로 대체한다.
+            builder.baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+basePath)
+                    .timeout(Duration.ofSeconds(10));
             var model=OpenAiChatModel.builder().options(builder.build()).build();
             LlmClient adapter=new OpenAiLlmClient(ChatClient.builder(model),model);
             var result=adapter.generate("Public synthetic {system}","{\"input\":1}");

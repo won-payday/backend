@@ -1,12 +1,10 @@
 package com.won.payday.ai.client;
 
-import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,11 +18,7 @@ class ApprovedPublicLlmSmokeTest {
         var env=System.getenv();
         LiveProviderSettings.requireLocal(env);
         var settings=LiveProviderSettings.from(env);
-        var builder=OpenAiChatOptions.builder()
-                .baseUrl(settings.baseUrl()).apiKey(settings.requireKey(env)).model(settings.model())
-                .timeout(Duration.ofSeconds(60)).maxRetries(0);
-        if (settings.jsonObjectMode()) builder.responseFormat(settings.responseFormat());
-        var options=builder.build();
+        var options=settings.optionsBuilder(env).build();
         var model=OpenAiChatModel.builder().options(options).build();
         LlmClient adapter=new OpenAiLlmClient(ChatClient.builder(model),model);
         var result=adapter.generate("Return only one JSON object. No markdown. Do not add fields.",
