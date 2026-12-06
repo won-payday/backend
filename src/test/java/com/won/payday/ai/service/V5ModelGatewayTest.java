@@ -121,6 +121,36 @@ class V5ModelGatewayTest {
         verify(client, times(2)).generate(anyString(), anyString());
     }
     @Test
+    @DisplayName("A01/A02 독립 입력의 잘못된 JSON·필수 필드 누락은 제한 재시도 후 거절한다")
+    void malformedIndependentInputsFailClosed() throws Exception {
+        var inputs = schema.readObject(new org.springframework.core.io.ClassPathResource(
+                "fixtures/verification/v1/case-inputs.json")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        var expected = schema.readObject(new org.springframework.core.io.ClassPathResource(
+                "fixtures/verification/v1/expected-results.json")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        for (String id:java.util.List.of("A01","A02")) {
+            var input = ((java.util.List<?>)inputs.get("cases")).stream().map(v->(Map<?,?>)v)
+                    .filter(v->id.equals(v.get("id"))).findFirst().orElseThrow();
+            var expectation = ((java.util.List<?>)expected.get("cases")).stream().map(v->(Map<?,?>)v)
+                    .filter(v->id.equals(v.get("id"))).findFirst().orElseThrow();
+            assertEquals(Boolean.TRUE,((Map<?,?>)expectation.get("expected")).get("reject"),id);
+            String raw = (String)((Map<?,?>)input.get("inputs")).get("rawResponse");
+            registered();
+            when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(raw,null,null,null,1));
+            doAnswer(inv->{
+                schema.validate("wire-analyze-response",inv.getArgument(1));
+                return null;
+            }).when(guard).validateResponse(eq("analyze"),anyMap(),isNull(),anySet());
+            clearInvocations(client);
+            var failure=assertThrows(BusinessException.class,()->gateway.invoke(
+                    "common.analyze","run",1,Map.of(),Set.of()),id);
+            assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode(),id);
+            verify(client,times(2)).generate(anyString(),anyString());
+        }
+    }
+
+    @Test
     @DisplayName("공급자 호출 입력 오류는 재시도하지 않는다")
     void providerInputErrorIsNotRetried() {
         registered();
