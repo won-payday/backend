@@ -626,7 +626,8 @@ CREATE TABLE allocation_plan (
     calculation_policy_version VARCHAR(128) NOT NULL,
     score_policy_version VARCHAR(128) NOT NULL,
     applied_session_id UUID NOT NULL,
-    apply_request_fingerprint VARCHAR(64) NOT NULL
+    apply_request_fingerprint VARCHAR(64) NOT NULL,
+    applied_source_as_of TIMESTAMPTZ
 );
 
 -- 최종 적용 계획의 배분 항목. 이전 승인·실행 증빙 보존. 현재 plan_version만 합산.
@@ -988,7 +989,7 @@ ALTER TABLE allocation_item ADD CHECK (planned_amount > 0);
 ALTER TABLE allocation_item ADD CHECK (execution_total_amount > 0);
 ALTER TABLE allocation_item ADD CHECK (purpose IN ('LIVING_RESERVE','REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','EXTRA_CASH_RESERVE','SECURITIES_DEPOSIT','CASH_HOLD'));
 ALTER TABLE allocation_item ADD CHECK (purpose NOT IN ('LIVING_RESERVE','EXTRA_CASH_RESERVE','CASH_HOLD') OR (execution_timing = 'KEEP' AND scheduled_date IS NULL));
-ALTER TABLE allocation_item ADD CHECK (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (execution_timing IN ('WAIT','NOW') AND scheduled_date IS NOT NULL));
+ALTER TABLE allocation_item ADD CHECK (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (scheduled_date IS NOT NULL AND (execution_timing IN ('WAIT','NOW') OR (execution_timing = 'KEEP' AND purpose IN ('REQUIRED_PAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') AND planned_cashflow_id IS NOT NULL))));
 ALTER TABLE allocation_item ADD CHECK (plan_version > 0);
 ALTER TABLE allocation_item ADD UNIQUE (plan_id, plan_version, id);
 ALTER TABLE allocation_execution ADD UNIQUE (idempotency_key);

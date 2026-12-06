@@ -104,6 +104,35 @@ public class AllocationPlan extends BaseTimeEntity {
     @Column(name = "apply_request_fingerprint", nullable = false, length = 64)
     private String applyRequestFingerprint;
 
+    /** 적용 시 검증한 금융 원천 시각. 기존 계획은 확인 불가하면 null로 유지한다. */
+    @Column(name = "applied_source_as_of", nullable = true, columnDefinition = "TIMESTAMPTZ")
+    private OffsetDateTime appliedSourceAsOf;
+
+    public static AllocationPlan firstApplication(long owner, long depositTxnId, long depositAmount,
+            long principalAmount, LocalDate thisPayday, LocalDate nextPayday, String selectedRole,
+            OffsetDateTime appliedAt, OffsetDateTime sourceAsOf, long dataVersion,
+            String calculationPolicy, String scorePolicy, UUID sessionId, String fingerprint) {
+        var plan = new AllocationPlan();
+        plan.userId = owner;
+        plan.depositTxnId = depositTxnId;
+        plan.depositAmount = depositAmount;
+        plan.principalAmount = principalAmount;
+        plan.thisPayday = thisPayday;
+        plan.nextPayday = nextPayday;
+        plan.selectedRole = selectedRole;
+        plan.status = PlanStatus.READY_FOR_CONFIRMATION;
+        // 최종 확정 요청에서 선택을 수락한 시각이며, 최초 UI 클릭 시각으로 해석하지 않는다.
+        plan.selectedAt = appliedAt;
+        plan.appliedAt = appliedAt;
+        plan.appliedSourceAsOf = java.util.Objects.requireNonNull(sourceAsOf);
+        plan.appliedDataVersion = dataVersion;
+        plan.calculationPolicyVersion = calculationPolicy;
+        plan.scorePolicyVersion = scorePolicy;
+        plan.appliedSessionId = sessionId;
+        plan.applyRequestFingerprint = fingerprint;
+        return plan;
+    }
+
     // 식별자 필드가 쓰기 원천이며 연관관계는 읽기 및 FK 매핑에만 사용한다.
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

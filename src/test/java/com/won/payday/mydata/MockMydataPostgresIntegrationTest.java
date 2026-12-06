@@ -726,6 +726,161 @@ class MockMydataPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("원안 적용은 실제 계획을 한 번만 생성하고 기관 KEEP·홈·상세를 보존한다")
+    void appliesCandidateAndReadsPermanentPlan() throws Exception { verifyApply("ORIGINAL"); }
+
+    @Test
+    @DisplayName("현재 수정 미리보기 적용과 동일 요청 재전송을 검증한다")
+    void appliesCurrentPreview() throws Exception { verifyApply("PREVIEW"); }
+
+    @Test
+    @DisplayName("필수액 수정 차단 후 같은 선택 원안을 다시 선택하지 않고 적용한다")
+    void appliesOriginalAfterBlockedRevision() throws Exception { verifyApply("BLOCKED"); }
+
+    @Test
+    @DisplayName("수정 작업 실패 후 같은 선택 원안을 다시 선택하지 않고 적용한다")
+    void appliesOriginalAfterFailedRevision() throws Exception { verifyApply("FAILED"); }
+
+    private void verifyApply(String mode) throws Exception {
+        boolean preview="PREVIEW".equals(mode);
+        boolean blocked="BLOCKED".equals(mode);
+        boolean failed="FAILED".equals(mode);
+        Customer p01=customer("P01"), p02=customer("P02");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        start(p01,all(p01),"apply-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","apply-onboarding",Map.of(),200);
+        String salaryId=fixture.required("salaryTransactionKey").asText();
+        long principal=fixture.required("salaryAmount").asLong();
+        var body=Map.of("salaryId",salaryId,"principalKrw",principal);
+        UUID id=UUID.fromString((String)data(send(p01,"/runs","apply-create",body,201)).get("runId"));
+        String path="/runs/"+id;
+        var lease=skipDemoCommonQuestion(p01,id,analysisRuns.start(p01.id(),id,"apply-start",new RunInput(0,1L)).lease());
+        com.won.payday.ai.service.FinancialPreparationProbe.publishForSelection(context,analysisRuns,lease);
+        var card=(Map<?,?>)((List<?>)data(read(p01,path+"/candidates",200)).get("candidates")).getFirst();
+        var candidateId=(String)card.get("candidateId");
+        var selection=Map.of("candidateId",candidateId,"revision",1L,"factPackVersion",1L,"planVersion",0);
+        data(write(p01,path+"/selection",null,selection,200,false));
+        var input=new java.util.LinkedHashMap<String,Object>();
+        input.put("salaryId",salaryId); input.put("revision",1L); input.put("factPackVersion",1L);
+        input.put("expectedPlanVersion",0); input.put("candidateId",candidateId); input.put("source","CANDIDATE");
+        if (preview || blocked || failed) {
+            var living=(Map<?,?>)((List<?>)card.get("lines")).stream()
+                    .filter(x->"LIVING".equals(((Map<?,?>)x).get("category"))).findFirst().orElseThrow();
+            var line=new java.util.LinkedHashMap<String,Object>();
+            line.put("lineId",living.get("lineId")); line.put("amountKrw",blocked ? 0L : living.get("amountKrw"));
+            line.put("executionDate",living.get("executionDate"));
+            var edit=Map.<String,Object>of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(line));
+            var pending=analysisRuns.revise(p01.id(),id,"apply-edit",
+                    com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit));
+            assertNotNull(pending.lease());
+            input.put("revision",2L);
+            // 활성 수정 작업 중에는 원안 적용도 금지한다.
+            assertEquals("PLAN_NOT_EXECUTABLE",error(send(p01,path+"/apply","running-edit",input,409)));
+            if (failed) {
+                assertTrue(analysisRuns.failRevision(pending.lease(),new Issue("TEST_EDIT_FAILURE","합성 수정 실패",true),AnalysisSessionStatus.FAILED));
+            } else {
+                assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishSelectionRevision(context,analysisRuns,pending.lease()));
+            }
+            var latestRun=data(read(p01,path,200));
+            assertEquals(preview ? "READY" : mode,latestRun.get("state"));
+            var impact=(Map<?,?>)latestRun.get("impact");
+            if (preview) {
+                assertEquals(true,impact.get("executable"));
+                input.put("source","PREVIEW"); input.put("previewId",impact.get("previewId"));
+            } else {
+                if (blocked) {
+                    assertEquals(false,impact.get("executable"));
+                    assertNull(impact.get("previewId"));
+                } else assertNull(impact);
+                var rejected=new java.util.LinkedHashMap<>(input);
+                rejected.put("source","PREVIEW"); rejected.put("previewId","invalid-preview");
+                assertEquals("PLAN_NOT_EXECUTABLE",error(send(p01,path+"/apply","rejected-preview",rejected,409)));
+                // 기존 후보와 최신 revision 그대로 CANDIDATE 적용. 재선택이나 추가 비교 없음.
+                assertEquals(card,((List<?>)data(read(p01,path+"/candidates",200)).get("candidates")).getFirst());
+            }
+        }
+        AnalysisRunStore.OpinionLease opinionLease=null;
+        String opponent=null;
+        String openingId=null;
+        if (!preview) {
+            opponent="PUDDING".equals(card.get("role")) ? "WIBEE" : "PUDDING";
+            var opinion=analysisRuns.requestOpinion(p01.id(),id,"apply-while-opinion",
+                    new com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput(candidateId,opponent,
+                            ((Number)input.get("revision")).longValue(),1,0));
+            opinionLease=opinion.lease();
+            assertNotNull(opinionLease);
+            assertEquals("RUNNING",opinion.response().opinions().getFirst().status());
+            openingId=(String)opinion.response().speeches().stream().map(s->(Map<?,?>)s)
+                    .filter(s->candidateId.equals(s.get("candidateId")))
+                    .findFirst().orElseThrow().get("messageId");
+        }
+        assertEquals("RUN_NOT_AVAILABLE",error(send(p02,path+"/apply","foreign-apply",input,404)));
+        var stale=new java.util.LinkedHashMap<>(input); stale.put("expectedPlanVersion",1);
+        assertEquals("APPLY_CONFLICT",error(send(p01,path+"/apply","stale-apply",stale,409)));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
+        var plan=data(send(p01,path+"/apply","first-apply",input,200));
+        assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
+        assertEquals(1L,((Number)plan.get("version")).longValue());
+        assertNull(plan.get("approvalId"));
+        assertEquals(principal,((Number)plan.get("principalKrw")).longValue());
+        if (opinionLease!=null) {
+            assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.publishOpinionFixture(analysisRuns,opinionLease,
+                    opponent.toLowerCase(java.util.Locale.ROOT),"challenge",openingId,"late-after-apply"));
+            assertFalse(analysisRuns.failOpinion(opinionLease,new Issue("LATE","지연",false)));
+        }
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE id=?",Long.class,id));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE applied_session_id=? AND applied_source_as_of IS NOT NULL",Long.class,id));
+        assertEquals(principal,jdbc.queryForObject("SELECT sum(i.planned_amount) FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id WHERE p.applied_session_id=?",Long.class,id));
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id WHERE p.applied_session_id=? AND i.execution_timing='KEEP' AND i.planned_cashflow_id IS NOT NULL",Long.class,id)>0);
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_approval a JOIN allocation_plan p ON p.id=a.plan_id WHERE p.applied_session_id=?",Long.class,id));
+        assertEquals(plan,data(send(p01,path+"/apply","retry-apply",input,200)));
+        assertEquals("APPLY_CONFLICT",error(send(p01,path+"/apply","different-retry",stale,409)));
+        assertEquals("RUN_NOT_AVAILABLE",error(read(p01,path,404)));
+        String planId=(String)plan.get("planId");
+        var home=data(read(p01,"/dashboard",200));
+        assertEquals(true,home.get("hasPlan"));
+        assertEquals(List.of(),home.get("pending"));
+        var detail=data(read(p01,"/plans/"+planId,200));
+        assertFalse(((List<?>)detail.get("latest")).isEmpty());
+        assertTrue(((List<?>)detail.get("latest")).stream().map(x->(Map<?,?>)x)
+                .allMatch(line->"KEEP".equals(line.get("timing"))));
+        assertEquals("COMMON_404",error(read(p02,"/plans/"+planId,404)));
+        assertEquals("DUPLICATE_PLAN",error(send(p01,"/runs","new-analysis",body,409)));
+    }
+
+    @Test
+    @DisplayName("취소는 소유한 유효 세션만 삭제하고 늦은 작업 결과를 거부한다")
+    void cancelsPendingRun() throws Exception {
+        Customer p01=customer("P01"), p02=customer("P02");
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                .getContentAsByteArray()).required("p01ReservationInputs");
+        start(p01,all(p01),"cancel-sync");
+        write(p01,"/settings/payroll",null,payroll(false),200,false);
+        send(p01,"/onboarding/complete","cancel-onboarding",Map.of(),200);
+        var body=Map.of("salaryId",fixture.required("salaryTransactionKey").asText(),
+                "principalKrw",fixture.required("salaryAmount").asLong());
+        UUID id=UUID.fromString((String)data(send(p01,"/runs","cancel-create",body,201)).get("runId"));
+        var lease=analysisRuns.start(p01.id(),id,"cancel-start",new RunInput(0,1L)).lease();
+        String path="/runs/"+id;
+        assertEquals("RUN_NOT_AVAILABLE",error(removeRun(p02,path,404)));
+        assertEquals(true,data(removeRun(p01,path,200)).get("cancelled"));
+        assertEquals("RUN_NOT_AVAILABLE",error(removeRun(p01,path,404)));
+        assertNull(analysisRuns.checkpoint(lease,null,null));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
+        assertEquals("RUN_NOT_AVAILABLE",error(read(p01,path,404)));
+        assertNotNull(data(send(p01,"/runs","cancel-recreate",body,201)).get("runId"));
+    }
+
+    private Map<?,?> removeRun(Customer c,String path,int expected) throws Exception {
+        String result=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1"+path)
+                .header("Authorization",c.token())).andExpect(status().is(expected)).andReturn()
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return JSON.readValue(result,Map.class);
+    }
+
+    @Test
     @DisplayName("이전 9턴 세션은 조회 시 무효 처리하고 새 분석에서 기존 질문 답변을 초기화한다")
     void invalidatesLegacyNineTurnSessionWithoutDeletingOnRead() throws Exception {
         Customer p01 = customer("P01");

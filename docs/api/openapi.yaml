@@ -3032,8 +3032,8 @@
           "Allocation"
         ],
         "operationId": "cancelSession",
-        "summary": "미적용 세션 취소 (제안)",
-        "description": "API-31 제안. 본인 유효 세션 삭제·작업 토큰 무효화, 늦은 모델 응답 폐기. 기존 적용 계획·승인·실행 불변. 삭제/만료/다른 고객 세션은 동일 404 RUN_NOT_AVAILABLE. 아직 미적용 급여만 새 분석 가능.\n고객이 적용 전 전체 배분 분석 취소를 명시적으로 요청한 경우에만 호출한다. 홈 아이콘·뒤로가기·수정 화면 닫기·FE 요청 대기 중단은 취소 요청이 아니며 API-31 호출 대상이 아니다. 정상 TTL 만료 및 적용 시 세션 삭제 정책은 유지한다.",
+        "summary": "미적용 세션 취소",
+        "description": "유효한 본인 미적용 세션만 삭제한다. 분석·수정·의견 진행 중에도 명시적인 전체 분석 취소 가능. 세션의 기본 및 의견 토큰을 함께 폐기하며 늦은 결과 저장 금지. 기존 적용 계획·승인·실행 불변. 삭제/만료/타 고객은 동일 404 RUN_NOT_AVAILABLE. 아직 미적용 급여만 재분석 가능. 홈 이동·뒤로가기·수정 화면 닫기·FE 요청 대기 중단은 취소 요청이 아니다. PR/FE/DEV 검증 전.",
         "parameters": [
           {
             "name": "runId",
@@ -3109,8 +3109,8 @@
         "x-erd-tables": [
           "analysis_session"
         ],
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
+        "x-implementation-status": "IMPLEMENTED_PENDING_VERIFICATION"
       }
     },
     "/runs/{runId}/questions/{questionId}/answers": {
@@ -4829,8 +4829,8 @@
           "Allocation"
         ],
         "operationId": "applySession",
-        "summary": "검증된 배분안 최종 적용 (제안)",
-        "description": "최종 적용 목표 계약. 고객·급여·runId·revision/factPackVersion·expectedPlanVersion·candidate/preview·최신 금융 검산·견적·잔액·기본 작업 및 쌍별 활성 의견 lease 없음 검증. 최초 planVersion=1. 계획/항목 저장 및 세션 DELETE 원자 처리. 이미 확정된 급여는 재분석/재적용 불가. 동일 적용 요청 응답 유실은 applied_session_id/요청 지문 대조로 200 재반환, 다른 본문/기확정 409, 만료 404. 고객 승인/실행 별도. 새 최종 확인 팝업 추가 없음.",
+        "summary": "검증된 배분안 최종 적용",
+        "description": "고객·급여·runId·revision/factPackVersion·expectedPlanVersion·선택/미리보기·최신 금융 검산 및 기본 분석/수정 작업권 부재와 pending=null을 검증한다. CANDIDATE는 현재 원안과 자료가 유효하면 수정 비교 BLOCKED/FAILED에서도 허용하고 PREVIEW는 최신 READY/executable=true/previewId만 허용한다. 의견 진행 중에도 적용 가능하며 세션 삭제 후 늦은 의견 결과는 폐기된다. 최초 planVersion=1, READY_FOR_CONFIRMATION. 계획/항목 저장 및 세션 삭제를 원자 처리한다. 이미 확정된 급여 재분석/재적용 불가. 동일 요청 재전송은 고객 소유 applied_session_id/요청 지문으로 현재 Plan 200 반환, 다른 요청/기확정/오래된 조건 409, 만료·삭제·타 고객 404. PREVIEW만 previewId 필수, CANDIDATE는 생략. Idempotency-Key 불필요. 승인/실행 별도, AI 재호출 없음. PR/FE/DEV 검증 전.",
         "parameters": [
           {
             "name": "runId",
@@ -4987,8 +4987,8 @@
           "allocation_plan",
           "allocation_item"
         ],
-        "x-contract-status": "TARGET_NOT_IMPLEMENTED_AT_9a7edcf",
-        "x-implementation-status": "TARGET_ONLY"
+        "x-contract-status": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
+        "x-implementation-status": "IMPLEMENTED_PENDING_VERIFICATION"
       }
     },
     "/runs": {
@@ -5617,7 +5617,7 @@
         ],
         "operationId": "requestOpinion",
         "summary": "고객 요청 의견(반박·재반박) 생성",
-        "description": "세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청(#90 작업 브랜치 구현, CI·DEV 미확인). candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 또는 실패 후 새 키 재시도 202. 현재 버전 동일 키·동일 본문 재전송 200, 다른 본문 409. RUNNING은 유효 작업권 상태이며 실제 실행 중인 워커의 생존을 보장하지 않는다. 실패·작업권 만료는 새 키로 재시도하며 확정된 반박과 ID는 보존. 한 조합 최대 2개 발언, 최대 6쌍/15발언. 의견 작업은 기존 분석·수정 상태를 바꾸지 않고 API-16으로 조회; GET은 AI 호출/TTL 연장 없음. 다른 조합은 독립 작업권으로 접수한다. 전역 seq는 저장 순서이며 재반박은 항상 해당 반박 ID를 참조한다. 의견 미요청·진행·실패는 후보 선택 및 수정 비교 차단 조건 아님. #91 적용 시 쌍별 활성 작업권도 검사해야 하며 취소·적용·만료/자료 변경 후 이전 응답은 저장 금지. 실제 모델·FE·DEV 검증 및 승인 별도. #90 리뷰 반영: 이미 검산된 세 후보 및 첫 발표가 있을 때 의견은 서버 검산 논점에서 결정한다. 등록표 활성화와 설정 공급자 ON이 모두 충족될 때만 모델이 검증 문장/근거를 선택하며, OFF 또는 예상된 공급자·응답 오류는 동일 계약의 서버 선택으로 대체한다. 금융·세션·내부 요청 계약·작업권 오류는 대체하지 않는다. COMPLETED는 검증된 의견 완료이며 실제 모델 호출 성공의 증거는 아니다. 최초 분석은 여전히 기존 AI 활성 조건을 요구한다. REST 요청·응답 필드 형태는 유지. 세 후보/첫 발표가 유효하면 선택·수정 비교 RUNNING/FAILED/BLOCKED 중에도 원본 후보 의견 접수·완료·재사용 가능. API-16의 최신 REST revision, 원본 factPackVersion(=dataVersion), planVersion을 각각 검증한다. 새 멱등 키로 이미 생성된 동일 원본 조합은 200 재사용; 이전 revision 본문은 409 STALE_VERSION. 수정 비교 작업 토큰과 의견 쌍별 토큰은 독립이며 JPA lock_version 증가만으로 수정 결과를 폐기하지 않는다. 원본 자료 변경/만료 시 이전 의견 무효화. INVALID_CANDIDATE는 API-19와 동일 409, INVALID_OPPONENT는 422. 수정 상태/impact 및 원본 발언을 함께 보존한다. 한 분석 임시 세션의 서로 다른 의견 멱등 키 영수증은 최대 128개(자료 세대 변경 포함). 기존 키의 동일 본문 재전송 및 충돌/STALE 검증은 한도에서도 유지. 한도 이후 신규 키는 429 OPINION_REQUEST_LIMIT(새 저장·모델 호출 없음); 기존 후보·의견 조회와 선택/수정에는 영향 없음. 전체 트래픽 속도 제한과는 별개.",
+        "description": "세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청(#90 작업 브랜치 구현, CI·DEV 미확인). candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 또는 실패 후 새 키 재시도 202. 현재 버전 동일 키·동일 본문 재전송 200, 다른 본문 409. RUNNING은 유효 작업권 상태이며 실제 실행 중인 워커의 생존을 보장하지 않는다. 실패·작업권 만료는 새 키로 재시도하며 확정된 반박과 ID는 보존. 한 조합 최대 2개 발언, 최대 6쌍/15발언. 의견 작업은 기존 분석·수정 상태를 바꾸지 않고 API-16으로 조회; GET은 AI 호출/TTL 연장 없음. 다른 조합은 독립 작업권으로 접수한다. 전역 seq는 저장 순서이며 재반박은 항상 해당 반박 ID를 참조한다. 의견 미요청·진행·실패는 후보 선택 및 수정 비교 차단 조건 아님. #91 적용 시 기본 분석/수정 작업권·최신 검산 조건만 검사하고 독립 의견 작업은 적용을 차단하지 않는다. 취소·적용·만료/자료 변경 후 이전 응답은 저장 금지. 실제 모델·FE·DEV 검증 및 승인 별도. #90 리뷰 반영: 이미 검산된 세 후보 및 첫 발표가 있을 때 의견은 서버 검산 논점에서 결정한다. 등록표 활성화와 설정 공급자 ON이 모두 충족될 때만 모델이 검증 문장/근거를 선택하며, OFF 또는 예상된 공급자·응답 오류는 동일 계약의 서버 선택으로 대체한다. 금융·세션·내부 요청 계약·작업권 오류는 대체하지 않는다. COMPLETED는 검증된 의견 완료이며 실제 모델 호출 성공의 증거는 아니다. 최초 분석은 여전히 기존 AI 활성 조건을 요구한다. REST 요청·응답 필드 형태는 유지. 세 후보/첫 발표가 유효하면 선택·수정 비교 RUNNING/FAILED/BLOCKED 중에도 원본 후보 의견 접수·완료·재사용 가능. API-16의 최신 REST revision, 원본 factPackVersion(=dataVersion), planVersion을 각각 검증한다. 새 멱등 키로 이미 생성된 동일 원본 조합은 200 재사용; 이전 revision 본문은 409 STALE_VERSION. 수정 비교 작업 토큰과 의견 쌍별 토큰은 독립이며 JPA lock_version 증가만으로 수정 결과를 폐기하지 않는다. 원본 자료 변경/만료 시 이전 의견 무효화. INVALID_CANDIDATE는 API-19와 동일 409, INVALID_OPPONENT는 422. 수정 상태/impact 및 원본 발언을 함께 보존한다. 한 분석 임시 세션의 서로 다른 의견 멱등 키 영수증은 최대 128개(자료 세대 변경 포함). 기존 키의 동일 본문 재전송 및 충돌/STALE 검증은 한도에서도 유지. 한도 이후 신규 키는 429 OPINION_REQUEST_LIMIT(새 저장·모델 호출 없음); 기존 후보·의견 조회와 선택/수정에는 영향 없음. 전체 트래픽 속도 제한과는 별개.",
         "x-api-id": "API-32",
         "x-feature-id": "F18",
         "x-priority": "P0",

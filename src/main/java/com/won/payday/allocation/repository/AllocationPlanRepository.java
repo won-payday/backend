@@ -13,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 public interface AllocationPlanRepository extends JpaRepository<AllocationPlan, Long> {
     Optional<AllocationPlan> findByDepositTxnIdAndUserId(long depositTxnId, long userId);
 
+    Optional<AllocationPlan> findByAppliedSessionIdAndUserId(java.util.UUID appliedSessionId, long userId);
+
     interface CursorKey {
         Long getId();
         Long getDepositTxnId();

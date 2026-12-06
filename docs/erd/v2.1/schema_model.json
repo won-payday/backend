@@ -4027,6 +4027,13 @@
         "required": true,
         "references": null,
         "meaning": "동일 적용 요청 확인용 정규화 요청 SHA-256. 원문 비밀정보 미저장."
+      },
+      {
+        "name": "applied_source_as_of",
+        "sql": "TIMESTAMPTZ",
+        "required": false,
+        "references": null,
+        "meaning": "적용 검산의 금융 원천 기준시각. 서버 applied_at과 분리하며 기존 미확인 계획은 NULL."
       }
     ],
     "constraints": [
@@ -4217,7 +4224,7 @@
       "CHECK (execution_total_amount > 0)",
       "CHECK (purpose IN ('LIVING_RESERVE','REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','EXTRA_CASH_RESERVE','SECURITIES_DEPOSIT','CASH_HOLD'))",
       "CHECK (purpose NOT IN ('LIVING_RESERVE','EXTRA_CASH_RESERVE','CASH_HOLD') OR (execution_timing = 'KEEP' AND scheduled_date IS NULL))",
-      "CHECK (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (execution_timing IN ('WAIT','NOW') AND scheduled_date IS NOT NULL))",
+      "CHECK (purpose NOT IN ('REQUIRED_PAYMENT','EXTRA_REPAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') OR (scheduled_date IS NOT NULL AND (execution_timing IN ('WAIT','NOW') OR (execution_timing = 'KEEP' AND purpose IN ('REQUIRED_PAYMENT','SAVING_DEPOSIT','SECURITIES_DEPOSIT') AND planned_cashflow_id IS NOT NULL))))",
       "CHECK (plan_version > 0)",
       "UNIQUE (plan_id, plan_version, id)"
     ]

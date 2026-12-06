@@ -142,3 +142,28 @@ Remove-Item Env:PAYDAY_DEV_DATABASE_OID -ErrorAction SilentlyContinue
 ## #15 대문자 로그인 제약
 
 최신 신규 DB는 Entity의 대문자 영문·숫자 CHECK로 생성한다. 기존 DB의 CHECK 및 활성 소문자 ID는 자동 변경하지 않는다. 대상·기존 ID·대문자 충돌 확인, 백업, 승인된 명시 변경 SQL 및 복원 검증 후 처리한다. #70의 빈 DEV 최초 적용 기준은 최신 머지 스키마 및 P01~P05 원본 Seed, 승인된 PAYDAY 계열 활성화 스크립트다. 공유 DB 적용 미수행.
+
+## #91 KEEP 및 적용 원천 시각 업그레이드 (승인 전 실행 금지)
+1. 기존 WAS/Jenkins 배포 정지 및 작업 drain, DB명·호스트·접속 역할/대상 확인, 전체 백업 및 복원 검증. 신규 스키마 기준으로 전체 초기화하지 않는다.
+2. 현재 allocation_plan/진행 실행 및 승인 기록, allocation_item CHECK 정의, applied_source_as_of 유무를 확인한다. 신규 컬럼은 nullable, 기존 미확인 행은 NULL 유지.
+3. 격리 PostgreSQL에서 최신 Hibernate 생성·구 CHECK/컬럼의 재현·변경 SQL 두 번 실행·전체 CI 및 실제 적용 HTTP 테스트를 통과시킨다. **기존 DEV DB에서는 Hibernate ddl-auto=update가 기존 CHECK 정의를 교체하지 않으므로 SQL 선적용이 필수다.** 새 컬럼의 자동 추가 여부와 별개다. 기존 CHECK인 상태로 신규 WAS가 동작하면 기관 KEEP 저장에서 제약 위반/전체 적용 롤백 및 공통 500이 발생할 수 있다. 이를 고객 입력 오류로 숨기지 않는다.
+   - Jenkins가 develop 병합 즉시 자동 배포한다면 배포를 정지/보류하고 기존 WAS 작업을 drain한 뒤, 승인된 SQL을 먼저 적용·검증하고 #114 병합 및 신규 WAS 배포를 진행한다. 병합/배포 순서를 별도로 제어할 수 있어도 SQL 검증 전 신규 WAS 기동 금지.
+   - 예시: 아래 환경 변수에는 승인된 libpq 접속 정보 및 실제 DB명을 설정한다. 공유 접속 정보/비밀값은 채팅·GitHub·로그에 기록하지 않는다. 백업 파일은 DB 접근 권한과 동일하게 보호한다.
+
+```bash
+# 대상과 현재 CHECK 확인 (DB 관리자와 교차 확인)
+psql "$DEV_DB_URL" -X -w -v ON_ERROR_STOP=1 -c "SELECT current_database(), current_user, now();"
+psql "$DEV_DB_URL" -X -w -v ON_ERROR_STOP=1 -c "SELECT c.convalidated, pg_get_expr(c.conbin,c.conrelid) FROM pg_constraint c WHERE c.conrelid='public.allocation_item'::regclass AND c.conname='ck_allocation_item_erd_v21';"
+# FK/승인·실행 의존 데이터까지 포함한 전체 백업. 별도 격리 복원/검증 완료 후 진행
+pg_dump "$DEV_DB_URL" -w -Fc -f backup_payday_before_91.dump
+# 승인된 대상 확인, 모든 WAS drain 및 배포 보류 이후에만 실행
+psql "$DEV_DB_URL" -X -w -v ON_ERROR_STOP=1 -v approved_db="$APPROVED_DEV_DB" -f docs/erd/changes/20261206_apply_keep.sql
+# 컬럼과 CHECK 실제 정의·검증 상태 확인. 변경 SQL은 이전/신규 식 전체를 대조한다.
+psql "$DEV_DB_URL" -X -w -v ON_ERROR_STOP=1 -c "SELECT data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='allocation_plan' AND column_name='applied_source_as_of';"
+psql "$DEV_DB_URL" -X -w -v ON_ERROR_STOP=1 -c "SELECT c.convalidated, pg_get_expr(c.conbin,c.conrelid) FROM pg_constraint c WHERE c.conrelid='public.allocation_item'::regclass AND c.conname='ck_allocation_item_erd_v21';"
+# 승인된 최신 스키마 검사, 기존 행/승인/실행 보존 확인 후 머지·WAS 배포
+```
+
+   - DB명 변수는 승인 자체를 대체하지 않는다. 단순히 KEEP 문자열 포함 여부만 확인하지 말고 전체 제약 정의·검증 상태와 실제 회귀 결과를 대조한다.
+4. SQL은 정확한 기존/신규 명명 CHECK만 허용하고 행 보존 및 제약 검증, 대상 컬럼 타입 확인. 예기치 않은 정의·잠금 초과 시 롤백. 배포 전 최신 DB 검사 및 기존 Seed/기존 거래 보존 확인. 이미 신규 KEEP 행이 있으면 이전 CHECK로 역변경이 불가능할 수 있으므로 자동 삭제/역변경 금지; 승인된 복구 계획 사용.
+5. 신규 WAS 배포 후 API-30/31, API-24/27, #57/#92를 격리/DEV에서 각각 검증. 기존 DEV에 변경 SQL을 선적용하지 않으면 신규 WAS 배포를 중단한다. 실제 DEV 작업은 미수행.
