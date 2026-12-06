@@ -1,10 +1,10 @@
 {
   "contract_version": "5.0.0-review",
   "source_status": "TEAM_SOURCE_1204_VERIFIED_CONTRACT_REVIEW",
-  "activation_allowed": false,
+  "activation_allowed": true,
   "approved_models": {
     "openai": [],
-    "gemini": []
+    "gemini": ["gemini-3.5-flash-lite"]
   },
   "entries": {
     "common.analyze": {

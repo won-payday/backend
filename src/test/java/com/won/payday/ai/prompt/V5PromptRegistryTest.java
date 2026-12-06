@@ -37,11 +37,15 @@ class V5PromptRegistryTest {
     }
 
     @Test
-    @DisplayName("실제 모델 호출 비활성 상태를 유지한다")
-    void activationRemainsDisabled() {
-        assertThrows(IllegalStateException.class, registry::requireActivationAllowed);
-        assertFalse(registry.permitsProvider("gemini", "gemini-3.5-flash-lite"));
+    @DisplayName("시연 활성화 등록표는 정확한 Gemini 모델만 허용한다")
+    void activationPermitsOnlyApprovedGeminiModel() {
+        assertDoesNotThrow(registry::requireActivationAllowed);
+        assertTrue(registry.permitsProvider("gemini", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("gemini", "gemini-other"));
         assertFalse(registry.permitsProvider("openai", "gpt-5-mini"));
+        assertFalse(registry.permitsProvider("openai", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("other", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("gemini", null));
     }
 
     @Test

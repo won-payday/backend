@@ -33,11 +33,11 @@
 | 실제 SDK endpoint | https://generativelanguage.googleapis.com/v1beta/openai/ |
 | SDK response_format | json_object |
 | SDK timeout / maxRetries | 60초 / 0 |
-| 등록표 | activation_allowed와 approved_models의 정확한 조합(현재 false, 빈 목록) |
+| 등록표 | 별도 시연 활성화 변경안: activation_allowed=true, approved_models.gemini=[gemini-3.5-flash-lite], openai=[] |
 
 - [ ] #120 실제 SDK loopback에서 두 공급자 요청 및 오류 시 1회 HTTP 전송, 잘못된 설정 차단과 OFF, 등록표/모델 불일치 검증. #126의 Gateway/금융/보안/작업권 회귀 확인.
 - [ ] 로컬 Gemini의 355309d 비기밀 smoke와 MAXIMUM/INJECTED·SKIP/INJECTED 성공은 이전 격리 검증 근거다. 운영 공급자 구현·실제 당일 시연 완료와 구분한다. JSON 모드가 모든 오류를 막는다는 보장은 없다.
-- [ ] #127은 호출 통로 구현이며 머지만으로 AI가 켜지지 않는다. #58/#68의 검증 근거·미확인 범위와 공급자별 외부 전송/데이터 정책·비용·명시적 운영 승인 근거를 기록한 뒤 별도 활성화 PR에서 서버 운영 등록표의 `activation_allowed`와 `approved_models`에 정확한 승인 조합을 검토한다. Gemini만 승인되면 Gemini의 승인 모델만 등록하고 OpenAI 목록은 비워 둔다. 팀 원본 등록표/프롬프트는 수정하지 않는다. 로컬 테스트용 true 및 테스트 데이터/설정은 배포에 포함하지 않는다. 등록표는 이미지 내부 classpath 리소스이므로 활성화 PR 병합 커밋에서 새 이미지를 빌드하고 digest를 확인한다. 환경변수 변경만으로 활성화할 수 없다.
+- [ ] #127은 호출 통로 구현이며 머지만으로 AI가 켜지지 않는다. 이 후속 활성화 변경안은 서버 운영 등록표에서 Gemini 모델 한 개만 허용하는 후보이다. 기본 AI_CHAT_PROVIDER=none 유지; PR 검토 중/병합 전에는 실제 활성화 또는 배포 완료가 아니다. #58/#68의 검증 근거·미확인 범위와 공급자별 외부 전송/데이터 정책·비용·명시적 운영 승인 근거를 기록한 뒤 별도 활성화 PR에서 서버 운영 등록표의 `activation_allowed`와 `approved_models`에 정확한 승인 조합을 검토한다. Gemini만 승인되면 Gemini의 승인 모델만 등록하고 OpenAI 목록은 비워 둔다. 팀 원본 등록표/프롬프트는 수정하지 않는다. 로컬 테스트용 true 및 테스트 데이터/설정은 배포에 포함하지 않는다. 등록표는 이미지 내부 classpath 리소스이므로 활성화 PR 병합 커밋에서 새 이미지를 빌드하고 digest를 확인한다. 환경변수 변경만으로 활성화할 수 없다.
 - [ ] 승인 후 최종 배포 SHA에 대응하는 #70 날짜별 archive·체크섬·격리 복원 및 기존 DEV 상태/백업/쓰기 중단·복구 경계를 확인한다. 기존 DEV를 이미 준비했다면 새 archive를 임의로 재적재하지 말고 #70 담당자와 정합성 및 보존 절차를 확인한다. 이후 승인된 런타임 설정으로 WAS 재생성·헬스체크 → 비기밀 연결 → 당일 합성 금융 분석 → FE 통합 및 실패/복구 검증. 장애 시 분석 시작/재개 차단 및 작업권 확인 후 none으로 변경하고 WAS 재생성; 필요시 이전 호환 이미지와 설정을 복구한다. 자동 공급자 전환, 공유 DB 초기화, 금융 검증 완화 금지.
 
 ## 3. 조회·재시도 및 시연 확인

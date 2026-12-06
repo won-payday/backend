@@ -59,7 +59,7 @@
 ### 실행 절차 (Windows)
 
 1. 검증 대상 커밋과 격리 PostgreSQL의 시연 원천 날짜를 고정한다. 운영 가이드의 백업/복원 절차로 새 격리 DB 준비 및 합성 계정 활성화. 기존 DEV는 그대로 유지.
-2. `activation_allowed`는 승인 전 false, `approved_models`는 빈 목록 유지. 아래 설정만으로 금융 분석 활성화가 되지 않는다. 승인된 격리 테스트 전용 빌드에서만 활성화 잠금 및 정확한 공급자·모델 조합을 별도 리뷰한다. 운영 소스·일반 CI에는 테스트 승인 값을 반영하지 않는다. 실제 키는 승인된 환경 변수/IDE 비밀 주입으로만 설정한다. 키·토큰·모델 원문 로그 금지.
+2. 공급자 구현 PR에서는 `activation_allowed=false`, `approved_models` 빈 목록을 유지한다. 별도 #120 시연 활성화 변경안은 Gemini의 `gemini-3.5-flash-lite`만 허용하며 OpenAI 목록은 비워 둔다. PR 후보와 실제 승인·배포를 구분한다. 승인된 격리 테스트 전용 빌드에서는 테스트용 승인 조합을 별도 리뷰하고 공유 브랜치/일반 CI에 테스트 승인 값을 반영하지 않는다. 실제 운영 활성화 승인과 런타임 설정은 별개다. 실제 키는 승인된 환경 변수/IDE 비밀 주입으로만 설정한다. 키·토큰·모델 원문 로그 금지.
 3. PowerShell 예시(팀 확정 모델 값으로 변경):
    ```powershell
    $env:AI_CHAT_PROVIDER="gemini"
@@ -157,7 +157,7 @@ try {
 
 - `LlmConfigurationTest`: 환경변수 바인딩, OFF, 두 공급자, 누락 키/모델, 오류 공급자, 잘못된 SDK 재시도 및 본문 관측 설정, 전송 전 승인 검사.
 - `LiveProviderSettingsTest`와 `OpenAiCompatibleEndpointTest`: 운영 옵션과 테스트 옵션의 공통화, 공급자별 주소/키/모델 및 JSON_OBJECT, 양쪽 HTTP 500에서 SDK 재전송 없음.
-- `V5PromptRegistryTest`: 기본 잠금 false와 빈 approved_models, 승인된 정확한 조합만 허용. #126 Gateway/금융/보안 회귀는 별도 완주한다.
+- `V5PromptRegistryTest`: 시연 활성화 등록표의 정확한 Gemini 조합만 허용, 다른 모델/OpenAI/알 수 없는 공급자 거절. 별도 맵 입력 테스트에서 비활성 잠금과 누락·오류 승인 목록의 차단 유지. `V5PromptAppendixTest`는 활성화 후보의 정확한 목록과 14개 기존 프롬프트/스키마 계약을 검증한다. #126 Gateway/금융/보안 회귀는 별도 완주한다.
 - `ApprovedPublicLlmSmokeTest`는 승인된 고정 비기밀 입력 전용이며 운영 등록표나 고객 입력 승인을 증명하지 않는다. `ApprovedLiveModelPostgresIntegrationTest`는 로컬 격리 승인 조건에 더해 테스트 전용 등록표의 정확한 공급자·모델 승인 조합을 요구한다. 예를 들어 Gemini 테스트의 조합은 gemini / gemini-3.5-flash-lite이며, 공유 브랜치 및 실제 DEV 등록표는 별도 승인 전 false/빈 목록이다.
 - 실제 모델 검증은 기존 Windows 명령 및 격리 DB/비용 조건을 따른다. #126의 여섯 가지 모드 성공은 서로 다른 SHA의 이력이고 #120 최신 head 재실행, 실제 당일·DEV·FE 검증을 대신하지 않는다. 사용자 승인 없이 외부 호출하지 않는다.
 
@@ -166,3 +166,9 @@ try {
 - `SPRING_AI_MODEL_CHAT` 미설정/정확히 none만 허용. 기존 auto chat override가 남으면 AI_CHAT_PROVIDER=none이어도 기동 실패한다. `LlmConfigurationTest.refusesUnsafeConfig`의 기존 회귀를 유지한다. 실제 DEV의 유효 설정은 인프라 담당자 확인 및 격리 기동 전에는 NOT_RUN이다.
 - `LlmProvider`의 SDK timeout=60초 및 maxRetries=0은 현재 코드 고정값이다. 기존 Spring timeout 환경 override는 새 경로에 적용되지 않는다. 변경이 필요하면 별도 코드/검증/빌드 작업으로 관리한다.
 - 공급자 구현 PR과 운영 활성화 승인 PR을 분리한다. 운영 등록표의 activation_allowed/approved_models 변경은 명시적 승인 이후에만 진행하며 해당 병합 SHA로 새 이미지를 빌드한다. #70과 실제 배포 SHA/날짜별 archive 및 기존 데이터 보존 조건을 맞춘다. #127 리뷰만으로 운영 활성화나 DB 초기화가 승인된 것은 아니다.
+
+### #120 시연 활성화 후보 검증 근거
+
+- #58/#68의 11/25 격리 Gemini 합성 데이터 검증: AVERAGE/BASELINE 9389813 (43.942초), AVERAGE/INJECTED 5e88130 (19.510초), MAXIMUM/BASELINE 5e88130 (19.252초), MAXIMUM/INJECTED 355309d (18.635초), SKIP/BASELINE 5e88130 (17.382초), SKIP/INJECTED 355309d (19.533초). 서로 다른 커밋의 성공 사례이며 최종 동일 SHA 전체 반복 또는 당일 검증 통과가 아니다. 실패 이력은 #58/#68/#121 및 PR #126 참고.
+- #127 구현의 키 없는 CI와 공급자 검증, #126의 금융·보안·작업권 검증을 선행 근거로 사용한다. 사용자 요청에 따른 활성화 PR 준비와 운영 팀 승인/비용·외부 전송 범위 확정은 구분한다. #58/#68은 열린 상태이며 최종 실제 모델 결과, 팀 승인, DEV/FE 및 실제 비용은 미확인이다.
+- 머지/배포 전에 #127 선행 머지 및 정합화, 최종 CI, 팀 승인 및 Gemini 계정의 데이터 처리/비용 승인, #70 데이터 보존·날짜별 archive와 실제 배포 SHA, 루비님의 유효 환경 확인을 완료한다. 승인된 합성 시연 데이터만 사용하며 실제 고객 데이터/비밀은 외부 전송하지 않는다. 일반 CI에는 실호출 승인 플래그와 실제 키를 넣지 않는다.
