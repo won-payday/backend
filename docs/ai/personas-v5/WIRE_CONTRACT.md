@@ -68,3 +68,10 @@ selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 
 
 ### 공통 비교 기간 산출 (12/06)
 - `context.comparison_end_day = context.next_payday`(실제 선택 급여 및 서버 보정 달력). CALC의 동일 종료일 검증은 유지한다. 계약 만기 효과는 기존 `effects[].comparison_end_day`에 실제 만기 상대일을 붙이며 공통 기간과 다르면 공통 금액은 null, `SAVING_TERM_END_MISMATCH`로 표시한다. 동일 기간·과세 기준이 아닌 금액은 직접 비교하지 않는다. REST/DB/JSON 스키마/팀 원문 14종 변경 없음. 서버 계약 부록만 의미를 명시한다.
+
+
+### #58 계약 변경 이력 및 팀 리뷰 (12/07)
+
+- #126의 ANALYZE 전용 FACT_PACK_ACK는 내부 AI wire 계약 변경이다. REST·DB 물리 구조 및 팀 제공 프롬프트 원문은 변경하지 않는다. ACK와 기존 FACT_PACK은 모두 동일 서버 원본 검증을 거친다. 사용자 승인 기록과 상세 변경 이력은 [PR #126](https://github.com/won-payday/backend/pull/126), [이슈 #58](https://github.com/won-payday/backend/issues/58)에 유지한다.
+- 계약 검토 범위: `src/main/resources/prompts/personas-v5/server-contract/analyze.txt`, `src/main/resources/schemas/ai/v5/wire-analyze-response.schema.json`, V5ModelGateway/V5WireGuard, V5WireContractTest/V5PromptAppendixTest/V5ModelGatewayTest, 기존 독립 금융 검산 및 실제 모델 검증. 팀원 리뷰·필수 CI 및 최종 활성화 승인 조건 유지. 이전 로컬 승인이나 CodeRabbit 결과는 팀 승인·배포 검증을 대신하지 않는다.
+- 시연 종료 후 #58에서 계약 변경·금융/보안 검증과 공급자별 실제 결과를 종합 정리하고 변경된 부록·스키마·검증기·기획 산출물의 정합성을 확인한다. 다른 커밋에서 확보한 성공 사례를 최종 배포 커밋 전체 검증으로 합산하지 않는다.
