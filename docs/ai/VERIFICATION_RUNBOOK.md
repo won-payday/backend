@@ -2,13 +2,13 @@
 
 기준: develop `24266db`, #119 검토 브랜치. 팀 원본 58건과 실제 금융 검증, 보안 검증, 실호출 결과를 분리한다. 아래 매핑은 확인한 테스트 소스 기준이며 개별 PASS 증명이 아니다. 원본 `fixtures/verification/v1/case-inputs.json` 및 `expected-results.json`의 ID 58개가 각각 한 번 포함되는지 확인했다. 원본은 수정하지 않는다. 구정책은 이력 회귀로 남긴다.
 
-## 1. 기존 58건 테스트 매핑 (초벌)
+## 1. 기존 58건 테스트 매핑 (소스 대조)
 
-- 기존 fixture 직접 대조: 14건
+- 기존 fixture 직접 대조: 28건
 - 기존 fixture 부분 대조: 6건
-- 관련 회귀 확인: 20건
-- 미매핑: 14건
-- 미매핑/구정책: 4건
+- 관련 회귀 확인: 14건
+- 미매핑: 9건
+- 미매핑/구정책: 1건
 
 직접 대조: 실제 fixture 기대값을 조회하는 코드를 확인. 부분 대조: 일부 수치 또는 조건만 직접 확인. 관련 회귀: 구현 경계 검증이나 해당 ID 입력/기대값의 직접 대조 미확인. 미매핑: 이번 조사에서 확인하지 못함(테스트 부재로 단정하지 않음). 모든 실제 실행 결과는 별도 기록 전 NOT_RUN. 기존 CI 성공이 이 표의 58건 일괄 PASS를 의미하지 않는다.
 
@@ -23,19 +23,25 @@
 | 기존 fixture 직접 대조 | P01-CASH | LivingCashflowCalculatorTest.p01LivingReserveMatchesIndependentFixture | 생활비 필요액 |
 | 기존 fixture 부분 대조 | C02 | LivingCashflowCalculatorTest.mandatoryShortfallMatchesC02 | 필수 부족액; 나머지 상태/조건 별도 확인 |
 | 기존 fixture 직접 대조 | T01 T02 T03 T04 T05 | TransactionClassificationPolicyTest.cardSettlement/internalTransfer/obligations/ambiguous/duplicate | 거래 분류, 중복 및 미확인 |
-| 기존 fixture 부분 대조 | C09 L04 L12 | V5DebtProjectionTest.lookupProjection/missingScheduleBlocksOption/eligibleQuoteAndFactPack | 성공 0건/실패, 견적 총액·조건, 비교 비용 차이; 모든 필드 및 실실행은 별도 |
-| 관련 회귀 확인 | A01 A02 | V5ModelGatewayTest.retriesMalformedResponseWithSameEnvelope/rejectsDuplicateJsonAndStopsAfterTwoAttempts | 형식 오류 제한 재시도; 원본 케이스와 직접 1:1 실행 미확인 |
+| 기존 fixture 직접 대조 | C09 L12 | DebtRepaymentCalculatorTest.loanLookup/waitingComparison; V5DebtProjectionTest.lookupProjection/eligibleQuoteAndFactPack | 조회 실패 구분·비교 비용; 실제 실행 별도 |
+| 기존 fixture 부분 대조 | L04 | DebtRepaymentCalculatorTest.exactDebit; V5DebtProjectionTest.missingScheduleBlocksOption | 총출금·가능 여부; 대안 안내는 별도 |
+| 기존 fixture 직접 대조 | A01 A02 | V5ModelGatewayTest.malformedIndependentInputsFailClosed | 원본 오류 JSON/필수 필드 누락, 2회 이내 거절; 신규 CI 미확인 |
 | 관련 회귀 확인 | A03 A04 A06 | V5WireContractTest.matchPlan/calcScope; AnalysisWorkflowTest.manipulatedPlanNeverStartsMeeting/rejectsUnknownCalculationRef | 원금·범위·근거·중복·가짜 후보 차단; 원본 수치·견적별 대조 별도 |
 | 관련 회귀 확인 | A07 A08 | AnalysisWorkflowTest.noMeetingWithInvalidCandidate/resumesIncompleteCandidateSet/runsThreeVerifiedCandidatesAndThreeOpenings | 미완료 후보 미공개, 합성 정상 실행; 실제 모델 반복 측정 미실행 |
 | 관련 회귀 확인 | A09 A10 | V5RequestAssemblerTest.ownerOrSnapshotMismatchIsInternalError; V5WireContractTest.requestBoundary/prepareFactVersionAndRanges; MockMydataPostgresIntegrationTest.selectionRevisionKeepsOriginalAndFencesRequests | 소유권·자료 버전·세대; 원본 응답 fixture 직접 대조 미확인 |
-| 관련 회귀 확인 | I03 P01-RATIO | SavingInvestmentCalculatorTest.score; MockMydataPostgresIntegrationTest.assetScoreExcludesHypotheticalHoldingsAndUnknownGrades | 매수 가정/미분류·현재 구성 분리; 구 비중 정책은 최신 점수 아님 |
+| 기존 fixture 부분 대조 | I03 | SeedJpaReadIntegrationTest.readsAndProjectsSavingInvestment; MockMydataPostgresIntegrationTest.assetScoreExcludesHypotheticalHoldingsAndUnknownGrades | 실제 매수 차단 기대값 직접 대조, 최신 점수 독립 기대값 별도 |
+| 기존 fixture 직접 대조 | P01-RATIO C12 | SavingInvestmentCalculatorTest.legacyCashAndAlreadyIncludedSalaryRatios | 구정책 비중 및 급여 중복 배제; 신규 CI 미확인 |
 | 관련 회귀 확인 | C01 | LivingCashflowCalculatorTest.rejectsDuplicateFlow; AnalysisWorkflowTest.scheduledDebtIsKeepNotExtraRepayment | 중복 원천·필수 KEEP; 원본 C01 동일 사례 직접 대조 미확인 |
-| 관련 회귀 확인 | L06 C03 L13 | V5DebtProjectionTest.eligibleQuoteAndFactPack; AnalysisWorkflowTest.conditionalQuoteAdmissionDoesNotApproveExecution | 견적 대상·날짜·근거 검증; 원본 예외 입력 전체 직접 대조 미확인 |
-| 관련 회귀 확인 | M01 M02 M03 | V5RequestAssemblerTest.duplicateSourceAndExternalEvidenceAreInternalErrors; AnalysisWorkflowTest.requestedOpinionPairs; TransactionClassificationPolicyTest.internalInvariantErrors | 자료 범위·원문 미공개·오류 상세 격리; 원본 마커 및 로그 캡처는 별도 |
-| 관련 회귀 확인 | P01-EXEC | MockMydataPostgresIntegrationTest.approvalAndExecutionCheckAreBoundToCurrentPlan; DemoDatePostgresIntegrationTest | 실행·조회 연계 범위; 원본 60/40/20만원 직접 대조 미확인 |
+| 기존 fixture 직접 대조 | L13 | DebtRepaymentCalculatorTest.failClosed | 누락 견적 실행 금지 |
+| 기존 fixture 부분 대조 | L06 | DebtRepaymentCalculatorTest.dateAmountChange | 일자 변경 및 원 견적 불가; 사용자 안내 별도 |
+| 관련 회귀 확인 | C03 | V5DebtProjectionTest.eligibleQuoteAndFactPack; AnalysisWorkflowTest.conditionalQuoteAdmissionDoesNotApproveExecution | 견적 조건 변경; 원본 사례의 재분석/설명 직접 대조 미확인 |
+| 관련 회귀 확인 | M01 M02 M03 | V5ReferencesTest.sameSessionRetainsReferencesAcrossVersions; AnalysisWorkflowTest.requestedOpinionPairs; OpenAiLlmClientTest.sanitizesFailure; GlobalExceptionHandlerTest.unexpectedErrorLogsOnlySafeLocations | 가명, 자료 범위·로그의 합성 민감 마커 차단; 원본 1:1 대조 별도 |
+| 관련 회귀 확인 | P01-EXEC | AppliedPlanReadServiceTest.partialSuccessAndVerifiedCalendar; DemoDatePostgresIntegrationTest | 부분 성공액·실행/조회 연계; 원본 60/40/20만원 직접 대조 미확인 |
 | 관련 회귀 확인 | A05 | V5WireContractTest.decimalRateBounds; LivingCashflowCalculatorTest.unknownRemainsUnknown | 미확인 금리/재원; 실제 모델이 금리를 지어내는 경우 별도 |
-| 미매핑 | L02 L09 L11 L-PARTIAL L01 | 미확인 | 대출 독립 견적 및 비용/면제 한도 테스트 파일의 직접 대응 추가 조사 필요 |
-| 미매핑/구정책 | C05 C08 C12 C13 | 미확인 | 구 배분안·비중·효과를 현행 정책에 재사용하지 않음; 이력 보존 후 별도 대조 |
+| 기존 fixture 직접 대조 | L02 L09 L11 L-PARTIAL L01 | DebtRepaymentCalculatorTest.waitingComparison/exactDebit/failClosed/remainingExemption | 대기 비용, 정산이자 포함 총출금, 만료/부분 견적, 면제 한도 |
+| 기존 fixture 직접 대조 | C05 | SavingInvestmentCalculatorTest.legacyAllocationTotals | 구정책 합계 및 기존 확보금 재합산 금지; 신규 CI 미확인 |
+| 기존 fixture 직접 대조 | C13 | SeedJpaReadIntegrationTest.readsAndProjectsSavingInvestment | 공통 우대 이자의 후보 간 차액 0 |
+| 미매핑/구정책 | C08 | 미확인 | 구 배분 효과의 비교 기간/절사 정책이 현행과 다르므로 별도 대조, 현행 정답으로 사용 금지 |
 | 미매핑 | D01 D05 D06 D09 D12 D13 D14 D15 D16 | 미확인 | 상품 약정·코드·데이터 정규화/런타임 외부 호출 경계 직접 대조 추가 조사 |
 
 ## 2. 자동 테스트
