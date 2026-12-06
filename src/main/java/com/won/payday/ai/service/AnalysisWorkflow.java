@@ -6,6 +6,7 @@ import static com.won.payday.ai.service.V5RequestAssembler.require;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
 
 import com.won.payday.ai.contract.V5WireGuard;
+import com.won.payday.ai.contract.V5WireGuard.PlanRejected;
 import com.won.payday.ai.service.V5ModelGateway.WireResult;
 import com.won.payday.ai.service.V5RequestAssembler.Request;
 import com.won.payday.ai.service.V5RequestAssembler.Scope;
@@ -29,10 +30,12 @@ import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 class AnalysisWorkflow {
     static final List<String> SEATS = List.of("pudding", "wibee", "dooji");
     static final int OPENING_COUNT = SEATS.size();
@@ -51,6 +54,8 @@ class AnalysisWorkflow {
     // 역할/단계별 한 작업의 안전 상한. 질문 및 공급자 자체 재시도는 별도다.
     static final int MAX_CALC_STEPS = 8;
     static final int CALC_CORRECTIONS = 2;
+    // 최초 PLAN + 최대 2회 교정. CALC/게이트웨이 형식 재시도와 별개.
+    static final int MAX_PLAN_REJECTIONS = 3;
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
@@ -78,7 +83,8 @@ class AnalysisWorkflow {
                      List<Map<String,Object>> speeches) {}
     record Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
                  List<Map<String,Object>> history, List<Map<String,Object>> speeches,
-                 Map<String,AnalysisCalcCheckpoint> calculations, boolean commonAccepted) {
+                 Map<String,AnalysisCalcCheckpoint> calculations, boolean commonAccepted,
+                 Map<String,Integer> planRejections) {
         Draft {
             validated = List.copyOf(validated);
             history = List.copyOf(history);
@@ -86,6 +92,15 @@ class AnalysisWorkflow {
             calculations = calculations == null ? Map.of() : Map.copyOf(calculations);
             if (!Set.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare")
                     .containsAll(calculations.keySet())) throw new IllegalStateException("계산 체크포인트 역할 오류");
+            planRejections = planRejections == null ? Map.of() : Map.copyOf(planRejections);
+            if (!Set.of("pudding.prepare","wibee.prepare","dooji.prepare").containsAll(planRejections.keySet())
+                    || planRejections.values().stream().anyMatch(n -> n < 1 || n > MAX_PLAN_REJECTIONS))
+                throw new IllegalStateException("PLAN 교정 체크포인트 오류");
+        }
+        Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
+              List<Map<String,Object>> history, List<Map<String,Object>> speeches,
+              Map<String,AnalysisCalcCheckpoint> calculations, boolean commonAccepted) {
+            this(syncId,version,asOf,validated,history,speeches,calculations,commonAccepted,Map.of());
         }
         Draft(String syncId, long version, OffsetDateTime asOf, List<Map<String,Object>> validated,
               List<Map<String,Object>> history, List<Map<String,Object>> speeches) {
@@ -94,31 +109,41 @@ class AnalysisWorkflow {
         Draft withCalculation(String key, AnalysisCalcCheckpoint saved) {
             var next = new LinkedHashMap<>(calculations);
             next.put(key,saved);
-            return new Draft(syncId,version,asOf,validated,history,speeches,next,commonAccepted);
+            return new Draft(syncId,version,asOf,validated,history,speeches,next,commonAccepted,planRejections);
         }
         Draft withCommonAccepted() {
-            return new Draft(syncId,version,asOf,validated,history,speeches,calculations,true);
+            return new Draft(syncId,version,asOf,validated,history,speeches,calculations,true,planRejections);
         }
         Draft withCandidates(List<Map<String,Object>> next) {
-            return new Draft(syncId,version,asOf,next,history,speeches,calculations,commonAccepted);
+            return new Draft(syncId,version,asOf,next,history,speeches,calculations,commonAccepted,planRejections);
         }
         Draft withMeeting(List<Map<String,Object>> candidates, List<Map<String,Object>> turns,
                           List<Map<String,Object>> publicSpeeches) {
-            return new Draft(syncId,version,asOf,candidates,turns,publicSpeeches,calculations,commonAccepted);
+            return new Draft(syncId,version,asOf,candidates,turns,publicSpeeches,calculations,commonAccepted,planRejections);
+        }
+        Draft withPlanRejection(String key) {
+            var next = new LinkedHashMap<>(planRejections);
+            next.merge(key,1,Integer::sum);
+            return new Draft(syncId,version,asOf,validated,history,speeches,calculations,commonAccepted,next);
         }
         Draft afterAnswer(AnalysisQuestionState.Pending pending) {
             // 답변이 들어간 요청의 지문은 바뀐다. 해당 계산 기록은 새 요청으로 넘기지 않는다.
             var next = new LinkedHashMap<>(calculations);
             if (pending.global()) next.clear();
             else next.remove(pending.asker()+".prepare");
+            var rejected = new LinkedHashMap<>(planRejections);
+            if (pending.global()) rejected.clear();
+            else rejected.remove(pending.asker()+".prepare");
             return new Draft(syncId,version,asOf,validated,history,speeches,next,
-                    commonAccepted && !pending.global());
+                    commonAccepted && !pending.global(),rejected);
         }
         Draft retryFailedCalculations() {
             // 명시적 고객 재시도만 종료된 단계의 한도를 초기화한다. 미완료·완료 단계는 보존한다.
             var next = new LinkedHashMap<>(calculations);
             next.entrySet().removeIf(e -> e.getValue().blocked());
-            return new Draft(syncId,version,asOf,validated,history,speeches,next,commonAccepted);
+            var rejected = new LinkedHashMap<>(planRejections);
+            rejected.entrySet().removeIf(e -> e.getValue() >= MAX_PLAN_REJECTIONS);
+            return new Draft(syncId,version,asOf,validated,history,speeches,next,commonAccepted,rejected);
         }
         @Override public String toString() { return "Draft[redacted]"; }
     }
@@ -340,23 +365,41 @@ class AnalysisWorkflow {
                 // 각 역할의 추가 CALC 결과는 이 역할 요청 안에서만 유지한다.
                 responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response());
             }
-            for (int i = 0; i < missing.size(); i++) {
+            roleResults: for (int i = 0; i < missing.size(); i++) {
                 WireResult proposal;
                 Map<String,Object> candidate;
                 try {
                     proposal = responses.take().get();
-                    if ("QUESTION".equals(proposal.response().get("type"))) {
-                        var request = requests.get(proposal.role());
-                        questions.put(proposal.role(), acceptModelQuestion(input, request, proposal, draft.syncId()));
-                        continue;
+                    for (;;) {
+                        if ("QUESTION".equals(proposal.response().get("type"))) {
+                            var request = requests.get(proposal.role());
+                            questions.put(proposal.role(), acceptModelQuestion(input, request, proposal, draft.syncId()));
+                            continue roleResults;
+                        }
+                        var local=DoojiReductionQuestion.selected(input,proposal.role());
+                        try {
+                            candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
+                                    local==null?input.rules():local.options().rules(), common.evidenceIds(),
+                                    local==null?input.existingFunds():local.options().funds(),
+                                    local==null?input.optionalAccountCaps():local.options().caps());
+                        } catch (PlanRejected rejected) {
+                            // 응답에서 유래한 명시적 PLAN 거절만 교정한다. 서버 불변식/원천 오류는 그대로 전파.
+                            String key = proposal.role()+".prepare";
+                            checkLease.run();
+                            progress.update(d -> d.withPlanRejection(key));
+                            int count = progress.current().planRejections().get(key);
+                            log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",
+                                    proposal.role(),rejected.reason(),count);
+                            if (count >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
+                            // 승인된 다른 역할 및 공통 검산 체크포인트는 보존. 실패 역할만 재호출.
+                            proposal = callWithCalculations(input, requests.get(proposal.role()),
+                                    invoke, checkLease,progress).response();
+                            continue;
+                        }
+                        AnalysisQuestionPolicy.verifyPreference(proposal.role(), candidate, input.answers());
+                        if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
+                        break;
                     }
-                    var local=DoojiReductionQuestion.selected(input,proposal.role());
-                    candidate = verifier.verify(scope, proposal.role(), context, proposal.response(), input.budget(),
-                            local==null?input.rules():local.options().rules(), common.evidenceIds(),
-                            local==null?input.existingFunds():local.options().funds(),
-                            local==null?input.optionalAccountCaps():local.options().caps());
-                    AnalysisQuestionPolicy.verifyPreference(proposal.role(), candidate, input.answers());
-                    if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
                 } catch (ExecutionException e) {
                     failed = e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e);
@@ -397,6 +440,8 @@ class AnalysisWorkflow {
     /** 같은 run/version/role/stage에 서버 계산 결과를 누적하고 동일 프롬프트를 재호출한다. */
     private CompletedCall callWithCalculations(Prepared input, Request initial, Function<Request,WireResult> invoke,
                                        Runnable checkLease, Progress progress) {
+        int planRejections=progress.current().planRejections().getOrDefault(initial.key(),0);
+        if (planRejections >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
         var saved=progress.current().calculations().get(initial.key());
         var results=AnalysisCalcCheckpoint.restore(initial,saved);
         Set<String> seen=saved==null?Set.of():saved.signatures();
@@ -404,7 +449,7 @@ class AnalysisWorkflow {
         int start=saved==null?0:saved.steps();
         var request = saved==null?initial:withCalculations(input,initial,results);
         for (int count = start; ; count++) {
-            var response = call(request, invoke, checkLease);
+            var response = call(planRejections>0?request.forPlanCorrection():request, invoke, checkLease);
             String type = (String)response.response().get("type");
             if ("BLOCKED".equals(type))
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "검증 자료를 확보할 수 없습니다.");
@@ -429,6 +474,10 @@ class AnalysisWorkflow {
                 throw new BusinessException(ErrorCode.AI_CALL_FAILED, "추가 계산 조건을 확인할 수 없습니다.");
             request=withCalculations(input,initial,results);
         }
+    }
+
+    private static BusinessException planCorrectionsExhausted() {
+        return new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 배분안 교정 한도에 도달했습니다.");
     }
 
     private Request withCalculations(Prepared input,Request initial,List<Map<String,Object>> results) {

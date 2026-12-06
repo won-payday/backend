@@ -302,7 +302,69 @@ class AnalysisWorkflowTest {
             requests.add(r.key());
             return reply(r, r.key().equals("dooji.prepare"));
         }, () -> {}, ignored -> {}));
-        assertEquals(4, requests.size());
+        assertEquals(6, requests.size());
+        assertEquals(3, requests.stream().filter("dooji.prepare"::equals).count());
+        assertFalse(requests.stream().anyMatch(k->k.endsWith(".open")));
+    }
+
+    @Test
+    @DisplayName("금융 옵션 오류는 실패 역할만 최대 두 번 교정하고 검산된 후보를 보존한다")
+    void correctsOnlyRejectedRole() throws Exception {
+        var input=prepared();
+        var requests=new ConcurrentLinkedQueue<V5RequestAssembler.Request>();
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var result=workflow.run(input,"sync",null,r->{
+            requests.add(r);
+            if ("dooji.prepare".equals(r.key())) return reply(r,count.incrementAndGet()<=2);
+            return reply(r,false);
+        },()->{},saved::set);
+        assertEquals(9,requests.size());
+        for(String key:List.of("common.analyze","pudding.prepare","wibee.prepare"))
+            assertEquals(1,requests.stream().filter(r->key.equals(r.key())).count());
+        var dooji=requests.stream().filter(r->"dooji.prepare".equals(r.key())).toList();
+        assertEquals(3,dooji.size());
+        assertFalse(dooji.getFirst().planCorrection());
+        assertTrue(dooji.get(1).planCorrection());
+        assertTrue(dooji.get(2).planCorrection());
+        for(var r:dooji) {
+            assertEquals(dooji.getFirst().payload(),r.payload());
+            assertEquals(dooji.getFirst().evidenceIds(),r.evidenceIds());
+        }
+        assertEquals(Map.of("dooji.prepare",2),saved.get().planRejections());
+        assertEquals(3,result.candidates().size());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+    }
+
+    @Test
+    @DisplayName("교정 소진은 FAILED로 분리하고 작업권 재개에서 호출하지 않으며 명시적 재시도만 초기화한다")
+    void exhaustedPlanCorrectionIsPersisted() throws Exception {
+        var input=prepared();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var calls=new ConcurrentLinkedQueue<String>();
+        var error=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+            calls.add(r.key());
+            return reply(r,"dooji.prepare".equals(r.key()));
+        },()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
+        assertEquals(3,calls.stream().filter("dooji.prepare"::equals).count());
+        assertEquals(2,saved.get().validated().size());
+        assertEquals(Map.of("dooji.prepare",3),saved.get().planRejections());
+        var json=JsonMapper.builder().build();
+        var persisted=json.writeValueAsString(saved.get());
+        var restored=json.readValue(persisted,AnalysisWorkflow.Draft.class);
+        assertEquals(saved.get().planRejections(),restored.planRejections());
+        calls.clear();
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(input,"sync",restored,
+                r->{calls.add(r.key());return reply(r,false);},()->{},saved::set)).getErrorCode());
+        assertTrue(calls.isEmpty());
+        var retry=restored.retryFailedCalculations();
+        assertTrue(retry.planRejections().isEmpty());
+        var recovered=workflow.run(input,"sync",retry,r->{calls.add(r.key());return reply(r,false);},()->{},saved::set);
+        assertEquals(List.of("dooji.prepare","pudding.open","wibee.open","dooji.open"),List.copyOf(calls));
+        for(var checked:restored.validated())
+            assertTrue(recovered.candidates().stream().anyMatch(c->c.get("candidateId").equals(
+                    ((Map<?,?>)checked.get("candidate")).get("plan_id"))));
     }
 
     @Test

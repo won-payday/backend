@@ -99,6 +99,30 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("서버 교정 안내만 PREPARE 시스템 프롬프트에 붙이고 wire payload는 변경하지 않는다")
+    void planCorrectionUsesOnlyTrustedHint() {
+        when(registry.loadForInspection("dooji.prepare")).thenReturn(
+                new V5PromptRegistry.PromptEntry("dooji.prepare","system","request","response"));
+        when(client.generate(anyString(),anyString()))
+                .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",null,null,null,1));
+        var request=new V5RequestAssembler.Request("dooji.prepare","run",1,Map.of(),Set.of());
+        gateway.invoke(request);
+        gateway.invoke(request.forPlanCorrection());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertEquals("system",system.getAllValues().getFirst());
+        assertEquals("system"+V5ModelGateway.PLAN_CORRECTION,system.getAllValues().getLast());
+        var original=schema.readObject(user.getAllValues().getFirst());
+        var corrected=schema.readObject(user.getAllValues().getLast());
+        original.remove("request_id");
+        corrected.remove("request_id");
+        assertEquals(original,corrected);
+        assertThrows(IllegalArgumentException.class,()->new V5RequestAssembler.Request(
+                "common.analyze","run",1,Map.of(),Set.of()).forPlanCorrection());
+    }
+
+    @Test
     @DisplayName("CALC 오류는 계산 재개 경계에서 교정하며 공급자 재시도를 소모하지 않는다")
     void parsedCalculationIsPassedToContinuation() {
         registered();
