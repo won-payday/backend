@@ -42,12 +42,26 @@ public class V5DebtProjection {
     public record Projection(V5RequestAssembler.Scope scope, LocalDate nextPayday,
                              Map<String,Object> debt, Lookup lookup, Long mandatoryNewKrw, Long optionalBudgetCap,
                              List<Map<String,Object>> obligations, List<Map<String,Object>> unknowns,
-                             List<Quote> quotes, Map<String,Long> accountBudgetCaps) {
+                             List<Quote> quotes, Map<String,Long> accountBudgetCaps, OffsetDateTime quoteObservedAt) {
+        public Projection(V5RequestAssembler.Scope scope, LocalDate nextPayday, Map<String,Object> debt,
+                          Lookup lookup, Long mandatoryNewKrw, Long optionalBudgetCap,
+                          List<Map<String,Object>> obligations, List<Map<String,Object>> unknowns,
+                          List<Quote> quotes, Map<String,Long> accountBudgetCaps) {
+            this(scope,nextPayday,debt,lookup,mandatoryNewKrw,optionalBudgetCap,obligations,unknowns,quotes,accountBudgetCaps,scope.asOf());
+        }
         @Override public String toString() { return "DebtProjection[redacted]"; }
     }
 
     public Projection project(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
                               LocalDate nextPayday, V5CashflowProjection.Projection cashflow) {
+        return project(scope,data,refs,nextPayday,cashflow,scope.asOf());
+    }
+
+    /** 원천/비교 기준일은 그대로 유지하고 견적 유효성만 실제 관측 시각에 대조한다. */
+    Projection project(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
+                       LocalDate nextPayday, V5CashflowProjection.Projection cashflow, OffsetDateTime quoteObservedAt) {
+        if (quoteObservedAt == null || quoteObservedAt.isBefore(scope.asOf()))
+            throw new IllegalStateException("견적 관측 시각 불일치");
         assembler.registerSources(scope, data, refs);
         LocalDate today = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         if (nextPayday == null || !nextPayday.isAfter(today))
@@ -58,7 +72,7 @@ public class V5DebtProjection {
                     ? List.of(row("ref", "debt-lookup", "reason", "대출 조회 실패 또는 미연결: 미보유로 처리하지 않음",
                             "evidence_ids", List.of())) : List.<Map<String,Object>>of();
             return new Projection(scope, nextPayday, row("contracts", List.of(), "quotes", List.of(), "completed_repayments", List.of()),
-                    lookup, lookup == Lookup.NOT_APPLICABLE_ALLOWED ? 0L : null, null, List.of(), unknowns, List.of(), Map.of());
+                    lookup, lookup == Lookup.NOT_APPLICABLE_ALLOWED ? 0L : null, null, List.of(), unknowns, List.of(), Map.of(), quoteObservedAt);
         }
         Objects.requireNonNull(cashflow);
         List<Map<String,Object>> contracts = new ArrayList<>(), quoteRows = new ArrayList<>(),
@@ -239,15 +253,17 @@ public class V5DebtProjection {
                 quotes.add(quote);
                 var assessed = calculator.assess(data.loanRepaymentQuotes().stream()
                                 .filter(other -> Objects.equals(other.loanId(),loan.id()))
+                                .filter(other -> other.quoteAsOf()==null || !other.quoteAsOf().isAfter(scope.asOf()))
                                 .map(other -> new Quote(refs.ref("quote",other.id()),loanRef,other.executionDate(),other.principalAmount(),
                                         other.prepaymentFeeAmount(),other.accruedInterestAmount(),other.settlementInterestAmount(),
                                         other.otherSettlementAmount(),other.totalDebitAmount(),other.comparisonEndDate(),
                                         other.comparisonInterestAmount(),other.quoteAsOf(),other.quoteValidUntil(),
                                         other.quoteSource(),other.verificationStatus())).toList(),
-                        loanRef,quote.executionDate(),quote.principal(),scope.asOf(),
+                        loanRef,quote.executionDate(),quote.principal(),quoteObservedAt,
                         DebtRepaymentCalculator.MAX_KRW,DebtRepaymentCalculator.MAX_KRW);
                 boolean current = assessed.quote()!=null && quoteRef.equals(assessed.quote().ref())
                         && Boolean.TRUE.equals(assessed.feasible());
+                if (current) refs.liveQuote(quoteRef,quote.validUntil());
                 String certainty = current ? "conditional" : "unknown";
                 var ev = refs.evidence(quoteRef,"MOCK_BANK",refs.day(q.quoteAsOf()),certainty,"날짜·원금별 모의 상환 견적");
                 quoteRows.add(row("quote_ref",quoteRef,"loan_ref",loanRef,"principal_krw",quote.principal(),
@@ -292,7 +308,7 @@ public class V5DebtProjection {
             }
         }
         return new Projection(scope, nextPayday, row("contracts",contracts,"quotes",quoteRows,"completed_repayments",repayments),
-                lookup,mandatory,optionalCap,List.copyOf(obligations),List.copyOf(unknowns),List.copyOf(quotes),Map.copyOf(accountCaps));
+                lookup,mandatory,optionalCap,List.copyOf(obligations),List.copyOf(unknowns),List.copyOf(quotes),Map.copyOf(accountCaps),quoteObservedAt);
     }
 
     /**
@@ -305,7 +321,7 @@ public class V5DebtProjection {
                                                Long availableCash) {
         validateContext(scope,data,refs,projection,context);
         var loan = ownedLoan(data,refs,loanRef);
-        Assessment assessed = calculator.assess(projection.quotes(),loanRef,date,principal,scope.asOf(),optionalBudget,availableCash);
+        Assessment assessed = calculator.assess(projection.quotes(),loanRef,date,principal,projection.quoteObservedAt(),optionalBudget,availableCash);
         List<String> evidence = new ArrayList<>();
         if (assessed.quote()!=null) evidence.add("ev-"+assessed.quote().ref());
         if (refs.evidenceIds().contains("ev-"+loanRef)) evidence.add("ev-"+loanRef);
@@ -375,11 +391,11 @@ public class V5DebtProjection {
                 && "MOCK".equals(loan.exemptionRuleStatus()) && Objects.equals(loan.nextExemptionDate(),waitingDate)
                 && mockRateMatches(data,loan);
         var comparison = calculator.compare(projection.quotes(),loanRef,principal,today,waitingDate,comparisonEnd,
-                rateKnown||mockRate?loan.interestRate():null,scope.asOf());
+                rateKnown||mockRate?loan.interestRate():null,projection.quoteObservedAt());
         List<String> evidence = new ArrayList<>();
         for (LocalDate day : Arrays.asList(today,waitingDate)) {
             if (day==null) continue;
-            var assessment = calculator.assess(projection.quotes(),loanRef,day,principal,scope.asOf(),
+            var assessment = calculator.assess(projection.quotes(),loanRef,day,principal,projection.quoteObservedAt(),
                     DebtRepaymentCalculator.MAX_KRW,DebtRepaymentCalculator.MAX_KRW);
             if (assessment.quote()!=null) evidence.add("ev-"+assessment.quote().ref());
         }
