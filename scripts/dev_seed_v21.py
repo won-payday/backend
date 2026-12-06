@@ -358,39 +358,68 @@ def unwrap_review_sql(relative_path, db, *, sql=None):
     return "\n".join(l for i, l in enumerate(lines) if i not in (starts[0], ends[0])) + "\n"
 
 
-def verify_seed(connection):
-    return unwrap_review_sql("docs/seed/v2.1/verify_seed_counts.sql", connection[2])
+def verify_seed(connection, pre_credit=False):
+    sql = unwrap_review_sql("docs/seed/v2.1/verify_seed_counts.sql", connection[2])
+    if pre_credit:
+        # 기존 표준 초기 검증은 그대로 유지하고 전용 자료에서만 정확히 한 행의 차이를 검증한다.
+        for old, new in (
+            ("'bank_transaction' AS table_name, 106::bigint", "'bank_transaction' AS table_name, 105::bigint"),
+            ("FROM public.bank_transaction) <> 106", "FROM public.bank_transaction) <> 105"),
+            ("bank_transaction: expected 106 rows", "bank_transaction: expected 105 rows"),
+        ):
+            if sql.count(old) != 1:
+                raise SystemExit("Pre-credit verifier baseline changed")
+            sql = sql.replace(old, new)
+    return sql
 
 
-def demo_date_checks(demo_date):
+def demo_date_checks(demo_date, pre_credit=False):
     as_of = literal(demo_date + "T06:00:00+09:00") + "::timestamptz"
     expires = literal(demo_date + "T23:59:59+09:00") + "::timestamptz"
     date = literal(demo_date) + "::date"
     nominal = int(demo_date[-2:])
     # 12/06 is Sunday: the nominal 6th is credited on Friday 12/04.
     salary_date = literal("2026-12-04" if demo_date == "2026-12-06" else demo_date) + "::date"
+    pre_checks = []
+    if pre_credit:
+        if demo_date not in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"):
+            raise SystemExit("Pre-credit rehearsal requires actual weekday payday")
+        pre_checks = [
+            require("(SELECT count(*) FROM bank_account a JOIN users u ON u.id=a.user_id "
+                    "WHERE u.login_id='P02' AND u.email='p02@example.invalid' "
+                    "AND a.source_account_key='P02-B001' AND a.balance=4700000 AND a.withdrawable_amount=4700000)=1",
+                    "Pre-credit P02 balance mismatch"),
+            require("(SELECT count(*) FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id "
+                    "JOIN users u ON u.id=a.user_id WHERE u.login_id='P02' AND t.category='SALARY')=3",
+                    "Pre-credit P02 history mismatch"),
+            require(f"NOT EXISTS (SELECT 1 FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id "
+                    f"JOIN users u ON u.id=a.user_id WHERE u.login_id='P02' AND t.trans_date>={date})",
+                    "Pre-credit P02 already posted"),
+            require("(SELECT count(*) FROM finance_sync WHERE scope_key='P02:MOCK_AGGREGATED' "
+                    "AND endpoint_code='BANK-004' AND result_count=21)=1", "Pre-credit P02 source count mismatch"),
+        ]
     return "\n".join([
         require(f"(SELECT count(*) FROM finance_sync WHERE requested_at={as_of} AND data_as_of={as_of})=78",
                 "Demo source timestamp mismatch"),
         require(f"(SELECT count(*) FROM payday_setting WHERE payday_day_of_month={nominal} AND payday_shift_rule='PREVIOUS_BUSINESS_DAY')=5",
                 "Demo payroll setting mismatch"),
-        require(f"(SELECT count(*) FROM bank_transaction WHERE category='SALARY' AND trans_date={salary_date})=5",
+        require(f"(SELECT count(*) FROM bank_transaction WHERE category='SALARY' AND trans_date={salary_date})={4 if pre_credit else 5}",
                 "Demo payroll date mismatch"),
         require(f"(SELECT count(*) FROM loan_repayment_quote WHERE quote_as_of={as_of} AND quote_valid_until={expires} AND execution_date>={date} AND quote_source='MOCK_BANK' AND verification_status='MOCK_CONFIRMED')=3",
                 "Demo quote validity mismatch"),
         require(f"(SELECT count(*) FROM planned_cashflow WHERE expected_processing_date>={date} AND status='SCHEDULED')=24",
                 "Demo planned flow dates mismatch"),
-    ]) + "\n"
+    ] + pre_checks) + "\n"
 
 
-def dated_customer_sql(demo_date, db):
+def dated_customer_sql(demo_date, db, pre_credit=False):
     # Only deterministic, repository-pinned input; do not pass database secrets to Node.
     node = shutil.which("node")
     if not node:
         raise SystemExit("시연 날짜 변형 생성에는 Node.js 22가 필요합니다.")
     try:
         result = subprocess.run(
-            [node, str(ROOT / "scripts/project_demo_date_v21.mjs"), demo_date, "--sql"],
+            [node, str(ROOT / "scripts/project_demo_date_v21.mjs"), demo_date, "--sql"] + (["--pre-credit-p02"] if pre_credit else []),
             text=True, encoding="utf-8", env={"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"},
             capture_output=True, timeout=30, check=True,
         )
@@ -405,8 +434,13 @@ def main():
     parser.add_argument("--action", choices=("inventory", "inspect", "check", "constraints", "seed", "verify"), required=True)
     parser.add_argument("--demo-date", choices=("2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"),
                         help="별도 합성 시연 초기 적재용 날짜; 기존 데이터 덮어쓰기 금지")
+    parser.add_argument("--pre-credit-p02", action="store_true", help="전용 P02 입금 전 초기 자료")
     args = parser.parse_args()
     op = args.action
+    if args.pre_credit_p02 and (not args.demo_date or op not in ("seed", "verify")):
+        parser.error("--pre-credit-p02 requires --demo-date and seed/verify")
+    if args.pre_credit_p02 and args.mode == "dev" and os.getenv("PAYDAY_DEMO_PRE_CREDIT_CONFIRM") != "P02:" + args.demo_date:
+        raise SystemExit("별도 P02 입금 전 자료 적용 확인값 필요")
     if args.demo_date and op not in ("seed", "verify"):
         parser.error("--demo-date is only supported for seed/verify")
     if args.demo_date and args.mode == "dev" and os.getenv("PAYDAY_DEMO_SEED_DATE_CONFIRM") != args.demo_date:
@@ -441,14 +475,14 @@ COMMIT;
     elif op == "seed":
         sql += unwrap_review_sql("docs/seed/v1/seed_products.sql", connection[2])
         if args.demo_date:
-            sql += dated_customer_sql(args.demo_date, connection[2])
+            sql += dated_customer_sql(args.demo_date, connection[2], args.pre_credit_p02)
         else:
             sql += unwrap_review_sql("docs/seed/v2.1/customer/seed_customers.sql", connection[2])
-        sql += verify_seed(connection)
+        sql += verify_seed(connection, args.pre_credit_p02)
     elif op == "verify":
-        sql += verify_seed(connection)
+        sql += verify_seed(connection, args.pre_credit_p02)
     if args.demo_date:
-        sql += demo_date_checks(args.demo_date)
+        sql += demo_date_checks(args.demo_date, args.pre_credit_p02)
     sql += "\nCOMMIT;\n" if mutating else "\nROLLBACK;\n"
     run_psql(connection, sql, show_review_errors=args.mode == "review")
     print(f"{op}: 명시적으로 확인한 {args.mode} 대상에서 검증 완료.")

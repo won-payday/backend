@@ -23,6 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @SecurityScheme(name = "mockInstitutionAuth", type = SecuritySchemeType.HTTP, scheme = "bearer")
 public class SecurityConfig {
     static final String PAYROLL_EVENT_PATH = "/api/v1/internal/payroll-events";
+    static final String DEMO_DEPOSIT_PATH = "/api/v1/internal/demo-payroll-deposits";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -43,10 +44,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
             PaydayUserRepository users,
-            @Value("${app.payday.mock-payroll-token:}") String payrollToken) throws Exception {
+            @Value("${app.payday.mock-payroll-token:}") String payrollToken,
+            @Value("${app.payday.demo-deposit.token:}") String depositToken) throws Exception {
         SecurityErrorWriter errors = new SecurityErrorWriter();
         // 서블릿 필터로 중복 등록되지 않도록 SecurityFilterChain 안에서만 생성한다.
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors, payrollToken);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors, payrollToken, depositToken);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -61,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
+                        .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")
                         .requestMatchers("/api/v1/internal/**").denyAll()
                         .anyRequest().hasRole("CUSTOMER"))
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);
