@@ -312,6 +312,32 @@ class V5DebtProjectionTest {
                 assertNull(effect.get("amount_krw"));
             }
         }
+        // DB의 quote_as_of는 NOT NULL이다. 합성 입력의 결측 발급시각과 원천 기준 이후 발급 견적은
+        // 투영 및 CALC 후보 양쪽에서 제외하고 동일 원천의 유효 견적 증빙을 그대로 유지한다.
+        var outside=new ArrayList<>(quotes);
+        long outsideId=901L;
+        for (var issued : new OffsetDateTime[]{null,AT.plusSeconds(1)}) {
+            outside.add(new LoanRepaymentQuoteRow(outsideId++,q002.loanId(),q002.executionDate(),
+                    q002.principalAmount(),q002.prepaymentFeeAmount(),q002.accruedInterestAmount(),
+                    q002.settlementInterestAmount(),q002.otherSettlementAmount(),q002.totalDebitAmount(),
+                    q002.comparisonEndDate(),q002.comparisonInterestAmount(),issued,q002.quoteValidUntil(),
+                    q002.quoteSource(),q002.verificationStatus()));
+        }
+        when(data.loanRepaymentQuotes()).thenReturn(outside);
+        var filteredRefs=new V5References(1L,scope.runId(),1L,AT);
+        filteredRefs.restore(refs.save());
+        filteredRefs.evidence(flowRef,"MOCK_BANK",filteredRefs.day(due),"estimated","예정 현금흐름");
+        var filtered=analysis.prepare(scope,data,filteredRefs,context,cashflow,AT.plusSeconds(2));
+        assertEquals(prepared.projection().quotes().size(),filtered.projection().quotes().size());
+        assertEquals(refs.save().liveQuoteDeadlines(),filteredRefs.save().liveQuoteDeadlines());
+        var filteredQuote=analysis.calculate(scope,data,filteredRefs,filtered,"req-filtered",row("operation","DEBT_QUOTE",
+                "inputs",row("target_ref",loanRef,"amount_krw",q002.principalAmount(),
+                        "execution_day",filteredRefs.day(q002.executionDate())),
+                "evidence_ids",List.of("ev-"+loanRef)));
+        assertEquals(q002.totalDebitAmount(),amount(filteredQuote,"amount_krw"));
+        assertNotNull(filteredQuote.get("option"));
+        when(data.loanRepaymentQuotes()).thenReturn(quotes);
+
         // 출금 계좌 잔액이 부족하면 외부에서 더 큰 숫자를 넘겨도 후보를 확정할 수 없다.
         var badAccount=new BankAccountRow(21L,"0010001","DEMAND_DEPOSIT","ACTIVE",false,1L,1L,"KRW",AT,1L);
         when(data.bankAccounts()).thenReturn(List.of(badAccount));
