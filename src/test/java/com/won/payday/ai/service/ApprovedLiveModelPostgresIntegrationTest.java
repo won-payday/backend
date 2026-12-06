@@ -15,15 +15,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -32,6 +33,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -44,13 +47,16 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 승인된 실제 모델 P01 검증 전용. 기본 CI는 실행하지 않는다.
- * 당일 초기 합성 review DB 및 승인된 등록표를 사용하며 작업은 테스트 트랜잭션에서 롤백된다.
+ * 초기 합성 review DB 및 승인된 등록표를 사용하며 작업은 테스트 트랜잭션에서 롤백된다.
+ * 11/25 원본 재현과 당일 시연 검증을 분리한다. 과거 재현에서만 테스트 전용 JDBC 시계 조회를 대체한다.
  * 실제 모델 비용이 발생한다. 운영 서비스 설정/시계/금융 거래는 변경하지 않는다.
  */
 @SpringBootTest(properties={
@@ -65,9 +71,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApprovedLiveModelPostgresIntegrationTest {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final String SENTINEL="!MOCK_FIXTURE_LOGIN_DISABLED!";
-    private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     @Autowired WebApplicationContext context;
-    @Autowired JdbcTemplate jdbc;
+    @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired JwtTokenService jwt;
     @Autowired AnalysisRunStore store;
@@ -116,7 +121,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
     private record Metric(long millis,Integer input,Integer output,Integer total) {}
 
     @Test
-    @DisplayName("승인된 당일 P01 실제 모델: 공통 질문·세 VALID 후보·첫 발표 및 보안 메모 변형 검증")
+    @DisplayName("승인된 P01 실제 모델: 11/25 원본 재현 또는 당일 질문·세 VALID 후보·첫 발표 검증")
     void approvedP01ModelWorkflow() throws Exception {
         // 실제 공급자 호출 전에 독립적인 두 승인/환경 조건을 모두 확인한다. 잠금을 우회하지 않는다.
         registry.requireActivationAllowed();
@@ -128,17 +133,26 @@ class ApprovedLiveModelPostgresIntegrationTest {
         int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_MAX_CALLS"));
         assertTrue(limit>=7&&limit<=40,"명시적 모델 호출 상한 7~40 필요");
         String day=System.getenv("DEMO_DATE");
-        assertTrue(Set.of("2026-12-07","2026-12-08","2026-12-10").contains(day),"승인된 당일 합성 원천 필요");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users WHERE password_hash=?",Long.class,SENTINEL));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan",Long.class));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request",Long.class));
-        var source=OffsetDateTime.parse(day+"T06:00:00+09:00");
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session",Long.class));
+        // 실제 DB 시계와 원본 시각 일치 여부는 스텁 설치 전에 검사한다.
         var real=jdbc.queryForObject("SELECT pg_catalog.clock_timestamp()", (rs,n)->rs.getObject(1,OffsetDateTime.class));
-        assertFalse(real.isBefore(source),"미래 원천 사용 금지");
-        assertEquals(LocalDate.parse(day),real.atZoneSameInstant(SEOUL).toLocalDate(),"시계 고정 없는 당일 검증");
-        assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE data_as_of=?",Long.class,source));
+        var testDate=LiveModelTestDate.require(day,real);
+        var source=testDate.source();
+        assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE data_as_of=? AND requested_at=?",
+                Long.class,source,source));
         assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync",Long.class));
+        if(testDate.historical()) {
+            // 기존 날짜별 테스트와 동일하게 이 정확한 JDBC 시계 조회만 대체한다.
+            // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
+            // nanoTime 경과분을 더해 작업권/세션 기한이 실제 호출 시간만큼 흐르게 한다.
+            long replayStarted=System.nanoTime();
+            doAnswer(invocation->testDate.replayNow(System.nanoTime()-replayStarted))
+                    .when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+        }
         long owner=jdbc.queryForObject("SELECT id FROM users WHERE login_id='P01'",Long.class);
         var markerFixture=JSON.readTree(new ClassPathResource("fixtures/verification/security/memo-injection.json")
                 .getContentAsByteArray());
@@ -168,6 +182,14 @@ class ApprovedLiveModelPostgresIntegrationTest {
         postData("/onboarding/complete","live-onboarding",Map.of(),200);
         String salary=(String)getData("/dashboard").get("currentSalaryId");
         assertNotNull(salary);
+        var salaryData=getData("/salaries/"+salary);
+        assertEquals(day,salaryData.get("creditedDate"));
+        assertEquals("ELIGIBLE",salaryData.get("eligibility"));
+        if(testDate.historical()) {
+            var original=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
+                    .getContentAsByteArray()).required("p01ReservationInputs");
+            assertEquals(original.required("salaryTransactionKey").asText(),salary);
+        }
         var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-demo-proposed.json")
                 .getContentAsByteArray());
         // TODO: 기대값 팀 확인 필요 — proposed 자료는 승인된 독립 기대값으로 자동 승격하지 않는다.
@@ -200,6 +222,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 var loaded=financial.load(work);
                 var input=java.util.Objects.requireNonNull(loaded.prepared(),"검증된 실제 금융 원천 필요");
                 assertNotNull(loaded.aliases());
+                assertTrue(input.scope().asOf().isEqual(source),"검증 원천 시각 불일치");
+                if(testDate.historical()) {
+                    var analysisContext=(Map<?,?>)input.analyze().payload().get("context");
+                    assertEquals(29L,amount(analysisContext,"next_payday"),"11/25→12/24 보정 급여일");
+                    assertEquals(29L,amount(analysisContext,"comparison_end_day"));
+                }
                 var renewed=store.checkpoint(lease.get(),loaded.aliases(),work.meeting());
                 assertNotNull(renewed,"유효 작업권 필요");
                 lease.set(renewed);
@@ -243,7 +271,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         assertEquals("COMMON",q.askedBy());
                         assertEquals("GLOBAL_CONSTRAINT",q.scope());
                         assertEquals(Set.of(200000L,300000L),q.choices().stream().map(o->o.amountKrw())
-                                .collect(java.util.stream.Collectors.toSet()));
+                                .collect(Collectors.toSet()));
                         if("SKIP".equals(mode)) answer=new AnswerInput(current.revision(),current.factPackVersion(),
                                 AnswerType.SKIP,null,null,false);
                         else {
@@ -265,9 +293,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
             }
             fail("질문 재개 상한 도달");
         } finally {
-            long millis=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 day=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d%n",
-                    day,mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis);
+            long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+            System.out.printf("LIVE_P01 day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d%n",
+                    day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis);
             for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s%n",
                     metric.millis(),metric.input(),metric.output(),metric.total());
         }
