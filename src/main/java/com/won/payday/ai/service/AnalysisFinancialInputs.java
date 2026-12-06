@@ -14,6 +14,7 @@ import com.won.payday.member.service.OnboardingService;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import com.won.payday.payday.service.PayrollCalendar;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -95,14 +96,17 @@ class AnalysisFinancialInputs {
         assembler.registerSources(scope, snapshot, refs);
         if (!proof.equals(mydata.requireVerifiedSync(owner))) return new Loaded(work.aliases(), null, null);
         var scheduled = securities.read(owner, proof, planned.findAllOwnedByUserId(owner));
-        var result = prepare(work, scope, snapshot, refs, batch, scheduled);
+        var quoteObservedAt = query.observationTime();
+        if (quoteObservedAt == null || quoteObservedAt.isBefore(scope.asOf()))
+            return new Loaded(work.aliases(), null, null);
+        var result = prepare(work, scope, snapshot, refs, batch, scheduled, quoteObservedAt);
         return new Loaded(refs.save(), result == null ? null : result.prepared(), batch.syncId(),
                 result == null ? null : result.shortfall());
     }
 
     private Preparation prepare(AnalysisRunStore.Work work, Scope scope, FinancialSnapshot data,
                                                V5References refs, VerifiedTransactionReader.Batch batch,
-                                               List<ScheduledSecuritiesTransfers.Schedule> scheduled) {
+                                               List<ScheduledSecuritiesTransfers.Schedule> scheduled, OffsetDateTime quoteObservedAt) {
         var today = scope.asOf().atZoneSameInstant(AnalysisWorkflow.SEOUL).toLocalDate();
         var salary = data.bankTransactions().stream().filter(t -> Objects.equals(t.id(), work.deposit()))
                 .findFirst().orElse(null);
@@ -149,7 +153,7 @@ class AnalysisFinancialInputs {
                 "score_policy_version", AssetCompositionCalculator.POLICY, "currency", "KRW",
                 "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN", "timezone", "Asia/Seoul",
                 "next_payday", refs.day(next), "comparison_end_day", refs.day(next));
-        var debt = debts.prepare(scope, data, refs, context, living);
+        var debt = debts.prepare(scope, data, refs, context, living, quoteObservedAt);
         // 약정 의무의 검증된 합계가 생활비 계산의 대출 부분과 일치해야 한다.
         if (!Objects.equals(debt.projection().mandatoryNewKrw(),
                 Math.subtractExact(baseline.mandatoryNeedKrw(), baseline.newLivingNeedKrw()))) return null;
@@ -208,7 +212,7 @@ class AnalysisFinancialInputs {
                 long localMandatory=Math.addExact(localBaseline.mandatoryNeedKrw(),recurringTotal);
                 long localRemaining=Math.subtractExact(work.budget(),localMandatory);
                 if(localRemaining>remaining) {
-                    var localDebt=debts.prepare(scope,data,localRefs,context,localLiving);
+                    var localDebt=debts.prepare(scope,data,localRefs,context,localLiving,quoteObservedAt);
                     var localRequired=requiredOptions(row("obligations",localDebt.obligations(),
                             "existing_funds",localLiving.existingFunds()),localBaseline,
                             localRefs.ref("bank",setting.livingAccountId()),localRefs.day(next));
