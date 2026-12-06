@@ -14,9 +14,10 @@ public final class CompanyMatchToken {
         String persona=loginId;
         if("PAYDAY".equals(loginId)) persona="P01";
         else if(loginId!=null && loginId.matches("PAYDAY0[2-5]")) persona="P"+loginId.substring(6);
-        if(persona!=null && persona.matches("P0[1-5]")
-                && (value.equals("MOCK_EMPLOYER_"+persona)||value.equals("모의회사 "+persona)))
-            return "MOCK_EMPLOYER_"+persona;
+        if(persona!=null && persona.matches("P0[1-5]") && value.equals("모의회사 "+persona))
+            value="MOCK_EMPLOYER_"+persona;
+        // 기존 입력과 활성화된 PAYDAY 계정의 해시 결과는 그대로 유지한다.
+        if(loginId!=null && loginId.matches("P0[1-5]") && value.equals("MOCK_EMPLOYER_"+loginId)) return value;
         return "company_v1_"+MockSourceReplay.sha256(value.toLowerCase(Locale.ROOT).replaceAll("\\s+"," "));
     }
 }
