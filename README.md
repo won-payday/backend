@@ -22,7 +22,7 @@
 
 [SVG 원본](docs/architecture/payday_architecture_vector.svg) · [draw.io 편집용 원본](docs/architecture/payday_architecture_vector.drawio)
 
-**LLM 공급자 분리:** Java 금융 계산·검증과 `LlmClient` 호출 경계를 분리하여 승인된 OpenAI 호환 서버로 전환할 수 있는 구조를 검토합니다. [공급자 교체 검증 및 금융권 내부망 전환 목표](docs/architecture/LLM_PORTABILITY.md). Gemini 실제 검증 및 내부망 구축 여부는 검증 근거와 구분합니다.
+**LLM 공급자 분리:** Java 금융 계산·검증과 `LlmClient` 호출 경계를 분리합니다. #120의 WAS 설정은 none(기본)/openai/gemini를 지원하며 실제 공급자·모델 승인 및 DEV 배포는 별도입니다. [AI 개발 가이드](docs/ai/README.md) · [공급자 교체 및 내부망 전환 목표](docs/architecture/LLM_PORTABILITY.md).
 
 ---
 
@@ -32,7 +32,7 @@
 |---|---|---|
 | 언어 | Java | 21 (LTS) |
 | 프레임워크 | Spring Boot | 4.1.2 |
-| AI | Spring AI (OpenAI) | 2.0.0 |
+| AI | Spring AI (OpenAI 호환: OpenAI/Gemini) | 2.0.0 |
 | 보안 | Spring Security + JWT | Boot 관리 버전 |
 | 데이터 | Spring Data JPA, PostgreSQL | DB 17 |
 | 스키마 관리 | JPA `ddl-auto: update` + ERD 문서 (`docs/erd/`) | Flyway 미사용 |
@@ -293,7 +293,7 @@ DEV 기준: GitHub Actions에서 PR 빌드·테스트 및 리뷰를 완료한 �
 GitHub(develop) → Jenkins → Docker Hub → deploy.sh was <image-digest> → DEV WAS
 ```
 
-대표 Gateway가 동일 출처 /api/v1 요청을 WAS:8080으로 전달합니다. 내부 Actuator 헬스체크 및 메트릭 경로는 외부에 임의 공개하지 않습니다. 배포 시 기존 DB 및 JWT 환경 변수를 사용하고, 로컬 기본값을 공유 환경에 사용하지 않습니다. AI 활성화와 API 키는 [Spring AI PR #38](https://github.com/won-payday/backend/pull/38)의 환경 변수 계약을 기존 비밀 관리 경로에 맞춰 주입합니다.
+대표 Gateway가 동일 출처 /api/v1 요청을 WAS:8080으로 전달합니다. 내부 Actuator 헬스체크 및 메트릭 경로는 외부에 임의 공개하지 않습니다. 배포 시 기존 DB 및 JWT 환경 변수를 사용하고, 로컬 기본값을 공유 환경에 사용하지 않습니다. AI는 기본 OFF이며 기존 비밀 관리 경로에 맞춰 WAS 런타임에서만 설정합니다. #120의 [공급자 설정](docs/ai/README.md#dev-배포-연동) 및 [배포 전 확인표](docs/ai/DEV_AI_PREFLIGHT.md)를 따릅니다. 등록표 승인 전에는 실제 모델을 호출하지 않습니다.
 
 저장소 Jenkinsfile과 실제 관리자 Pipeline Script의 SCM/브랜치 설정 일치 여부, 실제 DEV 배포·롤백·Webhook 상태는 인프라 담당자와 확인합니다. 자동 실행을 완료했다고 간주하지 않습니다. PRD(main → AWS) 흐름은 별도 인프라 검증 후 확정합니다.
 

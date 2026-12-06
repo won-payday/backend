@@ -3,8 +3,11 @@ package com.won.payday.ai.client;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -14,7 +17,8 @@ import org.springframework.core.env.Environment;
 public class LlmConfiguration {
 
     @Bean
-    LlmClient llmClient(Environment env, V5PromptRegistry registry) {
+    LlmClient llmClient(Environment env, V5PromptRegistry registry,
+                        ObjectProvider<ObservationRegistry> observations, ObjectProvider<MeterRegistry> meters) {
         if (!"none".equals(env.getProperty("spring.ai.model.chat", "none")))
             throw new IllegalStateException("Spring AI 자동 공급자 대신 AI_CHAT_PROVIDER를 사용해야 합니다.");
         String selected = env.getProperty("app.ai.provider", "none");
@@ -26,12 +30,22 @@ public class LlmConfiguration {
                 || !"0".equals(env.getProperty("spring.ai.openai.chat.max-retries", "0")))
             throw new IllegalStateException("AI SDK 자동 재시도는 0이어야 합니다.");
 
+        // 기존 관측/메트릭은 유지하되 프롬프트·응답 본문 관측의 재활성화는 허용하지 않는다.
+        for (String scope : new String[]{"spring.ai.chat.observations.", "spring.ai.chat.client.observations."}) {
+            if (!"false".equalsIgnoreCase(env.getProperty(scope + "log-prompt", "false"))
+                    || !"false".equalsIgnoreCase(env.getProperty(scope + "log-completion", "false")))
+                throw new IllegalStateException("AI 프롬프트·응답 본문 관측은 비활성화해야 합니다.");
+        }
         String prefix = provider.propertyPrefix();
         String modelName = provider.requireModel(env.getProperty(prefix + ".model"));
         String key = provider.requireKey(env.getProperty(prefix + ".api-key"));
+        var observationRegistry = observations.getIfUnique(() -> ObservationRegistry.NOOP);
         var model = OpenAiChatModel.builder()
-                .options(provider.optionsBuilder(modelName, key).build()).build();
-        var adapter = new OpenAiLlmClient(ChatClient.builder(model), model);
+                .options(provider.optionsBuilder(modelName, key).build())
+                .observationRegistry(observationRegistry)
+                .meterRegistry(meters.getIfUnique())
+                .build();
+        var adapter = new OpenAiLlmClient(ChatClient.builder(model, observationRegistry, null, null), model);
         return new ApprovedClient(registry, provider, modelName, adapter);
     }
 

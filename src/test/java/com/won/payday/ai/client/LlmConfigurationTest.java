@@ -70,6 +70,10 @@ class LlmConfigurationTest {
         invalid("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test", "GEMINI_API_KEY=synthetic",
                 "spring.ai.openai.chat.max-retries=1");
         invalid("AI_CHAT_PROVIDER=none", "spring.ai.model.chat=openai");
+        invalid("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test", "GEMINI_API_KEY=synthetic",
+                "spring.ai.chat.client.observations.log-prompt=true");
+        invalid("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic",
+                "spring.ai.chat.observations.log-completion=true");
     }
 
     private void invalid(String... properties) {
