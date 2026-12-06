@@ -1,6 +1,7 @@
 package com.won.payday.ai.service;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ class LiveModelTestDateTest {
         assertTrue(date.historical());
         assertEquals(at("2026-11-25T12:00:00+09:00"),date.source());
         assertEquals(date.source(),date.replayNow(0L));
+        assertEquals(date.source().plusNanos(1000L),date.replayNow(1999L));
         assertEquals(at("2026-11-25T12:03:00+09:00"),date.replayNow(TimeUnit.MINUTES.toNanos(3)));
         assertThrows(IllegalStateException.class,()->date.replayNow(-1L));
         assertThrows(IllegalStateException.class,()->date.replayNow(TimeUnit.HOURS.toNanos(12)));
@@ -25,7 +27,7 @@ class LiveModelTestDateTest {
     @Test
     @DisplayName("12/07·08·10은 실제 KST 당일 06시 이후만 허용하고 시계를 대체하지 않는다")
     void actualDays() {
-        for(String day:java.util.List.of("2026-12-07","2026-12-08","2026-12-10")) {
+        for(String day:List.of("2026-12-07","2026-12-08","2026-12-10")) {
             var date=LiveModelTestDate.require(day,at(day+"T06:00:00+09:00"));
             assertFalse(date.historical());
             assertEquals(at(day+"T06:00:00+09:00"),date.source());
