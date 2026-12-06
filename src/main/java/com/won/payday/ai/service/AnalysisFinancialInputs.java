@@ -89,6 +89,7 @@ class AnalysisFinancialInputs {
         var proof = mydata.requireVerifiedSync(owner);
         if (!proof.syncId().equals(batch.syncId()) || !proof.sourceAsOf().isEqual(batch.sourceAsOf()))
             return new Loaded(work.aliases(), null, null);
+        query.requireFreshAnalysisQuotes(proof);
         var snapshot = query.readVerified(proof);
         var refs = new V5References(owner, scope.runId(), scope.dataVersion(), scope.asOf());
         if (work.aliases() != null && scope.asOf().isEqual(work.aliases().asOf())) refs.restore(work.aliases());
@@ -96,6 +97,8 @@ class AnalysisFinancialInputs {
         if (!proof.equals(mydata.requireVerifiedSync(owner))) return new Loaded(work.aliases(), null, null);
         var scheduled = securities.read(owner, proof, planned.findAllOwnedByUserId(owner));
         var result = prepare(work, scope, snapshot, refs, batch, scheduled);
+        // 계산/답변 복원 도중에도 견적은 실제 업무 시각으로 만료될 수 있다.
+        query.requireFreshAnalysisQuotes(proof);
         return new Loaded(refs.save(), result == null ? null : result.prepared(), batch.syncId(),
                 result == null ? null : result.shortfall());
     }
