@@ -525,7 +525,10 @@ API-14는 급여별 임시 분석 세션을 생성(201)하거나 같은 세션�
 | `lines` | 생활비·추가 여유금·필수 대출 상환·추가 상환·저축·투자 항목 |
 | `advantages`, `drawbacks` | 장점·단점 |
 | `postDepositScore` | 입금 후 예상 구성의 내부 지표. 사용자에게 점수 숫자 대신 현재/예상 위치 등 기획안과 일치하는 표시를 사용합니다. 입출금 통장은 점수에서 빠져 있으므로, 통장 돈을 증권 예수금(1점)으로 옮기면 예수금이 점수에 새로 들어가 지표가 안정 쪽으로 움직일 수 있습니다. 이는 실제 매수·투자 수익이 아니므로 점수 개선이나 수익으로 표시하지 않습니다. |
-| `hypotheticalPurchaseScore` | 가상 매수 시 예상 구성의 내부 지표. 실제 매수 후 지표가 아니며, 실제 매수 완료로 표시하지 않습니다. |
+| `hypotheticalPurchaseScore` | 12/02 확정 정책상 항상 null. 매수 가정의 수치나 실제 매수 완료를 표시하지 않습니다. |
+| `lines[].effects` | 선택한 정확한 행의 검산 효과. `amountKrw` 또는 `score`, `certainty`, `comparisonEndDate`, `taxBasis`, `evidenceSummary`, `label`을 함께 사용합니다. 빈 배열/금액 null은 미확인 또는 해당 없음이며 0원으로 채우지 않습니다. |
+
+**#134 금융 효과 연동 (구현 PR, 실제 DEV/FE 검증 전):** `FEE`는 모의 수수료(출금 구성), `WAIT_COST_ADVANTAGE`는 같은 원금의 오늘 대비 대기 비용 차이(세후 순효과 아님), `GENERAL_INTEREST`/`OTHER`는 해당 회차의 만기 기본이자 세전/세후 추정(과세율 확인 시만), `BONUS_INTEREST`는 계약 전체의 조건부 만기 우대 차액(세전, 중복 합산 금지)입니다. 효과의 기간과 과세 기준을 바꾸거나 서로 다른 효과를 합쳐 수익으로 표시하지 않습니다. `POST_DEPOSIT_SCORE`는 검산된 단일 직접 증권 입금 직후 지표이며 다른 계획 거래·매수 미반영, 정기이체 KEEP은 직접 입금 지표로 합산하지 않습니다. `postDepositScore` 및 API-20의 `originalPostDepositScore`/`editedPostDepositScore`는 내부 지표로만 사용하고 실제 화면에는 위치/방향을 표시합니다. 수정 미리보기 검산 실패 시 `edited` 효과와 점수는 미확인입니다. #141 만료 견적 가드와 함께 배포·검증합니다.
 | `validationStatus`, `selectable`, `issues` | 검증 결과, 선택 가능 여부, 제한 사유 |
 
 **배분액과 직접 실행액을 구분해 주세요.** P01은 이번 급여에서 적금 자동납입 300,000원 전액을 배정합니다. `amountKrw=300000`, `timing=KEEP`, `executionTotalKrw=null`(기관 자동 처리분). 추가 적금은 별도 NOW/WAIT 행입니다. 카테고리별 금액은 합산하되 직접 실행은 KEEP 제외. `existingFundingKrw`는 호환용 0 고정, 사용하지 않습니다. 이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행. API-18/19는 세 VALID·첫 발표 3개 완료 후 가능. P01 Mock은 selectable=false. API-19는 runId 경로와 candidateId/revision/factPackVersion/planVersion 본문을 사용합니다.
