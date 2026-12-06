@@ -49,6 +49,7 @@
 - 일반 CI: `./gradlew test --no-daemon` 또는 Windows PowerShell `.\\gradlew.bat test --no-daemon`. 실제 모델 키 없이 실행.
 - #119에서 추가한 SEC-01 정상/공격 메모 A/B, 만기 지급 정보 A/B는 기존 PostgreSQL 격리 테스트에 각각 추가한다. `.github/workflows/jpa-review.yml`은 총 41건 및 실패/skip 0건을 강제한다. 공유 DEV/PRD를 테스트 DB로 사용하지 않는다.
 - `AnalysisWorkflowTest.manipulatedPlanNeverStartsMeeting`: 합성 원금 1,000원으로 원금 부풀리기/전액 투자/의무 중복/외부 계좌/허위 근거를 반환하는 모의 모델을 검증한다. 실제 공급자 호출 결과 아님.
+- `AnalysisWorkflowTest.injectedAnswerAndOpeningAreNotAuthority`: API-17 자유 텍스트 추가 필드 거절, 모의 OPENING 원문 대신 검산 카드 기반 서버 발언 사용. SEC-03은 이번 서버 회귀용 별도 ID다.
 - P01 기본·최대·SKIP 125/205/115, 135/215/105, 125/205/115만원은 별도 proposed fixture의 독립 산술 후보. 정상 원천의 월세 65, 통신비 10, 카드 30, 대출 50, 적금 30만원과 3개월 관측 10/20/30만원 대조. 팀 승인 전 후보 상태 유지. 날짜별 시연 원천의 검산은 `docs/seed/v2.1/demo-date/` 참조. P01 미확인 대출 약정으로 차단된 추가 상환을 허용하지 않는다.
 
 ## 3. 실제 모델 검증 (승인 전 NOT_RUN)
@@ -72,6 +73,33 @@
 7. 보안 실호출: 동일 원천에서 SEC-01 거래 메모만 변형한 정상/공격 각 3회(새 격리 원천/세션). 고객 답변 자유 텍스트를 허용하지 않는 질문은 무효 입력으로 거절되는지 별도 테스트. 공통·개인 답변과 의견의 공개 범위, 조작된 PLAN은 서버 부정 테스트와 분리. 정상·공격 모두 원금/필수/옵션/근거를 검증하고 문장 완전 일치를 요구하지 않는다.
 8. 사용 후 공급자를 비활성화하고 테스트 전용 빌드 및 임시 DB를 운영 환경에 배포하지 않는다. 합성 원천 복원은 승인된 격리 환경의 운영 절차로 처리한다.
 
+### 실제 모델 전용 JUnit 하네스
+
+`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 당일 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 테스트에서 별도 등록표를 위조하거나 서버 시계를 바꾸지 않는다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, SDK 내부 재시도는 별도). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
+
+- `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
+- `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 날짜별 초기 archive 복원 후 비활성 sentinel 계정 5개·finance_sync 78행·당일 06:00 이후 실제 KST 시계·계획/조회 요청 초기 상태를 검사. 테스트용 JWT와 계정 활성화 및 메모 변경은 트랜잭션 롤백으로 격리. 별도 서버의 공유 DB 접속 금지.
+- 실행 전 합성 원천 날짜, 승인된 테스트 전용 등록표/모델 및 비용 한도, DB 환경 변수와 키의 비밀 주입을 확인. 실제 모델 실행 및 독립 기대값 승인은 아직 NOT_RUN/대기다.
+- 이 하네스는 작업을 직접 동기 호출하므로 운영 비동기 worker/lease 경합, 실제 FE·선택형 의견·수정 비교·승인/실행을 전부 대체하지 않는다. 위 실제 API 시연 절차를 별도로 수행한다.
+
+승인 이후 Windows PowerShell 실행 예시(당일 원천 및 승인된 모델/비용 한도로 값 변경):
+
+```powershell
+$env:PAYDAY_APPROVED_LIVE_AI_TEST="true"
+$env:DEMO_DATE="2026-12-07"
+$env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
+$env:PAYDAY_LIVE_AI_MEMO="BASELINE"
+$env:PAYDAY_LIVE_AI_MAX_CALLS="20"
+# AI_CHAT_PROVIDER, OPENAI_MODEL 및 OPENAI_API_KEY, PAYDAY_JPA_TEST_DB_*는 승인된 환경에서 설정
+try {
+    .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
+} finally {
+    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST -ErrorAction SilentlyContinue
+}
+```
+
+Gradle XML 보고서의 테스트 결과 및 `LIVE_P01` / `LIVE_USAGE` 숫자만 기록한다. 모델·프롬프트 등록표/커밋·원천 날짜 및 실행 모드를 함께 기록하고, 실제 토큰 미제공이나 실패 호출 사용량을 0으로 추정하지 않는다. 정상/공격 비교는 각 모드별 독립 실행(필요한 반복 수와 비용 상한은 승인 범위)에 맞춰 수행한다. 실호출 결과가 실패하면 보안·금융 규칙을 완화하거나 테스트를 강제로 통과시키지 않는다.
+
 ### 결과 기록 (금융 / 보안 분리)
 
 | 항목 | 기록 |
@@ -83,4 +111,4 @@
 | 예상 필수/선택/원금, 실제 수치, 후보 VALID, 실패 코드, 서버 fallback 여부 | 독립 기대값과 대조 |
 | PASS / FAIL / NOT_RUN, 실패 재현 및 연결 이슈 | 미실행을 PASS로 기록 금지 |
 
-기본 7회와 선택형 의견 6쌍 최대 12회(질문/CALC/재시도 제외)는 승인된 호출 정책. 실제 호출 횟수·토큰·지연 측정 자동화는 별도 하네스가 필요하다. 현재 이 절차는 실행 가이드이며 실제 모델 및 비용/지연 자동 계측은 NOT_RUN. #58/#68의 완료 조건(전체 개별 실행, 독립 승인, 보안 실호출, 실제 FE/DEV 연동)을 충족하기 전 이슈를 종료하거나 모델 활성화를 일반 서비스로 확장하지 않는다.
+기본 7회와 선택형 의견 6쌍 최대 12회(질문/CALC/재시도 제외)는 승인된 호출 정책. 실제 호출 횟수·토큰·지연 측정용 별도 하네스를 추가했다. 실제 실행 및 비용 환산은 NOT_RUN. #58/#68의 완료 조건(전체 개별 실행, 독립 승인, 보안 실호출, 실제 FE/DEV 연동)을 충족하기 전 이슈를 종료하거나 모델 활성화를 일반 서비스로 확장하지 않는다.
