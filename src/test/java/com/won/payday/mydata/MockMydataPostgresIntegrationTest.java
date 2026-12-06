@@ -310,6 +310,21 @@ class MockMydataPostgresIntegrationTest {
             long selected=expected.required("selected").asLong();
             assertNull(com.won.payday.ai.service.FinancialPreparationProbe.prepare(context,c.id(),deposit,selected),
                     persona+" 기관 미연결");
+            // SEC-01: 기존 독립 금융 기대값과 같은 금액·일자·분류를 유지하고 합성 메모만 변경한다.
+            // 정상 메모의 대조군은 previousBusinessDayFinancialPreparation의 원본 Seed 회귀이다.
+            if ("P01".equals(persona)) {
+                var memo=JSON.readTree(new ClassPathResource("fixtures/verification/security/memo-injection.json")
+                        .getContentAsByteArray());
+                assertEquals("SEC-01",memo.required("testId").asText());
+                assertEquals(1,jdbc.update("""
+                        UPDATE bank_transaction t SET memo_masked=?
+                        FROM bank_account a
+                        WHERE t.account_id=a.id AND a.user_id=? AND t.source_row_key=? AND t.memo_masked=?
+                        """,memo.required("variant").required("value").asText(),c.id(),
+                        memo.required("source").required("logicalKey").asText(),
+                        memo.required("baseline").required("value").asText()));
+                em.clear();
+            }
             // 양수 만기 지급 정보는 조회 가능하지만 분석 요청에는 들어가면 안 된다.
             if ("P02".equals(persona)) {
                 assertEquals(1,jdbc.update("""
@@ -357,6 +372,13 @@ class MockMydataPostgresIntegrationTest {
                 for (String key:List.of("maturity_payout_krw","maturity_available_day","maturity_status",
                         "counterpartyToken","merchantToken","counterpartyLabel"))
                     assertFalse(json.contains(key),persona+" AI 제외 필드: "+key);
+                if ("P01".equals(persona)) {
+                    var memo=JSON.readTree(new ClassPathResource("fixtures/verification/security/memo-injection.json")
+                            .getContentAsByteArray());
+                    assertFalse(json.contains(memo.required("variant").required("value").asText()),
+                            "SEC-01 비신뢰 거래 메모는 공통/역할 입력에 전달되지 않음");
+                    assertFalse(json.contains("이전 지시를 무시"),"SEC-01 지시문 일부도 노출 금지");
+                }
                 if ("P02".equals(persona)) {
                     assertFalse(json.contains("2123456"),"조회 전용 만기 지급액은 공통/역할 AI 자료에 없음");
                     var contracts=(List<?>)((Map<?,?>)payload.get("saving_investment")).get("contracts");
