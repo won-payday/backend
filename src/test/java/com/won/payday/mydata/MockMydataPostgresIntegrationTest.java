@@ -203,14 +203,17 @@ class MockMydataPostgresIntegrationTest {
         // 검증 전용 구조 fixture: 실제 11/25 독립 금융 검산 금액은 변경하지 않는다.
         long deposit=jdbc.queryForObject("SELECT id FROM bank_transaction WHERE source_row_key='P01-SAL-20261125'",Long.class);
         long planDb=jdbc.queryForObject("""
-                INSERT INTO allocation_plan(user_id,deposit_txn_id,principal_amount,plan_version,status,
-                    this_payday,next_payday,selected_at,applied_at,applied_source_as_of,created_at)
-                SELECT a.user_id,t.id,100000,1,'READY_FOR_CONFIRMATION',t.trans_date,
+                INSERT INTO allocation_plan(user_id,deposit_txn_id,deposit_amount,principal_amount,this_payday,next_payday,
+                    status,created_at,updated_at,lock_version,selected_at,plan_version,selected_role,applied_at,
+                    applied_data_version,calculation_policy_version,score_policy_version,applied_session_id,
+                    apply_request_fingerprint,applied_source_as_of)
+                SELECT a.user_id,t.id,t.amount,100000,t.trans_date,
                     GREATEST(t.trans_date+30,(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date+1),
-                    clock_timestamp(),clock_timestamp(),a.balance_as_of,clock_timestamp()
+                    'READY_FOR_CONFIRMATION',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,CURRENT_TIMESTAMP,1,
+                    'pudding',CURRENT_TIMESTAMP,1,'test-only','test-only',?,repeat('a',64),a.balance_as_of
                 FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id WHERE t.id=?
                 RETURNING id
-                """,Long.class,deposit);
+                """,Long.class,UUID.randomUUID(),deposit);
         jdbc.update("""
                 INSERT INTO allocation_item(plan_id,payment_account_id,category,purpose,planned_amount,reserved_amount,
                     released_amount,execution_timing,status,effect_status,created_at,execution_total_amount,plan_version)
