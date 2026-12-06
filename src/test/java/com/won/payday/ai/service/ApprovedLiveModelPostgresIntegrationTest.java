@@ -2,6 +2,7 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.client.LlmClient;
 import com.won.payday.ai.client.LlmResult;
+import com.won.payday.ai.client.LiveProviderSettings;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.dto.AnalysisRunDtos.AnswerInput;
@@ -87,6 +88,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
 
     @DynamicPropertySource
     static void isolated(DynamicPropertyRegistry r) {
+        var env=System.getenv();
+        LiveProviderSettings.requireApprovedProjectInputs(env);
+        LiveProviderSettings.from(env).configure(r,env);
         String url=ReviewDatabase.url();
         String user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
@@ -125,6 +129,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
     void approvedP01ModelWorkflow() throws Exception {
         // 실제 공급자 호출 전에 독립적인 두 승인/환경 조건을 모두 확인한다. 잠금을 우회하지 않는다.
         registry.requireActivationAllowed();
+        var provider=LiveProviderSettings.from(System.getenv());
         assertTrue(client.enabled(),"승인된 실제 공급자 필요");
         String mode=System.getenv("PAYDAY_LIVE_AI_ANSWER");
         String memoMode=System.getenv("PAYDAY_LIVE_AI_MEMO");
@@ -294,8 +299,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
             fail("질문 재개 상한 도달");
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d%n",
-                    day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis);
+            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d%n",
+                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis);
             for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s%n",
                     metric.millis(),metric.input(),metric.output(),metric.total());
         }
