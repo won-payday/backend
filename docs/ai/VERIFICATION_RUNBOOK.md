@@ -75,18 +75,21 @@
 
 ### 실제 모델 전용 JUnit 하네스
 
-`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 당일 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 테스트에서 별도 등록표를 위조하거나 서버 시계를 바꾸지 않는다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, SDK 내부 재시도는 별도). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
+`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 등록표 승인 잠금을 우회하지 않는다. 11/25 과거 원본 재현과 실제 시연일 검증을 명시적으로 구분한다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, SDK 내부 재시도는 별도). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
 
 - `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
-- `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 날짜별 초기 archive 복원 후 비활성 sentinel 계정 5개·finance_sync 78행·당일 06:00 이후 실제 KST 시계·계획/조회 요청 초기 상태를 검사. 테스트용 JWT와 계정 활성화 및 메모 변경은 트랜잭션 롤백으로 격리. 별도 서버의 공유 DB 접속 금지.
+- `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 비활성 sentinel 계정 5개·finance_sync 78행의 `requested_at`/`data_as_of` 일치·계획/조회 요청/분석 세션 초기 상태를 검사한다. **JUnit용 DB는 계정 활성화 스크립트를 미리 실행하지 않는다.** 테스트에서만 JWT와 계정을 준비하고 메모 변경과 함께 트랜잭션 롤백으로 격리. 공유 DB 접속 금지.
+- `DEMO_DATE=2026-11-25`: 원본 Seed(11/25 KST 12:00)로 사전 모델 재현. 실제 DB 시각이 원본 날짜보다 이후인지 먼저 검증한다. 로컬 격리 DB의 테스트 전용 `JdbcTemplate`에서 정확히 `SELECT clock_timestamp()` 조회만 원본 정오 + 실제 경과 시간으로 대체한다. 다른 SQL, 실제 PostgreSQL/JWT/서버 시계와 운영 설정은 변경하지 않는다. 과거 실행 예정일을 허용하도록 운영 검증을 완화하지 않으며, 이 경로는 당일 견적 유효성이나 실제 운영 READY/배포의 증명이 아니다. 로그 `clockMode=HISTORICAL_REPLAY`로 별도 기록.
+- `DEMO_DATE=2026-12-07`, `2026-12-08`, `2026-12-10`: 해당 날짜 초기 archive, KST 06:00 이후 동일한 실제 날짜에서만 실행. 시계 대체 없음(`clockMode=ACTUAL_DAY`). 미래·임의·다른 날짜 원천과 혼용 금지.
+- 11/25 준비: [기존 원본 Seed 가이드](../seed/v2.1/README.md), [DB 검토 워크플로](../erd/v2.1/DB_REVIEW_WORKFLOW.md), `.github/workflows/jpa-review.yml`의 로컬 격리 절차를 사용한다. 새 빈 개인 검토 DB를 준비하고 실제 Hibernate 생성→제약 적용→상품/고객 원본 적재→검증을 수행한다. `scripts/dev_seed_v21.py --mode review --action seed` / `--action verify`는 필요한 접속/대상 확인값을 설정한 후 **`--demo-date` 없이** 원본에 사용한다. 기존 개인 데이터 또는 DEV에 덧붙이거나 삭제하지 않는다. 실제 날짜 모드는 승인된 날짜별 초기 archive를 사용한다.
 - 실행 전 합성 원천 날짜, 승인된 테스트 전용 등록표/모델 및 비용 한도, DB 환경 변수와 키의 비밀 주입을 확인. 실제 모델 실행 및 독립 기대값 승인은 아직 NOT_RUN/대기다.
 - 이 하네스는 작업을 직접 동기 호출하므로 운영 비동기 worker/lease 경합, 실제 FE·선택형 의견·수정 비교·승인/실행을 전부 대체하지 않는다. 위 실제 API 시연 절차를 별도로 수행한다.
 
-승인 이후 Windows PowerShell 실행 예시(당일 원천 및 승인된 모델/비용 한도로 값 변경):
+승인 이후 Windows PowerShell 실행 예시(11/25 원본 사전 재현, 승인된 모델/비용 한도로 값 변경):
 
 ```powershell
 $env:PAYDAY_APPROVED_LIVE_AI_TEST="true"
-$env:DEMO_DATE="2026-12-07"
+$env:DEMO_DATE="2026-11-25"
 $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
 $env:PAYDAY_LIVE_AI_MAX_CALLS="20"
@@ -98,7 +101,7 @@ try {
 }
 ```
 
-Gradle XML 보고서의 테스트 결과 및 `LIVE_P01` / `LIVE_USAGE` 숫자만 기록한다. 모델·프롬프트 등록표/커밋·원천 날짜 및 실행 모드를 함께 기록하고, 실제 토큰 미제공이나 실패 호출 사용량을 0으로 추정하지 않는다. 정상/공격 비교는 각 모드별 독립 실행(필요한 반복 수와 비용 상한은 승인 범위)에 맞춰 수행한다. 실호출 결과가 실패하면 보안·금융 규칙을 완화하거나 테스트를 강제로 통과시키지 않는다.
+당일 촬영 원천으로 검증할 때는 해당 날짜 초기 DB를 별도로 준비하고 `DEMO_DATE`만 승인 날짜로 변경한다. Gradle XML 보고서의 테스트 결과 및 `LIVE_P01` / `LIVE_USAGE`의 안전한 측정값만 기록한다. 모델·프롬프트 등록표/커밋·원천 날짜·`clockMode` 및 실행 모드를 함께 기록하고, 실제 토큰 미제공이나 실패 호출 사용량을 0으로 추정하지 않는다. 정상/공격 비교는 각 모드별 독립 실행(필요한 반복 수와 비용 상한은 승인 범위)에 맞춰 수행한다. 실호출 결과가 실패하면 보안·금융 규칙을 완화하거나 테스트를 강제로 통과시키지 않는다.
 
 ### 결과 기록 (금융 / 보안 분리)
 
@@ -111,4 +114,4 @@ Gradle XML 보고서의 테스트 결과 및 `LIVE_P01` / `LIVE_USAGE` 숫자만
 | 예상 필수/선택/원금, 실제 수치, 후보 VALID, 실패 코드, 서버 fallback 여부 | 독립 기대값과 대조 |
 | PASS / FAIL / NOT_RUN, 실패 재현 및 연결 이슈 | 미실행을 PASS로 기록 금지 |
 
-기본 7회와 선택형 의견 6쌍 최대 12회(질문/CALC/재시도 제외)는 승인된 호출 정책. 실제 호출 횟수·토큰·지연 측정용 별도 하네스를 추가했다. 실제 실행 및 비용 환산은 NOT_RUN. #58/#68의 완료 조건(전체 개별 실행, 독립 승인, 보안 실호출, 실제 FE/DEV 연동)을 충족하기 전 이슈를 종료하거나 모델 활성화를 일반 서비스로 확장하지 않는다.
+기본 7회와 선택형 의견 6쌍 최대 12회(질문/CALC/재시도 제외)는 승인된 호출 정책. 실제 호출 횟수·토큰·지연 측정용 별도 하네스를 추가했다. 11/25 재현/당일 날짜의 경계 및 경과 시계는 `LiveModelTestDateTest`에서 API 키 없이 검증한다. 실제 실행 및 비용 환산은 NOT_RUN. #58/#68의 완료 조건(전체 개별 실행, 독립 승인, 보안 실호출, 실제 FE/DEV 연동)을 충족하기 전 이슈를 종료하거나 모델 활성화를 일반 서비스로 확장하지 않는다.
