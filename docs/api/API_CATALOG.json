@@ -1,7 +1,7 @@
 {
   "version": "0.3.0-review",
-  "operationCount": 37,
-  "schemaCount": 77,
+  "operationCount": 39,
+  "schemaCount": 80,
   "exampleCount": 136,
   "fixtureCount": 16,
   "operations": [
@@ -11,7 +11,7 @@
       "summary": "서비스 진입·설정 진행 상태",
       "method": "GET",
       "path": "/api/v1/entry",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Entry (data)",
@@ -29,7 +29,7 @@
       "summary": "기관별 연결 동의 기록",
       "method": "POST",
       "path": "/api/v1/consents",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "Grant",
       "requestFields": "institution:string, scopes:array, accepted:boolean, termsVersion:string",
       "response": "201 GrantResult (data)",
@@ -47,7 +47,7 @@
       "summary": "동의 범위 모의 조회 시작",
       "method": "POST",
       "path": "/api/v1/syncs",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "SyncInput",
       "requestFields": "consentIds:array<string>, retryOfSyncId:string? (retryScopes와 동시), retryScopes:array<string>? (실패 scope)",
       "response": "202 Sync (신규 접수), 200 Sync (동일 요청)",
@@ -65,7 +65,7 @@
       "summary": "조회 상태·실패 범위 확인",
       "method": "GET",
       "path": "/api/v1/syncs/{syncId}",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Sync (data)",
@@ -83,7 +83,7 @@
       "summary": "계좌·개별 보유 상품·현재 구성 점수",
       "method": "GET",
       "path": "/api/v1/assets",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Assets (data)",
@@ -101,7 +101,7 @@
       "summary": "급여·생활비 계좌와 급여일·알림 저장",
       "method": "PUT",
       "path": "/api/v1/settings/payroll",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "SettingsInput",
       "requestFields": "salaryAccountRef:string, livingAccountRef:string, employer:string, payday:integer, notifications:boolean, paydayShiftRule?:string",
       "response": "200 Settings (data)",
@@ -119,7 +119,7 @@
       "summary": "정기지출 및 분류 확인 후보 조회",
       "method": "GET",
       "path": "/api/v1/expenses",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Expenses (data)",
@@ -137,7 +137,7 @@
       "summary": "정기지출 일괄 반영",
       "method": "PATCH",
       "path": "/api/v1/expenses",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "ExpensesInput",
       "requestFields": "changes:array",
       "response": "200 Expenses (data)",
@@ -155,7 +155,7 @@
       "summary": "모호한 거래 용도 확정",
       "method": "PUT",
       "path": "/api/v1/transactions/{transactionId}/classification",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "Classify",
       "requestFields": "category:string",
       "response": "200 Classification (data)",
@@ -173,7 +173,7 @@
       "summary": "최초 설정 완료",
       "method": "POST",
       "path": "/api/v1/onboarding/complete",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Entry (data)",
@@ -209,7 +209,7 @@
       "summary": "이번 급여 입금액·선택 가능액 조회",
       "method": "GET",
       "path": "/api/v1/salaries/{salaryId}",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "없음 (응답 creditedDate 필수, creditedAt nullable); includeRecommendation?: boolean (query, default false)",
       "response": "200 Salary (data)",
@@ -227,7 +227,7 @@
       "summary": "급여별 임시 분석 세션 생성",
       "method": "POST",
       "path": "/api/v1/runs",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "SessionInput",
       "requestFields": "salaryId:string, principalKrw:integer",
       "response": "201 Session (신규), 200 Session (재사용)",
@@ -245,7 +245,7 @@
       "summary": "분석 시작 또는 실패·보류 후 재시도",
       "method": "POST",
       "path": "/api/v1/runs/{runId}/start",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "RunInput",
       "requestFields": "planVersion:integer, revision?:integer",
       "response": "202 Run (data)",
@@ -263,7 +263,7 @@
       "summary": "분석·질문·회의 진행 조회",
       "method": "GET",
       "path": "/api/v1/runs/{runId}",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Run (data)",
@@ -281,7 +281,7 @@
       "summary": "분석 질문 답변·건너뛰기",
       "method": "POST",
       "path": "/api/v1/runs/{runId}/questions/{questionId}/answers",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "Answer",
       "requestFields": "revision, factPackVersion, answerType, globalApplicationConfirmed; OPTION이면 optionId만, DIRECT_AMOUNT이면 amountKrw만, SKIP이면 둘 다 없음",
       "response": "202 Run (data)",
@@ -291,7 +291,7 @@
       "priority": "P0",
       "review": null,
       "contractStatus": "TARGET_WITH_PARTIAL_QUESTION_SUPPORT",
-      "implementationStatus": "PARTIAL_WORK_BRANCH"
+      "implementationStatus": "CONTROLLER_PRESENT_PARTIAL"
     },
     {
       "id": "API-18",
@@ -299,7 +299,7 @@
       "summary": "세 캐릭터 최종 후보 비교",
       "method": "GET",
       "path": "/api/v1/runs/{runId}/candidates",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Candidates (data)",
@@ -317,7 +317,7 @@
       "summary": "검증된 후보 하나 선택",
       "method": "PUT",
       "path": "/api/v1/runs/{runId}/selection",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "Select",
       "requestFields": "candidateId, revision, factPackVersion, planVersion",
       "response": "200 Session (임시 선택)",
@@ -335,7 +335,7 @@
       "summary": "선택한 계획 수정 및 비동기 비교",
       "method": "POST",
       "path": "/api/v1/runs/{runId}/revisions",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "Edit",
       "requestFields": "planVersion, revision, factPackVersion, items[]",
       "response": "202 Run (같은 세션 수정 접수)",
@@ -353,7 +353,7 @@
       "summary": "최종 적용 계획 고객 승인",
       "method": "POST",
       "path": "/api/v1/plans/{planId}/approvals",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "Approve",
       "requestFields": "planVersion, confirmed:true, confirmedQuotes[] (lineId, quoteRef)",
       "response": "201 Approval (신규 승인), 200 Approval (동일 요청)",
@@ -371,7 +371,7 @@
       "summary": "고객 확인 후 항목별 모의 실행",
       "method": "POST",
       "path": "/api/v1/plans/{planId}/items/{itemId}/executions",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "Execute",
       "requestFields": "approvalId:string, planVersion:integer, checkRef:string, requestedKrw:integer, confirmed:true",
       "response": "202 Receipt (신규 접수), 200 Receipt (동일 요청 기존 상태)",
@@ -389,7 +389,7 @@
       "summary": "모의 실행 결과 조회",
       "method": "GET",
       "path": "/api/v1/executions/{executionId}",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Receipt (data)",
@@ -407,7 +407,7 @@
       "summary": "생활비·모든 미실행 항목",
       "method": "GET",
       "path": "/api/v1/dashboard",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Home (data)",
@@ -425,7 +425,7 @@
       "summary": "월간 금융 캘린더",
       "method": "GET",
       "path": "/api/v1/calendar",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Calendar (data)",
@@ -450,7 +450,7 @@
       "summary": "확정 월급 배분 이력",
       "method": "GET",
       "path": "/api/v1/plans",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 History (data)",
@@ -484,7 +484,7 @@
       "summary": "급여별 최종 적용 계획 상세",
       "method": "GET",
       "path": "/api/v1/plans/{planId}",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 Detail (영구 적용 계획)",
@@ -504,11 +504,11 @@
       "path": "/api/v1/auth/login",
       "auth": "인증 없음",
       "request": "LoginInput",
-      "requestFields": "loginId:string, password:string",
+      "requestFields": "loginId:string, password:string; X-Payday-Browser: 1 (선택 헤더)",
       "response": "200 LoginData (data)",
       "responseModel": "LoginData",
       "errors": "INVALID_CREDENTIALS (401; 미등록/비밀번호 오류 동일)",
-      "description": "ID(loginId)와 비밀번호로 로그인한다. 대문자 영문·숫자 1~10자(소문자·공백·이메일 불허). 형식 오류 400, 서버 자동 대문자 변환 없음. 유효 형식의 미등록 ID·비밀번호 오류·비활성 계정은 동일 401. #15 코드 및 신규 DB CHECK 반영, DEV 배포·계정 활성화는 별도. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증/JWT 계약 유지. 시연 계정 활성화는 #70 승인 후 수행. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
+      "description": "ID(loginId)와 비밀번호로 로그인한다. 대문자 영문·숫자 1~10자(소문자·공백·이메일 불허). 형식 오류 400, 서버 자동 대문자 변환 없음. 유효 형식의 미등록 ID·비밀번호 오류·비활성 계정은 동일 401. #15 코드 및 신규 DB CHECK 반영, DEV 배포·계정 활성화는 별도. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증/JWT 계약 유지. 시연 계정 활성화는 #70 승인 후 수행. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
@@ -520,7 +520,7 @@
       "summary": "모의 실행 전 금액·견적·잔액 확인",
       "method": "POST",
       "path": "/api/v1/plans/{planId}/items/{itemId}/execution-check",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "ExecutionCheckInput",
       "requestFields": "approvalId:string, planVersion:integer, requestedKrw:integer, requestedPrincipalKrw?:integer",
       "response": "200 ExecutionCheck (data)",
@@ -538,7 +538,7 @@
       "summary": "검증된 배분안 최종 적용",
       "method": "POST",
       "path": "/api/v1/runs/{runId}/apply",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "ApplyInput",
       "requestFields": "salaryId, revision, factPackVersion, expectedPlanVersion, candidateId, source; PREVIEW일 때 previewId",
       "response": "200 Plan (data)",
@@ -556,7 +556,7 @@
       "summary": "미적용 세션 취소",
       "method": "DELETE",
       "path": "/api/v1/runs/{runId}",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 CancelResult (data)",
@@ -574,7 +574,7 @@
       "summary": "고객 요청 의견(반박·재반박) 생성",
       "method": "POST",
       "path": "/api/v1/runs/{runId}/opinions",
-      "auth": "본인 JWT Bearer + Idempotency-Key",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수) + Idempotency-Key",
       "request": "OpinionInput",
       "requestFields": "candidateId:string, opponentRole:enum, revision:integer, factPackVersion:integer, planVersion:integer",
       "response": "202 Run (신규), 200 Run (기존 조합)",
@@ -584,7 +584,7 @@
       "priority": "P0",
       "review": "작업 브랜치 구현·CI/FE/DEV 확인",
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
-      "implementationStatus": "PARTIAL_WORK_BRANCH"
+      "implementationStatus": "CONTROLLER_PRESENT_PARTIAL"
     },
     {
       "id": "API-33",
@@ -594,11 +594,11 @@
       "path": "/api/v1/auth/signup",
       "auth": "공개(승인된 체험 환경)",
       "request": "SignupInput",
-      "requestFields": "loginId, password, name",
+      "requestFields": "loginId, password, name; X-Payday-Browser: 1 (선택 헤더)",
       "response": "200 LoginData (data)",
       "responseModel": "LoginData",
       "errors": "LOGIN_ID_UNAVAILABLE, SIGNUP_LIMIT_REACHED, SIGNUP_RATE_LIMIT, PAYDAY_TEMPORARILY_UNAVAILABLE",
-      "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.",
+      "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
       "priority": "P1",
       "review": "API 번호/입력 정책 FE 합의 대기",
       "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
@@ -682,7 +682,7 @@
       "summary": "저장된 급여 설정 조회",
       "method": "GET",
       "path": "/api/v1/settings/payroll",
-      "auth": "본인 JWT Bearer",
+      "auth": "본인 브라우저 쿠키 또는 JWT Bearer (쿠키 변경 요청 의도 헤더 필수)",
       "request": "본문 없음",
       "requestFields": "본문 없음",
       "response": "200 SavedSettings (data)",
@@ -691,6 +691,42 @@
       "description": "인증 고객 본인 저장 설정 조회. 최초 설정 완료/현재 기관 연결과 독립. configured=false는 저장 행 없음, 각 필드 null. true는 저장 행 존재; 기존 회사명/알림/생활비 계좌 미저장 값은 null, false는 그대로 반환. 본인 소유 계좌 참조 미확인은 해당 필드만 null; 다른 설정은 보존. 실제 DB 조회 실패는 오류로 반환. 계좌 참조는 저장값이며 PUT에서 현재 유효 계좌 및 조회를 재검증한다. 토큰 미노출.",
       "priority": "P0",
       "review": null,
+      "contractStatus": "NEW_ENDPOINT_REVIEW",
+      "implementationStatus": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
+    },
+    {
+      "id": "API-39",
+      "feature": "F01 (문서 ID 제안)",
+      "summary": "현재 고객 인증 확인",
+      "method": "GET",
+      "path": "/api/v1/auth/session",
+      "auth": "본인 쿠키 또는 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 BrowserSessionStatus (data)",
+      "responseModel": "BrowserSessionStatus",
+      "errors": "공통 오류",
+      "description": "현재 인증된 고객의 userId만 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
+      "priority": "P0",
+      "review": "번호 팀 확인 대기; 경로 구현",
+      "contractStatus": "NEW_ENDPOINT_REVIEW",
+      "implementationStatus": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
+    },
+    {
+      "id": "API-40",
+      "feature": "F01 (문서 ID 제안)",
+      "summary": "브라우저 세션 쿠키 삭제",
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "auth": "X-Payday-Browser: 1 필수, 인증 만료/없음 허용",
+      "request": "본문 없음",
+      "requestFields": "X-Payday-Browser: 1 필수",
+      "response": "200 공통 응답(data=null)",
+      "responseModel": "BrowserLogoutResponse",
+      "errors": "공통 오류",
+      "description": "브라우저 의도 필수, 쿠키가 없거나 JWT 만료 후에도 쿠키 만료(Max-Age=0) 및 data=null 반환. 복사 JWT 전역 폐기 또는 금융 상태 초기화 아님. 잘못된 의도 403. 문서 ID 팀 확인 전 제안.",
+      "priority": "P0",
+      "review": "번호 팀 확인 대기; 경로 구현",
       "contractStatus": "NEW_ENDPOINT_REVIEW",
       "implementationStatus": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
     }
@@ -860,11 +896,18 @@
         "type": "object",
         "properties": {
           "accessToken": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "tokenType": {
-            "const": "Bearer"
+            "type": "string",
+            "enum": [
+              "Bearer",
+              "Cookie"
+            ]
           },
           "expiresIn": {
             "type": "integer",
@@ -897,7 +940,30 @@
           "expiresIn",
           "user"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "accessToken": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tokenType": {
+                "const": "Bearer"
+              }
+            }
+          },
+          {
+            "properties": {
+              "accessToken": {
+                "type": "null"
+              },
+              "tokenType": {
+                "const": "Cookie"
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -5818,6 +5884,68 @@
           },
           "data": {
             "$ref": "#/components/schemas/SavedSettings"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "BrowserSessionStatus",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "BrowserSessionStatusResponse",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BrowserSessionStatus"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "BrowserLogoutResponse",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "type": "null"
           },
           "error": {
             "type": "null"
