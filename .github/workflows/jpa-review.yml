@@ -368,7 +368,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*PushPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 8 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          assert len(cases) == 9 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 실제 합성 고객 로그인·JWT·계정 폐기 검증
@@ -476,6 +476,21 @@ jobs:
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 7 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 신규 약관 효력과 알림 전달 경계 검증
+        env:
+          PAYDAY_MYDATA_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*PushConsentPostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*PushConsentPostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 4 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증
