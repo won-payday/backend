@@ -78,3 +78,5 @@ ERDCloud, dbdiagram, Draw.io 등 기존 설계 도구는 그대로 사용해도 
 Flyway는 사용하지 않으며 JPA Entity와 ddl-auto: update로 스키마를 관리합니다. docs/erd 아래 SQL은 참고용/검토용이며 자동 실행하지 않습니다. schema.sql을 src/main/resources에 임의로 복사하지 않습니다. seed/fixture는 실제 금융 개인정보 없이 작성합니다. 기존 데이터의 이름 변경·삭제·변환 등은 사전 승인, 변경 SQL, 백업 및 복구 검증이 필요하며 공유 DB 전체 초기화는 금지합니다.
 
 상세 공통 기준: [DB_RULES.md](DB_RULES.md).
+
+- #140 후보: 기존 v2.1 39/641 기준에 알림 전용 3개 테이블·23개 컬럼 추가(42/664), 기존 금융 원천 불변. 승인 전 운영 DB 미변경.

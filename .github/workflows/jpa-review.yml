@@ -409,7 +409,7 @@ jobs:
             echo '백업 복원 후 원본과 복원본의 데이터 또는 카탈로그가 일치하지 않습니다.'
             exit 1
           fi
-          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 39
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 42
           echo '격리 DB 백업/복구의 전체 행, 컬럼, 제약, 인덱스 및 시퀀스 대조 완료'
       - name: 신규 적재 경로의 시연 계정 활성화 확인
         run: |

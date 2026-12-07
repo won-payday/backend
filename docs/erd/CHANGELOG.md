@@ -61,3 +61,7 @@
 ## 2026-12-07 #70 운영 정합화
 
 #114 머지 후 develop e274b9b 기준 39/641, 단일 FK 110·복합 FK 12, CHECK 조건 224·UNIQUE 49, 명시적 인덱스 13(부분 UNIQUE 2). 실제 모델·Entity·DDL 변경 없음. 날짜별 CI 5/5 및 12/07 담당자 로컬 복원/금융 검산/운영 SQL/백업 fingerprint 일치. [운영 가이드](v2.1/dev-apply/README.md) 및 [산출물 대조](v2.1/dev-apply/SCHEMA_REVIEW.md). 실제 DEV 미적용·공유 데이터 변경 승인 별도.
+
+## 2026-12-07 #140 PWA 알림 검토 후보
+
+기존 39/641 → 42/664. `push_device`, `push_client`, `push_delivery` 신규, 기존 테이블·금융 산식·Seed 값 수정 없음. 초기 신규 테이블 0행. [추가 DDL 검토안](changes/20261207_pwa_push_additive_review.sql), [연동 및 검증 계획](../api/PUSH_IMPLEMENTATION.md). 승인·DEV 적용·실제 기기 검증 별도.
