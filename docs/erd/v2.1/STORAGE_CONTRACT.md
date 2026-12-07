@@ -169,3 +169,7 @@ analysis_session.session_data의 selection에는 후보 UUID, 별도 revision, �
 신규 임시 세션의 `session_data.input.principalPolicy=salary-remaining-first-debit-v1`을 저장한다. 누락 또는 구버전은 동일 원금이라도 NEEDS_REANALYSIS로 처리하고 구 후보·질문·수정·의견 및 작업권 저장을 차단한다. GET은 기존 JSON을 삭제하거나 덮어쓰지 않는다. 새 API-14 접수에서 현재 한도 검증 후 새 정책/자료 버전으로 분석 상태를 초기화하고 구 token을 폐기한다. 기존 확정 allocation_plan/실행/이력은 변경하지 않는다. 새 정책과 구 WAS 혼용 금지: #70/#141 전환 전 활성 작업 및 실행 상태 확인, 구 WAS 정지·동일 이미지 SHA 검증, 재분석 안내. 롤백은 구 정책이 신 세션을 이해하지 못하므로 동일 호환성 게이트 없이 수행 금지. 세션 JSON의 물리 스키마는 유지하지만 아래 영구 계획 컬럼은 신규 추가한다. 새 WAS 기동 전 #70/#152 스키마 선행 게이트 필수.
 
 - #152: `allocation_plan.unallocated_amount`는 적용 당시 검증된 미배분액을 보존한다. `deposit_amount`는 실제 입금액 그대로. 신규 계획은 원금/미배분액 합계가 입금액 이하여야 한다. 기존 계획 NULL은 당시 응답(입금액−원금)을 유지하며 재계산하거나 갱신하지 않는다. 적용·재조회·멱등 재응답 동일.
+
+## #139 약관 원문·동의 접수 계약 (검토안)
+
+물리 스키마는 변경하지 않는다. `finance_access_request` 기존 CONSENT와 예약 `institution_code=SERVICE_TERMS`를 서비스 자체 약관 전용 문서 식별자로 사용하며 `finance_connection`에는 추가하지 않는다. 기관별 승인/철회와 서비스 승인/철회는 각각 불변 최신 접수 증빙을 가진다. 신규 문서 버전의 접수 payload는 `receipt` 및 PII 없는 공통 `document` 원문 스냅샷(문서 ID·버전·해시·범위·동의 효력)을 포함한다. 기존 v1 직접 payload를 수정하지 않는다. 멱등 키는 고객·CONSENT 작업 범위에서 공유하므로 네 항목 각각 별도 키가 필요하다. 신규 지문은 문서 원문 해시를 포함한다. 유효 동의 최신 세대와 연결·범위·만료의 일치로 조회를 제한하고, 서비스 철회/새 동의는 구 기관 접수와 완료·임시 분석을 무효화한다. 기존 적용·실행 기록은 보존한다. 실제 보유기간·삭제/운영 경로 및 새 계약 활성화는 팀 승인 후에만 확정한다. 기존 물리 CHECK·FK·Seed 유지. [약관 계약](../../api/TERMS_CONTRACT.md).

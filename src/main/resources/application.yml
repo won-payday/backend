@@ -74,6 +74,7 @@ app:
     mock:
       enabled: ${APP_MYDATA_MOCK_ENABLED:false}
       terms-version: ${APP_MYDATA_MOCK_TERMS_VERSION:}
+      terms-contract-enabled: ${APP_MYDATA_TERMS_CONTRACT_ENABLED:false}
       consent-validity-seconds: ${APP_MYDATA_MOCK_CONSENT_VALIDITY_SECONDS:0}
   # #149 최종 승인된 당일 합성 템플릿과 운영 허용량 확인 전 기본 OFF.
   signup:

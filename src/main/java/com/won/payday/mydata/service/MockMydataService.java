@@ -18,6 +18,7 @@ import com.won.payday.mydata.dto.MydataDtos.State;
 import com.won.payday.mydata.dto.MydataDtos.Status;
 import com.won.payday.mydata.dto.MydataDtos.Sync;
 import com.won.payday.mydata.dto.MydataDtos.SyncInput;
+import com.won.payday.mydata.dto.TermsDtos;
 import com.won.payday.mydata.repository.FinanceAccessRequestRepository;
 import com.won.payday.mydata.repository.FinanceConnectionRepository;
 import com.won.payday.mydata.service.MockSourceReplay.Proof;
@@ -57,25 +58,49 @@ public class MockMydataService implements MydataOperations {
     private final MockAssetReader assets;
     private final SetupMutationService mutations;
     private final EntityManager entityManager;
+    private final TermsCatalog terms;
+    private final ServiceTermsConsent serviceTerms;
 
     // 조회 근거와 현재 동의 세대를 함께 저장하고, 응답에는 내부 근거 ID를 포함하지 않는다.
     public record Snapshot(String syncId, String parentId, String rootId,
                            List<String> consentIds, Map<String,Proof> proofs) {}
 
+    private record InstitutionEvidence(GrantResult receipt,TermsDtos.Document document) {}
+
+    private static InstitutionEvidence institutionEvidence(FinanceAccessRequest row) {
+        if(JSON.readTree(row.getPayloadJson()).has("receipt"))
+            return JSON.readValue(row.getPayloadJson(),InstitutionEvidence.class);
+        return new InstitutionEvidence(read(row,GrantResult.class),null);
+    }
+
     @Transactional
     @Override
     public Receipt<GrantResult> grant(long owner, String key, Grant input) {
-        var read=begin(owner,key);
-        OffsetDateTime now=read.now();
         if(input==null || input.accepted()==null) throw bad(ErrorCode.INVALID_INPUT);
+        // 새 계약의 철회는 금융 원천 장애와 별개로 접수한다.
+        SourceRead read=terms.enforced()&&!input.accepted()?null:begin(owner,key);
+        if(read==null) {
+            keyHash(key);
+            users.lockAuthenticatedCustomer(owner).orElseThrow(()->bad(ErrorCode.UNAUTHORIZED));
+        }
+        OffsetDateTime now=read==null?dbNow():read.now();
+        if(terms.enforced()) {
+            if(input.institution()==null) throw bad(ErrorCode.INVALID_INPUT);
+            // v2에서는 먼저 현재 문서와 대조해 버전/해시 충돌을 scope 오류와 구분한다.
+            terms.requireDocument(input.institution().name(),input.termsVersion(),input.documentHash());
+        }
         List<String> scopes=policy.validateGrant(input.institution(),input.scopes(),input.termsVersion());
-        var normalized=new Grant(input.institution(),scopes,input.accepted(),input.termsVersion());
+        if(terms.enforced()) {
+            if(input.accepted()&&serviceTerms.activeRevision(owner,now).isEmpty())
+                throw bad(ErrorCode.CONSENT_REQUIRED);
+        } else if(input.documentHash()!=null) throw bad(ErrorCode.INVALID_SCOPE);
+        var normalized=new Grant(input.institution(),scopes,input.accepted(),input.termsVersion(),input.documentHash());
         String hash=keyHash(key), fingerprint=fingerprint(normalized);
         var existing=journal.findByUserIdAndOperationAndRequestKeyHash(owner,CONSENT,hash);
         if(existing.isPresent()) {
             requireSame(existing.orElseThrow(),fingerprint);
-            requireSameSource(read);
-            return new Receipt<>(read(existing.orElseThrow(),GrantResult.class),true);
+            if(read!=null) requireSameSource(read);
+            return new Receipt<>(institutionEvidence(existing.orElseThrow()).receipt(),true);
         }
         String code=input.institution().code();
         var rows=connections.findAllOwnedByUserId(owner);
@@ -99,10 +124,12 @@ public class MockMydataService implements MydataOperations {
         }
         connections.saveAndFlush(connection);
         var data=new GrantResult("consent_"+ref,input.institution(),input.accepted(),scopes,input.termsVersion(),
-                expiry==null?null:expiry.toString());
-        save(owner,CONSENT,code,hash,fingerprint,ref,data,now);
-        mutations.invalidateSessions(owner);
-        requireSameSource(read);
+                expiry==null?null:expiry.toString(),input.documentHash());
+        Object evidence=terms.enforced()?new InstitutionEvidence(data,terms.document(input.institution().name())):data;
+        save(owner,CONSENT,code,hash,fingerprint,ref,evidence,now);
+        if(terms.enforced()) mutations.invalidateAnalysis(owner);
+        else mutations.invalidateSessions(owner);
+        if(read!=null) requireSameSource(read);
         return new Receipt<>(data,false);
     }
 
@@ -362,31 +389,83 @@ public class MockMydataService implements MydataOperations {
         return jdbc.queryForObject("SELECT clock_timestamp()", (rs,n)->rs.getObject(1,OffsetDateTime.class));
     }
 
+    @Transactional
+    public TermsDtos.Status consentStatus(long owner) {
+        users.lockAuthenticatedCustomer(owner).orElseThrow(()->bad(ErrorCode.UNAUTHORIZED));
+        OffsetDateTime now=dbNow();
+        var revision=terms.enforced()?serviceTerms.activeRevision(owner,now):Optional.<Long>empty();
+        var statuses=new ArrayList<TermsDtos.ConsentStatus>();
+        var service=serviceTerms.status(owner,now);
+        statuses.add(service);
+        var rows=connections.findAllOwnedByUserId(owner);
+        for(var institution:Institution.values()) statuses.add(institutionStatus(owner,now,institution,rows,revision));
+        boolean ready=policy.enabled()&&(!terms.enforced()||service.active())
+                && statuses.stream().skip(1).allMatch(TermsDtos.ConsentStatus::active);
+        return new TermsDtos.Status(terms.enforced(),ready,List.copyOf(statuses));
+    }
+
     private List<String> currentConsentIds(long owner,OffsetDateTime now) {
-        List<String> ids=new ArrayList<>();
-        List<FinanceConnection> rows=connections.findAllOwnedByUserId(owner);
-        for(Institution institution:Institution.values()) {
+        var revision=terms.enforced()?serviceTerms.activeRevision(owner,now):Optional.<Long>empty();
+        if(terms.enforced()&&revision.isEmpty()) return List.of();
+        var rows=connections.findAllOwnedByUserId(owner);
+        return java.util.Arrays.stream(Institution.values()).map(i->institutionStatus(owner,now,i,rows,revision))
+                .filter(TermsDtos.ConsentStatus::active)
+                .map(TermsDtos.ConsentStatus::consentId).sorted().toList();
+    }
+
+    private TermsDtos.ConsentStatus institutionStatus(long owner,OffsetDateTime now,
+            Institution institution,List<FinanceConnection> rows,Optional<Long> revision) {
+        var latest=journal.findFirstByUserIdAndOperationAndInstitutionCodeOrderByIdDesc(owner,CONSENT,institution.code());
+        var state=TermsDtos.State.NOT_ACCEPTED;
+        if(latest.isEmpty()) return status(institution,state,null,null);
+        var row=latest.orElseThrow();
+        GrantResult consent=null;
+        try {
+            var evidence=institutionEvidence(row);
+            consent=evidence.receipt();
             var conn=rows.stream().filter(c->institution.code().equals(c.getInstitutionCode())).toList();
-            if(conn.size()!=1) continue;
-            FinanceConnection c=conn.getFirst();
-            var latest=journal.findFirstByUserIdAndOperationAndInstitutionCodeOrderByIdDesc(owner,CONSENT,institution.code());
-            if(latest.isEmpty() || c.getStatus()!=FinanceConnectionStatus.CONNECTED || c.getRevokedAt()!=null
-                    || c.getConsentedAt()==null || c.getConsentedAt().isAfter(now)
-                    || c.getConsentExpiresAt()==null || !c.getConsentExpiresAt().isAfter(now)
-                    || !policy.termsVersion().equals(c.getTermsVersion()) || c.getConsentScopes()==null) continue;
-            GrantResult consent=read(latest.orElseThrow(),GrantResult.class);
-            if(!consent.active() || consent.institution()!=institution || !policy.termsVersion().equals(consent.termsVersion())
-                    || !Set.copyOf(consent.scopes()).equals(policy.required(institution))
-                    || !OffsetDateTime.parse(consent.expiresAt()).toInstant().equals(c.getConsentExpiresAt().toInstant())
-                    || !latest.orElseThrow().getCreatedAt().toInstant().equals(c.getConsentedAt().toInstant())) continue;
-            try {
+            var c=conn.size()==1?conn.getFirst():null;
+            // 접수 이력의 active 값은 과거 승인이지 현재 권한이 아니다.
+            if(consent.institution()!=institution||!Objects.equals(consent.consentId(),"consent_"+row.getRequestRef())
+                    ||row.getCreatedAt().isAfter(now)) state=TermsDtos.State.INVALID;
+            else if(!consent.active() || (c!=null&&c.getStatus()==FinanceConnectionStatus.REVOKED))
+                state=TermsDtos.State.REVOKED;
+            else if(c==null||c.getStatus()!=FinanceConnectionStatus.CONNECTED||c.getRevokedAt()!=null
+                    ||c.getConsentedAt()==null||c.getConsentedAt().isAfter(now)||c.getConsentExpiresAt()==null
+                    ||c.getConsentScopes()==null||!Objects.equals(c.getTermsVersion(),consent.termsVersion())
+                    ||!OffsetDateTime.parse(consent.expiresAt()).toInstant().equals(c.getConsentExpiresAt().toInstant())
+                    ||!row.getCreatedAt().toInstant().equals(c.getConsentedAt().toInstant()))
+                state=TermsDtos.State.INVALID;
+            else if(!policy.termsVersion().equals(consent.termsVersion()) || (terms.enforced()
+                    && (!terms.document(institution.name()).documentHash().equals(consent.documentHash())
+                    || !terms.document(institution.name()).equals(evidence.document()))))
+                state=TermsDtos.State.VERSION_CHANGED;
+            else if(terms.enforced()&&!row.getRequestFingerprint().equals(fingerprint(
+                    new Grant(institution,consent.scopes(),true,consent.termsVersion(),consent.documentHash()))))
+                state=TermsDtos.State.INVALID;
+            else if(!c.getConsentExpiresAt().isAfter(now)) state=TermsDtos.State.EXPIRED;
+            else if(terms.enforced()&&(revision.isEmpty()||row.getId()<=revision.orElseThrow()))
+                state=TermsDtos.State.RECONSENT_REQUIRED;
+            else {
                 List<?> stored=JSON.readValue(c.getConsentScopes(),List.class);
-                if(stored==null || stored.size()!=consent.scopes().size() ||
-                        !new HashSet<>(stored).equals(Set.copyOf(consent.scopes()))) continue;
-            } catch(RuntimeException malformed) { continue; }
-            ids.add(consent.consentId());
-        }
-        return ids.stream().sorted().toList();
+                if(stored==null || stored.size()!=consent.scopes().size()
+                        ||!new HashSet<>(stored).equals(Set.copyOf(consent.scopes())))
+                    state=TermsDtos.State.INVALID;
+                else if(!Set.copyOf(consent.scopes()).equals(policy.required(institution)))
+                    state=TermsDtos.State.PARTIAL;
+                else state=TermsDtos.State.ACTIVE;
+            }
+        } catch(RuntimeException malformed) { state=TermsDtos.State.INVALID; }
+        return status(institution,state,consent,row.getCreatedAt());
+    }
+
+    private static TermsDtos.ConsentStatus status(Institution institution,
+            TermsDtos.State state,GrantResult consent,OffsetDateTime recordedAt) {
+        return new TermsDtos.ConsentStatus(institution.name(),state,
+                state==TermsDtos.State.ACTIVE,consent==null?null:consent.consentId(),
+                consent==null?null:consent.termsVersion(),consent==null?null:consent.documentHash(),
+                recordedAt==null?null:recordedAt.toString(),consent==null?null:consent.expiresAt(),
+                consent==null||consent.scopes()==null?List.of():consent.scopes());
     }
 
     private void requireCurrent(long owner,OffsetDateTime now,List<String> requested) {

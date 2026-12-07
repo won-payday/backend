@@ -191,3 +191,13 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 | API-40 (번호 제안) | POST `/api/v1/auth/logout` | 브라우저 세션 쿠키 삭제; 실제 DEV 검증 별도 |
 
 [브라우저 인증](BROWSER_SESSION.md) 기준 Cookie/Bearer 계약. API-13 권장 조회는 기존 급여 전용 opt-in, 잠정 20만원, API-38은 저장값 조회. #150 미병합 계약 제외. 실제 Springdoc 출력과 최종 DEV 응답 별도 확인.
+
+### #139 서비스 및 기관 약관 계약 (새 계약 활성화 전 검토)
+
+| API 번호(제안) | 경로 | 설명 |
+| --- | --- | --- |
+| API-41 | GET `/api/v1/consents/documents` | 문서 4개 원문·버전·해시·필수 범위·효력 |
+| API-42 | POST `/api/v1/consents/service-terms` | 서비스 약관 동의/철회 접수, 멱등 키 |
+| API-43 | GET `/api/v1/consents/status` | 인증 고객의 현재 동의 효력 및 증빙 |
+
+API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `demo-v1`/기존 FE 계약은 OFF에서 유지한다. 기존 API-03은 기관 consentIds 3개만 받으며 서비스 약관 권한은 서버에서 검증한다. 문서 번호는 제안, [상세 계약](TERMS_CONTRACT.md) 참조. 실제 배포/FE 연동 미검증.

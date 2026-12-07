@@ -30,6 +30,8 @@ import com.won.payday.mydata.service.MockAssetReader;
 import com.won.payday.mydata.service.MockMydataPolicy;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.MockSourceReplay;
+import com.won.payday.mydata.service.TermsCatalog;
+import com.won.payday.mydata.service.ServiceTermsConsent;
 import com.won.payday.notification.repository.PaydayNotificationRepository;
 import com.won.payday.payday.domain.PayrollEventReceipt;
 import com.won.payday.payday.dto.SalaryDtos.Event;
@@ -104,7 +106,7 @@ class PayrollEventServiceTest {
         var mydata = new MockMydataService(users, mock(FinanceConnectionRepository.class),
                 mock(FinanceAccessRequestRepository.class), jdbc, policy,
                 mock(MockSourceReplay.class), mock(MockAssetReader.class), mock(SetupMutationService.class),
-                mock(EntityManager.class));
+                mock(EntityManager.class), mock(TermsCatalog.class), mock(ServiceTermsConsent.class));
         var payroll = new PayrollEventService(receipts, accounts, transactions, mock(PaydaySettingRepository.class),
                 mydata, mock(SalaryPrincipalService.class), notifications, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), mock(SetupReceipts.class));
         String key = SetupReceipts.keyHash(ID);
