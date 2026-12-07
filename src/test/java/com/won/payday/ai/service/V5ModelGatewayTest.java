@@ -58,6 +58,102 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("503은 같은 요청으로 지연 재시도하되 총 두 전송으로 제한한다")
+    void backsOffOnTransientProviderFailure() {
+        registered();
+        when(client.generate(anyString(),anyString())).thenThrow(
+                new com.won.payday.ai.client.LlmProviderException(503,false));
+        long start=System.nanoTime();
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->
+                gateway.invoke("common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+        assertTrue(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)>=2_000L);
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertEquals(system.getAllValues().getFirst(),system.getAllValues().getLast());
+        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
+    }
+
+    @Test
+    @DisplayName("영구 HTTP 및 미확인 공급자 장애를 재전송하지 않는다")
+    void doesNotRetryPermanentOrUnknownProviderFailure() {
+        registered();
+        for (Integer status : java.util.Arrays.asList(401,403,400,null)) {
+            clearInvocations(client);
+            doThrow(new com.won.payday.ai.client.LlmProviderException(status,false))
+                    .when(client).generate(anyString(),anyString());
+            assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->
+                    gateway.invoke("common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+            verify(client,times(1)).generate(anyString(),anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("Gateway 동시 공급자 전송은 두 개 이하이며 대기 후 작업권을 검사한다")
+    void boundsConcurrentTransmissionsAndChecksQueuedLease() throws Exception {
+        registered();
+        var inFlight=new java.util.concurrent.atomic.AtomicInteger();
+        var peak=new java.util.concurrent.atomic.AtomicInteger();
+        var entered=new java.util.concurrent.CountDownLatch(2);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var thirdStarted=new java.util.concurrent.CountDownLatch(1);
+        var valid=new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(client.generate(anyString(),anyString())).thenAnswer(invocation->{
+            int n=inFlight.incrementAndGet();
+            peak.accumulateAndGet(n,Math::max);
+            entered.countDown();
+            try {
+                assertTrue(release.await(5,java.util.concurrent.TimeUnit.SECONDS));
+                return new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",null,null,null,1);
+            } finally { inFlight.decrementAndGet(); }
+        });
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(3);
+        try {
+            var req=new V5RequestAssembler.Request("common.analyze","run",1,Map.of(),Set.of());
+            var first=executor.submit(()->gateway.invoke(req));
+            var second=executor.submit(()->gateway.invoke(req));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            var lost=new IllegalStateException("작업권 상실");
+            var third=executor.submit(()->{
+                thirdStarted.countDown();
+                return gateway.invoke(req,()->{ if (!valid.get()) throw lost; });
+            });
+            assertTrue(thirdStarted.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertThrows(java.util.concurrent.TimeoutException.class,
+                    ()->third.get(150,java.util.concurrent.TimeUnit.MILLISECONDS));
+            assertEquals(2,peak.get());
+            valid.set(false);
+            release.countDown();
+            first.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            second.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            assertSame(lost,assertThrows(java.util.concurrent.ExecutionException.class,
+                    ()->third.get(5,java.util.concurrent.TimeUnit.SECONDS)).getCause());
+            assertEquals(2,peak.get());
+            verify(client,times(2)).generate(anyString(),anyString());
+            // 만료 검사에서도 슬롯 반환이 보장된다.
+            assertEquals("BLOCKED",gateway.invoke(req).response().get("type"));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("503 지연 후 작업권 상실이면 재전송하지 않는다")
+    void rechecksLeaseAfterTransientDelay() {
+        registered();
+        when(client.generate(anyString(),anyString())).thenThrow(
+                new com.won.payday.ai.client.LlmProviderException(503,false));
+        var checks=new java.util.concurrent.atomic.AtomicInteger();
+        var lost=new IllegalStateException("작업권 상실");
+        var req=new V5RequestAssembler.Request("common.analyze","run",1,Map.of(),Set.of());
+        assertSame(lost,assertThrows(IllegalStateException.class,()->gateway.invoke(req,()->{
+            if (checks.incrementAndGet()==2) throw lost;
+        })));
+        verify(client,times(1)).generate(anyString(),anyString());
+    }
+
+    @Test
     @DisplayName("모델 호출이 비활성화되어 있으면 공급자를 호출하지 않는다")
     void disabledRegistryNeverCallsProvider() {
         doThrow(new IllegalStateException("disabled")).when(registry).requireActivationAllowed();
