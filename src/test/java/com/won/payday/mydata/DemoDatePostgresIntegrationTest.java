@@ -314,8 +314,35 @@ class DemoDatePostgresIntegrationTest {
                     .findFirst().orElseThrow();
             assertEquals(day,nowLine.get("executionDate"));
             assertTrue(amount(nowLine,"amountKrw")>0 && amount(nowLine,"amountKrw")<=1150000L);
-            plan=postData(path+"/apply","date-apply",Map.of("salaryId",salaryId,"revision",1L,
-                    "factPackVersion",1L,"expectedPlanVersion",0,"candidateId",candidateId,"source","CANDIDATE"),200);
+            var expectedScore=expectedDepositScore(amount(nowLine,"amountKrw"));
+            assertScore(expectedScore,card.get("postDepositScore"));
+            var effects=((List<?>)nowLine.get("effects")).stream().map(x->(Map<?,?>)x).toList();
+            assertEquals(1,effects.size());
+            assertEquals("POST_DEPOSIT_SCORE",effects.getFirst().get("metric"));
+            assertScore(expectedScore,effects.getFirst().get("score"));
+            assertNull(card.get("hypotheticalPurchaseScore"));
+            if (!execute) {
+                // 실제 API-20 검산 및 저장/재조회, 적용까지 동일 입금 효과를 유지한다.
+                // 기존 원금을 그대로 사용하는 유효 수정이므로 별도 차액 재배정은 필요하지 않다.
+                var pending=runs.revise(owner,id,"date-investment-preview",AnalysisRunDtos.EditInput.fromJson(
+                        Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(
+                                Map.of("lineId",nowLine.get("lineId"),"amountKrw",nowLine.get("amountKrw"),
+                                        "executionDate",nowLine.get("executionDate"))))));
+                assertNotNull(pending.lease());
+                assertTrue(FinancialPreparationProbe.finishSelectionRevision(context,runs,pending.lease()));
+                var impact=(Map<?,?>)getData(path).get("impact");
+                assertEquals(true,impact.get("executable"));
+                assertScore(expectedScore,impact.get("originalPostDepositScore"));
+                assertScore(expectedScore,impact.get("editedPostDepositScore"));
+                assertEquals(card.get("lines"),impact.get("original"));
+                assertEquals(card.get("lines"),impact.get("edited"));
+                plan=postData(path+"/apply","date-apply",Map.of("salaryId",salaryId,"revision",2L,
+                        "factPackVersion",1L,"expectedPlanVersion",0,"candidateId",candidateId,
+                        "source","PREVIEW","previewId",impact.get("previewId")),200);
+            } else {
+                plan=postData(path+"/apply","date-apply",Map.of("salaryId",salaryId,"revision",1L,
+                        "factPackVersion",1L,"expectedPlanVersion",0,"candidateId",candidateId,"source","CANDIDATE"),200);
+            }
         } else {
             var living = (Map<?,?>)((List<?>)card.get("lines")).stream()
                     .filter(x->"LIVING".equals(((Map<?,?>)x).get("category"))).findFirst().orElseThrow();
@@ -427,8 +454,11 @@ class DemoDatePostgresIntegrationTest {
         if(ready) {
             var resumed=runs.answer(owner,id,question.questionId(),"expiry-answer",skip).lease();
             assertNotNull(resumed);
-            FinancialPreparationProbe.publishForSelection(context,runs,resumed);
-            var candidate=runs.candidates(owner,id).candidates().getFirst();
+            FinancialPreparationProbe.publishForSelectionWithDirectInvestment(context,runs,resumed);
+            var candidate=runs.candidates(owner,id).candidates().stream()
+                    .filter(card->"DOOJI".equals(card.get("role"))).findFirst().orElseThrow();
+            // 실제 효과를 공개한 후보도 #141의 견적 만료 이후에는 조회·선택·적용할 수 없다.
+            assertNotNull(candidate.get("postDepositScore"));
             candidateId=(String)candidate.get("candidateId");
             runs.select(owner,id,new AnalysisRunDtos.SelectInput(candidateId,1L,1L,0));
         }
@@ -462,6 +492,17 @@ class DemoDatePostgresIntegrationTest {
         setTime(deadline.plusNanos(1000));
         assertEquals("NEEDS_REANALYSIS",runs.get(owner,id).state());
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=?",Long.class,owner));
+    }
+
+    private static java.math.BigDecimal expectedDepositScore(long transfer) {
+        // P01 독립 Seed 원천의 분류액 1,440만원, 가중합 4,640만원. 입금은 1점 예수금으로만 반영.
+        return java.math.BigDecimal.valueOf(46400000L+transfer).divide(
+                java.math.BigDecimal.valueOf(14400000L+transfer),8,java.math.RoundingMode.HALF_UP);
+    }
+
+    private static void assertScore(java.math.BigDecimal expected,Object value) {
+        assertNotNull(value);
+        assertEquals(0,expected.compareTo(new java.math.BigDecimal(value.toString())));
     }
 
     private void setTime(OffsetDateTime value) {
