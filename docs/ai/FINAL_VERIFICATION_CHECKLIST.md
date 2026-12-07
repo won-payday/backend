@@ -54,7 +54,31 @@ D01의 원본 ID는 DB 숫자 ID로 합성 연결한다. 대출 projection의 �
 .\gradlew.bat build --no-daemon
 ```
 
-CI의 기본 공급자는 OFF. 일반 CI에 실제 키/실호출 승인 플래그를 설정하지 않는다. 기존 DB 검증 workflow의 필수 사례 수를 임의로 수정하지 않는다.
+위 명령은 일반 단위/빌드 검증이다. 환경 플래그가 없으면 PostgreSQL 통합 테스트가 skip되므로 금융 준비 PASS의 증거로 사용할 수 없다.
+
+**격리 PostgreSQL 금융·보안 회귀:** [JPA Seed 검증 workflow](../../.github/workflows/jpa-review.yml)의 PR 실행 또는 해당 workflow가 지원하는 실행 경로를 사용한다. 대상 PR 최신 head/실제 checkout SHA와 실행 번호를 기록한다. workflow가 별도 PostgreSQL 17의 `payday_seed_review`에 Hibernate 스키마, 제약 보완, 합성 Seed 적재 및 선행 검증을 완료한 뒤 **세 기관 동의·조회·자산 모의 API 검증** 단계에서 `PAYDAY_MYDATA_INTEGRATION_TEST=true`를 설정해 `./gradlew test --no-daemon --tests '*MockMydataPostgresIntegrationTest'`를 수행한다. 동일 단계는 `build/test-results/test/TEST-*MockMydataPostgresIntegrationTest.xml`의 testcase 41건(SEC-01 2건 포함), failure/error/skipped 0건을 강제한다(현재 workflow 기준; 최신 대상 SHA의 계약을 확인하며 필수 사례 수를 낮추지 않는다). 이어지는 원본 Seed 검증과 전체 job 결과도 확인한다. [PR #148 검사 결과](https://github.com/won-payday/backend/pull/148/checks)에서 해당 단계·실행 번호·결과를 확인한다. 현재 workflow는 해당 XML을 별도 artifact로 업로드하지 않으므로 CI 단계 성공은 XML 단언 성공의 증거이지 원본 XML을 직접 확보한 결과는 아니다.
+
+로컬에서는 동일 workflow의 스키마·제약·Seed 준비 절차를 **별도 격리 DB에서만** 완료하고 `PAYDAY_JPA_TEST_DB_URL`, `PAYDAY_JPA_TEST_DB_USERNAME`, `PAYDAY_JPA_TEST_DB_PASSWORD`를 승인된 비밀 주입 경로로 설정한다. 접속 대상이 `payday_seed_review`인 별도 격리 인스턴스인지 확인한 후 Windows에서 실행한다.
+
+```powershell
+$env:PAYDAY_MYDATA_INTEGRATION_TEST = "true"
+try {
+    .\gradlew.bat test --no-daemon --rerun-tasks --tests '*MockMydataPostgresIntegrationTest'
+    if ($LASTEXITCODE -ne 0) { throw "PostgreSQL 통합 테스트 실패" }
+    $files = @(Get-ChildItem build/test-results/test -Filter 'TEST-*MockMydataPostgresIntegrationTest.xml')
+    if ($files.Count -ne 1) { throw "통합 테스트 XML 누락 또는 중복" }
+    [xml]$result = Get-Content -Raw $files[0].FullName
+    $cases = @($result.testsuite.testcase)
+    if ($cases.Count -ne 41 -or @($cases | Where-Object { $_.failure -or $_.error -or $_.skipped }).Count -ne 0) {
+        throw "필수 41건 실행/성공 미충족"
+    }
+    # 다음 Gradle 실행 전에 XML을 승인된 격리 검증 기록 위치에 보존한다.
+} finally {
+    Remove-Item Env:PAYDAY_MYDATA_INTEGRATION_TEST -ErrorAction SilentlyContinue
+}
+```
+
+실패·누락·skip을 통과로 기록하지 않는다. 원본 XML은 승인된 내부 위치에서만 보존하고, 공유 보고에는 검증 ID/실행 건수/결과만 기록한다. CI의 기본 공급자는 OFF. 일반 CI에 실제 키/실호출 승인 플래그를 설정하지 않는다. 기존 DB 검증 workflow의 필수 사례 수를 임의로 수정하지 않는다.
 
 **#143 머지 전:** 팀이 승인한 격리 테스트 대상 SHA로 P01 정상 사례를 검증한다. 기존 JUnit 하네스는 READY까지 확인하지만 새로운 공개 효과/점수 및 수정 미리보기의 모든 결과를 자동 단언하지는 않는다. 실제 API 확인 또는 전용 회귀를 #143에서 추가로 수행한다. #135~#137의 최종 검증을 대신하지 않는다.
 

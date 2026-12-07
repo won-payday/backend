@@ -92,6 +92,9 @@ class V5DebtProjectionTest {
         when(loan.interestRate()).thenReturn(appliedRate);
         when(loan.overdueAmount()).thenReturn(0L);
         when(loan.partialRepaymentAllowed()).thenReturn(false);
+        // D01은 적용 약정/금리 사례이며 면제 규칙 근거는 제공하지 않는다.
+        // 운영 DB의 NOT NULL enum 계약에 따라 미확인을 명시한다.
+        when(loan.exemptionRuleStatus()).thenReturn("UNKNOWN");
         when(data.loans()).thenReturn(List.of(loan));
         when(data.financeSyncs()).thenReturn(syncRows(1,0));
         when(data.productTerms()).thenReturn(List.of(
@@ -114,6 +117,7 @@ class V5DebtProjectionTest {
         assertNotEquals(refs.ref("terms",latest),projected.get("terms_ref"));
         assertEquals(0,new BigDecimal(exp.get("usedRate").toString()).compareTo(
                 new BigDecimal(projected.get("contract_rate").toString())));
+        assertNull(projected.get("fee_exemption_remaining_krw"));
         // 미확인 출금계좌를 검산 성공으로 바꾸지 않는다.
         assertNull(result.mandatoryNewKrw());
     }
