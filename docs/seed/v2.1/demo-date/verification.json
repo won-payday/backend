@@ -10,19 +10,19 @@
       "sha": "349346f93a7aef962b64c2789e4fcf57a22519eb"
     },
     {
-      "path": "src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json",
-      "sha": "98ce3fe1c2e409850e413f463a5729a7fbbaf257"
+      "path": "src/test/resources/fixtures/verification/v2.1/selected-principal-remaining-expected.json",
+      "sha": "55df75005a76d4be9a8ca3612557643287fdf470"
     },
     {
-      "path": "src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json",
-      "sha": "fbc212eea08a42a734cc072942f4e14a2455d0c8"
+      "path": "src/test/resources/fixtures/verification/v2.1/p01-question-remaining-proposed.json",
+      "sha": "d108375aeb3f95ef51ebba689084cf666cd4e081"
     },
     {
       "path": "src/main/java/com/won/payday/payday/service/PayrollCalendar.java",
       "sha": "6ba779dcba6b1ac3767a2d562f456643b118455b"
     }
   ],
-  "scope": "Static derived synthetic scenarios. Existing independent fixtures are unchanged. Separate Java/PostgreSQL/HTTP/DEV verification required.",
+  "scope": "Static derived synthetic scenarios under team-confirmed #152 salary remaining policy. Original source transactions and historical fixtures preserved. Separate Java/PostgreSQL/HTTP/DEV verification required.",
   "dates": [
     {
       "date": "2026-12-06",
@@ -61,9 +61,9 @@
         "comparisonDifferenceKrw": 3936,
         "waitingDebitKrw": 1000000,
         "waitingHalfDebitKrw": 500000,
-        "p01OptionalBudgetKrw": 1150000,
-        "immediateResidualKrw": 145078,
-        "waitingResidualKrw": 150000
+        "p01OptionalBudgetKrw": 1050000,
+        "immediateResidualKrw": 45078,
+        "waitingResidualKrw": 50000
       },
       "saving": {
         "wonMaturity": "2027-05-21",
@@ -86,12 +86,14 @@
           "debtKrw": 500000,
           "savingKrw": 300000,
           "mandatoryKrw": 2050000,
-          "discretionaryKrw": 1150000,
+          "discretionaryKrw": 1050000,
           "completedVariableKrw": [
             100000,
             200000,
             300000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 100000,
+          "selectableMaxKrw": 3100000
         },
         {
           "id": "P02",
@@ -107,7 +109,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2800000
         },
         {
           "id": "P03",
@@ -123,7 +127,9 @@
             150000,
             150000,
             150000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P04",
@@ -139,7 +145,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P05",
@@ -155,7 +163,9 @@
             200000,
             200000,
             200000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 3000000
         }
       ],
       "replayCount": 106,
@@ -206,9 +216,9 @@
         "comparisonDifferenceKrw": 4053,
         "waitingDebitKrw": 1000000,
         "waitingHalfDebitKrw": 500000,
-        "p01OptionalBudgetKrw": 1150000,
-        "immediateResidualKrw": 145084,
-        "waitingResidualKrw": 150000
+        "p01OptionalBudgetKrw": 1050000,
+        "immediateResidualKrw": 45084,
+        "waitingResidualKrw": 50000
       },
       "saving": {
         "wonMaturity": "2027-05-24",
@@ -231,12 +241,14 @@
           "debtKrw": 500000,
           "savingKrw": 300000,
           "mandatoryKrw": 2050000,
-          "discretionaryKrw": 1150000,
+          "discretionaryKrw": 1050000,
           "completedVariableKrw": [
             100000,
             200000,
             300000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 100000,
+          "selectableMaxKrw": 3100000
         },
         {
           "id": "P02",
@@ -252,7 +264,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2800000
         },
         {
           "id": "P03",
@@ -268,7 +282,9 @@
             150000,
             150000,
             150000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P04",
@@ -284,7 +300,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P05",
@@ -300,7 +318,9 @@
             200000,
             200000,
             200000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 3000000
         }
       ],
       "replayCount": 106,
@@ -351,9 +371,9 @@
         "comparisonDifferenceKrw": 4169,
         "waitingDebitKrw": 1000000,
         "waitingHalfDebitKrw": 500000,
-        "p01OptionalBudgetKrw": 1150000,
-        "immediateResidualKrw": 145091,
-        "waitingResidualKrw": 150000
+        "p01OptionalBudgetKrw": 1050000,
+        "immediateResidualKrw": 45091,
+        "waitingResidualKrw": 50000
       },
       "saving": {
         "wonMaturity": "2027-05-25",
@@ -376,12 +396,14 @@
           "debtKrw": 500000,
           "savingKrw": 300000,
           "mandatoryKrw": 2050000,
-          "discretionaryKrw": 1150000,
+          "discretionaryKrw": 1050000,
           "completedVariableKrw": [
             100000,
             200000,
             300000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 100000,
+          "selectableMaxKrw": 3100000
         },
         {
           "id": "P02",
@@ -397,7 +419,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2800000
         },
         {
           "id": "P03",
@@ -413,7 +437,9 @@
             150000,
             150000,
             150000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P04",
@@ -429,7 +455,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P05",
@@ -445,7 +473,9 @@
             200000,
             200000,
             200000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 3000000
         }
       ],
       "replayCount": 106,
@@ -496,9 +526,9 @@
         "comparisonDifferenceKrw": 4169,
         "waitingDebitKrw": 1000000,
         "waitingHalfDebitKrw": 500000,
-        "p01OptionalBudgetKrw": 1150000,
-        "immediateResidualKrw": 145091,
-        "waitingResidualKrw": 150000
+        "p01OptionalBudgetKrw": 1050000,
+        "immediateResidualKrw": 45091,
+        "waitingResidualKrw": 50000
       },
       "saving": {
         "wonMaturity": "2027-05-26",
@@ -521,12 +551,14 @@
           "debtKrw": 500000,
           "savingKrw": 300000,
           "mandatoryKrw": 2050000,
-          "discretionaryKrw": 1150000,
+          "discretionaryKrw": 1050000,
           "completedVariableKrw": [
             100000,
             200000,
             300000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 100000,
+          "selectableMaxKrw": 3100000
         },
         {
           "id": "P02",
@@ -542,7 +574,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2800000
         },
         {
           "id": "P03",
@@ -558,7 +592,9 @@
             150000,
             150000,
             150000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P04",
@@ -574,7 +610,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P05",
@@ -590,7 +628,9 @@
             200000,
             200000,
             200000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 3000000
         }
       ],
       "replayCount": 106,
@@ -641,9 +681,9 @@
         "comparisonDifferenceKrw": 4169,
         "waitingDebitKrw": 1000000,
         "waitingHalfDebitKrw": 500000,
-        "p01OptionalBudgetKrw": 1150000,
-        "immediateResidualKrw": 145091,
-        "waitingResidualKrw": 150000
+        "p01OptionalBudgetKrw": 1050000,
+        "immediateResidualKrw": 45091,
+        "waitingResidualKrw": 50000
       },
       "saving": {
         "wonMaturity": "2027-05-27",
@@ -666,12 +706,14 @@
           "debtKrw": 500000,
           "savingKrw": 300000,
           "mandatoryKrw": 2050000,
-          "discretionaryKrw": 1150000,
+          "discretionaryKrw": 1050000,
           "completedVariableKrw": [
             100000,
             200000,
             300000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 100000,
+          "selectableMaxKrw": 3100000
         },
         {
           "id": "P02",
@@ -687,7 +729,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2800000
         },
         {
           "id": "P03",
@@ -703,7 +747,9 @@
             150000,
             150000,
             150000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P04",
@@ -719,7 +765,9 @@
             180000,
             180000,
             180000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 2600000
         },
         {
           "id": "P05",
@@ -735,7 +783,9 @@
             200000,
             200000,
             200000
-          ]
+          ],
+          "alreadySpentSalaryKrw": 0,
+          "selectableMaxKrw": 3000000
         }
       ],
       "replayCount": 106,
@@ -776,5 +826,13 @@
     "staticReprojection": "PASS",
     "postgresqlHttpArchive": "NOT_RUN_AT_COMMIT",
     "officialTerms": "UNCHANGED"
+  },
+  "salaryRemainingRevision": {
+    "policy": "salary-remaining-first-debit-v1",
+    "sourceCommit": "f71200cdc8cd71a0a32e4ac6ccc0ce7070688cea",
+    "priorP01SelectedKrw": 3200000,
+    "newP01SelectedKrw": 3100000,
+    "sourceRowsUnchanged": true,
+    "review": "New arithmetic checked against immutable synthetic source; CI and actual GPT/DEV pending."
   }
 }

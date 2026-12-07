@@ -11,7 +11,7 @@
     "payrollEventReceipt": "#54 급여 이벤트 접수 테이블은 최초 적재 직후 0행이다.",
     "initialCashPolicy": "12/03 normal demo all 5; separate historical exception replay"
   },
-  "totalTables": 39,
+  "totalTables": 42,
   "totalRows": 551,
   "tableCounts": {
     "allocation_approval": 0,
@@ -52,7 +52,10 @@
     "securities_holding": 2,
     "securities_transaction": 1,
     "transaction_match": 36,
-    "users": 5
+    "users": 5,
+    "push_device": 0,
+    "push_client": 0,
+    "push_delivery": 0
   },
   "loginIds": [
     "P01",

@@ -23,6 +23,9 @@ public enum ErrorCode {
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
     TEMPORARILY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "PAYDAY_TEMPORARILY_UNAVAILABLE", "일시적으로 처리할 수 없습니다."),
 
+    // PWA 선택 알림 (#140)
+    PUSH_DEVICE_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "PUSH_DEVICE_LIMIT_REACHED", "현재 알림 기기 등록 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."),
+
     // 기관 동의·조회 (#16)
     INVALID_SCOPE(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_SCOPE", "동의 범위 또는 약관 버전을 확인해 주세요."),
     CONSENT_REQUIRED(HttpStatus.CONFLICT, "CONSENT_REQUIRED", "세 기관의 현재 유효한 동의가 필요합니다."),

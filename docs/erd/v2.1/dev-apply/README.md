@@ -69,12 +69,20 @@
 - 기존 DB 유지/롤백 시 이전 계약의 임시 세션이 재개 불가함을 실제 TTL 만료 또는 승인된 보존·무효화 절차로 확인한다. 분석/수정/의견 각각의 활성 작업 및 미해결 금융 실행을 확인하고, 만료되지 않은 세션을 임의 삭제하지 않는다. 이전 이력 archive 복구에도 같은 조건을 적용한다.
 - 12/08 승인된 초기 archive를 사용하는 경우에는 기존 이력 백업·격리 복원·교체 승인 후 새 DB의 `analysis_session`이 0건임을 읽기 전용 확인하면 이전 분석 세션의 JSON 호환 위험을 피할 수 있다. 복원 예정이라는 이유로 구 DB에서의 먼저 기동/요청 유입을 허용하지 않는다. 현재 서버 중지 상태는 이전 담당자 전달 기준이며 실제 확인은 가동 전에 수행한다. 신규 WAS health 및 호환 FE 스모크 검증과 재개 승인 후 요청을 허용한다. 실제 배포/복원/세션 상태 확인은 아직 수행하지 않았다.
 
+### #152 배포 선행 게이트 — PR #153 (12/07 리뷰)
+
+- DB 변경: `allocation_plan.unallocated_amount` nullable BIGINT 및 CHECK 1조건 추가(39테이블/642컬럼, 논리 CHECK 225조건). 기존 39/641 DB 또는 구 archive에서는 새 Entity의 스키마 검증(`validate`)이 누락 컬럼 때문에 실패할 수 있다. 실제 DEV 설정/DB는 서버 조사 전 미확인이다. validate를 update로 바꾸어 우회하거나 자동 DDL에 의존하지 않는다.
+- **자동 배포 유지가 기본(담당자 재확인)**: Jenkins 설정, Compose, Hibernate validate, 기존 배포 스크립트 및 브랜치 설정을 바꾸지 않는다. 머지 전 현재 DB 버전과 새 WAS 기동 시점의 순서를 확인한다. DB를 먼저 준비할 수 있으면 정상 CI·리뷰 후 기존 방식대로 머지/배포한다. 서버가 중지되어 있다면 실제 재가동·대기 Job 순서를 확인하며 중지 상태 자체만으로 안전을 가정하지 않는다. DB 작업/촬영 중 재기동이 없고 기존 #141/FE 호환성 조건을 만족하면 별도 배포 보류가 필요 없다. 순서를 보장할 수 없는 경우에만 해당 배포 또는 머지 시점을 최소 범위로 조정한다.
+- **기존 DB 유지(최소 변경 경로):** #70의 승인·대상 식별·백업·격리 복원 검증 및 쓰기 중지 후 [변경 SQL](../../changes/20261207_plan_unallocated.sql)로 nullable 컬럼과 CHECK만 먼저 적용·검증한다. 기존 행/NULL을 보존한다. 기존 WAS/FE 호환성을 확인한 뒤 정상 머지 및 자동 배포. 새 WAS 기동 전 스키마·권한·세션/FE 확인을 마친다. 이미 39/642 및 정확한 신규 CHECK라면 재변경하지 않는다. 사용 이력이 있는 DB에는 초기 Seed verify를 적용하지 않는다.
+- **예정된 촬영용 archive 복원 경로:** 기존 #70의 12/08 archive 교체가 승인된 경우, 정상 개발/머지 및 최종 SHA 기준 표준·입금 전 workflow 검증(각 5/5, 운영 artifact 9개)을 유지한다. 이전 DB 백업·격리 복원·승인 및 쓰기 중지 후 동일 최종 SHA의 archive를 복원하여 39/642·225조건, 권한/초기 세션 0건을 확인한다. 새 WAS가 먼저 기동하지 않도록 기존 운영 절차에서 순서만 맞추며, 이 순서를 보장할 수 없으면 위의 사전 SQL 적용 경로 또는 필요한 시점 조정을 선택한다. 복원할 DB에 이미 가입자나 사용 이력이 있다면 임의 초기화하지 않는다. 새 WAS/호환 FE의 digest 확인·health·실제 스모크와 요청 재개 승인 후 촬영한다. SQL과 archive 복원은 해당 시점의 DB에 새 스키마를 준비하는 대안이며 불필요한 중복 적용 금지.
+- 실패 시 배포/요청 차단 유지, 이전 DB 백업 및 검증된 호환 FE/BE digest 쌍으로 별도 승인 복구. 구 archive를 새 WAS에 바로 연결하지 않는다. 실제 Jenkins 보류/DB 변경/배포는 이 문서 작성으로 수행되거나 승인되지 않는다.
+
 ### 시연 대상 커밋 확인 → archive 생성·배포 버전 대조
 
-1. 현재 남은 필수 PR은 최신 CI·팀원 승인 후 담당자가 병합한다. #129는 이미 병합되었으며 #125는 #126으로 대체되어 종료된 중복 PR이다. 무관한 작업까지 병합할 필요는 없다. **기존 Jenkins 자동 배포 설정을 유지하는 것이 기본**이다. 단, 앞의 FE·BE 호환성 및 #141 세션/작업권 배포 선행 조건이 충족되어야 하며 서버 기동/병합으로 새 WAS가 실행되기 전에 기존 DB의 스키마·권한 및 실제 Hibernate validate 설정과 호환성을 확인한다. FE 미준비/미검증이면 BE 단독 배포를 보류한다. 아직 확인할 수 없거나 선행 SQL이 필요한 경우 Infra와 기동·배포 순서를 조율하고 필요한 동안만 배포를 보류한다. 확인되지 않은 DB에 자동 스키마 변경 또는 업무 쓰기가 발생하도록 두지 않는다.
+1. 현재 남은 필수 PR은 최신 CI·팀원 승인 후 담당자가 병합한다. #129는 이미 병합되었으며 #125는 #126으로 대체되어 종료된 중복 PR이다. 무관한 작업까지 병합할 필요는 없다. **기존 Jenkins 자동 배포 설정을 유지하는 것이 기본**이다. 단, 앞의 FE·BE 호환성 및 #141 세션/작업권 및 위 #152 DB 변경 배포 선행 조건이 충족되어야 하며 서버 기동/병합으로 새 WAS가 실행되기 전에 기존 DB의 스키마·권한 및 실제 Hibernate validate 설정과 호환성을 확인한다. FE 미준비/미검증이면 BE 단독 배포를 보류한다. 아직 확인할 수 없거나 선행 SQL이 필요한 경우 Infra와 기동·배포 순서를 조율하고 필요한 동안만 배포를 보류한다. 확인되지 않은 DB에 자동 스키마 변경 또는 업무 쓰기가 발생하도록 두지 않는다.
 2. 시연에 사용할 실제 develop의 전체 40자 SHA를 기록한다. 개발 및 PR 병합은 팀 규칙에 따라 정상 진행한다. 촬영 직전 변경은 영향·검증 시간과 배포 순서를 팀·Infra와 조율한다. 별도의 일괄 병합 제한을 전제하지 않는다.
 3. GitHub Actions에서 표준 및 입금 전 workflow의 Run workflow → develop을 각각 실행한다. 두 run의 head SHA와 archive 내부 COMMIT_SHA(tested_commit/pr_head)가 기록한 SHA와 동일해야 한다. 표준 5/5(12/06~10), 입금 전 5/5(P02 12/07~10 네 건 + P03 12/07 일반화 검증 한 건)를 확인한다. 업로드는 표준 5개와 P02 전용 4개, 총 9개가 정상이다. P03은 workflow에서 upload 조건으로 제외하므로 다섯 번째 전용 artifact를 요구하거나 운영에 사용하지 않는다. PR 후보 artifact는 최종 배포용이 아니다. 각 자료의 ZIP/dump/manifest/TOC 및 필요한 격리 복원 검증을 완료한다.
-4. 기존 Jenkins 자동 배포가 완료되면 해당 Job의 checkout SHA와 실제 WAS 이미지 digest를 기록하고 §2의 archive SHA와 대조한다. 두 workflow와 Jenkins 빌드가 같은 SHA라면 병행해도 된다. FE·BE 배포 선행 조건, #141 구·신 WAS 전환 조건과 DB 호환성이 모두 확인된 경우에만 기존 자동 배포를 유지한다. DB 작업 및 촬영을 시작하기 전에 Jenkins 실행/대기 작업이 모두 종료되고, 각각의 작업 시간 중 새 배포·WAS 재기동이 발생하지 않는지 Infra와 확인한다. 보장할 수 없거나 배포가 남아 있으면 필요한 동안만 승인된 방법으로 배포를 일시 보류한다. 통제가 확인되지 않으면 DB 작업/촬영을 시작하지 않는다. Jenkins 설정·브랜치 보호를 일괄 변경하지 않는다. 사전에 승인·검증한 FE·BE SHA/digest 쌍을 적용·스모크 단계에서 재확인한다.
+4. 기존 Jenkins 자동 배포가 완료되면 해당 Job의 checkout SHA와 실제 WAS 이미지 digest를 기록하고 §2의 archive SHA와 대조한다. 두 workflow와 Jenkins 빌드가 같은 SHA이고 새 WAS 배포·기동이 분리·통제되는 경우에만 병행해도 된다. #152는 새 스키마를 사전 SQL로 적용했거나 승인된 신규 archive 복원·검증을 마친 상태여야 새 WAS를 기동할 수 있다. 스키마 및 세션 호환 준비가 완료되어 있다면 기존 Jenkins 빌드·배포와 archive 생성은 같은 SHA에서 병행 가능하다. FE·BE 배포 선행 조건, #141 구·신 WAS 전환 조건과 DB 호환성이 모두 확인된 경우에만 기존 자동 배포를 유지한다. DB 작업 및 촬영을 시작하기 전에 Jenkins 실행/대기 작업이 모두 종료되고, 각각의 작업 시간 중 새 배포·WAS 재기동이 발생하지 않는지 Infra와 확인한다. 보장할 수 없거나 배포가 남아 있으면 필요한 동안만 승인된 방법으로 배포를 일시 보류한다. 통제가 확인되지 않으면 DB 작업/촬영을 시작하지 않는다. Jenkins 설정·브랜치 보호를 일괄 변경하지 않는다. 사전에 승인·검증한 FE·BE SHA/digest 쌍을 적용·스모크 단계에서 재확인한다.
 5. 자료 생성 후 시연 대상 develop SHA가 변경되면(문서 변경만 포함한 경우도 동일) 기존 자료는 이전 버전의 검증 기록으로 보존하고, 새 대상 SHA로 두 workflow/archive 및 Jenkins 빌드/digest를 다시 확인한다. DB 교체 또는 촬영 도중 새 커밋이 생겨도 진행 중인 작업에 새 이미지/자료를 즉시 적용하지 않는다. 팀·Infra와 안전한 종료 또는 재검증·재개 시점을 조율한다. 서로 다른 SHA의 자료를 섞거나 이전 digest를 새 SHA로 간주하지 않는다. 필요한 경우 일시 보류한 배포는 작업 종료 및 재개 승인 후 재개한다.
 
 비공개 운영 기록에 시연 대상 SHA, 변경·배포 일정 조율 및 필요한 배포 보류/재개 기록, 두 run ID와 결과(각 5/5), 9개 artifact 이름·ID·SHA-256·만료/보존 위치, Jenkins 빌드 번호 및 digest, 선택 variant/날짜·승인·이전/신규 호환 FE·BE SHA/digest 쌍·배포 전 호환성 증거·운영자 담당을 남긴다. 실제 시연 대상 버전 및 배포/DB 작업 시간은 아직 확정되지 않았다.
@@ -171,7 +179,7 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 # python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02
 ```
 
-초기 기대값: 두 자료 모두 39테이블/641컬럼, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. 표준 은행 거래 106건/당일 급여 5건(12/06은 12/04 보정 입금), 전용 105건/당일 급여 4건(P02만 미입금). 잘못된 variant의 verify가 실패한다고 DB 오류로 판단하거나 조건을 완화하지 않는다. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 승인된 비밀관리 경로에서 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입. 표준은 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`, P02 입금 전 전용은 같은 날짜·전용 확인값을 유지하고 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02`를 사용한다. 실제 선택한 자료에 맞는 명령 하나만 최초 1회 실행하여 내부 고객 ID 유지 및 5개 계정 원자 활성화(PAYDAY/PAYDAY02~05). 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
+초기 기대값: 두 자료 모두 39테이블/642컬럼, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. 표준 은행 거래 106건/당일 급여 5건(12/06은 12/04 보정 입금), 전용 105건/당일 급여 4건(P02만 미입금). 잘못된 variant의 verify가 실패한다고 DB 오류로 판단하거나 조건을 완화하지 않는다. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 승인된 비밀관리 경로에서 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입. 표준은 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`, P02 입금 전 전용은 같은 날짜·전용 확인값을 유지하고 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02`를 사용한다. 실제 선택한 자료에 맞는 명령 하나만 최초 1회 실행하여 내부 고객 ID 유지 및 5개 계정 원자 활성화(PAYDAY/PAYDAY02~05). 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
 
 ## 7. 스모크 및 실패 대응
 
@@ -188,3 +196,18 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 - 읽기 전용 SQL 3종 정상 실행 및 별도 신규 로컬 DB에 full custom dump(owner/ACL 생략 없음) 복원, fingerprint 전후 6/6 일치. 이 증거는 담당자 제공 로그이며 이전 fingerprint 형식, 초기 합성 DB와 postgres 역할에 한정한다. 리뷰 후 논리 컬럼 순번 형식으로 원본/복원본을 다시 생성해야 한다. 실제 사용 이력/운영 권한·DB 전역 설정은 미확인. 새 PostgreSQL 17 CI의 삭제 컬럼/읽기 전용/논리 순서 회귀는 별도 실행 결과로 판단한다.
 - #129 이전 1b25154의 [JPA PostgreSQL 격리 복원 회귀](https://github.com/won-payday/backend/actions/runs/47680721209/job/146180875556) 및 전체 CI 통과 확인. #133 최종 PR head 6243331의 [신규 입금 전용 CI 5/5](https://github.com/won-payday/backend/actions/runs/47683501814), [표준 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47683501822) 및 기타 검사 성공 확인. #133 병합 develop 9b30b27의 [push CI](https://github.com/won-payday/backend/actions/runs/47683824568) 성공. 서로 다른 head의 archive를 최종 배포 근거로 섞지 않는다. #129 정합화 head 187e68e의 PR 검사 7회(규칙 2회 포함) 성공, [표준 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47685235703) artifact 5개 및 [입금 전 CI](https://github.com/won-payday/backend/actions/runs/47685235849) P02 artifact 4개 확인. 이는 이전 PR head의 검증 이력이며 새 문서 head 및 실제 최종 배포 SHA 기준 두 수동 workflow 실행은 별도.
 - 로컬 Gradle 전체 테스트를 이번 문서 작업에서 새로 실행하지 않았다. 기존 final SHA CI와 담당자 로그를 구분하며 이 PR의 CI/리뷰는 별도로 확인한다. 실제 서버가 중지되어 읽기 전용 조사도 아직 못 했으므로 적용 명령과 권한은 서버 가동 후 확정.
+
+### #152 미배분액 스냅샷 추가 (2026-12-07)
+
+- 신규 계획의 미배분액 의미를 적용 이후에도 보존하기 위해 nullable BIGINT 1개와 CHECK 1조건을 추가한다. 39/642, 225조건. 기존 계획/거래/실행 기록은 변경하지 않는다. 신규 archive는 최종 SHA로 생성한다.
+- 기존 39/641 DB 유지 시 #70 식별·백업·쓰기 중단·활성 실행 확인·승인 절차를 먼저 완료하고, 격리 복제본에서 `docs/erd/changes/20261207_plan_unallocated.sql`을 `-v approved_db=<검증 DB명>`으로 2회 실행해 확인한다. 실제 DEV에는 승인된 정확한 DB명으로 실행하며 Hibernate update만으로 CHECK가 갱신된다고 가정하지 않는다. 기존 기록의 NULL은 역산/backfill하지 않는다. 구/신 WAS 혼용·구 archive 복원 금지. 적용 전후 기존 컬럼과 행 데이터 및 실행/승인 증빙이 보존되는지 확인한다. 이번 PR은 실제 DEV 적용 승인/실행이 아니다.
+
+## #154 PWA 추가 후보 — 촬영 이후 별도 승인 (현재 운영 미변경)
+
+- 위 #153(39/642) 배포·복원 경로는 유지한다. #154는 #153 머지 41e4e1c 기준 39/642 → 42/665 후보이다. 기존 39/641이면 #153의 승인된 선행 변경 및 검증부터 완료한다. #154 DDL은 39/642와 정확한 #153 CHECK, 대상 DB명/OID/system identifier를 확인해야만 신규 알림 테이블을 추가한다. 구 archive를 새 이미지에 그대로 복원하지 않는다.
+- 기존 DB에 데이터를 유지하는 경우 두 WAS 쓰기 중지, 정확한 대상 및 #70 승인, 전체 백업·격리 복원, 기존 데이터/권한 및 #153 적용 증거 확인 후 [추가 DDL 검토안](../../changes/20261207_pwa_push_additive_review.sql)을 적용한다. 새 스키마는 42/665 및 CHECK 231조건/41개 객체. 활성 데이터가 있는 DB에는 초기 Seed verify를 실행하지 않는다. 별도 날짜별 archive는 최종 SHA로 재생성한다.
+- [PWA 연동 계약](../../../api/PUSH_IMPLEMENTATION.md): 기본 OFF, 실제 외부 통신 및 FE #82 실기기 검증 전 머지/배포 금지. #154 때문에 현재 #153 DEV 설정이나 운영 DB를 변경하지 않는다.
+
+### #155 급여 설정 조회 컬럼
+
+#154에 이어 신규 `payday_setting.company_display_name` VARCHAR(100) NULL 추가. 기존 DB를 보존하는 경우 승인된 [SQL](../../changes/20261207_payroll_display_name.sql)을 새 WAS 기동 전 대상 DB명·OID·시스템 식별자 확인 후 적용·검증하거나 예정된 신규 스키마 archive를 사용한다. 기존 Jenkins/Compose/환경변수/DDL 설정은 변경하지 않는다. 기존 42/665 archive에는 이 컬럼이 없다. 이전 #154 업그레이드가 필요한 경우 #153→#154→#155 순서로 준비한다. 최종 동일 SHA archive/이미지 사용 및 기존 #70 운영 절차 유지.

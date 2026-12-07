@@ -27,8 +27,8 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 총 32개 operation). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (68개 모델 항목) |
+| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 develop 32개 operation; #154 후보 4개 추가(총 36개)). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (#154 후보 포함 75개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -164,6 +164,26 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 
 - POST `/api/v1/auth/signup` — 공개 가입 경로, 기존 `LoginData` 성공 응답 재사용. 요청 `loginId/password/name`, 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE, 429 SIGNUP_LIMIT_REACHED 또는 SIGNUP_RATE_LIMIT, 503 PAYDAY_TEMPORARILY_UNAVAILABLE. API 번호/계약은 FE 합의 대기.
 - 기본 OFF, 수정 P02~P05 및 당일 템플릿 승인 전 503. 현재 번들은 과거 검토용이며 배포 활성화 금지. P01/PAYDAY와 기존 API 유지. [구현·검증 가이드](SIGNUP_IMPLEMENTATION.md).
+
+- #152 팀 확정 신규 급여 잔여액 정책: API-13/14 공통 한도 및 미배분액 의미 변경, P01 310만원/205만원/105만원. 기존 320만원 실제 입금과 원본 Seed 보존. 구 임시 세션은 재분석 필요. 상세 [급여 정책/검증](SALARY_REMAINING_REVIEW.md), [FE 가이드](FRONTEND_GUIDE.md). 실제 DEV/GPT·최신 CI 검증 대기.
+
+- #140: [PWA 급여 입금 알림 계약 및 운영 검증](PUSH_IMPLEMENTATION.md) — FE #82 기준 API-34~37 제안. 기존 API-12 및 자동 급여 배너와 분리. 기본 OFF, 실제 통합 전 머지 금지.
+
+### #155 API-38 추가
+
+`GET /api/v1/settings/payroll`은 기존 저장값 조회. 인증 고객 본인 저장 설정 조회. 최초 설정 완료/현재 기관 연결과 독립. configured=false는 저장 행 없음, 각 필드 null. true는 저장 행 존재; 기존 회사명/알림/생활비 계좌 미저장 값은 null, false는 그대로 반환. 본인 소유 계좌 참조 미확인은 해당 필드만 null; 다른 설정은 보존. 실제 DB 조회 실패는 오류로 반환. 계좌 참조는 저장값이며 PUT에서 현재 유효 계좌 및 조회를 재검증한다. 토큰 미노출. PUT API-07의 요청·응답 및 최초 설정 완료 검증은 유지.
+
+### #157 기존 급여 배분 권장 선계산 (잠정 기준)
+
+기존 급여 배분 카드에만 `GET /api/v1/salaries/{salaryId}?includeRecommendation=true` 호출. 신규 급여 축하 배너, 일반 상세/배분 원금 선택에는 기존 GET을 유지. `selectableMaxKrw`는 변경하지 않는다.
+
+- `requiredReserveKrw`: 새로 확보할 생활비 및 필수 금융 배정 합계(미확인/미계산 null).
+- `allocatableSurplusKrw`: max(0, 선택 상한 - 필수 확보액), 미계산 null.
+- `allocationRecommended`: true일 때만 기존 급여 카드 노출. `allocationRecommendationStatus`는 미요청, 미확인, 부족, 기준 미만 등 진단 상태. false/null/실패는 미노출, 신규 입금 배너에는 적용 금지.
+- 20만원은 팀 확정 전 잠정 기준. 확인되지 않은 원천을 0원으로 간주하지 않는다. 조회 미요청 또는 선택 상한 자체가 20만원 미만이면 무거운 선계산 생략.
+- 프론트는 기존 급여 ID가 확정된 경우에만 조회하고 일반 상세 query와 별도 key 사용. React Query 동시 요청 중복 제거, 자동 폴링 금지, 화면 진입/기관 동기화/급여·지출·설정·실행 변경 시 무효화 및 재조회. 권장 결과를 장기 저장하지 않고 실제 배분 전 기존 한도 검증 유지. 서버 공유 캐시는 설정/지출 갱신 시 오권장 위험을 피하기 위해 사용하지 않는다.
+- 금융 자료 기준은 검증된 sourceAsOf(시연 날짜 포함). 다음 보정 급여일은 제외. 기존 분석과 동일한 계좌별 보수적 계산을 적용하며 미확인 기타 잔액·장래 유입은 차감 근거로 인정하지 않는다. 확인된 기납부/미납 및 정기이체는 기존 검산 경로 재사용. 절감 가정/AI 선택지는 적용하지 않는다.
+- P01 기존 촬영 동작과 별도 합성 잔여 급여 검산. DB·인프라 변경 없음. 실제 DEV 연동과 팀 기준 합의는 별도.
 
 
 ## #136 실제 AI 공개 발언 (Draft)

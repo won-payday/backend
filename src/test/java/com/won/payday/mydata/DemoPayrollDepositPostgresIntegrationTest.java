@@ -174,11 +174,24 @@ class DemoPayrollDepositPostgresIntegrationTest {
         }
         var waiting=read("/dashboard");assertNull(waiting.get("currentSalaryId"));
         String old=(String)waiting.get("availableSalaryId");assertNotNull(old);
-        var oldSalary=read("/salaries/"+old);assertEquals("ELIGIBLE",oldSalary.get("eligibility"));
-        // 같은 고객의 기존 미적용 세션은 새 원천 갱신 때 폐기되어야 한다.
-        long oldMax=((Number)oldSalary.get("selectableMaxKrw")).longValue();
-        assertTrue(oldMax>0);
-        UUID oldRun=UUID.fromString((String)send("/runs","pre-credit-old-run",Map.of("salaryId",old,"principalKrw",oldMax),201).get("runId"));
+        var oldSalary=read("/salaries/"+old);assertEquals("UNAVAILABLE",oldSalary.get("eligibility"));
+        assertEquals(0L,((Number)oldSalary.get("selectableMaxKrw")).longValue());
+        var oldRecommendation=read("/salaries/"+old+"?includeRecommendation=true");
+        assertEquals("INELIGIBLE",oldRecommendation.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE,oldRecommendation.get("allocationRecommended"));
+        assertNull(oldRecommendation.get("requiredReserveKrw"));
+        assertNull(oldRecommendation.get("allocatableSurplusKrw"));
+        var rejected=request(postBody("/runs","pre-credit-old-rejected",Map.of("salaryId",old,"principalKrw",100000L)),jwt,422);
+        assertEquals("EXCEEDS_AVAILABLE",((Map<?,?>)rejected.get("error")).get("code"));
+        // 새 정책에서는 만료 회차의 신규 세션을 만들 수 없다. 격리 DB에만 구 정책의 미적용 세션을 재현한다.
+        UUID oldRun=UUID.randomUUID();
+        long oldTxn=scalar("SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id WHERE a.user_id=? AND t.source_row_key=?",owner,old);
+        var legacyState=Map.of("input",Map.of("salaryId",old,"unallocatedKrw",0L),"snapshotId",UUID.randomUUID().toString());
+        assertEquals(1,jdbc.update("""
+                INSERT INTO analysis_session(id,user_id,deposit_txn_id,principal_amount,data_version,status,
+                    session_data,schema_version,created_at,updated_at,expires_at,absolute_expires_at,lock_version)
+                VALUES (?,?,?,100000,1,'RUNNING',CAST(? AS jsonb),1,?,?,?,?,0)
+                """,oldRun,owner,oldTxn,JSON.writeValueAsString(legacyState),source,source,credited.plusHours(1),credited.plusHours(2)));
         long journal=scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner);
         long foreignSources=scalar("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",owner,source);
         long otherBalance=scalar("SELECT sum(balance) FROM bank_account WHERE user_id<>?",owner);
@@ -224,6 +237,13 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(ref,read("/dashboard").get("availableSalaryId"));
         var salary=read("/salaries/"+ref);
         assertEquals("ELIGIBLE",salary.get("eligibility"));assertEquals(expected.amount(),((Number)salary.get("selectableMaxKrw")).longValue());
+        assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
+        var newRecommendation=read("/salaries/"+ref+"?includeRecommendation=true");
+        assertEquals("INELIGIBLE",newRecommendation.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE,newRecommendation.get("allocationRecommended"));
+        assertEquals(expected.amount(),((Number)newRecommendation.get("selectableMaxKrw")).longValue());
+        assertEquals(ref,read("/dashboard").get("currentSalaryId"));
         long txn=scalar("SELECT id FROM bank_transaction WHERE source_row_key=?",ref);
         var prepared=FinancialPreparationProbe.inspect(context,owner,txn,expected.amount());
         assertNotNull(prepared.fact());

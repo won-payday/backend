@@ -1,0 +1,223 @@
+{
+  "version": "2026-12-07-p01-question-salary-remaining-proposed",
+  "status": "PENDING_TEAM_INDEPENDENT_REVIEW",
+  "neverSendToLlm": true,
+  "scope": "기존 질문 검토 원천과 팀 확정 #152 신규 선택 한도 결합. 질문 자체의 독립 검토 상태 유지. 기존 파일 보존.",
+  "sourceCommit": "f382d131cc61613660f5666c5dffabf5cd8b8ead",
+  "persona": "P01",
+  "account": "P01-B001",
+  "completedVariableKrw": [
+    100000,
+    200000,
+    300000
+  ],
+  "selectedKrw": 3100000,
+  "currentBalanceKrw": 3450000,
+  "priorBalanceKrw": 250000,
+  "scheduledVariableKrw": 200000,
+  "alreadySpentVariableKrw": 0,
+  "nonVariableLivingKrw": 1050000,
+  "debtKrw": 500000,
+  "savingKrw": 300000,
+  "securitiesKrw": 0,
+  "choices": [
+    {
+      "basis": "OBSERVED_AVERAGE",
+      "totalVariableKrw": 200000,
+      "livingKrw": 1250000,
+      "mandatoryKrw": 2050000,
+      "discretionaryKrw": 1050000,
+      "revision": 2
+    },
+    {
+      "basis": "OBSERVED_MAXIMUM",
+      "totalVariableKrw": 300000,
+      "livingKrw": 1350000,
+      "mandatoryKrw": 2150000,
+      "discretionaryKrw": 950000,
+      "revision": 2
+    }
+  ],
+  "skip": {
+    "totalVariableKrw": 200000,
+    "livingKrw": 1250000,
+    "mandatoryKrw": 2050000,
+    "discretionaryKrw": 1050000,
+    "revision": 1
+  },
+  "changedTransactions": [
+    {
+      "key": "P01-202609-VAR",
+      "date": "2026-08-28",
+      "direction": "OUT",
+      "previousAmountKrw": 200000,
+      "previousBalanceAfterKrw": 2500000,
+      "amountKrw": 100000,
+      "balanceAfterKrw": 2600000
+    },
+    {
+      "key": "P01-202609-TRANSFER",
+      "date": "2026-08-31",
+      "direction": "OUT",
+      "previousAmountKrw": 850000,
+      "previousBalanceAfterKrw": 1650000,
+      "amountKrw": 850000,
+      "balanceAfterKrw": 1750000
+    },
+    {
+      "key": "P01-202609-FREE",
+      "date": "2026-09-07",
+      "direction": "OUT",
+      "previousAmountKrw": 300000,
+      "previousBalanceAfterKrw": 1350000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 1450000
+    },
+    {
+      "key": "P01-202609-WON",
+      "date": "2026-09-10",
+      "direction": "OUT",
+      "previousAmountKrw": 300000,
+      "previousBalanceAfterKrw": 1050000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 1150000
+    },
+    {
+      "key": "P01-202609-LOAN",
+      "date": "2026-09-15",
+      "direction": "OUT",
+      "previousAmountKrw": 500000,
+      "previousBalanceAfterKrw": 550000,
+      "amountKrw": 500000,
+      "balanceAfterKrw": 650000
+    },
+    {
+      "key": "P01-202609-CARD",
+      "date": "2026-09-21",
+      "direction": "OUT",
+      "previousAmountKrw": 300000,
+      "previousBalanceAfterKrw": 250000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 350000
+    },
+    {
+      "key": "P01-SAL-20260923",
+      "date": "2026-09-23",
+      "direction": "IN",
+      "previousAmountKrw": 3200000,
+      "previousBalanceAfterKrw": 3450000,
+      "amountKrw": 3200000,
+      "balanceAfterKrw": 3550000
+    },
+    {
+      "key": "P01-202610-RENT",
+      "date": "2026-09-25",
+      "direction": "OUT",
+      "previousAmountKrw": 650000,
+      "previousBalanceAfterKrw": 2800000,
+      "amountKrw": 650000,
+      "balanceAfterKrw": 2900000
+    },
+    {
+      "key": "P01-202610-TEL",
+      "date": "2026-09-28",
+      "direction": "OUT",
+      "previousAmountKrw": 100000,
+      "previousBalanceAfterKrw": 2700000,
+      "amountKrw": 100000,
+      "balanceAfterKrw": 2800000
+    },
+    {
+      "key": "P01-202610-VAR",
+      "date": "2026-09-29",
+      "direction": "OUT",
+      "previousAmountKrw": 200000,
+      "previousBalanceAfterKrw": 2500000,
+      "amountKrw": 200000,
+      "balanceAfterKrw": 2600000
+    },
+    {
+      "key": "P01-202610-TRANSFER",
+      "date": "2026-09-30",
+      "direction": "OUT",
+      "previousAmountKrw": 850000,
+      "previousBalanceAfterKrw": 1650000,
+      "amountKrw": 850000,
+      "balanceAfterKrw": 1750000
+    },
+    {
+      "key": "P01-202610-FREE",
+      "date": "2026-10-05",
+      "direction": "OUT",
+      "previousAmountKrw": 300000,
+      "previousBalanceAfterKrw": 1350000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 1450000
+    },
+    {
+      "key": "P01-202610-WON",
+      "date": "2026-10-12",
+      "direction": "OUT",
+      "previousAmountKrw": 300000,
+      "previousBalanceAfterKrw": 1050000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 1150000
+    },
+    {
+      "key": "P01-202610-LOAN",
+      "date": "2026-10-15",
+      "direction": "OUT",
+      "previousAmountKrw": 500000,
+      "previousBalanceAfterKrw": 550000,
+      "amountKrw": 500000,
+      "balanceAfterKrw": 650000
+    },
+    {
+      "key": "P01-202610-CARD",
+      "date": "2026-10-20",
+      "direction": "OUT",
+      "previousAmountKrw": 300000,
+      "previousBalanceAfterKrw": 250000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 350000
+    },
+    {
+      "key": "P01-SAL-20261023",
+      "date": "2026-10-23",
+      "direction": "IN",
+      "previousAmountKrw": 3200000,
+      "previousBalanceAfterKrw": 3450000,
+      "amountKrw": 3200000,
+      "balanceAfterKrw": 3550000
+    },
+    {
+      "key": "P01-202611-RENT",
+      "date": "2026-10-26",
+      "direction": "OUT",
+      "previousAmountKrw": 650000,
+      "previousBalanceAfterKrw": 2800000,
+      "amountKrw": 650000,
+      "balanceAfterKrw": 2900000
+    },
+    {
+      "key": "P01-202611-TEL",
+      "date": "2026-10-27",
+      "direction": "OUT",
+      "previousAmountKrw": 100000,
+      "previousBalanceAfterKrw": 2700000,
+      "amountKrw": 100000,
+      "balanceAfterKrw": 2800000
+    },
+    {
+      "key": "P01-202611-VAR",
+      "date": "2026-10-28",
+      "direction": "OUT",
+      "previousAmountKrw": 200000,
+      "previousBalanceAfterKrw": 2500000,
+      "amountKrw": 300000,
+      "balanceAfterKrw": 2500000
+    }
+  ],
+  "depositKrw": 3200000,
+  "alreadySpentSalaryKrw": 100000
+}

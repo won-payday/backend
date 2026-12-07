@@ -1,8 +1,9 @@
 package com.won.payday.payday.service;
 
 import com.won.payday.global.domain.WonAmount;
+import com.won.payday.payday.dto.SalaryDtos.Recommendation;
+import com.won.payday.payday.dto.SalaryDtos.RecommendationStatus;
 
-import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
 import com.won.payday.allocation.service.AllocationPlanReference;
@@ -21,7 +22,6 @@ import com.won.payday.transaction.domain.BankTransaction;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SalaryPrincipalService implements SalaryLookup {
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final String WOORI_BANK = "0010001";
+    public static final String POLICY_VERSION = "salary-remaining-first-debit-v1";
 
     private final BankTransactionRepository transactions;
     private final BankAccountRepository accounts;
@@ -41,17 +42,34 @@ public class SalaryPrincipalService implements SalaryLookup {
     private final AllocationPlanRepository plans;
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verifiedTransactions;
+    private final SalaryRemainingPrincipalReview remainingReview;
+    private final SalaryRecommendation recommendations;
 
     /** #21에서 같은 트랜잭션 안에 이 값을 사용해 세션을 생성한다. */
     public record Principal(long depositTxnId, long salaryAccountId, long depositKrw,
                             long selectedKrw, long unallocatedKrw, LocalDate creditedDate) {}
 
-    private record AvailableSalary(BankTransaction transaction, Salary response) {}
+    private record AvailableSalary(BankTransaction transaction, Salary response, Long unallocatedBaseKrw) {}
 
     @Transactional
     @Override
     public Salary get(long owner, String salaryId) {
         return inspect(owner, salaryId).response();
+    }
+
+    /** 기본 조회/분석 원금 검증에는 선계산을 실행하지 않는다. */
+    @Transactional
+    @Override
+    public Salary get(long owner, String salaryId, boolean includeRecommendation) {
+        var available = inspect(owner, salaryId);
+        var salary = available.response();
+        if (!includeRecommendation) return salary;
+        if (salary.eligibility() == Eligibility.UNCONFIRMED)
+            return salary.withRecommendation(Recommendation.unavailable(RecommendationStatus.UNCONFIRMED));
+        if (salary.eligibility() != Eligibility.ELIGIBLE || salary.selectableMaxKrw() == null)
+            return salary.withRecommendation(Recommendation.unavailable(RecommendationStatus.INELIGIBLE));
+        return salary.withRecommendation(recommendations.evaluate(owner, available.transaction().getId(),
+                salary.selectableMaxKrw(), salary.creditedAt()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -67,7 +85,7 @@ public class SalaryPrincipalService implements SalaryLookup {
             throw new BusinessException(ErrorCode.INSUFFICIENT_FUNDS);
         var txn = available.transaction();
         return new Principal(txn.getId(), txn.getAccountId(), salary.amountKrw(), selectedKrw,
-                salary.amountKrw() - selectedKrw, salary.creditedDate());
+                available.unallocatedBaseKrw() - selectedKrw, salary.creditedDate());
     }
 
     private AvailableSalary inspect(long owner, String salaryId) {
@@ -86,33 +104,27 @@ public class SalaryPrincipalService implements SalaryLookup {
         var setting = settings.findAllOwnedByUserId(owner);
         var plan = plans.findByDepositTxnIdAndUserId(txn.getId(), owner);
         Long available = null;
+        Long unallocatedBase = null;
         if (plan.isEmpty() && verified.isPresent() && setting.size() == 1
                 && Objects.equals(setting.getFirst().getSalaryAccountId(), account.getId())
-                && PayrollSettingsService.eligible(account, verified.orElseThrow())
-                && isVerifiedSalary(owner, txn.getId())) {
-            available = maximum(account, txn);
+                && PayrollSettingsService.eligible(account, verified.orElseThrow())) {
+            var result = remainingReview.evaluate(owner, account, txn, setting.getFirst(), verified.orElseThrow());
+            if (result != null) {
+                available = result.selectableMaxKrw();
+                unallocatedBase = result.heldSalaryKrw();
+            }
         }
         var status = plan.isPresent() ? Eligibility.ALREADY_PLANNED
                 : available == null ? Eligibility.UNCONFIRMED
                 : available == 0 ? Eligibility.UNAVAILABLE : Eligibility.ELIGIBLE;
         var salary = new Salary(txn.getSourceRowKey(), "급여 입금", txn.getTransDate(), txn.getTransAt(), txn.getAmount(),
                 available, "KRW", plan.map(AllocationPlanReference::of).orElse(null), status);
-        return new AvailableSalary(txn, salary);
+        return new AvailableSalary(txn, salary, unallocatedBase);
     }
 
     boolean isVerifiedSalary(long owner, long id) {
         return verifiedTransactions.read(owner).decisions().stream()
                 .anyMatch(d -> d.ref().source() == Source.BANK && d.ref().id() == id && d.salaryEligible());
-    }
-
-    private Long maximum(BankAccount account, BankTransaction txn) {
-        OffsetDateTime asOf = account.getBalanceAsOf();
-        if (asOf == null || asOf.atZoneSameInstant(KST).toLocalDate().isBefore(txn.getTransDate())
-                || txn.getTransAt() != null && asOf.isBefore(txn.getTransAt())
-                || !money(account.getBalance()) || !money(account.getWithdrawableAmount()))
-            return null;
-        long free = Math.min(account.getBalance(), account.getWithdrawableAmount());
-        return Math.min(txn.getAmount(), free);
     }
 
     static boolean isSalarySource(BankTransaction txn) {

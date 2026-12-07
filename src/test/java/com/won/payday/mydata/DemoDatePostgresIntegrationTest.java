@@ -145,6 +145,58 @@ class DemoDatePostgresIntegrationTest {
                 "accepted",true,"termsVersion","demo-v1"),201).get("consentId");
     }
 
+    /** #157: 별도 P03 원천의 실제 GET 선계산. P01의 촬영/분석 fixture를 수정하지 않는다. */
+    @Test @Order(0)
+    void datedP03ExistingSalaryRecommendationWithoutSessionOrWrite() throws Exception {
+        String day = date();
+        OffsetDateTime source = OffsetDateTime.parse(day+"T06:00:00+09:00");
+        assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
+        setTime(source.plusHours(6));
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        long owner = jdbc.queryForObject("SELECT id FROM users WHERE login_id='P03'",Long.class);
+        String raw = UUID.randomUUID().toString();
+        assertEquals(1,jdbc.update("UPDATE users SET login_id='PAYDAY03',password_hash=? WHERE id=? AND password_hash=?",
+                new BCryptPasswordEncoder(12).encode(raw),owner,SENTINEL));
+        em.clear();
+        token = (String)postData("/auth/login","existing-salary-login",
+                Map.of("loginId","PAYDAY03","password",raw),200).get("accessToken");
+        assertNotNull(token);
+        var ids = List.of(consent("BANK",List.of("ACCOUNT","TRANSACTION","LOAN")),
+                consent("CARD",List.of("ACCOUNT","BILL","TRANSACTION")),
+                consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING")));
+        String sync = (String)postData("/syncs","existing-salary-sync",Map.of("consentIds",ids),202).get("syncId");
+        assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"));
+        var recommendation = (Map<?,?>)getData("/assets").get("payrollRecommendation");
+        assertNotNull(recommendation);
+        assertEquals("P03-B001",recommendation.get("salaryAccountRef"));
+        putData("/settings/payroll",Map.of("salaryAccountRef","P03-B001","livingAccountRef","P03-B001",
+                "employer",recommendation.get("employer"),"payday",recommendation.get("payday"),
+                "notifications",false,"paydayShiftRule","PREVIOUS_BUSINESS_DAY"));
+        postData("/onboarding/complete","existing-salary-complete",Map.of(),200);
+        var home = getData("/dashboard");
+        assertNull(home.get("currentSalaryId"));
+        String salaryId = (String)home.get("availableSalaryId");
+        assertNotNull(salaryId);
+        var before = getData("/salaries/"+salaryId);
+        assertEquals("ELIGIBLE",before.get("eligibility"));
+        assertEquals("NOT_REQUESTED",before.get("allocationRecommendationStatus"));
+        assertEquals(2_600_000L,amount(before,"selectableMaxKrw"));
+        // 독립 날짜별 검산 verification.json의 P03: 생활 140만 + 대출 70만 = 210만, 50만 여유.
+        var counts = new LinkedHashMap<String,Long>();
+        for (String table : List.of("analysis_session","allocation_plan","finance_access_request",
+                "finance_sync","bank_transaction","payday_notification","payroll_event_receipt"))
+            counts.put(table,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class));
+        var preview = getData("/salaries/"+salaryId+"?includeRecommendation=true");
+        assertEquals(2_600_000L,amount(preview,"selectableMaxKrw"));
+        assertEquals(2_100_000L,amount(preview,"requiredReserveKrw"));
+        assertEquals(500_000L,amount(preview,"allocatableSurplusKrw"));
+        assertEquals(Boolean.TRUE,preview.get("allocationRecommended"));
+        assertEquals("RECOMMENDED",preview.get("allocationRecommendationStatus"));
+        assertEquals(preview,getData("/salaries/"+salaryId+"?includeRecommendation=true"));
+        assertEquals(before,getData("/salaries/"+salaryId));
+        counts.forEach((table,count)->assertEquals(count,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class),table));
+    }
+
     @Test @Order(1)
     void datedP01FinancialPreparationSelectionPreviewApplyAndDashboard() throws Exception {
         verifyDatedP01(false,false);
@@ -244,22 +296,38 @@ class DemoDatePostgresIntegrationTest {
         var salary = getData("/salaries/"+salaryId);
         assertEquals(credited,salary.get("creditedDate"));
         assertEquals("ELIGIBLE",salary.get("eligibility"));
+        assertEquals(3200000L,amount(salary,"amountKrw"));
+        assertEquals(3100000L,amount(salary,"selectableMaxKrw"));
+        assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
+        if (!directInvestment && !execute && expiryCase == 0) {
+            // 독립 날짜별 검산: 생활 125만 + 대출 50만 + 적금 자동납입 30만 + 증권 정기이체 0원.
+            // 공통 분석 결과를 기대값으로 재사용하지 않고 실제 GET에서 205만/105만을 각각 확인한다.
+            long sessionsBefore = jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE user_id=?",Long.class,owner);
+            var preview = getData("/salaries/"+salaryId+"?includeRecommendation=true");
+            assertEquals(3_100_000L,amount(preview,"selectableMaxKrw"));
+            assertEquals(2_050_000L,amount(preview,"requiredReserveKrw"));
+            assertEquals(1_050_000L,amount(preview,"allocatableSurplusKrw"));
+            assertEquals("RECOMMENDED",preview.get("allocationRecommendationStatus"));
+            assertEquals(Boolean.TRUE,preview.get("allocationRecommended"));
+            assertEquals(sessionsBefore,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE user_id=?",Long.class,owner));
+        }
         long deposit = jdbc.queryForObject("""
                 SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
                 WHERE a.user_id=? AND t.source_row_key=?
                 """,Long.class,owner,salaryId);
-        var prepared = FinancialPreparationProbe.inspect(context,owner,deposit,3200000L);
+        var prepared = FinancialPreparationProbe.inspect(context,owner,deposit,3100000L);
         assertNotNull(prepared.fact(),"dated source must prepare real server facts");
         var facts = (Map<?,?>)prepared.fact().get("facts");
         assertEquals(2050000L,amount(facts,"mandatory_need_krw"));
         assertEquals(1250000L,amount(facts,"baseline_cash_need_krw"));
-        assertEquals(1150000L,amount(prepared.fact(),"discretionary_krw"));
+        assertEquals(1050000L,amount(prepared.fact(),"discretionary_krw"));
         assertEquals((int)ChronoUnit.DAYS.between(today,next),prepared.nextPaydayOffset());
         var comparison=(Map<?,?>)prepared.analyzePayload().get("context");
         assertEquals(prepared.nextPaydayOffset().longValue(),amount(comparison,"comparison_end_day"));
         for(var role:prepared.preparePayloads())
             assertEquals(prepared.nextPaydayOffset().longValue(),amount((Map<?,?>)role.get("context"),"comparison_end_day"));
-        FinancialPreparationProbe.assertDatedSavingEffectRejected(context,owner,deposit,3200000L);
+        FinancialPreparationProbe.assertDatedSavingEffectRejected(context,owner,deposit,3100000L);
         // Q001 발행/실행일은 당일이지만 최소 부분상환금은 미확인이다. 견적이 있다고 상환을 허용하지 않는다.
         assertEquals(today,jdbc.queryForObject("""
                 SELECT q.execution_date FROM loan_repayment_quote q JOIN loan l ON l.id=q.loan_id
@@ -285,7 +353,7 @@ class DemoDatePostgresIntegrationTest {
             return;
         }
 
-        var created = postData("/runs","date-create",Map.of("salaryId",salaryId,"principalKrw",3200000L),201);
+        var created = postData("/runs","date-create",Map.of("salaryId",salaryId,"principalKrw",3100000L),201);
         UUID id = UUID.fromString((String)created.get("runId"));
         String path = "/runs/"+id;
         var lease = runs.start(owner,id,"date-start",new AnalysisRunDtos.RunInput(0,1L)).lease();
@@ -343,7 +411,7 @@ class DemoDatePostgresIntegrationTest {
                     .filter(x->"SECURITIES_DEPOSIT".equals(x.get("purpose")) && "NOW".equals(x.get("timing")))
                     .findFirst().orElseThrow();
             assertEquals(day,nowLine.get("executionDate"));
-            assertTrue(amount(nowLine,"amountKrw")>0 && amount(nowLine,"amountKrw")<=1150000L);
+            assertTrue(amount(nowLine,"amountKrw")>0 && amount(nowLine,"amountKrw")<=1050000L);
             var expectedScore=expectedDepositScore(amount(nowLine,"amountKrw"));
             assertScore(expectedScore,card.get("postDepositScore"));
             var effects=((List<?>)nowLine.get("effects")).stream().map(x->(Map<?,?>)x).toList();
@@ -392,16 +460,19 @@ class DemoDatePostgresIntegrationTest {
                     "source","PREVIEW","previewId",impact.get("previewId")),200);
         }
         assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
-        assertEquals(3200000L,amount(plan,"principalKrw"));
+        assertEquals(3100000L,amount(plan,"principalKrw"));
+        assertEquals(0L,amount(plan,"unallocatedKrw"));
+        assertEquals(0L,jdbc.queryForObject("SELECT unallocated_amount FROM allocation_plan WHERE user_id=?",Long.class,owner));
         assertEquals(next,jdbc.queryForObject("SELECT next_payday FROM allocation_plan WHERE user_id=?",LocalDate.class,owner));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE id=?",Long.class,id));
-        assertEquals(3200000L,jdbc.queryForObject("""
+        assertEquals(3100000L,jdbc.queryForObject("""
                 SELECT sum(i.planned_amount) FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id
                 WHERE p.user_id=?
                 """,Long.class,owner));
         assertEquals(true,getData("/dashboard").get("hasPlan"));
         String planPath="/plans/"+plan.get("planId");
         var detail=getData(planPath);
+        assertEquals(0L,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
         assertFalse(((List<?>)detail.get("latest")).isEmpty());
         assertEquals(List.of(),detail.get("approvalQuotes"),"정상 P01은 미확인 대출 조건으로 추가 상환 제외");
         long bankBalance=jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner);
@@ -476,7 +547,7 @@ class DemoDatePostgresIntegrationTest {
     private void verifyQuoteExpiry(long owner,String salaryId,OffsetDateTime source,boolean ready) throws Exception {
         var deadline=source.withHour(23).withMinute(59).withSecond(59);
         setTime(deadline.minusSeconds(60));
-        var created=runs.create(owner,"expiry-create",new AnalysisRunDtos.SessionInput(salaryId,3200000L));
+        var created=runs.create(owner,"expiry-create",new AnalysisRunDtos.SessionInput(salaryId,3100000L));
         UUID id=created.response().runId();
         var lease=runs.start(owner,id,"expiry-start",new AnalysisRunDtos.RunInput(0,1L)).lease();
         assertNotNull(lease);

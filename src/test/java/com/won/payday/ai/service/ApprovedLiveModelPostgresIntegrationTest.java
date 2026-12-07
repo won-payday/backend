@@ -261,7 +261,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     .getContentAsByteArray()).required("p01ReservationInputs");
             assertEquals(original.required("salaryTransactionKey").asText(),salary);
         }
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-demo-proposed.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-remaining-proposed.json")
                 .getContentAsByteArray());
         // TODO: 기대값 팀 확인 필요 — proposed 자료는 승인된 독립 기대값으로 자동 승격하지 않는다.
         var expected="SKIP".equals(mode)?fixture.required("skip"):

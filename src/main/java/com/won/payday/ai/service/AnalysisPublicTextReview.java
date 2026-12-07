@@ -209,8 +209,12 @@ final class AnalysisPublicTextReview {
                 if(item.get(field)!=null) facts.add(item.get(field)+"원");
         }
         for(var change:rows(payload.get("changes"))) {
-            if(change.get("change_krw") instanceof Number n)
-                facts.add(new BigDecimal(n.toString()).abs().toPlainString()+"원");
+            if(change.get("change_krw") instanceof Number n) {
+                var delta = new BigDecimal(n.toString());
+                // 음수 증감과 절댓값+감소 표현을 모두 허용하되 다른 금액은 기존 검증에서 차단한다.
+                facts.add(delta.toPlainString()+"원");
+                facts.add(delta.abs().toPlainString()+"원");
+            }
         }
         for(String section:List.of("changes","benefits","tradeoffs","execution_issues"))
             for(var claim:rows(response.get(section))) {

@@ -1,8 +1,8 @@
 {
   "version": "0.3.0-review",
-  "operationCount": 32,
-  "schemaCount": 69,
-  "exampleCount": 134,
+  "operationCount": 37,
+  "schemaCount": 77,
+  "exampleCount": 136,
   "fixtureCount": 16,
   "operations": [
     {
@@ -107,7 +107,7 @@
       "response": "200 Settings (data)",
       "responseModel": "Settings",
       "errors": "ACCOUNT_INELIGIBLE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
-      "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
+      "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명 매칭 토큰과 고객 확인 표시용 이름을 저장하되 AI·로그에 원문 미노출. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
@@ -211,11 +211,11 @@
       "path": "/api/v1/salaries/{salaryId}",
       "auth": "본인 JWT Bearer",
       "request": "본문 없음",
-      "requestFields": "없음 (응답 creditedDate 필수, creditedAt nullable)",
+      "requestFields": "없음 (응답 creditedDate 필수, creditedAt nullable); includeRecommendation?: boolean (query, default false)",
       "response": "200 Salary (data)",
       "responseModel": "Salary",
       "errors": "공통 오류",
-      "description": "본인 검증 급여 및 최신 출금 가능액·잔액을 대조. selectableMaxKrw는 이번 급여액·잔액·출금 가능액의 최솟값(0 이상), 미확인 null. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 이미 최종 적용된 급여 ALREADY_PLANNED/existingPlanId. 실제 KST creditedDate, 필수 creditedAt(미확인 null).",
+      "description": "본인 검증 급여의 실제 입금액(amountKrw)과 급여 우선 차감 후 잔여액·최신 잔액·출금 가능액을 구별한다. selectableMaxKrw=min(검증 잔여 급여, 잔액, 출금 가능액), 0 이상. 기타 입금은 급여에 추가하지 않고 검증 환불만 실제 급여 차감분까지 복원한다. 다음 급여 회차 또는 더 최근 확인 급여가 있으면 이전 회차 신규 배분 0. 미확인 null, 기적용 ALREADY_PLANNED/existingPlanId. 실제 KST creditedDate 및 creditedAt(nullable). 선택한 원금만 배분. #157: includeRecommendation=true일 때만 기존 급여 권장 선계산. 선택 상한은 그대로 유지. 최초 설정 완료 시각 이전/같은 검증 입금(미확인 시 보류), 현재 원천의 다음 보정 급여일 전까지 기존 필수 생활비·대출·미납 적금/증권 정기이체 신규 확보액을 기존 분석 계산과 동일한 보수적 기준으로 합산. 미확인 외부 자유재원 및 장래 유입 미포함. 기준 200000원은 팀 협의 전 잠정값. AI/세션/거래/DB 쓰기 없음. 권장 여부는 카드 노출용이며 원금 선택/실행 한도와 무관. 요청 생략은 선계산 없음. 신규 입금 축하 배너 영향 없음.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -233,7 +233,7 @@
       "response": "201 Session (신규), 200 Session (재사용)",
       "responseModel": "Session",
       "errors": "EXCEEDS_AVAILABLE, DUPLICATE_PLAN",
-      "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. 적용 전 원금 변경은 자료 버전·후보·의견 무효화. 미배분액은 급여통장에 남김. 이미 확정된 급여 신규 분석/재적용 금지.",
+      "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 API-13 동일 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -603,6 +603,96 @@
       "review": "API 번호/입력 정책 FE 합의 대기",
       "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
       "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
+    },
+    {
+      "id": "API-34",
+      "feature": "F10 (추가 제안)",
+      "summary": "VAPID 공개키 및 활성 상태 조회",
+      "method": "GET",
+      "path": "/api/v1/push/config",
+      "auth": "고객 JWT",
+      "request": "없음",
+      "requestFields": "",
+      "response": "200 PushConfig (data)",
+      "responseModel": "PushConfig",
+      "errors": "COMMON_400, COMMON_401, COMMON_403",
+      "description": "기존 JWT 필요. 환경 설정 및 명시 활성화 기준시각이 없으면 enabled=false, vapidPublicKey=null.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-35",
+      "feature": "F10 (추가 제안)",
+      "summary": "기기 구독 등록·갱신",
+      "method": "PUT",
+      "path": "/api/v1/push/subscriptions",
+      "auth": "고객 JWT",
+      "request": "PushSubscriptionInput",
+      "requestFields": "deviceId, endpoint, expirationTime, keys",
+      "response": "200 PushMutationResult (data)",
+      "responseModel": "PushMutationResult",
+      "errors": "COMMON_400, COMMON_401, COMMON_403, PUSH_DEVICE_LIMIT_REACHED",
+      "description": "본인 기기만 등록. 공급자 HTTPS 주소·키 검증, 저장 암호화, 동일 주소의 다른 기기/고객 인수 금지. 기능 OFF/알림 미동의/이미 만료된 구독은 success=false. 신규 기기 등록 한도 도달 시 429 PUSH_DEVICE_LIMIT_REACHED; 기존 소유 기기 요청은 유지.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-36",
+      "feature": "F10 (추가 제안)",
+      "summary": "기기 시스템 푸시 구독 해제",
+      "method": "DELETE",
+      "path": "/api/v1/push/subscriptions/{deviceId}",
+      "auth": "고객 JWT",
+      "request": "deviceId",
+      "requestFields": "deviceId (path)",
+      "response": "200 PushMutationResult (data)",
+      "responseModel": "PushMutationResult",
+      "errors": "COMMON_400, COMMON_401, COMMON_403",
+      "description": "JWT 본인의 구독 비밀만 해제. 없는/타 고객 기기는 멱등 성공으로 동일 응답하되 변경하지 않는다. 앱 내부 알림 동의와 기존 금융 상태는 유지.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-37",
+      "feature": "F10 (추가 제안)",
+      "summary": "기기 활성·알림 확인 및 신규 알림 조회",
+      "method": "POST",
+      "path": "/api/v1/notifications/heartbeat",
+      "auth": "고객 JWT",
+      "request": "PushHeartbeatInput",
+      "requestFields": "deviceId, clientId, sequence, active, acknowledgedNotificationIds",
+      "response": "200 PushHeartbeatResult (data)",
+      "responseModel": "PushHeartbeatResult",
+      "errors": "COMMON_400, COMMON_401, COMMON_403, PUSH_DEVICE_LIMIT_REACHED",
+      "description": "동일 clientId의 역순/동일 sequence는 활성 상태를 변경하지 않는다. 15초 초과 비활성. 새 급여의 미확인 앱 알림 최대 1개. OFF면 빈 배열. ID는 기기별 공개 UUID. 신규 기기 등록 한도 도달 시 429 PUSH_DEVICE_LIMIT_REACHED; 기존 소유 기기 요청은 유지.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-38",
+      "feature": "F06",
+      "summary": "저장된 급여 설정 조회",
+      "method": "GET",
+      "path": "/api/v1/settings/payroll",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 SavedSettings (data)",
+      "responseModel": "SavedSettings",
+      "errors": "공통 인증/조회 실패",
+      "description": "인증 고객 본인 저장 설정 조회. 최초 설정 완료/현재 기관 연결과 독립. configured=false는 저장 행 없음, 각 필드 null. true는 저장 행 존재; 기존 회사명/알림/생활비 계좌 미저장 값은 null, false는 그대로 반환. 본인 소유 계좌 참조 미확인은 해당 필드만 null; 다른 설정은 보존. 실제 DB 조회 실패는 오류로 반환. 계좌 참조는 저장값이며 PUT에서 현재 유효 계좌 및 조회를 재검증한다. 토큰 미노출.",
+      "priority": "P0",
+      "review": null,
+      "contractStatus": "NEW_ENDPOINT_REVIEW",
+      "implementationStatus": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
     }
   ],
   "models": [
@@ -2439,7 +2529,7 @@
                 "type": "null"
               }
             ],
-            "description": "선택 상한=min(이번 급여, 최신 잔액, 출금 가능액), 0 이상. 미확인 null."
+            "description": "선택 상한=min(검증된 잔여 급여, 최신 잔액, 출금 가능액). 입금 후 실제 출금을 급여 우선 차감; 기타 입금 제외; 검증된 환불만 복원. 0=소진/선택 불가/회차 종료, null=미확인."
           },
           "currency": {
             "const": "KRW"
@@ -2469,6 +2559,48 @@
             "type": "string",
             "format": "date",
             "description": "실제 입금 날짜(KST)."
+          },
+          "requiredReserveKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 검증된 선택 급여에서 새로 확보할 필수 배정 합계. 미요청/미확인/상한 20만 미만으로 선계산 생략 시 null."
+          },
+          "allocatableSurplusKrw": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "max(0, selectableMaxKrw-requiredReserveKrw). 미계산 null."
+          },
+          "allocationRecommended": {
+            "type": "boolean",
+            "description": "기존 급여 전용. 검산 완료 및 여유금 20만원 이상일 때만 true. 잠정 기준."
+          },
+          "allocationRecommendationStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_REQUESTED",
+              "INELIGIBLE",
+              "UNCONFIRMED",
+              "INSUFFICIENT",
+              "BELOW_THRESHOLD",
+              "RECOMMENDED"
+            ],
+            "description": "NOT_REQUESTED=미요청, INELIGIBLE=신규/소진/기적용, UNCONFIRMED=금액 또는 자료 미확인, INSUFFICIENT=필수 확보 부족, BELOW_THRESHOLD=기준 미만, RECOMMENDED=권장."
           }
         },
         "required": [
@@ -2480,7 +2612,11 @@
           "currency",
           "existingPlanId",
           "eligibility",
-          "creditedDate"
+          "creditedDate",
+          "requiredReserveKrw",
+          "allocatableSurplusKrw",
+          "allocationRecommended",
+          "allocationRecommendationStatus"
         ],
         "additionalProperties": false
       }
@@ -2510,7 +2646,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "미선택 급여, 통장에 남기고 배분 계산 제외."
+            "description": "신규 정책에서 확인된 보유 급여(min(잔여 급여, 잔액))에서 선택 원금을 뺀 금액. 이미 사용한 급여 및 기존 잔액·기타 입금 제외. 출금 제한 보유분 포함 가능. 기존 저장 확정 계획의 과거 값은 그대로 반환."
           },
           "version": {
             "type": "integer",
@@ -5095,7 +5231,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "미선택 급여, 통장에 남기고 배분 계산 제외."
+            "description": "신규 정책에서 확인된 보유 급여(min(잔여 급여, 잔액))에서 선택 원금을 뺀 금액. 이미 사용한 급여 및 기존 잔액·기타 입금 제외. 출금 제한 보유분 포함 가능. 기존 저장 확정 계획의 과거 값은 그대로 반환."
           },
           "planVersion": {
             "type": "integer",
@@ -5419,6 +5555,278 @@
           "loginId",
           "password",
           "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushConfig",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "vapidPublicKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "65바이트 P-256 공개키의 base64url. OFF이면 null."
+          }
+        },
+        "required": [
+          "enabled",
+          "vapidPublicKey"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushSubscriptionInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "minLength": 1,
+            "maxLength": 2048,
+            "writeOnly": true
+          },
+          "expirationTime": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 253402300799999
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "writeOnly": true
+              },
+              "auth": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "writeOnly": true
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "deviceId",
+          "endpoint",
+          "keys"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushHeartbeatInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "acknowledgedNotificationIds": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "deviceId",
+          "clientId",
+          "sequence",
+          "active",
+          "acknowledgedNotificationIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushSalaryNotification",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "notificationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "SALARY_DEPOSIT"
+          }
+        },
+        "required": [
+          "notificationId",
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushHeartbeatResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "notificationsEnabled": {
+            "type": "boolean"
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "notifications": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PushSalaryNotification"
+            }
+          }
+        },
+        "required": [
+          "notificationsEnabled",
+          "subscribed",
+          "notifications"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushMutationResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SavedSettings",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "salaryAccountRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "livingAccountRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "employer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "payday": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 31
+          },
+          "notifications": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "paydayShiftRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PREVIOUS_BUSINESS_DAY",
+              "NEXT_BUSINESS_DAY",
+              "CALENDAR_DAY",
+              "UNKNOWN",
+              null
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "salaryAccountRef",
+          "livingAccountRef",
+          "employer",
+          "payday",
+          "notifications",
+          "paydayShiftRule"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SavedSettingsResponse",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/SavedSettings"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
         ],
         "additionalProperties": false
       }

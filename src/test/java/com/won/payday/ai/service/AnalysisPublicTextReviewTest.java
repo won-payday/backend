@@ -45,6 +45,39 @@ class AnalysisPublicTextReviewTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("비교 감소액은 부호와 절댓값을 모두 보존하고 검산과 다른 금액을 차단한다")
+    void comparisonDeltaPreservesSignedAndAbsoluteAmounts() {
+        var planBefore = java.util.Map.of("total_new_allocation_krw", 300,
+                "items", List.of(java.util.Map.of("new_allocation_krw", 300)));
+        var planAfter = java.util.Map.of("total_new_allocation_krw", 200,
+                "items", List.of(java.util.Map.of("new_allocation_krw", 200)));
+        var payload = java.util.Map.<String,Object>of(
+                "comparison_facts", java.util.Map.of("original", java.util.Map.of(), "edited", java.util.Map.of()),
+                "selected_original", planBefore, "edited", planAfter,
+                "changes", List.of(java.util.Map.of("change_krw", -100)));
+        for (String valid : List.of("배정액 변화는 -100원이야.", "배정액이 100원 감소했어.", "배정액 변화는 −100원이야.")) {
+            var response = java.util.Map.<String,Object>of("changes",
+                    List.of(java.util.Map.of("explanation", valid, "evidence_ids", List.of("synthetic-change"))));
+            assertDoesNotThrow(() -> AnalysisPublicTextReview.validateComparison(payload,response), valid);
+        }
+        for (String invalid : List.of("배정액 변화는 -101원이야.", "배정액이 101원 감소했어.")) {
+            var response = java.util.Map.<String,Object>of("changes",
+                    List.of(java.util.Map.of("explanation", invalid, "evidence_ids", List.of("synthetic-change"))));
+            assertEquals(com.won.payday.global.exception.ErrorCode.INVALID_INPUT,
+                    assertThrows(com.won.payday.global.exception.BusinessException.class,
+                            () -> AnalysisPublicTextReview.validateComparison(payload,response)).getErrorCode());
+        }
+        var increase = java.util.Map.<String,Object>of(
+                "comparison_facts", java.util.Map.of("original", java.util.Map.of(), "edited", java.util.Map.of()),
+                "selected_original", planAfter, "edited", planBefore,
+                "changes", List.of(java.util.Map.of("change_krw", 100)));
+        var wrongSign = java.util.Map.<String,Object>of("changes",
+                List.of(java.util.Map.of("explanation", "배정액 변화는 -100원이야.", "evidence_ids", List.of("synthetic-change"))));
+        assertThrows(com.won.payday.global.exception.BusinessException.class,
+                () -> AnalysisPublicTextReview.validateComparison(increase,wrongSign));
+    }
+
+    @Test
     void reviewVerdictRequiresIdCodeConsistencyAndNoFreeText() {
         var schema=new com.won.payday.ai.contract.V5JsonSchemaValidator();
         String id="synthetic-id";

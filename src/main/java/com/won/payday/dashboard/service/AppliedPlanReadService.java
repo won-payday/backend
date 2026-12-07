@@ -84,7 +84,7 @@ public class AppliedPlanReadService {
         String approvalId = activeApprovals.isEmpty() ? null : activeApprovals.getFirst().getApprovalRef();
         if (approvalId != null && approvalId.isBlank()) throw conflict();
         var header = new Plan(planId, salary.getSourceRowKey(), plan.getPrincipalAmount(),
-                plan.getDepositAmount() - plan.getPrincipalAmount(), plan.getPlanVersion(),
+                plan.appliedUnallocatedKrw(), plan.getPlanVersion(),
                 plan.getStatus() == PlanStatus.CONFIRMED ? "APPROVED" : plan.getStatus().name(), approvalId);
         boolean needsQuote = state.current().stream().anyMatch(i ->
                 i.getPurpose() == AllocationPurpose.EXTRA_REPAYMENT && active(state, i));

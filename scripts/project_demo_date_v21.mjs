@@ -4,8 +4,8 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import crypto from "node:crypto";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
-const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
-const SHAS=["b60496199469a50f6c543e535239acb8462bbab4","349346f93a7aef962b64c2789e4fcf57a22519eb","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
+const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-remaining-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-remaining-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
+const SHAS=["b60496199469a50f6c543e535239acb8462bbab4","349346f93a7aef962b64c2789e4fcf57a22519eb","55df75005a76d4be9a8ca3612557643287fdf470","d108375aeb3f95ef51ebba689084cf666cd4e081","6ba779dcba6b1ac3767a2d562f456643b118455b"];
 const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
 function project(base, sql, expected, proposed, target, holidayList, preCredit) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
@@ -148,13 +148,27 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
     const salaries=tables.bank_transaction.filter(t=>t.account_id===profile.salaryAccountId&&t.category==="SALARY").sort((a,b)=>a.trans_date.localeCompare(b.trans_date));
     assert(eq(salaries.map(t=>t.trans_date),boundaries.map(iso)),"four salary dates "+id);
     assert(salaries.at(-1).amount===exp.salary,"latest salary "+id);
+    // Current standard fixture only: new ambiguous/refund sources require separate review.
+    const creditedTxn=salaries.at(-1), acct=tables.bank_account.find(a=>a._key===profile.salaryAccountId);
+    const currentRows=tables.bank_transaction.filter(t=>t.account_id===profile.salaryAccountId&&t._key!==creditedTxn._key
+      && t.trans_date>=creditedTxn.trans_date&&t.dedup_status!=="DUPLICATE");
+    assert(currentRows.every(t=>t.dedup_status==="CONFIRMED"&&!t.reversal_of_id&&(t.trans_date>creditedTxn.trans_date
+      || (t.trans_at&&creditedTxn.trans_at&&t.trans_at!==creditedTxn.trans_at))),"review current source order "+id);
+    const after=currentRows.filter(t=>t.trans_date>creditedTxn.trans_date||t.trans_at>creditedTxn.trans_at);
+    assert(after.every(t=>t.category!=="SALARY"),"new salary beyond selected "+id);
+    const spent=sum(after.filter(t=>t.direction==="OUT"),t=>t.amount);
+    const other=sum(after.filter(t=>t.direction==="IN"),t=>t.amount);
+    const held=Math.min(Math.max(0,creditedTxn.amount-spent),acct.balance);
+    const cap=Math.min(held,acct.withdrawable_amount);
+    assert(spent===exp.alreadySpentSalary&&other===exp.excludedOtherIncome&&held===exp.heldSalary
+      &&cap===exp.selectableMax&&cap===exp.selected,"independent remaining salary "+id);
     const flows=tables.planned_cashflow.filter(f=>f.user_id===id);
     assert(flows.every(f=>f.status==="SCHEDULED"&&day(f.expected_processing_date)>=now&&day(f.expected_processing_date)<next&&day(f.scheduled_date)<=day(f.expected_processing_date)),"pending flow outside new cycle "+id);
     const living=sum(flows.filter(f=>["EXPENSE","CARD"].includes(f.source_kind)),f=>f.amount);
     const variable=sum(flows.filter(f=>f.source_kind==="EXPENSE"&&f.certainty==="ESTIMATED"),f=>f.amount);
     const debt=sum(flows.filter(f=>f.source_kind==="LOAN"),f=>f.amount);
     const saving=sum(flows.filter(f=>f.source_kind==="AUTO_TRANSFER"),f=>f.amount);
-    assert(living===exp.living&&debt===exp.debt&&saving===exp.saving&&living+debt+saving===exp.mandatory&&exp.salary-living-debt-saving===exp.discretionary,"independent selected principal "+id);
+    assert(living===exp.living&&debt===exp.debt&&saving===exp.saving&&living+debt+saving===exp.mandatory&&exp.selected-living-debt-saving===exp.discretionary,"independent selected principal "+id);
     assert(flows.every(f=>f.payment_account_id===profile.salaryAccountId),"single living/payment account "+id);
     for(const f of flows){
       if(f.source_kind==="CARD"){const b=tables.card_bill.find(x=>x._key===f.card_bill_id);assert(b&&b.payment_due_date===f.expected_processing_date&&b.unpaid_amount===f.amount&&b.settlement_account_id===f.payment_account_id,"future card "+id)}
@@ -164,7 +178,7 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
     }
     const completed=boundaries.slice(0,3).map((from,i)=>sum(tables.bank_transaction.filter(t=>t.account_id===profile.salaryAccountId&&t.category==="VARIABLE_INCLUDED"&&day(t.trans_date)>=from&&day(t.trans_date)<boundaries[i+1]),t=>t.amount));
     if(id==="P01")assert(eq(completed,proposed.completedVariableKrw),"P01 completed variable input");
-    people.push({id,salaryKrw:exp.salary,livingKrw:living,fixedAndCardKrw:living-variable,variableForecastKrw:variable,debtKrw:debt,savingKrw:saving,mandatoryKrw:living+debt+saving,discretionaryKrw:exp.salary-living-debt-saving,completedVariableKrw:completed});
+    people.push({id,salaryKrw:exp.salary,alreadySpentSalaryKrw:spent,selectableMaxKrw:cap,livingKrw:living,fixedAndCardKrw:living-variable,variableForecastKrw:variable,debtKrw:debt,savingKrw:saving,mandatoryKrw:living+debt+saving,discretionaryKrw:exp.selected-living-debt-saving,completedVariableKrw:completed});
   }
   for(const d of tables.savings_deposit){
     const s=sync.get(d.sync_id),c=tables.savings_contract.find(x=>x._key===d.contract_id);
@@ -203,7 +217,7 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
   for(const d of tables.savings_deposit.filter(d=>d.contract_id===free._key))weighted+=BigInt(d.amount)*BigInt(day(free.maturity_date)-day(d.transaction_date));
   weighted+=300000n*BigInt(day(free.maturity_date)-processedSavings);
   const freeBase=Number(weighted*25n/(1000n*365n)),freeWithBonus=Number(weighted*27n/(1000n*365n));
-  const report={date:target,sourceAsOf:asOf,nominalPaydayDay:nominal,salaryDates:boundaries.map(iso),nextPayday:iso(next),daysToNext:next-now,scheduled:{rent:iso(now+1),telecom:iso(now+2),variableForecast:iso(now+9),savingsNominal:iso(plannedSavings),savingsProcessing:iso(processedSavings),loan:iso(plannedLoan),cardNominal:iso(plannedCardNominal),cardProcessing:iso(plannedCard)},quote:{asOf,validUntil,immediateDate:target,waitDate:resetDate,days:reset-now,feeReferenceDate:originDate,feeTermEnd:feeEnd,immediateFeeKrw:fee,immediateDebitKrw:1000000+fee,waitingFeeKrw:0,waitingInterestKrw:waitingInterest,comparisonDifferenceKrw:fee-waitingInterest,waitingDebitKrw:1000000,waitingHalfDebitKrw:500000,p01OptionalBudgetKrw:1150000,immediateResidualKrw:1150000-1000000-fee,waitingResidualKrw:150000},saving:{wonMaturity:won.maturity_date,wonPaidCurrentMonthKrw:wonPaid,wonCapacityKrw:wonCapacity,wonDaysToMaturity:wonDays,wonAdditional200kGrossInterestKrw:wonInterest200k,freeMaturity:free.maturity_date,freePlannedInclusiveBaseGrossKrw:freeBase,freePlannedInclusiveBonusGrossKrw:freeWithBonus,freeConditionalBonusIncrementKrw:freeWithBonus-freeBase},people,replayCount,counts:{customerRows:Object.values(tables).reduce((n,r)=>n+r.length,0),financeSync:tables.finance_sync.length,quotes:tables.loan_repayment_quote.length},status:"STATIC_PASS_POSTGRES_HTTP_NOT_RUN",source:"SYNTHETIC_MOCK"};
+  const report={date:target,sourceAsOf:asOf,nominalPaydayDay:nominal,salaryDates:boundaries.map(iso),nextPayday:iso(next),daysToNext:next-now,scheduled:{rent:iso(now+1),telecom:iso(now+2),variableForecast:iso(now+9),savingsNominal:iso(plannedSavings),savingsProcessing:iso(processedSavings),loan:iso(plannedLoan),cardNominal:iso(plannedCardNominal),cardProcessing:iso(plannedCard)},quote:{asOf,validUntil,immediateDate:target,waitDate:resetDate,days:reset-now,feeReferenceDate:originDate,feeTermEnd:feeEnd,immediateFeeKrw:fee,immediateDebitKrw:1000000+fee,waitingFeeKrw:0,waitingInterestKrw:waitingInterest,comparisonDifferenceKrw:fee-waitingInterest,waitingDebitKrw:1000000,waitingHalfDebitKrw:500000,p01OptionalBudgetKrw:1050000,immediateResidualKrw:1050000-1000000-fee,waitingResidualKrw:50000},saving:{wonMaturity:won.maturity_date,wonPaidCurrentMonthKrw:wonPaid,wonCapacityKrw:wonCapacity,wonDaysToMaturity:wonDays,wonAdditional200kGrossInterestKrw:wonInterest200k,freeMaturity:free.maturity_date,freePlannedInclusiveBaseGrossKrw:freeBase,freePlannedInclusiveBonusGrossKrw:freeWithBonus,freeConditionalBonusIncrementKrw:freeWithBonus-freeBase},people,replayCount,counts:{customerRows:Object.values(tables).reduce((n,r)=>n+r.length,0),financeSync:tables.finance_sync.length,quotes:tables.loan_repayment_quote.length},status:"STATIC_PASS_POSTGRES_HTTP_NOT_RUN",source:"SYNTHETIC_MOCK"};
   // Rewrite only known fields on each INSERT in the already reviewed projection; preserve SQL guards and FK staging keys.
   const split=s=>{const a=[];let start=0,depth=0,quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==="'"){if(quoted&&s[i+1]==="'"){i++;continue}quoted=!quoted;continue}if(!quoted){if(c==="(")depth++;else if(c===")")depth--;else if(c===","&&depth===0){a.push(s.slice(start,i).trim());start=i+1}}}assert(!quoted&&depth===0,"SQL value parsing");a.push(s.slice(start).trim());return a};
   const literal=v=>v===null?"NULL":typeof v==="boolean"?v?"TRUE":"FALSE":typeof v==="number"?String(v):typeof v==="object"?"'"+JSON.stringify(v).replaceAll("'","''")+"'::jsonb":"'"+v.replaceAll("'","''")+"'";

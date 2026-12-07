@@ -17,7 +17,7 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 MODEL = json.loads((ROOT / "docs/erd/v2.1/schema_model.json").read_text(encoding="utf-8"))
 MAPPING = json.loads((ROOT / "docs/erd/v2.1/jpa_mapping.json").read_text(encoding="utf-8"))
 TABLES = sorted(MODEL)
-if len(TABLES) != 39 or sum(len(v["columns"]) for v in MODEL.values()) != 641:
+if len(TABLES) != 42 or sum(len(v["columns"]) for v in MODEL.values()) != 666:
     raise SystemExit("ERD가 변경되었으므로 초기 적재 도구를 먼저 검토하세요.")
 
 
@@ -254,7 +254,7 @@ def schema_checks(full):
                 "true" if col["required"] else "false", "true" if identity else "false",
                 literal(default) if default is not None else "NULL",
             ]) + ")")
-    checks.append(require("(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')=641",
+    checks.append(require("(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')=666",
                           "Unexpected column count"))
     checks.append("""DO $columns$
 DECLARE r record; actual record; d text;
@@ -306,7 +306,7 @@ END $columns$;""")
                 checks.append(require(
                     f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype IN ('u','p') AND c.conrelid='public.{table}'::regclass AND {key_columns('c.conkey','c.conrelid')}={names(columns(unique[1]))})",
                     f"Missing unique key: {table} {unique[1]}"))
-    # 일반 인덱스 11개도 이름, 키 순서, 정렬 방향 및 유효 상태를 검사한다.
+    # 일반 인덱스 13개도 이름, 키 순서, 정렬 방향 및 유효 상태를 검사한다.
     ordinary_count = 0
     for table in TABLES:
         for definition in MODEL[table].get("indexes", []):
@@ -330,7 +330,7 @@ END $columns$;""")
                 f"AND ARRAY(SELECT (v::integer & 1) FROM unnest(i.indoption::smallint[]) AS u(v))={flags})",
                 f"Missing or invalid ordinary index: {name}"))
             ordinary_count += 1
-    if ordinary_count != 11:
+    if ordinary_count != 13:
         raise SystemExit("일반 인덱스 기준이 변경되었습니다. ERD를 검토하세요.")
     if full:
         for item in MAPPING["compositeFksReferenceDdlOnly"]:

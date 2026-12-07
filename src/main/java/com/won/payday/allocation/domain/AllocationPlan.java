@@ -34,7 +34,8 @@ import org.hibernate.type.SqlTypes;
     "(selected_role IN ('pudding','wibee','dooji'))" + " AND " +
     "(applied_at >= selected_at)" + " AND " +
     "(confirmed_at IS NULL OR confirmed_at >= applied_at)" + " AND " +
-    "(apply_request_fingerprint ~ '^[0-9a-f]{64}$')")
+    "(apply_request_fingerprint ~ '^[0-9a-f]{64}$')" + " AND " +
+    "(unallocated_amount IS NULL OR (unallocated_amount >= 0 AND unallocated_amount <= deposit_amount - principal_amount))")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -108,15 +109,27 @@ public class AllocationPlan extends BaseTimeEntity {
     @Column(name = "applied_source_as_of", nullable = true, columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime appliedSourceAsOf;
 
+    /** 신규 계획에만 기록하는 적용 당시 미배분액. 기존 계획은 NULL 그대로 보존. */
+    @Column(name = "unallocated_amount")
+    private Long unallocatedAmount;
+
+    public long appliedUnallocatedKrw() {
+        return unallocatedAmount == null ? depositAmount - principalAmount : unallocatedAmount;
+    }
+
     public static AllocationPlan firstApplication(long owner, long depositTxnId, long depositAmount,
-            long principalAmount, LocalDate thisPayday, LocalDate nextPayday, String selectedRole,
+            long principalAmount, long unallocatedAmount, LocalDate thisPayday, LocalDate nextPayday, String selectedRole,
             OffsetDateTime appliedAt, OffsetDateTime sourceAsOf, long dataVersion,
             String calculationPolicy, String scorePolicy, UUID sessionId, String fingerprint) {
+        if (depositAmount <= 0 || principalAmount <= 0 || principalAmount > depositAmount
+                || unallocatedAmount < 0 || unallocatedAmount > depositAmount - principalAmount)
+            throw new IllegalArgumentException("잘못된 적용 원금 또는 미배분액");
         var plan = new AllocationPlan();
         plan.userId = owner;
         plan.depositTxnId = depositTxnId;
         plan.depositAmount = depositAmount;
         plan.principalAmount = principalAmount;
+        plan.unallocatedAmount = unallocatedAmount;
         plan.thisPayday = thisPayday;
         plan.nextPayday = nextPayday;
         plan.selectedRole = selectedRole;

@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** #13에서 생성·보완·적재한 전용 격리 DB에서 HTTP 인증 전체 경로를 확인한다. */
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=validate", "spring.sql.init.mode=never", "spring.ai.model.chat=none"
+        "spring.jpa.hibernate.ddl-auto=validate", "spring.sql.init.mode=never", "spring.ai.model.chat=none", "app.push.enabled=false"
 })
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named = "PAYDAY_AUTH_INTEGRATION_TEST", matches = "true")
@@ -121,6 +121,23 @@ class AuthPostgresIntegrationTest {
         String token = (String) data.get("accessToken");
         assertNotNull(token);
         assertFalse(token.contains(hash));
+
+        // 선택 알림도 기존 JWT 권한 경계를 사용하고 OFF 시 금융 화면은 그대로 이용한다.
+        mvc.perform(get("/api/v1/push/config")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/push/config").header(HttpHeaders.AUTHORIZATION,"Bearer "+token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.enabled").value(false))
+                .andExpect(jsonPath("$.data.vapidPublicKey").doesNotExist());
+        String pushBeat=JSON.writeValueAsString(Map.of("deviceId",UUID.randomUUID().toString(),
+                "clientId",UUID.randomUUID().toString(),"sequence",1,"active",true,
+                "acknowledgedNotificationIds",java.util.List.of()));
+        mvc.perform(post("/api/v1/notifications/heartbeat").contentType(MediaType.APPLICATION_JSON)
+                .content(pushBeat)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/notifications/heartbeat").header(HttpHeaders.AUTHORIZATION,"Bearer "+token)
+                .contentType(MediaType.APPLICATION_JSON).content(pushBeat))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.notificationsEnabled").value(false))
+                .andExpect(jsonPath("$.data.subscribed").value(false)).andExpect(jsonPath("$.data.notifications").isEmpty());
+        mvc.perform(post("/api/v1/notifications/heartbeat").header(HttpHeaders.AUTHORIZATION,"Bearer "+token)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
 
         String missing = rejectedLogin("NOSUCHID", raw);
         assertEquals(missing, rejectedLogin("PAYDAY", "wrong-password"));
