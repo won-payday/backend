@@ -1,6 +1,5 @@
 package com.won.payday.mydata.service;
 
-import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.SetupReceipts;
@@ -27,21 +26,13 @@ public class TermsCatalog {
     private final Catalog catalog;
 
     public TermsCatalog(MockMydataPolicy policy,
-            @Value("${app.mydata.mock.terms-contract-enabled:false}") boolean enforced,
-            @Value("${app.ai.provider:none}") String aiProvider,
-            @Value("${app.ai.openai.model:}") String openAiModel,
-            V5PromptRegistry prompts) {
+            @Value("${app.mydata.mock.terms-contract-enabled:false}") boolean enforced) {
         this.enforced=enforced;
         if(enforced && (!policy.enabled() || !VERSION.equals(policy.termsVersion())
                 || policy.validitySeconds()<=0 || policy.validitySeconds()>31_536_000L))
             throw new IllegalStateException("새 약관 계약에는 승인된 모의 조회 버전 및 유효기간 설정이 필요합니다.");
         if(!enforced && VERSION.equals(policy.termsVersion()))
             throw new IllegalStateException("새 약관 버전에는 새 약관 계약 활성화가 필요합니다.");
-        // #120: GPT 원문으로 동의받고 다른 공급자로 전송하지 않는다.
-        // none은 외부 호출 없는 격리 검증/중단 상태만 허용하며 실제 시연 승인과 별개다.
-        if(enforced && !"none".equals(aiProvider)
-                && (!"openai".equals(aiProvider) || !prompts.permitsProvider("openai",openAiModel)))
-            throw new IllegalStateException("새 약관의 실제 모델 사용은 #120에서 승인한 OpenAI GPT 조합만 허용합니다.");
         var documents=new ArrayList<Document>();
         documents.add(document(SERVICE,"우리WON 페이데이 체험 서비스 이용약관",List.of(),null,NOTICE+"""
                 제1조 목적: 선택한 이번 급여를 생활비·대출상환·저축·투자에 배분하고 비교하는 체험입니다.
