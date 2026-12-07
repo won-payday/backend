@@ -50,8 +50,9 @@ class SalaryPrincipalServiceTest {
     private final AllocationPlanRepository plans = mock(AllocationPlanRepository.class);
     private final MockMydataService mydata = mock(MockMydataService.class);
     private final VerifiedTransactionReader verifiedTransactions = mock(VerifiedTransactionReader.class);
+    private final SalaryRemainingPrincipalReview remainingReview = mock(SalaryRemainingPrincipalReview.class);
     private final SalaryPrincipalService service = new SalaryPrincipalService(transactions, accounts, settings, plans,
-            mydata, verifiedTransactions);
+            mydata, verifiedTransactions, remainingReview);
 
     @Test
     @DisplayName("급여 입금액과 출금가능액으로 조회와 세션의 동일 원금 상한을 검증한다")
@@ -92,6 +93,38 @@ class SalaryPrincipalServiceTest {
         when(transactions.hasRelatedReversal(OWNER, TRANSACTION)).thenReturn(true);
         assertEquals(ErrorCode.NOT_FOUND, assertThrows(BusinessException.class,
                 () -> service.get(OWNER, REFERENCE)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("검토 경로의 조회·선택 검증은 같은 한도와 실제 잔여 재원 사용, 기존 공개 API 불변")
+    void proposedCapIsSharedWithoutChangingPublicPolicy() {
+        ownedSalary();
+        verifiedSalary();
+        var account = accounts.findOwnedById(ACCOUNT, OWNER).orElseThrow();
+        var txn = transactions.findOwnedByReference(OWNER, REFERENCE).getFirst();
+        var setting = settings.findAllOwnedByUserId(OWNER).getFirst();
+        var proof = mydata.findVerifiedSync(OWNER).orElseThrow();
+        when(remainingReview.evaluate(OWNER, account, txn, setting, proof))
+                .thenReturn(new SalaryRemainingCalculator.Result(3_100_000L, 3_000_000L));
+
+        var reviewed = service.getForRemainingReview(OWNER, REFERENCE);
+        assertEquals(3_200_000L, reviewed.amountKrw());
+        assertEquals(3_000_000L, reviewed.selectableMaxKrw());
+        var principal = service.requirePrincipalForRemainingReview(OWNER, REFERENCE, 3_000_000L);
+        assertEquals(3_200_000L, principal.depositKrw());
+        assertEquals(100_000L, principal.unallocatedKrw());
+        assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
+                () -> service.requirePrincipalForRemainingReview(OWNER, REFERENCE, 3_000_001L)).getErrorCode());
+        assertEquals(3_200_000L, service.get(OWNER, REFERENCE).selectableMaxKrw());
+
+        when(remainingReview.evaluate(OWNER, account, txn, setting, proof)).thenReturn(null);
+        assertEquals(UNCONFIRMED, service.getForRemainingReview(OWNER, REFERENCE).eligibility());
+        assertEquals(ErrorCode.SALARY_LIMIT_UNCONFIRMED, assertThrows(BusinessException.class,
+                () -> service.requirePrincipalForRemainingReview(OWNER, REFERENCE, 1L)).getErrorCode());
+        when(remainingReview.evaluate(OWNER, account, txn, setting, proof))
+                .thenReturn(new SalaryRemainingCalculator.Result(0, 0));
+        assertEquals(UNAVAILABLE, service.getForRemainingReview(OWNER, REFERENCE).eligibility());
+        assertEquals(0L, service.getForRemainingReview(OWNER, REFERENCE).selectableMaxKrw());
     }
 
     private void ownedSalary() {

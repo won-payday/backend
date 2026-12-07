@@ -41,23 +41,37 @@ public class SalaryPrincipalService implements SalaryLookup {
     private final AllocationPlanRepository plans;
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verifiedTransactions;
+    private final SalaryRemainingPrincipalReview remainingReview;
 
     /** #21에서 같은 트랜잭션 안에 이 값을 사용해 세션을 생성한다. */
     public record Principal(long depositTxnId, long salaryAccountId, long depositKrw,
                             long selectedKrw, long unallocatedKrw, LocalDate creditedDate) {}
 
-    private record AvailableSalary(BankTransaction transaction, Salary response) {}
+    private record AvailableSalary(BankTransaction transaction, Salary response, Long unallocatedBaseKrw) {}
 
     @Transactional
     @Override
     public Salary get(long owner, String salaryId) {
-        return inspect(owner, salaryId).response();
+        return inspect(owner, salaryId, false).response();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Principal requirePrincipal(long owner, String salaryId, long selectedKrw) {
+        return requirePrincipal(owner, salaryId, selectedKrw, false);
+    }
+
+    // #152 합의 전에는 공개 API/환경변수로 전환하지 않는다. 동일 공통 경로의 격리 검증 전용.
+    Salary getForRemainingReview(long owner, String salaryId) {
+        return inspect(owner, salaryId, true).response();
+    }
+
+    Principal requirePrincipalForRemainingReview(long owner, String salaryId, long selectedKrw) {
+        return requirePrincipal(owner, salaryId, selectedKrw, true);
+    }
+
+    private Principal requirePrincipal(long owner, String salaryId, long selectedKrw, boolean review) {
         if (!positiveKrw(selectedKrw)) throw new BusinessException(ErrorCode.INVALID_INPUT);
-        var available = inspect(owner, salaryId);
+        var available = inspect(owner, salaryId, review);
         var salary = available.response();
         if (salary.eligibility() == Eligibility.ALREADY_PLANNED)
             throw new BusinessException(ErrorCode.SALARY_ALREADY_PLANNED);
@@ -67,10 +81,10 @@ public class SalaryPrincipalService implements SalaryLookup {
             throw new BusinessException(ErrorCode.INSUFFICIENT_FUNDS);
         var txn = available.transaction();
         return new Principal(txn.getId(), txn.getAccountId(), salary.amountKrw(), selectedKrw,
-                salary.amountKrw() - selectedKrw, salary.creditedDate());
+                available.unallocatedBaseKrw() - selectedKrw, salary.creditedDate());
     }
 
-    private AvailableSalary inspect(long owner, String salaryId) {
+    private AvailableSalary inspect(long owner, String salaryId, boolean review) {
         if (salaryId == null || salaryId.isBlank() || salaryId.length() > 128)
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         // 금융 조회가 준비되지 않아도 동일 고객 잠금을 유지한다.
@@ -86,18 +100,27 @@ public class SalaryPrincipalService implements SalaryLookup {
         var setting = settings.findAllOwnedByUserId(owner);
         var plan = plans.findByDepositTxnIdAndUserId(txn.getId(), owner);
         Long available = null;
+        Long unallocatedBase = null;
         if (plan.isEmpty() && verified.isPresent() && setting.size() == 1
                 && Objects.equals(setting.getFirst().getSalaryAccountId(), account.getId())
-                && PayrollSettingsService.eligible(account, verified.orElseThrow())
-                && isVerifiedSalary(owner, txn.getId())) {
-            available = maximum(account, txn);
+                && PayrollSettingsService.eligible(account, verified.orElseThrow())) {
+            if (review) {
+                var result = remainingReview.evaluate(owner, account, txn, setting.getFirst(), verified.orElseThrow());
+                if (result != null) {
+                    available = result.selectableMaxKrw();
+                    unallocatedBase = result.heldSalaryKrw();
+                }
+            } else if (isVerifiedSalary(owner, txn.getId())) {
+                available = maximum(account, txn);
+                unallocatedBase = txn.getAmount();
+            }
         }
         var status = plan.isPresent() ? Eligibility.ALREADY_PLANNED
                 : available == null ? Eligibility.UNCONFIRMED
                 : available == 0 ? Eligibility.UNAVAILABLE : Eligibility.ELIGIBLE;
         var salary = new Salary(txn.getSourceRowKey(), "급여 입금", txn.getTransDate(), txn.getTransAt(), txn.getAmount(),
                 available, "KRW", plan.map(AllocationPlanReference::of).orElse(null), status);
-        return new AvailableSalary(txn, salary);
+        return new AvailableSalary(txn, salary, unallocatedBase);
     }
 
     boolean isVerifiedSalary(long owner, long id) {

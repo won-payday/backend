@@ -262,6 +262,28 @@ class LivingCashflowCalculatorTest {
     }
 
     @Test
+    @DisplayName("이미 사용한 급여와 기납부 금액을 잔여 원금에서 두 번 차감하지 않는다")
+    void remainingPrincipalOnlyFundsOutstandingObligations() {
+        // TODO: 기대값 팀 확인 필요 — 독립 정상 시연 정답이 아닌 합성 경계.
+        // 입금 1,300 - 이미 사용 400 = 선택 가능한 900. 남은 의무만 배정한다.
+        var flows = List.of(flow("partial-rent","salary",1,Kind.FIXED_LIVING,300L,100L,0L),
+                flow("paid-card","salary",2,Kind.CARD,200L,200L,0L),
+                flow("partial-loan","salary",28,Kind.LOAN,250L,50L,0L));
+        var result = calculator.calculate(input(900L,List.of(new Account("salary",0L,List.of("ev-account"))),
+                cycles(List.of(100L,200L,300L)),flows,50L,List.of()));
+        assertFalse(result.unresolved());
+        assertEquals(150L,result.baseline().variableNeedKrw());
+        assertEquals(350L,result.baseline().newLivingNeedKrw());
+        assertEquals(550L,result.baseline().mandatoryNeedKrw());
+        assertEquals(0L,result.baseline().budgetShortfallKrw());
+        assertEquals(NEXT.minusDays(1),result.baseline().dailyBalances().getLast().day());
+        var outside = flow("next-cycle","salary",29,Kind.FIXED_LIVING,100L,0L,0L);
+        assertThrows(IllegalStateException.class, () -> calculator.calculate(input(900L,
+                List.of(new Account("salary",0L,List.of("ev-account"))),cycles(List.of(100L,200L,300L)),
+                List.of(outside),50L,List.of())));
+    }
+
+    @Test
     @DisplayName("현재 주기 사용액을 남은 전망에서 빼고 상단 시나리오는 기준 이상이다")
     void currentSpendingAndUpperScenario() {
         // TODO: 기대값 팀 확인 필요. 금액의 새 기대값 대신 계산 결과 간 단조성만 확인한다.
