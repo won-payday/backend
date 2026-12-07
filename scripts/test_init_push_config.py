@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 from init_push_config import SetupError, initialize
 
@@ -86,6 +87,19 @@ class InitPushConfigTest(unittest.TestCase):
         with self.assertRaises(SetupError):
             initialize(self.output, self.subject)
         self.assertTrue(self.output.is_symlink())
+
+    def test_collision_with_unsafe_file_is_rejected(self):
+        # 최초 확인 직후 다른 작성자가 잘못된 파일을 넣어도 성공으로 처리하지 않는다.
+        original_link = os.link
+        def collide(source, destination, **kwargs):
+            self.output.write_text("synthetic collision", encoding="ascii")
+            self.output.chmod(0o644)
+            return original_link(source, destination, **kwargs)
+        with patch("init_push_config.os.link", side_effect=collide):
+            with self.assertRaises(SetupError):
+                initialize(self.output, self.subject)
+        self.assertEqual(self.output.read_text("ascii"), "synthetic collision")
+        self.assertEqual(list(self.directory.iterdir()), [self.output])
 
     def test_git_tree_and_unsafe_subject_are_rejected(self):
         (self.directory / ".git").mkdir()

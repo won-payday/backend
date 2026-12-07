@@ -93,7 +93,7 @@ def existing_secure_file(directory_fd, name):
     except FileNotFoundError:
         return False
     if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-            or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            or stat.S_IMODE(info.st_mode) != 0o600):
         raise SetupError("기존 파일의 소유권/권한/형식이 안전하지 않습니다. 변경하지 않았습니다.")
     return True
 
@@ -119,7 +119,9 @@ def initialize(output, subject):
             os.link(temp_name, output.name, src_dir_fd=directory_fd,
                     dst_dir_fd=directory_fd, follow_symlinks=False)
         except FileExistsError:
-            # 경쟁에서 먼저 생성한 설정을 재사용한다. 내용을 읽거나 출력하지 않는다.
+            # link 직후 임시 이름이 남아 있을 수 있으므로 link 수 대신 소유권·권한을 검증한다.
+            if not existing_secure_file(directory_fd, output.name):
+                raise SetupError("동시 설정 변경을 감지했습니다. 다시 확인하세요.")
             return False
         finally:
             os.unlink(temp_name, dir_fd=directory_fd)
