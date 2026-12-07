@@ -121,13 +121,18 @@ class AnalysisCandidateVerifier {
     static Map<String,Object> publicCard(Map<String,Object> checked, LocalDate asOf) {
         var c = object(checked.get("candidate"));
         var effects=AnalysisFinancialEffects.publicEffects(checked,asOf);
-        return row("candidateId", c.get("plan_id"), "role", AnalysisWorkflow.role(c.get("agent_type")),
+        String role=AnalysisWorkflow.role(c.get("agent_type"));
+        boolean reduction="dooji_reduction".equals(c.get("scenario_id"));
+        var lines=rows(c.get("items")).stream().map(i -> publicLine(i,asOf,reduction,
+                effects.getOrDefault(i.get("item_ref"),List.of()))).toList();
+        // 모델 자유 서술은 사용하지 않고 기존 서버 생성 절감 전제만 보존한다.
+        var explanation=AnalysisCandidateExplanation.from(role,lines,reduction?strings(c.get("conditions")):List.of());
+        return row("candidateId", c.get("plan_id"), "role", role,
                 "totalNewAllocationKrw", c.get("total_new_allocation_krw"),
-                "lines", rows(c.get("items")).stream().map(i -> publicLine(i, asOf,
-                        "dooji_reduction".equals(c.get("scenario_id")),effects.getOrDefault(i.get("item_ref"),List.of()))).toList(),
-                "premises", c.get("conditions"), "advantages", c.get("advantages"), "drawbacks", c.get("downsides"),
+                "lines", lines, "premises", explanation.premises(), "advantages", explanation.advantages(),
+                "drawbacks", explanation.drawbacks(),
                 "validationStatus", "VALID", "selectable", true, "issues", List.of(), "postDepositScore", AnalysisFinancialEffects.singleDepositScore(effects),
-                "hypotheticalPurchaseScore", null, "finalReason", null);
+                "hypotheticalPurchaseScore", null, "finalReason", explanation.finalReason());
     }
 
     private static Map<String,Object> publicLine(Map<String,Object> i, LocalDate asOf,boolean conditionalReduction,

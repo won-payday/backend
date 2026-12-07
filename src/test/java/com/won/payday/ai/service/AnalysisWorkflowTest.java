@@ -60,7 +60,12 @@ class AnalysisWorkflowTest {
         for (var candidate : result.candidates()) {
             assertEquals("VALID", candidate.get("validationStatus"));
             assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
+            assertEquals(List.of("이번 주기 생활비 1,000원을 배정합니다."),candidate.get("advantages"));
+            assertFalse(((List<?>)candidate.get("premises")).isEmpty());
+            assertFalse(((List<?>)candidate.get("drawbacks")).isEmpty());
+            assertTrue(candidate.get("finalReason").toString().contains("1,000원"));
         }
+        assertEquals(1,result.candidates().stream().map(c->c.get("finalReason")).distinct().count());
         assertEquals(3, result.speeches().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.speeches().stream().allMatch(s->List.of().equals(s.get("replyToMessageIds"))));
@@ -543,6 +548,14 @@ class AnalysisWorkflowTest {
 
         var input=prepared();
         var result=workflow.run(input,"sync",null,r->{
+            if(r.key().endsWith(".prepare")) {
+                var normal=reply(r,false);
+                var payload=new java.util.LinkedHashMap<String,Object>(V5RequestAssembler.object(normal.payload().get("payload")));
+                payload.put("benefit",marker);
+                payload.put("tradeoff",marker);
+                payload.put("premises",List.of(marker));
+                return new WireResult(normal.requestId(),normal.role(),normal.stage(),row("type","PLAN","payload",payload));
+            }
             if(!r.key().endsWith(".open")) return reply(r,false);
             return new WireResult("mock-injection",r.key().split("\\.")[0],"open",
                     row("text",marker,"responds_to",null,"evidence_ids",List.of()));
@@ -550,6 +563,7 @@ class AnalysisWorkflowTest {
         assertEquals(3,result.candidates().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.candidates().stream().allMatch(c->Long.valueOf(1000L).equals(c.get("totalNewAllocationKrw"))));
+        assertTrue(result.candidates().stream().noneMatch(c->c.toString().contains(marker)));
         for(var speech:result.speeches()){
             var card=result.candidates().stream()
                     .filter(c->c.get("candidateId").equals(speech.get("candidateId"))).findFirst().orElseThrow();

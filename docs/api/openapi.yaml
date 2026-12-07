@@ -8539,6 +8539,7 @@
             }
           },
           "premises": {
+            "description": "서버 검산 전제. 조건부 생활비·예정 자동처리·직접 실행/예측 조건을 구분한다.",
             "type": "array",
             "items": {
               "type": "string",
@@ -8546,6 +8547,7 @@
             }
           },
           "advantages": {
+            "description": "검산된 실제 배정과 행별 금융 효과 기반 설명. 우위/수익 보장 또는 모델 원문 아님.",
             "type": "array",
             "items": {
               "type": "string",
@@ -8553,6 +8555,7 @@
             }
           },
           "drawbacks": {
+            "description": "실제 배정에 수반되는 감수할 점과 조건. 서로 다른 금융 효과를 합산하지 않음.",
             "type": "array",
             "items": {
               "type": "string",
@@ -8604,6 +8607,7 @@
             ]
           },
           "finalReason": {
+            "description": "역할의 실제 배정 또는 검산 효과에 기반한 서버 선택 이유. 같은 안은 같은 사실을 설명할 수 있으며 승인/실행 권한 아님.",
             "anyOf": [
               {
                 "type": "string",
