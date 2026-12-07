@@ -33,6 +33,10 @@ final class LiveAiReport implements AutoCloseable {
     boolean enabled() { return directory!=null; }
     boolean followup() { return followup; }
     boolean execute() { return execute; }
+    // 사전 DB 검사와 승인 판정이 동일한 의도 판별 규칙을 사용한다.
+    static boolean executionRequested(Map<String,String> env) {
+        return env.containsKey(EXECUTE_APPROVAL)||env.containsKey(DISPOSABLE_CONFIRM);
+    }
     static LiveAiReport open(Map<String,String> env,String provider,String model,String day,String clock,String answer,
                              String memo,String source,int limit) throws IOException {
         return openAt(Path.of("build","live-ai-reports"),env,provider,model,day,clock,answer,memo,source,limit);
@@ -42,7 +46,7 @@ final class LiveAiReport implements AutoCloseable {
                                String answer,String memo,String source,int limit) throws IOException {
         String approval=env.get(APPROVAL);
         boolean full="true".equals(env.get("PAYDAY_LIVE_AI_REPORT_FOLLOWUP"));
-        boolean execute=env.containsKey(EXECUTE_APPROVAL)||env.containsKey(DISPOSABLE_CONFIRM);
+        boolean execute=executionRequested(env);
         if (!full && (env.containsKey(FOLLOWUP_APPROVAL)||execute))
             throw new IllegalStateException("후속 실행 플래그 및 승인 범위 불일치");
         if (approval==null && !full) return disabled();

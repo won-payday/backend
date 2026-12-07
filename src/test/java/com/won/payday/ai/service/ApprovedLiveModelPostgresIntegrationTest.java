@@ -10,6 +10,7 @@ import com.won.payday.ai.dto.AnalysisRunDtos.AnswerType;
 import com.won.payday.ai.dto.AnalysisRunDtos.RunInput;
 import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.global.security.JwtTokenService;
+import com.won.payday.expense.service.SetupReferences;
 import com.won.payday.support.ReviewDatabase;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -190,14 +191,16 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE data_as_of=? AND requested_at=?",
                 Long.class,source,source));
         assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync",Long.class));
+        // 커밋 의도(두 플래그 중 하나라도 존재)를 원문 보고서 생성 전에 검사한다.
+        // 기본 롤백의 기존 조건은 유지하며, 유효한 별도 승인은 open에서 다시 검증한다.
+        if (LiveAiReport.executionRequested(System.getenv())) {
+            assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users",Long.class),
+                    "커밋형 검증은 합성 5계정만 있는 일회용 DB 필요");
+        }
         // 원문 저장은 별도 공급자별 승인과 정확한 Git SHA가 있어야 한다. 격리 DB 검사 이후만 시작한다.
         try (var capture=LiveAiReport.open(System.getenv(),provider.provider(),provider.model(),
                 day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,source.toString(),limit)) {
         report=capture;
-        if (report.execute()) {
-            assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users",Long.class),
-                    "커밋형 검증은 합성 5계정만 있는 일회용 DB 필요");
-        }
         if(testDate.historical()) {
             // 기존 날짜별 테스트와 동일하게 이 정확한 JDBC 시계 조회만 대체한다.
             // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
@@ -457,6 +460,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 var opinion=LiveAiFollowup.rows(after.get("opinions")).stream()
                         .filter(x->candidate.equals(x.get("candidateId"))&&opponent.equals(x.get("opponentRole")))
                         .findFirst().orElseThrow();
+                if (!"COMPLETED".equals(opinion.get("status")))
+                    report.stage("의견 작업 상태 | "+opponent+" → "+targetRole,
+                            "FAIL: COMPLETED 미도달. 구조 검증 중단; 이후 단계는 미검증.");
                 assertEquals("COMPLETED",opinion.get("status"));
                 assertEquals(List.of(),opinion.get("issues"));
                 var speeches=LiveAiFollowup.rows(after.get("speeches"));
@@ -688,10 +694,22 @@ class ApprovedLiveModelPostgresIntegrationTest {
         var detail=getData(planPath);
         assertTrue(LiveAiFollowup.rows(detail.get("executions")).stream().anyMatch(x->
                 intake.get("executionId").equals(x.get("executionId"))&&"SUCCEEDED".equals(x.get("status"))));
+        long postedTransaction=jdbc.queryForObject("""
+                SELECT e.mock_transaction_id FROM allocation_execution e
+                JOIN allocation_plan p ON p.id=e.plan_id
+                WHERE p.user_id=? AND e.status='EXECUTED'
+                """,Long.class,owner);
+        String postedRef=SetupReferences.ref(owner,"calendar-bank",postedTransaction);
         var calendar=getData("/calendar?month="+day.substring(0,7));
-        assertTrue(LiveAiFollowup.rows(calendar.get("entries")).stream().anyMatch(x->"POSTED".equals(x.get("state"))
-                &&day.equals(x.get("date"))&&"OUT".equals(x.get("direction"))&&"저축·투자 납입".equals(x.get("label"))
-                &&x.get("amountKrw") instanceof Number&&amount(x,"amountKrw")==total));
+        var postedRows=LiveAiFollowup.rows(calendar.get("entries")).stream()
+                .filter(x->postedRef.equals(x.get("entryId"))).toList();
+        assertEquals(1,postedRows.size(),"이번 모의 입금 거래의 달력 항목 정확히 한 건");
+        var posted=postedRows.getFirst();
+        assertEquals("POSTED",posted.get("state"));
+        assertEquals(day,posted.get("date"));
+        assertEquals("OUT",posted.get("direction"));
+        assertEquals("저축·투자 납입",posted.get("label"));
+        assertEquals(total,amount(posted,"amountKrw"));
         var history=getData("/plans");
         assertEquals(total,amount(LiveAiFollowup.rows(history.get("items")).getFirst(),"actualExecutedKrw"));
         getData("/assets");

@@ -23,6 +23,10 @@ class LiveAiReportTest {
         return LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-11-25",
                 "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",20);
     }
+    private LiveAiReport openActual(Map<String,String> env) throws Exception {
+        return LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-12-08",
+                "ACTUAL_DAY","AVERAGE","BASELINE","synthetic",20);
+    }
     @Test void disabledDoesNotWriteAndRequiresExplicitApproval() throws Exception {
         try(var report=open(Map.of())) { assertFalse(report.enabled()); report.stage("ignored","ignored"); }
         assertFalse(Files.exists(temp.resolve("reports")));
@@ -42,20 +46,27 @@ class LiveAiReportTest {
         assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
                 "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",19));
         try(var report=open(env)) { assertTrue(report.followup()); assertFalse(report.execute()); }
+        assertFalse(LiveAiReport.executionRequested(env));
         env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","GEMINI");
-        assertThrows(IllegalStateException.class,()->open(env));
+        assertTrue(LiveAiReport.executionRequested(env));
         env.put("PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM","payday_seed_review:DISPOSABLE");
         assertThrows(IllegalStateException.class,()->open(env)); // 역사 재현 커밋 금지
-        env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","OPENAI");
-        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
-                "GEMINI","synthetic-test","2026-12-08","ACTUAL_DAY","AVERAGE","BASELINE","synthetic",20));
-        env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","GEMINI");
-        try(var report=LiveAiReport.openAt(temp.resolve("reports"),env,
-                "GEMINI","synthetic-test","2026-12-08","ACTUAL_DAY","AVERAGE","BASELINE","synthetic",20)) {
+        try(var report=openActual(env)) {
             assertTrue(report.followup()); assertTrue(report.execute());
         }
-        env.remove("PAYDAY_LIVE_AI_REPORT_FOLLOWUP");
-        assertThrows(IllegalStateException.class,()->open(env));
+        long directories;
+        try(var files=Files.list(temp.resolve("reports"))) { directories=files.count(); }
+        // 성공한 ACTUAL_DAY 입력에서 승인 조건을 각각 하나씩 제거한다.
+        for (String key : java.util.List.of("PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM",
+                "PAYDAY_LIVE_AI_REPORT_FOLLOWUP","PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER")) {
+            String value=env.remove(key);
+            assertTrue(LiveAiReport.executionRequested(env));
+            assertThrows(IllegalStateException.class,()->openActual(env),key);
+            env.put(key,value);
+        }
+        env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","OPENAI");
+        assertThrows(IllegalStateException.class,()->openActual(env));
+        try(var files=Files.list(temp.resolve("reports"))) { assertEquals(directories,files.count()); }
     }
 
     @Test void changedSelectionConservesPrincipalAndNeverInventsLines() {
