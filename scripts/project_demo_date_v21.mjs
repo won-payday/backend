@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 import crypto from "node:crypto";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-demo-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
-const SHAS=["76841aa5486ca52cacceb82d416ae42756780a1c","2e9890913e910c9366e4b88faf91860684580f2f","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
+const SHAS=["b60496199469a50f6c543e535239acb8462bbab4","349346f93a7aef962b64c2789e4fcf57a22519eb","98ce3fe1c2e409850e413f463a5729a7fbbaf257","fbc212eea08a42a734cc072942f4e14a2455d0c8","6ba779dcba6b1ac3767a2d562f456643b118455b"];
 const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
 function project(base, sql, expected, proposed, target, holidayList, preCredit) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
@@ -189,6 +189,16 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
   const wonDays=day(won.maturity_date)-now;
   const wonInterest200k=Number(200000n*32n*BigInt(wonDays)/(1000n*365n));
   const free=tables.savings_contract.find(c=>c._key==="P01-S-FREE");
+  // 12/07 명시된 모의 약정만 사용한다. 공식 상품 최소액은 추론하지 않는다.
+  const mockMinimum=tables.savings_benefit.filter(b=>b._key==="FREE:MOCK-CONTRACT-20260105:AUTO_TRANSFER_11");
+  assert(mockMinimum.length===1&&mockMinimum[0].minimum_eligible_amount===300000
+    &&mockMinimum[0].threshold_count===11&&mockMinimum[0].verification_status==="UNKNOWN"
+    &&mockMinimum[0].source_clause.includes("시연 전용 모의 가정")
+    &&tables.savings_benefit.filter(b=>b.minimum_eligible_amount!==null).length===1,
+    "mock recognition minimum or provenance");
+  assert(["P01-S-FREE","P04-S-FREE"].every(k=>tables.savings_contract.some(c=>c._key===k
+    &&c.applied_terms_id===mockMinimum[0].terms_id&&c.planned_monthly_amount===300000)),
+    "shared mock contract scope");
   let weighted=0n;
   for(const d of tables.savings_deposit.filter(d=>d.contract_id===free._key))weighted+=BigInt(d.amount)*BigInt(day(free.maturity_date)-day(d.transaction_date));
   weighted+=300000n*BigInt(day(free.maturity_date)-processedSavings);

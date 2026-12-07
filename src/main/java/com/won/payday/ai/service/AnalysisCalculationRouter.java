@@ -46,7 +46,11 @@ class AnalysisCalculationRouter {
                 "SAVING_EFFECT",savings,"ASSET_SCORE",Set.of()),
                 ids(forecasts,"scenario_id"),((Number)context.get("comparison_end_day")).longValue(),
                 ((Number)context.get("next_payday")).longValue()-1,Set.copyOf(accounts));
-        return (request,response,previous,signatures,remaining) -> continuation.handleCalculation(
+        var evidence=refs.evidenceIds();
+        return new AnalysisWorkflow.CalculationPort() {
+            @Override public V5Continuation.CalculationStep calculate(V5RequestAssembler.Request request,
+                    V5ModelGateway.WireResult response,List<Map<String,Object>> previous,Set<String> signatures,int remaining) {
+                return continuation.handleCalculation(
                 request,response,context,allowed,previous,signatures,remaining,() -> {
                     // 역할별 계산이 공유하는 원천 가명표만 직렬화한다. 모델 호출은 병렬 유지.
                     synchronized (refs) {
@@ -62,6 +66,11 @@ class AnalysisCalculationRouter {
                         };
                     }
                 });
+            }
+            @Override public void attachEffects(Map<String,Object> checked,List<AnalysisCandidateVerifier.Rule> selected) {
+                AnalysisFinancialEffects.attach(checked,selected,scope,data,refs,debts,debt,investments,saving,combined,evidence);
+            }
+        };
     }
 
     private static Set<String> ids(List<Map<String,Object>> entries,String key) {

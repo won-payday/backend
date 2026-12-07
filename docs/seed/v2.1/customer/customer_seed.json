@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "datasetVersion": "2026-12-06-v2.1-p01-question-demo-proposed",
+    "datasetVersion": "2026-12-06-v2.1-p01-question-demo-proposed-mock-recognition-minimum",
     "schemaRef": "4ce53b6f2b89e03ff24900cef0f71f5c6a16c05e",
     "source": "SYNTHETIC_MOCK",
     "currency": "KRW",
@@ -54,6 +54,18 @@
         "endingBalanceKrw": 3450000,
         "scope": "P01-B001 only"
       }
+    },
+    "mockRecognitionMinimum": {
+      "source": "SYNTHETIC_MOCK",
+      "decisionDate": "2026-12-07",
+      "priorDatasetVersion": "2026-12-06-v2.1-p01-question-demo-proposed",
+      "benefitKey": "FREE:MOCK-CONTRACT-20260105:AUTO_TRANSFER_11",
+      "minimumEligibleAmountKrw": 300000,
+      "contractKeys": [
+        "P01-S-FREE",
+        "P04-S-FREE"
+      ],
+      "reason": "시연 및 체험 고객의 회당 30만원 정상 자동이체 인정 가정. 실제 은행의 약정 최소액은 미확인. 기존 11회 조건, 이율, 납입·거래 내역, 독립 산술 기대값 및 다른 약정은 그대로 유지."
     }
   },
   "profiles": [
@@ -390,7 +402,7 @@
         "condition_type": "COUNT",
         "threshold_amount": null,
         "threshold_count": 11,
-        "minimum_eligible_amount": null,
+        "minimum_eligible_amount": 300000,
         "bonus_rate": 0.002,
         "bonus_group_code": null,
         "group_bonus_cap": null,
@@ -401,7 +413,7 @@
         "bonus_interest_period_rule": "입금일부터 만기 전일까지(자유적립식 기준)",
         "maturity_required": true,
         "verification_status": "UNKNOWN",
-        "source_clause": "공개 자료를 참고한 합성 계약; 실제 적용 여부 미확인",
+        "source_clause": "시연 전용 모의 가정: 회당 300000원 이상 정상 자동이체 인정; 실제 은행 최소 인정액 미확인",
         "terms_id": "FREE:MOCK-CONTRACT-20260105"
       },
       {

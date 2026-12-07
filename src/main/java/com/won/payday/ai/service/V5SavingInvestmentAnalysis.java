@@ -525,6 +525,7 @@ public class V5SavingInvestmentAnalysis {
         for(var b:data.savingsBenefits()) {
             if(!Objects.equals(b.termsId(),s.appliedTermsId())||!"AUTO_TRANSFER_11".equals(b.conditionCode())
                     ||!Boolean.TRUE.equals(b.maturityRequired())||b.thresholdCount()==null||!rate(b.bonusRate())
+                    ||!meetsKnownRecognitionMinimum(b.minimumEligibleAmount(),flow.amount())
                     ||s.subscribedAt()==null||s.maturityDate().isBefore(s.subscribedAt().plusMonths(12)))continue;
             var p=data.savingsBenefitProgress().stream().filter(x->Objects.equals(x.contractId(),s.id())&&Objects.equals(x.benefitId(),b.id())
                     &&Objects.equals(x.termsId(),s.appliedTermsId())&&"CONDITIONAL".equals(x.status())&&x.evaluatedAt()!=null
@@ -543,6 +544,12 @@ public class V5SavingInvestmentAnalysis {
         var op=option(c,"opt-"+flowRef,flowRef,needed,flow.amount(),funding,refs.day(date),
                 List.of("고객이 기존 적금 계획 유지 선택 시에만 사용","예정 자동이체 성공·후반부 적립 제한·인정 마감·만기 유지 재확인","우대 차액은 세전 조건부 추정"),effects,id,ev);
         return result(context,"req-"+UUID.randomUUID(),id,"CONDITIONAL",needed,effects,op,null,List.of(),ev);
+    }
+
+    /** 데이터 사전: null은 미확인이다. 명시된 유효 최소 인정액(0 포함)만 예정 실제 납입액과 대조한다.
+     * 두 KEEP 경로에서 우대 차액만 제한하며, 배분/기본이자/실행 승인 정책에는 사용하지 않는다. */
+    static boolean meetsKnownRecognitionMinimum(Long minimum,Long contribution) {
+        return minimum!=null && money(minimum) && positive(contribution) && contribution>=minimum;
     }
 
     /** 인정기간과 마감일 양쪽 경계는 포함한다. null 경계는 기존 정책대로 제한하지 않는다. */
@@ -646,6 +653,89 @@ public class V5SavingInvestmentAnalysis {
             limits.addAll(blockers("SAVING_TERM_END_MISMATCH","계약 만기 효과는 별도 기간의 조건부 참고값이며 공통 비교 기간의 순효과가 아닙니다.",c.evidence()));
         return result(prepared.context(),requestId,"calc-"+UUID.randomUUID(),"CONDITIONAL",maturityEffect.comparableAmount(),maturityEffect.effects(),null,null,
                 limits,c.evidence());
+    }
+
+    /** #134: 기존 자동납입 KEEP의 정확한 예정 회차에 대한 조건부 기본이자. 신규 납입 옵션을 만들지 않는다. */
+    List<Map<String,Object>> scheduledContributionEffects(V5RequestAssembler.Scope scope,FinancialSnapshot data,
+            V5References refs,Prepared prepared,Map<String,Object> item) {
+        if (!scope.equals(prepared.scope()) || !AnalysisCandidateVerifier.isScheduledSaving(item)
+                || !List.of().equals(item.get("existing_funding"))) return List.of();
+        validateContext(scope,refs,prepared.context());
+        var today=scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
+        var contracts=contracts(data,refs,bankComplete(data),today).stream()
+                .filter(c->Objects.equals(c.ref(),item.get("target_ref"))
+                        && Objects.equals(c.accountRef(),item.get("account_ref"))).toList();
+        if (contracts.size()!=1) return List.of();
+        var c=contracts.getFirst();
+        var s=c.source();
+        if (!c.termsKnown() || !c.historyKnown() || !money(s.monthlyDepositLimit())) return List.of();
+        var flows=data.plannedCashflows().stream().filter(f->Objects.equals(f.savingsContractId(),s.id())
+                && Objects.equals(refs.ref("flow",f.id()),item.get("obligation_ref"))).toList();
+        if (flows.size()!=1) return List.of();
+        var f=flows.getFirst();
+        LocalDate date=f.expectedProcessingDate();
+        Long principal=number(item.get("new_allocation_krw"));
+        if (date==null || date.isBefore(today) || !date.isBefore(s.maturityDate())
+                || !Objects.equals(Long.valueOf(refs.day(date)),number(item.get("execution_day")))
+                || !positive(principal) || !Objects.equals(principal,f.amount())
+                || !Objects.equals(principal,number(item.get("execution_total_krw")))
+                || !Objects.equals(f.paymentAccountId(),s.paymentAccountId()) || !"SCHEDULED".equals(f.status())
+                || !"AUTO_TRANSFER".equals(f.sourceKind()) || f.autoTransferId()==null
+                || f.matchedTransactionId()!=null || f.processedAt()!=null) return List.of();
+        // 완료 내역 전체와 잔액이 대조된 경우만, 실제 처리월의 기준일 현재 완료액을 계산한다.
+        // 다음 달 처리 회차의 기준일 현재 완료액은 0일 수 있지만 미래 추가 납입은 아직 모른다.
+        // 이는 예정 KEEP의 조건부 만기 효과에만 적용하며 미래 월의 신규 납입 가능 한도를 확정하지 않는다.
+        Long month=0L;
+        for (var completed:c.deposits()) {
+            if (YearMonth.from(completed.day()).equals(YearMonth.from(date)))
+                month=sum(month,completed.principal());
+        }
+        for (var other:data.plannedCashflows()) if (Objects.equals(other.savingsContractId(),s.id())
+                && !"CANCELLED".equals(other.status()) && !"PAID".equals(other.status())) {
+            if (other.expectedProcessingDate()==null) return List.of();
+            if (YearMonth.from(other.expectedProcessingDate()).equals(YearMonth.from(date))) month=sum(month,other.amount());
+        }
+        if (!money(month) || month>s.monthlyDepositLimit()) return List.of();
+        // 자유적금 후반부 한도/인정 조건이 불명확하면 효과를 표시하지 않는다.
+        if (c.freeProduct() && !date.isBefore(s.subscribedAt().plusDays(
+                java.time.temporal.ChronoUnit.DAYS.between(s.subscribedAt(),s.maturityDate())*2/3))
+                && (!money(c.balance()) || month>c.balance()/2)) return List.of();
+        var interest=calculator.interest(List.of(new SavingInvestmentCalculator.Deposit(
+                (String)item.get("obligation_ref"),date,principal,false)),s.maturityDate(),s.appliedBaseRate(),c.basis(),true,s.taxRate());
+        if (interest==null) return List.of();
+        var evidence=new LinkedHashSet<>(c.evidence());
+        evidence.addAll(strings(item.get("evidence_refs")));
+        var effects=new ArrayList<>(maturityEffects(interest,refs.day(s.maturityDate()),integer(prepared.context().get("comparison_end_day")),
+                List.copyOf(evidence)).effects());
+        // 기존 S13의 11회 인정 모의 비교기를 재사용한다. 계약 전체 우대 차액을 한 회차에만 연결한다.
+        // 여러 미래 회차/복수 우대 조건이면 합산 또는 중복 표시하지 않는다.
+        if (c.freeProduct() && data.plannedCashflows().stream().filter(other->Objects.equals(other.savingsContractId(),s.id())
+                && !"CANCELLED".equals(other.status()) && !"PAID".equals(other.status())).count()==1
+                && Objects.equals(f.amount(),s.plannedMonthlyAmount())
+                && !s.maturityDate().isBefore(s.subscribedAt().plusMonths(12))) {
+            var benefits=data.savingsBenefits().stream().filter(v->Objects.equals(v.termsId(),s.appliedTermsId())
+                    && "AUTO_TRANSFER_11".equals(v.conditionCode()) && Boolean.TRUE.equals(v.maturityRequired())
+                    && v.thresholdCount()!=null && v.thresholdCount()>0 && rate(v.bonusRate())).toList();
+            if (benefits.size()==1) {
+                var bonus=benefits.getFirst();
+                var progress=data.savingsBenefitProgress().stream().filter(p->Objects.equals(p.contractId(),s.id())
+                        && Objects.equals(p.benefitId(),bonus.id()) && Objects.equals(p.termsId(),s.appliedTermsId())
+                        && "CONDITIONAL".equals(p.status()) && Set.of("MOCK","CUSTOMER_CONFIRMED").contains(Objects.toString(p.sourceType(),""))
+                        && p.evaluatedAt()!=null && !p.evaluatedAt().isAfter(scope.asOf())).toList();
+                if (meetsKnownRecognitionMinimum(bonus.minimumEligibleAmount(),principal)
+                        && progress.size()==1 && Objects.equals(progress.getFirst().recognizedCount(),bonus.thresholdCount()-1)
+                        && data.savingsDeposits().stream().filter(d->Objects.equals(d.contractId(),s.id())
+                                && "COMPLETED".equals(d.status()) && "DEPOSIT".equals(d.transactionType())
+                                && "AUTO_TRANSFER".equals(d.transferMethod()) && d.reversalOfId()==null
+                                && d.transactionDate()!=null && !d.transactionDate().isAfter(today)).count()==progress.getFirst().recognizedCount()) {
+                    var deposits=new ArrayList<>(c.deposits());
+                    deposits.add(new SavingInvestmentCalculator.Deposit((String)item.get("obligation_ref"),date,principal,false));
+                    effects.addAll(plannedBonusEffects(progress.getFirst(),date,deposits,s.maturityDate(),s.appliedBaseRate(),
+                            bonus.bonusRate(),c.basis(),refs.day(s.maturityDate()),List.copyOf(evidence)));
+                }
+            }
+        }
+        return List.copyOf(effects);
     }
 
     private Map<String,Object> postDepositScore(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,Prepared prepared,

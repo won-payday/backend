@@ -51,6 +51,8 @@ class AnalysisWorkflow {
     interface CalculationPort {
         V5Continuation.CalculationStep calculate(Request request, WireResult response, List<Map<String,Object>> previous,
                                                  Set<String> signatures, int remainingCorrections);
+        // 기존 테스트용 CALC 포트는 효과를 임의 생성하지 않는다. 실제 원천 연결 포트만 구현한다.
+        default void attachEffects(Map<String,Object> checked,List<Rule> rules) {}
     }
     // 역할/단계별 한 작업의 안전 상한. 질문 및 공급자 자체 재시도는 별도다.
     static final int MAX_CALC_STEPS = 8;
@@ -405,6 +407,8 @@ class AnalysisWorkflow {
                     }
                     AnalysisQuestionPolicy.verifyPreference(role, candidate, input.answers());
                     if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
+                    var effectPort=local==null?input.calculationPort():local.port();
+                    if(effectPort!=null) effectPort.attachEffects(candidate,local==null?input.rules():local.options().rules());
                 } catch (ExecutionException e) {
                     failures.put(role,e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e));
