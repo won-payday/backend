@@ -1066,5 +1066,5 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 
 - 화면 진입 시 GET `/api/v1/settings/payroll` 호출. 저장 행 존재(`configured=true`)는 최초 완료와 별개다.
 - 초기값은 저장값 → 추천값 → 직접 입력. `notifications=false`는 반드시 유지(`|| true` 금지); null만 미확인으로 처리하고 알림 미확인은 명시 동의 전 OFF. 기존 회사명 null은 토큰을 복원하지 않고 추천/직접 입력.
-- 조회 실패는 신규 고객으로 취급하지 말고 재시도 및 저장 차단. `configured=false`는 정상 미설정이며 필드 null. 저장 계좌가 현재 목록에서 선택 불가면 재선택 안내; 기존 CALENDAR_DAY 등은 읽되 새 PUT은 기존 PREVIOUS_BUSINESS_DAY 계약 유지.
+- 조회 실패는 신규 고객으로 취급하지 말고 재시도 및 저장 차단. `configured=false`는 정상 미설정이며 필드 null. 저장 계좌 참조가 null이거나 현재 목록에서 선택 불가면 재선택 안내(알림 OFF 등 다른 저장값 유지); 기존 CALENDAR_DAY 등은 읽되 새 PUT은 기존 PREVIOUS_BUSINESS_DAY 계약 유지.
 - GET 응답의 `configured`는 저장 행 유무, PUT 응답에는 추가하지 않는다. 고객 확인 이후에만 PUT, 기존 API-11 완료 검증 유지. DEV/FE 연동 확인 별도.
