@@ -463,6 +463,21 @@ jobs:
           assert len(cases) == 44 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 네 가지 약관 원문·동의·철회 및 격리 HTTP 검증
+        env:
+          PAYDAY_MYDATA_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*TermsPostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*TermsPostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 7 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 격리 백업 및 복원 검증
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}

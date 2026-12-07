@@ -8,6 +8,7 @@ import com.won.payday.global.exception.ErrorCode;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +28,7 @@ public final class MydataDtos {
     public record Grant(@NotNull Institution institution,
                         @NotNull @Size(min=1, max=16) List<@NotBlank @Size(max=64) String> scopes,
                         @NotNull Boolean accepted, @NotBlank @Size(max=128) String termsVersion,
-                        @JsonInclude(JsonInclude.Include.NON_NULL) @Size(min=64,max=64) String documentHash) {
+                        @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp="[0-9a-f]{64}") String documentHash) {
         public Grant(Institution institution,List<String> scopes,Boolean accepted,String termsVersion) {
             this(institution,scopes,accepted,termsVersion,null);
         }

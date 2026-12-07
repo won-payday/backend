@@ -65,6 +65,14 @@ public class MockMydataService implements MydataOperations {
     public record Snapshot(String syncId, String parentId, String rootId,
                            List<String> consentIds, Map<String,Proof> proofs) {}
 
+    private record InstitutionEvidence(GrantResult receipt,TermsDtos.Document document) {}
+
+    private static InstitutionEvidence institutionEvidence(FinanceAccessRequest row) {
+        if(JSON.readTree(row.getPayloadJson()).has("receipt"))
+            return JSON.readValue(row.getPayloadJson(),InstitutionEvidence.class);
+        return new InstitutionEvidence(read(row,GrantResult.class),null);
+    }
+
     @Transactional
     @Override
     public Receipt<GrantResult> grant(long owner, String key, Grant input) {
@@ -88,7 +96,7 @@ public class MockMydataService implements MydataOperations {
         if(existing.isPresent()) {
             requireSame(existing.orElseThrow(),fingerprint);
             if(read!=null) requireSameSource(read);
-            return new Receipt<>(read(existing.orElseThrow(),GrantResult.class),true);
+            return new Receipt<>(institutionEvidence(existing.orElseThrow()).receipt(),true);
         }
         String code=input.institution().code();
         var rows=connections.findAllOwnedByUserId(owner);
@@ -113,7 +121,8 @@ public class MockMydataService implements MydataOperations {
         connections.saveAndFlush(connection);
         var data=new GrantResult("consent_"+ref,input.institution(),input.accepted(),scopes,input.termsVersion(),
                 expiry==null?null:expiry.toString(),input.documentHash());
-        save(owner,CONSENT,code,hash,fingerprint,ref,data,now);
+        Object evidence=terms.enforced()?new InstitutionEvidence(data,terms.document(input.institution().name())):data;
+        save(owner,CONSENT,code,hash,fingerprint,ref,evidence,now);
         if(terms.enforced()) mutations.invalidateAnalysis(owner);
         else mutations.invalidateSessions(owner);
         if(read!=null) requireSameSource(read);
@@ -408,7 +417,8 @@ public class MockMydataService implements MydataOperations {
         var row=latest.orElseThrow();
         GrantResult consent=null;
         try {
-            consent=read(row,GrantResult.class);
+            var evidence=institutionEvidence(row);
+            consent=evidence.receipt();
             var conn=rows.stream().filter(c->institution.code().equals(c.getInstitutionCode())).toList();
             var c=conn.size()==1?conn.getFirst():null;
             // 접수 이력의 active 값은 과거 승인이지 현재 권한이 아니다.
@@ -423,7 +433,8 @@ public class MockMydataService implements MydataOperations {
                     ||!row.getCreatedAt().toInstant().equals(c.getConsentedAt().toInstant()))
                 state=TermsDtos.State.INVALID;
             else if(!policy.termsVersion().equals(consent.termsVersion()) || (terms.enforced()
-                    && !terms.document(institution.name()).documentHash().equals(consent.documentHash())))
+                    && (!terms.document(institution.name()).documentHash().equals(consent.documentHash())
+                    || !terms.document(institution.name()).equals(evidence.document()))))
                 state=TermsDtos.State.VERSION_CHANGED;
             else if(terms.enforced()&&!row.getRequestFingerprint().equals(fingerprint(
                     new Grant(institution,consent.scopes(),true,consent.termsVersion(),consent.documentHash()))))

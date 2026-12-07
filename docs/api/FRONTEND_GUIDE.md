@@ -1084,3 +1084,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ## #64 최종 FE 연동 확인
 
 #86 공통 auth/client를 재사용하고 별도 Bearer를 생성하지 않는다. 로그인/가입 성공 파서는 Cookie/Bearer 분기, 새로고침 인증 확인, 로그아웃 및 고객별 캐시/폴링 정리. 가입·PWA는 별도 운영 승인 전 OFF. API-38 false/null/오류 보존 및 API-13 기존 급여 전용 권장 조회. #150 자유 표현 후보 미병합. [브라우저 계약](BROWSER_SESSION.md). 실제 최종 FE/DEV 검증 및 팀 일괄 전달은 별도.
+
+## #139 약관 API 연동 (신규 계약 활성화 전)
+
+[약관 계약 및 FE 연동 순서](TERMS_CONTRACT.md) 참조. 문서의 `enforced=false`이면 기존 계약으로 동작한다. ON에서 문서 조회 → 서비스 약관 POST → 세 기관 API-02(문서별 version/hash/scopes) → 상태 ready 및 현재 기관 consentId 세 개 → 기존 API-03/04. 기관별/서비스 철회는 accepted=false 및 새 멱등 키, 조회·재동의는 상태 API 확인. `active`가 과거 접수의 결과인지 현재 효력인지 구분한다. 실제 문안·보유기간·운영 경로 확정 전 공개 체험/활성화 금지. 기존 FE 및 인프라 코드는 이 PR에서 변경하지 않음.

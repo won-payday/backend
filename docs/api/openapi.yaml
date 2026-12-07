@@ -145,7 +145,7 @@
         ],
         "operationId": "grantConsent",
         "summary": "기관별 연결 동의 기록",
-        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.",
+        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.\n#139 신규 계약 ON에서는 문서별 현재 documentHash 및 서비스 약관 선행 동의 필수. accepted=false 철회는 원천 조회 장애와 별도로 접수한다. 기존 OFF 계약 유지.",
         "x-api-id": "API-02",
         "x-feature-id": "F02",
         "x-priority": "P0",
@@ -6582,6 +6582,227 @@
           }
         }
       }
+    },
+    "/consents/documents": {
+      "get": {
+        "tags": [
+          "MyData"
+        ],
+        "operationId": "getTermsDocuments",
+        "summary": "네 가지 약관 원문 조회",
+        "description": "서버 등록 원문·버전·해시·범위·효력. enforced=false는 신규 계약 비활성 검토용 문서.",
+        "x-feature-id": "F02",
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsCatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/consents/status": {
+      "get": {
+        "tags": [
+          "MyData"
+        ],
+        "operationId": "getTermsConsentStatus",
+        "summary": "현재 본인 약관 동의 상태",
+        "description": "과거 접수 active와 현재 효력을 구분한다. ready는 동의 준비 여부이며 조회 완료를 뜻하지 않는다.",
+        "x-feature-id": "F02",
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/consents/service-terms": {
+      "post": {
+        "tags": [
+          "MyData"
+        ],
+        "operationId": "recordServiceTerms",
+        "summary": "서비스 이용약관 동의·철회",
+        "description": "신규 계약 ON에서만 접수. accepted=false는 철회. 새 접수는 구 기관 동의·완료 및 임시 분석을 무효화한다. 재전송은 과거 영수증만 반환.",
+        "x-feature-id": "F02",
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "201": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceTermsReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "동일 작업·동일 본문 재시도에 같은 키 사용"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceTermsGrant"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6874,6 +7095,11 @@
           "termsVersion": {
             "type": "string",
             "minLength": 1
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "신규 계약 ON에서 필수, 기존 demo-v1 OFF에서는 생략"
           }
         },
         "required": [
@@ -6924,6 +7150,11 @@
                 "type": "null"
               }
             ]
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "신규 계약의 접수 당시 문서 지문. 기존 응답은 생략"
           }
         },
         "required": [
@@ -12099,6 +12330,277 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "TermsDocument": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "enum": [
+              "SERVICE_TERMS",
+              "BANK",
+              "CARD",
+              "SECURITIES"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "validitySeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "title",
+          "version",
+          "documentHash",
+          "required",
+          "scopes",
+          "validitySeconds",
+          "body"
+        ]
+      },
+      "TermsCatalog": {
+        "type": "object",
+        "properties": {
+          "enforced": {
+            "type": "boolean"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermsDocument"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "enforced",
+          "documents"
+        ]
+      },
+      "ServiceTermsGrant": {
+        "type": "object",
+        "properties": {
+          "termsVersion": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "termsVersion",
+          "documentHash",
+          "accepted"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceTermsReceipt": {
+        "type": "object",
+        "properties": {
+          "consentId": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "consentId",
+          "termsVersion",
+          "documentHash",
+          "accepted",
+          "recordedAt"
+        ]
+      },
+      "TermsConsentStatus": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "NOT_ACCEPTED",
+              "ACTIVE",
+              "REVOKED",
+              "EXPIRED",
+              "VERSION_CHANGED",
+              "PARTIAL",
+              "RECONSENT_REQUIRED",
+              "INVALID"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "consentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "termsVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "documentId",
+          "state",
+          "active",
+          "scopes"
+        ]
+      },
+      "TermsStatus": {
+        "type": "object",
+        "properties": {
+          "enforced": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermsConsentStatus"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "enforced",
+          "ready",
+          "consents"
+        ]
+      },
+      "TermsCatalogResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TermsCatalog"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ]
+      },
+      "ServiceTermsReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ServiceTermsReceipt"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ]
+      },
+      "TermsStatusResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TermsStatus"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ]
       }
     },
     "responses": {
