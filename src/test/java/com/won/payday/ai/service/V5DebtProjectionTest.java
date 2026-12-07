@@ -67,6 +67,57 @@ class V5DebtProjectionTest {
         assertFalse(failed.unknowns().isEmpty());
     }
 
+    @Test @DisplayName("D01 최신 상품 약정 대신 고객 적용 약정과 계약 금리를 투영한다")
+    void independentAppliedTermsAreNotReplacedByLatest() throws Exception {
+        var in=(Map<?,?>)((List<?>)resource("case-inputs.json").get("cases")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"D01".equals(x.get("id"))).findFirst().orElseThrow().get("inputs");
+        var exp=(Map<?,?>)((List<?>)resource("expected-results.json").get("cases")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"D01".equals(x.get("id"))).findFirst().orElseThrow().get("expected");
+        var appliedRate=new BigDecimal(in.get("appliedRate").toString());
+        var latestRate=new BigDecimal(in.get("latestRate").toString());
+        // 원본 논리 약정 ID를 서로 다른 내부 숫자 ID로 연결하는 합성 어댑터.
+        var ids=Map.of(in.get("appliedTermsId"),30L,in.get("latestTermsId"),31L);
+        long applied=ids.get(exp.get("usedTermsId")), latest=ids.get(in.get("latestTermsId"));
+        var data=data(LookupStatus.SUCCESS);
+        var loan=mock(LoanRow.class);
+        when(loan.id()).thenReturn(10L);
+        when(loan.repayAccountId()).thenReturn(null);
+        when(loan.appliedTermsId()).thenReturn(ids.get(in.get("appliedTermsId")));
+        when(loan.productId()).thenReturn(40L);
+        when(loan.status()).thenReturn("ACTIVE");
+        when(loan.balanceAsOf()).thenReturn(AT);
+        when(loan.remainingPrincipal()).thenReturn(1000000L);
+        when(loan.originalLoanAmount()).thenReturn(1000000L);
+        when(loan.originalLoanDate()).thenReturn(LocalDate.parse("2025-01-01"));
+        when(loan.interestRate()).thenReturn(appliedRate);
+        when(loan.overdueAmount()).thenReturn(0L);
+        when(loan.partialRepaymentAllowed()).thenReturn(false);
+        when(data.loans()).thenReturn(List.of(loan));
+        when(data.financeSyncs()).thenReturn(syncRows(1,0));
+        when(data.productTerms()).thenReturn(List.of(
+                new ProductTermsRow(latest,40L,"T-V2",LocalDate.parse("2026-01-01"),null,null,null,
+                        "UNKNOWN",schema.writeJson(row("source","MOCK_CONTRACT","interest_rate",latestRate,"quote_source","MOCK_BANK"))),
+                new ProductTermsRow(applied,40L,"T-V1",LocalDate.parse("2024-01-01"),LocalDate.parse("2025-12-31"),null,null,
+                        "UNKNOWN",schema.writeJson(row("source","MOCK_CONTRACT","interest_rate",appliedRate,"quote_source","MOCK_BANK")))));
+        when(data.financialProducts()).thenReturn(List.of(new FinancialProductRow(40L,"0010001","모의 상품","LOAN","UNKNOWN","UNKNOWN")));
+        var cashflow=mock(V5CashflowProjection.Projection.class);
+        var calculation=mock(LivingCashflowCalculator.Result.class);
+        when(calculation.baseline()).thenReturn(mock(LivingCashflowCalculator.Scenario.class));
+        when(calculation.unresolved()).thenReturn(true);
+        when(cashflow.calculation()).thenReturn(calculation);
+        when(cashflow.factFields()).thenReturn(Map.of("allocation_budget_krw",1000000L));
+        var result=service.project(scope,data,refs,NEXT,cashflow);
+        var contracts=(List<?>)result.debt().get("contracts");
+        assertEquals(1,contracts.size());
+        var projected=(Map<?,?>)contracts.getFirst();
+        assertEquals(refs.ref("terms",applied),projected.get("terms_ref"));
+        assertNotEquals(refs.ref("terms",latest),projected.get("terms_ref"));
+        assertEquals(0,new BigDecimal(exp.get("usedRate").toString()).compareTo(
+                new BigDecimal(projected.get("contract_rate").toString())));
+        // 미확인 출금계좌를 검산 성공으로 바꾸지 않는다.
+        assertNull(result.mandatoryNewKrw());
+    }
+
     @Test @DisplayName("P01 원천 견적은 가명으로 투영하고 미확인 의무 및 타 분석 참조는 후보로 만들지 않는다")
     void missingScheduleBlocksOption() throws Exception {
         var scenario=(Map<?,?>)resource("debt-inputs.json").get("P01");

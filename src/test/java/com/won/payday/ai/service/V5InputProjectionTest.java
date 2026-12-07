@@ -53,6 +53,28 @@ class V5InputProjectionTest {
     }
 
     @Test
+    @DisplayName("개인 선택은 다른 역할·다른 세션에 노출되지 않고 공통 답변으로 위조할 수 없다")
+    void privateAnswerScopeCannotBeForged() {
+        var privateAnswer = answer("private-synthetic-marker", "local_preference", "dooji", 1);
+        var publicAnswer = answer("public", "fact", null, 0);
+        var answers = List.of(privateAnswer, publicAnswer);
+        for (String role : List.of("common", "pudding", "wibee")) {
+            var projected = projection.answersFor(role, "run", 1, answers);
+            assertTrue(projected.privateAnswers().isEmpty());
+            assertEquals(1, projected.common().size());
+            assertFalse(schema.writeJson(Map.of("common",projected.common(),
+                    "private",projected.privateAnswers())).contains("private-synthetic-marker"));
+        }
+        assertEquals(1, projection.answersFor("dooji", "run", 1, answers).privateAnswers().size());
+        assertThrows(IllegalStateException.class, () -> projection.answersFor("dooji", "another-run", 1, answers));
+        assertThrows(IllegalStateException.class, () -> projection.answersFor("dooji", "run", 2, answers));
+        assertThrows(IllegalStateException.class, () -> projection.answersFor("common", "run", 1,
+                List.of(answer("forged", "fact", "dooji", 1))));
+        assertThrows(IllegalStateException.class, () -> projection.answersFor("common", "run", 1,
+                List.of(answer("forged", "local_preference", null, 1))));
+    }
+
+    @Test
     @DisplayName("미확인 확보금을 임의로 확정하지 않는다")
     void earmarkProjectionDoesNotInventKnownFunds() {
         var row = schema.readObject("""
