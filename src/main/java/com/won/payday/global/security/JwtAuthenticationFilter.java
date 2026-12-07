@@ -47,7 +47,8 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         // 헬스체크·문서 및 공개 로그인은 기존 토큰 유무와 독립적으로 처리한다.
         return !path.startsWith("/api/v1/")
-                || ("POST".equals(request.getMethod()) && "/api/v1/auth/login".equals(path));
+                || ("POST".equals(request.getMethod()) && ("/api/v1/auth/login".equals(path)
+                || "/api/v1/auth/signup".equals(path)));
     }
 
     @Override

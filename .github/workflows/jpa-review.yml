@@ -16,6 +16,8 @@ on:
       - 'docs/seed/**'
       - 'scripts/dev_seed_v21.py'
       - 'scripts/project_seed_v21.py'
+      - 'scripts/project_signup_templates.mjs'
+      - 'src/main/resources/mock/signup/**'
       - 'scripts/activate_demo_account.py'
       - 'scripts/activate_demo_accounts.py'
       - '.github/workflows/jpa-review.yml'
@@ -306,6 +308,25 @@ jobs:
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 1 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: 체험 가입 템플릿 및 고객별 복제 격리 검증
+        env:
+          PAYDAY_AUTH_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          node scripts/project_signup_templates.mjs docs/seed/v2.1/customer/customer_seed.json docs/seed/v2.1/customer/seed_customers.sql "$tmp/catalog.json" --review
+          cmp "$tmp/catalog.json" src/main/resources/mock/signup/catalog.json
+          ./gradlew test --no-daemon --tests '*SignupPostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*SignupPostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 3 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 세 기관 동의·조회·자산 모의 API 검증

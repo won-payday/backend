@@ -1,7 +1,7 @@
 {
   "version": "0.3.0-review",
-  "operationCount": 31,
-  "schemaCount": 68,
+  "operationCount": 32,
+  "schemaCount": 69,
   "exampleCount": 134,
   "fixtureCount": 16,
   "operations": [
@@ -585,6 +585,24 @@
       "review": "작업 브랜치 구현·CI/FE/DEV 확인",
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
       "implementationStatus": "PARTIAL_WORK_BRANCH"
+    },
+    {
+      "id": "API-33",
+      "feature": "F01 (추가 제안)",
+      "summary": "합성 금융 체험 회원가입",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "auth": "공개(승인된 체험 환경)",
+      "request": "SignupInput",
+      "requestFields": "loginId, password, name",
+      "response": "200 LoginData (data)",
+      "responseModel": "LoginData",
+      "errors": "LOGIN_ID_UNAVAILABLE, SIGNUP_LIMIT_REACHED, PAYDAY_TEMPORARILY_UNAVAILABLE",
+      "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안.",
+      "priority": "P1",
+      "review": "API 번호/입력 정책 FE 합의 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
     }
   ],
   "models": [
@@ -5369,6 +5387,38 @@
           "employer",
           "payday",
           "sampleCount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SignupInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "loginId": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{1,10}$",
+            "description": "기존 로그인 ID 형식. PAYDAY 및 숫자 접미사·P01~P05 예약 ID 불가."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "writeOnly": true,
+            "description": "공백만으로 구성 불가, UTF-8 최대 72바이트."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "체험용 닉네임, 공백만/제어 문자 불가."
+          }
+        },
+        "required": [
+          "loginId",
+          "password",
+          "name"
         ],
         "additionalProperties": false
       }

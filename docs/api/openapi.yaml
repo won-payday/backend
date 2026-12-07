@@ -5932,6 +5932,116 @@
         "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
         "x-implementation-status": "PARTIAL_WORK_BRANCH"
       }
+    },
+    "/auth/signup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "signup",
+        "summary": "합성 금융 체험 회원가입",
+        "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안.",
+        "x-api-id": "API-33",
+        "x-feature-id": "F01 (추가 제안)",
+        "x-priority": "P1",
+        "x-erd-tables": [
+          "users",
+          "finance_sync",
+          "bank_account"
+        ],
+        "x-business-errors": [
+          "LOGIN_ID_UNAVAILABLE",
+          "SIGNUP_LIMIT_REACHED"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupInput"
+              },
+              "example": {
+                "loginId": "USER01",
+                "password": "DEMO_PLACEHOLDER_ONLY",
+                "name": "체험사용자"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDataResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "accessToken": "DEMO_NOT_A_VALID_TOKEN",
+                    "tokenType": "Bearer",
+                    "expiresIn": 3600,
+                    "user": {
+                      "id": "user_demo",
+                      "name": "모의 고객"
+                    }
+                  },
+                  "error": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "409": {
+            "description": "중복 또는 예약 아이디",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "data": null,
+                  "error": {
+                    "code": "LOGIN_ID_UNAVAILABLE",
+                    "message": "사용할 수 없는 아이디입니다."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "가입 한도 도달",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "data": null,
+                  "error": {
+                    "code": "SIGNUP_LIMIT_REACHED",
+                    "message": "현재 체험 회원가입 한도에 도달했습니다."
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
+      }
     }
   },
   "components": {
@@ -10970,6 +11080,35 @@
           "employer",
           "payday",
           "sampleCount"
+        ],
+        "additionalProperties": false
+      },
+      "SignupInput": {
+        "type": "object",
+        "properties": {
+          "loginId": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{1,10}$",
+            "description": "기존 로그인 ID 형식. PAYDAY 및 숫자 접미사·P01~P05 예약 ID 불가."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "writeOnly": true,
+            "description": "공백만으로 구성 불가, UTF-8 최대 72바이트."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "체험용 닉네임, 공백만/제어 문자 불가."
+          }
+        },
+        "required": [
+          "loginId",
+          "password",
+          "name"
         ],
         "additionalProperties": false
       }

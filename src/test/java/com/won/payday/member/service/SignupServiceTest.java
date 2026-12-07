@@ -1,0 +1,53 @@
+package com.won.payday.member.service;
+
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.security.PasswordVerifier;
+import com.won.payday.member.dto.SignupInput;
+import java.time.OffsetDateTime;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class SignupServiceTest {
+    @Test
+    @DisplayName("과거 검토 번들은 설정을 켜도 승인되지 않는다")
+    void unapprovedCatalogCannotActivate() throws Exception {
+        var catalog = SignupCatalog.read();
+        assertFalse(catalog.approved());
+        assertEquals(5, catalog.plans().size());
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, assertThrows(BusinessException.class,
+                () -> new SignupCatalog(true, 100).requireApproved(OffsetDateTime.parse(catalog.sourceAsOf())))
+                .getErrorCode());
+        assertThrows(BusinessException.class, () -> new SignupCatalog(false, 100)
+                .requireApproved(OffsetDateTime.parse(catalog.sourceAsOf())));
+    }
+
+    @Test
+    @DisplayName("예약 ID와 잘못된 비밀번호 및 닉네임을 거절한다")
+    void rejectsInvalidSignup() {
+        for (String id : java.util.List.of("PAYDAY", "PAYDAY02", "P01", "P05")) {
+            assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE, assertThrows(BusinessException.class,
+                    () -> SignupService.validate(new SignupInput(id, "synthetic-test", "체험"))).getErrorCode());
+        }
+        for (var input : java.util.List.of(new SignupInput("abc", "synthetic-test", "체험"),
+                new SignupInput("TEST", "short", "체험"),
+                new SignupInput("TEST", "가".repeat(25), "체험"),
+                new SignupInput("TEST", "synthetic-test", " \n"))) {
+            assertEquals(ErrorCode.INVALID_INPUT, assertThrows(BusinessException.class,
+                    () -> SignupService.validate(input)).getErrorCode());
+        }
+        assertDoesNotThrow(() -> SignupService.validate(new SignupInput("USER1", "synthetic-test", "체험")));
+    }
+
+    @Test
+    @DisplayName("가입용 해시는 기존 로그인과 동일한 BCrypt 경계를 유지한다")
+    void hashesForExistingLogin() {
+        var verifier = new PasswordVerifier();
+        var raw = "synthetic-" + java.util.UUID.randomUUID();
+        var hash = verifier.encodeForSignup(raw);
+        assertTrue(PasswordVerifier.isActiveHash(hash));
+        assertTrue(verifier.matches(raw, hash));
+        assertThrows(BusinessException.class, () -> verifier.encodeForSignup("가".repeat(25)));
+    }
+}
