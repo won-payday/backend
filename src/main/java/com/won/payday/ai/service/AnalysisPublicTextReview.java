@@ -31,7 +31,7 @@ final class AnalysisPublicTextReview {
     private AnalysisPublicTextReview() {}
     private static final String PROMPT_RESOURCE="prompts/personas-v5/server-contract/public-text-review.txt";
     private static final Pattern PRIVATE_OR_CONTROL=Pattern.compile(
-            "(?i)(?:<\\s*/?\\s*[a-z][a-z0-9:-]*(?:\\s[^<>]*)?\\s*/?>|<!--|<!doctype\\b|<\\?|https?://|www\\.|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|"
+            "(?i)(?:</?[a-z][a-z0-9:-]*(?:[\\s/][^<>]*)?\\s*/?>|<!--|<!doctype\\b|<\\?|https?://|www\\.|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|"
             +"\\b(?:sk-[a-z0-9_-]{12,}|AIza[a-z0-9_-]{20,}|eyJ[a-z0-9_-]{12,}\\.[a-z0-9_-]+)|"
             +"[0-9]{6}-[0-9]{7}|(?:01[016789])-?[0-9]{3,4}-?[0-9]{4}|"
             +"[0-9]{2,6}-[0-9]{2,6}-[0-9]{3,12}|"
@@ -42,8 +42,8 @@ final class AnalysisPublicTextReview {
 
     // 비율과 퍼센트포인트는 서로 다른 단위다. 금리 의미/조건은 별도 검토 대상.
     private static final Pattern PERCENT=Pattern.compile(
-            "(?<![0-9,.])([+-]?[0-9][0-9,]*(?:\\.[0-9]+)?)\\s*(%\\s*[pP]|퍼센트\\s*포인트|%|퍼센트)");
-    private static final Pattern DECIMAL=Pattern.compile("[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]+)?");
+            "(?<![0-9,.])([+-]?(?:[0-9][0-9,.]*|\\.[0-9][0-9,.]*))\\s*(%\\s*[pP]|퍼센트\\s*포인트|%|퍼센트)");
+    private static final Pattern DECIMAL=Pattern.compile("[+-]?(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]+)?|\\.[0-9]+)");
     private record Percentage(BigDecimal value,boolean points) {}
 
     static boolean validText(Object raw,int limit,List<String> facts) {
@@ -82,7 +82,7 @@ final class AnalysisPublicTextReview {
 
     private static Set<Percentage> percentages(String text) {
         var values=new HashSet<Percentage>();
-        var matcher=PERCENT.matcher(Normalizer.normalize(text,Normalizer.Form.NFKC));
+        var matcher=PERCENT.matcher(Normalizer.normalize(text,Normalizer.Form.NFKC).replace('\u2212','-'));
         while(matcher.find()) {
             String number=matcher.group(1);
             if(!DECIMAL.matcher(number).matches()) throw new IllegalArgumentException("비율 수치 형식 오류");

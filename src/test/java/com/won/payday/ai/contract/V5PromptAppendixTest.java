@@ -49,6 +49,16 @@ class V5PromptAppendixTest {
     }
 
     @Test
+    void publicReviewAppendixIncludesExactReasonCodeSchema() throws Exception {
+        String appendix=resource("prompts/personas-v5/server-contract/public-text-review.txt");
+        String marker="OUTPUT_SCHEMA_JSON:\n";
+        int offset=appendix.indexOf(marker);
+        assertTrue(offset>=0);
+        assertEquals(schema.readObject(resource("schemas/ai/v5/internal/public-text-review-response.schema.json")),
+                schema.readObject(appendix.substring(offset+marker.length())));
+    }
+
+    @Test
     void prepareFactPackAddsOnlyServerContext() throws Exception {
         var response = schema.readObject(resource("schemas/ai/v5/wire-fact-pack.schema.json"));
         var request = schema.readObject(resource("schemas/ai/v5/wire-prepare-fact-pack.schema.json"));

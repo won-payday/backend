@@ -13,4 +13,4 @@ v5도 첨부 원문 대조 및 팀 승인 전 실제 호출하지 않습니다. 
 
 
 ## 12/07 자연어 원문 보존 — #135~#137 통합 Draft (최신)
-기존 명사구/접두사/어미 제한 대신 팀 원문에 따라 자유 자연어를 작성하도록 서버 부록 OPEN/CHALLENGE/REPLY/COMPARE를 변경했다. 별도 public-text-review.txt 및 엄격한 review_id/decision 스키마를 추가했다. 원문 14종·기존 공급자/모델 목록은 그대로이며 registry activation_allowed=false를 유지한다. 정상 생성 7/19 + 검토 3/15회, 비교 2회. 검토도 실제 외부 모델 호출이므로 승인 범위/비용/개인정보/오수락/오거절과 전체 계약 SHA를 #58/#68/#120에서 다시 확인하기 전 활성화하지 않는다. 이전 PR 잠금 유지.
+기존 명사구/접두사/어미 제한 대신 팀 원문에 따라 자유 자연어를 작성하도록 서버 부록 OPEN/CHALLENGE/REPLY/COMPARE를 변경했다. 별도 public-text-review.txt 및 엄격한 review_id/decision/reason_code 스키마를 추가했다. 원문 14종·기존 공급자/모델 목록은 그대로이며 registry activation_allowed=false를 유지한다. 정상 생성 7/19 + 검토 3/15회, 비교 2회. 검토도 실제 외부 모델 호출이므로 승인 범위/비용/개인정보/오수락/오거절과 전체 계약 SHA를 #58/#68/#120에서 다시 확인하기 전 활성화하지 않는다. 이전 PR 잠금 유지.

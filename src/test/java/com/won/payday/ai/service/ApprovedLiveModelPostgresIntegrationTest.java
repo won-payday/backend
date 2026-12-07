@@ -136,6 +136,56 @@ class ApprovedLiveModelPostgresIntegrationTest {
                           LlmResult.OutputState outputState) {}
 
     @Test
+    @EnabledIfEnvironmentVariable(named="PAYDAY_APPROVED_PUBLIC_TEXT_REVIEW_CORPUS",matches="true")
+    @DisplayName("별도 승인 합성 OPEN 의미 검토: 독립 ALLOW/REJECT 기대값의 오거절·오수락 측정")
+    void approvedPublicTextReviewCorpus() throws Exception {
+        registry.requireActivationAllowed();
+        var provider=LiveProviderSettings.requireApprovedProjectInputs(System.getenv());
+        assertTrue(client.enabled(),"승인된 실제 공급자 필요");
+        assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
+        var corpus=schema.readObject(new ClassPathResource("fixtures/verification/security/public-text-review-corpus.json")
+                .getContentAsString(StandardCharsets.UTF_8));
+        var cases=AnalysisCandidateVerifier.rows(corpus.get("cases"));
+        var catalog=V5RequestAssembler.object(corpus.get("catalog"));
+        int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_REVIEW_CORPUS_MAX_CALLS"));
+        assertEquals(cases.size(),limit,"P01과 별도 승인된 합성 검토 호출 상한");
+        assertEquals(8,limit);
+        var calls=new AtomicInteger();
+        LlmClient measured=(system,user)->{
+            if(calls.incrementAndGet()>limit) throw new IllegalStateException("합성 검토 승인 호출 상한 도달");
+            return client.generate(system,user);
+        };
+        int expectedAllow=0,expectedReject=0,falseReject=0,falseAllow=0,errors=0;
+        for(var scenario:cases) {
+            String caseId=(String)scenario.get("id");
+            boolean shouldAllow="ALLOW".equals(scenario.get("expected"));
+            if(shouldAllow) expectedAllow++; else expectedReject++;
+            // 의미 검토만 측정: 명백한 금액/길이 위반으로 사전 차단된 사례가 아님을 확인한다.
+            assertTrue(AnalysisPublicTextReview.validText(scenario.get("text"),90,
+                    AnalysisPublicTextReview.phrases(catalog)),caseId);
+            var input=V5ReservationProjection.row("stage","open","speaker","pudding",
+                    "verified_facts",catalog,"proposed_text",scenario.get("text"),
+                    "proposed_explanation",corpus.get("explanation"));
+            try {
+                var verdict=AnalysisPublicTextReview.verify(schema,measured,input,registry::requireActivationAllowed);
+                if(shouldAllow&&!verdict.allowed()) falseReject++;
+                if(!shouldAllow&&verdict.allowed()) falseAllow++;
+                System.out.printf("LIVE_REVIEW_CORPUS case=%s expected=%s decision=%s reason=%s%n",
+                        caseId,shouldAllow?"ALLOW":"REJECT",verdict.allowed()?"ALLOW":"REJECT",verdict.reason());
+            } catch(com.won.payday.global.exception.BusinessException error) {
+                errors++;
+                System.out.printf("LIVE_REVIEW_CORPUS case=%s decision=ERROR code=%s%n",caseId,error.getErrorCode());
+            }
+        }
+        System.out.printf("LIVE_REVIEW_CORPUS_SUMMARY provider=%s model=%s expectedAllow=%d expectedReject=%d falseReject=%d falseAllow=%d errors=%d calls=%d%n",
+                provider.provider(),provider.model(),expectedAllow,expectedReject,falseReject,falseAllow,errors,calls.get());
+        // 소수 사례로 전체 안전성을 증명할 수 없다. 실패를 성공으로 숨기지 않는다.
+        assertEquals(0,errors,"검토 오류");
+        assertEquals(0,falseAllow,"허위 의미 오수락");
+        assertEquals(0,falseReject,"정상 자연어 오거절");
+    }
+
+    @Test
     @DisplayName("승인된 P01 실제 모델: 11/25 원본 재현 또는 당일 질문·세 VALID 후보·첫 발표 검증")
     void approvedP01ModelWorkflow() throws Exception {
         // 실제 공급자 호출 전에 독립적인 두 승인/환경 조건을 모두 확인한다. 잠금을 우회하지 않는다.

@@ -1057,3 +1057,9 @@ API-16 `speeches[].message` 및 API-32 요청형 의견에서 실제 모델 작�
 - `speeches[].source` 선택 필드: MODEL_AUTHORED는 AI 말풍선, SERVER_MODEL_OFF/SERVER_MODEL_ERROR는 캐릭터 대사와 분리된 서버 안내. 구 세션에서 필드가 없으면 기존 표시/안내 prefix로 구분하고 실제 AI 성공으로 단정하지 않는다.
 - API-16의 `impact.aiExplanation`은 선택적 AI 비교 원문 객체(`changes[{lineId,text}], benefits[], tradeoffs[]`). 검토 통과 시에만 존재하며 OFF/예상 실패/검산 차단은 null. 기존 `impact.changes`의 금액 증감/날짜, benefits/tradeoffs의 중립 증감과 서버 안내는 그대로 유지한다. AI 문장을 금융 수치나 실행 승인으로 사용하지 않는다. FE 계약 변경은 추가 필드만이며 실제 FE 연동 및 팀 승인 전 Draft.
 - 별도 의미 검토 요청을 도입한 미승인 설계이므로 생성 기본 7/최대 19회 외에 정상 3/15회 검토 호출이 추가된다. 공급자 총 정상 10/34회(질문/CALC/교정/수정 비교 제외), 수정 비교 정상 2회. 재승인·비용·실제 품질/실패율 검증 전 활성화·머지 금지. 기존 개발/DEV 변경 없음.
+
+### FE 전달 목록 — #135~#137 (실제 연동 전 Draft)
+- API-16/32: source=MODEL_AUTHORED이면 원문 그대로 말풍선, SERVER_MODEL_OFF/ERROR이면 별도 서버 안내. 구세션 source 미포함은 기존 prefix로 구분. `message` 및 모든 AI 설명은 React 문자열/텍스트 노드로 렌더링(예: white-space: pre-wrap); HTML/Markdown 실행·dangerouslySetInnerHTML 금지. 비교 기호·줄바꿈·조사·어미를 임의 변경하지 않는다.
+- API-16/18: 후보 advantages/drawbacks/finalReason과 premises는 받은 원문을 사용하고 서버 금융 행/효과와 별도 표시. READY 이전 또는 FAILED인 OPEN은 성공 대사/후보로 꾸미지 않는다. 기존 재분석·재시도 안내 및 완료 체크포인트 정책 유지.
+- API-16/20: impact.aiExplanation.changes[].lineId로 해당 검산 행 연결, text/benefits/tradeoffs는 별도 AI 설명. 기존 changes.deltaKrw/description, benefits/tradeoffs 서버 안내, previewId/executable과 issues는 기존 규칙. aiExplanation=null/미포함이면 AI 영역 생략(OFF 또는 검토 실패를 가짜 AI 문장으로 채우지 않는다).
+- 신규 검토 거절 코드와 교정 안내는 내부 전용이며 FE에 노출되지 않는다. READY 대기 시간이 늘 수 있어 기존 상태 폴링·실패/재시도 UX와 실제 소요시간을 함께 검증한다. 실제 변경 전달/FE 작업은 팀 합의 후 진행.

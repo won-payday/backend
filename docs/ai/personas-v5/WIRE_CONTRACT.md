@@ -98,7 +98,7 @@ OPEN 응답 text는 기존 candidate_explanation_facts의 자기 후보 금액 �
 
 
 ## 12/07 자연어 원문 보존 — #135~#137 통합 Draft (최신)
-- OPEN/CHALLENGE/REPLY: phrases/summary는 서버의 검산 사실이며 복사 규칙이 아니다. 모델이 자연어를 자유 작성하고 기존 구조/후보/근거 종류·중복/단계/참조/길이 및 명백한 위험·명시 원화 값을 검사한다. 별도 공개 검토의 ALLOW/REJECT만 사용한다. 허용 접두사·어미·조사 및 문장 수 강제는 없다. AI 텍스트는 통과한 그대로 저장한다.
+- OPEN/CHALLENGE/REPLY: phrases/summary는 서버의 검산 사실이며 복사 규칙이 아니다. 모델이 자연어를 자유 작성하고 기존 구조/후보/근거 종류·중복/단계/참조/길이 및 명백한 위험·명시 원화 및 숫자 퍼센트/퍼센트포인트 값을 검사한다. 별도 공개 검토의 decision과 허용된 reason_code만 사용한다. 허용 접두사·어미·조사 및 문장 수 강제는 없다. AI 텍스트는 통과한 그대로 저장한다.
 - COMPARE: 기존 payload의 selected_original, edited, calculation_results, validation, changes에 선택적 comparison_facts={original,edited}를 추가한다(각각 기존 candidate-explanation-facts). 현재 실제 워크플로에서 반드시 제공한다. 응답 스키마는 그대로이고 검토된 text/explanation은 별도 REST aiExplanation에 그대로 전달한다. 금융 검산 및 실행 권한은 불변.
-- 내부 검토는 팀 원문 14종 등록 키와 별도인 public-text-review.txt, internal/public-text-review-response.schema.json. 일회 review_id와 decision만 반환하며 스키마·ID·정상 종료·작업권/활성화 검사 통과가 필요하다. 별도 같은 승인 공급자 호출이며 자연어 검토의 완전성/금융 검산을 보장하지 않는다.
+- 내부 검토는 팀 원문 14종 등록 키와 별도인 public-text-review.txt, internal/public-text-review-response.schema.json. 일회 review_id, decision, reason_code만 반환하며 ALLOW=NONE, REJECT=NONE 이외의 고정 코드이며 스키마·ID·정상 종료·작업권/활성화 검사 통과가 필요하다. 별도 같은 승인 공급자 호출이며 자연어 검토의 완전성/금융 검산을 보장하지 않는다.
 - 정상 생성 7/19회 + 검토 3/15회 = 총 10/34회; 비교 1+1회. 교정·질문·CALC 별도. 비용/지연/오수락 및 잠금 복구 승인 전 병합 금지.

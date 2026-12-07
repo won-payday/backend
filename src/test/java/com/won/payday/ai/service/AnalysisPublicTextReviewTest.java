@@ -19,13 +19,14 @@ class AnalysisPublicTextReviewTest {
     void percentagesAndPointsMustMatchVerifiedFactsButNotWording() {
         var facts=List.of("약정 금리 2.50%, 차이 1.25%p, 감소 -0.5%");
         for(String text:List.of("2.5퍼센트 금리가 전제야.","금리는 2.50％야.","차이는 1.25퍼센트포인트야.",
-                "감소 폭은 -0.50%로 봤어.","A > B일 수 있어."))
+                "감소 폭은 -0.50%로 봤어.","감소 폭은 −.5%야.","A > B일 수 있어.","A < B > C라는 비교 표기야."))
             assertTrue(AnalysisPublicTextReview.validText(text,90,facts),text);
-        for(String text:List.of("3.5%라고 봤어.","2.5%p야.","1.25%야.","0.5%야.","2,5%야."))
+        for(String text:List.of("3.5%라고 봤어.","2.5%p야.","1.25%야.","0.5%야.","2,5%야.","2.5.1%야.","−2.5%야.","+.5%야."))
             assertFalse(AnalysisPublicTextReview.validText(text,90,facts),text);
         assertFalse(AnalysisPublicTextReview.validText("금리 2.5%야.",90,List.of("미확인 금리")));
         assertTrue(AnalysisPublicTextReview.validText("상환 금액 A < B이면 조건을 비교해 보자.",90,facts));
         assertFalse(AnalysisPublicTextReview.validText("<img src=x onerror=alert(1)>",90,facts));
+        assertFalse(AnalysisPublicTextReview.validText("<svg/onload=alert(1)>",90,facts));
     }
 
     @Test
