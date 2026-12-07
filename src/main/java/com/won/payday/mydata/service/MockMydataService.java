@@ -84,9 +84,13 @@ public class MockMydataService implements MydataOperations {
             users.lockAuthenticatedCustomer(owner).orElseThrow(()->bad(ErrorCode.UNAUTHORIZED));
         }
         OffsetDateTime now=read==null?dbNow():read.now();
+        if(terms.enforced()) {
+            if(input.institution()==null) throw bad(ErrorCode.INVALID_INPUT);
+            // v2에서는 먼저 현재 문서와 대조해 버전/해시 충돌을 scope 오류와 구분한다.
+            terms.requireDocument(input.institution().name(),input.termsVersion(),input.documentHash());
+        }
         List<String> scopes=policy.validateGrant(input.institution(),input.scopes(),input.termsVersion());
         if(terms.enforced()) {
-            terms.requireDocument(input.institution().name(),input.termsVersion(),input.documentHash());
             if(input.accepted()&&serviceTerms.activeRevision(owner,now).isEmpty())
                 throw bad(ErrorCode.CONSENT_REQUIRED);
         } else if(input.documentHash()!=null) throw bad(ErrorCode.INVALID_SCOPE);

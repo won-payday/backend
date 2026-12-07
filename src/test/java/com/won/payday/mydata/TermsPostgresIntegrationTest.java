@@ -43,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 실제 격리 PostgreSQL + HTTP. 기존 demo-v1 테스트 44건과 별도 컨텍스트에서 실행한다. */
 @SpringBootTest(properties={
     "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
+    "app.ai.provider=none",
     "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v2",
     "app.mydata.mock.terms-contract-enabled=true","app.mydata.mock.consent-validity-seconds=86400"
 })
@@ -176,14 +177,26 @@ class TermsPostgresIntegrationTest {
         assertEquals("CONSENT_REQUIRED",error(send(c,"/onboarding/complete","early",Map.of(),409)));
         Map<String,Object> invalid=new HashMap<>(service(c,true));
         invalid.put("documentHash","0".repeat(64));
-        assertEquals("INVALID_SCOPE",error(send(c,"/consents/service-terms","forged",invalid,422)));
+        assertEquals("TERMS_DOCUMENT_CHANGED",error(send(c,"/consents/service-terms","forged",invalid,409)));
+        invalid=new HashMap<>(service(c,true)); invalid.put("termsVersion","demo-v1");
+        assertEquals("TERMS_DOCUMENT_CHANGED",error(send(c,"/consents/service-terms","old-terms",invalid,409)));
+        invalid=new HashMap<>(service(c,true)); invalid.remove("documentHash");
+        assertEquals("COMMON_400",error(send(c,"/consents/service-terms","missing-terms-hash",invalid,400)));
+        invalid=new HashMap<>(service(c,true)); invalid.put("documentHash","not-a-hash");
+        assertEquals("COMMON_400",error(send(c,"/consents/service-terms","bad-terms-hash",invalid,400)));
         invalid=new HashMap<>(service(c,true)); invalid.put("userId",c.id());
         assertEquals("COMMON_400",error(send(c,"/consents/service-terms","forged",invalid,400)));
         data(send(c,"/consents/service-terms","terms",service(c,true),201));
         invalid=new HashMap<>(grant(c,"BANK",true)); invalid.remove("documentHash");
-        assertEquals("INVALID_SCOPE",error(send(c,"/consents","missing-hash",invalid,422)));
-        invalid.put("termsVersion","demo-v1");
-        assertEquals("INVALID_SCOPE",error(send(c,"/consents","old-version",invalid,422)));
+        assertEquals("COMMON_400",error(send(c,"/consents","missing-hash",invalid,400)));
+        invalid=new HashMap<>(grant(c,"BANK",true)); invalid.put("termsVersion","demo-v1");
+        assertEquals("TERMS_DOCUMENT_CHANGED",error(send(c,"/consents","old-version",invalid,409)));
+        invalid=new HashMap<>(grant(c,"BANK",true)); invalid.put("documentHash","0".repeat(64));
+        assertEquals("TERMS_DOCUMENT_CHANGED",error(send(c,"/consents","wrong-hash",invalid,409)));
+        invalid.put("documentHash","not-a-hash");
+        assertEquals("COMMON_400",error(send(c,"/consents","bad-hash",invalid,400)));
+        invalid=new HashMap<>(grant(c,"BANK",true)); invalid.put("scopes",List.of("HOLDING"));
+        assertEquals("INVALID_SCOPE",error(send(c,"/consents","wrong-scope",invalid,422)));
         assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request WHERE user_id=?",Long.class,c.id()));
     }
 

@@ -145,7 +145,7 @@
         ],
         "operationId": "grantConsent",
         "summary": "기관별 연결 동의 기록",
-        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.\n#139 신규 계약 ON에서는 문서별 현재 documentHash 및 서비스 약관 선행 동의 필수. accepted=false 철회는 원천 조회 장애와 별도로 접수한다. 기존 OFF 계약 유지.",
+        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.\n#139 신규 계약 ON에서는 문서별 현재 documentHash 및 서비스 약관 선행 동의 필수. accepted=false 철회는 원천 조회 장애와 별도로 접수한다. 기존 OFF 계약 유지. 신규 계약에서 정상 형식이지만 현재 문서와 다른 version/hash는 409 TERMS_DOCUMENT_CHANGED. 문서 및 상태 재조회 후 최신 원문을 표시하고 고객의 명시적 동의와 새 키가 필요. 해시 누락/형식 오류는 400, scope 오류는 422. OFF 기존 계약 유지.",
         "x-api-id": "API-02",
         "x-feature-id": "F02",
         "x-priority": "P0",
@@ -153,7 +153,10 @@
           "finance_connection"
         ],
         "x-business-errors": [
-          "INVALID_SCOPE"
+          "INVALID_SCOPE",
+          "TERMS_DOCUMENT_CHANGED",
+          "IDEMPOTENCY_CONFLICT",
+          "CONSENT_REQUIRED"
         ],
         "parameters": [
           {
@@ -265,7 +268,7 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "description": "업무 상태 충돌: CONSENT_REQUIRED / IDEMPOTENCY_CONFLICT / TERMS_DOCUMENT_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -280,6 +283,28 @@
                       "error": {
                         "code": "IDEMPOTENCY_CONFLICT",
                         "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  },
+                  "termsDocumentChanged": {
+                    "summary": "현재 약관 버전 또는 해시 불일치",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "TERMS_DOCUMENT_CHANGED",
+                        "message": "최신 약관을 다시 확인하고 동의해 주세요."
+                      }
+                    }
+                  },
+                  "consentRequired": {
+                    "summary": "유효한 서비스 약관 동의 필요",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "CONSENT_REQUIRED",
+                        "message": "세 기관의 현재 유효한 동의가 필요합니다."
                       }
                     }
                   }
@@ -6724,7 +6749,7 @@
         ],
         "operationId": "recordServiceTerms",
         "summary": "서비스 이용약관 동의·철회",
-        "description": "신규 계약 ON에서만 접수. accepted=false는 철회. 새 접수는 구 기관 동의·완료 및 임시 분석을 무효화한다. 재전송은 과거 영수증만 반환.",
+        "description": "신규 계약 ON에서만 접수. accepted=false는 철회. 새 접수는 구 기관 동의·완료 및 임시 분석을 무효화한다. 재전송은 과거 영수증만 반환. 신규 계약에서 정상 형식이지만 현재 문서와 다른 version/hash는 409 TERMS_DOCUMENT_CHANGED. 문서 및 상태 재조회 후 최신 원문을 표시하고 고객의 명시적 동의와 새 키가 필요. 해시 누락/형식 오류는 400, scope 오류는 422. OFF 기존 계약 유지.",
         "x-feature-id": "F02",
         "x-contract-status": "PROPOSED_GATED",
         "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
@@ -6749,7 +6774,7 @@
             "$ref": "#/components/responses/Error403"
           },
           "409": {
-            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT / TERMS_DOCUMENT_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -6764,6 +6789,17 @@
                       "error": {
                         "code": "IDEMPOTENCY_CONFLICT",
                         "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  },
+                  "termsDocumentChanged": {
+                    "summary": "현재 약관 버전 또는 해시 불일치",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "TERMS_DOCUMENT_CHANGED",
+                        "message": "최신 약관을 다시 확인하고 동의해 주세요."
                       }
                     }
                   }
@@ -6804,7 +6840,11 @@
             }
           }
         },
-        "x-api-id": "API-42"
+        "x-api-id": "API-42",
+        "x-business-errors": [
+          "TERMS_DOCUMENT_CHANGED",
+          "IDEMPOTENCY_CONFLICT"
+        ]
       }
     }
   },
