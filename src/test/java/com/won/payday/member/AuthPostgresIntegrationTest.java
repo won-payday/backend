@@ -122,6 +122,36 @@ class AuthPostgresIntegrationTest {
         assertNotNull(token);
         assertFalse(token.contains(hash));
 
+        // 브라우저 인증은 응답 본문에 JWT를 노출하지 않고 쿠키로만 복원한다.
+        var browserLogin = mvc.perform(post("/api/v1/auth/login").secure(true)
+                        .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON).content(input("PAYDAY", raw)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tokenType").value("Cookie"))
+                .andExpect(jsonPath("$.data.accessToken").doesNotExist())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andReturn().getResponse();
+        String setCookie = browserLogin.getHeader(HttpHeaders.SET_COOKIE);
+        assertNotNull(setCookie);
+        assertTrue(setCookie.contains("HttpOnly"));
+        assertTrue(setCookie.contains("Secure"));
+        assertTrue(setCookie.contains("SameSite=Strict"));
+        assertFalse(setCookie.contains("Max-Age"));
+        String cookieValue = setCookie.substring(setCookie.indexOf('=') + 1, setCookie.indexOf(';'));
+        var cookie = new jakarta.servlet.http.Cookie("__Host-payday-session", cookieValue);
+        mvc.perform(get("/api/v1/auth/session").cookie(cookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.userId").value("user_" + p01));
+        mvc.perform(get("/api/v1/auth/session")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/notifications/heartbeat").cookie(cookie))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/auth/logout").cookie(cookie)
+                        .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "cross-site"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/auth/logout").cookie(cookie)
+                        .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
+
         // 선택 알림도 기존 JWT 권한 경계를 사용하고 OFF 시 금융 화면은 그대로 이용한다.
         mvc.perform(get("/api/v1/push/config")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/push/config").header(HttpHeaders.AUTHORIZATION,"Bearer "+token))
