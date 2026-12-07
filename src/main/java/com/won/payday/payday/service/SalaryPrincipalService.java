@@ -2,7 +2,6 @@ package com.won.payday.payday.service;
 
 import com.won.payday.global.domain.WonAmount;
 
-import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
 import com.won.payday.allocation.service.AllocationPlanReference;
@@ -21,7 +20,6 @@ import com.won.payday.transaction.domain.BankTransaction;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SalaryPrincipalService implements SalaryLookup {
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final String WOORI_BANK = "0010001";
+    public static final String POLICY_VERSION = "salary-remaining-first-debit-v1";
 
     private final BankTransactionRepository transactions;
     private final BankAccountRepository accounts;
@@ -52,26 +51,13 @@ public class SalaryPrincipalService implements SalaryLookup {
     @Transactional
     @Override
     public Salary get(long owner, String salaryId) {
-        return inspect(owner, salaryId, false).response();
+        return inspect(owner, salaryId).response();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Principal requirePrincipal(long owner, String salaryId, long selectedKrw) {
-        return requirePrincipal(owner, salaryId, selectedKrw, false);
-    }
-
-    // #152 합의 전에는 공개 API/환경변수로 전환하지 않는다. 동일 공통 경로의 격리 검증 전용.
-    Salary getForRemainingReview(long owner, String salaryId) {
-        return inspect(owner, salaryId, true).response();
-    }
-
-    Principal requirePrincipalForRemainingReview(long owner, String salaryId, long selectedKrw) {
-        return requirePrincipal(owner, salaryId, selectedKrw, true);
-    }
-
-    private Principal requirePrincipal(long owner, String salaryId, long selectedKrw, boolean review) {
         if (!positiveKrw(selectedKrw)) throw new BusinessException(ErrorCode.INVALID_INPUT);
-        var available = inspect(owner, salaryId, review);
+        var available = inspect(owner, salaryId);
         var salary = available.response();
         if (salary.eligibility() == Eligibility.ALREADY_PLANNED)
             throw new BusinessException(ErrorCode.SALARY_ALREADY_PLANNED);
@@ -84,7 +70,7 @@ public class SalaryPrincipalService implements SalaryLookup {
                 available.unallocatedBaseKrw() - selectedKrw, salary.creditedDate());
     }
 
-    private AvailableSalary inspect(long owner, String salaryId, boolean review) {
+    private AvailableSalary inspect(long owner, String salaryId) {
         if (salaryId == null || salaryId.isBlank() || salaryId.length() > 128)
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         // 금융 조회가 준비되지 않아도 동일 고객 잠금을 유지한다.
@@ -104,15 +90,10 @@ public class SalaryPrincipalService implements SalaryLookup {
         if (plan.isEmpty() && verified.isPresent() && setting.size() == 1
                 && Objects.equals(setting.getFirst().getSalaryAccountId(), account.getId())
                 && PayrollSettingsService.eligible(account, verified.orElseThrow())) {
-            if (review) {
-                var result = remainingReview.evaluate(owner, account, txn, setting.getFirst(), verified.orElseThrow());
-                if (result != null) {
-                    available = result.selectableMaxKrw();
-                    unallocatedBase = result.heldSalaryKrw();
-                }
-            } else if (isVerifiedSalary(owner, txn.getId())) {
-                available = maximum(account, txn);
-                unallocatedBase = txn.getAmount();
+            var result = remainingReview.evaluate(owner, account, txn, setting.getFirst(), verified.orElseThrow());
+            if (result != null) {
+                available = result.selectableMaxKrw();
+                unallocatedBase = result.heldSalaryKrw();
             }
         }
         var status = plan.isPresent() ? Eligibility.ALREADY_PLANNED
@@ -126,16 +107,6 @@ public class SalaryPrincipalService implements SalaryLookup {
     boolean isVerifiedSalary(long owner, long id) {
         return verifiedTransactions.read(owner).decisions().stream()
                 .anyMatch(d -> d.ref().source() == Source.BANK && d.ref().id() == id && d.salaryEligible());
-    }
-
-    private Long maximum(BankAccount account, BankTransaction txn) {
-        OffsetDateTime asOf = account.getBalanceAsOf();
-        if (asOf == null || asOf.atZoneSameInstant(KST).toLocalDate().isBefore(txn.getTransDate())
-                || txn.getTransAt() != null && asOf.isBefore(txn.getTransAt())
-                || !money(account.getBalance()) || !money(account.getWithdrawableAmount()))
-            return null;
-        long free = Math.min(account.getBalance(), account.getWithdrawableAmount());
-        return Math.min(txn.getAmount(), free);
     }
 
     static boolean isSalarySource(BankTransaction txn) {

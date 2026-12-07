@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * #152 정책 검토안: 입금 후 급여계좌의 실제 출금을 급여 우선으로 귀속한다.
+ * #152 확정 정책: 입금 후 급여계좌의 실제 출금을 급여 우선으로 귀속한다.
  * 소비 전망과 실제 계좌 이동은 별개. 기타 입금/이체 입금은 새 급여 재원이 아니다.
  * null은 원천/귀속/순서 미확인, 0은 검증된 소진/회차 종료. DB 쓰기/AI 호출 없음.
  */
@@ -56,6 +56,7 @@ final class SalaryRemainingCalculator {
         var salaryDecision = byId.get(salary.getId());
         if (selected == null || !sameSalary(selected, salary) || salaryDecision == null
                 || !salaryDecision.salaryEligible() || !matches(selected, salaryDecision, salary.getAmount())) return null;
+        if (!day.isBefore(nextPayday)) return new Result(0, 0);
 
         List<Movement> ordered = new ArrayList<>();
         for (var row : originals.values()) {
@@ -142,7 +143,6 @@ final class SalaryRemainingCalculator {
                 remaining -= used;
             }
         }
-        if (!day.isBefore(nextPayday)) return new Result(0, 0);
         // 출금 제한금은 선택 한도에서는 제외하되 실제 보유 중인 미배분 급여와 구분한다.
         long held = Math.min(remaining, account.getBalance());
         return new Result(held, Math.min(held, account.getWithdrawableAmount()));

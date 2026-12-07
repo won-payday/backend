@@ -296,7 +296,7 @@ class MockMydataPostgresIntegrationTest {
     @Test
     @DisplayName("P01~P05 실제 금융 준비 서비스와 독립 선택 원금 기대값을 대조한다")
     void selectedPrincipalFinancialPreparationMatchesIndependentFixture() throws Exception {
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray());
         // 모든 고객을 검증하고 차이를 모아 보고한다. 첫 고객의 실패로 나머지 고객을 누락하지 않는다.
         var failures=new ArrayList<org.junit.jupiter.api.function.Executable>();
@@ -399,7 +399,7 @@ class MockMydataPostgresIntegrationTest {
     @Test
     @DisplayName("새 급여일 규칙으로 P01~P05 분석 준비 및 12/24 경계를 검증한다")
     void previousBusinessDayFinancialPreparation() throws Exception {
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray());
         for (var expected : fixture.required("personas")) {
             String persona=expected.required("id").asText();
@@ -468,7 +468,7 @@ class MockMydataPostgresIntegrationTest {
         var memo=JSON.readTree(new ClassPathResource("fixtures/verification/security/memo-injection.json")
                 .getContentAsByteArray());
         assertEquals("SEC-01",memo.required("testId").asText());
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray());
         var expected=fixture.required("personas").get(0);
         assertEquals("P01",expected.required("id").asText());
@@ -512,7 +512,7 @@ class MockMydataPostgresIntegrationTest {
     @Test
     @DisplayName("만기 지급 정보 유무만 달라도 생활비·필수 배정·자유 배분·전체 원금은 변하지 않는다")
     void maturityPayoutDoesNotChangeFinancialPreparation() throws Exception {
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray());
         var expected=fixture.required("personas").get(1);
         assertEquals("P02",expected.required("id").asText());
@@ -591,11 +591,14 @@ class MockMydataPostgresIntegrationTest {
         String initialSync = start(p01, consents, "run-sync");
         write(p01, "/settings/payroll", null, payroll(false), 200, false);
         send(p01, "/onboarding/complete", "run-onboarding", Map.of(), 200);
-        long excess = fixture.required("salaryAmount").asLong() + 1;
+        long excess = 3_100_001L;
         assertEquals("EXCEEDS_AVAILABLE", error(send(p01, "/runs", "over", Map.of(
                 "salaryId", salaryId, "principalKrw", excess), 422)));
+        var detail = data(read(p01, "/salaries/"+salaryId, 200));
+        assertEquals(3_200_000L, ((Number) detail.get("amountKrw")).longValue());
+        assertEquals(3_100_000L, ((Number) detail.get("selectableMaxKrw")).longValue());
         var session = data(send(p01, "/runs", "draft", body, 201));
-        assertEquals(300_000L, ((Number) session.get("unallocatedKrw")).longValue());
+        assertEquals(200_000L, ((Number) session.get("unallocatedKrw")).longValue());
         assertEquals(session, data(send(p01, "/runs", "draft", body, 200)));
         UUID id = UUID.fromString((String) session.get("runId"));
         String path = "/runs/" + id;
@@ -668,7 +671,7 @@ class MockMydataPostgresIntegrationTest {
         write(p01,"/settings/payroll",null,payroll(false),200,false);
         send(p01,"/onboarding/complete","selection-onboarding",Map.of(),200);
         var body=Map.of("salaryId",fixture.required("salaryTransactionKey").asText(),
-                "principalKrw",fixture.required("salaryAmount").asLong());
+                "principalKrw",3_100_000L);
         var session=data(send(p01,"/runs","selection-create",body,201));
         var id=UUID.fromString((String)session.get("runId"));
         String path="/runs/"+id;
@@ -819,7 +822,7 @@ class MockMydataPostgresIntegrationTest {
         write(p01,"/settings/payroll",null,payroll(false),200,false);
         send(p01,"/onboarding/complete","opinion-onboarding",Map.of(),200);
         var body = Map.of("salaryId",fixture.required("salaryTransactionKey").asText(),
-                "principalKrw",fixture.required("salaryAmount").asLong());
+                "principalKrw",3_100_000L);
         var session = data(send(p01,"/runs","opinion-create",body,201));
         UUID id = UUID.fromString((String)session.get("runId"));
         String path = "/runs/"+id;
@@ -963,7 +966,7 @@ class MockMydataPostgresIntegrationTest {
         write(p01,"/settings/payroll",null,payroll(false),200,false);
         send(p01,"/onboarding/complete","apply-onboarding",Map.of(),200);
         String salaryId=fixture.required("salaryTransactionKey").asText();
-        long principal=fixture.required("salaryAmount").asLong();
+        long principal=3_100_000L;
         var body=Map.of("salaryId",salaryId,"principalKrw",principal);
         UUID id=UUID.fromString((String)data(send(p01,"/runs","apply-create",body,201)).get("runId"));
         String path="/runs/"+id;
@@ -1054,7 +1057,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(true,home.get("hasPlan"));
         assertEquals(List.of(),home.get("pending"));
         // 독립 검산 기준 P01: 월세/통신비/변동지출/카드 미납을 한 번만 예약한다.
-        var independent=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var independent=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray()).required("personas").get(0);
         assertEquals("P01",independent.required("id").asText());
         // 기존 독립 총 생활비 125만원은 보존; 기존 검증 전망 20만원만 자유 잔여로 분리.
@@ -1080,7 +1083,7 @@ class MockMydataPostgresIntegrationTest {
         write(p01,"/settings/payroll",null,payroll(false),200,false);
         send(p01,"/onboarding/complete","cancel-onboarding",Map.of(),200);
         var body=Map.of("salaryId",fixture.required("salaryTransactionKey").asText(),
-                "principalKrw",fixture.required("salaryAmount").asLong());
+                "principalKrw",3_100_000L);
         UUID id=UUID.fromString((String)data(send(p01,"/runs","cancel-create",body,201)).get("runId"));
         var lease=analysisRuns.start(p01.id(),id,"cancel-start",new RunInput(0,1L)).lease();
         String path="/runs/"+id;
@@ -1107,7 +1110,7 @@ class MockMydataPostgresIntegrationTest {
         var fixture = JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
                 .getContentAsByteArray()).required("p01ReservationInputs");
         var input = Map.of("salaryId", fixture.required("salaryTransactionKey").asText(),
-                "principalKrw", fixture.required("salaryAmount").asLong());
+                "principalKrw", 3_100_000L);
         String sync = start(p01, all(p01), "legacy-sync");
         write(p01, "/settings/payroll", null, payroll(false), 200, false);
         send(p01, "/onboarding/complete", "legacy-onboarding", Map.of(), 200);
@@ -1154,6 +1157,17 @@ class MockMydataPostgresIntegrationTest {
         // 정상 READY 공개 조건을 먼저 확인한 뒤 history만 변경해 신규 무효화 분기를 분리한다.
         assertEquals("READY", data(read(p01, path, 200)).get("state"));
         read(p01, path + "/candidates", 200);
+        // Remove only the new marker to reproduce an otherwise identical old-policy persisted session.
+        String newPolicy = jdbc.queryForObject("SELECT session_data->'input'->>'principalPolicy' FROM analysis_session WHERE id=?",String.class,id);
+        assertEquals("salary-remaining-first-debit-v1",newPolicy);
+        jdbc.update("UPDATE analysis_session SET session_data=session_data #- '{input,principalPolicy}' WHERE id=?",id);
+        em.clear();
+        assertEquals("NEEDS_REANALYSIS",data(read(p01,path,200)).get("state"));
+        assertEquals("RUN_NOT_READY",error(read(p01,path+"/candidates",409)));
+        assertNull(jdbc.queryForObject("SELECT session_data->'input'->>'principalPolicy' FROM analysis_session WHERE id=?",String.class,id));
+        jdbc.update("UPDATE analysis_session SET session_data=jsonb_set(session_data,'{input,principalPolicy}',to_jsonb(CAST(? AS text))) WHERE id=?",newPolicy,id);
+        em.clear();
+        assertEquals("READY",data(read(p01,path,200)).get("state"));
         var legacyHistory = java.util.stream.IntStream.range(0, 9).mapToObj(i -> Map.of(
                 "speech_id", "legacy-turn-" + i, "turn_no", i + 1)).toList();
         jdbc.update("""
@@ -1206,7 +1220,7 @@ class MockMydataPostgresIntegrationTest {
     private void verifyDemoVariableAnswer(String selection,boolean checkpointFirst) throws Exception {
         Customer p01=customer("P01");
         // TODO: 기대값 팀 확인 필요 — 별도 #109 검산 후보. 승인된 독립 기대값 아님.
-        var proposal=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-demo-proposed.json")
+        var proposal=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-remaining-proposed.json")
                 .getContentAsByteArray());
         var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
                 .getContentAsByteArray()).required("p01ReservationInputs");
@@ -1326,7 +1340,7 @@ class MockMydataPostgresIntegrationTest {
 
     private void assertReductionPreference(String mode) throws Exception {
         Customer p01=customer("P01");
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray()).required("personas").get(0);
         var policy=JSON.readTree(new ClassPathResource("fixtures/verification/policy/cashflow-mean-max-v1.json")
                 .getContentAsByteArray());
@@ -1337,7 +1351,7 @@ class MockMydataPostgresIntegrationTest {
                 .mapToLong(n->n.asLong()).min().orElseThrow();
         long baseline=policy.required("baselineKrw").asLong();
         // 정상 #109의 세 원천과 격리 정책 예제를 구분한다. 기본 평균 및 기존 기대값은 20만원으로 유지된다.
-        var demo=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-demo-proposed.json")
+        var demo=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/p01-question-remaining-proposed.json")
                 .getContentAsByteArray());
         var normalHistory=demo.required("completedVariableKrw");
         long normalVariable=demo.required("choices").get(0).required("totalVariableKrw").asLong();
@@ -1398,7 +1412,7 @@ class MockMydataPostgresIntegrationTest {
     @DisplayName("실제 금융 자료의 두지 추가 입금 질문은 다른 후보와 공통 사실을 보존하고 같은 버전에서 재개한다")
     void investmentPreferenceResumesOnlyDooji() throws Exception {
         Customer p01=customer("P01");
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray()).required("personas").get(0);
         var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
                 .getContentAsByteArray()).required("p01ReservationInputs");
@@ -1443,7 +1457,7 @@ class MockMydataPostgresIntegrationTest {
     @DisplayName("실제 금융 자료에서 생성한 공통 질문은 현재 버전에서 한 번만 답변하고 새 자료 버전으로 재개한다")
     void verifiedQuestionAnswerResumesAndInvalidatesOldVersion() throws Exception {
         Customer p01=customer("P01"), p02=customer("P02");
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray()).required("personas").get(0);
         var salary=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/seed-read-expected.json")
                 .getContentAsByteArray()).required("p01ReservationInputs");
@@ -1615,9 +1629,10 @@ class MockMydataPostgresIntegrationTest {
         var salary = data(read(p01, salaryPath, 200));
         assertEquals("ELIGIBLE", salary.get("eligibility"));
         assertEquals("2026-11-25", salary.get("creditedDate"));
-        assertEquals(deposit, ((Number) salary.get("selectableMaxKrw")).longValue());
+        assertEquals(deposit, ((Number) salary.get("amountKrw")).longValue());
+        assertEquals(3_100_000L, ((Number) salary.get("selectableMaxKrw")).longValue());
         var principal = salaryPrincipal.requirePrincipal(p01.id(), salaryId, 2_900_000);
-        assertEquals(300_000L, principal.unallocatedKrw());
+        assertEquals(200_000L, principal.unallocatedKrw());
         assertEquals(deposit, principal.depositKrw());
         read(p01, "/salaries/P01-BONUS-20261125", 404);
 
@@ -1664,9 +1679,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(salaryId,newHome.get("currentSalaryId"));
         assertEquals(salaryId,newHome.get("availableSalaryId"));
 
-        assertEquals(deposit, salaryPrincipal.requirePrincipal(p01.id(), salaryId, deposit).selectedKrw());
+        assertEquals(3_100_000L, salaryPrincipal.requirePrincipal(p01.id(), salaryId, 3_100_000L).selectedKrw());
         var tooHigh = assertThrows(BusinessException.class,
-                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, deposit + 1));
+                () -> salaryPrincipal.requirePrincipal(p01.id(), salaryId, 3_100_001L));
         assertEquals(ErrorCode.INSUFFICIENT_FUNDS, tooHigh.getErrorCode());
     }
 
@@ -1763,7 +1778,7 @@ class MockMydataPostgresIntegrationTest {
     @DisplayName("부분 실패 재조회와 철회 이후 접근 차단을 검증한다")
     void partialRetryAndRevocation() throws Exception {
         Customer p04=customer("P04"),p05=customer("P05");
-        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-expected.json")
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
                 .getContentAsByteArray());
         // 동일 고객이 정상 조회·설정·온보딩을 완료했을 때 실제 분석 준비가 성공하는지 먼저 확인한다.
         var consent04=all(p04);

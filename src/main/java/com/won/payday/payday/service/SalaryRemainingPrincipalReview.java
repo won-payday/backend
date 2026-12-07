@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** #152 검토 경로. 공개 API는 팀의 금융 정책/독립 검산 승인 전 기존 정책을 사용한다. */
+/** #152 팀 확정 급여 잔여 원금 정책의 고객별 검증 원천 조립. */
 @Component
 @RequiredArgsConstructor
 public class SalaryRemainingPrincipalReview {
@@ -49,7 +49,7 @@ public class SalaryRemainingPrincipalReview {
         if (batch.owner() != owner || !Objects.equals(batch.syncId(), verified.syncId())
                 || batch.sourceAsOf() == null || !batch.sourceAsOf().isEqual(verified.sourceAsOf())) return null;
 
-        // 기존 API-15 달력과 동일 기준. 다음 급여일 당일 이후에는 과거 회차의 신규 배분을 금지한다는 검토안.
+        // 기존 API-15 달력과 동일 기준. 다음 급여일 당일 이후에는 과거 회차의 신규 배분을 금지한다.
         if (setting.getPaydayShiftRule() == null || salary.getTransDate() == null) return null;
         var next = PayrollCalendar.nextPayday(salary.getTransDate(), salary.getTransDate(),
                 setting.getPaydayDayOfMonth(), setting.getPaydayShiftRule().name());

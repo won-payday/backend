@@ -196,5 +196,21 @@
     "jpa": "NOT_RUN",
     "independentVerification": "NOT_RUN",
     "llm": "NOT_RUN"
+  },
+  "mockRecognitionMinimumRevision": {
+    "date": "2026-12-07",
+    "source": "SYNTHETIC_MOCK",
+    "benefitKey": "FREE:MOCK-CONTRACT-20260105:AUTO_TRANSFER_11",
+    "minimumEligibleAmountKrw": 300000,
+    "contracts": [
+      "P01-S-FREE",
+      "P04-S-FREE"
+    ],
+    "officialTermsChanged": false,
+    "rowCountsChanged": false,
+    "independentExpectedResultsChanged": false,
+    "staticProjection": "PASS_5_STANDARD_5_PRE_CREDIT_AND_SIGNUP_REVIEW",
+    "postgresql": "NOT_RUN_AT_COMMIT",
+    "dev": "NOT_RUN"
   }
 }

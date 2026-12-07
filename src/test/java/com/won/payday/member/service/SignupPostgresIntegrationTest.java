@@ -6,6 +6,7 @@ import com.won.payday.support.ReviewDatabase;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,6 +90,17 @@ class SignupPostgresIntegrationTest {
                     Long.class, owner, "SG" + owner + "-" + persona + "-B001"));
             assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM finance_connection WHERE user_id=?", Long.class, owner));
             assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=?", Long.class, owner));
+            if (Set.of("P01","P04").contains(persona)) {
+                assertEquals(300000L, jdbc.queryForObject("""
+                        SELECT b.minimum_eligible_amount FROM savings_contract s
+                        JOIN savings_benefit b ON b.terms_id=s.applied_terms_id
+                        JOIN product_terms t ON t.id=b.terms_id
+                        JOIN savings_benefit_progress p ON p.contract_id=s.id AND p.benefit_id=b.id AND p.terms_id=t.id
+                        WHERE s.user_id=? AND s.source_account_key=? AND b.condition_code='AUTO_TRANSFER_11'
+                          AND b.verification_status='UNKNOWN' AND t.rules_json->>'source'='MOCK_CONTRACT'
+                          AND p.status='CONDITIONAL' AND p.source_type='MOCK' AND p.recognized_count=10
+                        """,Long.class,owner,"SG"+owner+"-"+persona+"-S-FREE"));
+            }
         }
         long second = provisioner.create(new SignupInput("SGTEST6", raw, "체험"), hash, catalog, "P01", 20).owner();
         assertNotEquals(first, second);

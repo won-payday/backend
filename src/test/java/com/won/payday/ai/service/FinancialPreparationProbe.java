@@ -393,6 +393,27 @@ public final class FinancialPreparationProbe {
                     V5ReservationProjection.row("text","검산용 발표","responds_to",null,"evidence_ids",List.of()));
             throw new AssertionError("불필요한 모델 단계");
         },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft))));
+        if (directInvestment) {
+            // P01 날짜별 독립 Seed 원천: 예적금 5,400,000 + 예수금 1,000,000(1점),
+            // 채권형 2,000,000(2점), 주식형 6,000,000(6점). 입출금 잔액은 제외한다.
+            // 실제 검산된 배정액만 예수금 1점으로 추가. 결과 객체나 계산기 출력에서 기대값을 복사하지 않는다.
+            long transfer=investment.limits().maxKrw();
+            var expected=java.math.BigDecimal.valueOf(46400000L+transfer).divide(
+                    java.math.BigDecimal.valueOf(14400000L+transfer),8,java.math.RoundingMode.HALF_UP);
+            var dooji=result.candidates().stream().filter(card->"DOOJI".equals(card.get("role"))).findFirst().orElseThrow();
+            org.junit.jupiter.api.Assertions.assertEquals(expected,AnalysisFinancialEffects.score(dooji));
+            var line=AnalysisCandidateVerifier.rows(dooji.get("lines")).stream()
+                    .filter(x->"SECURITIES_DEPOSIT".equals(x.get("purpose"))&&"NOW".equals(x.get("timing"))).findFirst().orElseThrow();
+            var effects=AnalysisCandidateVerifier.rows(line.get("effects"));
+            org.junit.jupiter.api.Assertions.assertEquals(1,effects.size());
+            org.junit.jupiter.api.Assertions.assertEquals("POST_DEPOSIT_SCORE",effects.getFirst().get("metric"));
+            org.junit.jupiter.api.Assertions.assertEquals(expected,new java.math.BigDecimal(effects.getFirst().get("score").toString()));
+            org.junit.jupiter.api.Assertions.assertEquals("CONDITIONAL",effects.getFirst().get("certainty"));
+            org.junit.jupiter.api.Assertions.assertNull(effects.getFirst().get("amountKrw"));
+            org.junit.jupiter.api.Assertions.assertFalse(effects.getFirst().containsKey("evidence_refs"));
+            org.junit.jupiter.api.Assertions.assertNull(dooji.get("hypotheticalPurchaseScore"));
+            // TODO: 날짜별 독립 결과 파일의 입금 후 점수 기대값 추가는 팀 검산 담당과 확인.
+        }
         store.publish(current.get(),loaded.syncId(),loaded.aliases(),result);
     }
 

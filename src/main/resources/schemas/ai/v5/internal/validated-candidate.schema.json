@@ -68,6 +68,108 @@
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
       }
+    },
+    "financial_projection": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "enum": [
+                    "FEE",
+                    "WAIT_COST_ADVANTAGE",
+                    "GENERAL_INTEREST",
+                    "OTHER",
+                    "POST_DEPOSIT_SCORE",
+                    "BONUS_INTEREST"
+                  ]
+                },
+                "amount_krw": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "score": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 6
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "comparison_end_day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 36500
+                },
+                "tax_basis": {
+                  "type": "string",
+                  "enum": [
+                    "PRE_TAX",
+                    "AFTER_TAX",
+                    "UNKNOWN"
+                  ]
+                },
+                "certainty": {
+                  "type": "string",
+                  "enum": [
+                    "estimated",
+                    "conditional"
+                  ]
+                },
+                "evidence_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "metric",
+                "amount_krw",
+                "score",
+                "comparison_end_day",
+                "tax_basis",
+                "certainty",
+                "evidence_refs"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "item_ref",
+          "effects"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

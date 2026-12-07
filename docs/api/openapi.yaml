@@ -2052,7 +2052,7 @@
         ],
         "operationId": "getSalary",
         "summary": "이번 급여 입금액·선택 가능액 조회",
-        "description": "본인 검증 급여 및 최신 출금 가능액·잔액을 대조. selectableMaxKrw는 이번 급여액·잔액·출금 가능액의 최솟값(0 이상), 미확인 null. 이번 급여의 선택 원금만 배분. 생활비(미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 입금 전 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 이미 최종 적용된 급여 ALREADY_PLANNED/existingPlanId. 실제 KST creditedDate, 필수 creditedAt(미확인 null).",
+        "description": "본인 검증 급여의 실제 입금액(amountKrw)과 급여 우선 차감 후 잔여액·최신 잔액·출금 가능액을 구별한다. selectableMaxKrw=min(검증 잔여 급여, 잔액, 출금 가능액), 0 이상. 기타 입금은 급여에 추가하지 않고 검증 환불만 실제 급여 차감분까지 복원한다. 다음 급여 회차 또는 더 최근 확인 급여가 있으면 이전 회차 신규 배분 0. 미확인 null, 기적용 ALREADY_PLANNED/existingPlanId. 실제 KST creditedDate 및 creditedAt(nullable). 선택한 원금만 배분.",
         "x-api-id": "API-13",
         "x-feature-id": "F10, F11",
         "x-priority": "P0",
@@ -5009,7 +5009,7 @@
         ],
         "operationId": "createSession",
         "summary": "급여별 임시 분석 세션 생성",
-        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. 적용 전 원금 변경은 자료 버전·후보·의견 무효화. 미배분액은 급여통장에 남김. 이미 확정된 급여 신규 분석/재적용 금지.",
+        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 API-13 동일 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
         "x-api-id": "API-14",
         "x-feature-id": "F11",
         "x-priority": "P0",
@@ -7827,7 +7827,7 @@
                 "type": "null"
               }
             ],
-            "description": "선택 상한=min(이번 급여, 최신 잔액, 출금 가능액), 0 이상. 미확인 null."
+            "description": "선택 상한=min(검증된 잔여 급여, 최신 잔액, 출금 가능액). 입금 후 실제 출금을 급여 우선 차감; 기타 입금 제외; 검증된 환불만 복원. 0=소진/선택 불가/회차 종료, null=미확인."
           },
           "currency": {
             "const": "KRW"
@@ -7895,7 +7895,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "미선택 급여, 통장에 남기고 배분 계산 제외."
+            "description": "신규 정책에서 확인된 보유 급여(min(잔여 급여, 잔액))에서 선택 원금을 뺀 금액. 이미 사용한 급여 및 기존 잔액·기타 입금 제외. 출금 제한 보유분 포함 가능. 기존 저장 확정 계획의 과거 값은 그대로 반환."
           },
           "version": {
             "type": "integer",
@@ -8371,6 +8371,7 @@
         ]
       },
       "FinancialEffect": {
+        "description": "검산된 특정 행의 효과. FEE=모의 견적 수수료, WAIT_COST_ADVANTAGE=동일 원금 오늘/대기 비용 차이(순효과 아님), GENERAL_INTEREST=만기 세전 기본이자(세율 미확인도 가능), OTHER=과세율 확인된 세후 기본이자 추정, BONUS_INTEREST=회차 인정·확인된 최소 인정액 충족 및 만기 유지 조건의 계약 전체 우대 차액(세전, 최소 인정액 미확인 null/미달이면 미제공), POST_DEPOSIT_SCORE=단일 직접 증권 입금 직후 구성. 기간/세금/확실성 별도, 합산 금지. 미확인 값은 생략 또는 null.",
         "type": "object",
         "properties": {
           "metric": {
@@ -8702,6 +8703,7 @@
             }
           },
           "postDepositScore": {
+            "description": "조회된 분류 자산의 단일 직접 증권 예수금 입금 직후 구성 내부 지표. 다른 계획 거래 및 매수 미반영. 미확인/직접 입금 없음은 null. 사용자에게 숫자가 아닌 위치/방향을 표시.",
             "anyOf": [
               {
                 "type": "number",
@@ -8714,6 +8716,7 @@
             ]
           },
           "hypotheticalPurchaseScore": {
+            "description": "12/02 확정 정책상 null. 매수 가정 숫자 및 실제 매수 미제공.",
             "anyOf": [
               {
                 "type": "number",
@@ -9025,6 +9028,7 @@
             }
           },
           "originalPostDepositScore": {
+            "description": "원안의 동일 검산된 단일 직접 증권 입금 직후 구성 내부 지표. 미확인은 null.",
             "anyOf": [
               {
                 "type": "number",
@@ -9037,6 +9041,7 @@
             ]
           },
           "editedPostDepositScore": {
+            "description": "수정안의 동일 검산된 단일 직접 증권 입금 직후 구성 내부 지표. 검산 실패/미확인은 null.",
             "anyOf": [
               {
                 "type": "number",
@@ -10798,7 +10803,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "미선택 급여, 통장에 남기고 배분 계산 제외."
+            "description": "신규 정책에서 확인된 보유 급여(min(잔여 급여, 잔액))에서 선택 원금을 뺀 금액. 이미 사용한 급여 및 기존 잔액·기타 입금 제외. 출금 제한 보유분 포함 가능. 기존 저장 확정 계획의 과거 값은 그대로 반환."
           },
           "planVersion": {
             "type": "integer",
