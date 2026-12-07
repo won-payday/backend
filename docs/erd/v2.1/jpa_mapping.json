@@ -3,9 +3,9 @@
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
     "tables": 39,
-    "columns": 641,
+    "columns": 642,
     "singleForeignKeys": 110,
-    "checks": 224,
+    "checks": 225,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 2
   },
@@ -888,7 +888,7 @@
       "table": "allocation_plan",
       "class": "com.won.payday.allocation.domain.AllocationPlan",
       "repository": "com.won.payday.allocation.repository.AllocationPlanRepository",
-      "columns": 22,
+      "columns": 23,
       "owner": "userId",
       "audit": "BaseTimeEntity",
       "foreignKeys": 2,

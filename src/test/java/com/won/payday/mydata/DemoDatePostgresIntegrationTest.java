@@ -386,6 +386,8 @@ class DemoDatePostgresIntegrationTest {
         }
         assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
         assertEquals(3100000L,amount(plan,"principalKrw"));
+        assertEquals(0L,amount(plan,"unallocatedKrw"));
+        assertEquals(0L,jdbc.queryForObject("SELECT unallocated_amount FROM allocation_plan WHERE user_id=?",Long.class,owner));
         assertEquals(next,jdbc.queryForObject("SELECT next_payday FROM allocation_plan WHERE user_id=?",LocalDate.class,owner));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE id=?",Long.class,id));
         assertEquals(3100000L,jdbc.queryForObject("""
@@ -395,6 +397,7 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(true,getData("/dashboard").get("hasPlan"));
         String planPath="/plans/"+plan.get("planId");
         var detail=getData(planPath);
+        assertEquals(0L,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
         assertFalse(((List<?>)detail.get("latest")).isEmpty());
         assertEquals(List.of(),detail.get("approvalQuotes"),"정상 P01은 미확인 대출 조건으로 추가 상환 제외");
         long bankBalance=jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner);

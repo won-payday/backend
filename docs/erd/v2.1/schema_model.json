@@ -4034,6 +4034,13 @@
         "required": false,
         "references": null,
         "meaning": "적용 검산의 금융 원천 기준시각. 서버 applied_at과 분리하며 기존 미확인 계획은 NULL."
+      },
+      {
+        "name": "unallocated_amount",
+        "sql": "BIGINT",
+        "required": false,
+        "references": null,
+        "meaning": "신규 정책 최종 적용 당시 검증된 미배분 급여 스냅샷. 기존 계획 NULL은 당시 입금액-원금 의미 유지. 0은 전액 배분."
       }
     ],
     "constraints": [
@@ -4049,7 +4056,8 @@
       "CHECK (applied_at >= selected_at)",
       "CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at)",
       "UNIQUE (applied_session_id)",
-      "CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$')"
+      "CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$')",
+      "CHECK (unallocated_amount IS NULL OR (unallocated_amount >= 0 AND unallocated_amount <= deposit_amount - principal_amount))"
     ]
   },
   "allocation_item": {

@@ -103,7 +103,7 @@ public class AnalysisFinalizationService {
             OffsetDateTime time = jdbc.queryForObject("SELECT clock_timestamp()", (rs,n) -> rs.getObject(1, OffsetDateTime.class));
             if (!next.isAfter(principal.creditedDate())) throw invalid();
             var plan = AllocationPlan.firstApplication(owner, principal.depositTxnId(), principal.depositKrw(),
-                    principal.selectedKrw(), principal.creditedDate(), next, (String) candidate.get("agent_type"),
+                    principal.selectedKrw(), principal.unallocatedKrw(), principal.creditedDate(), next, (String) candidate.get("agent_type"),
                     time, input.scope().asOf(), input.scope().dataVersion(), (String)context.get("calculation_policy_version"),
                     (String)context.get("score_policy_version"), runId, fingerprint);
             plans.saveAndFlush(plan);
@@ -144,7 +144,7 @@ public class AnalysisFinalizationService {
                 .filter(a -> Objects.equals(a.getPlanVersion(), plan.getPlanVersion()) && a.getRevokedAt() == null).toList();
         if (active.size() > 1) throw new IllegalStateException("활성 승인 중복");
         return new Plan(AllocationPlanReference.of(plan), salaryId, plan.getPrincipalAmount(),
-                plan.getDepositAmount() - plan.getPrincipalAmount(), plan.getPlanVersion(),
+                plan.appliedUnallocatedKrw(), plan.getPlanVersion(),
                 plan.getStatus() == PlanStatus.CONFIRMED ? "APPROVED" : plan.getStatus().name(),
                 active.isEmpty() ? null : active.getFirst().getApprovalRef());
     }

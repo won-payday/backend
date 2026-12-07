@@ -1039,6 +1039,8 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(1L,((Number)plan.get("version")).longValue());
         assertNull(plan.get("approvalId"));
         assertEquals(principal,((Number)plan.get("principalKrw")).longValue());
+        assertEquals(0L,((Number)plan.get("unallocatedKrw")).longValue());
+        assertEquals(0L,jdbc.queryForObject("SELECT unallocated_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
         if (opinionLease!=null) {
             assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.publishOpinionFixture(analysisRuns,opinionLease,
                     opponent.toLowerCase(java.util.Locale.ROOT),"challenge",openingId,"late-after-apply"));
@@ -1066,6 +1068,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(200000L,((Number)home.get("remainingLivingKrw")).longValue());
         assertEquals(home,data(read(p01,"/dashboard",200)));
         var detail=data(read(p01,"/plans/"+planId,200));
+        assertEquals(0L,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
         assertFalse(((List<?>)detail.get("latest")).isEmpty());
         assertTrue(((List<?>)detail.get("latest")).stream().map(x->(Map<?,?>)x)
                 .allMatch(line->"KEEP".equals(line.get("timing"))));
