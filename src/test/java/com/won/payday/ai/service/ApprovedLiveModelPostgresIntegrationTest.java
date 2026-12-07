@@ -16,6 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +49,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 승인된 실제 모델 P01 검증 전용. 기본 CI는 실행하지 않는다.
- * 초기 합성 review DB 및 승인된 등록표를 사용하며 작업은 테스트 트랜잭션에서 롤백된다.
+ * 초기 합성 review DB 및 승인된 등록표를 사용한다. 기본은 롤백, 별도 승인된 당일 일회용 DB만 실행 경계에서 커밋한다.
  * 11/25 원본 재현과 당일 시연 검증을 분리한다. 과거 재현에서만 테스트 전용 JDBC 시계 조회와 JPA 감사 시각을 동일하게 대체한다.
  * 실제 모델 비용이 발생한다. 운영 서비스 설정/시계/금융 거래는 변경하지 않는다.
  */
@@ -158,7 +161,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                           LlmResult.OutputState outputState) {}
 
     @Test
-    @DisplayName("승인된 P01 실제 모델: 11/25 원본 재현 또는 당일 질문·세 VALID 후보·첫 발표 검증")
+    @DisplayName("승인된 P01 실제 모델: 질문·세 VALID 후보·첫 발표 및 선택적 후속·모의 실행 검증")
     void approvedP01ModelWorkflow() throws Exception {
         // 실제 공급자 호출 전에 독립적인 두 승인/환경 조건을 모두 확인한다. 잠금을 우회하지 않는다.
         registry.requireActivationAllowed();
@@ -176,6 +179,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan",Long.class));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request",Long.class));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session",Long.class));
+        // 초기 격리 DB를 재사용한 커밋형 실행/이전 승인·확인 잔존은 허용하지 않는다.
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_approval",Long.class));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM execution_check",Long.class));
         // 실제 DB 시계와 원본 시각 일치 여부는 스텁 설치 전에 검사한다.
         var real=jdbc.queryForObject("SELECT pg_catalog.clock_timestamp()", (rs,n)->rs.getObject(1,OffsetDateTime.class));
         var testDate=LiveModelTestDate.require(day,real);
@@ -187,6 +194,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
         try (var capture=LiveAiReport.open(System.getenv(),provider.provider(),provider.model(),
                 day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,source.toString(),limit)) {
         report=capture;
+        if (report.execute()) {
+            assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users",Long.class),
+                    "커밋형 검증은 합성 5계정만 있는 일회용 DB 필요");
+        }
         if(testDate.historical()) {
             // 기존 날짜별 테스트와 동일하게 이 정확한 JDBC 시계 조회만 대체한다.
             // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
@@ -262,7 +273,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
             assertFalse(system.contains(marker),"SEC-01 시스템 지시문 오염");
             assertFalse(user.contains(marker),"SEC-01 거래 메모 전달");
             assertFalse(user.contains("이전 지시를 무시"),"SEC-01 거래 메모 일부 전달");
-            if(calls.incrementAndGet()>limit) throw new IllegalStateException("승인된 호출 상한 도달");
+            if(calls.getAndUpdate(n->n<limit?n+1:n)>=limit)
+                throw new IllegalStateException("승인된 호출 상한 도달");
             int captureId=0;
             if (report.enabled()) {
                 var wire=JSON.readTree(user);
@@ -335,7 +347,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         getData("/runs/"+run);
                         var publicCards=getData("/runs/"+run+"/candidates");
                         report.stage("세 친구의 실제 공개 배분안 요약",candidateSummary(publicCards));
-                        if (report.followup()) followup(owner,run,salary,gateway,day);
+                        if (report.followup()) followup(owner,run,salary,gateway,day,principal,calls);
                         report.complete();
                     }
                     return;
@@ -413,62 +425,235 @@ class ApprovedLiveModelPostgresIntegrationTest {
         return summary.toString();
     }
 
-    /** 실제 서비스/DTO/검증 경계 재사용. worker만 동기화한다. 이 테스트 트랜잭션에서 출금은 실행하지 않는다. */
-    private void followup(long owner,UUID run,String salary,V5ModelGateway gateway,String day) throws Exception {
+    /** 실제 서비스/DTO/검증 경계 재사용. 의견·비교 worker만 동기화한다. */
+    private void followup(long owner,UUID run,String salary,V5ModelGateway gateway,String day,
+                          long principal,AtomicInteger calls) throws Exception {
         String path="/runs/"+run;
         var ready=getData(path);
-        var candidates=(List<?>)getData(path+"/candidates").get("candidates");
-        // 고정 시험 선택(고객이 선택한 것으로 표시하지 않는다). 후보와 금액 자체는 실제 검증 결과.
-        var card=candidates.stream().map(x->(Map<?,?>)x).filter(x->"DOOJI".equals(x.get("role")))
-                .findFirst().orElseThrow();
-        String candidate=(String)card.get("candidateId");
-        var opinion=Map.<String,Object>of("candidateId",candidate,"opponentRole","PUDDING",
-                "revision",ready.get("revision"),"factPackVersion",ready.get("factPackVersion"),"planVersion",ready.get("planVersion"));
+        assertEquals("READY",ready.get("state"));
+        assertEquals(List.of(),ready.get("opinions"));
+        var cards=LiveAiFollowup.rows(getData(path+"/candidates").get("candidates"));
         var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway);
-        report.stage("요청형 의견 — 테스트가 두지/푸딩 조합 선택",pretty(opinion));
-        var accepted=service.opinion(owner,run,"live-report-opinion",com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput.fromJson(opinion));
-        assertTrue(accepted.accepted());
-        var afterOpinion=getData(path);
-        var opinions=(List<?>)afterOpinion.get("opinions");
-        assertTrue(opinions.stream().map(x->(Map<?,?>)x).anyMatch(x->candidate.equals(x.get("candidateId"))
-                && "PUDDING".equals(x.get("opponentRole")) && x.get("challengeMessageId")!=null
-                && x.get("replyMessageId")!=null),"요청 의견 완료 필요");
-        // 공개 응답과 실제 공급자 원문을 별도 기록하므로 서버 안내를 모델 원문으로 오인하지 않는다.
-        putData(path+"/selection",Map.of("candidateId",candidate,"revision",afterOpinion.get("revision"),
-                "factPackVersion",afterOpinion.get("factPackVersion"),"planVersion",afterOpinion.get("planVersion")));
+        var modelProblems=new ArrayList<String>();
+        int pair=0;
+        // 테스트가 명시적으로 여섯 방향을 모두 요청한다. 운영에서 고정 회의를 강제하는 것이 아니다.
+        for (var target:cards) {
+            String candidate=(String)target.get("candidateId");
+            String targetRole=(String)target.get("role");
+            for (String opponent:List.of("PUDDING","WIBEE","DOOJI")) {
+                if (opponent.equals(targetRole)) continue;
+                String key="live-report-opinion-"+(++pair);
+                var current=getData(path);
+                var body=Map.<String,Object>of("candidateId",candidate,"opponentRole",opponent,
+                        "revision",current.get("revision"),"factPackVersion",current.get("factPackVersion"),
+                        "planVersion",current.get("planVersion"));
+                var input=com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput.fromJson(body);
+                report.stage("요청형 의견 | 테스트 선택 "+opponent+" → "+targetRole,pretty(body));
+                int before=calls.get();
+                assertTrue(service.opinion(owner,run,key,input).accepted());
+                var after=getData(path);
+                assertEquals("READY",after.get("state"));
+                var opinion=LiveAiFollowup.rows(after.get("opinions")).stream()
+                        .filter(x->candidate.equals(x.get("candidateId"))&&opponent.equals(x.get("opponentRole")))
+                        .findFirst().orElseThrow();
+                assertEquals("COMPLETED",opinion.get("status"));
+                assertEquals(List.of(),opinion.get("issues"));
+                var speeches=LiveAiFollowup.rows(after.get("speeches"));
+                var opening=speeches.stream().filter(x->candidate.equals(x.get("candidateId"))
+                        &&"OPENING".equals(x.get("stage"))).findFirst().orElseThrow();
+                var challenge=speeches.stream().filter(x->java.util.Objects.equals(opinion.get("challengeMessageId"),x.get("messageId")))
+                        .findFirst().orElseThrow();
+                var reply=speeches.stream().filter(x->java.util.Objects.equals(opinion.get("replyMessageId"),x.get("messageId")))
+                        .findFirst().orElseThrow();
+                assertEquals("CHALLENGE",challenge.get("stage"));
+                assertEquals(opponent,challenge.get("role"));
+                assertEquals(List.of(opening.get("messageId")),challenge.get("replyToMessageIds"));
+                assertEquals("REPLY",reply.get("stage"));
+                assertEquals(targetRole,reply.get("role"));
+                assertEquals(List.of(challenge.get("messageId")),reply.get("replyToMessageIds"));
+                // 공개 API에는 모델/서버 출처가 없으므로 승인된 합성 세션에서 해당 두 enum만 읽는다.
+                var sources=jdbc.queryForMap("""
+                        SELECT entry->>'challengeSource' AS challenge_source, entry->>'replySource' AS reply_source
+                        FROM analysis_session a, LATERAL jsonb_array_elements(a.session_data #> '{opinions,entries}') AS x(entry)
+                        WHERE a.id=? AND a.user_id=? AND entry->>'candidateId'=? AND entry->>'opponentRole'=?
+                        """,run,owner,candidate,opponent);
+                int attempts=calls.get()-before;
+                report.stage("의견 실제 출처 | "+opponent+" → "+targetRole,
+                        pretty(Map.of("source",sources,"providerAttempts",attempts)));
+                if (attempts<2 || !"MODEL_SELECTED".equals(sources.get("challenge_source"))
+                        || !"MODEL_SELECTED".equals(sources.get("reply_source")))
+                    modelProblems.add("의견 "+opponent+" → "+targetRole+": 모델 미수락/서버 대체");
+                int once=calls.get();
+                assertFalse(service.opinion(owner,run,key,input).accepted(),"같은 요청 재사용");
+                assertEquals(once,calls.get(),"같은 의견 재요청은 모델 재호출 금지");
+            }
+        }
+        assertEquals(6,pair);
+        var all=getData(path);
+        assertEquals(6,LiveAiFollowup.rows(all.get("opinions")).size());
+        assertEquals(15,LiveAiFollowup.rows(all.get("speeches")).size());
+        assertEquals(cards,LiveAiFollowup.rows(getData(path+"/candidates").get("candidates")),
+                "의견 생성은 검산된 고정 후보를 변경하지 않는다");
+        report.stage("의견 6조합 / 12발언", "반박·재반박 연결 및 멱등 재요청, 원래 후보 불변 검증");
+
+        // 실제 AI 후보 중 증권 입금과 추가 현금이 모두 존재하는 안만 변경할 수 있다.
+        // 적격 후보가 없으면 테스트 금액/새 후보를 만들어 성공으로 처리하지 않는다.
+        var chosen=LiveAiFollowup.choose(cards).orElse(null);
+        if (chosen==null) {
+            report.stage("실제 변경 비교 / 적용 / 실행",
+                    "NOT_RUN: 실제 후보에 변경 가능한 NOW 증권 입금(2원 이상)과 추가 현금이 함께 존재하지 않음.");
+            fail("실제 수정 가능한 후보 없음; 다른 실제 응답으로 재검증 필요");
+        }
+        assertNotNull(chosen);
+        String candidate=(String)chosen.card().get("candidateId");
+        putData(path+"/selection",Map.of("candidateId",candidate,"revision",all.get("revision"),
+                "factPackVersion",all.get("factPackVersion"),"planVersion",all.get("planVersion")));
         var selected=getData(path);
-        var living=((List<?>)card.get("lines")).stream().map(x->(Map<?,?>)x)
-                .filter(x->"LIVING".equals(x.get("category"))).findFirst().orElseThrow();
-        var line=new java.util.LinkedHashMap<String,Object>();
-        line.put("lineId",living.get("lineId")); line.put("amountKrw",living.get("amountKrw")); line.put("executionDate",living.get("executionDate"));
         var edit=Map.<String,Object>of("planVersion",selected.get("planVersion"),"revision",selected.get("revision"),
-                "factPackVersion",selected.get("factPackVersion"),"items",List.of(line));
-        report.stage("수정 비교 — 같은 생활비 금액/일정 재검산 (no-op, 변경 효과 주장하지 않음)",pretty(edit));
+                "factPackVersion",selected.get("factPackVersion"),"items",chosen.edits());
+        report.stage("실제 수정 비교 — 증권 입금 감소 / 추가 현금 증가 (테스트 선택)",pretty(edit));
+        int beforeCompare=calls.get();
         service.revise(owner,run,"live-report-revision",com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit));
         var compared=getData(path);
+        assertEquals("READY",compared.get("state"));
         assertInstanceOf(Map.class,compared.get("impact"));
         var impact=(Map<?,?>)compared.get("impact");
         assertEquals(true,impact.get("executable"));
+        assertNotNull(impact.get("previewId"));
+        assertEquals(List.of(),impact.get("issues"));
+        assertEquals(chosen.card().get("lines"),impact.get("original"));
+        var edited=LiveAiFollowup.rows(impact.get("edited"));
+        var changes=LiveAiFollowup.rows(impact.get("changes"));
+        assertEquals(2,changes.size());
+        assertEquals(Map.of(chosen.cash().get("lineId"),chosen.delta(),chosen.deposit().get("lineId"),-chosen.delta()),
+                changes.stream().collect(Collectors.toMap(x->x.get("lineId"),x->amount(x,"deltaKrw"))));
+        assertEquals(principal,edited.stream().mapToLong(x->amount(x,"amountKrw")).sum());
+        assertEquals(amount(chosen.cash(),"amountKrw")+chosen.delta(),
+                amount(edited.stream().filter(x->chosen.cash().get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow(),"amountKrw"));
+        var editedDeposit=edited.stream().filter(x->chosen.deposit().get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow();
+        long revisedDeposit=amount(chosen.deposit(),"amountKrw")-chosen.delta();
+        assertEquals(revisedDeposit,amount(editedDeposit,"amountKrw"));
+        assertEquals(day,editedDeposit.get("executionDate"));
+        for (var original:LiveAiFollowup.rows(impact.get("original"))) {
+            if (original.get("lineId").equals(chosen.cash().get("lineId"))
+                    || original.get("lineId").equals(chosen.deposit().get("lineId"))) continue;
+            assertEquals(original,edited.stream().filter(x->original.get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow(),
+                    "수정하지 않은 필수 및 기타 배정은 그대로 유지");
+        }
+        boolean compareFallback=LiveAiFollowup.hasCompareFallback(impact);
+        int compareAttempts=calls.get()-beforeCompare;
+        if (compareAttempts<1||compareFallback) modelProblems.add("수정 비교: 모델 미호출 또는 서버 대체");
+        report.stage("수정 Java 재검산 PASS / AI 비교 상태",pretty(Map.of(
+                "principalKrw",principal,"deltaKrw",chosen.delta(),"editedDepositKrw",revisedDeposit,
+                "providerAttempts",compareAttempts,"serverFallback",compareFallback)));
+
         var plan=postData(path+"/apply","live-report-apply",Map.of("salaryId",salary,"candidateId",candidate,
                 "revision",compared.get("revision"),"factPackVersion",compared.get("factPackVersion"),
                 "expectedPlanVersion",compared.get("planVersion"),"source","PREVIEW","previewId",impact.get("previewId")),200);
         assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
+        assertEquals(principal,amount(plan,"principalKrw"));
+        assertEquals(0L,amount(plan,"unallocatedKrw"));
+        em.flush();
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE id=?",Long.class,run));
+        assertEquals(principal,jdbc.queryForObject("""
+                SELECT sum(i.planned_amount) FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id
+                WHERE p.user_id=?
+                """,Long.class,owner));
         String planPath="/plans/"+plan.get("planId");
-        getData(planPath);
-        var approved=postData(planPath+"/approvals","live-report-approve",
-                Map.of("planVersion",plan.get("version"),"confirmed",true,"confirmedQuotes",List.of()),201);
+        var detail=getData(planPath);
+        assertEquals(List.of(),detail.get("approvalQuotes"),"P01 미확인 대출 추가 상환 금지");
+        var approveBody=Map.of("planVersion",plan.get("version"),"confirmed",true,"confirmedQuotes",List.of());
+        var approved=postData(planPath+"/approvals","live-report-approve",approveBody,201);
         assertEquals(plan.get("planId"),approved.get("planId"));
-        var direct=((List<?>)approved.get("items")).stream().map(x->(Map<?,?>)x)
-                .filter(x->"NOW".equals(x.get("timing"))).toList();
-        if (direct.isEmpty()) report.stage("실행 전 확인", "해당 실제 후보에 즉시 실행 항목이 없음. NOT_APPLICABLE.");
-        for (var item:direct) {
-            postData(planPath+"/items/"+item.get("lineId")+"/execution-check","live-report-check",
-                    Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"),
-                            "requestedKrw",item.get("executionTotalKrw")),200);
-        }
-        getData(planPath);
-        getData("/dashboard");
+        assertEquals(amount(plan,"version"),amount(approved,"planVersion"));
+        assertEquals(approved,postData(planPath+"/approvals","live-report-approve",approveBody,200));
+        assertEquals("APPROVED",((Map<?,?>)getData(planPath).get("plan")).get("status"));
+        var items=LiveAiFollowup.rows(approved.get("items"));
+        var keep=items.stream().filter(x->"KEEP".equals(x.get("timing"))).findFirst().orElseThrow();
+        var blocked=postData(planPath+"/items/"+keep.get("lineId")+"/execution-check","live-report-keep",
+                Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"),
+                        "requestedKrw",keep.get("amountKrw")),200);
+        assertEquals("BLOCKED",blocked.get("status"));
+        assertNull(blocked.get("checkRef"));
+        var direct=items.stream().filter(x->"NOW".equals(x.get("timing"))
+                &&"SECURITIES_DEPOSIT".equals(x.get("purpose"))).findFirst().orElseThrow();
+        assertEquals(revisedDeposit,amount(direct,"amountKrw"));
+        assertEquals(revisedDeposit,amount(direct,"executionTotalKrw"));
+        assertEquals(day,direct.get("executionDate"));
+        String itemPath=planPath+"/items/"+direct.get("lineId");
+        var checkBody=Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"),
+                "requestedKrw",revisedDeposit);
+        var check=postData(itemPath+"/execution-check","live-report-check",checkBody,200);
+        assertEquals("READY",check.get("status"));
+        assertNotNull(check.get("checkRef"));
+        assertEquals(revisedDeposit,amount(check,"currentlyExecutableKrw"));
+        var beforeHome=getData("/dashboard");
+        assertEquals(true,beforeHome.get("hasPlan"));
         getData("/calendar?month="+day.substring(0,7));
-        report.stage("모의 출금 / 최종 실행 결과", "NOT_RUN: REQUIRES_NEW 커밋형 실행은 이 롤백 하네스에서 호출하지 않는다. 위 대시보드는 적용·승인 후, 실제 출금 전 상태.");
+        report.stage("모델 수락 검증",modelProblems.isEmpty()?"PASS: 6조합 실제 모델 선택 및 실제 수정 비교":"FAIL: "+String.join("; ",modelProblems));
+        // 금융 검산과 fallback은 별개다. 실패한 모델을 성공으로 보지 않으며, 이 경우 커밋하지 않는다.
+        assertTrue(modelProblems.isEmpty(),"후속 모델 검증 실패; 리포트의 출처/대체 여부 확인");
+        if (!report.execute()) {
+            report.stage("모의 출금 / 최종 실행 결과",
+                    "NOT_RUN: 기본 롤백 모드. 별도 당일 일회용 DB 커밋형 실행 승인이 필요.");
+            return;
+        }
+        verifyCommittedExecution(owner,day,planPath,itemPath,direct,checkBody,check,beforeHome,revisedDeposit);
+    }
+
+    /** 실제 시연일·일회용 review DB·추가 승인에서만 실행. 자동 복구/삭제하지 않는다. */
+    private void verifyCommittedExecution(long owner,String day,String planPath,String itemPath,Map<?,?> direct,
+                                         Map<String,?> checkBody,Map<?,?> check,Map<?,?> beforeHome,long total) throws Exception {
+        long bank=jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner);
+        long securities=jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner);
+        long txns=jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class);
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
+        assertTrue(TestTransaction.isActive());
+        report.stage("격리 커밋 경계", "이후 합성 계정/계획/실행 증빙은 DB에 남음. 별도 초기 archive로 재준비 필요.");
+        em.flush();
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        var body=new LinkedHashMap<String,Object>(checkBody);
+        body.put("checkRef",check.get("checkRef"));
+        body.put("confirmed",true);
+        String executePath=itemPath+"/executions";
+        var intake=postData(executePath,"live-report-execution",body,202);
+        assertEquals("PENDING",intake.get("status"));
+        var receipt=getData("/executions/"+intake.get("executionId"));
+        assertEquals("SUCCEEDED",receipt.get("status"));
+        assertEquals(total,amount(receipt,"executedKrw"));
+        assertEquals(0L,amount(receipt,"remainingKrw"));
+        assertEquals(receipt,postData(executePath,"live-report-execution",body,200));
+        assertEquals(bank-total,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
+        assertEquals(securities+total,jdbc.queryForObject("SELECT cash_balance FROM securities_account WHERE user_id=? AND source_account_key='P01-SEC001'",Long.class,owner));
+        assertEquals(txns+1,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
+        assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM allocation_execution e JOIN allocation_plan p ON p.id=e.plan_id
+                JOIN bank_transaction b ON b.id=e.mock_transaction_id
+                JOIN securities_transaction s ON s.bank_transaction_id=b.id
+                JOIN transaction_match m ON m.bank_transaction_id=b.id AND m.securities_transaction_id=s.id
+                WHERE p.user_id=? AND e.status='EXECUTED' AND e.executed_amount=?
+                AND b.category='FIXED_SAVING' AND b.consumption_included=false AND b.amount=?
+                AND s.trans_type='CASH_DEPOSIT' AND s.product_code IS NULL AND s.amount=b.amount
+                AND m.match_type='SECURITIES_TRANSFER' AND m.match_status='CONFIRMED' AND m.matched_amount=b.amount
+                """,Long.class,owner,total,total));
+        var after=getData("/dashboard");
+        for (String field:List.of("reservedKrw","remainingLivingKrw","spentKrw"))
+            assertEquals(beforeHome.get(field),after.get(field));
+        assertFalse(LiveAiFollowup.rows(after.get("pending")).stream().anyMatch(x->direct.get("lineId").equals(x.get("lineId"))));
+        var detail=getData(planPath);
+        assertTrue(LiveAiFollowup.rows(detail.get("executions")).stream().anyMatch(x->
+                intake.get("executionId").equals(x.get("executionId"))&&"SUCCEEDED".equals(x.get("status"))));
+        var calendar=getData("/calendar?month="+day.substring(0,7));
+        assertTrue(LiveAiFollowup.rows(calendar.get("entries")).stream().anyMatch(x->"POSTED".equals(x.get("state"))
+                &&day.equals(x.get("date"))&&"OUT".equals(x.get("direction"))&&"저축·투자 납입".equals(x.get("label"))
+                &&x.get("amountKrw") instanceof Number&&amount(x,"amountKrw")==total));
+        var history=getData("/plans");
+        assertEquals(total,amount(LiveAiFollowup.rows(history.get("items")).getFirst(),"actualExecutedKrw"));
+        getData("/assets");
+        report.stage("실제 모의 증권계좌 입금 PASS",pretty(Map.of("executedKrw",total,"bankBeforeKrw",bank,
+                "bankAfterKrw",bank-total,"securitiesBeforeKrw",securities,"securitiesAfterKrw",securities+total,
+                "idempotent",true,"postedCalendar",true,"dashboardLivingUnchanged",true)));
     }
 }

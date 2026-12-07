@@ -1,19 +1,20 @@
 # #174 실제 AI 입출력 검증 리포트
 
-기존 ApprovedLiveModelPostgresIntegrationTest를 재사용한다. 운영 코드·로그/DB 스키마/프롬프트·모델 등록표·기존 비용 상한 변경 없음. 원문 저장은 합성 검증 원천에 대해 별도로 승인된 로컬 PC에서만 허용한다. 이전 테스트 XML은 호출량/검산 결과이며 과거 실제 원문을 복원하지 않는다.
+기존 ApprovedLiveModelPostgresIntegrationTest를 재사용한다. 운영 코드·로그/DB 스키마/프롬프트·모델 등록표·기존 호출 상한 변경 없음. 원문 저장은 합성 검증 원천에 대해 별도로 승인된 로컬 PC에서만 허용한다. 이전 테스트 XML은 호출량/검산 결과이며 과거 실제 원문을 복원하지 않는다.
 
-## 보고서에서 확인할 수 있는 것
+## 보고서 범위
 
-- 실행자 지정 Git SHA, 모델/공급자, P01 원천 시각/날짜와 재현 모드, 소비계획/메모 선택, 호출 상한.
-- 실제 세 기관 동의 및 동의 후 금융정보 조회, 급여 설정, 대시보드·급여 조회, 선택 원금과 공통/역할 질문·답변. 기존 구 계약 demo-v1 하네스의 범위이며 현재 신규 네 약관 화면의 실제 FE 검증은 아님.
-- 모든 실제 LlmClient 호출의 System prompt와 User JSON, 공급자 반환 본문, 토큰/종료/시간, 실패(고정 설명). 재시도도 별도 카드. 알려진 비밀값은 REDACTED, 원문은 HTML 이스케이프만 적용하며 임의 금융 수치/응답을 생성하지 않는다.
-- 형식·wire 계약 통과 결과(공개 승인 아님), Java 검산 PASS 및 실제 READY/candidates API 응답의 배분안과 첫 발표. 모델 출력과 Java 확정 결과, 독립 검산 후보(팀 검토 대기)를 구분한다.
-- 선택 옵션: 두지 후보·푸딩 의견 1쌍(테스트 고정 선택), 기존 생활비 금액/일정 그대로의 no-op 수정 비교(실제 변경 효과를 주장하지 않음), 적용·승인·즉시 실행 가능 항목의 실행 전 확인, 계획·대시보드·캘린더. 의견/비교는 기존 서비스의 동기 작업 실행기를 사용하며 운영 비동기/브라우저 검증이 아니다. 실패 또는 서버 대체는 실제 반환을 확인한다.
-- **실제 모의 출금은 NOT_RUN**. 기존 실행 서비스는 REQUIRES_NEW 커밋이 필요하므로 이 롤백 하네스에서 실행하지 않는다. 실행 후 상태는 #161의 별도 승인된 격리 커밋형 검증이 필요하다.
+- **기본 READY(롤백)**: 실제 세 기관 동의·금융정보 조회, 설정, P01 급여·원금, 공통/역할 질문·답변, 세 VALID 후보·첫 발표. 기존 demo-v1 계약의 서버 검증이며 네 약관/실제 FE·DEV 검증은 아님.
+- **후속(롤백)**: 별도 승인으로 고객 요청형 의견 여섯 방향(12개 발언) 및 동일 요청 멱등성·고정 후보 불변·실제 모델 선택/서버 대체 출처, 실제 금액 변경 비교·Java 재검산·적용·승인·KEEP 실행 차단·NOW 실행 전 확인 및 계획/대시보드/캘린더. 테스트가 여섯 조합을 요청하며 운영 고정 회의를 만들지 않는다.
+- 실제 모델 후보 중 추가 현금과 NOW 증권 입금(2원 이상)이 함께 있는 안을 선택하고 증권 입금에서 최대 10만원(최소 입금 1원 보존)을 추가 현금으로 옮긴다. 원금/필수 항목 보존·두 행 증감·수정안 실제 적용을 검증한다. 이는 시험 선택이며 추천 금액이 아니다. 적격 후보가 없거나 Java 검산이 실패하면 실제 변경/실행을 NOT_RUN/FAIL로 기록한다. 무변경 비교나 조작 후보로 성공 처리하지 않는다.
+- 각 실제 LlmClient System/User/반환 원문, 토큰/종료/시간, 재시도·실패를 별도 카드로 기록. 예외 호출은 고정 실패 설명만 남고 공급자 반환 시간·토큰·종료 정보는 UNKNOWN이다. Java 검산과 실제 모델 결과는 분리. 의견은 내부 출처 MODEL_SELECTED와 서버 대체를 구분한다. 비교는 현행 계약의 실제 호출 및 서버 대체 안내를 검사하며 모델 원문 공개/채택을 주장하지 않는다. 서버 대체·호출 부족은 후속 실모델 성공으로 인정하지 않으며 커밋 전에 실패 처리한다.
+- **당일 커밋형 모의 실행**: 별도 승인된 새 일회용 로컬 review DB에서만 API-29 확인→API-22 접수→API-23 결과→같은 요청 재전송→은행 잔액 감소/증권 예수금 증가 및 거래 1회·연결·매수 없음·대시보드/캘린더/이력 재조회. 선택된 증권 입금 1건만 실행한다. 다른 금융 항목 전체의 모의 실행, 실제 금융거래, FE/DEV, 비동기 분석 경합 검증은 범위 밖이다. REQUIRES_NEW 실행 직전 TestTransaction을 종료/커밋하므로 계정·계획·증빙이 DB에 남는다. 실패하더라도 자동 초기화하지 않으며 다음 실행 전 새 승인된 초기 archive를 별도 일회용 DB에 준비한다. 과거 재현에서는 커밋 금지.
 
 ## 실행 (Windows PowerShell)
 
-[검증 런북](VERIFICATION_RUNBOOK.md)의 기존 승인, 합성 P01~P05 초기 review DB와 날짜, 등록표·키·비용 및 보안 절차를 먼저 충족한다. 실제 프로젝트 외부 전송 및 원문 로컬 보관은 별도 승인 대상이다. 공급자 및 원문 보관 승인을 바꾸면 이전 승인을 재사용하지 않는다. 아래 예시는 Gemini, 11/25 과거 재현, 평균 선택이다. 최신 원천의 선택 상한/독립 기대값은 해당 SHA의 검증을 따른다. Git 작업 트리가 깨끗한지 확인한다.
+[검증 런북](VERIFICATION_RUNBOOK.md)의 기존 승인, 합성 P01~P05 초기 review DB와 날짜, 등록표·키·비용 및 보안 절차를 먼저 충족한다. 프로젝트 외부 전송·원문 보관·후속 모델 호출·DB 커밋은 각각 승인 대상이다. 공급자를 바꾸면 승인 재사용 금지. Git 작업 트리가 깨끗한지 확인한다.
+
+### 기본: READY까지 (롤백)
 
 ```powershell
 git status --short
@@ -26,23 +27,52 @@ $env:GEMINI_MODEL="gemini-3.5-flash-lite"
 $env:DEMO_DATE="2026-11-25"
 $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
-# 승인된 호출 상한만 사용(예시 20, 실제 비용 발생)
 $env:PAYDAY_LIVE_AI_MAX_CALLS="20"
-# 추가 의견/수정 비교 호출까지 승인된 경우에만 true. 기본 READY까지.
-$env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP="true"
+# 이전 실행 옵션이 남아 있어도 기본 실행은 READY까지만.
+Remove-Item Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
 # GEMINI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 기존 승인된 비밀 주입 경로 사용
-try {
-    .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
-    if ($LASTEXITCODE -ne 0) { Write-Warning "테스트 실패: 부분 보고서와 JUnit 확인" }
-} finally {
-    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_SHA,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP -ErrorAction SilentlyContinue
-}
-$latest = Get-ChildItem .\build\live-ai-reports -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($latest) { Invoke-Item (Join-Path $latest.FullName 'report.html') }
 ```
 
-GPT는 실제 승인된 정확한 OPENAI_MODEL 및 OPENAI_API_KEY와 공급자/전송/보관 승인 세 값 OPENAI를 사용한다. 등록표 우회 금지. 선택/메모 모드별 독립 실행, 각 실행은 별도 디렉터리. 고정 SHA/원천·날짜·선택·프롬프트 버전을 맞춰 비교한다. SHA는 실행자가 지정한 메타데이터로 자동 검증된 작업 트리 지문은 아니다. 기존 테스트 보고서 build/test-results/test도 함께 확인한다.
+### 선택: 후속 실모델 (롤백)
+
+위 기본 설정 후 별도로 승인받은 경우에만 아래를 실행한다. 정상 최소 20회(최초 7 + 의견 12 + 비교 1), 질문/CALC/재시도 별도. 기존 상한 40회를 넘기지 않으며 실제 승인 한도를 지정한다. 기본 20회는 재시도 여유가 없다.
+
+```powershell
+$env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP="true"
+$env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER="GEMINI"
+# 승인된 호출 상한으로 변경 (예시는 30, 비용 발생)
+$env:PAYDAY_LIVE_AI_MAX_CALLS="30"
+```
+
+### 선택: 당일 실제 모의 증권 입금까지 (커밋형)
+
+후속 설정까지 충족한 뒤 **별도 팀 승인, 개인 전용 일회용 초기 DB(payday_seed_review), 실제 날짜 12/06~12/10 KST 06:00 이후**를 확인한 경우만 실행한다. 접속 대상은 localhost/127.0.0.1의 허용된 포트만이며 sentinel 5계정·빈 계획/세션/승인/실행/확인값을 검사한다. 공유 DEV/PRD 또는 기존 개인 데이터가 있는 DB 금지. 아래 날짜 예시는 실제 12/08에만 유효하다.
+
+```powershell
+$env:DEMO_DATE="2026-12-08"
+$env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER="GEMINI"
+$env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM="payday_seed_review:DISPOSABLE"
+```
+
+### 공통 실행 및 이번 실행 결과만 열기
+
+```powershell
+$reportRoot = ".\build\live-ai-reports"
+$before = @(Get-ChildItem $reportRoot -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+try {
+    .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
+    if ($LASTEXITCODE -ne 0) { Write-Warning "테스트 실패: 이번 실행 부분 보고서와 JUnit 확인" }
+} finally {
+    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_SHA,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
+}
+$new = @(Get-ChildItem $reportRoot -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notin $before -and (Test-Path (Join-Path $_.FullName 'report.html')) })
+if ($new.Count -eq 1) { Invoke-Item (Join-Path $new[0].FullName 'report.html') }
+else { Write-Warning "이번 실행의 유일한 보고서를 확인하지 못했습니다. 이전 보고서를 자동으로 열지 않습니다." }
+```
+
+동시 실행하지 않는다. GPT는 실제 승인된 정확한 OPENAI_MODEL 및 OPENAI_API_KEY와 공급자/프로젝트 전송/원문 보관/후속/커밋 승인값 OPENAI를 사용한다(필요한 옵션만). 등록표 우회 금지. 선택/메모 모드별 독립 실행, 각 실행은 별도 디렉터리. SHA는 실행자가 지정한 메타데이터로 자동 검증된 작업 트리 지문은 아니다. JUnit XML(build/test-results/test)과 HTML 상태를 함께 확인한다. 커밋형 검증 후 결과를 보존하고 새 초기 DB를 따로 준비하기 전 재실행 금지.
 
 ## 보관 안전
 
-출력은 Git에서 무시되는 build/live-ai-reports/p01-*/report.html. 승인된 합성 DB 검사 이후 파일을 만들며 일반 CI 실행 금지, 기존 결과 덮어쓰기 금지. HTML은 스크립트/원격 리소스가 없는 오프라인 문서이며 CSP와 escape 적용. 알려진 API 키/DB 비밀번호/JWT/테스트 비밀번호 해시/일회용 실행 확인값은 보관 시 제거한다. 임의 비밀이 모든 경우 탐지된다는 의미가 아니므로 실제 고객 원천 사용 금지, 팀 외 공유 금지. POSIX 개인 디렉터리/파일 권한, Windows는 사용자 관리 ACL 확인 필요. 공유 폴더/동기화 드라이브에서 실행 금지. 보고서를 Git/CI artifact/Notion/팀 채팅으로 자동 업로드하지 않는다. 실행이 실패하면 정상 종료 시까지 수집한 내용을 INCOMPLETE로 작성하며 프로세스 강제 종료 시 보존은 보장하지 않는다. 실행 후 필요한 검토 기간만 로컬 보관하고 승인된 절차로 정리한다. 실제 모델 응답 원문을 일반 Gradle 로그/테스트 assertion 메시지로 출력하지 않는다.
+출력은 Git에서 무시되는 build/live-ai-reports/p01-*/report.html. 합성 DB 검사 후 생성, 일반 CI/운영/공유 DB 금지, 기존 결과 덮어쓰기 금지. HTML은 스크립트/원격 리소스가 없는 오프라인 문서이며 CSP와 escape 적용. 알려진 API 키/DB 비밀번호/JWT/테스트 비밀번호 해시/일회용 실행 확인값은 보관 시 제거한다. 임의 비밀이 모든 경우 탐지된다는 의미가 아니므로 실제 고객 원천 사용 금지, 팀 외 공유 금지. POSIX 개인 디렉터리/파일 권한, Windows는 사용자 관리 ACL 확인 필요. 공유 폴더/동기화 드라이브에서 실행 금지. 보고서를 Git/CI artifact/Notion/팀 채팅으로 자동 업로드하지 않는다. 실행 실패 시 정상 종료까지 수집한 내용을 INCOMPLETE로 작성하며 프로세스 강제 종료 시 보존은 보장하지 않는다. 실행 후 필요한 검토 기간만 로컬 보관하고 승인된 절차로 정리한다. 실제 모델 응답 원문을 일반 Gradle 로그/테스트 assertion 메시지로 출력하지 않는다.

@@ -13,6 +13,10 @@ final class LiveAiReport implements AutoCloseable {
     private static final String APPROVAL="PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER";
     private final Path directory;
     private final boolean followup;
+    private final boolean execute;
+    private static final String FOLLOWUP_APPROVAL="PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER";
+    private static final String EXECUTE_APPROVAL="PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER";
+    private static final String DISPOSABLE_CONFIRM="PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM";
     private final List<String> secrets=new ArrayList<>();
     private final List<Entry> entries=new ArrayList<>();
     private final Map<String,String> metadata=new LinkedHashMap<>();
@@ -22,10 +26,13 @@ final class LiveAiReport implements AutoCloseable {
         final Map<String,String> parts=new LinkedHashMap<>();
         Entry(String title) { this.title=title; }
     }
-    private LiveAiReport(Path directory,boolean followup) { this.directory=directory; this.followup=followup; }
-    static LiveAiReport disabled() { return new LiveAiReport(null,false); }
+    private LiveAiReport(Path directory,boolean followup,boolean execute) {
+        this.directory=directory; this.followup=followup; this.execute=execute;
+    }
+    static LiveAiReport disabled() { return new LiveAiReport(null,false,false); }
     boolean enabled() { return directory!=null; }
     boolean followup() { return followup; }
+    boolean execute() { return execute; }
     static LiveAiReport open(Map<String,String> env,String provider,String model,String day,String clock,String answer,
                              String memo,String source,int limit) throws IOException {
         return openAt(Path.of("build","live-ai-reports"),env,provider,model,day,clock,answer,memo,source,limit);
@@ -35,10 +42,19 @@ final class LiveAiReport implements AutoCloseable {
                                String answer,String memo,String source,int limit) throws IOException {
         String approval=env.get(APPROVAL);
         boolean full="true".equals(env.get("PAYDAY_LIVE_AI_REPORT_FOLLOWUP"));
+        boolean execute=env.containsKey(EXECUTE_APPROVAL)||env.containsKey(DISPOSABLE_CONFIRM);
+        if (!full && (env.containsKey(FOLLOWUP_APPROVAL)||execute))
+            throw new IllegalStateException("후속 실행 플래그 및 승인 범위 불일치");
         if (approval==null && !full) return disabled();
         LiveProviderSettings.requireLocal(env);
         if (!provider.equals(approval)||!provider.equals(env.get("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER")))
             throw new IllegalStateException("공급자별 프로젝트 전송 및 로컬 원문 보관 승인 필요");
+        if (full && (!provider.equals(env.get(FOLLOWUP_APPROVAL))||limit<20))
+            throw new IllegalStateException("후속 호출 공급자별 별도 승인 및 기본 20회 이상 상한 필요");
+        if (execute && (!provider.equals(env.get(EXECUTE_APPROVAL))
+                || !"payday_seed_review:DISPOSABLE".equals(env.get(DISPOSABLE_CONFIRM))
+                || !"ACTUAL_DAY".equals(clock)))
+            throw new IllegalStateException("당일 일회용 로컬 DB 커밋형 모의 실행의 별도 승인 필요");
         String sha=env.get("PAYDAY_LIVE_AI_REPORT_SHA");
         if (sha==null||!sha.matches("[0-9a-f]{40}")) throw new IllegalStateException("리포트 Git SHA 명시 필요");
         root=root.toAbsolutePath().normalize();
@@ -47,7 +63,7 @@ final class LiveAiReport implements AutoCloseable {
         boolean posix=Files.getFileStore(root).supportsFileAttributeView("posix");
         var dir=posix?Files.createTempDirectory(root,"p01-",PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
                 :Files.createTempDirectory(root,"p01-");
-        var report=new LiveAiReport(dir,full);
+        var report=new LiveAiReport(dir,full,execute);
         for(String name:List.of("OPENAI_API_KEY","GEMINI_API_KEY","PAYDAY_JPA_TEST_DB_PASSWORD")) report.secret(env.get(name));
         report.metadata.put("Git SHA (실행자 지정)",sha);
         report.metadata.put("공급자 / 모델",provider+" / "+model);
@@ -56,7 +72,8 @@ final class LiveAiReport implements AutoCloseable {
         report.metadata.put("원천 기준시각",source);
         report.metadata.put("질문 선택 / 메모",answer+" / "+memo);
         report.metadata.put("최대 공급자 호출",Integer.toString(limit));
-        report.metadata.put("후속 절차",full?"의견·no-op 비교·적용·승인·실행 전 확인":"READY까지");
+        report.metadata.put("후속 절차",full?"의견 6조합·실제 변경 비교·적용·승인·실행 전 확인":"READY까지");
+        report.metadata.put("DB 모드",execute?"당일 일회용 DB 커밋형 — 증권 입금 1건":"기본 롤백");
         return report;
     }
     synchronized void secret(String value) {
@@ -81,7 +98,7 @@ final class LiveAiReport implements AutoCloseable {
                 +" | finishReason="+result.finishReason()+" | outputState="+result.outputState());
     }
     synchronized void failedCall(int id) {
-        if(enabled()&&id>0) entries.get(id-1).parts.put("호출 실패","예외 본문 미보관. 기존 테스트 결과/고정 오류 코드 참조.");
+        if(enabled()&&id>0) entries.get(id-1).parts.put("호출 실패","예외 본문 미보관. 공급자 반환 시간·토큰·종료 정보 미제공(UNKNOWN). 기존 테스트 결과/고정 오류 코드 참조.");
     }
     synchronized void complete() { completed=true; }
     private String safe(String raw) {
@@ -115,7 +132,7 @@ final class LiveAiReport implements AutoCloseable {
                 """);
         html.append(completed?" · TEST STEPS PASSED":" · INCOMPLETE / FAILED").append("</h2><dl>");
         metadata.forEach((k,v)->html.append("<dt>").append(safe(k)).append("</dt><dd>").append(safe(v)).append("</dd>"));
-        html.append("</dl></div><p class=\"note\">공급자 반환 원문은 검증 전 제안이며 서버 공개 결과와 다를 수 있습니다. 알려진 비밀은 REDACTED. 실제 출금·운영 FE·DEV 실행은 이 보고서의 검증 범위 밖입니다. 미포함 단계는 NOT_RUN입니다. JUnit 전체 결과는 별도 확인하세요.</p>");
+        html.append("</dl></div><p class=\"note\">공급자 반환 원문은 검증 전 제안이며 서버 공개 결과와 다를 수 있습니다. 알려진 비밀은 REDACTED. 실제 금융 거래·운영 FE·DEV 실행은 범위 밖입니다. 합성 모의 입금은 커밋형 옵션에서만 검증하며 기본 롤백/미도달 단계는 NOT_RUN입니다. JUnit 전체 결과는 별도 확인하세요.</p>");
         for(int i=0;i<entries.size();i++) {
             var entry=entries.get(i);
             html.append("<article><h2>").append(String.format(Locale.ROOT,"%02d",i+1)).append(" · ").append(safe(entry.title)).append("</h2>");
