@@ -95,7 +95,7 @@
 
 1. 현재 남은 필수 PR은 최신 CI·팀원 승인 후 담당자가 병합한다. #129는 이미 병합되었으며 #125는 #126으로 대체되어 종료된 중복 PR이다. 무관한 작업까지 병합할 필요는 없다. **기존 Jenkins 자동 배포 설정을 유지하는 것이 기본**이다. 단, 앞의 FE·BE 호환성 및 #141 세션/작업권 및 위 #152 DB 변경 배포 선행 조건이 충족되어야 하며 서버 기동/병합으로 새 WAS가 실행되기 전에 기존 DB의 스키마·권한 및 실제 Hibernate validate 설정과 호환성을 확인한다. 현재 기준은 42/666이며 #153의 39/642만 충족해도 충분하지 않다. FE 미준비/미검증이면 BE 단독 배포를 보류한다. 아직 확인할 수 없거나 선행 SQL이 필요한 경우 Infra와 기동·배포 순서를 조율하고 필요한 동안만 배포를 보류한다. 확인되지 않은 DB에 자동 스키마 변경 또는 업무 쓰기가 발생하도록 두지 않는다.
 2. 시연에 사용할 실제 develop의 전체 40자 SHA를 기록한다. 개발 및 PR 병합은 팀 규칙에 따라 정상 진행한다. 촬영 직전 변경은 영향·검증 시간과 배포 순서를 팀·Infra와 조율한다. 별도의 일괄 병합 제한을 전제하지 않는다.
-3. 최종 SHA 확정 및 병합 후 GitHub Actions에서 표준 및 입금 전 workflow의 Run workflow → develop을 각각 실행한다. 승인된 GitHub CLI 로그인과 실행 권한이 있으면 다음 명령으로도 실행할 수 있다. 현재 연결 도구는 workflow_dispatch를 제공하지 않아 이 작업에서 실행하지 않았다.
+3. 최종 SHA 확정 및 병합 후 GitHub Actions에서 표준 및 입금 전 workflow의 Run workflow → develop을 각각 실행한다. 승인된 GitHub CLI 로그인과 실행 권한이 있으면 다음 명령으로도 실행할 수 있다. 이 문서 작성 시 최종 SHA의 수동 실행은 미수행이다.
 
    ```powershell
    gh workflow run demo-date-review.yml --repo won-payday/backend --ref develop
@@ -104,7 +104,7 @@
    gh run list --repo won-payday/backend --workflow pre-credit-review.yml --branch develop --event workflow_dispatch --limit 5
    ```
 
-   최종 SHA와 정확히 일치하는 run ID를 선택하고, 실제 실행 중 추가 병합으로 SHA가 달라지면 중단하고 최종 대상 기준으로 다시 검증한다.  두 run의 head SHA와 archive 내부 COMMIT_SHA(tested_commit/pr_head)가 기록한 SHA와 동일해야 한다. 표준 5/5(12/06~10), 입금 전 5/5(P02 12/07~10 네 건 + P03 12/07 일반화 검증 한 건)를 확인한다. 업로드는 표준 5개와 P02 전용 4개, 총 9개가 정상이다. P03은 workflow에서 upload 조건으로 제외하므로 다섯 번째 전용 artifact를 요구하거나 운영에 사용하지 않는다. PR 후보 artifact는 최종 배포용이 아니다. 각 자료의 ZIP/dump/manifest/TOC 및 필요한 격리 복원 검증을 완료한다.
+   최종 SHA와 정확히 일치하는 run ID를 선택하고, 실제 실행 중 추가 병합으로 SHA가 달라지면 중단하고 최종 대상 기준으로 다시 검증한다. 두 run의 head SHA와 archive 내부 COMMIT_SHA(tested_commit/pr_head)가 기록한 SHA와 동일해야 한다. 표준 5/5(12/06~10), 입금 전 5/5(P02 12/07~10 네 건 + P03 12/07 일반화 검증 한 건)를 확인한다. 업로드는 표준 5개와 P02 전용 4개, 총 9개가 정상이다. P03은 workflow에서 upload 조건으로 제외하므로 다섯 번째 전용 artifact를 요구하거나 운영에 사용하지 않는다. PR 후보 artifact는 최종 배포용이 아니다. 각 자료의 ZIP/dump/manifest/TOC 및 필요한 격리 복원 검증을 완료한다.
 4. 기존 Jenkins 자동 배포가 완료되면 해당 Job의 checkout SHA와 실제 WAS 이미지 digest를 기록하고 §2의 archive SHA와 대조한다. 두 workflow와 Jenkins 빌드가 같은 SHA이고 새 WAS 배포·기동이 분리·통제되는 경우에만 병행해도 된다. #152/#154/#155의 현행 스키마를 실제 상태별 승인 SQL로 준비했거나 승인된 신규 archive 복원·검증을 마친 상태여야 새 WAS를 기동할 수 있다. 스키마 및 세션 호환 준비가 완료되어 있다면 기존 Jenkins 빌드·배포와 archive 생성은 같은 SHA에서 병행 가능하다. FE·BE 배포 선행 조건, #141 구·신 WAS 전환 조건과 DB 호환성이 모두 확인된 경우에만 기존 자동 배포를 유지한다. DB 작업 및 촬영을 시작하기 전에 Jenkins 실행/대기 작업이 모두 종료되고, 각각의 작업 시간 중 새 배포·WAS 재기동이 발생하지 않는지 Infra와 확인한다. 보장할 수 없거나 배포가 남아 있으면 필요한 동안만 승인된 방법으로 배포를 일시 보류한다. 통제가 확인되지 않으면 DB 작업/촬영을 시작하지 않는다. Jenkins 설정·브랜치 보호를 일괄 변경하지 않는다. 사전에 승인·검증한 FE·BE SHA/digest 쌍을 적용·스모크 단계에서 재확인한다.
 5. 자료 생성 후 시연 대상 develop SHA가 변경되면(문서 변경만 포함한 경우도 동일) 기존 자료는 이전 버전의 검증 기록으로 보존하고, 새 대상 SHA로 두 workflow/archive 및 Jenkins 빌드/digest를 다시 확인한다. DB 교체 또는 촬영 도중 새 커밋이 생겨도 진행 중인 작업에 새 이미지/자료를 즉시 적용하지 않는다. 팀·Infra와 안전한 종료 또는 재검증·재개 시점을 조율한다. 서로 다른 SHA의 자료를 섞거나 이전 digest를 새 SHA로 간주하지 않는다. 필요한 경우 일시 보류한 배포는 작업 종료 및 재개 승인 후 재개한다.
 
@@ -202,7 +202,7 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 # python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02
 ```
 
-초기 기대값: 두 자료 모두 **42테이블/666컬럼**, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. 표준 은행 거래 106건/당일 급여 5건(12/06은 12/04 보정 입금), 전용 105건/당일 급여 4건(P02만 미입금). 잘못된 variant의 verify가 실패한다고 DB 오류로 판단하거나 조건을 완화하지 않는다. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 승인된 비밀관리 경로에서 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입. 표준은 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`, P02 입금 전 전용은 같은 날짜·전용 확인값을 유지하고 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02`를 사용한다. 실제 선택한 자료에 맞는 명령 하나만 최초 1회 실행하여 내부 고객 ID 유지 및 5개 계정 원자 활성화(PAYDAY/PAYDAY02~05). 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
+초기 기대값: 두 자료 모두 **42테이블/666컬럼**, P01~P05 5고객, 78 finance_sync 행 및 해당 날짜 06:00 KST. 표준 은행 거래 106건/당일 급여 5건(12/06은 12/04 보정 입금), 전용 105건/당일 급여 4건(P02만 미입금). 잘못된 variant의 verify가 실패한다고 DB 오류로 판단하거나 조건을 완화하지 않는다. verify 이후 활성화 전 기존 인증 폐기 경로와 시연 종료 담당자/시각 및 기존 JWT 거절 검증을 확정한다. 표준 자료에서 P01만 촬영하는 경우 승인된 비밀관리 경로로 `PAYDAY_DEMO_PASSWORD_HASH`에 P01의 raw BCrypt cost 12 해시를 임시 주입하고 `python scripts/activate_demo_account.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM`으로 PAYDAY만 활성화한다. P02 입금 전 자료는 현재 5인 스크립트가 지원하므로 5개 계정 활성화 범위·접근 제한·폐기까지 명시적으로 승인된 경우에만 개별 raw BCrypt cost 12 해시를 `PAYDAY_DEMO_PASSWORD_HASH_P01`~`P05`에 임시 주입하고 동일 날짜·전용 확인값을 유지하여 `python scripts/activate_demo_accounts.py --dev --demo-date $env:PAYDAY_DEMO_SEED_DATE_CONFIRM --pre-credit-p02`를 사용한다. 표준 자료에서 별도로 승인된 5인 시연도 같은 5인 스크립트의 표준 옵션을 사용한다. P02만 추가 활성화하고 나머지 계정은 비활성화해야 한다면 현재 5인 경로를 그대로 실행하지 않고 별도 승인된 절차를 마련한다. 내부 고객 ID를 유지하고 실제 선택한 경로만 최초 1회 실행한다. 이미 활성화된 DB에 재실행하지 않는다. 평문·해시·토큰 출력 금지. 임시 환경변수 제거는 DB 계정 폐기가 아니다. [시연 계정 종료/폐기 절차](../../../seed/v2.1/DEMO_SETUP.md)에서 승인된 비활성화/기존 JWT 거절 방법을 확정할 때까지 실제 활성화 보류.
 
 ## 7. 스모크 및 실패 대응
 
