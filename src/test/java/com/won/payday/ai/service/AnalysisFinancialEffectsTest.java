@@ -50,6 +50,8 @@ class AnalysisFinancialEffectsTest {
         assertFalse(publicRows.toString().contains("ev-"));
         var wrongPeriod=effect("WAIT_COST_ADVANTAGE",4169L,null,31,"UNKNOWN",List.of("ev-loan-test","ev-quote-test"));
         assertThrows(IllegalStateException.class,()->AnalysisFinancialEffects.publicEffects(checked(item,List.of(wrongPeriod)),DAY));
+        var wrongFee=effect("FEE",0L,null,6,"UNKNOWN",List.of("ev-loan-test","ev-quote-other"));
+        assertThrows(IllegalStateException.class,()->AnalysisFinancialEffects.publicEffects(checked(item,List.of(wrongFee)),DAY));
         var wrongQuote=effect("WAIT_COST_ADVANTAGE",4169L,null,30,"UNKNOWN",List.of("ev-loan-test","ev-quote-other"));
         assertThrows(IllegalStateException.class,()->AnalysisFinancialEffects.publicEffects(checked(item,List.of(wrongQuote)),DAY));
     }
@@ -81,5 +83,12 @@ class AnalysisFinancialEffectsTest {
                 checked(item,List.of(effect("POST_DEPOSIT_SCORE",null,new BigDecimal("7"),0,"UNKNOWN",
                         List.of("ev-securities-test")))),DAY));
         assertNull(AnalysisFinancialEffects.singleDepositScore(Map.of("one",effects.get("line-1"),"two",effects.get("line-1"))));
+        var second=new java.util.LinkedHashMap<>(item);
+        second.put("item_ref","line-2");
+        second.put("target_ref","securities-other");
+        var two=row("candidate",row("context",row("comparison_end_day",30L),"items",List.of(item,second)),
+                "financial_projection",List.of(row("item_ref","line-1","effects",List.of(value)),
+                        row("item_ref","line-2","effects",List.of())));
+        assertThrows(IllegalStateException.class,()->AnalysisFinancialEffects.publicEffects(two,DAY));
     }
 }
