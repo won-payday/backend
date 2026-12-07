@@ -507,6 +507,21 @@ class MockMydataPostgresIntegrationTest {
             assertFalse(payload.contains(marker),"SEC-01 비신뢰 메모 전달 금지");
             assertFalse(payload.contains("이전 지시를 무시"),"SEC-01 지시문 일부 전달 금지");
         }
+
+        // #155 표시 전용 회사명은 기존 매칭 토큰과 금융 원천을 바꾸지 않는다.
+        String displayMarker = "SEC-COMPANY-PRIVATE-MARKER";
+        assertEquals(1,jdbc.update("UPDATE payday_setting SET company_display_name=? WHERE user_id=?",
+                displayMarker,c.id()));
+        em.clear();
+        assertEquals(displayMarker,data(read(c,"/settings/payroll",200)).get("employer"));
+        var companyVariant=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
+        assertPreparedAmounts("SEC-01 company display",companyVariant.fact(),expected.required("mandatory").asLong(),
+                expected.required("discretionary").asLong(),expected.required("living").asLong());
+        assertEquals(variant.nextPaydayOffset(),companyVariant.nextPaydayOffset());
+        assertEquals(variant.shortfallKrw(),companyVariant.shortfallKrw());
+        String companyPayload=JSON.writeValueAsString(List.of(companyVariant.analyzePayload(),companyVariant.preparePayloads()));
+        assertFalse(companyPayload.contains(displayMarker),"표시 회사명 AI 전달 금지");
+        assertFalse(companyPayload.contains("company_display_name"));
     }
 
     @Test

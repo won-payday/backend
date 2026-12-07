@@ -142,6 +142,24 @@ class AuthPostgresIntegrationTest {
         mvc.perform(get("/api/v1/auth/session").cookie(cookie))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.userId").value("user_" + p01));
         mvc.perform(get("/api/v1/auth/session")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/session").cookie(cookie,
+                        new jakarta.servlet.http.Cookie("__Host-payday-session", cookieValue)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/session").cookie(cookie)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/auth/login").secure(true)
+                        .header("X-Payday-Browser", "1", "1").header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON).content(input("PAYDAY", raw)))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        mvc.perform(post("/api/v1/auth/login").secure(true)
+                        .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin", "cross-site")
+                        .contentType(MediaType.APPLICATION_JSON).content(input("PAYDAY", raw)))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        mvc.perform(post("/api/v1/internal/payroll-events").cookie(cookie))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/internal/demo-payroll-deposits").cookie(cookie))
+                .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/notifications/heartbeat").cookie(cookie))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/auth/logout").cookie(cookie)
@@ -168,6 +186,15 @@ class AuthPostgresIntegrationTest {
                 .andExpect(jsonPath("$.data.subscribed").value(false)).andExpect(jsonPath("$.data.notifications").isEmpty());
         mvc.perform(post("/api/v1/notifications/heartbeat").header(HttpHeaders.AUTHORIZATION,"Bearer "+token)
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        // 합성 브라우저 요청: 로그아웃은 쿠키 삭제이며 JWT 즉시 전역 폐기는 별도 계약이다.
+        mvc.perform(post("/api/v1/notifications/heartbeat").secure(true).cookie(cookie)
+                        .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON).content(pushBeat))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.notificationsEnabled").value(false));
+        mvc.perform(post("/api/v1/notifications/heartbeat").secure(true).cookie(cookie)
+                        .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin", "cross-site")
+                        .contentType(MediaType.APPLICATION_JSON).content(pushBeat))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("COMMON_403"));
 
         String missing = rejectedLogin("NOSUCHID", raw);
         assertEquals(missing, rejectedLogin("PAYDAY", "wrong-password"));
@@ -220,6 +247,8 @@ class AuthPostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.next").value("CONNECT"))
                 .andExpect(jsonPath("$.data.completed").value(false));
+        mvc.perform(get("/api/v1/entry").cookie(cookie).param("userId", p02.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.next").value("CONNECT"));
         connect(p01);
         mvc.perform(get("/api/v1/entry").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
@@ -245,12 +274,14 @@ class AuthPostgresIntegrationTest {
         entityManager.clear();
         mvc.perform(get("/api/v1/entry").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/session").cookie(cookie)).andExpect(status().isUnauthorized());
         assertEquals(1, jdbc.update("UPDATE users SET password_hash=? WHERE id=?", SENTINEL, p01));
         entityManager.clear();
         assertEquals(missing, rejectedLogin("PAYDAY", raw));
         mvc.perform(get("/api/v1/entry").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("COMMON_401"));
+        mvc.perform(get("/api/v1/auth/session").cookie(cookie)).andExpect(status().isUnauthorized());
         assertEquals(4L, jdbc.queryForObject("SELECT count(*) FROM users WHERE id<>? AND password_hash=?",
                 Long.class, p01, SENTINEL));
         // 나머지 합성 고객도 대문자+숫자 시연 ID로 원래 내부 ID에 로그인할 수 있다.
