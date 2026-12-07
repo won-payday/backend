@@ -100,11 +100,15 @@ public class FinancialDataQueryService {
     FinancialSnapshot readVerified(VerifiedSync proof) {
         if (proof == null || proof.owner() <= 0 || proof.sourceAsOf() == null)
             throw new BusinessException(ErrorCode.SYNC_CONFLICT);
-        OffsetDateTime observedAt = jdbc.queryForObject("SELECT clock_timestamp()",
-                (rs, n) -> rs.getObject(1, OffsetDateTime.class));
+        OffsetDateTime observedAt = observationTime();
         if (observedAt == null || proof.sourceAsOf().isAfter(observedAt))
             throw new BusinessException(ErrorCode.SYNC_CONFLICT);
         return readSnapshot(proof.owner(), proof.sourceAsOf(), observedAt);
+    }
+
+    /** 세션 TTL과 같은 DB 시계. 합성 원천의 날짜/기준시각을 현재시각으로 변경하지 않는다. */
+    OffsetDateTime observationTime() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", (rs, n) -> rs.getObject(1, OffsetDateTime.class));
     }
 
     private FinancialSnapshot readSnapshot(long userId, OffsetDateTime dataAsOf, OffsetDateTime observedAt) {

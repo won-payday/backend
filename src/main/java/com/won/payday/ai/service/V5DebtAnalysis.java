@@ -7,6 +7,7 @@ import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.ai.service.DebtRepaymentCalculator.Lookup;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -38,13 +39,18 @@ public class V5DebtAnalysis {
     /** 같은 스냅샷의 정확한 견적만 선계산한다. 단일 금액의 허용 범위이며 중간 금액을 생성하지 않는다. */
     public Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
                             Map<String,Object> context,V5CashflowProjection.Projection cashflow) {
+        return prepare(scope,data,refs,context,cashflow,scope.asOf());
+    }
+
+    Prepared prepare(V5RequestAssembler.Scope scope,FinancialSnapshot data,V5References refs,
+                     Map<String,Object> context,V5CashflowProjection.Projection cashflow, OffsetDateTime quoteObservedAt) {
         V5Continuation.validateServerSchema(schema,"internal/context",context);
         LocalDate today=scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
         LocalDate next=today.plusDays(integer(context.get("next_payday")));
         if (!scope.runId().toString().equals(context.get("run_id"))
                 || scope.dataVersion()!=integer(context.get("data_version")))
             throw new IllegalStateException("대출 계산 문맥 불일치");
-        var projection=debt.project(scope,data,refs,next,cashflow);
+        var projection=debt.project(scope,data,refs,next,cashflow,quoteObservedAt);
         var calculations=new ArrayList<Map<String,Object>>();
         for (var obligation : projection.obligations())
             calculations.add(requiredCalculation(projection,context,"req-"+UUID.randomUUID(),(String)obligation.get("obligation_ref")));

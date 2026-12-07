@@ -163,7 +163,21 @@ class DemoDatePostgresIntegrationTest {
         verifyDatedP01(true,true);
     }
 
+    @Test @Order(0)
+    void datedQuoteExpiryRejectsPendingAnswerAndRestart() throws Exception {
+        verifyDatedP01(false,false,1);
+    }
+
+    @Test @Order(0)
+    void datedQuoteExpiryRejectsPublishedCandidateSelectionAndApply() throws Exception {
+        verifyDatedP01(false,false,2);
+    }
+
     private void verifyDatedP01(boolean directInvestment,boolean execute) throws Exception {
+        verifyDatedP01(directInvestment,execute,0);
+    }
+
+    private void verifyDatedP01(boolean directInvestment,boolean execute,int expiryCase) throws Exception {
         String day = date();
         LocalDate today = LocalDate.parse(day);
         String credited = "2026-12-06".equals(day) ? "2026-12-04" : day;
@@ -265,6 +279,11 @@ class DemoDatePostgresIntegrationTest {
         var cash = (Map<?,?>)prepared.analyzePayload().get("cashflow");
         assertEquals(3,((List<?>)cash.get("completed_salary_cycles")).size());
         assertEquals(2,((List<?>)cash.get("variable_plan_choices")).size());
+
+        if(expiryCase!=0) {
+            verifyQuoteExpiry(owner,salaryId,source,expiryCase==2);
+            return;
+        }
 
         var created = postData("/runs","date-create",Map.of("salaryId",salaryId,"principalKrw",3200000L),201);
         UUID id = UUID.fromString((String)created.get("runId"));
@@ -392,6 +411,57 @@ class DemoDatePostgresIntegrationTest {
             TestTransaction.flagForCommit(); TestTransaction.end();
             verifyCommitted(owner,raw,day,source,simulated,planPath,direct,approved,bankBalance,securitiesBalance,bankTransactions,total);
         }
+    }
+
+    /** 실제 PostgreSQL 견적은 수정하지 않고 시연일의 DB 관측 시각만 경계로 이동한다. */
+    private void verifyQuoteExpiry(long owner,String salaryId,OffsetDateTime source,boolean ready) throws Exception {
+        var deadline=source.withHour(23).withMinute(59).withSecond(59);
+        setTime(deadline.minusSeconds(60));
+        var created=runs.create(owner,"expiry-create",new AnalysisRunDtos.SessionInput(salaryId,3200000L));
+        UUID id=created.response().runId();
+        var lease=runs.start(owner,id,"expiry-start",new AnalysisRunDtos.RunInput(0,1L)).lease();
+        assertNotNull(lease);
+        var question=FinancialPreparationProbe.pausePriorityVariableQuestion(context,runs,lease);
+        var skip=new AnalysisRunDtos.AnswerInput(lease.revision(),null,AnalysisRunDtos.AnswerType.SKIP,null,null,false);
+        String candidateId=null;
+        if(ready) {
+            var resumed=runs.answer(owner,id,question.questionId(),"expiry-answer",skip).lease();
+            assertNotNull(resumed);
+            FinancialPreparationProbe.publishForSelection(context,runs,resumed);
+            var candidate=runs.candidates(owner,id).candidates().getFirst();
+            candidateId=(String)candidate.get("candidateId");
+            runs.select(owner,id,new AnalysisRunDtos.SelectInput(candidateId,1L,1L,0));
+        }
+        setTime(deadline.minusNanos(1000));
+        assertEquals(ready?"READY":"NEEDS_INPUT",runs.get(owner,id).state());
+        if(ready) assertEquals(3,runs.candidates(owner,id).candidates().size());
+        setTime(deadline);
+        var expired=runs.get(owner,id);
+        assertEquals("NEEDS_REANALYSIS",expired.state());
+        assertNull(expired.currentQuestion());
+        assertTrue(expired.speeches().isEmpty());
+        assertNull(expired.impact());
+        var codes=com.won.payday.global.exception.ErrorCode.STALE_VERSION;
+        assertEquals(codes,assertThrows(BusinessException.class,
+                ()->runs.start(owner,id,"expiry-retry",new AnalysisRunDtos.RunInput(0,1L))).getErrorCode());
+        if(!ready) {
+            assertEquals(codes,assertThrows(BusinessException.class,
+                    ()->runs.answer(owner,id,question.questionId(),"expiry-answer",skip)).getErrorCode());
+        } else {
+            String chosen=candidateId;
+            assertEquals(com.won.payday.global.exception.ErrorCode.RUN_NOT_READY,assertThrows(BusinessException.class,
+                    ()->runs.candidates(owner,id)).getErrorCode());
+            assertEquals(codes,assertThrows(BusinessException.class,()->runs.select(owner,id,
+                    new AnalysisRunDtos.SelectInput(chosen,1L,1L,0))).getErrorCode());
+            var apply=new com.won.payday.ai.dto.AnalysisFinalizationDtos.ApplyInput(salaryId,1L,1L,0,chosen,
+                    com.won.payday.ai.dto.AnalysisFinalizationDtos.Source.CANDIDATE,null);
+            var finalization=context.getBean(com.won.payday.ai.service.AnalysisFinalizationService.class);
+            assertEquals(com.won.payday.global.exception.ErrorCode.APPLY_CONFLICT,assertThrows(BusinessException.class,
+                    ()->finalization.apply(owner,id,apply)).getErrorCode());
+        }
+        setTime(deadline.plusNanos(1000));
+        assertEquals("NEEDS_REANALYSIS",runs.get(owner,id).state());
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_plan WHERE user_id=?",Long.class,owner));
     }
 
     private void setTime(OffsetDateTime value) {

@@ -10,5 +10,6 @@ build
 !.env.example
 src/main/resources/application-local.yml
 src/main/resources/application-local.yaml
-docs
+docs/**
+!docs/erd/v2.1/schema.sql
 *.log
