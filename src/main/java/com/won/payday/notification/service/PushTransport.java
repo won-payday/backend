@@ -10,12 +10,15 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import javax.crypto.Cipher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** 선택 기능: 설정 오류는 기존 WAS를 중단하지 않으며 전송을 허용하지 않는다. */
 @Component
 public final class PushTransport {
+    private static final Logger LOG = LoggerFactory.getLogger(PushTransport.class);
     enum Outcome { SENT, EXPIRED, FAILED, UNKNOWN }
     private final String publicKey;
     private final PrivateKey privateKey;
@@ -46,7 +49,8 @@ public final class PushTransport {
                 storage = storageCandidate;
                 contact = subject;
             } catch (GeneralSecurityException | IllegalArgumentException invalid) {
-                // 키, 입력값, 예외 메시지, 주소는 로그에 남기지 않는다.
+                // 명시적 ON의 설정 오류만 시작 시 한 번 경고한다. 키/입력값/예외는 기록 금지.
+                LOG.warn("PAYDAY_PUSH_CONFIG_INVALID");
             }
         }
         this.publicKey = pub;
@@ -55,6 +59,7 @@ public final class PushTransport {
         this.storageKey = storage;
         this.http = pub == null ? null : HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER)
+                // 승인된 공급자 직접 연결만 지원. 프록시 필수 환경은 운영 활성화 전 별도 승인.
                 .proxy(new ProxySelector() {
                     @Override public List<Proxy> select(URI uri) { return List.of(Proxy.NO_PROXY); }
                     @Override public void connectFailed(URI uri, SocketAddress address, java.io.IOException error) {}

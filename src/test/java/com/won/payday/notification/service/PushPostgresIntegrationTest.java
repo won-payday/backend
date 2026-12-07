@@ -1,6 +1,7 @@
 package com.won.payday.notification.service;
 
 import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.notification.dto.PushDtos.*;
 import com.won.payday.support.ReviewDatabase;
 import java.security.KeyPairGenerator;
@@ -147,7 +148,7 @@ class PushPostgresIntegrationTest {
         assertEquals("ACKNOWLEDGED",state(d,n));
         one(()->first.heartbeat(owner,beat(d,a,4,false)));
         two(()->second.heartbeat(owner,beat(d,b,2,false)));
-        assertNull(two(second::claim));
+        assertNull(two(()->second.claimNext().claim()));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM push_delivery WHERE notification_id=?",Long.class,historical));
         assertEquals("PENDING",jdbc.queryForObject("SELECT status FROM payday_notification WHERE id=?",String.class,historical));
     }
@@ -161,15 +162,15 @@ class PushPostgresIntegrationTest {
         assertEquals(1,one(()->first.heartbeat(owner,beat(d,a,2,true))).notifications().size());
         two(()->second.heartbeat(owner,beat(d,b,1,true)));
         one(()->first.heartbeat(owner,beat(d,a,3,false)));
-        assertNull(two(second::claim));
+        assertNull(two(()->second.claimNext().claim()));
         jdbc.update("UPDATE push_client SET last_seen_at=clock_timestamp()-interval '16 seconds' WHERE client_ref=?",b);
-        var claim=two(second::claim);
+        var claim=two(()->second.claimNext().claim());
         assertNotNull(claim);
         assertTrue(one(()->first.beginSend(claim)));
         assertFalse(two(()->second.beginSend(claim)));
         one(()->{first.finish(claim,PushTransport.Outcome.SENT);return true;});
         assertEquals("SENT",state(d,n));
-        assertNull(two(second::claim));
+        assertNull(two(()->second.claimNext().claim()));
         assertTrue(one(()->first.heartbeat(owner,beat(d,a,4,true))).notifications().isEmpty());
     }
 
@@ -179,15 +180,15 @@ class PushPostgresIntegrationTest {
         subscribe(d);
         firstTx.executeWithoutResult(status->{
             insertPending(owner,now());
-            assertNull(two(second::claim));
+            assertNull(two(()->second.claimNext().claim()));
             status.setRollbackOnly();
         });
-        assertNull(two(second::claim));
+        assertNull(two(()->second.claimNext().claim()));
         long n=fresh();
         CountDownLatch locked=new CountDownLatch(1),release=new CountDownLatch(1);
         try(var executor=Executors.newFixedThreadPool(2)){
             Future<PushService.Claim> task=executor.submit(()->one(()->{
-                var claim=first.claim();
+                var claim=first.claimNext().claim();
                 assertNotNull(claim);
                 locked.countDown();
                 try{assertTrue(release.await(5,TimeUnit.SECONDS));}
@@ -196,14 +197,14 @@ class PushPostgresIntegrationTest {
             }));
             try{
                 assertTrue(locked.await(5,TimeUnit.SECONDS));
-                assertNull(two(second::claim));
+                assertNull(two(()->second.claimNext().claim()));
             }finally{release.countDown();}
             var claim=task.get(5,TimeUnit.SECONDS);
             assertTrue(two(()->second.beginSend(claim)));
             two(()->{second.finish(claim,PushTransport.Outcome.UNKNOWN);return true;});
         }
         assertEquals("UNKNOWN",state(d,n));
-        assertNull(one(first::claim));
+        assertNull(one(()->first.claimNext().claim()));
     }
 
     @Test @DisplayName("타 고객의 기기·endpoint 접근과 OFF 전송을 차단하고 정상 해제한다")
@@ -221,7 +222,7 @@ class PushPostgresIntegrationTest {
         var off=two(()->second.heartbeat(owner,beat(d,a,3,false)));
         assertFalse(off.notificationsEnabled());assertTrue(off.notifications().isEmpty());
         assertEquals("SUPPRESSED",state(d,n));
-        assertNull(two(second::claim));
+        assertNull(two(()->second.claimNext().claim()));
         assertTrue(one(()->first.unsubscribe(owner,d)).success());
         setConsent(owner,true);
         assertFalse(one(()->first.heartbeat(owner,beat(d,a,4,true))).subscribed());
@@ -233,14 +234,14 @@ class PushPostgresIntegrationTest {
         UUID d=device(),a=UUID.randomUUID();
         subscribe(d);
         long n=fresh();
-        var claim=one(first::claim);
+        var claim=one(()->first.claimNext().claim());
         assertNotNull(claim);
         two(()->second.heartbeat(owner,beat(d,a,1,true)));
         assertFalse(one(()->first.beginSend(claim)));
         assertEquals("PENDING",state(d,n));
         assertEquals(1,two(()->second.heartbeat(owner,beat(d,a,2,true))).notifications().size());
         two(()->second.heartbeat(owner,beat(d,a,3,false)));
-        var next=one(first::claim);
+        var next=one(()->first.claimNext().claim());
         assertNotNull(next);
         assertTrue(two(()->second.beginSend(next)));
         two(()->{second.finish(next,PushTransport.Outcome.EXPIRED);return true;});
@@ -263,6 +264,28 @@ class PushPostgresIntegrationTest {
         assertEquals(21L,jdbc.queryForObject("SELECT count(*) FROM push_device WHERE user_id=?",Long.class,owner));
     }
 
+    @Test @DisplayName("기기 등록 한도는 429, 다른 고객 소유 기기는 권한 오류로 구분한다")
+    void deviceLimitAndOwnershipErrors() {
+        UUID foreign=device();
+        assertTrue(two(()->second.heartbeat(other,beat(foreign,UUID.randomUUID(),1,true))).notificationsEnabled());
+        var forbidden=assertThrows(BusinessException.class,
+                ()->one(()->first.heartbeat(owner,beat(foreign,UUID.randomUUID(),1,true))));
+        assertEquals(ErrorCode.FORBIDDEN,forbidden.getErrorCode());
+        UUID existing=device(), client=UUID.randomUUID();
+        assertTrue(one(()->first.heartbeat(owner,beat(existing,client,1,true))).notificationsEnabled());
+        for(int i=0;i<19;i++){
+            UUID d=device();
+            jdbc.update("INSERT INTO push_device(user_id,device_ref,created_at) VALUES (?,?,clock_timestamp())",owner,d);
+        }
+        UUID next=device();
+        var limited=assertThrows(BusinessException.class,
+                ()->two(()->second.heartbeat(owner,beat(next,UUID.randomUUID(),1,true))));
+        assertEquals(ErrorCode.PUSH_DEVICE_LIMIT_REACHED,limited.getErrorCode());
+        assertEquals(429,limited.getErrorCode().getStatus().value());
+        assertTrue(one(()->first.heartbeat(owner,beat(existing,client,2,true))).notificationsEnabled());
+        assertEquals(20L,jdbc.queryForObject("SELECT count(*) FROM push_device WHERE user_id=?",Long.class,owner));
+    }
+
     @Test @DisplayName("설정 미승인과 새 알림 시작시각 누락 시 선택 기능만 OFF")
     void disabledConfiguration() {
         var disabled=new PushService(jdbc,transport,"");
@@ -271,7 +294,7 @@ class PushPostgresIntegrationTest {
         assertNull(disabled.config().vapidPublicKey());
         assertFalse(one(()->disabled.subscribe(owner,subscription(d,"https://fcm.googleapis.com/fcm/send/"+d,null))).success());
         assertFalse(one(()->disabled.heartbeat(owner,beat(d,UUID.randomUUID(),1,true))).notificationsEnabled());
-        assertNull(one(disabled::claim));
+        assertNull(one(()->disabled.claimNext().claim()));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM push_device",Long.class));
     }
 }

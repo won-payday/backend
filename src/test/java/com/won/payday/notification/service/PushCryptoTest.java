@@ -3,7 +3,11 @@ package com.won.payday.notification.service;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class PushCryptoTest {
     // RFC 8291 Appendix A의 공개 테스트 벡터. 운영 키/구독이 아니다.
     @Test @DisplayName("RFC 8291 공개 벡터의 헤더와 암호문이 일치한다")
@@ -37,10 +41,35 @@ class PushCryptoTest {
     }
 
     @Test @DisplayName("잘못된 VAPID 설정은 선택 기능만 비활성화한다")
-    void invalidConfiguration() {
-        var transport = new PushTransport(true,"invalid","invalid","mailto:team@example.invalid","invalid");
+    void invalidConfiguration(CapturedOutput output) {
+        var transport = new PushTransport(true,"INVALID_PUBLIC_SENTINEL","INVALID_PRIVATE_SENTINEL",
+                "mailto:team@example.invalid","INVALID_STORAGE_SENTINEL");
         assertFalse(transport.enabled());
         assertNull(transport.publicKey());
+        assertEquals(1,output.getAll().split("PAYDAY_PUSH_CONFIG_INVALID",-1).length-1);
+        assertFalse(output.getAll().contains("INVALID_PUBLIC_SENTINEL"));
+        assertFalse(output.getAll().contains("INVALID_PRIVATE_SENTINEL"));
+        assertFalse(output.getAll().contains("INVALID_STORAGE_SENTINEL"));
+        assertFalse(output.getAll().contains("team@example.invalid"));
+    }
+
+    @Test @DisplayName("정상 OFF는 경고 없이 DB 조회도 하지 않는다")
+    void explicitOffDoesNotWarn(CapturedOutput output) {
+        var transport = new PushTransport(false,"unused","unused","unused","unused");
+        var service = new PushService(null,transport,"");
+        assertFalse(service.config().enabled());
+        assertFalse(output.getAll().contains("PAYDAY_PUSH_CONFIG_INVALID"));
+    }
+
+    @Test @DisplayName("키가 유효해도 시작 기준 누락·파싱 오류이면 고정 경고만 남기고 OFF")
+    void invalidCutoff(CapturedOutput output) {
+        var transport = org.mockito.Mockito.mock(PushTransport.class);
+        org.mockito.Mockito.when(transport.enabled()).thenReturn(true);
+        for (String value : java.util.List.of("","INVALID_CUTOFF_SENTINEL")) {
+            assertFalse(new PushService(null,transport,value).enabled());
+        }
+        assertEquals(2,output.getAll().split("PAYDAY_PUSH_CONFIG_INVALID",-1).length-1);
+        assertFalse(output.getAll().contains("INVALID_CUTOFF_SENTINEL"));
     }
 
     @Test @DisplayName("구독 암호문은 기기·고객에 묶이고 변조는 복호화되지 않는다")

@@ -37,8 +37,10 @@ public final class PushScheduler {
             service.sweep();
             // 네트워크 시간/배치 크기를 제한하여 알림 외 기존 업무를 방해하지 않는다.
             for (int i=0;i<10 && !Thread.currentThread().isInterrupted();i++) {
-                PushService.Claim claim = service.claim();
-                if (claim == null) break;
+                PushService.ClaimAttempt attempt = service.claimNext();
+                if (attempt.retry()) continue; // 잠금 뒤 상태 변경: 다른 후보 탐색
+                PushService.Claim claim = attempt.claim();
+                if (claim == null) break; // 후보 없음: 불필요한 DB 폴링 방지
                 if (!service.beginSend(claim)) continue;
                 var device = claim.device();
                 var outcome = transport.send(device.owner(),device.ref(),device.sealed(),claim.publicId());

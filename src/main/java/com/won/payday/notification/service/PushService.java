@@ -10,6 +10,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 선택 기능 전용 DB 경계. 외부 전송은 이 트랜잭션 밖에서만 실행한다. */
 @Service
 public class PushService {
+    private static final Logger LOG = LoggerFactory.getLogger(PushService.class);
     private static final int MAX_DEVICES = 20;
     private static final int MAX_CLIENTS = 256;
     private final JdbcTemplate jdbc;
@@ -34,6 +37,8 @@ public class PushService {
         try { if (!notBefore.isBlank()) parsed = OffsetDateTime.parse(notBefore); }
         catch (java.time.DateTimeException ignored) { /* 선택 기능만 비활성 */ }
         this.notBefore = parsed;
+        // Transport 설정 오류는 해당 생성자가 이미 기록했다. 정상 OFF는 경고하지 않는다.
+        if (transport.enabled() && parsed == null) LOG.warn("PAYDAY_PUSH_CONFIG_INVALID");
     }
 
     public boolean enabled() { return transport.enabled() && notBefore != null; }
@@ -45,6 +50,12 @@ public class PushService {
         }
     }
     record Claim(long deliveryId, UUID publicId, Device device, OffsetDateTime at) {}
+    /** 후보 없음과 잠금 이후 경합으로 건너뛴 경우를 구분한다. */
+    record ClaimAttempt(Claim claim, boolean retry) {
+        static ClaimAttempt noWork() { return new ClaimAttempt(null,false); }
+        static ClaimAttempt skipped() { return new ClaimAttempt(null,true); }
+        static ClaimAttempt acquired(Claim claim) { return new ClaimAttempt(Objects.requireNonNull(claim),false); }
+    }
     private record Delivery(long id, UUID ref) {}
 
     private static final RowMapper<Device> DEVICE = (r,n) -> new Device(r.getLong("id"),r.getLong("user_id"),
@@ -74,15 +85,22 @@ public class PushService {
         if (existing != null) return existing;
         // 고객 금융 행 잠금 대신 알림 전용 advisory lock으로 기기 등록 한도를 직렬화한다.
         jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended('payday-push-owner:' || CAST(? AS text),0))",owner);
-        jdbc.update("""
-                INSERT INTO push_device(user_id,device_ref,created_at)
-                SELECT ?,?,clock_timestamp()
-                WHERE (SELECT count(*) FROM push_device p WHERE p.user_id=? AND
+        // 같은 고객의 동시 등록/재전송은 advisory lock 취득 뒤 다시 확인한다.
+        existing = lockOwned(owner,ref);
+        if (existing != null) return existing;
+        Long registered = jdbc.queryForObject("""
+                SELECT count(*) FROM push_device p WHERE p.user_id=? AND
                     (p.sealed_subscription IS NOT NULL OR p.created_at>=clock_timestamp()-interval '1 hour'
                      OR EXISTS(SELECT 1 FROM push_client c WHERE c.device_id=p.id
-                       AND c.last_seen_at>=clock_timestamp()-interval '1 hour'))) < ?
+                       AND c.last_seen_at>=clock_timestamp()-interval '1 hour'))
+                """,Long.class,owner);
+        if (registered == null || registered >= MAX_DEVICES)
+            throw new BusinessException(ErrorCode.PUSH_DEVICE_LIMIT_REACHED);
+        jdbc.update("""
+                INSERT INTO push_device(user_id,device_ref,created_at)
+                VALUES (?,?,clock_timestamp())
                 ON CONFLICT(device_ref) DO NOTHING
-                """,owner,ref,owner,MAX_DEVICES);
+                """,owner,ref);
         existing = lockOwned(owner,ref);
         if (existing == null) throw new BusinessException(ErrorCode.FORBIDDEN);
         return existing;
@@ -207,8 +225,8 @@ public class PushService {
 
     /** 한 기기를 잠근 뒤 발송권을 확정한다. 양쪽 WAS에서 동일 행을 동시에 잡지 않는다. */
     @Transactional
-    public Claim claim() {
-        if (!enabled()) return null;
+    public ClaimAttempt claimNext() {
+        if (!enabled()) return ClaimAttempt.noWork();
         OffsetDateTime stamp = now();
         List<Device> devices = jdbc.query("""
                 SELECT d.* FROM push_device d
@@ -227,10 +245,11 @@ public class PushService {
                                   AND v.state NOT IN ('PENDING','OFFERED')))
                 ORDER BY d.id LIMIT 1 FOR UPDATE OF d SKIP LOCKED
                 """,DEVICE,stamp,stamp,notBefore,stamp,stamp);
-        if (devices.isEmpty()) return null;
+        if (devices.isEmpty()) return ClaimAttempt.noWork();
         Device device = devices.getFirst();
         stamp = now();
-        if (!device.subscribed(stamp) || !optedIn(device.owner()) || active(device.id(),stamp)) return null;
+        if (!device.subscribed(stamp) || !optedIn(device.owner()) || active(device.id(),stamp))
+            return ClaimAttempt.skipped();
         materialize(device,stamp);
         List<Delivery> pending = jdbc.query("""
                 SELECT v.id,v.public_id FROM push_delivery v JOIN payday_notification n ON n.id=v.notification_id
@@ -239,10 +258,10 @@ public class PushService {
                     AND n.created_at>=? - interval '5 minutes' AND n.created_at<=?
                 ORDER BY n.created_at,v.id LIMIT 1
                 """,DELIVERY,device.id(),device.owner(),device.subscribedAt(),notBefore,stamp,stamp);
-        if (pending.isEmpty()) return null;
+        if (pending.isEmpty()) return ClaimAttempt.skipped();
         Delivery delivery = pending.getFirst();
         jdbc.update("UPDATE push_delivery SET state='CLAIMED',claimed_at=? WHERE id=?",stamp,delivery.id());
-        return new Claim(delivery.id(),delivery.ref(),device,stamp);
+        return ClaimAttempt.acquired(new Claim(delivery.id(),delivery.ref(),device,stamp));
     }
 
     private boolean active(long device, OffsetDateTime stamp) {
