@@ -80,8 +80,8 @@ class V5ModelGatewayTest {
         registered();
         for (Integer status : java.util.Arrays.asList(401,403,400,null)) {
             clearInvocations(client);
-            when(client.generate(anyString(),anyString())).thenThrow(
-                    new com.won.payday.ai.client.LlmProviderException(status,false));
+            doThrow(new com.won.payday.ai.client.LlmProviderException(status,false))
+                    .when(client).generate(anyString(),anyString());
             assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->
                     gateway.invoke("common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
             verify(client,times(1)).generate(anyString(),anyString());
@@ -119,6 +119,9 @@ class V5ModelGatewayTest {
                 return gateway.invoke(req,()->{ if (!valid.get()) throw lost; });
             });
             assertTrue(thirdStarted.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertThrows(java.util.concurrent.TimeoutException.class,
+                    ()->third.get(150,java.util.concurrent.TimeUnit.MILLISECONDS));
+            assertEquals(2,peak.get());
             valid.set(false);
             release.countDown();
             first.get(5,java.util.concurrent.TimeUnit.SECONDS);
