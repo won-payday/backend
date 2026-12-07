@@ -20,7 +20,7 @@
    `node scripts/project_demo_date_v21.mjs 2026-12-08 --out /tmp/payday-20261208`
 3. 검토 번들 생성:
    `node scripts/project_signup_templates.mjs /tmp/payday-20261208/customer_seed.json /tmp/payday-20261208/seed_customers.sql /tmp/signup-catalog.json --review`
-4. 격리 PostgreSQL에서 5종 및 동일 시나리오 2명, 최신 약정/견적/잔액/급여·분류/AI 분석·실행·보안 검증. 모든 자료 및 배포 버전이 승인된 이후에만 별도 승인 PR에서 `--approved` 번들로 교체. 기존 가입자 데이터를 갱신하지 않는다. 최종 P02~P05 미확정이면 승인 번들 생성/활성화 금지.
+4. 격리 PostgreSQL에서 5종 및 동일 시나리오 2명, 최신 약정/견적/잔액/급여·분류/AI 분석·실행·보안 검증. 기준 원천을 변경했다면 src/test/resources/mock/signup/review-catalog.json도 --review로 재생성하고 기존 원천 변경에 대응하는 독립 기대값/회귀 테스트를 검토한다. 배포용 catalog.json의 승인 상태·날짜 변경과 별도로 검토 번들은 미승인으로 유지한다. 모든 자료 및 배포 버전이 승인된 이후에만 별도 승인 PR에서 `--approved` 번들로 교체. 기존 가입자 데이터를 갱신하지 않는다. 최종 P02~P05 미확정이면 승인 번들 생성/활성화 금지.
 5. 실제 환경에서는 승인된 날짜의 번들과 기존 DB 공통 마스터를 대조하고 기존 모의 조회 설정, JWT, DB TEMP 권한과 승인된 ingress 제한을 확인한다. `APP_SIGNUP_ENABLED=true`, `APP_SIGNUP_MAX_ACCOUNTS=<승인된 양수>`를 별도 런타임 승인 후 주입한다. 당일(KST) 및 미래 원천 시각 검증 실패는 503. 날짜 전환·공개 기간 종료 시 OFF. 설정은 실제 서버에 적용하지 않았다.
 
 ## 검증

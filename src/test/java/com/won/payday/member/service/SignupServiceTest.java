@@ -13,14 +13,27 @@ class SignupServiceTest {
     @Test
     @DisplayName("과거 검토 번들은 설정을 켜도 승인되지 않는다")
     void unapprovedCatalogCannotActivate() throws Exception {
-        var catalog = SignupCatalog.read();
+        var catalog = SignupCatalog.read("mock/signup/review-catalog.json");
         assertFalse(catalog.approved());
         assertEquals(5, catalog.plans().size());
         assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, assertThrows(BusinessException.class,
-                () -> new SignupCatalog(true, 100).requireApproved(OffsetDateTime.parse(catalog.sourceAsOf())))
+                () -> new SignupCatalog(true, 100, catalog).requireApproved(OffsetDateTime.parse(catalog.sourceAsOf())))
                 .getErrorCode());
-        assertThrows(BusinessException.class, () -> new SignupCatalog(false, 100)
+        assertThrows(BusinessException.class, () -> new SignupCatalog(false, 100, catalog)
                 .requireApproved(OffsetDateTime.parse(catalog.sourceAsOf())));
+    }
+
+    @Test
+    @DisplayName("승인 번들도 당일·원천 시각·양수 가입 한도를 모두 만족해야 한다")
+    void approvedCatalogStillRequiresRuntimeGates() throws Exception {
+        var review = SignupCatalog.read("mock/signup/review-catalog.json");
+        var approved = new SignupCatalog.Catalog(review.version(),review.date(),review.sourceAsOf(),true,review.master(),review.plans());
+        var sourceTime = OffsetDateTime.parse(approved.sourceAsOf());
+        assertSame(approved, new SignupCatalog(true, 10, approved).requireApproved(sourceTime));
+        assertThrows(BusinessException.class, () -> new SignupCatalog(true, 10, approved).requireApproved(sourceTime.minusSeconds(1)));
+        assertThrows(BusinessException.class, () -> new SignupCatalog(true, 10, approved).requireApproved(sourceTime.plusDays(1)));
+        assertThrows(BusinessException.class, () -> new SignupCatalog(true, 0, approved).requireApproved(sourceTime));
+        assertThrows(BusinessException.class, () -> new SignupCatalog(false, 10, approved).requireApproved(sourceTime));
     }
 
     @Test

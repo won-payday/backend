@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** 기존 합성 Seed가 있는 격리 DB 전용. 모든 변경은 테스트 트랜잭션에서 되돌린다. */
 @SpringBootTest(properties = {
         "spring.jpa.hibernate.ddl-auto=validate", "spring.sql.init.mode=never",
-        "spring.ai.model.chat=none", "app.signup.enabled=true", "app.signup.max-accounts=20",
+        "spring.ai.model.chat=none", "app.signup.enabled=false", "app.signup.max-accounts=20",
         "app.mydata.mock.enabled=true", "app.mydata.mock.terms-version=signup-review",
         "app.mydata.mock.consent-validity-seconds=86400"
 })
@@ -72,7 +72,7 @@ class SignupPostgresIntegrationTest {
     @Test
     @DisplayName("5종 및 같은 시나리오 2명을 독립 생성하고 기존 로그인과 최초 진입을 검증한다")
     void clonesAllFiveAndIsolatesSameScenario() throws Exception {
-        var catalog = SignupCatalog.read();
+        var catalog = SignupCatalog.read("mock/signup/review-catalog.json");
         var originalBalances = jdbc.queryForList("SELECT id,balance FROM bank_account ORDER BY id");
         long terms = count("product_terms"), products = count("financial_product");
         String raw = "synthetic-" + UUID.randomUUID();
@@ -112,7 +112,7 @@ class SignupPostgresIntegrationTest {
     @Test
     @DisplayName("고객 원천 생성 중 실패하면 신규 고객까지 롤백한다")
     void rollbackWhenMappingFails() throws Exception {
-        var catalog = SignupCatalog.read();
+        var catalog = SignupCatalog.read("mock/signup/review-catalog.json");
         long usersBefore = count("users"), accountsBefore = count("bank_account"), syncBefore = count("finance_sync");
         var plans = new LinkedHashMap<>(catalog.plans());
         var bad = new ArrayList<>(plans.get("P01"));
@@ -131,7 +131,7 @@ class SignupPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("미승인 번들은 공개 가입을 거절하고 임의 시나리오·예약 ID를 받지 않는다")
+    @DisplayName("비활성 공개 가입 및 임의 시나리오·예약 ID를 거절한다")
     void publicSignupIsClosed() throws Exception {
         mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
                         .content(JSON.writeValueAsString(Map.of("loginId","SGTEST","password","synthetic-test","name","체험"))))

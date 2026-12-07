@@ -27,7 +27,7 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 31개 목표 API, 89개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 총 32개 operation). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
 | [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (68개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |

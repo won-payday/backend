@@ -18,6 +18,7 @@ on:
       - 'scripts/project_seed_v21.py'
       - 'scripts/project_signup_templates.mjs'
       - 'src/main/resources/mock/signup/**'
+      - 'src/test/resources/mock/signup/**'
       - 'scripts/activate_demo_account.py'
       - 'scripts/activate_demo_accounts.py'
       - '.github/workflows/jpa-review.yml'
@@ -318,7 +319,20 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           node scripts/project_signup_templates.mjs docs/seed/v2.1/customer/customer_seed.json docs/seed/v2.1/customer/seed_customers.sql "$tmp/catalog.json" --review
-          cmp "$tmp/catalog.json" src/main/resources/mock/signup/catalog.json
+          cmp "$tmp/catalog.json" src/test/resources/mock/signup/review-catalog.json
+          # 실제 배포용 번들은 검토본과 독립 관리한다. 승인 번들이면 날짜별 표준 생성기 결과와 일치해야 한다.
+          read -r signup_date signup_approval < <(node -e 'const x=require("./src/main/resources/mock/signup/catalog.json"); if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.date)||typeof x.approved!=="boolean")process.exit(1); console.log(x.date,x.approved?"--approved":"--review")')
+          if test "$signup_approval" = --review && cmp -s "$tmp/catalog.json" src/main/resources/mock/signup/catalog.json; then
+            # 초기 미승인 역사 검토본: 당일 projection과 가입 승인은 별도다.
+            :
+          else
+            node scripts/project_demo_date_v21.mjs "$signup_date" --out "$tmp/dated"
+            node scripts/project_signup_templates.mjs "$tmp/dated/customer_seed.json" "$tmp/dated/seed_customers.sql" "$tmp/production.json" "$signup_approval"
+            cmp "$tmp/production.json" src/main/resources/mock/signup/catalog.json
+          fi
+          # 날짜별 생성 경로 자체를 검토본으로 사전 확인. 실제 승인 또는 공개 가입은 수행하지 않는다.
+          node scripts/project_demo_date_v21.mjs 2026-12-08 --out "$tmp/date-review"
+          node scripts/project_signup_templates.mjs "$tmp/date-review/customer_seed.json" "$tmp/date-review/seed_customers.sql" "$tmp/date-review-catalog.json" --review
           ./gradlew test --no-daemon --tests '*SignupPostgresIntegrationTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET

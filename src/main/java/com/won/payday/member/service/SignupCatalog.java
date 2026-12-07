@@ -45,22 +45,29 @@ public class SignupCatalog {
         @Override public String toString() { return "SignupCatalog[REDACTED]"; }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     public SignupCatalog(@Value("${app.signup.enabled:false}") boolean enabled,
                          @Value("${app.signup.max-accounts:0}") int maxAccounts) {
-        this.enabled = enabled;
-        this.maxAccounts = maxAccounts;
-        Catalog loaded;
-        try {
-            loaded = read();
-        } catch (IOException | RuntimeException invalid) {
-            // 미승인/손상된 리소스로 기존 로그인과 금융 서비스 기동까지 막지는 않는다.
-            loaded = null;
-        }
-        this.catalog = loaded;
+        this(enabled, maxAccounts, loadProduction());
     }
 
-    static Catalog read() throws IOException {
-        try (var input = new ClassPathResource("mock/signup/catalog.json").getInputStream()) {
+    SignupCatalog(boolean enabled, int maxAccounts, Catalog catalog) {
+        this.enabled = enabled;
+        this.maxAccounts = maxAccounts;
+        this.catalog = catalog;
+    }
+
+    private static Catalog loadProduction() {
+        try {
+            return read("mock/signup/catalog.json");
+        } catch (IOException | RuntimeException invalid) {
+            // 미승인/손상된 리소스로 기존 로그인과 금융 서비스 기동까지 막지는 않는다.
+            return null;
+        }
+    }
+
+    static Catalog read(String resource) throws IOException {
+        try (var input = new ClassPathResource(resource).getInputStream()) {
             return JsonMapper.builder().build().readValue(input, Catalog.class);
         }
     }
