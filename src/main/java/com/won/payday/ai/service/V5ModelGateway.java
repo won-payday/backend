@@ -53,10 +53,15 @@ public class V5ModelGateway {
     static final String PLAN_CORRECTION = """
 
             [SERVER PREPARE 교정]
-            직전 PLAN은 서버의 옵션 또는 원금 검증을 통과하지 못했다.
+            직전 PREPARE 응답(PLAN 또는 QUESTION)은 서버 의미 검증을 통과하지 못했다.
             현재 요청의 허용 options에서 항목마다 정확히 하나의 옵션을 식별하라.
             category, account_ref, min/max/step, execution_day와 해당 옵션의 고유 evidence_ids를 다시 대조하라.
             필수 배정, 고객 답변, 선택 원금 전액을 유지하고 중복·상호 배타 옵션은 제외하라.
+            QUESTION은 이미 답한 주제를 반복하지 말고, 서로 다른 두 선택 모두 현재 서버의 검산 옵션으로
+            필수 배정 및 원금 전액을 충족하며 실제 전략 차이가 있는 경우에만 제안하라.
+            추가 상환일 질문은 동일 대출·동일 추가 상환 원금의 당일/후일 검산 옵션 및 같은 기간의
+            비용 비교 근거가 있어야 한다. 견적 또는 대출이 존재한다는 사실만으로 질문하지 마라.
+            유효 질문이 없고 계획이 가능하면 현재 검산 옵션으로 PLAN을 반환하라.
             기존 CALC/QUESTION/BLOCKED 계약과 모든 금융 제약은 그대로 적용한다.
             """;
 
