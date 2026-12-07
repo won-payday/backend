@@ -379,7 +379,24 @@ final class AnalysisRevisionWorkflow {
     }
 
     private boolean same(Object a, Object b) {
-        return schema.readObject(schema.writeJson(row("value", a))).equals(schema.readObject(schema.writeJson(row("value", b))));
+        return sameJsonValues(schema.readObject(schema.writeJson(row("value", a))),
+                schema.readObject(schema.writeJson(row("value", b))));
+    }
+
+    /** 저장/복원 시 숫자의 JSON 표현(scale/type)이 달라도 정확한 수치가 같으면 같은 원안이다.
+     * 키/배열 순서/null/문자열은 그대로 비교하며 실제 수치 변경에는 허용 오차를 두지 않는다. */
+    static boolean sameJsonValues(Object a, Object b) {
+        if (a instanceof Number left && b instanceof Number right)
+            return new java.math.BigDecimal(left.toString()).compareTo(new java.math.BigDecimal(right.toString()))==0;
+        if (a instanceof Map<?,?> left && b instanceof Map<?,?> right)
+            return left.keySet().equals(right.keySet()) && left.keySet().stream()
+                    .allMatch(k -> sameJsonValues(left.get(k),right.get(k)));
+        if (a instanceof List<?> left && b instanceof List<?> right) {
+            if (left.size()!=right.size()) return false;
+            for (int i=0;i<left.size();i++) if (!sameJsonValues(left.get(i),right.get(i))) return false;
+            return true;
+        }
+        return Objects.equals(a,b);
     }
 
     private static void requireEdit(boolean condition) {

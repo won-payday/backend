@@ -674,9 +674,15 @@ public class V5SavingInvestmentAnalysis {
                 || !Objects.equals(principal,number(item.get("execution_total_krw")))
                 || !Objects.equals(f.paymentAccountId(),s.paymentAccountId()) || !"SCHEDULED".equals(f.status())
                 || !"AUTO_TRANSFER".equals(f.sourceKind()) || f.autoTransferId()==null
-                || f.matchedTransactionId()!=null || f.processedAt()!=null
-                || !YearMonth.from(date).equals(YearMonth.from(today))) return List.of();
-        Long month=c.paidThisMonth();
+                || f.matchedTransactionId()!=null || f.processedAt()!=null) return List.of();
+        // 완료 내역 전체와 잔액이 대조된 경우만, 실제 처리월의 기준일 현재 완료액을 계산한다.
+        // 다음 달 처리 회차의 기준일 현재 완료액은 0일 수 있지만 미래 추가 납입은 아직 모른다.
+        // 이는 예정 KEEP의 조건부 만기 효과에만 적용하며 미래 월의 신규 납입 가능 한도를 확정하지 않는다.
+        Long month=0L;
+        for (var completed:c.deposits()) {
+            if (YearMonth.from(completed.day()).equals(YearMonth.from(date)))
+                month=sum(month,completed.principal());
+        }
         for (var other:data.plannedCashflows()) if (Objects.equals(other.savingsContractId(),s.id())
                 && !"CANCELLED".equals(other.status()) && !"PAID".equals(other.status())) {
             if (other.expectedProcessingDate()==null) return List.of();
@@ -709,7 +715,9 @@ public class V5SavingInvestmentAnalysis {
                         && Objects.equals(p.benefitId(),bonus.id()) && Objects.equals(p.termsId(),s.appliedTermsId())
                         && "CONDITIONAL".equals(p.status()) && Set.of("MOCK","CUSTOMER_CONFIRMED").contains(Objects.toString(p.sourceType(),""))
                         && p.evaluatedAt()!=null && !p.evaluatedAt().isAfter(scope.asOf())).toList();
-                if (progress.size()==1 && Objects.equals(progress.getFirst().recognizedCount(),bonus.thresholdCount()-1)
+                if ((bonus.minimumEligibleAmount()==null || money(bonus.minimumEligibleAmount())
+                        && principal>=bonus.minimumEligibleAmount())
+                        && progress.size()==1 && Objects.equals(progress.getFirst().recognizedCount(),bonus.thresholdCount()-1)
                         && data.savingsDeposits().stream().filter(d->Objects.equals(d.contractId(),s.id())
                                 && "COMPLETED".equals(d.status()) && "DEPOSIT".equals(d.transactionType())
                                 && "AUTO_TRANSFER".equals(d.transferMethod()) && d.reversalOfId()==null
