@@ -58,3 +58,30 @@ Java 21 JCA(ECDH, HKDF-SHA256, AES-128-GCM, ES256) 및 JDK HttpClient 사용. �
 
 - #140/#154 ↔ FE #82: API-34~37 제안, 429 PUSH_DEVICE_LIMIT_REACHED 처리, 기존 403 소유권 오류, 신규 알림 5분/TTL 60초 합의, 동일 ID 중복 표시 방지/ACK, 구독 해제 및 로그아웃·계정 전환 오류 처리.
 - DEV HTTPS 및 실제 기기 통합 이전에는 연동 완료로 표시하지 않는다. 12/08 촬영에는 이 PR을 포함하지 않고, 최종 기능 보고 시 일괄 전달한다.
+
+## 최초 푸시 활성화 설정 자동 생성 (#140)
+
+운영 담당자가 활성화를 승인한 뒤 **최초 1회만** Linux/POSIX 호스트에서 실행한다. Python 3 및 OpenSSL 명령이 필요하며 Gradle 의존성·DB 테이블·별도 서비스는 추가하지 않는다. 실제 운영 연락처는 승인된 주소를 사용한다.
+
+```bash
+install -d -m 700 "$HOME/.config/wlp-push"
+python3 scripts/init_push_config.py \
+  --output "$HOME/.config/wlp-push/.env.push" \
+  --subject 'mailto:ops@example.invalid' \
+  --activate
+```
+
+예시 연락처는 설명용이므로 실제 운영자 연락처로 바꾼다. 스크립트는 P-256 VAPID 공개·개인키, 별도의 32바이트 저장 암호화 키, 실행 시각(UTC ISO 8601)과 활성 플래그를 포함한 환경설정 6개를 **Git 외부 0700 디렉터리의 0600 파일**에만 생성한다. 출력에는 키/설정값이 없다. 기존 파일은 내용을 조회하지 않고 재사용하며 덮어쓰기·키 회전·기준시각 재설정을 수행하지 않는다. 준비/배포 시점 차이를 줄이기 위해 최초 활성화 직전에 실행한다. 기존 설정의 OFF→ON 재활성화나 키 회전은 구독·기존 암호문·기준시각에 영향을 주므로 별도 승인 절차를 따른다.
+
+루비님은 기존 승인된 WAS 런타임 비밀 주입 경로에 이 파일을 연결한다. 현재 Compose에서 env_file을 채택하는 경우 두 WAS의 해당 서비스에 **동일한 비밀 파일 내용**을 연결할 수 있다(운영 환경에 실제 경로/서비스명 확인 필요).
+
+```yaml
+services:
+  was:
+    env_file:
+      - /approved/private/path/.env.push
+```
+
+기존 동일 APP_PUSH_* 환경변수 선언이 있다면 Compose environment가 env_file보다 우선하므로 중복·빈값 override를 확인한다. 호스트의 일반 .env에 파일을 두는 것만으로 컨테이너 내부에 전달된다고 가정하지 않는다. 실제 런타임 파일·Compose·Jenkins 변경/배포는 이 스크립트가 수행하지 않는다. env_file 경로/파일은 Git·이미지·빌드 로그에 포함하지 않고, 기존 비밀 접근/백업 정책을 적용한다. 두 WAS에서 동일한 키를 사용하며 컨테이너 재생성 시 기존 설정을 유지한다. 키 원문을 보여주는 docker inspect / docker compose config / cat 명령 결과를 공유하지 않는다.
+
+최신 DB 스키마·HTTPS/egress·FE 준비 및 기존 승인 게이트 확인 후 기존 배포 경로로 WAS를 재생성한다. JWT로 GET /api/v1/push/config에서 enabled=true 및 공개키 응답만 확인하고 실제 PWA 수신을 검증한다. 기본 OFF 및 모든 설정 검증 규칙은 그대로이며 미설정 상태에서 기존 금융 기능과 DB 정책을 바꾸지 않는다. 이 변경은 앱 내부 알림과 시스템 푸시의 활성화 정책을 분리하지 않는다.
