@@ -15,11 +15,17 @@
 | #120/#121 | #127/#128 Gemini 공급자 기반 병합. 최종 승인 동일 SHA에서 실제 호출·성공률/시간/토큰/비용·전송 승인 증빙 필요. 내부망 LLM 실구축/규제 인증은 범위 외 |
 | #70/#161 | 승인 archive/DB/배포 digest/HTTPS·Android·실제 모델 및 D0~D9 인수는 미확인. CI PASS를 실환경 PASS로 확대 금지 |
 
+## 12/08 약관 계약 산출물 후속
+
+- BE 기준 [`2c3fd0e`](https://github.com/won-payday/backend/commit/2c3fd0eefc1bdea1d6285550796bffbed9706bde), #169 병합 및 [일반 push CI 성공](https://github.com/won-payday/backend/actions/runs/47880029486). #169 PR head [`df79e91`](https://github.com/won-payday/backend/commit/df79e915c4854b2622aa8e6610492db90a523e5c)의 [격리 PostgreSQL](https://github.com/won-payday/backend/actions/runs/47877623582/job/146833678626) 기존 동의 44/44 및 신규 약관 7/7 통과. 이전 기준선은 이력이다.
+- API-41/42/43 원문·서비스 동의/철회·현재 상태, API-02 문서 해시 및 신규 ON 409 TERMS_DOCUMENT_CHANGED 계약 반영. 로그인 후 열람·동의 확정. 신규 계약 기본 OFF, 문안·운영 승인 및 실제 FE/DEV 검증 별도. DB 스키마 변경 없음.
+- 정식 시연 공급자 목표는 OpenAI GPT, 현재 등록표 OpenAI 승인 없음. #120에서 별도 승인·실호출/운영 확인. Gemini 과거 검증 기록과 혼용 금지. #170은 동의 철회 후 알림 경계 후속 검증(미재현).
+
 ## 개발 산출물 계약
 
 | 산출물 | 현행 기준 |
 |---|---|
-| API | [OpenAPI](api/openapi.yaml) 및 [카탈로그](api/API_CATALOG.json) 39 operation(기관 전용 1 포함), 105 component schema/80 선별 모델. 숨김 운영자 경로 제외, API-06 폐기. 39/40은 문서 ID 제안 |
+| API | [OpenAPI](api/openapi.yaml) 및 [카탈로그](api/API_CATALOG.json) 42 operation(기관 전용 1 포함), 114 component schema/89 선별 모델. 숨김 운영자 경로 제외, API-06 폐기. 39~43은 문서 ID 제안 |
 | 인증 | [브라우저 인증](api/BROWSER_SESSION.md) #160: 같은 출처 HTTPS Cookie/Bearer, session/logout, 의도 헤더, 기존 기관 전용 인증. #162 강화는 별도. 실제 Springdoc 및 DEV 응답 대조 필요 |
 | 급여·설정 | [FE 가이드](api/FRONTEND_GUIDE.md) API-13 includeRecommendation 기본 false, 기존 급여 전용 opt-in, 잠정 20만원. API-38 저장값 조회, false/null/실패 구분. API-07 쓰기 유지 |
 | DB | [ERD](erd/v2.1/ERD.md), [사전](erd/v2.1/DATA_DICTIONARY.md), [모델](erd/v2.1/schema_model.json), [참고 SQL](erd/v2.1/schema.sql): 42개 테이블 / 666개 컬럼; 단일 FK 114개 + 복합 FK 12개, CHECK 231개, UNIQUE 54개, 명시적 인덱스 15개(일반 13, 부분 UNIQUE 2). 정식 설계 승인 및 공유 DEV 실측 미확인. 참고 DDL 직접 실행 금지 |
@@ -32,7 +38,7 @@
 
 팀 12/03 기획 본문, 단계별 기능 명세 및 API·아키텍처·DB·테스트 시트의 관련 범위를 확인했다. 최신 제공 ZIP/HTML 및 첨부 전체 재대조, 최종 팀 승인 원천은 별도 미확인. 내부 원본 링크는 GitHub에 게시하지 않는다.
 
-- API 명세: API-33~38 및 session/logout, 브라우저 인증, 급여 잔여/권장, 실제 구현과 승인/DEV 경계. 39/40 번호 합의 필요.
+- API 명세: API-33~38 및 session/logout, 브라우저 인증, 급여 잔여/권장, 실제 구현과 승인/DEV 경계. 39~43 번호 합의 필요. API-41~43 및 API-02/42 409 약관 계약·로그인 후 동의 추가; 팀 시트 최종 대조 별도.
 - DB 설계/명세: 기존 39/641 대신 현행 42/666. 미배분액/알림 3테이블/회사명 컬럼 및 제약 대조, 실제 DB 변경 승인 별도.
 - 아키텍처: HTTPS 동일 출처 Gateway, 승인 모델 설정, 실제 DEV/PRD와 목표 분리. 인프라 담당 확인.
 - 테스트: 기존 성공 이력/고정 TC 번호 보존, 최신 독립 fixture 및 CI 링크 추가. 실제 실행 미완료는 미실행 유지.

@@ -5,7 +5,7 @@
 | API ID | 호출 | 주요 테이블/저장 범위 |
 | --- | --- | --- |
 | API-01 | GET `/api/v1/entry` | `users`, `payday_setting`, `finance_connection` |
-| API-02 | POST `/api/v1/consents` | `finance_connection` |
+| API-02 | POST `/api/v1/consents` | `finance_connection`, `finance_access_request` |
 | API-03 | POST `/api/v1/syncs` | `finance_connection`, `finance_sync`, `bank_account`, `card`, `securities_account` |
 | API-04 | GET `/api/v1/syncs/{syncId}` | `finance_sync` |
 | API-05 | GET `/api/v1/assets` | `bank_account`, `savings_contract`, `securities_account`, `securities_holding`, `product_score_evidence`, `loan`, `payday_setting`, `bank_transaction`, `transaction_match` (추천 조회 전용) |
@@ -68,3 +68,13 @@ API-32의 의견 상태/발언/후보는 기존 analysis_session의 현재 자�
 | API-37 | POST `/api/v1/notifications/heartbeat` | `payday_notification`, `payday_setting`, `push_device`, `push_client`, `push_delivery` |
 
 - API-38 GET `/api/v1/settings/payroll`: payday_setting(인증 고객 소유 행, 표시 회사명 포함), bank_account(소유 계좌 참조). 금융 원천/설정 완료 상태를 요구하지 않으며 쓰기 없음. API-07 PUT은 기존 검증 유지, 표시 회사명 추가 저장.
+
+## #169 약관 계약 대응 (API 번호 제안)
+
+| API | 경로 | 저장 구조 |
+| --- | --- | --- |
+| API-41 | GET `/api/v1/consents/documents` | 서버 원문 카탈로그(공통 문서, DB 신규 테이블 없음) |
+| API-42 | POST `/api/v1/consents/service-terms` | `finance_access_request`의 CONSENT / SERVICE_TERMS 원문 스냅샷·접수 증빙; 실제 금융기관 아님 |
+| API-43 | GET `/api/v1/consents/status` | `finance_access_request`, `finance_connection` 현재 효력 조회 |
+
+기존 API-02 신규 ON의 기관별 동의 증빙 원문·해시 역시 `finance_access_request`에 저장한다. 스키마 변경 없음. [약관 계약](TERMS_CONTRACT.md) 참조.
