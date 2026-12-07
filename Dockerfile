@@ -5,6 +5,7 @@ WORKDIR /app
 COPY gradlew build.gradle settings.gradle ./
 COPY gradle ./gradle
 COPY src ./src
+COPY docs/erd/v2.1/schema.sql ./docs/erd/v2.1/schema.sql
 
 RUN chmod +x gradlew \
     && ./gradlew --no-daemon test bootJar

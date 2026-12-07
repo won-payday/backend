@@ -18,6 +18,10 @@ configurations {
     compileOnly {
         extendsFrom annotationProcessor
     }
+    mockitoAgent {
+        canBeConsumed = false
+        transitive = false
+    }
 }
 
 repositories {
@@ -64,8 +68,22 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    mockitoAgent 'org.mockito:mockito-core'
+}
+
+abstract class MockitoAgentArgumentProvider implements CommandLineArgumentProvider {
+    @Classpath
+    abstract ConfigurableFileCollection getAgentClasspath()
+
+    @Override
+    Iterable<String> asArguments() {
+        return ['-javaagent:' + agentClasspath.singleFile.absolutePath]
+    }
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+    def agent = objects.newInstance(MockitoAgentArgumentProvider)
+    agent.agentClasspath.from(configurations.mockitoAgent)
+    jvmArgumentProviders.add(agent)
 }
