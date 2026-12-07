@@ -113,7 +113,7 @@ class HibernateSchemaCreationTest {
             }
         }
         assertEquals(42, tableNames.size());
-        assertEquals(664, keys.size());
+        assertEquals(665, keys.size());
         assertEquals(keys, actual.keySet());
         assertEquals(7, defaults);
         // PK와 단일 FK 매핑은 실제 생성 결과로도 점검한다.
@@ -131,7 +131,7 @@ class HibernateSchemaCreationTest {
 
     private void assertChecksAndUniques(String ddl) {
         var checks = ErdConstraintContract.checks(ddl);
-        assertEquals(230, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(231, checks.values().stream().mapToInt(List::size).sum());
         assertEquals(41, checks.size());
 
         // PostgreSQL 자체 파서로 참고 조건을 정규화한다. public 테이블은 변경하지 않는다.
@@ -190,6 +190,6 @@ class HibernateSchemaCreationTest {
         assertEquals(54, uniqueRows.size(), "실제 UNIQUE 제약 개수");
         assertEquals(expectedUniques, actualUniques, "실제 UNIQUE 대상 컬럼");
         System.out.printf("ERD CHECK: %d conditions in %d named CHECK constraints (total PostgreSQL CHECK: %d); UNIQUE: %d%n",
-                230, namedChecks.size(), actualChecks.size(), uniqueRows.size());
+                224, namedChecks.size(), actualChecks.size(), uniqueRows.size());
     }
 }

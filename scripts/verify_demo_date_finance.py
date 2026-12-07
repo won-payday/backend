@@ -38,6 +38,24 @@ def single(sql):
 
 assert single("SELECT current_database(), current_setting('server_version_num')::int / 10000") == ["payday_seed_review", "17"]
 today = dt.date.fromisoformat(DAY)
+# Separate persisted-ledger arithmetic; do not use Java output or the generated report as the oracle.
+salary = single("""
+SELECT t.amount,t.trans_at,a.balance,a.withdrawable_amount
+FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+WHERE a.source_account_key='P01-B001' AND t.category='SALARY' AND t.direction='IN'
+ORDER BY t.trans_date DESC,t.trans_at DESC LIMIT 1
+""")
+after = query("""
+SELECT t.direction,t.amount,t.category FROM bank_transaction t
+JOIN bank_account a ON a.id=t.account_id
+WHERE a.source_account_key='P01-B001' AND t.trans_at>(
+    SELECT max(s.trans_at) FROM bank_transaction s WHERE s.account_id=a.id AND s.category='SALARY' AND s.direction='IN')
+ORDER BY t.trans_at
+""")
+assert after == ["IN|100000|OTHER_INCOME","OUT|100000|VARIABLE_EXCLUDED"]
+assert Decimal(salary[0]) == 3200000
+assert min(Decimal(salary[0])-100000,Decimal(salary[2]),Decimal(salary[3])) == 3100000
+assert 3100000-1250000-500000-300000 == 1050000
 loan = single("""
 SELECT l.fee_rate_reference_date,l.next_exemption_date,l.prepayment_fee_rate,l.interest_rate,
        q.principal_amount,q.prepayment_fee_amount,q.total_debit_amount,q.execution_date

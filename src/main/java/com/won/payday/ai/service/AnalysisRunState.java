@@ -32,7 +32,14 @@ record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> creat
                 aliases,published,meeting,questions,selection,next);
     }
 
-    record Input(String salaryId, long unallocatedKrw) {}
+    record Input(String salaryId, long unallocatedKrw, String principalPolicy) {
+        Input(String salaryId, long unallocatedKrw) {
+            this(salaryId, unallocatedKrw, com.won.payday.payday.service.SalaryPrincipalService.POLICY_VERSION);
+        }
+        boolean currentPolicy() {
+            return com.won.payday.payday.service.SalaryPrincipalService.POLICY_VERSION.equals(principalPolicy);
+        }
+    }
     record Receipt(String fingerprint, long revision) {}
 
     static AnalysisRunState draft(Input input, AnalysisRunState previous) {

@@ -1,0 +1,190 @@
+{
+  "version": "2026-12-07-salary-remaining-v1",
+  "source": "팀 확정 #152 급여 우선 차감 정책; 원본 합성 Seed의 실제 은행 거래와 기존 독립 예정 금액을 직접 산술 대조",
+  "neverSendToLlm": true,
+  "scope": "현재 합성 원천의 신규 원금 한도 및 산술 검산. 원본 2026-12-03 fixture 보존. 실제 API/GPT/최종 수정 P02~P05 검증은 별도.",
+  "policy": {
+    "existingOpeningBalanceIncluded": false,
+    "unselectedSalaryIncluded": false,
+    "otherInflowsIncluded": false,
+    "mandatorySavings": true,
+    "mandatoryScheduledSecurities": true,
+    "principalPolicy": "salary-remaining-first-debit-v1",
+    "salaryFirstDebit": true,
+    "verifiedRefundRestoreLimitedToAttributedDebit": true
+  },
+  "personas": [
+    {
+      "id": "P01",
+      "salary": 3200000,
+      "opening": 250000,
+      "living": 1250000,
+      "debt": 500000,
+      "saving": 300000,
+      "securities": 0,
+      "mandatory": 2050000,
+      "selected": 3100000,
+      "discretionary": 1050000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL",
+      "alreadySpentSalary": 100000,
+      "excludedOtherIncome": 100000,
+      "heldSalary": 3100000,
+      "selectableMax": 3100000
+    },
+    {
+      "id": "P02",
+      "salary": 2800000,
+      "opening": 4700000,
+      "living": 1000000,
+      "debt": 0,
+      "saving": 0,
+      "securities": 0,
+      "mandatory": 1000000,
+      "selected": 2800000,
+      "discretionary": 1800000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL",
+      "alreadySpentSalary": 0,
+      "excludedOtherIncome": 0,
+      "heldSalary": 2800000,
+      "selectableMax": 2800000
+    },
+    {
+      "id": "P03",
+      "salary": 2600000,
+      "opening": 300000,
+      "living": 1400000,
+      "debt": 700000,
+      "saving": 0,
+      "securities": 0,
+      "mandatory": 2100000,
+      "selected": 2600000,
+      "discretionary": 500000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL",
+      "alreadySpentSalary": 0,
+      "excludedOtherIncome": 0,
+      "heldSalary": 2600000,
+      "selectableMax": 2600000
+    },
+    {
+      "id": "P04",
+      "salary": 2600000,
+      "opening": 3700000,
+      "living": 1100000,
+      "debt": 0,
+      "saving": 300000,
+      "securities": 0,
+      "mandatory": 1400000,
+      "selected": 2600000,
+      "discretionary": 1200000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL",
+      "alreadySpentSalary": 0,
+      "excludedOtherIncome": 0,
+      "heldSalary": 2600000,
+      "selectableMax": 2600000
+    },
+    {
+      "id": "P05",
+      "salary": 3000000,
+      "opening": 5800000,
+      "living": 1200000,
+      "debt": 0,
+      "saving": 0,
+      "securities": 0,
+      "mandatory": 1200000,
+      "selected": 3000000,
+      "discretionary": 1800000,
+      "shortfall": 0,
+      "status": "CONDITIONAL_NORMAL",
+      "alreadySpentSalary": 0,
+      "excludedOtherIncome": 0,
+      "heldSalary": 3000000,
+      "selectableMax": 3000000
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "P01-PARTIAL",
+      "selected": 3000000,
+      "mandatory": 2050000,
+      "excludedUnselectedSalary": 100000,
+      "excludedOpening": 250000,
+      "excludedMaturity": 1000000,
+      "expectedDiscretionary": 950000,
+      "expectedShortfall": 0,
+      "alreadySpentSalary": 100000
+    },
+    {
+      "id": "P01-EXACT",
+      "selected": 2050000,
+      "mandatory": 2050000,
+      "expectedDiscretionary": 0,
+      "expectedShortfall": 0
+    },
+    {
+      "id": "P01-SHORT-ONE",
+      "selected": 2049999,
+      "mandatory": 2050000,
+      "expectedDiscretionary": 0,
+      "expectedShortfall": 1
+    }
+  ],
+  "candidates": {
+    "note": "신규 310만원 기준 산술 예시. 약정/견적/실행 가능성은 별도 검증. 이전 후보의 310만원 초과를 차단.",
+    "old": [
+      {
+        "id": "A",
+        "total": 3250000,
+        "over": 150000
+      },
+      {
+        "id": "B",
+        "total": 3254909,
+        "over": 154909
+      }
+    ],
+    "arithmeticExamples": [
+      {
+        "id": "A",
+        "mandatory": 2050000,
+        "extraLoanDebit": 1000000,
+        "additionalSaving": 0,
+        "investmentOrCash": 50000,
+        "total": 3100000,
+        "quote": "Q002"
+      },
+      {
+        "id": "B",
+        "mandatory": 2050000,
+        "extraLoanDebit": 1004909,
+        "additionalSaving": 0,
+        "investmentOrCash": 45091,
+        "total": 3100000,
+        "quote": "Q001"
+      },
+      {
+        "id": "C",
+        "mandatory": 2050000,
+        "extraLoanDebit": 0,
+        "additionalSaving": 200000,
+        "investmentOrCash": 850000,
+        "total": 3100000,
+        "quote": null
+      }
+    ]
+  },
+  "executionStatus": "NOT_RUN",
+  "exceptionCases": {
+    "referenceCommit": "1e5a840fe30753a7ab17f2533c5fbf146e05e230",
+    "P03": {
+      "selected": 2000000,
+      "mandatory": 2100000,
+      "shortfall": 100000
+    },
+    "P04": "NOT_CONNECTED",
+    "P05": "LOOKUP_INCOMPLETE"
+  }
+}

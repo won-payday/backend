@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 664개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 665개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -1224,6 +1224,7 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 | `applied_session_id` | `UUID` | N | — | — | 마지막 적용의 세션 ID. 삭제된 세션에 대한 FK 없음; 중복 적용 식별에만 사용. |
 | `apply_request_fingerprint` | `VARCHAR(64)` | N | — | — | 동일 적용 요청 확인용 정규화 요청 SHA-256. 원문 비밀정보 미저장. |
 | `applied_source_as_of` | `TIMESTAMPTZ` | Y | — | — | 적용 검산의 금융 원천 기준시각. 서버 applied_at과 분리하며 기존 미확인 계획은 NULL. |
+| `unallocated_amount` | `BIGINT` | Y | — | — | 신규 정책 최종 적용 당시 검증된 미배분 급여 스냅샷. 기존 계획 NULL은 당시 입금액-원금 의미 유지. 0은 전액 배분. |
 
 **제약조건**
 - `UNIQUE (deposit_txn_id)`
@@ -1239,6 +1240,7 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 - `CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at)`
 - `UNIQUE (applied_session_id)`
 - `CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$')`
+- `CHECK (unallocated_amount IS NULL OR (unallocated_amount >= 0 AND unallocated_amount <= deposit_amount - principal_amount))`
 
 ### `allocation_item` · P0
 

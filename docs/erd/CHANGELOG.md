@@ -65,3 +65,5 @@
 ## 2026-12-07 #140 PWA 알림 검토 후보
 
 기존 39/641 → 42/664. `push_device`, `push_client`, `push_delivery` 신규, 기존 테이블·금융 산식·Seed 값 수정 없음. 초기 신규 테이블 0행. [추가 DDL 검토안](changes/20261207_pwa_push_additive_review.sql), [연동 및 검증 계획](../api/PUSH_IMPLEMENTATION.md). 승인·DEV 적용·실제 기기 검증 별도.
+
+- #154 정합화: #153이 develop 41e4e1c에 머지되어 39/642가 기준선이다. 이전 #154 후보 42/664는 이력으로 보존하고 현재는 42/665, CHECK 231조건(객체 41개), UNIQUE 54개, 단일 FK 114개·복합 FK 12개, 일반 인덱스 13개·부분 UNIQUE INDEX 2개. #153 금융 값과 독립 검산 및 기존 계획의 NULL 의미 보존. 실제 운영 적용 아님.

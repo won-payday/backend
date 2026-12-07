@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 42개 테이블 · 664개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 42개 테이블 · 665개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
 
 [실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
@@ -945,6 +945,7 @@ erDiagram
         UUID applied_session_id
         VARCHAR_64_ apply_request_fingerprint
         TIMESTAMPTZ applied_source_as_of
+        BIGINT unallocated_amount
     }
     allocation_item {
         BIGINT id PK

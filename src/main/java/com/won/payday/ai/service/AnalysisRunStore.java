@@ -121,9 +121,12 @@ public class AnalysisRunStore {
         } else {
             state = currentState(owner, session, now);
             var receipt = checkedReceipt(state.createReceipts().get(key), fingerprint, session.getDataVersion());
-            if (receipt != null && !state.setupInvalidated()) return new Created(session(session, state), false);
-            if (activeWork(session, now)) throw error(ErrorCode.RUN_ALREADY_RUNNING);
-            if (state.input() == null || state.setupInvalidated()
+            // 구 원금 정책의 작업/후보는 재사용하지 않는다. 같은 금액이어도 새 분석이 필요하다.
+            boolean oldPolicy = state.input() == null || !state.input().currentPolicy();
+            if (receipt != null && !state.setupInvalidated() && input.equals(state.input()))
+                return new Created(session(session, state), false);
+            if (activeWork(session, now) && !oldPolicy) throw error(ErrorCode.RUN_ALREADY_RUNNING);
+            if (state.input() == null || state.setupInvalidated() || !input.equals(state.input())
                     || session.getPrincipalAmount() != principal.selectedKrw()) {
                 session.setPrincipalAmount(principal.selectedKrw());
                 session.setDataVersion(Math.incrementExact(state.revision(session.getDataVersion())));
@@ -832,6 +835,7 @@ public class AnalysisRunStore {
 
     private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
         var state = read(session);
+        if (state.input() == null || !state.input().currentPolicy()) return state.invalidated();
         if (!freshQuotes(session, state.aliases(), time)) return state.invalidated();
         // 이전 고정 9턴 세션은 새 계약의 READY 또는 부분 발표로 재사용하지 않는다.
         if (state.meeting()!=null && (state.meeting().history().size()>AnalysisWorkflow.OPENING_COUNT
@@ -960,7 +964,7 @@ public class AnalysisRunStore {
     private static boolean currentWorker(AnalysisSession session, Lease lease, OffsetDateTime now) {
         return session != null && session.getStatus() == AnalysisSessionStatus.RUNNING && session.getExpiresAt().isAfter(now)
                 && activeWork(session, now) && Objects.equals(session.getWorkToken(), lease.token()) && session.getDataVersion() == lease.revision()
-                && session.getLockVersion() == lease.lockVersion();
+                && session.getLockVersion() == lease.lockVersion() && currentPrincipalPolicy(session);
     }
 
     // 수정 접수 이후 의견 JSON의 독립 갱신으로 JPA lock_version은 바뀔 수 있다.
@@ -969,7 +973,12 @@ public class AnalysisRunStore {
     private static boolean currentRevisionWorker(AnalysisSession session, Lease lease, OffsetDateTime now) {
         return session != null && session.getStatus() == AnalysisSessionStatus.RUNNING && session.getExpiresAt().isAfter(now)
                 && activeWork(session, now) && Objects.equals(session.getWorkToken(), lease.token())
-                && session.getDataVersion() == lease.revision();
+                && session.getDataVersion() == lease.revision() && currentPrincipalPolicy(session);
+    }
+
+    private static boolean currentPrincipalPolicy(AnalysisSession session) {
+        var input = read(session).input();
+        return input != null && input.currentPolicy();
     }
 
     private static void clearLease(AnalysisSession session) {

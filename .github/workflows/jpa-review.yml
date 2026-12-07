@@ -155,6 +155,39 @@ jobs:
           SQL
           psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261206_apply_keep.sql
           psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261206_apply_keep.sql
+      - name: '#152 기존 스키마의 미배분액 스냅샷 추가 및 재실행 검증'
+        run: |
+          set -euo pipefail
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          psql -X -w -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.allocation_plan DROP CONSTRAINT ck_allocation_plan_erd_v21;
+          ALTER TABLE public.allocation_plan DROP COLUMN unallocated_amount;
+          ALTER TABLE public.allocation_plan ADD CONSTRAINT ck_allocation_plan_erd_v21 CHECK ((deposit_amount > 0 AND principal_amount > 0 AND principal_amount <= deposit_amount) AND (next_payday > this_payday) AND (lock_version >= 0) AND (status IN ('READY_FOR_CONFIRMATION','CONFIRMED','PARTIALLY_EXECUTED','COMPLETED','CANCELLED')) AND (status NOT IN ('CONFIRMED','PARTIALLY_EXECUTED','COMPLETED') OR confirmed_at IS NOT NULL) AND (status <> 'READY_FOR_CONFIRMATION' OR confirmed_at IS NULL) AND (plan_version > 0 AND applied_data_version > 0) AND (selected_role IN ('pudding','wibee','dooji')) AND (applied_at >= selected_at) AND (confirmed_at IS NULL OR confirmed_at >= applied_at) AND (apply_request_fingerprint ~ '^[0-9a-f]{64}$'));
+          SQL
+          psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261207_plan_unallocated.sql
+          psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261207_plan_unallocated.sql
+      - name: '#140 #153 선행 스키마에서 PWA 추가 DDL 검증 (빈 격리 CI 전용)'
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT (SELECT count(*) FROM push_device)+(SELECT count(*) FROM push_client)+(SELECT count(*) FROM push_delivery)+(SELECT count(*) FROM allocation_plan)')" = 0
+          # CI에서만 새 알림 테이블을 제거하여 #153 직후 39/642 스키마를 재현한다. CASCADE 금지.
+          psql -X -w -v ON_ERROR_STOP=1 -c 'DROP TABLE public.push_delivery, public.push_client, public.push_device'
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public'")" = 642
+          db_oid="$(psql -X -w -Atc 'SELECT oid::text FROM pg_database WHERE datname=current_database()')"
+          sys_id="$(psql -X -w -Atc 'SELECT system_identifier::text FROM pg_control_system()')"
+          ddl=docs/erd/changes/20261207_pwa_push_additive_review.sql
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=wrong_db -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"; then
+            echo 'Wrong target unexpectedly accepted'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public'")" = 642
+          psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public'")" = 665
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"; then
+            echo 'Already migrated schema unexpectedly accepted'; exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action inspect
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
           set -euo pipefail

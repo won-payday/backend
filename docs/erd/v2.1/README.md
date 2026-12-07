@@ -1,8 +1,8 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-07 develop e274b9b 검토 기준: 39개 테이블 / 641개 컬럼. #89/#93/#96/#114 머지 구조. 기존 목적성 확보금 2종 제거. 날짜별 격리 CI 및 12/07 로컬 복원·검산 통과, 실제 DEV·모델·FE 통합은 별도. [#70 운영 가이드](dev-apply/README.md).
+> 2026-12-07 develop 41e4e1c (#153 머지) 검토 기준: 39개 테이블 / 642개 컬럼. #89/#93/#96/#114 머지 구조. 기존 목적성 확보금 2종 제거. 날짜별 격리 CI 및 12/07 로컬 복원·검산 통과, 실제 DEV·모델·FE 통합은 별도. [#70 운영 가이드](dev-apply/README.md).
 
-> #140 작업 브랜치 후보: 42개 테이블 / 664개 컬럼, 단일 FK 114개(기존 복합 FK 12개 유지), CHECK 조건 230개, UNIQUE 54개. 기존 39개 테이블 및 금융 Seed 551행 유지. 알림 전용 신규 테이블은 모두 초기 0행. DEV 적용·통합 승인 전 미머지. [PWA 연동](../../api/PUSH_IMPLEMENTATION.md).
+> #154 통합 후보: 42개 테이블 / 665개 컬럼, 단일 FK 114개·복합 FK 12개, CHECK 231조건(통합 객체 41개), UNIQUE 54개, 일반 인덱스 13개·부분 UNIQUE INDEX 2개. #153의 미배분액 컬럼과 CHECK 및 기존 금융 Seed 551행 유지. 신규 알림 테이블 초기 0행. 실제 DEV 적용·통합 전 미머지. [PWA 연동](../../api/PUSH_IMPLEMENTATION.md).
 
 ## 기준 및 파일
 
@@ -50,3 +50,11 @@
 
 ### #91 최종 적용 변경 (#114 머지, 2026-12-06)
 39개 테이블 / 641개 컬럼. allocation_plan.applied_source_as_of nullable TIMESTAMPTZ 1개 추가, 기존 allocation_item CHECK 한 조건만 확장(개수 유지). 기존 Seed/독립 금융 기대값 그대로. 기관 예정 납부/적금/증권 이체는 해당 계획 현금흐름 ID와 날짜를 연결하여 KEEP으로 저장한다. 직접 실행은 WAIT/NOW, 추가 상환 KEEP 금지. 기존 행의 기준시각을 추정하여 채우지 않는다. 실제 변경 SQL·승인·검증은 [DB 절차](DB_REVIEW_WORKFLOW.md) 참조.
+
+## #152 (2026-12-07) 추가 변경 검토
+
+39개 테이블 / 642개 컬럼 / CHECK 225조건. `allocation_plan.unallocated_amount` nullable BIGINT 추가; 신규 확정 당시 검증된 미배분액을 기록한다. 기존 NULL은 역사적 응답 유지. 원본 급여·거래·기존 계획 변경 없음. 최신 CI 및 #70 승인 전 실제 적용 금지.
+
+### #154 PWA 추가 후보 (12/07, #153 머지 후)
+
+현재 검토 후보 42/665. #153의 `allocation_plan.unallocated_amount`와 정확한 CHECK 보존. 기존 39/642 스키마에 알림 테이블 3개만 추가하는 [DDL](../changes/20261207_pwa_push_additive_review.sql)과 실제 격리 CI 검증 추가. 기존 39/641 또는 잘못된 #153 CHECK는 적용 대상이 아니다. #70 승인·백업/복원·실기기 검증 전 DEV 미변경.
