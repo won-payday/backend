@@ -57,3 +57,12 @@
 실제 Entity/Repository, DDL, 서비스 트랜잭션은 #65 및 후속 작업 범위. 이번 PR은 API 대응 문서만 수정한다.
 
 API-32의 의견 상태/발언/후보는 기존 analysis_session의 현재 자료 버전 내 임시 데이터로 저장한다. 새 DB 테이블은 추가하지 않는다. 기존 목적성 확보금 테이블 2종은 제거된 상태로 참조하지 않는다.
+
+## #140 PWA 알림 후보 (실제 운영 미검증)
+
+| API ID | 호출 | 주요 테이블 |
+|---|---|---|
+| API-34 | GET `/api/v1/push/config` | 런타임 설정만 조회 |
+| API-35 | PUT `/api/v1/push/subscriptions` | `push_device`, `payday_setting` |
+| API-36 | DELETE `/api/v1/push/subscriptions/{deviceId}` | `push_device`, `push_client` |
+| API-37 | POST `/api/v1/notifications/heartbeat` | `payday_notification`, `payday_setting`, `push_device`, `push_client`, `push_delivery` |

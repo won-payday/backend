@@ -27,8 +27,8 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 총 32개 operation). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (68개 모델 항목) |
+| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 기준 32개 operation; #140 후보 4개 추가(36개)). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (#140 후보 포함 75개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -156,3 +156,5 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 
 - POST `/api/v1/auth/signup` — 공개 가입 경로, 기존 `LoginData` 성공 응답 재사용. 요청 `loginId/password/name`, 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE, 429 SIGNUP_LIMIT_REACHED 또는 SIGNUP_RATE_LIMIT, 503 PAYDAY_TEMPORARILY_UNAVAILABLE. API 번호/계약은 FE 합의 대기.
 - 기본 OFF, 수정 P02~P05 및 당일 템플릿 승인 전 503. 현재 번들은 과거 검토용이며 배포 활성화 금지. P01/PAYDAY와 기존 API 유지. [구현·검증 가이드](SIGNUP_IMPLEMENTATION.md).
+
+- #140: [PWA 급여 입금 알림 계약 및 운영 검증](PUSH_IMPLEMENTATION.md) — FE #82 기준 API-34~37 제안. 기존 API-12 및 자동 급여 배너와 분리. 기본 OFF, 실제 통합 전 머지 금지.

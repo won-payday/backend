@@ -44,6 +44,9 @@
     },
     {
       "name": "Internal"
+    },
+    {
+      "name": "Push"
     }
   ],
   "paths": {
@@ -6057,6 +6060,213 @@
         "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
         "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
       }
+    },
+    "/push/config": {
+      "get": {
+        "tags": [
+          "Push"
+        ],
+        "operationId": "getPushConfig",
+        "summary": "VAPID 공개키 및 활성 상태 조회",
+        "description": "기존 JWT 필요. 환경 설정 및 명시 활성화 기준시각이 없으면 enabled=false, vapidPublicKey=null.",
+        "x-api-id": "API-34",
+        "x-feature-id": "F10 (추가 제안)",
+        "x-priority": "P2",
+        "x-erd-tables": [],
+        "x-business-errors": [],
+        "responses": {
+          "200": {
+            "description": "정상 응답 (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+      }
+    },
+    "/push/subscriptions": {
+      "put": {
+        "tags": [
+          "Push"
+        ],
+        "operationId": "subscribePushDevice",
+        "summary": "기기 구독 등록·갱신",
+        "description": "본인 기기만 등록. 공급자 HTTPS 주소·키 검증, 저장 암호화, 동일 주소의 다른 기기/고객 인수 금지. 기능 OFF/알림 미동의/이미 만료된 구독은 success=false.",
+        "x-api-id": "API-35",
+        "x-feature-id": "F10 (추가 제안)",
+        "x-priority": "P2",
+        "x-erd-tables": [
+          "push_device",
+          "payday_setting"
+        ],
+        "x-business-errors": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답 (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushMutationResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+      }
+    },
+    "/push/subscriptions/{deviceId}": {
+      "delete": {
+        "tags": [
+          "Push"
+        ],
+        "operationId": "unsubscribePushDevice",
+        "summary": "기기 시스템 푸시 구독 해제",
+        "description": "JWT 본인의 구독 비밀만 해제. 없는/타 고객 기기는 멱등 성공으로 동일 응답하되 변경하지 않는다. 앱 내부 알림 동의와 기존 금융 상태는 유지.",
+        "x-api-id": "API-36",
+        "x-feature-id": "F10 (추가 제안)",
+        "x-priority": "P2",
+        "x-erd-tables": [
+          "push_device",
+          "push_client"
+        ],
+        "x-business-errors": [],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답 (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushMutationResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+      }
+    },
+    "/notifications/heartbeat": {
+      "post": {
+        "tags": [
+          "Push"
+        ],
+        "operationId": "pushHeartbeat",
+        "summary": "기기 활성·알림 확인 및 신규 알림 조회",
+        "description": "동일 clientId의 역순/동일 sequence는 활성 상태를 변경하지 않는다. 15초 초과 비활성. 새 급여의 미확인 앱 알림 최대 1개. OFF면 빈 배열. ID는 기기별 공개 UUID.",
+        "x-api-id": "API-37",
+        "x-feature-id": "F10 (추가 제안)",
+        "x-priority": "P2",
+        "x-erd-tables": [
+          "payday_notification",
+          "payday_setting",
+          "push_device",
+          "push_client",
+          "push_delivery"
+        ],
+        "x-business-errors": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushHeartbeatInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답 (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushHeartbeatResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+      }
     }
   },
   "components": {
@@ -11129,6 +11339,228 @@
           "loginId",
           "password",
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "PushConfig": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "vapidPublicKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "65바이트 P-256 공개키의 base64url. OFF이면 null."
+          }
+        },
+        "required": [
+          "enabled",
+          "vapidPublicKey"
+        ],
+        "additionalProperties": false
+      },
+      "PushSubscriptionInput": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "minLength": 1,
+            "maxLength": 2048,
+            "writeOnly": true
+          },
+          "expirationTime": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 253402300799999
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "writeOnly": true
+              },
+              "auth": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "writeOnly": true
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "deviceId",
+          "endpoint",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "PushHeartbeatInput": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "acknowledgedNotificationIds": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "deviceId",
+          "clientId",
+          "sequence",
+          "active",
+          "acknowledgedNotificationIds"
+        ],
+        "additionalProperties": false
+      },
+      "PushSalaryNotification": {
+        "type": "object",
+        "properties": {
+          "notificationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "SALARY_DEPOSIT"
+          }
+        },
+        "required": [
+          "notificationId",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "PushHeartbeatResult": {
+        "type": "object",
+        "properties": {
+          "notificationsEnabled": {
+            "type": "boolean"
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "notifications": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PushSalaryNotification"
+            }
+          }
+        },
+        "required": [
+          "notificationsEnabled",
+          "subscribed",
+          "notifications"
+        ],
+        "additionalProperties": false
+      },
+      "PushMutationResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "additionalProperties": false
+      },
+      "PushConfigResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushConfig"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "PushHeartbeatResultResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushHeartbeatResult"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "PushMutationResultResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/PushMutationResult"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
         ],
         "additionalProperties": false
       }
