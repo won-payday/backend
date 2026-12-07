@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.3.0-review",
-    "description": "API v0.3.0-review · 12/04 확정 정책과 작업 시점의 구현·PR·CI·DEV 상태를 구분한다. #112(761bd51) API-19/20 선택·수정 비교 머지, #90 작업 브랜치 API-32 및 API-16 opinions 통합. API-06 폐기, API-12 기관 서버 전용. 최초 분석 모델 필수, 수정/의견 검산 기반 선택적 모델. 실제 모델 활성화·DEV 검증·독립 검산 별도. 적용/취소/승인/실행 및 적용 후 집계·상세 조회의 후속 검증은 관련 PR 확인. API-07 직전 영업일 고정·생략 허용, API-28 대문자 영문·숫자 전용, API-05 만기 조회는 양수 지급액·확정 지급일만 제공. 정책 원문: docs/api/DECISIONS.md."
+    "description": "v0.3.0-review · 12/07 develop 계약 및 #160 브라우저 인증 반영. #150 미병합 후보 제외. API-06 폐기, API-12 기관 전용, 숨김 운영자 경로 제외. API-39/40은 구현된 세션/로그아웃의 문서 번호 제안. 실제 DEV/최종 모델 검증 별도. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다."
   },
   "servers": [
     {
@@ -18,6 +18,9 @@
   "security": [
     {
       "bearerAuth": []
+    },
+    {
+      "browserSession": []
     }
   ],
   "tags": [
@@ -3388,7 +3391,7 @@
           }
         },
         "x-contract-status": "TARGET_WITH_PARTIAL_QUESTION_SUPPORT",
-        "x-implementation-status": "PARTIAL_WORK_BRANCH"
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/runs/{runId}/candidates": {
@@ -4603,7 +4606,7 @@
         ],
         "operationId": "login",
         "summary": "모의 고객 ID·비밀번호 로그인",
-        "description": "ID(loginId)와 비밀번호로 로그인한다. 대문자 영문·숫자 1~10자(소문자·공백·이메일 불허). 형식 오류 400, 서버 자동 대문자 변환 없음. 유효 형식의 미등록 ID·비밀번호 오류·비활성 계정은 동일 401. #15 코드 및 신규 DB CHECK 반영, DEV 배포·계정 활성화는 별도. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증/JWT 계약 유지. 시연 계정 활성화는 #70 승인 후 수행. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
+        "description": "ID(loginId)와 비밀번호로 로그인한다. 대문자 영문·숫자 1~10자(소문자·공백·이메일 불허). 형식 오류 400, 서버 자동 대문자 변환 없음. 유효 형식의 미등록 ID·비밀번호 오류·비활성 계정은 동일 401. #15 코드 및 신규 DB CHECK 반영, DEV 배포·계정 활성화는 별도. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증/JWT 계약 유지. 시연 계정 활성화는 #70 승인 후 수행. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
         "x-api-id": "API-28",
         "x-feature-id": "F01",
         "x-priority": "P0",
@@ -4648,6 +4651,21 @@
                     }
                   },
                   "error": null
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "브라우저 인증 선택 시 세션 쿠키 설정. 실제 값을 기록하지 않는다.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -4699,7 +4717,19 @@
           }
         },
         "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
-        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "브라우저 인증 선택. 생략 시 기존 Bearer. 제공된 Sec-Fetch-Site는 same-origin이어야 한다."
+          }
+        ]
       }
     },
     "/plans/{planId}/items/{itemId}/execution-check": {
@@ -6031,7 +6061,7 @@
           }
         },
         "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
-        "x-implementation-status": "PARTIAL_WORK_BRANCH"
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/auth/signup": {
@@ -6041,7 +6071,7 @@
         ],
         "operationId": "signup",
         "summary": "합성 금융 체험 회원가입",
-        "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.",
+        "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
         "x-api-id": "API-33",
         "x-feature-id": "F01 (추가 제안)",
         "x-priority": "P1",
@@ -6093,10 +6123,28 @@
                   "error": null
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "브라우저 인증 선택 시 세션 쿠키 설정. 실제 값을 기록하지 않는다.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
           },
           "409": {
             "description": "중복 또는 예약 아이디",
@@ -6156,7 +6204,19 @@
           }
         },
         "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
-        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA",
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "브라우저 인증 선택. 생략 시 기존 Bearer. 제공된 Sec-Fetch-Site는 same-origin이어야 한다."
+          }
+        ]
       }
     },
     "/push/config": {
@@ -6405,6 +6465,123 @@
         "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
         "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
       }
+    },
+    "/auth/session": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "getBrowserSession",
+        "summary": "현재 고객 인증 확인",
+        "description": "현재 인증된 고객의 userId만 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
+        "x-api-id": "API-39",
+        "x-feature-id": "F01 (문서 ID 제안)",
+        "x-priority": "P0",
+        "x-erd-tables": [
+          "users"
+        ],
+        "x-business-errors": [],
+        "x-contract-status": "NEW_ENDPOINT_REVIEW",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logoutBrowserSession",
+        "summary": "브라우저 세션 쿠키 삭제",
+        "description": "브라우저 의도 필수, 쿠키가 없거나 JWT 만료 후에도 쿠키 만료(Max-Age=0) 및 data=null 반환. 복사 JWT 전역 폐기 또는 금융 상태 초기화 아님. 잘못된 의도 403. 문서 ID 팀 확인 전 제안.",
+        "x-api-id": "API-40",
+        "x-feature-id": "F01 (문서 ID 제안)",
+        "x-priority": "P0",
+        "x-erd-tables": [
+          "users"
+        ],
+        "x-business-errors": [],
+        "x-contract-status": "NEW_ENDPOINT_REVIEW",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "1 필수. 제공된 Sec-Fetch-Site는 same-origin이어야 한다."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "세션 쿠키 만료",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserLogoutResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6419,6 +6596,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "모의 기관 서버 전용 인증; 고객 토큰 금지"
+      },
+      "browserSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-payday-session",
+        "description": "Secure, HttpOnly, SameSite=Strict, Path=/, host-only. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다."
       }
     },
     "schemas": {
@@ -6575,11 +6758,18 @@
         "type": "object",
         "properties": {
           "accessToken": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "tokenType": {
-            "const": "Bearer"
+            "type": "string",
+            "enum": [
+              "Bearer",
+              "Cookie"
+            ]
           },
           "expiresIn": {
             "type": "integer",
@@ -6612,7 +6802,30 @@
           "expiresIn",
           "user"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "accessToken": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tokenType": {
+                "const": "Bearer"
+              }
+            }
+          },
+          {
+            "properties": {
+              "accessToken": {
+                "type": "null"
+              },
+              "tokenType": {
+                "const": "Cookie"
+              }
+            }
+          }
+        ]
       },
       "Entry": {
         "type": "object",
@@ -11822,6 +12035,59 @@
           },
           "data": {
             "$ref": "#/components/schemas/SavedSettings"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "BrowserSessionStatus": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      "BrowserSessionStatusResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BrowserSessionStatus"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "BrowserLogoutResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "type": "null"
           },
           "error": {
             "type": "null"
