@@ -1,6 +1,9 @@
 package com.won.payday.payday.service;
 
 import com.won.payday.global.domain.WonAmount;
+import com.won.payday.ai.service.ExistingSalaryRecommendation;
+import com.won.payday.payday.dto.SalaryDtos.Recommendation;
+import com.won.payday.payday.dto.SalaryDtos.RecommendationStatus;
 
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.allocation.repository.AllocationPlanRepository;
@@ -41,6 +44,7 @@ public class SalaryPrincipalService implements SalaryLookup {
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verifiedTransactions;
     private final SalaryRemainingPrincipalReview remainingReview;
+    private final ExistingSalaryRecommendation recommendations;
 
     /** #21에서 같은 트랜잭션 안에 이 값을 사용해 세션을 생성한다. */
     public record Principal(long depositTxnId, long salaryAccountId, long depositKrw,
@@ -52,6 +56,21 @@ public class SalaryPrincipalService implements SalaryLookup {
     @Override
     public Salary get(long owner, String salaryId) {
         return inspect(owner, salaryId).response();
+    }
+
+    /** 기본 조회/분석 원금 검증에는 선계산을 실행하지 않는다. */
+    @Transactional
+    @Override
+    public Salary get(long owner, String salaryId, boolean includeRecommendation) {
+        var available = inspect(owner, salaryId);
+        var salary = available.response();
+        if (!includeRecommendation) return salary;
+        if (salary.eligibility() == Eligibility.UNCONFIRMED)
+            return salary.withRecommendation(Recommendation.unavailable(RecommendationStatus.UNCONFIRMED));
+        if (salary.eligibility() != Eligibility.ELIGIBLE || salary.selectableMaxKrw() == null)
+            return salary.withRecommendation(Recommendation.unavailable(RecommendationStatus.INELIGIBLE));
+        return salary.withRecommendation(recommendations.evaluate(owner, available.transaction().getId(),
+                salary.selectableMaxKrw(), salary.creditedAt()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

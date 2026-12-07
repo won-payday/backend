@@ -51,8 +51,10 @@ class SalaryPrincipalServiceTest {
     private final MockMydataService mydata = mock(MockMydataService.class);
     private final VerifiedTransactionReader verifiedTransactions = mock(VerifiedTransactionReader.class);
     private final SalaryRemainingPrincipalReview remainingReview = mock(SalaryRemainingPrincipalReview.class);
+    private final com.won.payday.ai.service.ExistingSalaryRecommendation recommendations =
+            mock(com.won.payday.ai.service.ExistingSalaryRecommendation.class);
     private final SalaryPrincipalService service = new SalaryPrincipalService(transactions, accounts, settings, plans,
-            mydata, verifiedTransactions, remainingReview);
+            mydata, verifiedTransactions, remainingReview, recommendations);
 
     @Test
     @DisplayName("급여 잔여액으로 조회와 세션의 동일 원금 상한을 검증한다")
