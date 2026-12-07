@@ -113,7 +113,7 @@ class HibernateSchemaCreationTest {
             }
         }
         assertEquals(42, tableNames.size());
-        assertEquals(665, keys.size());
+        assertEquals(666, keys.size());
         assertEquals(keys, actual.keySet());
         assertEquals(7, defaults);
         // PK와 단일 FK 매핑은 실제 생성 결과로도 점검한다.
