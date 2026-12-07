@@ -118,6 +118,22 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
       term.effective_from=originDate;term.rules_json.annual_exemption_reset=resetDate;
     }
   }
+  // Only rolling synthetic contracts receive immutable date-specific versions.
+  // The logical staging keys and all dependent FK references remain unchanged.
+  if(rollingNominal!==null){
+    const suffix="-ROLLING-V1-"+target.replaceAll("-","");
+    for(const term of tables.product_terms){
+      const old=base.tables.product_terms.find(t=>t._key===term._key);
+      assert(old&&old.rules_json.source==="MOCK_CONTRACT"&&term.rules_json.source==="MOCK_CONTRACT"
+        &&old.verification_status==="UNKNOWN"&&term.verification_status==="UNKNOWN"
+        &&term.verified_at===null&&/^MOCK-CONTRACT-[A-Z0-9-]+$/.test(old.terms_version),"rolling synthetic terms only");
+      term.terms_version=old.terms_version+suffix;
+      assert(term.terms_version.length<=64,"rolling terms version length");
+    }
+    assert(tables.product_terms.length===4&&tables.savings_benefit.length===4,"rolling mock master count");
+    assert(tables.savings_benefit.every(b=>b.verification_status==="UNKNOWN"
+      &&tables.product_terms.some(t=>t._key===b.terms_id)),"rolling mock benefit linkage");
+  }
   for(const s of tables.loan_schedule)if(s.status!=="PAID"&&base.tables.loan_schedule.find(x=>x._key===s._key).due_date>original)s.due_date=iso(plannedLoan);
   for(const f of tables.planned_cashflow){
     if(f.source_kind==="CARD"){f.scheduled_date=iso(plannedCardNominal);f.expected_processing_date=iso(plannedCard)}

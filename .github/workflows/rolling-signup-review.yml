@@ -7,6 +7,11 @@ on:
       - 'scripts/project_demo_date_v21.mjs'
       - 'scripts/project_signup_templates.mjs'
       - 'scripts/rolling_signup_review.test.mjs'
+      - 'scripts/prepare_rolling_signup_review.mjs'
+      - 'src/test/java/com/won/payday/member/service/RollingSignupPostgresIntegrationTest.java'
+      - 'src/main/java/**'
+      - 'docs/erd/v2.1/**'
+      - 'scripts/dev_seed_v21.py'
       - 'docs/seed/v2.1/**'
       - 'src/test/resources/fixtures/verification/v2.1/**'
       - 'src/main/java/com/won/payday/payday/service/PayrollCalendar.java'
@@ -27,3 +32,120 @@ jobs:
           node-version: '22'
       - name: Verify historical and rolling review cases
         run: node --test scripts/rolling_signup_review.test.mjs
+
+  rolling-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: review-only
+          POSTGRES_DB: payday_seed_review
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d payday_seed_review"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: postgres
+      PAYDAY_JPA_TEST_DB_PASSWORD: review-only
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: review-only
+      PGDATABASE: payday_seed_review
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Create isolated schema and preserve original baseline
+        env:
+          PAYDAY_JPA_CREATE_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) >= 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          PY
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          python3 scripts/dev_seed_v21.py --mode review --action seed
+          python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: Add two immutable daily masters, reject conflicting values, preserve originals
+        run: |
+          set -euo pipefail
+          test "$PGDATABASE" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          node scripts/prepare_rolling_signup_review.mjs 2026-12-08 "$RUNNER_TEMP/rolling-first"
+          node scripts/prepare_rolling_signup_review.mjs 2027-02-09 "$RUNNER_TEMP/rolling-second"
+          fingerprint_original() {
+            psql -X -w -At -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text,'')) FROM product_terms t WHERE terms_version NOT LIKE '%-ROLLING-V1-%';
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id)::text,'')) FROM savings_benefit b JOIN product_terms t ON t.id=b.terms_id WHERE t.terms_version NOT LIKE '%-ROLLING-V1-%';
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(x) ORDER BY id)::text,'')) FROM financial_product x;
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(x) ORDER BY id)::text,'')) FROM product_score_evidence x;
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(x) ORDER BY id)::text,'')) FROM users x;
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(x) ORDER BY id)::text,'')) FROM bank_account x;
+          SQL
+          }
+          fingerprint_all() {
+            psql -X -w -At -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text,'')) FROM product_terms t;
+          SELECT md5(coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id)::text,'')) FROM savings_benefit b;
+          SQL
+          }
+          fingerprint_original > "$RUNNER_TEMP/original-before"
+          for dir in rolling-first rolling-second; do
+            psql -X -w -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/$dir/master_review.sql"
+          done
+          fingerprint_all > "$RUNNER_TEMP/rolling-before"
+          psql -X -w -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/rolling-first/master_review.sql"
+          fingerprint_all > "$RUNNER_TEMP/rolling-repeat"
+          diff -u "$RUNNER_TEMP/rolling-before" "$RUNNER_TEMP/rolling-repeat"
+          # Deliberately corrupt only a synthetic review row inside the install transaction.
+          # A rejected exact match aborts the entire transaction, including the test mutation.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          sql = (root/'rolling-first'/'master_review.sql').read_text()
+          assert sql.count('BEGIN;\n') == 1
+          (root/'conflict.sql').write_text(sql.replace('BEGIN;\n', "BEGIN;\nUPDATE public.product_terms SET source_clause='isolated conflict test' WHERE terms_version='MOCK-CONTRACT-20260105-ROLLING-V1-20261208';\n", 1))
+          PY
+          if psql -X -w -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/conflict.sql" > "$RUNNER_TEMP/conflict.log" 2>&1; then
+            echo 'conflicting version unexpectedly accepted'; exit 1
+          fi
+          grep -q 'rolling master exact match failed\|null value in column\|violates not-null constraint' "$RUNNER_TEMP/conflict.log"
+          fingerprint_all > "$RUNNER_TEMP/rolling-after-conflict"
+          diff -u "$RUNNER_TEMP/rolling-before" "$RUNNER_TEMP/rolling-after-conflict"
+          fingerprint_original > "$RUNNER_TEMP/original-after"
+          diff -u "$RUNNER_TEMP/original-before" "$RUNNER_TEMP/original-after"
+      - name: Verify actual PostgreSQL customer references across dates
+        env:
+          PAYDAY_ROLLING_SIGNUP_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          export PAYDAY_ROLLING_CATALOG_FIRST="$RUNNER_TEMP/rolling-first/catalog.json"
+          export PAYDAY_ROLLING_CATALOG_SECOND="$RUNNER_TEMP/rolling-second/catalog.json"
+          ./gradlew test --no-daemon --tests '*RollingSignupPostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*RollingSignupPostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          PY

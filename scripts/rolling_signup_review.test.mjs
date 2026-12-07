@@ -6,6 +6,7 @@ import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {project,projectRolling,loadInputs,ROLLING_FIRST,ROLLING_LAST} from "./project_demo_date_v21.mjs";
+import {compile} from "./project_signup_templates.mjs";
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const {base,sql,expected,proposed,holidays}=loadInputs();
@@ -71,4 +72,47 @@ test("대표 날짜의 CLI 생성/검토용 5종 가입 번들 및 미승인 가
     }
     assert.ok(new Set(masters).size>1);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test("날짜별 불변 약정과 우대조건을 분리하고 원래 약정 키 및 고객 참조는 유지",()=>{
+  const versions=new Set();
+  for(let ms=Date.parse(ROLLING_FIRST+"T00:00:00Z");ms<=Date.parse(ROLLING_LAST+"T00:00:00Z");ms+=86400000){
+    const date=new Date(ms).toISOString().slice(0,10);
+    const v=projectRolling(base,sql,expected,proposed,date,holidays);
+    for(const term of v.seed.tables.product_terms){
+      const original=base.tables.product_terms.find(t=>t._key===term._key);
+      assert.equal(term.terms_version,original.terms_version+"-ROLLING-V1-"+date.replaceAll("-",""));
+      assert.equal(term.verification_status,"UNKNOWN");
+      assert.equal(term.rules_json.source,"MOCK_CONTRACT");
+      assert.ok(!versions.has(term.terms_version));
+      versions.add(term.terms_version);
+    }
+    assert.deepEqual(v.seed.tables.savings_benefit,base.tables.savings_benefit);
+    for(const table of ["savings_contract","loan","savings_benefit_progress"]){
+      const references=rows=>rows.map(r=>[r._key,r.applied_terms_id,r.terms_id,r.benefit_id]);
+      assert.deepEqual(references(v.seed.tables[table]),references(base.tables[table]));
+    }
+  }
+  assert.equal(versions.size,358*4);
+});
+
+test("검토 마스터 SQL은 날짜별 합성 약정·우대 8행만 추가하고 나머지는 정확 일치 조회",()=>{
+  const date="2026-12-08";
+  const v=projectRolling(base,sql,expected,proposed,date,holidays);
+  const {catalog,masterSql}=compile(v.sql,v.seed,false,true);
+  assert.deepEqual(catalog,compile(v.sql,v.seed,false));
+  assert.equal(catalog.approved,false);
+  const lines=masterSql.split("\n");
+  assert.equal(lines.filter(l=>l.startsWith("INSERT INTO public.product_terms ")).length,4);
+  assert.equal(lines.filter(l=>l.startsWith("INSERT INTO public.savings_benefit ")).length,4);
+  assert.equal(lines.filter(l=>l.startsWith("INSERT INTO public.")).length,8);
+  assert.equal(lines.filter(l=>l.includes("ON CONFLICT")&&l.endsWith("DO NOTHING;")).length,8);
+  assert.ok(lines.every(l=>!/^(UPDATE|DELETE|TRUNCATE|ALTER|DROP)\b/.test(l)));
+  assert.match(masterSql,/current_database\(\) <> 'payday_seed_review'/);
+  assert.match(masterSql,/rolling master exact match failed/);
+  assert.match(masterSql,/source_url IS NOT DISTINCT FROM NULL/);
+  assert.equal(masterSql,compile(v.sql,v.seed,false,true).masterSql);
+  const old=project(base,sql,expected,proposed,"2026-12-08",holidays,null);
+  assert.throws(()=>compile(old.sql,old.seed,false,true),/review-only/);
+  assert.throws(()=>compile(v.sql,v.seed,true,true),/review-only/);
 });

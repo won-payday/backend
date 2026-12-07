@@ -1,6 +1,10 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 
-function compile(sql, seed, approved) {
+// prepareRollingMaster is used only by the pinned-source review entrypoint,
+// never by the generic file-based CLI or the production signup API.
+export function compile(sql, seed, approved, prepareRollingMaster=false) {
   const personas=["P01","P02","P03","P04","P05"], marker="__SIGNUP_OWNER__";
   const commonTables=new Set(["product_terms","savings_benefit","product_score_evidence"]);
   const customerTables=new Set(["finance_sync","bank_account","payday_setting","expense_schedule","card","savings_contract","savings_benefit_progress","auto_transfer","loan","loan_schedule","securities_account","securities_holding","securities_transaction","bank_transaction","transaction_match","loan_repayment","savings_deposit","card_bill","card_usage","card_bill_line","planned_cashflow","loan_repayment_quote"]);
@@ -29,6 +33,9 @@ function compile(sql, seed, approved) {
   assert(!String(seed.metadata.datasetVersion).includes("pre-credit")&&seed.metadata.datasetVersion,"standard template required");
   // Rolling review requires real DB/master verification before public approval.
   assert(!approved||(!String(seed.metadata.datasetVersion).startsWith("rolling-signup-review-")&&seed.metadata.validationStatus!=="ROLLING_STATIC_REVIEW_ONLY"),"rolling catalog is review-only; approval requires separate implementation and verification");
+  const rolling=String(seed.metadata.datasetVersion).startsWith("rolling-signup-review-")
+    &&seed.metadata.validationStatus==="ROLLING_STATIC_REVIEW_ONLY";
+  assert(!prepareRollingMaster||(rolling&&!approved),"rolling master preparation is review-only");
   assert(!sql.includes(marker),"reserved owner marker in source");
   for(const line of sql.split(/\r?\n/)){
     if(!line||line.startsWith("--"))continue;
@@ -83,11 +90,41 @@ function compile(sql, seed, approved) {
     throw Error("unsupported seed update");
   }
   const available=new Set(master.map(s=>s.match(/SELECT '([^']+)'/)[1]));
+  const reviewSteps=prepareRollingMaster?[...master]:[];
+  const rollingTerms=new Set();
+  const benefitCounts=new Map();
   for(const r of rows.filter(r=>r.common)){
     for(const ref of refs(r.vals.join(",")))assert(available.has(ref),"unresolved common dependency "+ref);
-    // 기존 공유 마스터를 참조하며 신규 행을 만들거나 수정하지 않는다. 생성 시각은 업무 조건이 아니다.
+    // 가입 런타임은 여전히 정확 일치 조회만 수행한다. 별도 검토 SQL만
+    // 날짜별 불변 합성 약정과 우대 행을 추가할 수 있다.
+    if(rolling&&r.table==="product_terms"){
+      const val=c=>r.vals[r.cols.indexOf(c)];
+      const term=seed.tables.product_terms.find(t=>t._key===r.key);
+      const version=unquote(val("terms_version"));
+      assert(term&&term.terms_version===version&&/^MOCK-CONTRACT-[A-Z0-9-]+-ROLLING-V1-[0-9]{8}$/.test(version)
+        &&version.endsWith(date.replaceAll("-",""))&&version.length<=64
+        &&val("verification_status")==="'UNKNOWN'"&&val("verified_at")==="NULL"
+        &&JSON.parse(unquote(val("rules_json").slice(0,-7))).source==="MOCK_CONTRACT"
+        &&!r.cols.includes("source_url"),"unapproved rolling term");
+      // Explicitly require no real source URL for the synthetic version.
+      r.cols.push("source_url");r.vals.push("NULL");
+      rollingTerms.add(r.key);benefitCounts.set(r.key,0);
+    }
+    if(rolling&&r.table==="savings_benefit"){
+      const linked=refs(r.vals[r.cols.indexOf("terms_id")]);
+      assert(linked.length===1&&rollingTerms.has(linked[0])
+        &&r.vals[r.cols.indexOf("verification_status")]==="'UNKNOWN'","unapproved rolling benefit");
+      benefitCounts.set(linked[0],benefitCounts.get(linked[0])+1);
+    }
+    if(prepareRollingMaster&&["product_terms","savings_benefit"].includes(r.table)){
+      const conflict=r.table==="product_terms"?"product_id, terms_version":"terms_id, condition_code";
+      reviewSteps.push(mapSql("INSERT INTO public."+r.table+" ("+r.cols.join(", ")+") VALUES ("+r.vals.join(", ")
+        +") ON CONFLICT ("+conflict+") DO NOTHING;"));
+    }
     const where=r.cols.map((c,i)=>({c,v:r.vals[i]})).filter(x=>x.c!=="created_at").map(x=>x.c+" IS NOT DISTINCT FROM "+x.v).join(" AND ");
-    master.push(mapSql("INSERT INTO payday_seed_ids SELECT "+quote(r.key)+", id FROM public."+r.table+" WHERE "+where+";"));
+    const lookup=mapSql("INSERT INTO payday_seed_ids SELECT "+quote(r.key)+", id FROM public."+r.table+" WHERE "+where+";");
+    master.push(lookup);
+    if(prepareRollingMaster)reviewSteps.push(lookup);
     available.add(r.key);
   }
   for(const r of rows.filter(r=>!r.common)){
@@ -116,10 +153,39 @@ function compile(sql, seed, approved) {
       assert(plans[p].some(s=>s.includes("INSERT INTO public.bank_account ")&&s.includes(quote(namespaced(key,p)))),"missing namespaced bank key");
     }
   }
-  return {version:seed.metadata.datasetVersion,date,sourceAsOf:asOf,approved,master,plans};
+  const catalog={version:seed.metadata.datasetVersion,date,sourceAsOf:asOf,approved,master,plans};
+  if(rolling)assert(rollingTerms.size===4&&[...benefitCounts.values()].reduce((a,b)=>a+b,0)===4,"rolling master cardinality");
+  if(!prepareRollingMaster)return catalog;
+  // One transaction, one existing review DB, no updates/deletes and no customer writes.
+  // Exact reselect after ON CONFLICT rejects a same-version value mismatch.
+  // The count additionally rejects unexpected benefit rows on an otherwise matching term.
+  const check=[
+    "(SELECT count(*) FROM pg_temp.signup_seed_ids) <> "+master.length,
+    ...[...benefitCounts].map(([key,count])=>"(SELECT count(*) FROM public.savings_benefit WHERE terms_id=(SELECT id FROM pg_temp.signup_seed_ids WHERE k="+quote(key)+")) <> "+count)
+  ].join(" OR ");
+  const masterSql=[
+    "-- #167 immutable synthetic masters, isolated review only; never use as DEV SQL.",
+    "\\set ON_ERROR_STOP on",
+    "BEGIN;",
+    "SET LOCAL standard_conforming_strings = on;",
+    "SET LOCAL lock_timeout = '5s';",
+    "SET LOCAL statement_timeout = '60s';",
+    "DO $guard$ BEGIN IF current_database() <> 'payday_seed_review' OR current_setting('server_version_num')::int / 10000 <> 17 THEN RAISE EXCEPTION 'isolated PostgreSQL 17 review database required'; END IF; END $guard$;",
+    "SELECT pg_advisory_xact_lock(149, 1);",
+    "LOCK TABLE public.product_terms, public.savings_benefit IN SHARE ROW EXCLUSIVE MODE;",
+    "CREATE TEMP TABLE signup_seed_ids (k text PRIMARY KEY, id bigint NOT NULL) ON COMMIT DROP;",
+    ...reviewSteps,
+    "DO $guard$ BEGIN IF "+check+" THEN RAISE EXCEPTION 'rolling master exact match failed'; END IF; END $guard$;",
+    "COMMIT;",
+    ""
+  ].join("\n");
+  return {catalog,masterSql};
 }
 
-const [jsonPath, sqlPath, output, approval, ...rest] = process.argv.slice(2);
-if (!jsonPath || !sqlPath || !output || !['--review','--approved'].includes(approval) || rest.length) throw Error('Usage: node scripts/project_signup_templates.mjs <dated customer_seed.json> <dated seed_customers.sql> <output> --review|--approved');
-const catalog = compile(fs.readFileSync(sqlPath,'utf8'), JSON.parse(fs.readFileSync(jsonPath,'utf8')), approval === '--approved');
-fs.writeFileSync(output, JSON.stringify(catalog,null,2)+'\n',{flag:'wx'});
+function main(){
+  const [jsonPath, sqlPath, output, approval, ...rest] = process.argv.slice(2);
+  if (!jsonPath || !sqlPath || !output || !['--review','--approved'].includes(approval) || rest.length) throw Error('Usage: node scripts/project_signup_templates.mjs <dated customer_seed.json> <dated seed_customers.sql> <output> --review|--approved');
+  const catalog = compile(fs.readFileSync(sqlPath,'utf8'), JSON.parse(fs.readFileSync(jsonPath,'utf8')), approval === '--approved');
+  fs.writeFileSync(output, JSON.stringify(catalog,null,2)+'\n',{flag:'wx'});
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main();
