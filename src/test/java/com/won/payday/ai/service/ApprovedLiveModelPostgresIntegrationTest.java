@@ -299,8 +299,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 lease.set(renewed);
                 try {
                     var result=workflow.run(input,loaded.syncId(),work.meeting(),
-                            (request,checkLease)->{
-                                var checked=gateway.invoke(request,checkLease);
+                            request->{
+                                var checked=gateway.invoke(request);
                                 if (report.enabled()) report.stage("Wire 계약 통과 (금융 승인 아님) | "+request.key(),
                                         pretty(checked.response()));
                                 return checked;
@@ -333,7 +333,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     if (report.enabled()) {
                         report.stage("Java 검산 PASS", "세 후보 VALID, 선택 원금 전액, 생활비 및 대출·적금 KEEP 검산, 미확인 추가 상환 금지, 첫 발표 3개, READY");
                         getData("/runs/"+run);
-                        getData("/runs/"+run+"/candidates");
+                        var publicCards=getData("/runs/"+run+"/candidates");
+                        report.stage("세 친구의 실제 공개 배분안 요약",candidateSummary(publicCards));
                         if (report.followup()) followup(owner,run,salary,gateway,day);
                         report.complete();
                     }
@@ -378,10 +379,38 @@ class ApprovedLiveModelPostgresIntegrationTest {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
             System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
                     provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            if (report.enabled()) {
+                boolean allUsage=metrics.size()==Math.min(calls.get(),limit)
+                        && metrics.stream().allMatch(m->m.input()!=null&&m.output()!=null&&m.total()!=null);
+                String usage=allUsage
+                        ?"input="+metrics.stream().mapToLong(Metric::input).sum()
+                            +" / output="+metrics.stream().mapToLong(Metric::output).sum()
+                            +" / total="+metrics.stream().mapToLong(Metric::total).sum()
+                        :"UNKNOWN (실패 호출 또는 사용량 미제공 포함)";
+                report.stage("실행 측정 요약","호출="+Math.min(calls.get(),limit)+" / 사용량 반환="+metrics.size()
+                        +" / elapsedMillis="+millis+" / "+usage);
+            }
             for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s finishReason=%s outputState=%s%n",
                     metric.millis(),metric.input(),metric.output(),metric.total(),metric.finishReason(),metric.outputState());
         }
         } finally { report=LiveAiReport.disabled(); }
+    }
+
+    private static String candidateSummary(Map<?,?> publicCards) {
+        var summary=new StringBuilder();
+        for (Object raw:(List<?>)publicCards.get("candidates")) {
+            var card=(Map<?,?>)raw;
+            summary.append(card.get("role")).append(" | ").append(card.get("validationStatus"))
+                    .append(" | 합계 ").append(String.format(java.util.Locale.KOREA,"%,d원",amount(card,"totalNewAllocationKrw"))).append('\n');
+            for (Object rawLine:(List<?>)card.get("lines")) {
+                var line=(Map<?,?>)rawLine;
+                summary.append("  ").append(line.get("category")).append(" / ").append(line.get("purpose"))
+                        .append(" / ").append(String.format(java.util.Locale.KOREA,"%,d원",amount(line,"amountKrw")))
+                        .append(" / ").append(line.get("timing")).append(" / ").append(line.get("executionDate")).append('\n');
+            }
+            summary.append('\n');
+        }
+        return summary.toString();
     }
 
     /** 실제 서비스/DTO/검증 경계 재사용. worker만 동기화한다. 이 테스트 트랜잭션에서 출금은 실행하지 않는다. */
