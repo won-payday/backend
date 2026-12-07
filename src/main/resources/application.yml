@@ -90,3 +90,12 @@ app:
     demo-deposit:
       enabled: ${APP_PAYDAY_DEMO_DEPOSIT_ENABLED:false}
       token: ${APP_PAYDAY_DEMO_DEPOSIT_TOKEN:}
+
+  # 선택 기능. 운영 승인·두 WAS 동일 키·새 알림 시작시각이 없으면 OFF.
+  push:
+    enabled: ${APP_PUSH_ENABLED:false}
+    vapid-public-key: ${APP_PUSH_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${APP_PUSH_VAPID_PRIVATE_KEY:}
+    subject: ${APP_PUSH_VAPID_SUBJECT:}
+    storage-key: ${APP_PUSH_STORAGE_KEY:}
+    not-before: ${APP_PUSH_NOT_BEFORE:}

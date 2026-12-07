@@ -14,7 +14,7 @@ class PushCryptoTest {
         byte[] salt = PushCrypto.decode("DGv6ra1nlYgDCS1FRnbzlw",16);
         var key = PushCrypto.privateKey(PushCrypto.decode("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",32));
         byte[] result = PushCrypto.encrypt(PushCrypto.ascii("When I grow up, I want to be a watermelon"),receiver,secret,key,sender,salt);
-        assertEquals(145,result.length);
+        assertEquals(144,result.length);
         assertEquals("8pfeW0KbunFT06SuDKoJH9Ql87S1QUrdirN6GcG7sFz1y1sqLgVi1VhjVkHsUoEsbI_0LpXMuGvnzQ",
                 PushCrypto.b64(java.util.Arrays.copyOfRange(result,86,result.length)));
         assertArrayEquals(salt,java.util.Arrays.copyOf(result,16));
