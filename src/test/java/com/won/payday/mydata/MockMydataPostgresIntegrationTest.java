@@ -955,7 +955,21 @@ class MockMydataPostgresIntegrationTest {
     @DisplayName("수정 작업 실패 후 같은 선택 원안을 다시 선택하지 않고 적용한다")
     void appliesOriginalAfterFailedRevision() throws Exception { verifyApply("FAILED"); }
 
+    @Test
+    @DisplayName("부분 원금 선택과 수정 미리보기 적용 시 차감 급여를 제외한 미배분액을 보존한다")
+    void partialPrincipalPreviewPersistsUnallocatedAmount() throws Exception {
+        var fixture=JSON.readTree(new ClassPathResource("fixtures/verification/v2.1/selected-principal-remaining-expected.json")
+                .getContentAsByteArray());
+        var partial=java.util.stream.StreamSupport.stream(fixture.required("boundaries").spliterator(),false)
+                .filter(b->"P01-PARTIAL".equals(b.required("id").asText())).findFirst().orElseThrow();
+        verifyApply("PREVIEW",partial.required("selected").asLong(),partial.required("excludedUnselectedSalary").asLong());
+    }
+
     private void verifyApply(String mode) throws Exception {
+        verifyApply(mode,3_100_000L,0L);
+    }
+
+    private void verifyApply(String mode,long principal,long unallocated) throws Exception {
         boolean preview="PREVIEW".equals(mode);
         boolean blocked="BLOCKED".equals(mode);
         boolean failed="FAILED".equals(mode);
@@ -966,13 +980,20 @@ class MockMydataPostgresIntegrationTest {
         write(p01,"/settings/payroll",null,payroll(false),200,false);
         send(p01,"/onboarding/complete","apply-onboarding",Map.of(),200);
         String salaryId=fixture.required("salaryTransactionKey").asText();
-        long principal=3_100_000L;
         var body=Map.of("salaryId",salaryId,"principalKrw",principal);
         UUID id=UUID.fromString((String)data(send(p01,"/runs","apply-create",body,201)).get("runId"));
         String path="/runs/"+id;
         var lease=skipDemoCommonQuestion(p01,id,analysisRuns.start(p01.id(),id,"apply-start",new RunInput(0,1L)).lease());
         com.won.payday.ai.service.FinancialPreparationProbe.publishForSelection(context,analysisRuns,lease);
-        var card=(Map<?,?>)((List<?>)data(read(p01,path+"/candidates",200)).get("candidates")).getFirst();
+        var cards=(List<?>)data(read(p01,path+"/candidates",200)).get("candidates");
+        assertEquals(3,cards.size());
+        for(var candidate:cards) {
+            var projected=(Map<?,?>)candidate;
+            assertEquals(principal,((Number)projected.get("totalNewAllocationKrw")).longValue());
+            assertEquals(principal,((List<?>)projected.get("lines")).stream().map(v->(Map<?,?>)v)
+                    .mapToLong(v->((Number)v.get("amountKrw")).longValue()).sum());
+        }
+        var card=(Map<?,?>)cards.getFirst();
         var candidateId=(String)card.get("candidateId");
         var selection=Map.of("candidateId",candidateId,"revision",1L,"factPackVersion",1L,"planVersion",0);
         data(write(p01,path+"/selection",null,selection,200,false));
@@ -1039,8 +1060,10 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(1L,((Number)plan.get("version")).longValue());
         assertNull(plan.get("approvalId"));
         assertEquals(principal,((Number)plan.get("principalKrw")).longValue());
-        assertEquals(0L,((Number)plan.get("unallocatedKrw")).longValue());
-        assertEquals(0L,jdbc.queryForObject("SELECT unallocated_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
+        assertEquals(unallocated,((Number)plan.get("unallocatedKrw")).longValue());
+        assertEquals(unallocated,jdbc.queryForObject("SELECT unallocated_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
+        assertEquals(fixture.required("salaryAmount").asLong(),
+                jdbc.queryForObject("SELECT deposit_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
         if (opinionLease!=null) {
             assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.publishOpinionFixture(analysisRuns,opinionLease,
                     opponent.toLowerCase(java.util.Locale.ROOT),"challenge",openingId,"late-after-apply"));
@@ -1068,7 +1091,7 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(200000L,((Number)home.get("remainingLivingKrw")).longValue());
         assertEquals(home,data(read(p01,"/dashboard",200)));
         var detail=data(read(p01,"/plans/"+planId,200));
-        assertEquals(0L,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
+        assertEquals(unallocated,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
         assertFalse(((List<?>)detail.get("latest")).isEmpty());
         assertTrue(((List<?>)detail.get("latest")).stream().map(x->(Map<?,?>)x)
                 .allMatch(line->"KEEP".equals(line.get("timing"))));

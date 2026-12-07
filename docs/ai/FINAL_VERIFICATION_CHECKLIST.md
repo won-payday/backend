@@ -56,7 +56,7 @@ D01의 원본 ID는 DB 숫자 ID로 합성 연결한다. 대출 projection의 �
 
 위 명령은 일반 단위/빌드 검증이다. 환경 플래그가 없으면 PostgreSQL 통합 테스트가 skip되므로 금융 준비 PASS의 증거로 사용할 수 없다.
 
-**격리 PostgreSQL 금융·보안 회귀:** [JPA Seed 검증 workflow](../../.github/workflows/jpa-review.yml)의 PR 실행 또는 해당 workflow가 지원하는 실행 경로를 사용한다. 대상 PR 최신 head/실제 checkout SHA와 실행 번호를 기록한다. workflow가 별도 PostgreSQL 17의 `payday_seed_review`에 Hibernate 스키마, 제약 보완, 합성 Seed 적재 및 선행 검증을 완료한 뒤 **세 기관 동의·조회·자산 모의 API 검증** 단계에서 `PAYDAY_MYDATA_INTEGRATION_TEST=true`를 설정해 `./gradlew test --no-daemon --tests '*MockMydataPostgresIntegrationTest'`를 수행한다. 동일 단계는 `build/test-results/test/TEST-*MockMydataPostgresIntegrationTest.xml`의 testcase 41건(SEC-01 2건 포함), failure/error/skipped 0건을 강제한다(현재 workflow 기준; 최신 대상 SHA의 계약을 확인하며 필수 사례 수를 낮추지 않는다). 이어지는 원본 Seed 검증과 전체 job 결과도 확인한다. [PR #148 검사 결과](https://github.com/won-payday/backend/pull/148/checks)에서 해당 단계·실행 번호·결과를 확인한다. 현재 workflow는 해당 XML을 별도 artifact로 업로드하지 않으므로 CI 단계 성공은 XML 단언 성공의 증거이지 원본 XML을 직접 확보한 결과는 아니다.
+**격리 PostgreSQL 금융·보안 회귀:** [JPA Seed 검증 workflow](../../.github/workflows/jpa-review.yml)의 PR 실행 또는 해당 workflow가 지원하는 실행 경로를 사용한다. 대상 PR 최신 head/실제 checkout SHA와 실행 번호를 기록한다. workflow가 별도 PostgreSQL 17의 `payday_seed_review`에 Hibernate 스키마, 제약 보완, 합성 Seed 적재 및 선행 검증을 완료한 뒤 **세 기관 동의·조회·자산 모의 API 검증** 단계에서 `PAYDAY_MYDATA_INTEGRATION_TEST=true`를 설정해 `./gradlew test --no-daemon --tests '*MockMydataPostgresIntegrationTest'`를 수행한다. 동일 단계는 `build/test-results/test/TEST-*MockMydataPostgresIntegrationTest.xml`의 testcase 42건(SEC-01 2건 포함), failure/error/skipped 0건을 강제한다(현재 workflow 기준; 최신 대상 SHA의 계약을 확인하며 필수 사례 수를 낮추지 않는다). 이어지는 원본 Seed 검증과 전체 job 결과도 확인한다. [PR #148 검사 결과](https://github.com/won-payday/backend/pull/148/checks)에서 해당 단계·실행 번호·결과를 확인한다. 현재 workflow는 해당 XML을 별도 artifact로 업로드하지 않으므로 CI 단계 성공은 XML 단언 성공의 증거이지 원본 XML을 직접 확보한 결과는 아니다.
 
 로컬에서는 동일 workflow의 스키마·제약·Seed 준비 절차를 **별도 격리 DB에서만** 완료하고 `PAYDAY_JPA_TEST_DB_URL`, `PAYDAY_JPA_TEST_DB_USERNAME`, `PAYDAY_JPA_TEST_DB_PASSWORD`를 승인된 비밀 주입 경로로 설정한다. 접속 대상이 `payday_seed_review`인 별도 격리 인스턴스인지 확인한 후 Windows에서 실행한다.
 
@@ -69,8 +69,8 @@ try {
     if ($files.Count -ne 1) { throw "통합 테스트 XML 누락 또는 중복" }
     [xml]$result = Get-Content -Raw $files[0].FullName
     $cases = @($result.testsuite.testcase)
-    if ($cases.Count -ne 41 -or @($cases | Where-Object { $_.failure -or $_.error -or $_.skipped }).Count -ne 0) {
-        throw "필수 41건 실행/성공 미충족"
+    if ($cases.Count -ne 42 -or @($cases | Where-Object { $_.failure -or $_.error -or $_.skipped }).Count -ne 0) {
+        throw "필수 42건 실행/성공 미충족"
     }
     # 다음 Gradle 실행 전에 XML을 승인된 격리 검증 기록 위치에 보존한다.
 } finally {
@@ -88,3 +88,16 @@ try {
 - 실제 모델이 잘못된 후보를 생성했지만 서버가 차단하면 보안 경계와 분석 가용성 결과를 분리한다.
 - 기존 6개 조합 성공은 다른 SHA의 이력. 최종 SHA의 성공으로 합산하지 않는다.
 - 신규 코드와 실제 실행 증거를 확인하기 전 #58/#68 종료 금지. 일반 서비스 활성화 승인·FE/DEV는 별도.
+
+## 5. #58 전문 금융 검산 보완 (12/07, develop 120a9e3 기준)
+
+최종 촬영 SHA 확정과 별개로 현재 승인된 금융 계약의 격리 회귀를 보강한다. 최신 #152 선택 원금 fixture 및 날짜별 독립 정적 검산 보고서의 기존 값 그대로 사용하며, 12/03 이전 원금·58건 역사 fixture, 팀 원문, 운영 계산은 변경하지 않는다. P02~P05의 별도 신규 수정 원천이나 팀 검산표가 갱신되면 해당 승인 자료를 별도 대조해야 한다. #150 미병합 자연어 계약, 외부 모델, 보안, 실제 FE/DEV 인수는 #120/#68/#161의 별도 범위다.
+
+| 사례 | 원금/금융 기대값 및 증거 | 실행 상태 |
+| --- | --- | --- |
+| 날짜별 P01~P05 | `selected-principal-remaining-expected.json` 및 `docs/seed/v2.1/demo-date/verification.json`의 각 persona별 입금/상한/필수/여유; 실제 세 기관 조회·온보딩·API-13 기본/권장 조회·반복 무쓰기·금융 준비 및 다음 급여일까지 대조. 기존 P03 검증을 전원으로 확대. 권장 여부는 팀 확정 전 잠정 20만원 기준과 독립 여유금으로 대조하며, 확정 기준 변경 시 기대값도 함께 검토한다. | NOT_RUN (새 SHA CI 확인) |
+| P01-PARTIAL | 기존 boundary: 300만원 선택, 필수 205만원, 여유 95만원, 보유 급여 미배분 10만원. 세 후보 합계→수정 미리보기→적용→동일 재전송·DB 스냅샷/계획 상세 재조회. 입금 320만원 유지. 20만원으로 재계산하지 않음. | NOT_RUN |
+| S13 날짜별 우대 | 기존 독립 Decimal 보고서의 freeConditionalBonusIncrementKrw를 세 VALID 카드의 30만원 KEEP 우대 효과와 직접 대조. 원본 S13 3,904원은 역사 원천 별도. | NOT_RUN |
+| 기존 평균/최대/SKIP·정확/1원 부족·미연결·CALC·만기 제외·중복/만료/부분 실행 | 기존 MockMydataPostgresIntegrationTest 및 DemoDatePostgresIntegrationTest와 일반 검산 단위 테스트 보존. 질문 독립 기대값의 PENDING_TEAM_INDEPENDENT_REVIEW 표지 유지. | 최종 SHA 재실행 대기 |
+
+기존 날짜별 CI 5개 matrix, 각 6개 테스트(전원 조회 1건 포함), 원본 JPA 격리 HTTP 42개(기존 41 + 부분 적용 1) 필수. 모든 기존 테스트 및 skip/error 차단 유지. CI 성공은 합성 모델·실제 격리 PostgreSQL/HTTP의 증거이며 외부 Gemini/공유 DEV/실제 촬영 인수를 의미하지 않는다. 날짜별 `FINANCE_CHECK`는 합성 persona ID와 독립 기대값 일치 후 금액만 출력하는 테스트 표준출력이다. 현행 Gradle/CI는 이 표준출력을 로그에 표시하거나 테스트 XML을 artifact로 보존하지 않으므로 CI 증거는 날짜별 각 6건 실행 및 failure/error/skipped 0건을 강제하는 검증 단계의 성공으로 갈음한다. 이를 개별 `FINANCE_CHECK` 집계 또는 원본 XML을 직접 확보한 결과로 기록하지 않는다. #161에 실제 검증 SHA와 실행 링크, 미해결 항목을 전달한다.
