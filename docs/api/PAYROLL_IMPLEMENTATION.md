@@ -11,8 +11,8 @@
 ## API-13과 #21 원금 검증
 
 - `GET /api/v1/salaries/{salaryId}`는 JWT 소유 거래의 입금일·원본 시각·입금액을 반환한다. 실제 시각 미확인은 `creditedAt: null`이다. 급여 참조는 모의 원천의 거래 참조이며 타 고객, 다른 거래 종류, 취소·정정 거래는 404로 처리한다.
-- 12/03 선택 원금 정책: 검증 급여액·최신 잔액·출금 가능액의 최솟값(0 이상). 기존 목적성 확보금 차감 없음. 미확인 UNCONFIRMED/null, 확인 0원 UNAVAILABLE, 기적용 ALREADY_PLANNED/existingPlanId.
-- #21의 세션 생성 트랜잭션에서 `SalaryPrincipalService.requirePrincipal(owner, salaryId, selectedKrw)`를 호출한다. 같은 고객 잠금에서 거래·최신 가용액·기적용 계획을 검증한다. 반환값의 `depositTxnId`를 세션 키로 사용하고, `unallocatedKrw`는 급여통장에 남기고 배분 계산에서 제외한다. #22의 영구 계획 응답은 `AllocationPlanReference.of(plan)`을 공유한다. 같은 급여 최종 적용 후 재분석/재적용 금지(동일 요청 재전송만 재사용).
+- 12/07 #152 팀 확정 선택 원금 정책: 검증된 잔여 급여·최신 잔액·출금 가능액의 최솟값(0 이상). 입금 후 실제 급여계좌 출금을 급여 우선 차감, 검증된 환불은 귀속액까지만 복원, 기타 입금 제외. 다음 급여 회차 도래 시 이전 급여 신규 선택 0. 미확인 UNCONFIRMED/null, 확인 0원 UNAVAILABLE, 기적용 ALREADY_PLANNED/existingPlanId.
+- #21의 세션 생성 트랜잭션에서 `SalaryPrincipalService.requirePrincipal(owner, salaryId, selectedKrw)`를 호출한다. 같은 고객 잠금에서 거래·최신 가용액·기적용 계획을 검증한다. 반환값의 `depositTxnId`를 세션 키로 사용하고, `unallocatedKrw`는 확인된 보유 급여에서 선택 원금을 뺀 금액이며 이미 사용한 급여를 제외하고 배분에 포함하지 않는다. #22의 영구 계획 응답은 `AllocationPlanReference.of(plan)`을 공유한다. 같은 급여 최종 적용 후 재분석/재적용 금지(동일 요청 재전송만 재사용).
 
 ## 데이터 적용
 

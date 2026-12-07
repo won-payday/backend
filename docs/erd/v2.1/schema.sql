@@ -627,7 +627,8 @@ CREATE TABLE allocation_plan (
     score_policy_version VARCHAR(128) NOT NULL,
     applied_session_id UUID NOT NULL,
     apply_request_fingerprint VARCHAR(64) NOT NULL,
-    applied_source_as_of TIMESTAMPTZ
+    applied_source_as_of TIMESTAMPTZ,
+    unallocated_amount BIGINT
 );
 
 -- 최종 적용 계획의 배분 항목. 이전 승인·실행 증빙 보존. 현재 plan_version만 합산.
@@ -971,6 +972,7 @@ ALTER TABLE allocation_plan ADD CHECK (applied_at >= selected_at);
 ALTER TABLE allocation_plan ADD CHECK (confirmed_at IS NULL OR confirmed_at >= applied_at);
 ALTER TABLE allocation_plan ADD UNIQUE (applied_session_id);
 ALTER TABLE allocation_plan ADD CHECK (apply_request_fingerprint ~ '^[0-9a-f]{64}$');
+ALTER TABLE allocation_plan ADD CHECK (unallocated_amount IS NULL OR (unallocated_amount >= 0 AND unallocated_amount <= deposit_amount - principal_amount));
 ALTER TABLE allocation_item ADD CHECK (reserved_amount >= 0);
 ALTER TABLE allocation_item ADD CHECK (released_amount >= 0);
 ALTER TABLE allocation_item ADD CHECK (reserved_amount + released_amount <= planned_amount);

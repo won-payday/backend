@@ -155,6 +155,17 @@ jobs:
           SQL
           psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261206_apply_keep.sql
           psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261206_apply_keep.sql
+      - name: '#152 기존 스키마의 미배분액 스냅샷 추가 및 재실행 검증'
+        run: |
+          set -euo pipefail
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          psql -X -w -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.allocation_plan DROP CONSTRAINT ck_allocation_plan_erd_v21;
+          ALTER TABLE public.allocation_plan DROP COLUMN unallocated_amount;
+          ALTER TABLE public.allocation_plan ADD CONSTRAINT ck_allocation_plan_erd_v21 CHECK ((deposit_amount > 0 AND principal_amount > 0 AND principal_amount <= deposit_amount) AND (next_payday > this_payday) AND (lock_version >= 0) AND (status IN ('READY_FOR_CONFIRMATION','CONFIRMED','PARTIALLY_EXECUTED','COMPLETED','CANCELLED')) AND (status NOT IN ('CONFIRMED','PARTIALLY_EXECUTED','COMPLETED') OR confirmed_at IS NOT NULL) AND (status <> 'READY_FOR_CONFIRMATION' OR confirmed_at IS NULL) AND (plan_version > 0 AND applied_data_version > 0) AND (selected_role IN ('pudding','wibee','dooji')) AND (applied_at >= selected_at) AND (confirmed_at IS NULL OR confirmed_at >= applied_at) AND (apply_request_fingerprint ~ '^[0-9a-f]{64}$'));
+          SQL
+          psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261207_plan_unallocated.sql
+          psql -X -w -v ON_ERROR_STOP=1 -v approved_db=payday_seed_review -f docs/erd/changes/20261207_plan_unallocated.sql
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
           set -euo pipefail

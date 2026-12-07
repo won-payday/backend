@@ -75,6 +75,27 @@ class AnalysisRunStoreRecoveryTest {
     }
 
     @Test
+    @DisplayName("구 원금 정책 세션은 동일 금액이라도 조회·재개·늦은 작업 저장을 차단한다")
+    void legacyPrincipalPolicyFencesSessionAndWorker() {
+        var entity = session(2,true);
+        var json = JSON.readValue(entity.getSessionData(),Map.class);
+        ((Map<?,?>)json.get("input")).remove("principalPolicy");
+        entity.setSessionData(JSON.writeValueAsString(json));
+        String before = entity.getSessionData();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+        var lease = new AnalysisRunStore.Lease(1,entity.getId(),1,0,entity.getWorkToken());
+        when(sessions.findOwnedById(entity.getId(),1L)).thenReturn(Optional.of(entity));
+        assertEquals("NEEDS_REANALYSIS",store.get(1,entity.getId()).state());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                () -> store.start(1,entity.getId(),"original",new RunInput(0,1L))).getErrorCode());
+        assertNull(store.work(lease));
+        assertNull(store.checkpoint(lease,null,null));
+        assertFalse(store.stop(lease,new com.won.payday.ai.dto.AnalysisRunDtos.Issue("LATE","late",false),
+                AnalysisSessionStatus.BLOCKED));
+        assertEquals(before,entity.getSessionData());
+    }
+
+    @Test
     @DisplayName("소진되지 않은 인계·활성 작업·변경된 원천·만료 세션은 실패 복구로 변경하지 않는다")
     void doesNotRecoverOtherStates() {
         var active=session(3,true);

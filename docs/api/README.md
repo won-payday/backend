@@ -156,3 +156,5 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 
 - POST `/api/v1/auth/signup` — 공개 가입 경로, 기존 `LoginData` 성공 응답 재사용. 요청 `loginId/password/name`, 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE, 429 SIGNUP_LIMIT_REACHED 또는 SIGNUP_RATE_LIMIT, 503 PAYDAY_TEMPORARILY_UNAVAILABLE. API 번호/계약은 FE 합의 대기.
 - 기본 OFF, 수정 P02~P05 및 당일 템플릿 승인 전 503. 현재 번들은 과거 검토용이며 배포 활성화 금지. P01/PAYDAY와 기존 API 유지. [구현·검증 가이드](SIGNUP_IMPLEMENTATION.md).
+
+- #152 팀 확정 신규 급여 잔여액 정책: API-13/14 공통 한도 및 미배분액 의미 변경, P01 310만원/205만원/105만원. 기존 320만원 실제 입금과 원본 Seed 보존. 구 임시 세션은 재분석 필요. 상세 [급여 정책/검증](SALARY_REMAINING_REVIEW.md), [FE 가이드](FRONTEND_GUIDE.md). 실제 DEV/GPT·최신 CI 검증 대기.

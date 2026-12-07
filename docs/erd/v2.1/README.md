@@ -48,3 +48,7 @@
 
 ### #91 최종 적용 변경 (#114 머지, 2026-12-06)
 39개 테이블 / 641개 컬럼. allocation_plan.applied_source_as_of nullable TIMESTAMPTZ 1개 추가, 기존 allocation_item CHECK 한 조건만 확장(개수 유지). 기존 Seed/독립 금융 기대값 그대로. 기관 예정 납부/적금/증권 이체는 해당 계획 현금흐름 ID와 날짜를 연결하여 KEEP으로 저장한다. 직접 실행은 WAIT/NOW, 추가 상환 KEEP 금지. 기존 행의 기준시각을 추정하여 채우지 않는다. 실제 변경 SQL·승인·검증은 [DB 절차](DB_REVIEW_WORKFLOW.md) 참조.
+
+## #152 (2026-12-07) 추가 변경 검토
+
+39개 테이블 / 642개 컬럼 / CHECK 225조건. `allocation_plan.unallocated_amount` nullable BIGINT 추가; 신규 확정 당시 검증된 미배분액을 기록한다. 기존 NULL은 역사적 응답 유지. 원본 급여·거래·기존 계획 변경 없음. 최신 CI 및 #70 승인 전 실제 적용 금지.
