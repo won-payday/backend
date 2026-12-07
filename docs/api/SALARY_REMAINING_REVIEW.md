@@ -45,3 +45,7 @@
 ### 최종 적용 후 금액 보존
 
 신규 계획의 미배분액 0원을 입금액−선택 원금(10만원)으로 다시 계산하지 않도록 `allocation_plan.unallocated_amount` nullable 스냅샷 추가. 기존 NULL 계획은 역사적 응답 유지. #70 승인 전 DEV 변경 금지. ERD 39/642 및 CHECK 225조건, 명시적 업그레이드 SQL과 CI 회귀 테스트 갱신.
+
+### 12/07 배포 전 리뷰 반영
+
+ErdJpaMappingTest의 고정 기대값과 표시명 641→642, CHECK 조건 개수 224→225를 실제 ERD/JPA에 맞춘다. CHECK 전체 문자열·타입·NULL·FK/UNIQUE 대조는 그대로 유지한다. #70의 [배포 선행 게이트](../erd/v2.1/dev-apply/README.md): PR #153 머지 전 Infra의 실제 자동 배포/기동 보류 확인, 동일 최종 SHA의 12/08 신규 archive 복원·검증 후 새 WAS 기동(A안 권장). 기존 DB 유지 시 승인된 변경 SQL 먼저 적용(B안). DB 변경이며 운영 승인/실제 적용은 별도이다.

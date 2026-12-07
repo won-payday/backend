@@ -166,6 +166,6 @@ analysis_session.session_data의 selection에는 후보 UUID, 별도 revision, �
 
 ### #152 급여 잔여 재원 정책 전환 (12/07)
 
-신규 임시 세션의 `session_data.input.principalPolicy=salary-remaining-first-debit-v1`을 저장한다. 누락 또는 구버전은 동일 원금이라도 NEEDS_REANALYSIS로 처리하고 구 후보·질문·수정·의견 및 작업권 저장을 차단한다. GET은 기존 JSON을 삭제하거나 덮어쓰지 않는다. 새 API-14 접수에서 현재 한도 검증 후 새 정책/자료 버전으로 분석 상태를 초기화하고 구 token을 폐기한다. 기존 확정 allocation_plan/실행/이력은 변경하지 않는다. 새 정책과 구 WAS 혼용 금지: #70/#141 전환 전 활성 작업 및 실행 상태 확인, 구 WAS 정지·동일 이미지 SHA 검증, 재분석 안내. 롤백은 구 정책이 신 세션을 이해하지 못하므로 동일 호환성 게이트 없이 수행 금지. DB 물리 스키마 변경 없음.
+신규 임시 세션의 `session_data.input.principalPolicy=salary-remaining-first-debit-v1`을 저장한다. 누락 또는 구버전은 동일 원금이라도 NEEDS_REANALYSIS로 처리하고 구 후보·질문·수정·의견 및 작업권 저장을 차단한다. GET은 기존 JSON을 삭제하거나 덮어쓰지 않는다. 새 API-14 접수에서 현재 한도 검증 후 새 정책/자료 버전으로 분석 상태를 초기화하고 구 token을 폐기한다. 기존 확정 allocation_plan/실행/이력은 변경하지 않는다. 새 정책과 구 WAS 혼용 금지: #70/#141 전환 전 활성 작업 및 실행 상태 확인, 구 WAS 정지·동일 이미지 SHA 검증, 재분석 안내. 롤백은 구 정책이 신 세션을 이해하지 못하므로 동일 호환성 게이트 없이 수행 금지. 세션 JSON의 물리 스키마는 유지하지만 아래 영구 계획 컬럼은 신규 추가한다. 새 WAS 기동 전 #70/#152 스키마 선행 게이트 필수.
 
 - #152: `allocation_plan.unallocated_amount`는 적용 당시 검증된 미배분액을 보존한다. `deposit_amount`는 실제 입금액 그대로. 신규 계획은 원금/미배분액 합계가 입금액 이하여야 한다. 기존 계획 NULL은 당시 응답(입금액−원금)을 유지하며 재계산하거나 갱신하지 않는다. 적용·재조회·멱등 재응답 동일.
