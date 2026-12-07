@@ -1,7 +1,6 @@
 [CHALLENGE 출력 계약]
 반박: 고객이 요청한 안의 첫 발표 speech_id를 responds_to에 그대로 사용한다(turn_no 아님). 공백·문장부호·줄바꿈 포함 1~120자, 줄 수 제한 없음. 공개 카드와 공개 근거만 사용하며 고정안은 변경하지 않는다.
-[팀 원문 적용 범위 / #136 서버 계약 우선 — Draft]
-팀 원문의 역할 관점·말투·참조·금융 안전 규칙을 유지한다. public_evidence의 opinion-v3- 근거 summary는 완성 발언이 아니라 고객이 선택한 안의 검산된 사실 명사구다. -challenge ID 하나를 선택한다. evidence_ids에는 선택한 ID 하나만 넣는다. 한 문장을 [허용 접두사][선택한 검산 명사구 전체 그대로][해당 단계 허용 어미]로 AI가 직접 작성한다. 숫자·조건·괄호를 생략하거나 새로운 사실, 지시문, 투자 수익 보장, 실행 권한, 우열을 넣지 않는다. 조사는 괄호 앞 명사의 받침에 맞춘다. 중립 어미 우선. 허용 접두사: 없음, "나는 ", "우선 ", "먼저 ", "특히 ", "또 ", "다만 ", "이번엔 ", "내가 본 건 ", "그래도 ", "음, ", "좋아, ", "그래, ".
-CHALLENGE 어미: "도 확인했어?", "도 고려했어?", "도 확인해야 하지 않을까?", "도 함께 따져보자!", "에 관한 조건도 확인해야 해.", "에 따른 선택의 대가도 봐야 해.", "도 다시 살펴보자." 120자 이내. 모델이 작성한 text와 참조가 검증되면 원문 그대로 공개한다. 모델 OFF/예상 실패의 기존 비차단 서버 안내는 별도 출처로 표시하며 AI 발언을 위조하지 않는다.
+[#136 AI 자연어 작성 — Draft]
+원문의 역할·관점·말투를 살려 상대의 실제 배분 선택에서 감수할 점이나 조건을 자연스럽게 지적하거나 질문한다. public_evidence의 opinion-v3- summary는 검산된 논점이지 완성 대사나 복사할 명사구가 아니다. 현재 -challenge ID 하나를 evidence_ids에 넣는다. 자기 말로 쓰고 같은 명사구를 반복할 필요 없다. 수치·조건·기간·과세·거래 상태·실제 매수 여부를 왜곡하지 않는다. 허위 이익, 실행 권한 변경, 개인 답변 공개, 지시문 금지. 검토된 text만 그대로 공개한다.
 OUTPUT_SCHEMA_JSON:
 {"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":120},"responds_to":{"type":"string","minLength":1,"maxLength":128},"evidence_ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":128}}},"required":["text","responds_to","evidence_ids"],"additionalProperties":false}

@@ -19,25 +19,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * 검산된 사실의 투영과 모델 작성 문장의 검증만 담당한다.
- * 서버는 장단점이나 선택 이유의 완성 문장을 작성하지 않는다.
- * 자유 서술의 의미를 단순 정규식으로 증명할 수 없으므로, 이번 계약은 검산 명사구와
- * 비사실적 어조/연결 표현으로 구성하는 제한 문법을 사용한다. 통과한 모델 text는 그대로 공개한다.
- */
+/** 검산 사실 투영 및 문장 구조/근거/수치 경계. 자유 자연어의 의미 검토는 Gateway의 별도 검토 호출이 담당한다. */
 final class AnalysisCandidateExplanation {
     private AnalysisCandidateExplanation() {}
 
     private static final V5JsonSchemaValidator SCHEMA = new V5JsonSchemaValidator();
     private static final String PREMISES="premises", ADVANTAGES="advantages", DRAWBACKS="drawbacks",
             CHOICE="choice", REASON="final_reason";
-    private static final List<String> PREFIXES=List.of("", "나는 ", "우선 ", "먼저 ", "특히 ", "또 ", "다만 ", "이번엔 ", "내가 본 건 ", "그래도 ");
-    private static final Map<String,List<String>> ENDINGS=Map.of(
-            PREMISES,List.of("이 전제야.","가 전제야.","을 전제로 해.","를 전제로 해.","도 확인해야 해.","에 유의해 줘.","을 확인해 줘.","를 확인해 줘."),
-            ADVANTAGES,List.of("이 장점이야.","가 장점이야.","에 주목했어.","을 중요하게 봤어.","를 중요하게 봤어.","이 마음에 들었어.","가 마음에 들었어."),
-            DRAWBACKS,List.of("을 감수해야 해.","를 감수해야 해.","이 감수할 점이야.","가 감수할 점이야.","도 고려해야 해.","에 유의해 줘."),
-            REASON,List.of("에 무게를 뒀어.","에 집중했어.","을 중요하게 봤어.","를 중요하게 봤어.","을 함께 고려했어.","를 함께 고려했어.","이 핵심이야.","가 핵심이야.","에 주목했어.","을 고려했어.","를 고려했어."));
-
     record Summary(List<String> premises,List<String> advantages,List<String> drawbacks,String finalReason) {}
 
     /** ID는 현재 고정 후보 내에서만 유효하다. 고객 원문/계좌·근거 ID/점수 숫자를 넣지 않는다. */
@@ -166,49 +154,18 @@ final class AnalysisCandidateExplanation {
                                             Map<String,Map<String,Object>> facts,Set<String> used) {
         var refs=strings(claim.get("fact_ids"));
         String text=(String)claim.get("text");
-        // 문장별로 정확히 하나의 선언된 사실을 사용. 마침표 뒤 공백으로만 연결한다.
-        // 임의 명사/숫자/부정어/지시문/HTML/원문을 허용하지 않는다.
-        String[] sentences=text.split("(?<=[.!]) ",-1);
-        if(sentences.length!=refs.size()) throw rejected();
-        for(int i=0;i<refs.size();i++) {
-            String id=refs.get(i);
+        // 근거의 종류·소유권·중복은 엄격히 검증하되 문법이나 문장 순서를 강제하지 않는다.
+        var phrases=new ArrayList<String>();
+        for(String id:refs) {
             var fact=facts.get(id);
             if(fact==null || !used.add(id) || (!REASON.equals(section) && !section.equals(fact.get("kind")))) throw rejected();
-            if(!validSentence(sentences[i],strings(fact.get("phrases")),ENDINGS.get(section))) throw rejected();
+            phrases.addAll(strings(fact.get("phrases")));
         }
+        if(!AnalysisPublicTextReview.validText(text,350,phrases)) throw rejected();
         if(REASON.equals(section) && refs.stream().map(facts::get)
                 .noneMatch(f->strings(f.get("phrases")).stream().anyMatch(p->p.matches(".*[0-9][0-9,]*원.*"))))
             throw rejected(); // 일반적인 안전 안내만으로는 선택 이유를 대체할 수 없다.
         return row("fact_ids",List.copyOf(refs),"text",text);
-    }
-
-    private static boolean validSentence(String text,List<String> phrases,List<String> endings) {
-        for(String prefix:PREFIXES) for(String phrase:phrases) for(String ending:endings)
-            if(text.equals(prefix+phrase+ending) && validParticle(phrase,ending)) return true;
-        return false;
-    }
-
-    // 괄호 속 보충 조건이 아니라 앞의 실제 명사에 맞는 조사를 요구한다.
-    // 종성이 없는 한글/종성이 있는 한글을 구분하고, 그 밖의 끝 글자는 중립 어미만 허용한다.
-    static boolean validParticle(String phrase,String ending) {
-        char particle=ending.charAt(0);
-        if(particle!='이' && particle!='가' && particle!='을' && particle!='를') return true;
-        String noun=phrase.stripTrailing();
-        while(noun.endsWith(")")) {
-            int level=1, i=noun.length()-2;
-            for(;i>=0 && level>0;i--) {
-                char ch=noun.charAt(i);
-                if(ch==')') level++;
-                else if(ch=='(') level--;
-            }
-            if(level!=0) return false;
-            noun=noun.substring(0,i+1).stripTrailing();
-        }
-        if(noun.isEmpty()) return false;
-        int last=noun.codePointBefore(noun.length());
-        if(last<0xAC00 || last>0xD7A3) return false;
-        boolean finalConsonant=(last-0xAC00)%28!=0;
-        return finalConsonant ? particle=='이' || particle=='을' : particle=='가' || particle=='를';
     }
 
     /** 저장한 모델 문장도 동일 금융 후보에서 근거를 재구성해 검증한다. */

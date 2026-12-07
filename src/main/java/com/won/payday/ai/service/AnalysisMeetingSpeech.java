@@ -15,31 +15,17 @@ final class AnalysisMeetingSpeech {
     private AnalysisMeetingSpeech() {}
 
     static final String TOPIC_PREFIX="opinion-v3-";
-    private static final List<String> PREFIXES=List.of("", "나는 ", "우선 ", "먼저 ", "특히 ", "또 ",
-            "다만 ", "이번엔 ", "내가 본 건 ", "그래도 ", "음, ", "좋아, ", "그래, ");
-    private static final Map<String,List<String>> ENDINGS=Map.of(
-            "open",List.of("에 무게를 뒀어.","에 집중했어.","에 주목했어.","을 중요하게 봤어.","를 중요하게 봤어.",
-                    "을 고려했어.","를 고려했어.","이 핵심이야.","가 핵심이야.","을 선택했어.","를 선택했어."),
-            "challenge",List.of("도 확인했어?","도 고려했어?","도 확인해야 하지 않을까?","도 함께 따져보자!",
-                    "에 관한 조건도 확인해야 해.","에 따른 선택의 대가도 봐야 해.","도 다시 살펴보자."),
-            "reply",List.of("도 함께 고려한 선택이야.","에 주목한 안이야.","도 중요한 전제야.",
-                    "에 관한 조건도 확인해야 해.","에 관한 조건을 먼저 확인해야 해.","도 고려해야 해."));
-
+    /** 기계적 길이/위험/명시 금액 경계. 접두사·어미·조사·명사구를 강제하지 않는다. */
     static boolean matches(String stage,Object raw,String phrase) {
-        if(!(raw instanceof String text) || text.isBlank() || phrase.isBlank()
-                || text.codePointCount(0,text.length())>("open".equals(stage)?90:120)) return false;
-        var endings=ENDINGS.get(stage);
-        if(endings==null) return false;
-        for(String prefix:PREFIXES) for(String ending:endings)
-            if(text.equals(prefix+phrase+ending) && AnalysisCandidateExplanation.validParticle(phrase,ending)) return true;
-        return false;
+        return java.util.Set.of("open","challenge","reply").contains(stage)
+                && !phrase.isBlank()
+                && AnalysisPublicTextReview.validText(raw,"open".equals(stage)?90:120,List.of(phrase));
     }
 
     static boolean validOpening(Map<String,Object> catalog,Object text) {
-        return rows(catalog.get("facts")).stream()
-                .flatMap(f->strings(f.get("phrases")).stream())
-                .filter(phrase->phrase.matches(".*[0-9][0-9,]*원.*"))
-                .anyMatch(phrase->matches("open",text,phrase));
+        var facts=AnalysisPublicTextReview.phrases(catalog);
+        return facts.stream().anyMatch(phrase->phrase.matches(".*[0-9][0-9,]*원.*"))
+                && AnalysisPublicTextReview.validText(text,90,facts);
     }
 
     /** OPEN은 자기 후보 목록만 사용한다. 의견은 같은 쌍/논점의 해당 단계 ID 하나에 정확히 결합한다. */

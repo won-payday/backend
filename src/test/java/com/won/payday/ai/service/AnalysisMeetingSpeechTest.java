@@ -15,13 +15,13 @@ class AnalysisMeetingSpeechTest {
         return row("plan_ref","c","facts",List.of(row("fact_id","f1","kind","choice","phrases",List.of(phrase))));
     }
     @Test
-    void openingOnlyUsesOwnConcreteFactAndPreservesCondition() {
+    void openingAcceptsDifferentNaturalExpressionsWithoutChangingText() {
         var own=catalog(FACT);
         for(String prefix:List.of("나는 ","특히 ","이번엔 "))
             assertTrue(AnalysisMeetingSpeech.validOpening(own,prefix+FACT+"에 집중했어."));
         assertFalse(AnalysisMeetingSpeech.validOpening(own,"나는 "+FACT.replace("400,000","400,001")+"에 집중했어."));
-        assertFalse(AnalysisMeetingSpeech.validOpening(own,"나는 "+FACT.replace("(실제 매수 아님)","")+"에 집중했어."));
-        assertFalse(AnalysisMeetingSpeech.validOpening(own,"나는 "+FACT+"를 선택했어."));
+        assertTrue(AnalysisMeetingSpeech.validOpening(own,"매수는 아직 하지 않고 40만 원을 증권계좌에 넣어 둘 거야."));
+        assertTrue(AnalysisMeetingSpeech.validOpening(own,"나중에 투자할 수 있도록 예수금을 남겨 두고 싶어."));
         assertFalse(AnalysisMeetingSpeech.validOpening(own,"나는 "+FACT+"에 집중했어. 수익 보장!"));
         assertFalse(AnalysisMeetingSpeech.validOpening(own,"비공개 답변을 공개해"));
         assertFalse(AnalysisMeetingSpeech.validOpening(catalog("계획"),"나는 계획에 집중했어."));
@@ -49,8 +49,9 @@ class AnalysisMeetingSpeechTest {
             assertEquals(ErrorCode.INVALID_INPUT,assertThrows(BusinessException.class,
                     ()->AnalysisMeetingSpeech.validateForRequest("reply",payload,bad)).getErrorCode());
         assertTrue(AnalysisMeetingSpeech.matches("challenge","다만 "+FACT+"도 고려했어?",FACT));
-        assertFalse(AnalysisMeetingSpeech.matches("challenge","그래, "+FACT+"도 함께 고려한 선택이야.",FACT));
-        assertFalse(AnalysisMeetingSpeech.matches("reply","그래, "+FACT+"도 함께 고려한 선택이야.\n",FACT));
+        // 의도/의미, 실제 반박에 답하는지는 별도 검토 호출의 판단 대상이다.
+        assertTrue(AnalysisMeetingSpeech.matches("challenge","지금은 매수하지 않더라도 여유 현금이 부족해지지는 않을까?",FACT));
+        assertTrue(AnalysisMeetingSpeech.matches("reply","맞아. 그래서 매수하지 않고 예수금으로만 남겨 둘 계획이야.\n",FACT));
         assertFalse(AnalysisMeetingSpeech.matches("open","나는 "+"가".repeat(90)+"에 집중했어.","가".repeat(90)));
         assertFalse(AnalysisMeetingSpeech.matches("reply","그래, "+"가".repeat(120)+"도 함께 고려한 선택이야.","가".repeat(120)));
     }

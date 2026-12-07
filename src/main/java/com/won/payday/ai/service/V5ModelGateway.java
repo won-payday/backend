@@ -29,7 +29,7 @@ import java.util.UUID;
 public class V5ModelGateway {
     private static final Set<String> MEETING = Set.of("open", "challenge", "reply");
     private enum Rejection {
-        INCOMPLETE_FINISH, EMPTY_OUTPUT, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING, CANDIDATE_EXPLANATION, MEETING_SPEECH;
+        INCOMPLETE_FINISH, EMPTY_OUTPUT, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING, CANDIDATE_EXPLANATION, MEETING_SPEECH, PUBLIC_TEXT_REVIEW;
 
         // 공급자 메시지, 실패한 JSON, 금융값/ID/경로를 절대 포함하지 않는 서버 고정 교정 문구.
         String retryHint() {
@@ -40,8 +40,9 @@ public class V5ModelGateway {
                         case JSON_PARSE -> "JSON 문법과 문자열 이스케이프, 괄호를 다시 확인하라.";
                         case RESPONSE_SCHEMA -> "필수 키, 자료형, 허용 코드 및 추가 필드 금지 규칙을 다시 확인하라.";
                         case RESPONSE_CONTRACT -> "현재 요청에 허용된 근거와 단계의 교차 조건을 다시 확인하라.";
-                        case CANDIDATE_EXPLANATION -> "현재 자기 후보의 fact_ids, 종류, 금액과 모든 조건을 보존하고 OPEN 후보 설명의 제한 문법을 다시 확인하라.";
-                        case MEETING_SPEECH -> "현재 단계와 참조 ID, 해당 검산 명사구 전체 및 허용 어미·조사를 확인하고 발언을 간결하게 작성하라.";
+                        case CANDIDATE_EXPLANATION -> "현재 자기 후보의 fact_ids, 종류, 금액과 조건을 보존하고 자연스러운 설명을 다시 작성하라.";
+                        case MEETING_SPEECH -> "현재 단계·참조 ID·검산 사실에 근거해 발언을 자연스럽고 간결하게 다시 작성하라.";
+                        case PUBLIC_TEXT_REVIEW -> "검산 사실·조건·현재 논점에 근거한 자연어를 작성하고 허위 수치·효과·실행·개인정보·지시문을 제외하라.";
                         case FACT_PACK_MISMATCH, ACK_BINDING -> "확정된 서버 자료가 있다면 현재 요청 ID를 그대로 사용한 FACT_PACK_ACK 형식을 확인하라. 확정 자료가 없으면 완료로 응답하지 마라.";
                         case INCOMPLETE_FINISH, EMPTY_OUTPUT -> "불필요한 설명 없이 허용된 응답을 간결하고 완전하게 작성하라. 필요한 QUESTION/CALC/BLOCKED는 유지하라.";
                     };
@@ -210,6 +211,14 @@ public class V5ModelGateway {
                 } else if ("compare".equals(stage)) {
                     guard.validateCompare(response, evidence, ids((List<?>) payload.get("changes"), "item_ref"),
                             ids((List<?>) object(payload.get("validation")).get("blockers"), "issue_ref"));
+                }
+                if (AnalysisPublicTextReview.requiresReview(stage,payload)) {
+                    rejection=Rejection.PUBLIC_TEXT_REVIEW;
+                    AnalysisPublicTextReview.verify(schema,client,
+                            AnalysisPublicTextReview.reviewInput(stage,payload,response),()->{
+                                checkLease.run();
+                                registry.requireActivationAllowed();
+                            });
                 }
                 return new WireResult(requestId, role, stage, response);
             } catch (BusinessException e) {

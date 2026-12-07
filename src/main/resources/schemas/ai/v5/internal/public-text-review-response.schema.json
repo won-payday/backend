@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "review_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "ALLOW",
+        "REJECT"
+      ]
+    }
+  },
+  "required": [
+    "review_id",
+    "decision"
+  ],
+  "additionalProperties": false
+}

@@ -115,13 +115,17 @@ class V5ModelGatewayTest {
         var valid=AnalysisCandidateExplanationTest.syntheticOpening(request);
         var missing=new java.util.LinkedHashMap<>(valid);
         missing.remove("candidate_explanation");
-        when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(missing),null,null,null,1),
-                new LlmResult(schema.writeJson(valid),null,null,null,1));
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) return reviewVerdict(user,"ALLOW");
+            return new LlmResult(schema.writeJson(system.contains("CORRECTION")?valid:missing),null,null,null,1);
+        });
         var result=gateway.invoke(request);
         assertEquals(valid,result.response());
         var captured=org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(client,times(2)).generate(anyString(),captured.capture());
-        assertEquals(captured.getAllValues().getFirst(),captured.getAllValues().getLast());
+        verify(client,times(3)).generate(anyString(),captured.capture());
+        assertEquals(captured.getAllValues().get(0),captured.getAllValues().get(1));
+        assertEquals(valid.get("text"),V5RequestAssembler.object(schema.readObject(captured.getAllValues().get(2)).get("input")).get("proposed_text"));
     }
 
     @Test
@@ -132,18 +136,50 @@ class V5ModelGatewayTest {
         String id="opinion-v3-topic-1-challenge", fact="추가 여유금 250,000원 유지 계획(추가 상환·저축·투자에 미배정)";
         var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
                 "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary",fact)));
-        var bad=Map.<String,Object>of("text","수익 보장","responds_to","opening-1","evidence_ids",java.util.List.of(id));
-        var valid=Map.<String,Object>of("text","다만 "+fact+"도 고려했어?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
-        when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(bad),null,null,null,1),
-                new LlmResult(schema.writeJson(valid),null,null,null,1));
+        // 같은 금액·근거라도 반대 의미의 문장은 검토 모델이 REJECT하는 합성 경계.
+        var bad=Map.<String,Object>of("text","25만 원을 이미 투자했어.","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var valid=Map.<String,Object>of("text","여유금 25만 원을 남긴다면, 다른 선택에 쓸 돈이 줄어들지 않을까?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) return reviewVerdict(user,user.contains("이미 투자")?"REJECT":"ALLOW");
+            return new LlmResult(schema.writeJson(system.contains("CORRECTION")?valid:bad),null,null,null,1);
+        });
         var result=gateway.invoke(key,"run",1L,payload,Set.of(id));
         assertEquals(valid,result.response());
         var system=org.mockito.ArgumentCaptor.forClass(String.class);
         var user=org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(client,times(2)).generate(system.capture(),user.capture());
-        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
-        assertTrue(system.getAllValues().getLast().contains("검산 명사구"));
-        assertFalse(system.getAllValues().getLast().contains("수익 보장"));
+        verify(client,times(4)).generate(system.capture(),user.capture());
+        assertEquals(user.getAllValues().get(0),user.getAllValues().get(2));
+        assertTrue(system.getAllValues().get(2).contains("공개") || system.getAllValues().get(2).contains("검산 사실"));
+        assertFalse(system.getAllValues().get(2).contains("이미 투자"));
+        assertEquals(valid.get("text"),V5RequestAssembler.object(schema.readObject(user.getAllValues().get(3)).get("input")).get("proposed_text"));
+    }
+
+    private LlmResult reviewVerdict(String user,String decision) {
+        return new LlmResult(schema.writeJson(Map.of("review_id",schema.readObject(user).get("review_id"),
+                "decision",decision)),null,null,null,1);
+    }
+
+    @Test
+    void invalidReviewCannotPublishAndLeaseIsCheckedBeforeSecondCall() {
+        String key="wibee.challenge";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        String id="opinion-v3-topic-1-challenge";
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary","추가 여유금 250,000원 유지 계획")));
+        var valid=Map.<String,Object>of("text","여유금으로 남겨 두는 건 어때?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(valid),null,null,null,1),
+                new LlmResult("{\"review_id\":\"wrong\",\"decision\":\"ALLOW\"}",null,null,null,1));
+        var request=new V5RequestAssembler.Request(key,"run",1L,payload,Set.of(id));
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(request)).getErrorCode());
+        verify(client,times(2)).generate(anyString(),anyString());
+        clearInvocations(client);
+        when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(valid),null,null,null,1));
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(IllegalStateException.class,()->gateway.invoke(request,()->{
+            if(count.incrementAndGet()==2) throw new IllegalStateException("lease lost");
+        }));
+        verify(client,times(1)).generate(anyString(),anyString());
     }
 
     private Map<String,Object> shape(String name) throws Exception {

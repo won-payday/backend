@@ -77,8 +77,9 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 var work = store.opinionWork(lease);
                 if (work==null) return;
                 boolean reply = work.entry().challenge()!=null;
-                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request.key(),request.runId(),
-                        request.dataVersion(),request.payload(),request.evidenceIds()));
+                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request,()->{
+                            if (store.opinionWork(lease)==null) throw new LeaseLost();
+                        }));
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
         } catch (RuntimeException rejected) {
@@ -114,7 +115,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
             var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
                 if (store.revisionWork(lease) == null) throw new LeaseLost();
                 // gateway 내부 승인 잠금/요청 검증은 그대로 유지한다.
-                return model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds());
+                return model.invoke(request,()->{ if (store.revisionWork(lease)==null) throw new LeaseLost(); });
             });
             store.finishRevision(lease, work.revision(), loaded.syncId(), result);
         } catch (LeaseLost obsolete) {

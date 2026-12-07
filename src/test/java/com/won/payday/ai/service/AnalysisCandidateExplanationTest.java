@@ -149,33 +149,21 @@ class AnalysisCandidateExplanationTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("받침과 괄호 앞 명사에 맞는 조사만 통과하며 잘못된 문장을 재작성하지 않는다")
-    void rejectsMismatchedKoreanParticles() {
-        for(var example:List.of(
-                List.of("추가 여유금 100,000원 유지 계획","이","을","가","를"),
-                List.of("추가 여유금 100,000원","이","을","가","를"),
-                List.of("대기 모의비용 4,169원 감소(같은 비교 종료일, 세후 순효과 아님)","가","를","이","을"),
-                List.of("직접 증권계좌 입금 100,000원 계획(실제 매수 아님)","이","을","가","를"))) {
-            var fact=row("fact_id","f1","kind","advantages","phrases",List.of(example.getFirst()));
-            var catalog=row("plan_ref","candidate-1","facts",List.of(fact));
-            var good=row("plan_ref","candidate-1","premises",List.of(),
-                    "advantages",List.of(statement(fact,"",example.get(1)+" 장점이야.")),
-                    "drawbacks",List.of(),"final_reason",statement(fact,"나는 ",example.get(2)+" 중요하게 봤어."));
-            assertEquals(good,AnalysisCandidateExplanation.validate(catalog,good));
-            var wrongSubject=new LinkedHashMap<>(good);
-            wrongSubject.put("advantages",List.of(statement(fact,"",example.get(3)+" 장점이야.")));
-            assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,wrongSubject));
-            var wrongObject=new LinkedHashMap<>(good);
-            wrongObject.put("final_reason",statement(fact,"나는 ",example.get(4)+" 중요하게 봤어."));
-            assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,wrongObject));
-            var neutral=new LinkedHashMap<>(good);
-            neutral.put("final_reason",statement(fact,"나는 ","에 집중했어."));
-            assertEquals(neutral,AnalysisCandidateExplanation.validate(catalog,neutral));
+    void differentNaturalSentencesWithSameFactRemainUnchanged() {
+        var card=card(List.of(line("EXTRA_CASH",250000L,"KEEP","CONFIRMED",List.of()),
+                line("LIVING",1000L,"KEEP","CONFIRMED",List.of())));
+        var catalog=AnalysisCandidateExplanation.catalog(card);
+        var model=synthetic(catalog,"pudding");
+        var reason=object(model.get("final_reason"));
+        for(String text:List.of("혹시 모를 지출에 대비해 25만 원은 남겨 두는 게 좋겠어.",
+                "갑자기 돈이 필요할 수도 있잖아. 그래서 여유금부터 챙겼어.")) {
+            model.put("final_reason",row("fact_ids",reason.get("fact_ids"),"text",text));
+            assertEquals(text,AnalysisCandidateExplanation.project(card,model,List.of()).finalReason());
         }
     }
 
     @Test
-    void modelCanComposeMultipleVerifiedFactsInItsOwnOrderButCannotDropQualifier() {
+    void modelCanComposeMultipleVerifiedFactsInItsOwnOrder() {
         var card=card(List.of(line("EXTRA_CASH",250000L,"KEEP","CONFIRMED",List.of()),
                 line("EXTRA_DEBT",500000L,"WAIT","ESTIMATED",
                         List.of(effect("WAIT_COST_ADVANTAGE",4169L,"UNKNOWN","2026-12-25")))));
@@ -190,6 +178,7 @@ class AnalysisCandidateExplanationTest {
         var bad=new LinkedHashMap<>(model);
         bad.put("final_reason",row("fact_ids",object(model.get("final_reason")).get("fact_ids"),
                 "text",text.replace("(같은 비교 종료일, 세후 순효과 아님)","")));
-        assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,bad));
+        // 조건 누락의 의미 판정은 Gateway의 별도 검토 대상이다. 구조/금액 검사는 이를 증명하지 않는다.
+        assertDoesNotThrow(()->AnalysisCandidateExplanation.validate(catalog,bad));
     }
 }
