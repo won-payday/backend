@@ -97,8 +97,13 @@ final class LiveAiReport implements AutoCloseable {
                 +" | input="+result.promptTokens()+" | output="+result.completionTokens()+" | total="+result.totalTokens()
                 +" | finishReason="+result.finishReason()+" | outputState="+result.outputState());
     }
-    synchronized void failedCall(int id) {
-        if(enabled()&&id>0) entries.get(id-1).parts.put("호출 실패","예외 본문 미보관. 공급자 반환 시간·토큰·종료 정보 미제공(UNKNOWN). 기존 테스트 결과/고정 오류 코드 참조.");
+    synchronized void failedCall(int id,Throwable failure) {
+        if(!enabled()||id<=0) return;
+        // 업무 오류는 고정 enum만 기록한다. 임의 예외 메시지/원인/공급자 본문은 보관하지 않는다.
+        String code=failure instanceof com.won.payday.global.exception.BusinessException rejected
+                ?rejected.getErrorCode().name():failure instanceof Error?"TEST_ERROR":"UNEXPECTED_RUNTIME";
+        entries.get(id-1).parts.put("호출 실패","errorCode="+code
+                +" | 예외 본문 미보관. 공급자 반환 시간·토큰·종료 정보 미제공(UNKNOWN).");
     }
     synchronized void complete() { completed=true; }
     private String safe(String raw) {

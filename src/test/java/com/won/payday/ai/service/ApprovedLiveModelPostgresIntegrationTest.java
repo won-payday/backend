@@ -286,7 +286,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
                 return result;
             } catch (RuntimeException | Error failure) {
-                report.failedCall(captureId);
+                report.failedCall(captureId,failure);
                 throw failure;
             }
         };
@@ -435,6 +435,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         var cards=LiveAiFollowup.rows(getData(path+"/candidates").get("candidates"));
         var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway);
         var modelProblems=new ArrayList<String>();
+        var coverageProblems=new ArrayList<String>();
         int pair=0;
         // 테스트가 명시적으로 여섯 방향을 모두 요청한다. 운영에서 고정 회의를 강제하는 것이 아니다.
         for (var target:cards) {
@@ -480,9 +481,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 int attempts=calls.get()-before;
                 report.stage("의견 실제 출처 | "+opponent+" → "+targetRole,
                         pretty(Map.of("source",sources,"providerAttempts",attempts)));
-                if (attempts<2 || !"MODEL_SELECTED".equals(sources.get("challenge_source"))
-                        || !"MODEL_SELECTED".equals(sources.get("reply_source")))
-                    modelProblems.add("의견 "+opponent+" → "+targetRole+": 모델 미수락/서버 대체");
+                boolean accepted=LiveAiFollowup.acceptedOpinion(sources,attempts);
+                report.stage("의견 실제 모델 검증 | "+opponent+" → "+targetRole,
+                        accepted?"PASS: 반박·재반박 모두 모델 선택":"FAIL: 모델 미수락/서버 대체 또는 호출 부족");
+                if (!accepted) modelProblems.add("의견 "+opponent+" → "+targetRole+": 모델 미수락/서버 대체");
                 int once=calls.get();
                 assertFalse(service.opinion(owner,run,key,input).accepted(),"같은 요청 재사용");
                 assertEquals(once,calls.get(),"같은 의견 재요청은 모델 재호출 금지");
@@ -496,60 +498,80 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 "의견 생성은 검산된 고정 후보를 변경하지 않는다");
         report.stage("의견 6조합 / 12발언", "반박·재반박 연결 및 멱등 재요청, 원래 후보 불변 검증");
 
-        // 실제 AI 후보 중 증권 입금과 추가 현금이 모두 존재하는 안만 변경할 수 있다.
-        // 적격 후보가 없으면 테스트 금액/새 후보를 만들어 성공으로 처리하지 않는다.
-        var chosen=LiveAiFollowup.choose(cards).orElse(null);
-        if (chosen==null) {
-            report.stage("실제 변경 비교 / 적용 / 실행",
-                    "NOT_RUN: 실제 후보에 변경 가능한 NOW 증권 입금(2원 이상)과 추가 현금이 함께 존재하지 않음.");
-            fail("실제 수정 가능한 후보 없음; 다른 실제 응답으로 재검증 필요");
-        }
-        assertNotNull(chosen);
-        String candidate=(String)chosen.card().get("candidateId");
+        report.stage("의견 6조합 실제 모델 수락",
+                modelProblems.isEmpty()?"PASS: 모든 반박·재반박 모델 선택":"FAIL: "+String.join("; ",modelProblems));
+
+        // 현행 API는 기존 행만 수정하며 필수액과 원금 전액을 보존한다.
+        // 안전한 두 행 수정이 없으면 가짜 행/금액이나 무변경 미리보기로 대체하지 않는다.
+        var chosen=LiveAiFollowup.choose(cards,day).orElse(null);
+        var card=chosen==null?LiveAiFollowup.chooseOriginal(cards,day).orElseThrow():chosen.card();
+        String candidate=(String)card.get("candidateId");
         putData(path+"/selection",Map.of("candidateId",candidate,"revision",all.get("revision"),
                 "factPackVersion",all.get("factPackVersion"),"planVersion",all.get("planVersion")));
         var selected=getData(path);
-        var edit=Map.<String,Object>of("planVersion",selected.get("planVersion"),"revision",selected.get("revision"),
-                "factPackVersion",selected.get("factPackVersion"),"items",chosen.edits());
-        report.stage("실제 수정 비교 — 증권 입금 감소 / 추가 현금 증가 (테스트 선택)",pretty(edit));
-        int beforeCompare=calls.get();
-        service.revise(owner,run,"live-report-revision",com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit));
-        var compared=getData(path);
-        assertEquals("READY",compared.get("state"));
-        assertInstanceOf(Map.class,compared.get("impact"));
-        var impact=(Map<?,?>)compared.get("impact");
-        assertEquals(true,impact.get("executable"));
-        assertNotNull(impact.get("previewId"));
-        assertEquals(List.of(),impact.get("issues"));
-        assertEquals(chosen.card().get("lines"),impact.get("original"));
-        var edited=LiveAiFollowup.rows(impact.get("edited"));
-        var changes=LiveAiFollowup.rows(impact.get("changes"));
-        assertEquals(2,changes.size());
-        assertEquals(Map.of(chosen.cash().get("lineId"),chosen.delta(),chosen.deposit().get("lineId"),-chosen.delta()),
-                changes.stream().collect(Collectors.toMap(x->x.get("lineId"),x->amount(x,"deltaKrw"))));
-        assertEquals(principal,edited.stream().mapToLong(x->amount(x,"amountKrw")).sum());
-        assertEquals(amount(chosen.cash(),"amountKrw")+chosen.delta(),
-                amount(edited.stream().filter(x->chosen.cash().get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow(),"amountKrw"));
-        var editedDeposit=edited.stream().filter(x->chosen.deposit().get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow();
-        long revisedDeposit=amount(chosen.deposit(),"amountKrw")-chosen.delta();
-        assertEquals(revisedDeposit,amount(editedDeposit,"amountKrw"));
-        assertEquals(day,editedDeposit.get("executionDate"));
-        for (var original:LiveAiFollowup.rows(impact.get("original"))) {
-            if (original.get("lineId").equals(chosen.cash().get("lineId"))
-                    || original.get("lineId").equals(chosen.deposit().get("lineId"))) continue;
-            assertEquals(original,edited.stream().filter(x->original.get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow(),
-                    "수정하지 않은 필수 및 기타 배정은 그대로 유지");
+        Map<?,?> latest=selected;
+        var appliedLines=LiveAiFollowup.rows(card.get("lines"));
+        String previewId=null;
+        if (chosen==null) {
+            String reason="실제 후보에 안전한 두 행 증감 조합 없음";
+            coverageProblems.add("실제 변경 비교 NOT_RUN: "+reason);
+            report.stage("실제 변경 비교","NOT_RUN: "+reason+". 원안 적용·승인 검증은 계속 진행.");
+        } else {
+            var edit=Map.<String,Object>of("planVersion",selected.get("planVersion"),"revision",selected.get("revision"),
+                    "factPackVersion",selected.get("factPackVersion"),"items",chosen.edits());
+            report.stage("실제 수정 비교 — 증권 입금 감소 / 추가 현금 증가 (테스트 선택)",pretty(edit));
+            int beforeCompare=calls.get();
+            service.revise(owner,run,"live-report-revision",com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit));
+            latest=getData(path);
+            if (Set.of("BLOCKED","FAILED").contains(latest.get("state"))) {
+                // 현행 API-30 CANDIDATE 경로는 수정 차단/실패 이후에도 원안을 다시 검산한다.
+                coverageProblems.add("실제 변경 비교 FAIL: 서버 수정 검산/작업 실패");
+                report.stage("실제 변경 비교","FAIL: 서버가 수정안을 차단하거나 작업 실패. 원안 적용·승인 검증을 계속 진행.");
+            } else {
+                assertEquals("READY",latest.get("state"));
+                assertInstanceOf(Map.class,latest.get("impact"));
+                var impact=(Map<?,?>)latest.get("impact");
+                assertEquals(true,impact.get("executable"));
+                assertNotNull(impact.get("previewId"));
+                assertEquals(List.of(),impact.get("issues"));
+                assertEquals(card.get("lines"),impact.get("original"));
+                var edited=LiveAiFollowup.rows(impact.get("edited"));
+                var changes=LiveAiFollowup.rows(impact.get("changes"));
+                assertEquals(2,changes.size());
+                assertEquals(Map.of(chosen.cash().get("lineId"),chosen.delta(),chosen.deposit().get("lineId"),-chosen.delta()),
+                        changes.stream().collect(Collectors.toMap(x->x.get("lineId"),x->amount(x,"deltaKrw"))));
+                assertEquals(principal,edited.stream().mapToLong(x->amount(x,"amountKrw")).sum());
+                assertEquals(amount(chosen.cash(),"amountKrw")+chosen.delta(),
+                        amount(edited.stream().filter(x->chosen.cash().get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow(),"amountKrw"));
+                var editedDeposit=edited.stream().filter(x->chosen.deposit().get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow();
+                long revisedDeposit=amount(chosen.deposit(),"amountKrw")-chosen.delta();
+                assertEquals(revisedDeposit,amount(editedDeposit,"amountKrw"));
+                assertEquals(day,editedDeposit.get("executionDate"));
+                for (var original:LiveAiFollowup.rows(impact.get("original"))) {
+                    if (original.get("lineId").equals(chosen.cash().get("lineId"))
+                            || original.get("lineId").equals(chosen.deposit().get("lineId"))) continue;
+                    assertEquals(original,edited.stream().filter(x->original.get("lineId").equals(x.get("lineId"))).findFirst().orElseThrow(),
+                            "수정하지 않은 필수 및 기타 배정은 그대로 유지");
+                }
+                boolean compareFallback=LiveAiFollowup.hasCompareFallback(impact);
+                int compareAttempts=calls.get()-beforeCompare;
+                boolean accepted=compareAttempts>=1&&!compareFallback;
+                if (!accepted) modelProblems.add("수정 비교: 모델 미호출 또는 서버 대체");
+                report.stage("수정 Java 재검산 PASS / AI 비교 "+(accepted?"PASS":"FAIL"),pretty(Map.of(
+                        "principalKrw",principal,"deltaKrw",chosen.delta(),"editedDepositKrw",revisedDeposit,
+                        "providerAttempts",compareAttempts,"serverFallback",compareFallback)));
+                previewId=(String)impact.get("previewId");
+                appliedLines=edited;
+            }
         }
-        boolean compareFallback=LiveAiFollowup.hasCompareFallback(impact);
-        int compareAttempts=calls.get()-beforeCompare;
-        if (compareAttempts<1||compareFallback) modelProblems.add("수정 비교: 모델 미호출 또는 서버 대체");
-        report.stage("수정 Java 재검산 PASS / AI 비교 상태",pretty(Map.of(
-                "principalKrw",principal,"deltaKrw",chosen.delta(),"editedDepositKrw",revisedDeposit,
-                "providerAttempts",compareAttempts,"serverFallback",compareFallback)));
 
-        var plan=postData(path+"/apply","live-report-apply",Map.of("salaryId",salary,"candidateId",candidate,
-                "revision",compared.get("revision"),"factPackVersion",compared.get("factPackVersion"),
-                "expectedPlanVersion",compared.get("planVersion"),"source","PREVIEW","previewId",impact.get("previewId")),200);
+        // 실제로 검산된 수정안이 있는 경우 PREVIEW, 그렇지 않으면 보존된 CANDIDATE 원안만 적용.
+        String source=previewId==null?"CANDIDATE":"PREVIEW";
+        var applyBody=new LinkedHashMap<String,Object>(Map.of("salaryId",salary,"candidateId",candidate,
+                "revision",latest.get("revision"),"factPackVersion",latest.get("factPackVersion"),
+                "expectedPlanVersion",latest.get("planVersion"),"source",source));
+        if (previewId!=null) applyBody.put("previewId",previewId);
+        var plan=postData(path+"/apply","live-report-apply",applyBody,200);
         assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
         assertEquals(principal,amount(plan,"principalKrw"));
         assertEquals(0L,amount(plan,"unallocatedKrw"));
@@ -575,30 +597,51 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         "requestedKrw",keep.get("amountKrw")),200);
         assertEquals("BLOCKED",blocked.get("status"));
         assertNull(blocked.get("checkRef"));
-        var direct=items.stream().filter(x->"NOW".equals(x.get("timing"))
-                &&"SECURITIES_DEPOSIT".equals(x.get("purpose"))).findFirst().orElseThrow();
-        assertEquals(revisedDeposit,amount(direct,"amountKrw"));
-        assertEquals(revisedDeposit,amount(direct,"executionTotalKrw"));
-        assertEquals(day,direct.get("executionDate"));
-        String itemPath=planPath+"/items/"+direct.get("lineId");
-        var checkBody=Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"),
-                "requestedKrw",revisedDeposit);
-        var check=postData(itemPath+"/execution-check","live-report-check",checkBody,200);
-        assertEquals("READY",check.get("status"));
-        assertNotNull(check.get("checkRef"));
-        assertEquals(revisedDeposit,amount(check,"currentlyExecutableKrw"));
+        report.stage("최종 적용 / 고객 승인 / KEEP 차단",
+                "PASS: "+source+" 적용, 원금 전액·임시 세션 삭제·승인 재요청·KEEP 직접 실행 차단");
         var beforeHome=getData("/dashboard");
         assertEquals(true,beforeHome.get("hasPlan"));
         getData("/calendar?month="+day.substring(0,7));
-        report.stage("모델 수락 검증",modelProblems.isEmpty()?"PASS: 6조합 실제 모델 선택 및 실제 수정 비교":"FAIL: "+String.join("; ",modelProblems));
-        // 금융 검산과 fallback은 별개다. 실패한 모델을 성공으로 보지 않으며, 이 경우 커밋하지 않는다.
-        assertTrue(modelProblems.isEmpty(),"후속 모델 검증 실패; 리포트의 출처/대체 여부 확인");
-        if (!report.execute()) {
-            report.stage("모의 출금 / 최종 실행 결과",
-                    "NOT_RUN: 기본 롤백 모드. 별도 당일 일회용 DB 커밋형 실행 승인이 필요.");
-            return;
+        report.stage("대시보드 / 캘린더 조회","PASS: 승인된 "+source+" 계획 조회");
+
+        var expectedDeposit=LiveAiFollowup.directDeposit(appliedLines,day).orElse(null);
+        Map<?,?> direct=null;
+        Map<String,?> checkBody=null;
+        Map<?,?> check=null;
+        String itemPath=null;
+        long depositAmount=0L;
+        if (expectedDeposit==null) {
+            coverageProblems.add("NOW 증권 입금 실행 전 확인 NOT_RUN: 선택된 계획에 해당 항목 없음");
+            report.stage("NOW 증권 입금 실행 전 확인","NOT_RUN: 적용된 계획에 당일 직접 증권 입금 없음");
+        } else {
+            depositAmount=amount(expectedDeposit,"amountKrw");
+            final long expectedAmount=depositAmount;
+            var matching=items.stream().filter(x->"NOW".equals(x.get("timing"))
+                    &&"SECURITIES_DEPOSIT".equals(x.get("purpose"))&&day.equals(x.get("executionDate"))
+                    &&amount(x,"amountKrw")==expectedAmount).toList();
+            assertEquals(1,matching.size(),"적용된 계획에서 검산한 증권 입금 항목 확인");
+            direct=matching.getFirst();
+            assertEquals(depositAmount,amount(direct,"executionTotalKrw"));
+            itemPath=planPath+"/items/"+direct.get("lineId");
+            checkBody=Map.of("approvalId",approved.get("approvalId"),"planVersion",approved.get("planVersion"),
+                    "requestedKrw",depositAmount);
+            check=postData(itemPath+"/execution-check","live-report-check",checkBody,200);
+            assertEquals("READY",check.get("status"));
+            assertNotNull(check.get("checkRef"));
+            assertEquals(depositAmount,amount(check,"currentlyExecutableKrw"));
+            report.stage("NOW 증권 입금 실행 전 확인","PASS: 적용된 "+source+" 계획의 실제 금액으로 확인");
         }
-        verifyCommittedExecution(owner,day,planPath,itemPath,direct,checkBody,check,beforeHome,revisedDeposit);
+        // 누락/대체를 PASS로 바꾸지 않는다. 가능한 롤백 검증을 끝까지 수행한 후 엄격하게 실패시킨다.
+        boolean fullyVerified=modelProblems.isEmpty()&&coverageProblems.isEmpty();
+        report.stage("후속 검증 종합",pretty(Map.of("status",fullyVerified?"PASS":"INCOMPLETE / FAILED",
+                "modelProblems",modelProblems,"coverageProblems",coverageProblems,"appliedSource",source)));
+        if (!report.execute() || !fullyVerified)
+            report.stage("모의 출금 / 최종 실행 결과",
+                    !report.execute()?"NOT_RUN: 기본 롤백 모드. 별도 당일 일회용 DB 커밋형 실행 승인 필요."
+                            :"NOT_RUN: 모델 실패 또는 미검증 단계가 있어 커밋하지 않음.");
+        assertTrue(fullyVerified,"후속 실모델 검증 실패/미실행; 보고서 단계별 결과 확인");
+        if (report.execute())
+            verifyCommittedExecution(owner,day,planPath,itemPath,direct,checkBody,check,beforeHome,depositAmount);
     }
 
     /** 실제 시연일·일회용 review DB·추가 승인에서만 실행. 자동 복구/삭제하지 않는다. */

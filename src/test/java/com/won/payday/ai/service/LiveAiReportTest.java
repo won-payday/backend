@@ -63,7 +63,7 @@ class LiveAiReportTest {
         var deposit=Map.of("lineId","sec","purpose","SECURITIES_DEPOSIT","timing","NOW","executionDate","2026-12-08","amountKrw",300_000L);
         var required=Map.of("lineId","required","purpose","LIVING_RESERVE","amountKrw",1_250_000L);
         Map<?,?> card=Map.of("validationStatus","VALID","lines",java.util.List.of(required,cash,deposit));
-        var selected=LiveAiFollowup.choose(java.util.List.of(card)).orElseThrow();
+        var selected=LiveAiFollowup.choose(java.util.List.of(card),"2026-12-08").orElseThrow();
         assertEquals(100_000L,selected.delta());
         assertEquals(java.util.List.of("cash","sec"),selected.edits().stream().map(x->x.get("lineId")).toList());
         assertEquals(500_000L,selected.edits().stream().mapToLong(x->((Number)x.get("amountKrw")).longValue()).sum());
@@ -71,11 +71,32 @@ class LiveAiReportTest {
         assertEquals(200_000L,selected.edits().getLast().get("amountKrw"));
         assertNull(selected.edits().getFirst().get("executionDate"));
         assertEquals("2026-12-08",selected.edits().getLast().get("executionDate"));
-        assertTrue(LiveAiFollowup.choose(java.util.List.of(Map.of("validationStatus","VALID","lines",java.util.List.of(required,deposit)))).isEmpty());
+        assertTrue(LiveAiFollowup.choose(java.util.List.of(Map.of("validationStatus","VALID","lines",java.util.List.of(required,deposit))),"2026-12-08").isEmpty());
         var one=new HashMap<String,Object>(deposit); one.put("amountKrw",1L);
-        assertTrue(LiveAiFollowup.choose(java.util.List.of(Map.of("validationStatus","VALID","lines",java.util.List.of(cash,one)))).isEmpty());
+        assertTrue(LiveAiFollowup.choose(java.util.List.of(Map.of("validationStatus","VALID","lines",java.util.List.of(cash,one))),"2026-12-08").isEmpty());
         assertTrue(LiveAiFollowup.hasCompareFallback(Map.of("tradeoffs",java.util.List.of("AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다."))));
         assertFalse(LiveAiFollowup.hasCompareFallback(Map.of("tradeoffs",java.util.List.of("실행 전 확인"))));
+    }
+
+    @Test void originalSelectionContinuesWhenActualCandidatesHaveNoMixedEditableLines() {
+        var cash=Map.of("lineId","cash","purpose","EXTRA_CASH_RESERVE","amountKrw",500_000L);
+        var sec=Map.of("lineId","sec","purpose","SECURITIES_DEPOSIT","timing","NOW","executionDate","2026-12-08","amountKrw",500_000L);
+        Map<?,?> cashOnly=Map.of("validationStatus","VALID","lines",java.util.List.of(cash));
+        Map<?,?> depositOnly=Map.of("validationStatus","VALID","lines",java.util.List.of(sec));
+        Map<?,?> invalid=Map.of("validationStatus","INVALID","lines",java.util.List.of(cash,sec));
+        java.util.List<Map<?,?>> cards=java.util.List.of(cashOnly,depositOnly,invalid);
+        assertTrue(LiveAiFollowup.choose(cards,"2026-12-08").isEmpty());
+        assertEquals(depositOnly,LiveAiFollowup.chooseOriginal(cards,"2026-12-08").orElseThrow());
+        assertEquals(sec,LiveAiFollowup.directDeposit(LiveAiFollowup.rows(depositOnly.get("lines")),"2026-12-08").orElseThrow());
+        assertEquals(cashOnly,LiveAiFollowup.chooseOriginal(cards,"2026-12-09").orElseThrow());
+        assertTrue(LiveAiFollowup.directDeposit(LiveAiFollowup.rows(cashOnly.get("lines")),"2026-12-08").isEmpty());
+        assertTrue(LiveAiFollowup.chooseOriginal(java.util.List.of(invalid),"2026-12-08").isEmpty());
+    }
+
+    @Test void modelFallbackIsNotRealAcceptance() {
+        assertTrue(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),2));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","SERVER_MODEL_ERROR"),3));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),1));
     }
 
     @Test void recordsActualTextEscapedAndRedactedWithoutOverwrite() throws Exception {
@@ -98,9 +119,17 @@ class LiveAiReportTest {
         try(var second=open(approved())) {
             assertNotEquals(file,second.file());
             int id=second.beginCall("dooji.prepare","system","user");
-            second.failedCall(id);
+            second.failedCall(id,new com.won.payday.global.exception.BusinessException(
+                    com.won.payday.global.exception.ErrorCode.AI_CALL_FAILED,"never-record-provider-message"));
             assertFalse(second.followup());
         }
         assertEquals(html,Files.readString(file));
+        try(var stream=Files.list(temp.resolve("reports"))) {
+            var secondFile=stream.filter(p->!p.equals(file.getParent())).findFirst().orElseThrow().resolve("report.html");
+            String failed=Files.readString(secondFile);
+            assertTrue(failed.contains("errorCode=AI_CALL_FAILED"));
+            assertFalse(failed.contains("never-record-provider-message"));
+            assertTrue(failed.contains("UNKNOWN"));
+        }
     }
 }
