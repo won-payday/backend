@@ -6,7 +6,7 @@
 
 | 구분 | API | 프론트 작업 기준 |
 | --- | --- | --- |
-| 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
+| 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28, 41~43 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
 | 기관 서버 전용 | 12 | FE 직접 호출 금지 |
 | 분석·후보 | 14, 15, 16, 18 | 세션/시작/조회/후보의 실제 응답, 후보 검산과 첫 발표 완료 조건 및 모델 활성화 여부 확인 |
 | 질문 | 17 | 병합된 질문 구현: 검산된 추가 현금 확보액·공통 변동생활비·두지 추가 투자액·위비 상환일·두지 조건부 소비 절감 질문 부분 구현. 최종 실제 모델·DEV 검증 전 Mock과 실제 결과 구분 |
@@ -27,8 +27,8 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 39개 operation / 105개 OpenAPI schema (#160 브라우저 보조 2개 문서 ID 제안 포함). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (80개 선별 모델 항목) |
+| [OpenAPI](openapi.yaml) | 42개 operation / 114개 OpenAPI schema (#160 브라우저 보조 2개 및 #169 약관 3개 문서 ID 제안 포함). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (89개 선별 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -40,7 +40,7 @@
 
 ## 핵심 흐름
 
-1. ID·비밀번호 로그인 → 세 기관(BANK/CARD/SECURITIES) 유효 연결·조회 → 최초 설정 완료. 고객 목표 점수 설정은 제외.
+1. ID·비밀번호 로그인 → 신규 계약 ON이면 API-41 약관 원문 4종 → API-42 서비스 동의 → API-02 기관별 동의 → API-43 현재 효력 → 세 기관(BANK/CARD/SECURITIES) 유효 연결·조회 → 최초 설정 완료. OFF에서는 기존 demo-v1 유지. 고객 목표 점수 설정은 제외.
 2. 급여 및 원금 확인 → 임시 분석 세션 생성(API-14: POST /runs) 및 시작(API-15: POST /runs/{runId}/start). Session.runId만 사용하며 영구 계획은 생성하지 않는다.
 3. 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 의견 모델 ON 시 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. (API-15~19, API-32).
 4. 최종 적용(API-30)에서만 영구 계획/항목 저장 및 임시 세션 삭제. 이때 반환된 Plan.planId만 /plans 경로에 사용한다. REST에서는 DB PK를 숫자로 가정하지 않고 불투명 문자열로 처리한다.
@@ -200,4 +200,4 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 | API-42 | POST `/api/v1/consents/service-terms` | 서비스 약관 동의/철회 접수, 멱등 키 |
 | API-43 | GET `/api/v1/consents/status` | 인증 고객의 현재 동의 효력 및 증빙 |
 
-API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `demo-v1`/기존 FE 계약은 OFF에서 유지한다. 기존 API-03은 기관 consentIds 3개만 받으며 서비스 약관 권한은 서버에서 검증한다. 문서 번호는 제안, [상세 계약](TERMS_CONTRACT.md) 참조. 실제 배포/FE 연동 미검증.
+API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `demo-v1`/기존 FE 계약은 OFF에서 유지한다. 기존 API-03은 기관 consentIds 3개만 받으며 서비스 약관 권한은 서버에서 검증한다. 문서 번호는 제안, [상세 계약](TERMS_CONTRACT.md) 참조. API-02/42의 현재 문서 version/hash 불일치는 409 TERMS_DOCUMENT_CHANGED(400 요청 형식, 422 scope와 구분). 고객 인증 후 원문 열람·동의 확정. #169 병합, PR head df79e91 격리 PostgreSQL 7/7 및 기존 44/44 통과. 실제 DEV 활성화/연동 검증 별도. 카탈로그 exampleCount는 OpenAPI 전체의 단일 example 및 이름 있는 examples 항목의 출현 횟수(공통/중복 포함), fixtureCount는 examples 디렉터리의 JSON 파일 수.
