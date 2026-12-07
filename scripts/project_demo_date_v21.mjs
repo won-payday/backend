@@ -7,7 +7,9 @@ const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const SOURCES=["docs/seed/v2.1/customer/customer_seed.json","docs/seed/v2.1/customer/seed_customers.sql","src/test/resources/fixtures/verification/v2.1/selected-principal-remaining-expected.json","src/test/resources/fixtures/verification/v2.1/p01-question-remaining-proposed.json","src/main/java/com/won/payday/payday/service/PayrollCalendar.java"];
 const SHAS=["b60496199469a50f6c543e535239acb8462bbab4","349346f93a7aef962b64c2789e4fcf57a22519eb","55df75005a76d4be9a8ca3612557643287fdf470","d108375aeb3f95ef51ebba689084cf666cd4e081","6ba779dcba6b1ac3767a2d562f456643b118455b"];
 const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
-function project(base, sql, expected, proposed, target, holidayList, preCredit) {
+// PayrollCalendar covers 2026–2027; the next payroll must also be covered.
+export const ROLLING_FIRST="2026-12-08", ROLLING_LAST="2027-11-30";
+export function project(base, sql, expected, proposed, target, holidayList, preCredit, rollingNominal=null) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
   const day=s=>Math.floor(Date.parse(s.slice(0,10)+"T00:00:00Z")/86400000);
   const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
@@ -15,14 +17,23 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
   const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const original="2026-11-25", orig=day(original), now=day(target), shift=now-orig, dateOf=n=>Number(iso(n).slice(8,10));
   const holidays=new Set(holidayList);
-  const open=n=>![0,6].includes(new Date(n*86400000).getUTCDay())&&!holidays.has(iso(n));
+  const open=n=>{if(rollingNominal!==null)assert(/^202[67]-/.test(iso(n)),"calendar coverage");return ![0,6].includes(new Date(n*86400000).getUTCDay())&&!holidays.has(iso(n))};
   const prior=n=>{while(!open(n))n--;return n};
   const following=n=>{while(!open(n))n++;return n};
-  const monthly=(year,month,d)=>prior(day(`${year}-${String(month).padStart(2,"0")}-${String(d).padStart(2,"0")}`));
+  const monthly=(year,month,d)=>prior(day(new Date(Date.UTC(year,month-1,Math.min(d,new Date(Date.UTC(year,month,0)).getUTCDate()))).toISOString().slice(0,10)));
   const oldBound=["2026-08-25","2026-09-23","2026-10-23","2026-11-25"].map(day);
-  const nominal=Number(target.slice(-2));
-  const boundaries=[9,10,11,12].map(m=>monthly(2026,m,nominal));
-  const next=monthly(2027,1,nominal);
+  const nominal=rollingNominal??Number(target.slice(-2));
+  const monthOf=n=>{const d=new Date(n*86400000);return d.getUTCFullYear()*12+d.getUTCMonth()};
+  const payday=m=>monthly(Math.floor(m/12),m%12+1,nominal);
+  const month=monthOf(now);
+  let roundMonth=month;
+  if(rollingNominal!==null){
+    // The credited synthetic payday must precede the midnight snapshot.
+    if(payday(month+1)<now)roundMonth=month+1;
+    else if(payday(month)>=now)roundMonth=month-1;
+  }
+  const boundaries=rollingNominal===null?[9,10,11,12].map(m=>monthly(2026,m,nominal)):[-3,-2,-1,0].map(d=>payday(roundMonth+d));
+  const next=rollingNominal===null?monthly(2027,1,nominal):payday(roundMonth+1);
   // Weekend rehearsal observes the latest credited synthetic payday, not a fabricated weekend salary.
   const credited=boundaries[3];
   assert(credited<=now,"future payday");
@@ -39,7 +50,7 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
       let ideal=newLeft+Math.round((n-left)*(newRight-newLeft)/(right-left));
       // 12/06 has a shorter final salary interval. Keep the last paid card bill and matching debit
       // in December (not a second November bill), without collapsing other source dates.
-      if(credited<now&&iso(n)==="2026-11-20")ideal=Math.max(ideal,day("2026-12-01"));
+      if(rollingNominal===null&&credited<now&&iso(n)==="2026-11-20")ideal=Math.max(ideal,day("2026-12-01"));
       const chosen=Math.max(last+1,Math.min(ideal,newRight-(between.length-j)));
       assert(chosen<newRight,"historical order");
       map.set(n,chosen); last=chosen;
@@ -48,9 +59,12 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
   map.set(orig,credited);
   const relocate=n=>n<oldBound[0]?n+boundaries[0]-oldBound[0]:n>orig?n+shift:map.get(n);
   const dateMap=s=>{let n=relocate(day(s));assert(Number.isFinite(n),"unmapped date "+s);return iso(n)};
-  const asOf=target+"T06:00:00+09:00", validUntil=target+"T23:59:59+09:00";
-  const reset=following(now+6), resetDate=iso(reset), originDate="2025"+resetDate.slice(4), feeEnd="2028"+resetDate.slice(4);
-  const plannedLoan=following(now+20), plannedCardNominal=Math.max(now+25,day("2027-01-01")), plannedCard=following(plannedCardNominal), plannedSavings=now+10, processedSavings=following(plannedSavings);
+  // Midnight is an explicit synthetic snapshot, not the actual request instant.
+  const asOf=target+(rollingNominal===null?"T06:00:00+09:00":"T00:00:00+09:00");
+  const validUntil=rollingNominal===null?target+"T23:59:59+09:00":iso(now+1)+"T00:00:00+09:00";
+  if(rollingNominal!==null)assert(credited<now&&next>now,"rolling payday must precede snapshot");
+  const reset=following(now+6), resetDate=iso(reset), originDate=(rollingNominal===null?"2025":String(Number(resetDate.slice(0,4))-1))+resetDate.slice(4), feeEnd=(rollingNominal===null?"2028":String(Number(resetDate.slice(0,4))+2))+resetDate.slice(4);
+  const plannedLoan=following(now+20), plannedCardNominal=rollingNominal===null?Math.max(now+25,day("2027-01-01")):Math.min(now+25,prior(next-1)), plannedCard=following(plannedCardNominal), plannedSavings=now+10, processedSavings=following(plannedSavings);
   const round=(n,d)=>Number((2n*n+d)/(2n*d));
   const feeFor=(principal,start,end,today)=>round(BigInt(principal)*73n*BigInt(day(end)-day(today)),10000n*BigInt(day(end)-day(start)));
   assert(feeFor(1000000,"2025-12-01","2028-12-01",original)===4909,"historic fee derivation must reproduce independent L02");
@@ -65,7 +79,7 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
     else if(v.slice(0,10)===original){
       if(v.slice(11)==="12:00:00+09:00")row[field]=asOf;
       else if(v.slice(11)==="23:59:59+09:00")row[field]=validUntil;
-      else {const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");row[field]=(table==="bank_transaction"?iso(credited):target)+"T"+String(hh-6).padStart(2,"0")+v.slice(13)}
+      else {const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");row[field]=(table==="bank_transaction"?iso(credited):rollingNominal===null?target:iso(now-1))+"T"+String(hh-6).padStart(2,"0")+v.slice(13)}
     }else row[field]=dateMap(v)+v.slice(10);
   }
   for(const s of tables.payday_setting){s.payday_day_of_month=nominal;s.payday_shift_rule="PREVIOUS_BUSINESS_DAY"}
@@ -123,9 +137,9 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
     q.assumptions_json={description:q._key==="Q001"?"합성 3년 체감 수수료 근사: 원금 × 0.73% × 잔여일수 / 전체일수, 원 단위 반올림; 공식 견적 아님":"모의 1천만원 면제 한도 갱신 및 별도 정산 0원 가정. 실행일 재견적 필수; 공식 견적 아님",test_only:false,execution_recheck_required:true,source_ids:["MOCK-SCENARIO-C",q._key],demo_date:target,fee_reference_date:originDate,fee_term_end:feeEnd,exemption_reset_date:resetDate};
   }
   for(const profile of out.profiles){profile.snapshotId=profile.personaId+"-"+target.replaceAll("-","");profile.dataAsOf=asOf;profile.salaryDate=iso(credited);profile.nextPayday=iso(next)}
-  out.metadata.datasetVersion="2026-12-demo-date-"+target;
+  out.metadata.datasetVersion=(rollingNominal===null?"2026-12-demo-date-":"rolling-signup-review-")+target;
   out.metadata.asOf=asOf;out.metadata.historyStart=iso(boundaries[0]);
-  out.metadata.validationStatus="STATIC_DATE_PROJECTION_ONLY";
+  out.metadata.validationStatus=rollingNominal===null?"STATIC_DATE_PROJECTION_ONLY":"ROLLING_STATIC_REVIEW_ONLY";
   out.metadata.dateProjection={originalDatasetVersion:base.metadata.datasetVersion,originalAsOf:base.metadata.asOf,sourceAsOf:asOf,actualSalaryDates:boundaries.map(iso),nextPayday:iso(next),opaqueKeysPreserved:true,source:"SYNTHETIC_MOCK",approvalAndExecutionNotVerified:true};
 
   const bank=new Map(tables.bank_transaction.map(t=>[t._key,t]));
@@ -218,6 +232,12 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
   weighted+=300000n*BigInt(day(free.maturity_date)-processedSavings);
   const freeBase=Number(weighted*25n/(1000n*365n)),freeWithBonus=Number(weighted*27n/(1000n*365n));
   const report={date:target,sourceAsOf:asOf,nominalPaydayDay:nominal,salaryDates:boundaries.map(iso),nextPayday:iso(next),daysToNext:next-now,scheduled:{rent:iso(now+1),telecom:iso(now+2),variableForecast:iso(now+9),savingsNominal:iso(plannedSavings),savingsProcessing:iso(processedSavings),loan:iso(plannedLoan),cardNominal:iso(plannedCardNominal),cardProcessing:iso(plannedCard)},quote:{asOf,validUntil,immediateDate:target,waitDate:resetDate,days:reset-now,feeReferenceDate:originDate,feeTermEnd:feeEnd,immediateFeeKrw:fee,immediateDebitKrw:1000000+fee,waitingFeeKrw:0,waitingInterestKrw:waitingInterest,comparisonDifferenceKrw:fee-waitingInterest,waitingDebitKrw:1000000,waitingHalfDebitKrw:500000,p01OptionalBudgetKrw:1050000,immediateResidualKrw:1050000-1000000-fee,waitingResidualKrw:50000},saving:{wonMaturity:won.maturity_date,wonPaidCurrentMonthKrw:wonPaid,wonCapacityKrw:wonCapacity,wonDaysToMaturity:wonDays,wonAdditional200kGrossInterestKrw:wonInterest200k,freeMaturity:free.maturity_date,freePlannedInclusiveBaseGrossKrw:freeBase,freePlannedInclusiveBonusGrossKrw:freeWithBonus,freeConditionalBonusIncrementKrw:freeWithBonus-freeBase},people,replayCount,counts:{customerRows:Object.values(tables).reduce((n,r)=>n+r.length,0),financeSync:tables.finance_sync.length,quotes:tables.loan_repayment_quote.length},status:"STATIC_PASS_POSTGRES_HTTP_NOT_RUN",source:"SYNTHETIC_MOCK"};
+  if(rollingNominal!==null){
+    report.status="ROLLING_STATIC_REVIEW_ONLY";
+    assert(Date.parse(asOf)<Date.parse(validUntil),"rolling quote validity");
+    assert(tables.bank_transaction.every(t=>!t.trans_at||Date.parse(t.trans_at)<=Date.parse(asOf)),"future rolling bank transaction");
+    assert(tables.planned_cashflow.every(f=>day(f.expected_processing_date)<next),"rolling future cycle");
+  }
   // Rewrite only known fields on each INSERT in the already reviewed projection; preserve SQL guards and FK staging keys.
   const split=s=>{const a=[];let start=0,depth=0,quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==="'"){if(quoted&&s[i+1]==="'"){i++;continue}quoted=!quoted;continue}if(!quoted){if(c==="(")depth++;else if(c===")")depth--;else if(c===","&&depth===0){a.push(s.slice(start,i).trim());start=i+1}}}assert(!quoted&&depth===0,"SQL value parsing");a.push(s.slice(start).trim());return a};
   const literal=v=>v===null?"NULL":typeof v==="boolean"?v?"TRUE":"FALSE":typeof v==="number"?String(v):typeof v==="object"?"'"+JSON.stringify(v).replaceAll("'","''")+"'::jsonb":"'"+v.replaceAll("'","''")+"'";
@@ -292,23 +312,54 @@ function project(base, sql, expected, proposed, target, holidayList, preCredit) 
   report.rewrittenRows=updates.size;report.rewrittenFields=rewritten;
   return {seed:out,sql:`-- DATED SYNTHETIC REVIEW VARIANT ${target}; original fixture unchanged; isolated review only.\n`+rendered,report};
 }
-const args=process.argv.slice(2);
-let persona=null;
-if(args.at(-1)==="--pre-credit-p02"){persona="P02";args.pop();}
-else if(args.at(-2)==="--pre-credit-persona"){persona=args.pop();args.pop();}
-const [date,mode,dir,...rest]=args;
-if(!ALLOWED.includes(date)||rest.length||!["--check","--sql","--out"].includes(mode)||(mode==="--out"? !dir:dir!==undefined))throw Error("Usage: node scripts/project_demo_date_v21.mjs YYYY-MM-DD --check | --sql | --out NEW_DIRECTORY");
-const data=SOURCES.map((p,i)=>{const buf=fs.readFileSync(path.join(ROOT,p));const sha=crypto.createHash("sha1").update(Buffer.from("blob "+buf.length,"utf8")).update(Buffer.from([0])).update(buf).digest("hex");if(sha!==SHAS[i])throw Error("Source changed; review new baseline: "+p);return buf.toString("utf8");});
-// Only parse the actual HOLIDAYS Java text block, not dates in comments.
-const holidayBlock=data[4].match(/Set<LocalDate> HOLIDAYS\s*=\s*Arrays\.stream\(\(\s*"""([\s\S]*?)"""\)\.strip\(\)/);
-if(!holidayBlock)throw Error("Review PayrollCalendar HOLIDAYS format");
-const holidays=holidayBlock[1].trim().split(/\s+/);
-if(holidays.length===0||holidays.some(x=>!/^202[67]-\d{2}-\d{2}$/.test(x))||new Set(holidays).size!==holidays.length)throw Error("Invalid holiday list");
-const manifest=JSON.parse(fs.readFileSync(path.join(ROOT,"src/main/resources/mock/payroll/pending-deposits.json"),"utf8"));
-if(manifest.version!==1||!Array.isArray(manifest.deposits))throw Error("Invalid pending deposit manifest");
-const selected=manifest.deposits.filter(d=>d.persona===persona&&d.date===date);
-if(persona&&selected.length!==1)throw Error("No uniquely approved pending deposit for requested variant");
-const result=project(JSON.parse(data[0]),data[1],JSON.parse(data[2]),JSON.parse(data[3]),date,holidays,persona?selected[0]:null);
-if(mode==="--sql")process.stdout.write(result.sql);
-else if(mode==="--check")console.log(JSON.stringify(result.report,null,2));
-else {fs.mkdirSync(dir);if(persona)fs.writeFileSync(path.join(dir,"pending_deposit.json"),JSON.stringify(selected[0],null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"customer_seed.json"),JSON.stringify(result.seed,null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"seed_customers.sql"),result.sql,{flag:"wx"});fs.writeFileSync(path.join(dir,"verification.json"),JSON.stringify(result.report,null,2)+"\n",{flag:"wx"});console.log(JSON.stringify(result.report,null,2));}
+// Retry only known date-layout conflicts, not financial or source errors.
+export function projectRolling(base, sql, expected, proposed, target, holidays) {
+  if(typeof target!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(target)
+      ||target<ROLLING_FIRST||target>ROLLING_LAST
+      ||new Date(target+"T00:00:00Z").toISOString().slice(0,10)!==target)throw Error("Outside verified rolling review date range");
+  const day=Date.parse(target+"T00:00:00Z");
+  const tried=new Set();
+  for(let gap=1;gap<=10;gap++){
+    const nominal=new Date(day-gap*86400000).getUTCDate();
+    if(tried.has(nominal))continue;
+    tried.add(nominal);
+    try{return project(base,sql,expected,proposed,target,holidays,null,nominal);}
+    catch(error){
+      const reason=error.message.startsWith(target+": ")?error.message.slice(target.length+2):"";
+      if(!/^(pending flow outside new cycle P0[1-5]|card billing month collision P0[1-5]|rolling payday must precede snapshot|too many distinct historical dates|historical order|calendar coverage)$/.test(reason))throw error;
+    }
+  }
+  throw Error(target+": no independently consistent rolling review layout");
+}
+export function loadInputs(){
+  const data=SOURCES.map((p,i)=>{const buf=fs.readFileSync(path.join(ROOT,p));const sha=crypto.createHash("sha1").update(Buffer.from("blob "+buf.length,"utf8")).update(Buffer.from([0])).update(buf).digest("hex");if(sha!==SHAS[i])throw Error("Source changed; review new baseline: "+p);return buf.toString("utf8");});
+  // Only parse the actual HOLIDAYS Java text block, not dates in comments.
+  const holidayBlock=data[4].match(/Set<LocalDate> HOLIDAYS\s*=\s*Arrays\.stream\(\(\s*"""([\s\S]*?)"""\)\.strip\(\)/);
+  if(!holidayBlock)throw Error("Review PayrollCalendar HOLIDAYS format");
+  const holidays=holidayBlock[1].trim().split(/\s+/);
+  if(holidays.length===0||holidays.some(x=>!/^202[67]-\d{2}-\d{2}$/.test(x))||new Set(holidays).size!==holidays.length)throw Error("Invalid holiday list");
+  
+  return {base:JSON.parse(data[0]),sql:data[1],expected:JSON.parse(data[2]),proposed:JSON.parse(data[3]),holidays};
+}
+function main(){
+  const args=process.argv.slice(2);
+  const rolling=args.at(-1)==="--rolling-signup";
+  if(rolling)args.pop();
+  let persona=null;
+  if(args.at(-1)==="--pre-credit-p02"){persona="P02";args.pop();}
+  else if(args.at(-2)==="--pre-credit-persona"){persona=args.pop();args.pop();}
+  const [date,mode,dir,...rest]=args;
+  if((!rolling&&!ALLOWED.includes(date))||(rolling&&persona)||rest.length||!["--check","--sql","--out"].includes(mode)||(mode==="--out"? !dir:dir!==undefined))throw Error("Usage: node scripts/project_demo_date_v21.mjs YYYY-MM-DD --check | --sql | --out NEW_DIRECTORY [--rolling-signup]");
+  const {base,sql,expected,proposed,holidays}=loadInputs();
+  const manifest=JSON.parse(fs.readFileSync(path.join(ROOT,"src/main/resources/mock/payroll/pending-deposits.json"),"utf8"));
+  if(manifest.version!==1||!Array.isArray(manifest.deposits))throw Error("Invalid pending deposit manifest");
+  const selected=manifest.deposits.filter(d=>d.persona===persona&&d.date===date);
+  if(persona&&selected.length!==1)throw Error("No uniquely approved pending deposit for requested variant");
+  
+  const result=rolling?projectRolling(base,sql,expected,proposed,date,holidays):project(base,sql,expected,proposed,date,holidays,persona?selected[0]:null);
+  if(mode==="--sql")process.stdout.write(result.sql);
+  else if(mode==="--check")console.log(JSON.stringify(result.report,null,2));
+  else {fs.mkdirSync(dir);if(persona)fs.writeFileSync(path.join(dir,"pending_deposit.json"),JSON.stringify(selected[0],null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"customer_seed.json"),JSON.stringify(result.seed,null,2)+"\n",{flag:"wx"});fs.writeFileSync(path.join(dir,"seed_customers.sql"),result.sql,{flag:"wx"});fs.writeFileSync(path.join(dir,"verification.json"),JSON.stringify(result.report,null,2)+"\n",{flag:"wx"});console.log(JSON.stringify(result.report,null,2));}
+  
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main();

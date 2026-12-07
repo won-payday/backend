@@ -27,6 +27,8 @@ function compile(sql, seed, approved) {
   const asOf=seed.metadata.asOf, date=asOf.slice(0,10);
   assert(/^\d{4}-\d{2}-\d{2}T/.test(asOf)&&seed.profiles.every(p=>p.dataAsOf===asOf),"inconsistent source date");
   assert(!String(seed.metadata.datasetVersion).includes("pre-credit")&&seed.metadata.datasetVersion,"standard template required");
+  // Rolling review requires real DB/master verification before public approval.
+  assert(!approved||(!String(seed.metadata.datasetVersion).startsWith("rolling-signup-review-")&&seed.metadata.validationStatus!=="ROLLING_STATIC_REVIEW_ONLY"),"rolling catalog is review-only; approval requires separate implementation and verification");
   assert(!sql.includes(marker),"reserved owner marker in source");
   for(const line of sql.split(/\r?\n/)){
     if(!line||line.startsWith("--"))continue;

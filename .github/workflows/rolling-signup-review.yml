@@ -1,0 +1,29 @@
+name: Rolling signup synthetic review
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'scripts/project_demo_date_v21.mjs'
+      - 'scripts/project_signup_templates.mjs'
+      - 'scripts/rolling_signup_review.test.mjs'
+      - 'docs/seed/v2.1/**'
+      - 'src/test/resources/fixtures/verification/v2.1/**'
+      - 'src/main/java/com/won/payday/payday/service/PayrollCalendar.java'
+      - '.github/workflows/rolling-signup-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rolling-static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify historical and rolling review cases
+        run: node --test scripts/rolling_signup_review.test.mjs
