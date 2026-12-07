@@ -77,7 +77,10 @@ public class PushService {
         jdbc.update("""
                 INSERT INTO push_device(user_id,device_ref,created_at)
                 SELECT ?,?,clock_timestamp()
-                WHERE (SELECT count(*) FROM push_device WHERE user_id=?) < ?
+                WHERE (SELECT count(*) FROM push_device p WHERE p.user_id=? AND
+                    (p.sealed_subscription IS NOT NULL OR p.created_at>=clock_timestamp()-interval '1 hour'
+                     OR EXISTS(SELECT 1 FROM push_client c WHERE c.device_id=p.id
+                       AND c.last_seen_at>=clock_timestamp()-interval '1 hour'))) < ?
                 ON CONFLICT(device_ref) DO NOTHING
                 """,owner,ref,owner,MAX_DEVICES);
         existing = lockOwned(owner,ref);
@@ -142,12 +145,13 @@ public class PushService {
                 INSERT INTO push_client(device_id,client_ref,sequence,active,last_seen_at)
                 SELECT ?,?,?,?,?
                 WHERE EXISTS(SELECT 1 FROM push_client WHERE device_id=? AND client_ref=?)
-                   OR (SELECT count(*) FROM push_client WHERE device_id=?) < ?
+                   OR (SELECT count(*) FROM push_client WHERE device_id=?
+                         AND last_seen_at>=? - interval '24 hours') < ?
                 ON CONFLICT(device_id,client_ref) DO UPDATE SET sequence=EXCLUDED.sequence,
                     active=EXCLUDED.active,last_seen_at=EXCLUDED.last_seen_at
                 WHERE EXCLUDED.sequence > push_client.sequence
                 """,device.id(),input.clientId(),input.sequence(),input.active(),stamp,
-                device.id(),input.clientId(),device.id(),MAX_CLIENTS);
+                device.id(),input.clientId(),device.id(),stamp,MAX_CLIENTS);
         // ACK는 이미 제시한 동일 고객·기기의 ID만 단조롭게 확정한다. 역순 상태 변경은 금지.
         for (UUID ack : input.acknowledgedNotificationIds().stream().distinct().toList()) {
             jdbc.update("""

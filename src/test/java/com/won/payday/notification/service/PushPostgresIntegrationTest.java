@@ -249,6 +249,20 @@ class PushPostgresIntegrationTest {
         assertNull(jdbc.queryForObject("SELECT endpoint_hash FROM push_device WHERE device_ref=?",String.class,d));
     }
 
+    @Test @DisplayName("과거 해제·휴면 기기가 반복 로그인 등록 한도를 영구 소진하지 않는다")
+    void historicalDevicesDoNotExhaustLimit() {
+        for(int i=0;i<20;i++) {
+            UUID historical=device();
+            jdbc.update("""
+                    INSERT INTO push_device(user_id,device_ref,created_at)
+                    VALUES (?,?,clock_timestamp()-interval '2 hours')
+                    """,owner,historical);
+        }
+        UUID d=device();
+        assertTrue(one(()->first.heartbeat(owner,beat(d,UUID.randomUUID(),1,true))).notificationsEnabled());
+        assertEquals(21L,jdbc.queryForObject("SELECT count(*) FROM push_device WHERE user_id=?",Long.class,owner));
+    }
+
     @Test @DisplayName("설정 미승인과 새 알림 시작시각 누락 시 선택 기능만 OFF")
     void disabledConfiguration() {
         var disabled=new PushService(jdbc,transport,"");
