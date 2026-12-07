@@ -197,6 +197,13 @@
         "meaning": "백엔드 급여 식별용 가명 토큰; AI 금지"
       },
       {
+        "name": "company_display_name",
+        "sql": "VARCHAR(100)",
+        "required": false,
+        "references": null,
+        "meaning": "고객 확인 표시용 회사명(최대 100자); 기존 미저장 NULL; 인증 본인 설정 조회 전용, AI·매칭·로그 제외"
+      },
+      {
         "name": "payday_day_of_month",
         "sql": "INTEGER NOT NULL",
         "required": true,
