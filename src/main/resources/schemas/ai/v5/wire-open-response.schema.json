@@ -17,6 +17,9 @@
         "minLength": 1,
         "maxLength": 128
       }
+    },
+    "candidate_explanation": {
+      "$ref": "internal/model-candidate-explanation.schema.json"
     }
   },
   "required": [

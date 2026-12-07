@@ -1,210 +1,216 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "allOf": [
-    {
-      "$ref": "wire-request.schema.json"
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "allOf": [
+  {
+   "$ref": "wire-request.schema.json"
+  },
+  {
+   "properties": {
+    "role": {
+     "type": "string",
+     "enum": [
+      "pudding",
+      "wibee",
+      "dooji"
+     ]
     },
-    {
-      "properties": {
-        "role": {
-          "type": "string",
-          "enum": [
-            "pudding",
-            "wibee",
-            "dooji"
-          ]
+    "stage": {
+     "enum": [
+      "open",
+      "challenge",
+      "reply"
+     ]
+    },
+    "payload": {
+     "type": "object",
+     "properties": {
+      "speaker": {
+       "type": "string",
+       "enum": [
+        "pudding",
+        "wibee",
+        "dooji"
+       ]
+      },
+      "addressed_to": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "pudding",
+          "wibee",
+          "dooji"
+         ]
         },
-        "stage": {
-          "enum": [
-            "open",
-            "challenge",
-            "reply"
-          ]
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "turn_no": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 15
+      },
+      "referenced_speech": {
+       "anyOf": [
+        {
+         "$ref": "wire-public-speech.schema.json"
         },
-        "payload": {
-          "type": "object",
-          "properties": {
-            "speaker": {
-              "type": "string",
-              "enum": [
-                "pudding",
-                "wibee",
-                "dooji"
-              ]
-            },
-            "addressed_to": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "enum": [
-                    "pudding",
-                    "wibee",
-                    "dooji"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "turn_no": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 15
-            },
-            "referenced_speech": {
-              "anyOf": [
-                {
-                  "$ref": "wire-public-speech.schema.json"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "public_cards": {
-              "type": "array",
-              "items": {
-                "$ref": "internal/public-card.schema.json"
-              },
-              "minItems": 3,
-              "maxItems": 3
-            },
-            "public_evidence": {
-              "type": "array",
-              "items": {
-                "$ref": "internal/public-evidence.schema.json"
-              }
-            },
-            "public_history": {
-              "type": "array",
-              "items": {
-                "$ref": "wire-public-speech.schema.json"
-              },
-              "maxItems": 14
-            }
-          },
-          "required": [
-            "speaker",
-            "addressed_to",
-            "turn_no",
-            "referenced_speech",
-            "public_cards",
-            "public_evidence",
-            "public_history"
-          ],
-          "additionalProperties": false
+        {
+         "type": "null"
         }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "stage": {
-            "const": "open"
-          }
-        }
+       ]
       },
-      "then": {
-        "properties": {
-          "payload": {
-            "properties": {
-              "addressed_to": {
-                "type": "null"
-              },
-              "referenced_speech": {
-                "type": "null"
-              },
-              "turn_no": {
-                "maximum": 3
-              }
-            }
-          }
-        }
+      "public_cards": {
+       "type": "array",
+       "items": {
+        "$ref": "internal/public-card.schema.json"
+       },
+       "minItems": 3,
+       "maxItems": 3
       },
-      "else": {
-        "properties": {
-          "payload": {
-            "properties": {
-              "addressed_to": {
-                "type": "string",
-                "enum": [
-                  "pudding",
-                  "wibee",
-                  "dooji"
-                ]
-              },
-              "referenced_speech": {
-                "$ref": "wire-public-speech.schema.json"
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "stage": {
-            "const": "challenge"
-          }
-        }
+      "public_evidence": {
+       "type": "array",
+       "items": {
+        "$ref": "internal/public-evidence.schema.json"
+       }
       },
-      "then": {
-        "properties": {
-          "payload": {
-            "properties": {
-              "turn_no": {
-                "minimum": 4,
-                "maximum": 15
-              },
-              "referenced_speech": {
-                "properties": {
-                  "stage": {
-                    "const": "open"
-                  },
-                  "turn_no": {
-                    "minimum": 1,
-                    "maximum": 3
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "stage": {
-            "const": "reply"
-          }
-        }
+      "public_history": {
+       "type": "array",
+       "items": {
+        "$ref": "wire-public-speech.schema.json"
+       },
+       "maxItems": 14
       },
-      "then": {
-        "properties": {
-          "payload": {
-            "properties": {
-              "turn_no": {
-                "minimum": 4,
-                "maximum": 15
-              },
-              "referenced_speech": {
-                "properties": {
-                  "stage": {
-                    "const": "challenge"
-                  },
-                  "turn_no": {
-                    "minimum": 4,
-                    "maximum": 14
-                  }
-                }
-              }
-            }
-          }
-        }
+      "candidate_explanation_facts": {
+       "$ref": "internal/candidate-explanation-facts.schema.json"
       }
+     },
+     "required": [
+      "speaker",
+      "addressed_to",
+      "turn_no",
+      "referenced_speech",
+      "public_cards",
+      "public_evidence",
+      "public_history"
+     ],
+     "additionalProperties": false
     }
-  ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "stage": {
+      "const": "open"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "properties": {
+       "addressed_to": {
+        "type": "null"
+       },
+       "referenced_speech": {
+        "type": "null"
+       },
+       "turn_no": {
+        "maximum": 3
+       }
+      }
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "payload": {
+      "properties": {
+       "addressed_to": {
+        "type": "string",
+        "enum": [
+         "pudding",
+         "wibee",
+         "dooji"
+        ]
+       },
+       "referenced_speech": {
+        "$ref": "wire-public-speech.schema.json"
+       },
+       "candidate_explanation_facts": {
+        "type": "null"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "stage": {
+      "const": "challenge"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "properties": {
+       "turn_no": {
+        "minimum": 4,
+        "maximum": 15
+       },
+       "referenced_speech": {
+        "properties": {
+         "stage": {
+          "const": "open"
+         },
+         "turn_no": {
+          "minimum": 1,
+          "maximum": 3
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "stage": {
+      "const": "reply"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "properties": {
+       "turn_no": {
+        "minimum": 4,
+        "maximum": 15
+       },
+       "referenced_speech": {
+        "properties": {
+         "stage": {
+          "const": "challenge"
+         },
+         "turn_no": {
+          "minimum": 4,
+          "maximum": 14
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
 }

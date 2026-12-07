@@ -182,17 +182,20 @@ class AnalysisWorkflow {
         var progress = new Progress(draft,checkpoint);
         if (draft.commonAccepted() && draft.calculations().containsKey(input.analyze().key()))
             AnalysisCalcCheckpoint.restore(input.analyze(),draft.calculations().get(input.analyze().key()));
-        var validated = draft.validated().size() == SEATS.size() ? draft.validated()
-                : validateCandidates(input, progress, invoke, checkLease);
+        var validated = new ArrayList<>(draft.validated().size() == SEATS.size() ? draft.validated()
+                : validateCandidates(input, progress, invoke, checkLease));
         meeting.validateCandidates(scope, validated);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
-        var cards = validated.stream().map(c -> publicCard(c, day)).toList();
+        var cards = new ArrayList<>(validated.stream().map(c -> publicCard(c, day)).toList());
         var history = new ArrayList<>(draft.history());
         var speeches = new ArrayList<>(draft.speeches());
         require(validOpeningPrefix(cards, speeches) && history.size() == speeches.size(), "첫 발표 체크포인트 오류");
         for (int i = 0; i < history.size(); i++) {
             var turn = history.get(i);
             var speech = speeches.get(i);
+            require(validated.stream().anyMatch(c->Objects.equals(turn.get("speaker"),
+                    object(c.get("candidate")).get("agent_type")) && c.get("model_explanation")!=null),
+                    "기존 첫 발표의 후보 설명 미확정");
             require(SEATS.get(i).equals(turn.get("speaker")) && "open".equals(turn.get("stage"))
                     && turn.get("turn_no") instanceof Number n && n.longValue() == i + 1
                     && Objects.equals(turn.get("speech_id"), speech.get("messageId"))
@@ -202,23 +205,44 @@ class AnalysisWorkflow {
         }
         // 비공개 답변·근거 상세는 회의 또는 REST 발언에 복사하지 않는다.
         while (history.size() < OPENING_COUNT) {
-            var request = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
-            var proposed = call(request, invoke, checkLease);
-            guard.validateResponse(proposed.stage(), proposed.response(), null, request.evidenceIds());
-            String speaker = role(proposed.role());
-            var card = cards.stream().filter(c -> speaker.equals(c.get("role"))).findFirst().orElseThrow();
-            // 모델 자유 서술 대신 해당 역할의 검산된 공개 배분 항목과 서버 고정 문장만 사용한다.
-            var safe = row("text", openingText(card), "responds_to", null, "evidence_ids", List.of());
+            var baseRequest = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
+            String speaker=role(baseRequest.payload().get("speaker"));
+            int index=-1;
+            for(int i=0;i<cards.size();i++) if(speaker.equals(cards.get(i).get("role"))) { index=i; break; }
+            require(index>=0,"후보 설명 대상 누락");
+            var card=cards.get(index);
+            require(validated.get(index).get("model_explanation")==null,"후보 설명 중복 확정");
+            var catalog=AnalysisCandidateExplanation.catalog(card);
+            var payload=new LinkedHashMap<>(baseRequest.payload());
+            payload.put("candidate_explanation_facts",catalog);
+            var request=assembler.checked(baseRequest.key(),scope,payload,baseRequest.evidenceIds());
+            var proposed=call(request,invoke,checkLease);
+            guard.validateResponse(proposed.stage(),proposed.response(),null,request.evidenceIds());
+            Map<String,Object> explanation;
+            try { explanation=AnalysisCandidateExplanation.validate(catalog,proposed.response().get("candidate_explanation")); }
+            catch(BusinessException invalid) {
+                if(invalid.getErrorCode()!=ErrorCode.INVALID_INPUT) throw invalid;
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED,"후보 설명을 검증할 수 없습니다.");
+            }
+            var explained=new LinkedHashMap<>(validated.get(index));
+            explained.put("model_explanation",explanation);
+            var explainedCard=publicCard(explained,day);
+            // #135: 모델 작성 카드 설명을 그대로 보존. #136의 첫 발표 공개 계약은 별도 변경한다.
+            var safe = row("text", openingText(explainedCard), "responds_to", null, "evidence_ids", List.of());
             var frozen = meeting.freeze(request, new WireResult(proposed.requestId(), proposed.role(), proposed.stage(), safe), true);
+            validated.set(index,explained);
+            cards.set(index,explainedCard);
             history.add(frozen);
             speeches.add(row("messageId", frozen.get("speech_id"), "seq", frozen.get("turn_no"), "role", speaker,
                     "stage", "OPENING", "message", frozen.get("text"),
                     "replyToMessageIds", List.of(), "candidateId", card.get("candidateId"), "evidenceSummaries", List.of()));
-            progress.update(d -> d.withMeeting(validated, List.copyOf(history), List.copyOf(speeches)));
+            // 같은 작업권 체크포인트에 검산된 모델 설명과 해당 첫 발표를 함께 저장한다.
+            progress.update(d -> d.withMeeting(List.copyOf(validated), List.copyOf(history), List.copyOf(speeches)));
         }
         checkLease.run();
-        require(openingsComplete(cards, speeches), "첫 발표 미완료");
-        return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
+        require(openingsComplete(cards, speeches) && validated.stream().allMatch(c->c.get("model_explanation")!=null),
+                "첫 발표 또는 후보 설명 미완료");
+        return new Published(syncId, scope.dataVersion(), scope.asOf(), List.copyOf(cards), List.copyOf(speeches));
     }
 
     AnalysisOpinionProjection.Proposed opinion(AnalysisRunStore.OpinionWork work,

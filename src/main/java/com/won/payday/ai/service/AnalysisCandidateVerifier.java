@@ -125,14 +125,18 @@ class AnalysisCandidateVerifier {
         boolean reduction="dooji_reduction".equals(c.get("scenario_id"));
         var lines=rows(c.get("items")).stream().map(i -> publicLine(i,asOf,reduction,
                 effects.getOrDefault(i.get("item_ref"),List.of()))).toList();
-        // 모델 자유 서술은 사용하지 않고 기존 서버 생성 절감 전제만 보존한다.
-        var explanation=AnalysisCandidateExplanation.from(role,lines,reduction?strings(c.get("conditions")):List.of());
-        return row("candidateId", c.get("plan_id"), "role", role,
+        // 금융 카드와 모델 설명을 분리한다. 검산 직후/수정 재검산에서는 설명을 임의 생성하지 않는다.
+        var card=row("candidateId", c.get("plan_id"), "role", role,
                 "totalNewAllocationKrw", c.get("total_new_allocation_krw"),
-                "lines", lines, "premises", explanation.premises(), "advantages", explanation.advantages(),
-                "drawbacks", explanation.drawbacks(),
+                "lines", lines,
                 "validationStatus", "VALID", "selectable", true, "issues", List.of(), "postDepositScore", AnalysisFinancialEffects.singleDepositScore(effects),
-                "hypotheticalPurchaseScore", null, "finalReason", explanation.finalReason());
+                "hypotheticalPurchaseScore", null);
+        var explanation=AnalysisCandidateExplanation.project(card,checked.get("model_explanation"),strings(c.get("conditions")));
+        card.put("premises",explanation.premises());
+        card.put("advantages",explanation.advantages());
+        card.put("drawbacks",explanation.drawbacks());
+        card.put("finalReason",explanation.finalReason());
+        return card;
     }
 
     private static Map<String,Object> publicLine(Map<String,Object> i, LocalDate asOf,boolean conditionalReduction,

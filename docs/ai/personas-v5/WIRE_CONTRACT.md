@@ -75,3 +75,8 @@ selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 
 - #126의 ANALYZE 전용 FACT_PACK_ACK는 내부 AI wire 계약 변경이다. REST·DB 물리 구조 및 팀 제공 프롬프트 원문은 변경하지 않는다. ACK와 기존 FACT_PACK은 모두 동일 서버 원본 검증을 거친다. 사용자 승인 기록과 상세 변경 이력은 [PR #126](https://github.com/won-payday/backend/pull/126), [이슈 #58](https://github.com/won-payday/backend/issues/58)에 유지한다.
 - 계약 검토 범위: `src/main/resources/prompts/personas-v5/server-contract/analyze.txt`, `src/main/resources/schemas/ai/v5/wire-analyze-response.schema.json`, V5ModelGateway/V5WireGuard, V5WireContractTest/V5PromptAppendixTest/V5ModelGatewayTest, 기존 독립 금융 검산 및 실제 모델 검증. 팀원 리뷰·필수 CI 및 최종 활성화 승인 조건 유지. 이전 로컬 승인이나 CodeRabbit 결과는 팀 승인·배포 검증을 대신하지 않는다.
 - 시연 종료 후 #58에서 계약 변경·금융/보안 검증과 공급자별 실제 결과를 종합 정리하고 변경된 부록·스키마·검증기·기획 산출물의 정합성을 확인한다. 다른 커밋에서 확보한 성공 사례를 최종 배포 커밋 전체 검증으로 합산하지 않는다.
+
+
+## #135 검산 후 AI 후보 설명 — Draft 계약 확장
+
+팀 원문 14종은 그대로 유지한다. 서버 부록의 조건부 OPEN 확장: 요청 payload에 candidate_explanation_facts={plan_ref,facts:[{fact_id,kind,phrases}]}가 있을 때만 응답 candidate_explanation={plan_ref,premises,advantages,drawbacks,final_reason}을 반드시 포함한다. 각 claim은 {fact_ids,text}, 참조 1~3개; 배열별 최대 4개. 원문의 3필드 제한과 충돌하는 경우 이 조건부 확장에 한하여 부록 우선(팀 리뷰 필수). 없으면 기존 3필드만. 서버가 검산한 자기 후보의 공개 사실 명사구만 전송하고, 모델이 사실 선택·배열·어조·문장 조합을 작성한다. 임의 사실을 허용하지 않는 제한 문법이며 자유 한국어의 완전한 의미 검증은 아니다. 검증된 문장은 재작성하지 않으며 검증 실패 시 기존 Gateway 2회 한도 및 FAILED/명시 재시도 경로를 사용한다. REST/기본 7회/최대 19회(추가 질문/CALC/재시도 제외) 불변. OPEN 응답 길이 90자는 기존 발언 text에만 적용; 후보 설명은 별도 claim 길이 350자. 팀 정책·실제 모델 품질 및 비용/실패율 검증 전 병합 금지.

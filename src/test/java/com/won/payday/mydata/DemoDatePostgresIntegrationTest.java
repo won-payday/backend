@@ -328,7 +328,7 @@ class DemoDatePostgresIntegrationTest {
             assertEquals("POST_DEPOSIT_SCORE",effects.getFirst().get("metric"));
             assertScore(expectedScore,effects.getFirst().get("score"));
             assertTrue(card.get("finalReason").toString().contains("직접 증권계좌 입금"));
-            assertTrue(card.get("finalReason").toString().contains("실제 매수는 아닙니다"));
+            assertTrue(card.get("finalReason").toString().contains("실제 매수 아님"));
             assertNull(card.get("hypotheticalPurchaseScore"));
             if (!execute) {
                 // 실제 API-20 검산 및 저장/재조회, 적용까지 동일 입금 효과를 유지한다.

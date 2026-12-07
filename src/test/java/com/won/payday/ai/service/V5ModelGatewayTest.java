@@ -101,6 +101,29 @@ class V5ModelGatewayTest {
         assertEquals(result.requestId(), schema.readObject(captured.getValue()).get("request_id"));
     }
 
+    @Test
+    @DisplayName("OPEN 후보 설명 누락은 동일 envelope의 기존 1회 교정으로만 재호출하고 실제 모델 문장을 보존한다")
+    void openExplanationUsesExistingBoundedCorrection() {
+        when(registry.loadForInspection("pudding.open")).thenReturn(
+                new V5PromptRegistry.PromptEntry("pudding.open","system","request","response"));
+        var card=V5ReservationProjection.row("candidateId","candidate-1","lines",java.util.List.of(
+                V5ReservationProjection.row("category","LIVING","amountKrw",1000L,"timing","KEEP","certainty","CONFIRMED","effects",java.util.List.of())));
+        var payload=V5ReservationProjection.row("speaker","pudding","public_cards",java.util.List.of(
+                V5ReservationProjection.row("role","pudding","plan_ref","candidate-1")),"public_evidence",java.util.List.of(),
+                "candidate_explanation_facts",AnalysisCandidateExplanation.catalog(card));
+        var request=new V5RequestAssembler.Request("pudding.open","run",1L,payload,Set.of());
+        var valid=AnalysisCandidateExplanationTest.syntheticOpening(request,"소개");
+        var missing=new java.util.LinkedHashMap<>(valid);
+        missing.remove("candidate_explanation");
+        when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(missing),null,null,null,1),
+                new LlmResult(schema.writeJson(valid),null,null,null,1));
+        var result=gateway.invoke(request);
+        assertEquals(valid,result.response());
+        var captured=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(anyString(),captured.capture());
+        assertEquals(captured.getAllValues().getFirst(),captured.getAllValues().getLast());
+    }
+
     private Map<String,Object> shape(String name) throws Exception {
         return schema.readObject(new org.springframework.core.io.ClassPathResource(
                 "fixtures/ai/personas-v5/shape/"+name).getContentAsString(java.nio.charset.StandardCharsets.UTF_8));

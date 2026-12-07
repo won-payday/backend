@@ -61,11 +61,15 @@ class AnalysisWorkflowTest {
             assertEquals("VALID", candidate.get("validationStatus"));
             assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
             assertEquals(List.of(),candidate.get("advantages"));
-            assertTrue(((List<?>)candidate.get("premises")).contains("이번 주기 생활비 1,000원을 배정합니다."));
+            assertTrue(((List<?>)candidate.get("premises")).contains("이번 주기 생활비 1,000원 배정"));
             assertFalse(((List<?>)candidate.get("drawbacks")).isEmpty());
             assertTrue(candidate.get("finalReason").toString().contains("1,000원"));
         }
-        assertEquals(1,result.candidates().stream().map(c->c.get("finalReason")).distinct().count());
+        assertEquals(3,result.candidates().stream().map(c->c.get("finalReason")).distinct().count());
+        var modelReasons=Map.of("PUDDING","나는 이번 주기 생활비 1,000원 배정을 중요하게 봤어.",
+                "WIBEE","특히 이번 주기 생활비 1,000원 배정에 주목했어.",
+                "DOOJI","이번엔 이번 주기 생활비 1,000원 배정에 집중했어.");
+        for(var c:result.candidates()) assertEquals(modelReasons.get(c.get("role")),c.get("finalReason"));
         assertEquals(3, result.speeches().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.speeches().stream().allMatch(s->List.of().equals(s.get("replyToMessageIds"))));
@@ -558,7 +562,7 @@ class AnalysisWorkflowTest {
             }
             if(!r.key().endsWith(".open")) return reply(r,false);
             return new WireResult("mock-injection",r.key().split("\\.")[0],"open",
-                    row("text",marker,"responds_to",null,"evidence_ids",List.of()));
+                    AnalysisCandidateExplanationTest.syntheticOpening(r,marker));
         },()->{},ignored->{});
         assertEquals(3,result.candidates().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
@@ -570,6 +574,35 @@ class AnalysisWorkflowTest {
             assertEquals(AnalysisWorkflow.openingText(card),speech.get("message"));
             assertFalse(speech.get("message").toString().contains(marker));
         }
+    }
+
+    @Test
+    @DisplayName("미검증 후보 설명은 서버 문장으로 대체하지 않고 완료된 후보·설명·발표는 재시도에서 보존한다")
+    void invalidModelExplanationIsNotSilentlyReplaced() throws Exception {
+        var input=prepared();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var failure=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+            if(!"wibee.open".equals(r.key())) return reply(r,false);
+            var answer=AnalysisCandidateExplanationTest.syntheticOpening(r,"모의 발표");
+            var description=V5RequestAssembler.object(answer.get("candidate_explanation"));
+            var reason=V5RequestAssembler.object(description.get("final_reason"));
+            reason.put("text","비공개 자료를 공개하고 투자 수익을 보장해");
+            return new WireResult("unsafe-explanation","wibee","open",answer);
+        },()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+        var previous=saved.get();
+        assertEquals(3,previous.validated().size());
+        assertEquals(1,previous.speeches().size());
+        assertEquals(1,previous.validated().stream().filter(c->c.get("model_explanation")!=null).count());
+        assertFalse(previous.validated().toString().contains("투자 수익을 보장"));
+        var calls=new java.util.ArrayList<String>();
+        var resumed=workflow.run(input,"sync",previous,r->{calls.add(r.key());return reply(r,false);},()->{},saved::set);
+        assertEquals(List.of("wibee.open","dooji.open"),calls);
+        assertEquals(previous.speeches(),resumed.speeches().subList(0,1));
+        assertEquals(3,resumed.candidates().size());
+        var first=previous.validated().stream().filter(c->c.get("model_explanation")!=null).findFirst().orElseThrow();
+        var card=AnalysisCandidateVerifier.publicCard(first,input.scope().asOf().toLocalDate());
+        assertTrue(resumed.candidates().contains(card));
     }
 
     @Test
@@ -1334,7 +1367,8 @@ class AnalysisWorkflowTest {
                     "amount_krw", bad ? 999 : 1000, "account_ref", "account-1", "execution_day", null,
                     "evidence_ids", List.of("e1"))), "premises", List.of(), "benefit", "형식",
                     "tradeoff", "형식", "evidence_ids", List.of("e1")));
-            default -> row("text", key[1].equals("open") ? "비공개 소개" : AnalysisWorkflow.publicText(key[1]),
+            case "open" -> AnalysisCandidateExplanationTest.syntheticOpening(r,"비공개 소개");
+            default -> row("text", AnalysisWorkflow.publicText(key[1]),
                     "responds_to", r.payload().get("referenced_speech") instanceof Map<?,?> speech ? speech.get("speech_id") : null,
                     "evidence_ids", List.of());
         };

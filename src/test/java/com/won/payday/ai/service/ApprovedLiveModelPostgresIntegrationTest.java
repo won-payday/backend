@@ -234,6 +234,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
             return result;
         };
         var gateway=new V5ModelGateway(registry,schema,guard,measured);
+        var modelExplanations=new java.util.concurrent.ConcurrentHashMap<String,Map<String,Object>>();
         long started=System.nanoTime();
         boolean priorityAnswered=false;
         try {
@@ -254,7 +255,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 lease.set(renewed);
                 try {
                     var result=workflow.run(input,loaded.syncId(),work.meeting(),
-                            gateway::invoke,
+                            request->{
+                                var reply=gateway.invoke(request);
+                                if("open".equals(reply.stage())) modelExplanations.put(AnalysisWorkflow.role(reply.role()),
+                                        V5RequestAssembler.object(reply.response().get("candidate_explanation")));
+                                return reply;
+                            },
                             ()->{},draft->lease.set(java.util.Objects.requireNonNull(
                                     store.checkpoint(lease.get(),loaded.aliases(),draft))));
                     assertTrue(priorityAnswered,"P01 공통 질문 누락");
@@ -262,6 +268,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
                     for(var card:result.candidates()) {
                         assertEquals("VALID",card.get("validationStatus"));
+                        assertNotNull(card.get("finalReason"),"실제 OPEN 후보 설명 필요");
+                        assertFalse(card.get("finalReason").toString().isBlank());
+                        var model=java.util.Objects.requireNonNull(modelExplanations.get(card.get("role")),"실제 모델 후보 설명 필요");
+                        assertEquals(V5RequestAssembler.object(model.get("final_reason")).get("text"),card.get("finalReason"));
+                        assertEquals(AnalysisCandidateVerifier.rows(model.get("advantages")).stream().map(c->c.get("text")).toList(),card.get("advantages"));
+                        assertEquals(AnalysisCandidateVerifier.rows(model.get("drawbacks")).stream().map(c->c.get("text")).toList(),card.get("drawbacks"));
                         assertEquals(principal,amount(card,"totalNewAllocationKrw"));
                         var lines=AnalysisCandidateVerifier.rows(card.get("lines"));
                         assertEquals(expected.required("livingKrw").asLong(),lines.stream()
