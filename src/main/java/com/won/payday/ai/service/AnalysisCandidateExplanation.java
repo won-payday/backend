@@ -32,10 +32,10 @@ final class AnalysisCandidateExplanation {
         premises.addAll(serverConditions);
         boolean conditionalLiving = positive.stream().anyMatch(l -> "LIVING".equals(l.get("category"))
                 && "CONDITIONAL".equals(l.get("certainty")));
-        if (living>0) advantages.add((conditionalLiving?"절감 조건부 생활비 ":"이번 주기 생활비 ")+money(living)+"을 배정합니다.");
-        if (debt>0) advantages.add("약정 상환에 "+money(debt)+"을 배정합니다.");
-        if (savingKeep>0) advantages.add("예정된 적금 자동납입에 "+money(savingKeep)+"을 배정합니다.");
-        if (investmentKeep>0) advantages.add("예정된 증권 정기이체에 "+money(investmentKeep)+"을 배정합니다.");
+        if (living>0) premises.add((conditionalLiving?"절감 조건부 생활비 ":"이번 주기 생활비 ")+money(living)+"을 배정합니다.");
+        if (debt>0) premises.add("약정 상환에 "+money(debt)+"을 배정합니다.");
+        if (savingKeep>0) premises.add("예정된 적금 자동납입에 "+money(savingKeep)+"을 배정합니다.");
+        if (investmentKeep>0) premises.add("예정된 증권 정기이체에 "+money(investmentKeep)+"을 배정합니다.");
         if (cash>0) {
             advantages.add("생활비 외 추가 여유금으로 "+money(cash)+"을 남기는 계획입니다.");
             drawbacks.add("여유금으로 남기는 몫은 이번 안의 추가 상환·저축·투자에 배정되지 않습니다.");
@@ -102,7 +102,6 @@ final class AnalysisCandidateExplanation {
             premises.add("만기 기본이자·조건부 우대 차액 및 세전·세후 효과는 합산하지 않습니다. 확인되지 않은 효과는 확정 수익이 아닙니다.");
         if (cash==0 && extraDebt==0 && saving==0 && investment==0)
             drawbacks.add("생활비·약정·예정 처리 외 추가 여유금이나 직접 선택 배정은 없습니다.");
-        if (advantages.isEmpty()) advantages.add("검산된 배분 금액과 용도를 확인할 수 있습니다.");
 
         String reason = switch (role) {
             case "PUDDING" -> cash>0 ? "추가 여유금 "+money(cash)+"을 남기는 배정에 초점을 둡니다." : null;

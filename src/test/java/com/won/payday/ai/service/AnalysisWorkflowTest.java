@@ -60,8 +60,8 @@ class AnalysisWorkflowTest {
         for (var candidate : result.candidates()) {
             assertEquals("VALID", candidate.get("validationStatus"));
             assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
-            assertEquals(List.of("이번 주기 생활비 1,000원을 배정합니다."),candidate.get("advantages"));
-            assertFalse(((List<?>)candidate.get("premises")).isEmpty());
+            assertEquals(List.of(),candidate.get("advantages"));
+            assertTrue(((List<?>)candidate.get("premises")).contains("이번 주기 생활비 1,000원을 배정합니다."));
             assertFalse(((List<?>)candidate.get("drawbacks")).isEmpty());
             assertTrue(candidate.get("finalReason").toString().contains("1,000원"));
         }
@@ -550,7 +550,7 @@ class AnalysisWorkflowTest {
         var result=workflow.run(input,"sync",null,r->{
             if(r.key().endsWith(".prepare")) {
                 var normal=reply(r,false);
-                var payload=new java.util.LinkedHashMap<String,Object>(V5RequestAssembler.object(normal.payload().get("payload")));
+                var payload=new java.util.LinkedHashMap<String,Object>(V5RequestAssembler.object(normal.response().get("payload")));
                 payload.put("benefit",marker);
                 payload.put("tradeoff",marker);
                 payload.put("premises",List.of(marker));

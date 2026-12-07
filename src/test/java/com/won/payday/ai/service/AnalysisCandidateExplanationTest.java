@@ -27,9 +27,11 @@ class AnalysisCandidateExplanationTest {
         var pudding=AnalysisCandidateExplanation.from("PUDDING",lines,List.of());
         assertEquals(pudding,AnalysisCandidateExplanation.from("WIBEE",lines,List.of()));
         assertEquals(pudding,AnalysisCandidateExplanation.from("DOOJI",lines,List.of()));
-        assertTrue(pudding.advantages().stream().anyMatch(x->x.contains("적금 자동납입에 200원")));
-        assertTrue(pudding.advantages().stream().anyMatch(x->x.contains("증권 정기이체에 100원")));
-        assertFalse(pudding.advantages().stream().anyMatch(x->x.contains("직접")));
+        assertTrue(pudding.premises().stream().anyMatch(x->x.contains("적금 자동납입에 200원")));
+        assertTrue(pudding.premises().stream().anyMatch(x->x.contains("증권 정기이체에 100원")));
+        assertTrue(pudding.premises().stream().anyMatch(x->x.contains("생활비 1,000원")));
+        assertTrue(pudding.premises().stream().anyMatch(x->x.contains("약정 상환에 300원")));
+        assertTrue(pudding.advantages().isEmpty());
         assertFalse(pudding.toString().contains("UNVERIFIED_PRIVATE_MARKER"));
         assertFalse(pudding.toString().contains("private-target"));
     }

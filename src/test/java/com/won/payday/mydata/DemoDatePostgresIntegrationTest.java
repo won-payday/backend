@@ -303,9 +303,9 @@ class DemoDatePostgresIntegrationTest {
         assertEquals("READY",getData(path).get("state"));
         var cards = (List<?>)getData(path+"/candidates").get("candidates");
         assertEquals(3,cards.size());
-        for (Object raw:cards) {
-            var candidate=(Map<?,?>)raw;
-            assertFalse(((List<?>)candidate.get("advantages")).isEmpty());
+        for (Object cardRaw:cards) {
+            var candidate=(Map<?,?>)cardRaw;
+            assertInstanceOf(List.class,candidate.get("advantages"));
             assertFalse(((List<?>)candidate.get("premises")).isEmpty());
             assertNotNull(candidate.get("finalReason"));
             assertFalse(candidate.get("finalReason").toString().isBlank());
