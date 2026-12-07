@@ -10,6 +10,7 @@ on:
       - 'scripts/prepare_rolling_signup_review.mjs'
       - 'scripts/package_rolling_signup_review.mjs'
       - 'scripts/verify_rolling_signup_pack.mjs'
+      - 'scripts/stage_rolling_signup_release.mjs'
       - 'src/main/resources/mock/signup/rolling/**'
       - 'build.gradle'
       - 'src/test/java/com/won/payday/member/service/RollingSignupRuntimePostgresTest.java'
@@ -241,6 +242,10 @@ jobs:
           }
           (Path(os.environ['RUNNER_TEMP'])/'rolling-review-evidence.json').write_text(json.dumps(evidence,indent=2)+'\n')
           PY
+      - name: Verify release staging check without approval or registration
+        run: |
+          set -euo pipefail
+          node scripts/stage_rolling_signup_release.mjs "$RUNNER_TEMP" --check
       - name: Upload verified synthetic review pack (not an approval)
         uses: actions/upload-artifact@v4
         with:
