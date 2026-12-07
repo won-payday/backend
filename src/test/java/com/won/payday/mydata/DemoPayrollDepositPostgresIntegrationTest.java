@@ -232,6 +232,8 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(ref,read("/dashboard").get("availableSalaryId"));
         var salary=read("/salaries/"+ref);
         assertEquals("ELIGIBLE",salary.get("eligibility"));assertEquals(expected.amount(),((Number)salary.get("selectableMaxKrw")).longValue());
+        assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
         long txn=scalar("SELECT id FROM bank_transaction WHERE source_row_key=?",ref);
         var prepared=FinancialPreparationProbe.inspect(context,owner,txn,expected.amount());
         assertNotNull(prepared.fact());

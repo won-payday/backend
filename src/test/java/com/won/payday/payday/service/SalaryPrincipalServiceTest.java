@@ -102,6 +102,39 @@ class SalaryPrincipalServiceTest {
                 () -> service.get(OWNER, REFERENCE)).getErrorCode());
     }
 
+    @Test
+    @DisplayName("일반 상세·선택 원금 검증은 기존 급여 권장 선계산을 호출하지 않는다")
+    void optInOnly() {
+        ownedSalary();
+        verifiedSalary();
+        var normal = service.get(OWNER, REFERENCE);
+        assertEquals(com.won.payday.payday.dto.SalaryDtos.RecommendationStatus.NOT_REQUESTED,
+                normal.allocationRecommendationStatus());
+        assertNull(normal.requiredReserveKrw());
+        service.requirePrincipal(OWNER, REFERENCE, 3_050_000L);
+        org.mockito.Mockito.verifyNoInteractions(recommendations);
+        when(recommendations.evaluate(OWNER, TRANSACTION, 3_100_000L, null))
+                .thenReturn(new com.won.payday.payday.dto.SalaryDtos.Recommendation(2_800_000L, 300_000L,
+                        com.won.payday.payday.dto.SalaryDtos.RecommendationStatus.RECOMMENDED));
+        var preview = service.get(OWNER, REFERENCE, true);
+        assertEquals(3_100_000L, preview.selectableMaxKrw());
+        assertEquals(2_800_000L, preview.requiredReserveKrw());
+        assertEquals(300_000L, preview.allocatableSurplusKrw());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.allocationRecommended());
+        org.mockito.Mockito.verify(recommendations).evaluate(OWNER, TRANSACTION, 3_100_000L, null);
+    }
+
+    @Test
+    @DisplayName("미확인 급여는 선계산을 호출하지 않고 카드 미권장으로 반환한다")
+    void unknownSkipsRecommendation() {
+        ownedSalary();
+        var result = service.get(OWNER, REFERENCE, true);
+        assertEquals(com.won.payday.payday.dto.SalaryDtos.RecommendationStatus.UNCONFIRMED,
+                result.allocationRecommendationStatus());
+        org.junit.jupiter.api.Assertions.assertFalse(result.allocationRecommended());
+        org.mockito.Mockito.verifyNoInteractions(recommendations);
+    }
+
     private void ownedSalary() {
         var transaction = mock(BankTransaction.class);
         when(transaction.getId()).thenReturn(TRANSACTION);

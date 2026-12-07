@@ -246,6 +246,8 @@ class DemoDatePostgresIntegrationTest {
         assertEquals("ELIGIBLE",salary.get("eligibility"));
         assertEquals(3200000L,amount(salary,"amountKrw"));
         assertEquals(3100000L,amount(salary,"selectableMaxKrw"));
+        assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
         long deposit = jdbc.queryForObject("""
                 SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
                 WHERE a.user_id=? AND t.source_row_key=?
