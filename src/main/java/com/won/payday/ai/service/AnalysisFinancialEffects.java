@@ -130,7 +130,8 @@ final class AnalysisFinancialEffects {
     private static void add(List<Map<String,Object>> out,Map<String,Object> effect,Map<String,Object> item,Set<String> allowed) {
         var ev=strings(effect.get("evidence_refs"));
         if (!ev.isEmpty() && allowed.containsAll(ev) && ev.contains("ev-"+item.get("target_ref"))
-                && (!"WAIT_COST_ADVANTAGE".equals(effect.get("metric")) || ev.contains("ev-"+item.get("quote_ref")))
+                && (!Set.of("FEE","WAIT_COST_ADVANTAGE").contains(effect.get("metric"))
+                        || item.get("quote_ref") instanceof String quoteRef && ev.contains("ev-"+quoteRef))
                 && Set.of("conditional","estimated").contains(effect.get("certainty")) && label(effect,item)!=null)
             out.add(new LinkedHashMap<>(effect));
     }
@@ -171,6 +172,8 @@ final class AnalysisFinancialEffects {
         var candidate=object(checked.get("candidate"));
         var items=rows(candidate.get("items"));
         var context=object(candidate.get("context"));
+        long directDeposits=items.stream().filter(i->"SECURITIES_DEPOSIT".equals(i.get("purpose"))
+                && !isScheduledSecurities(i)).count();
         for (var line:rows(checked.get("financial_projection"))) {
             String id=(String)line.get("item_ref");
             var matches=items.stream().filter(i->id.equals(i.get("item_ref"))).toList();
@@ -181,8 +184,11 @@ final class AnalysisFinancialEffects {
                 String label=label(effect,matches.getFirst()),metric=(String)effect.get("metric");
                 if (label==null || !metrics.add(metric) || !Set.of("conditional","estimated").contains(effect.get("certainty"))
                         || !strings(effect.get("evidence_refs")).contains("ev-"+matches.getFirst().get("target_ref"))
-                        || "WAIT_COST_ADVANTAGE".equals(metric) && (!equal(effect.get("comparison_end_day"),context.get("comparison_end_day"))
-                                || !strings(effect.get("evidence_refs")).contains("ev-"+matches.getFirst().get("quote_ref"))))
+                        || Set.of("FEE","WAIT_COST_ADVANTAGE").contains(metric)
+                                && (!(matches.getFirst().get("quote_ref") instanceof String quoteRef)
+                                        || !strings(effect.get("evidence_refs")).contains("ev-"+quoteRef))
+                        || "WAIT_COST_ADVANTAGE".equals(metric) && !equal(effect.get("comparison_end_day"),context.get("comparison_end_day"))
+                        || "POST_DEPOSIT_SCORE".equals(metric) && directDeposits!=1)
                     throw new IllegalStateException("공개 효과 검증 오류");
                 publicRows.add(row("metric",metric,"label",label,"amountKrw",effect.get("amount_krw"),"score",effect.get("score"),
                         "certainty",((String)effect.get("certainty")).toUpperCase(java.util.Locale.ROOT),
