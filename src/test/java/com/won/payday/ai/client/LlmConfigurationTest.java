@@ -103,7 +103,7 @@ class LlmConfigurationTest {
     }
 
     @Test
-    @DisplayName("실제 시연 등록표와 WAS 설정을 결합해 OFF 및 정확한 승인 조합만 허용한다")
+    @DisplayName("재승인 대기 등록표와 WAS 설정을 결합해 이전 승인 조합도 OFF로 유지한다")
     void activationCandidateWithRealRegistry() {
         var actualRegistry = new V5PromptRegistry(new PromptLoader(), new V5JsonSchemaValidator());
         var actualContext = new ApplicationContextRunner()
@@ -121,7 +121,10 @@ class LlmConfigurationTest {
                 .run(ctx -> {
                     assertNull(ctx.getStartupFailure());
                     assertEquals(1, ctx.getBeansOfType(LlmClient.class).size());
-                    assertTrue(ctx.getBean(LlmClient.class).enabled());
+                    assertInstanceOf(LlmConfiguration.ApprovedClient.class, ctx.getBean(LlmClient.class));
+                    assertEquals(ErrorCode.AI_DISABLED, assertThrows(BusinessException.class,
+                            () -> ctx.getBean(LlmClient.class).generate("synthetic", "synthetic")).getErrorCode());
+                    assertFalse(ctx.getBean(LlmClient.class).enabled());
                 });
         actualContext.withPropertyValues("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-other",
                 "GEMINI_API_KEY=synthetic-gemini")

@@ -54,7 +54,8 @@ class AnalysisCandidateExplanationTest {
                 "advantages",advantages.stream().limit(2).map(f->statement(f,"특히 ","에 주목했어.")).toList(),
                 "drawbacks",drawbacks.stream().limit(2).map(f->statement(f,"다만 ","도 고려해야 해.")).toList(),
                 "final_reason",statement(reason,switch(role) {case "pudding"->"나는 ";case "wibee"->"특히 ";default->"이번엔 ";},
-                        switch(role) {case "pudding"->"을 중요하게 봤어.";case "wibee"->"에 주목했어.";default->"에 집중했어.";}));
+                        switch(role) {case "pudding"->phrase(reason).endsWith("배정")?"을 중요하게 봤어.":"에 집중했어.";
+                            case "wibee"->"에 주목했어.";default->"에 집중했어.";}));
     }
 
     @Test
@@ -139,6 +140,32 @@ class AnalysisCandidateExplanationTest {
         omitted.put("advantages",List.of());
         assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,omitted));
         assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,null));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("받침과 괄호 앞 명사에 맞는 조사만 통과하며 잘못된 문장을 재작성하지 않는다")
+    void rejectsMismatchedKoreanParticles() {
+        for(var example:List.of(
+                List.of("추가 여유금 100,000원 유지 계획","이","을","가","를"),
+                List.of("추가 여유금 100,000원","이","을","가","를"),
+                List.of("대기 모의비용 4,169원 감소(같은 비교 종료일, 세후 순효과 아님)","가","를","이","을"),
+                List.of("직접 증권계좌 입금 100,000원 계획(실제 매수 아님)","이","을","가","를"))) {
+            var fact=row("fact_id","f1","kind","advantages","phrases",List.of(example.getFirst()));
+            var catalog=row("plan_ref","candidate-1","facts",List.of(fact));
+            var good=row("plan_ref","candidate-1","premises",List.of(),
+                    "advantages",List.of(statement(fact,"",example.get(1)+" 장점이야.")),
+                    "drawbacks",List.of(),"final_reason",statement(fact,"나는 ",example.get(2)+" 중요하게 봤어."));
+            assertEquals(good,AnalysisCandidateExplanation.validate(catalog,good));
+            var wrongSubject=new LinkedHashMap<>(good);
+            wrongSubject.put("advantages",List.of(statement(fact,"",example.get(3)+" 장점이야.")));
+            assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,wrongSubject));
+            var wrongObject=new LinkedHashMap<>(good);
+            wrongObject.put("final_reason",statement(fact,"나는 ",example.get(4)+" 중요하게 봤어."));
+            assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,wrongObject));
+            var neutral=new LinkedHashMap<>(good);
+            neutral.put("final_reason",statement(fact,"나는 ","에 집중했어."));
+            assertEquals(neutral,AnalysisCandidateExplanation.validate(catalog,neutral));
+        }
     }
 
     @Test

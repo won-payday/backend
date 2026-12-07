@@ -184,8 +184,31 @@ final class AnalysisCandidateExplanation {
 
     private static boolean validSentence(String text,List<String> phrases,List<String> endings) {
         for(String prefix:PREFIXES) for(String phrase:phrases) for(String ending:endings)
-            if(text.equals(prefix+phrase+ending)) return true;
+            if(text.equals(prefix+phrase+ending) && validParticle(phrase,ending)) return true;
         return false;
+    }
+
+    // 괄호 속 보충 조건이 아니라 앞의 실제 명사에 맞는 조사를 요구한다.
+    // 종성이 없는 한글/종성이 있는 한글을 구분하고, 그 밖의 끝 글자는 중립 어미만 허용한다.
+    private static boolean validParticle(String phrase,String ending) {
+        char particle=ending.charAt(0);
+        if(particle!='이' && particle!='가' && particle!='을' && particle!='를') return true;
+        String noun=phrase.stripTrailing();
+        while(noun.endsWith(")")) {
+            int level=1, i=noun.length()-2;
+            for(;i>=0 && level>0;i--) {
+                char ch=noun.charAt(i);
+                if(ch==')') level++;
+                else if(ch=='(') level--;
+            }
+            if(level!=0) return false;
+            noun=noun.substring(0,i+1).stripTrailing();
+        }
+        if(noun.isEmpty()) return false;
+        int last=noun.codePointBefore(noun.length());
+        if(last<0xAC00 || last>0xD7A3) return false;
+        boolean finalConsonant=(last-0xAC00)%28!=0;
+        return finalConsonant ? particle=='이' || particle=='을' : particle=='가' || particle=='를';
     }
 
     /** 저장한 모델 문장도 동일 금융 후보에서 근거를 재구성해 검증한다. */

@@ -148,11 +148,13 @@ class V5ContractTest {
         assertThrows(BusinessException.class, () -> schema.readObject("{\"x\":1,\"x\":2}"));
     }
 
-    @Test @DisplayName("시연 운영 등록표의 활성화와 잠긴 등록표의 차단을 모두 검사한다")
+    @Test @DisplayName("변경 계약의 잠긴 운영 등록표 및 잘못된 등록표를 차단한다")
     void activationGuard() {
-        assertDoesNotThrow(guard::requireActivation);
+        assertThrows(BusinessException.class, guard::requireActivation);
         var lockedSchema = mock(V5JsonSchemaValidator.class);
         var lockedGuard = new V5ContractGuard(lockedSchema);
+        when(lockedSchema.readObject(anyString())).thenReturn(Map.of("activation_allowed", true));
+        assertDoesNotThrow(lockedGuard::requireActivation);
         when(lockedSchema.readObject(anyString())).thenReturn(Map.of("activation_allowed", false));
         assertThrows(BusinessException.class, lockedGuard::requireActivation);
         when(lockedSchema.readObject(anyString())).thenReturn(Map.of());

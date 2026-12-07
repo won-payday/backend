@@ -12,7 +12,7 @@ class V5PromptAppendixTest {
     @Test
     void allRegisteredStagesIncludeExactOutputSchema() throws Exception {
         var registry = schema.readObject(resource("prompts/personas-v5/registry.json"));
-        assertEquals(Boolean.TRUE,registry.get("activation_allowed"));
+        assertEquals(Boolean.FALSE,registry.get("activation_allowed"));
         assertEquals(Map.of("openai", List.of(), "gemini", List.of("gemini-3.5-flash-lite")),
                 object(registry.get("approved_models")));
         var entries = object(registry.get("entries"));
