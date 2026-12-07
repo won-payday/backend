@@ -3,6 +3,10 @@ package com.won.payday.notification.service;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.notification.dto.PushDtos.*;
+import com.won.payday.mydata.service.TermsCatalog;
+import com.won.payday.mydata.service.MockMydataService;
+import com.won.payday.mydata.dto.TermsDtos.*;
+import static org.mockito.Mockito.*;
 import com.won.payday.support.ReviewDatabase;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPrivateKey;
@@ -13,6 +17,7 @@ import java.util.concurrent.*;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -23,10 +28,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 실제 PostgreSQL 두 연결 및 커밋 경계. 외부 푸시/모델 호출은 하지 않는다. */
 @EnabledIfEnvironmentVariable(named="PAYDAY_PUSH_POSTGRES_TEST",matches="true")
 class PushPostgresIntegrationTest {
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbc, secondJdbc;
     private TransactionTemplate firstTx, secondTx;
     private PushService first,second;
     private PushTransport transport;
+    private TermsCatalog terms;
+    private MockMydataService mydata;
     private long owner,other;
     private Boolean originalOwner,originalOther;
     private boolean prepared;
@@ -46,6 +53,7 @@ class PushPostgresIntegrationTest {
         var ds=dataSource();
         var secondDs=dataSource();
         jdbc=new JdbcTemplate(ds);
+        secondJdbc=new JdbcTemplate(secondDs);
         firstTx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         secondTx=new TransactionTemplate(new DataSourceTransactionManager(secondDs));
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
@@ -73,8 +81,10 @@ class PushPostgresIntegrationTest {
                 "mailto:team@example.invalid",PushCrypto.b64(PushCrypto.random(32)));
         assertTrue(transport.enabled());
         cutoff=now().minusMinutes(1);
-        first=new PushService(jdbc,transport,cutoff.toString());
-        second=new PushService(new JdbcTemplate(secondDs),transport,cutoff.toString());
+        terms=mock(TermsCatalog.class);
+        mydata=mock(MockMydataService.class);
+        first=new PushService(jdbc,transport,terms,mydata,cutoff.toString());
+        second=new PushService(secondJdbc,transport,terms,mydata,cutoff.toString());
     }
 
     @AfterEach void restore() {
@@ -286,9 +296,51 @@ class PushPostgresIntegrationTest {
         assertEquals(20L,jdbc.queryForObject("SELECT count(*) FROM push_device WHERE user_id=?",Long.class,owner));
     }
 
+
+    @Test @DisplayName("신규 약관 고객 잠금과 앱 알림·발송권 획득은 두 DB 연결에서 직렬화된다")
+    void termsOwnerLockAcrossWas() {
+        UUID d=device();
+        subscribe(d);
+        when(terms.enforced()).thenReturn(true);
+        var recorded=cutoff.toString();
+        var expires=now().plusDays(1).toString();
+        var valid=List.of(
+                new ConsentStatus("SERVICE_TERMS",State.ACTIVE,true,"s","demo-v2","hash",recorded,null,List.of()),
+                new ConsentStatus("BANK",State.ACTIVE,true,"b","demo-v2","hash",recorded,expires,List.of()),
+                new ConsentStatus("CARD",State.ACTIVE,true,"c","demo-v2","hash",recorded,expires,List.of()),
+                new ConsentStatus("SECURITIES",State.ACTIVE,true,"i","demo-v2","hash",recorded,expires,List.of()));
+        when(mydata.consentStatus(owner)).thenReturn(new Status(true,true,valid));
+        long n=fresh();
+        UUID client=UUID.randomUUID();
+        firstTx.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,owner);
+            var skipped=two(()->second.claimNext());
+            assertNull(skipped.claim());
+            assertFalse(skipped.retry());
+            // 고정 sleep 대신 PostgreSQL의 테스트 전용 잠금 시간 제한으로 경합을 재현한다.
+            // 다른 연결의 heartbeat는 고객 잠금을 우회하여 알림을 제시할 수 없다.
+            var blocked=assertThrows(DataAccessException.class,()->two(()->{
+                secondJdbc.execute("SET LOCAL lock_timeout='500ms'");
+                return second.heartbeat(owner,beat(d,client,1,true));
+            }));
+            assertInstanceOf(java.sql.SQLException.class,blocked.getMostSpecificCause());
+            assertEquals("55P03",((java.sql.SQLException)blocked.getMostSpecificCause()).getSQLState());
+            assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM push_delivery WHERE notification_id=?",Long.class,n));
+        });
+        var claim=two(()->second.claimNext().claim());
+        assertNotNull(claim);
+        when(mydata.consentStatus(owner)).thenReturn(new Status(true,false,List.of()));
+        assertFalse(one(()->first.beginSend(claim)));
+        assertEquals("SUPPRESSED",state(d,n));
+        var revoked=two(()->second.heartbeat(owner,beat(d,client,2,true)));
+        assertFalse(revoked.notificationsEnabled());
+        assertTrue(revoked.notifications().isEmpty());
+        assertNull(two(()->second.claimNext().claim()));
+    }
+
     @Test @DisplayName("설정 미승인과 새 알림 시작시각 누락 시 선택 기능만 OFF")
     void disabledConfiguration() {
-        var disabled=new PushService(jdbc,transport,"");
+        var disabled=new PushService(jdbc,transport,terms,mydata,"");
         UUID d=device();
         assertFalse(disabled.config().enabled());
         assertNull(disabled.config().vapidPublicKey());

@@ -1,6 +1,10 @@
 package com.won.payday.notification.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import com.won.payday.mydata.service.TermsCatalog;
+import com.won.payday.mydata.service.MockMydataService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,8 +60,11 @@ class PushCryptoTest {
     @Test @DisplayName("정상 OFF는 경고 없이 DB 조회도 하지 않는다")
     void explicitOffDoesNotWarn(CapturedOutput output) {
         var transport = new PushTransport(false,"unused","unused","unused","unused");
-        var service = new PushService(null,transport,"");
+        var terms = mock(TermsCatalog.class);
+        var mydata = mock(MockMydataService.class);
+        var service = new PushService(null,transport,terms,mydata,"");
         assertFalse(service.config().enabled());
+        verifyNoInteractions(terms,mydata);
         assertFalse(output.getAll().contains("PAYDAY_PUSH_CONFIG_INVALID"));
     }
 
@@ -65,9 +72,12 @@ class PushCryptoTest {
     void invalidCutoff(CapturedOutput output) {
         var transport = org.mockito.Mockito.mock(PushTransport.class);
         org.mockito.Mockito.when(transport.enabled()).thenReturn(true);
+        var terms = mock(TermsCatalog.class);
+        var mydata = mock(MockMydataService.class);
         for (String value : java.util.List.of("","INVALID_CUTOFF_SENTINEL")) {
-            assertFalse(new PushService(null,transport,value).enabled());
+            assertFalse(new PushService(null,transport,terms,mydata,value).enabled());
         }
+        verifyNoInteractions(terms,mydata);
         assertEquals(2,output.getAll().split("PAYDAY_PUSH_CONFIG_INVALID",-1).length-1);
         assertFalse(output.getAll().contains("INVALID_CUTOFF_SENTINEL"));
     }
