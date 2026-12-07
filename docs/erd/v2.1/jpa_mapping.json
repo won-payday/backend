@@ -2,10 +2,10 @@
   "schema": "v2.1 review",
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
-    "tables": 39,
-    "columns": 642,
-    "singleForeignKeys": 110,
-    "checks": 225,
+    "tables": 42,
+    "columns": 665,
+    "singleForeignKeys": 114,
+    "checks": 231,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 2
   },
@@ -1117,6 +1117,39 @@
       "owner": "userId",
       "audit": null,
       "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "push_device",
+      "class": "com.won.payday.notification.domain.PushDevice",
+      "repository": null,
+      "writeAccess": "PushService (JdbcTemplate)",
+      "columns": 8,
+      "owner": "userId",
+      "audit": "명시적 DB 시각",
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "push_client",
+      "class": "com.won.payday.notification.domain.PushClient",
+      "repository": null,
+      "writeAccess": "PushService (JdbcTemplate)",
+      "columns": 6,
+      "owner": "deviceId → push_device.user_id",
+      "audit": "명시적 DB 시각",
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "push_delivery",
+      "class": "com.won.payday.notification.domain.PushDelivery",
+      "repository": null,
+      "writeAccess": "PushService (JdbcTemplate)",
+      "columns": 9,
+      "owner": "deviceId → push_device.user_id",
+      "audit": "명시적 DB 시각",
+      "foreignKeys": 2,
       "enums": []
     }
   ],

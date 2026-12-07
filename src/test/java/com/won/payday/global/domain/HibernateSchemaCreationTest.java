@@ -112,16 +112,16 @@ class HibernateSchemaCreationTest {
                 }
             }
         }
-        assertEquals(39, tableNames.size());
-        assertEquals(642, keys.size());
+        assertEquals(42, tableNames.size());
+        assertEquals(665, keys.size());
         assertEquals(keys, actual.keySet());
         assertEquals(7, defaults);
         // PK와 단일 FK 매핑은 실제 생성 결과로도 점검한다.
-        assertEquals(39L, jdbc.queryForObject("""
+        assertEquals(42L, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
             JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='p'
             """, Long.class));
-        assertEquals(110L, jdbc.queryForObject("""
+        assertEquals(114L, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
             JOIN pg_namespace n ON n.oid=t.relnamespace
             WHERE n.nspname='public' AND c.contype='f' AND cardinality(c.conkey)=1 AND c.convalidated
@@ -131,8 +131,8 @@ class HibernateSchemaCreationTest {
 
     private void assertChecksAndUniques(String ddl) {
         var checks = ErdConstraintContract.checks(ddl);
-        assertEquals(225, checks.values().stream().mapToInt(List::size).sum());
-        assertEquals(38, checks.size());
+        assertEquals(231, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(41, checks.size());
 
         // PostgreSQL 자체 파서로 참고 조건을 정규화한다. public 테이블은 변경하지 않는다.
         // 같은 컬럼 타입을 가진 빈 임시 테이블의 CHECK 표현식과 실제 Hibernate CHECK를 대조한다.
@@ -150,7 +150,7 @@ class HibernateSchemaCreationTest {
                 assertNull(namedChecks.put(table, row), table + " duplicate CHECK");
             }
         }
-        assertEquals(checks.keySet(), namedChecks.keySet(), "38개 ERD 통합 CHECK");
+        assertEquals(checks.keySet(), namedChecks.keySet(), "41개 ERD 통합 CHECK");
         for (var entry : checks.entrySet()) {
             String table = entry.getKey();
             assertTrue(table.matches("[a-z_][a-z0-9_]*"));
@@ -168,7 +168,7 @@ class HibernateSchemaCreationTest {
         }
 
         var expectedUniques = ErdConstraintContract.uniques(ddl);
-        assertEquals(49, expectedUniques.values().stream().mapToInt(Set::size).sum());
+        assertEquals(54, expectedUniques.values().stream().mapToInt(Set::size).sum());
         var uniqueRows = jdbc.queryForList("""
             SELECT t.relname AS table_name, c.conname AS constraint_name,
                    string_agg(a.attname::text, ',' ORDER BY k.ord) AS column_names,
@@ -187,7 +187,7 @@ class HibernateSchemaCreationTest {
             assertTrue(actualUniques.computeIfAbsent(table, ignored -> new HashSet<>())
                     .add(List.of(((String) row.get("column_names")).split(","))), table + " duplicate UNIQUE");
         }
-        assertEquals(49, uniqueRows.size(), "실제 UNIQUE 제약 개수");
+        assertEquals(54, uniqueRows.size(), "실제 UNIQUE 제약 개수");
         assertEquals(expectedUniques, actualUniques, "실제 UNIQUE 대상 컬럼");
         System.out.printf("ERD CHECK: %d conditions in %d named CHECK constraints (total PostgreSQL CHECK: %d); UNIQUE: %d%n",
                 224, namedChecks.size(), actualChecks.size(), uniqueRows.size());

@@ -201,3 +201,9 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 
 - 신규 계획의 미배분액 의미를 적용 이후에도 보존하기 위해 nullable BIGINT 1개와 CHECK 1조건을 추가한다. 39/642, 225조건. 기존 계획/거래/실행 기록은 변경하지 않는다. 신규 archive는 최종 SHA로 생성한다.
 - 기존 39/641 DB 유지 시 #70 식별·백업·쓰기 중단·활성 실행 확인·승인 절차를 먼저 완료하고, 격리 복제본에서 `docs/erd/changes/20261207_plan_unallocated.sql`을 `-v approved_db=<검증 DB명>`으로 2회 실행해 확인한다. 실제 DEV에는 승인된 정확한 DB명으로 실행하며 Hibernate update만으로 CHECK가 갱신된다고 가정하지 않는다. 기존 기록의 NULL은 역산/backfill하지 않는다. 구/신 WAS 혼용·구 archive 복원 금지. 적용 전후 기존 컬럼과 행 데이터 및 실행/승인 증빙이 보존되는지 확인한다. 이번 PR은 실제 DEV 적용 승인/실행이 아니다.
+
+## #154 PWA 추가 후보 — 촬영 이후 별도 승인 (현재 운영 미변경)
+
+- 위 #153(39/642) 배포·복원 경로는 유지한다. #154는 #153 머지 41e4e1c 기준 39/642 → 42/665 후보이다. 기존 39/641이면 #153의 승인된 선행 변경 및 검증부터 완료한다. #154 DDL은 39/642와 정확한 #153 CHECK, 대상 DB명/OID/system identifier를 확인해야만 신규 알림 테이블을 추가한다. 구 archive를 새 이미지에 그대로 복원하지 않는다.
+- 기존 DB에 데이터를 유지하는 경우 두 WAS 쓰기 중지, 정확한 대상 및 #70 승인, 전체 백업·격리 복원, 기존 데이터/권한 및 #153 적용 증거 확인 후 [추가 DDL 검토안](../../changes/20261207_pwa_push_additive_review.sql)을 적용한다. 새 스키마는 42/665 및 CHECK 231조건/41개 객체. 활성 데이터가 있는 DB에는 초기 Seed verify를 실행하지 않는다. 별도 날짜별 archive는 최종 SHA로 재생성한다.
+- [PWA 연동 계약](../../../api/PUSH_IMPLEMENTATION.md): 기본 OFF, 실제 외부 통신 및 FE #82 실기기 검증 전 머지/배포 금지. #154 때문에 현재 #153 DEV 설정이나 운영 DB를 변경하지 않는다.

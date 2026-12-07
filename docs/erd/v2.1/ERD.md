@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 39개 테이블 · 642개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 42개 테이블 · 665개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
 
 [실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
@@ -118,6 +118,10 @@ erDiagram
     allocation_item ||--o| execution_check : "item_id"
     allocation_approval ||--o{ execution_check : "approval_id"
     users ||--o{ finance_access_request : "user_id"
+    users ||--o{ push_device : "user_id"
+    push_device ||--o{ push_client : "device_id"
+    payday_notification ||--o{ push_delivery : "notification_id"
+    push_device ||--o{ push_delivery : "device_id"
 ```
 
 ## 임시 세션과 영구 저장 경계
@@ -239,6 +243,35 @@ erDiagram
         JSONB payload_json
         TIMESTAMPTZ created_at
     }
+    push_device {
+        BIGINT id PK
+        BIGINT user_id FK
+        UUID device_ref
+        TIMESTAMPTZ created_at
+        VARCHAR_43_ endpoint_hash
+        VARCHAR_4096_ sealed_subscription
+        TIMESTAMPTZ subscribed_at
+        TIMESTAMPTZ expires_at
+    }
+    push_client {
+        BIGINT id PK
+        BIGINT device_id FK
+        UUID client_ref
+        BIGINT sequence
+        BOOLEAN active
+        TIMESTAMPTZ last_seen_at
+    }
+    push_delivery {
+        BIGINT id PK
+        BIGINT notification_id FK
+        BIGINT device_id FK
+        UUID public_id
+        VARCHAR_32_ state
+        TIMESTAMPTZ created_at
+        UUID offered_client_ref
+        TIMESTAMPTZ claimed_at
+        TIMESTAMPTZ finished_at
+    }
     users ||--o| payday_setting : "user_id"
     bank_account ||--o| payday_setting : "salary_account_id"
     bank_account |o--o| payday_setting : "living_account_id"
@@ -251,6 +284,10 @@ erDiagram
     users ||--o{ payday_notification : "user_id"
     bank_transaction ||--o| payday_notification : "deposit_txn_id"
     users ||--o{ finance_access_request : "user_id"
+    users ||--o{ push_device : "user_id"
+    push_device ||--o{ push_client : "device_id"
+    payday_notification ||--o{ push_delivery : "notification_id"
+    push_device ||--o{ push_delivery : "device_id"
 ```
 
 ## 입출금·자동이체

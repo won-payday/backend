@@ -47,6 +47,12 @@ SELECT 'loan_repayment_quote' AS table_name, 3::bigint AS expected, COUNT(*) AS 
 UNION ALL
 SELECT 'loan_schedule' AS table_name, 8::bigint AS expected, COUNT(*) AS actual FROM public.loan_schedule
 UNION ALL
+SELECT 'push_device' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.push_device
+UNION ALL
+SELECT 'push_client' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.push_client
+UNION ALL
+SELECT 'push_delivery' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.push_delivery
+UNION ALL
 SELECT 'payday_notification' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.payday_notification
 UNION ALL
 SELECT 'payday_setting' AS table_name, 5::bigint AS expected, COUNT(*) AS actual FROM public.payday_setting
@@ -118,6 +124,9 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.loan_repayment) <> 6 THEN RAISE EXCEPTION 'loan_repayment: expected 6 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.loan_repayment_quote) <> 3 THEN RAISE EXCEPTION 'loan_repayment_quote: expected 3 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.loan_schedule) <> 8 THEN RAISE EXCEPTION 'loan_schedule: expected 8 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.push_device) <> 0 THEN RAISE EXCEPTION 'push_device: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.push_client) <> 0 THEN RAISE EXCEPTION 'push_client: expected 0 rows'; END IF;
+  IF (SELECT COUNT(*) FROM public.push_delivery) <> 0 THEN RAISE EXCEPTION 'push_delivery: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.payday_notification) <> 0 THEN RAISE EXCEPTION 'payday_notification: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.payday_setting) <> 5 THEN RAISE EXCEPTION 'payday_setting: expected 5 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.payroll_event_receipt) <> 0 THEN RAISE EXCEPTION 'payroll_event_receipt: expected 0 rows'; END IF;

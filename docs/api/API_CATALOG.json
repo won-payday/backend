@@ -1,7 +1,7 @@
 {
   "version": "0.3.0-review",
-  "operationCount": 32,
-  "schemaCount": 69,
+  "operationCount": 36,
+  "schemaCount": 75,
   "exampleCount": 134,
   "fixtureCount": 16,
   "operations": [
@@ -603,6 +603,78 @@
       "review": "API 번호/입력 정책 FE 합의 대기",
       "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
       "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
+    },
+    {
+      "id": "API-34",
+      "feature": "F10 (추가 제안)",
+      "summary": "VAPID 공개키 및 활성 상태 조회",
+      "method": "GET",
+      "path": "/api/v1/push/config",
+      "auth": "고객 JWT",
+      "request": "없음",
+      "requestFields": "",
+      "response": "200 PushConfig (data)",
+      "responseModel": "PushConfig",
+      "errors": "COMMON_400, COMMON_401, COMMON_403",
+      "description": "기존 JWT 필요. 환경 설정 및 명시 활성화 기준시각이 없으면 enabled=false, vapidPublicKey=null.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-35",
+      "feature": "F10 (추가 제안)",
+      "summary": "기기 구독 등록·갱신",
+      "method": "PUT",
+      "path": "/api/v1/push/subscriptions",
+      "auth": "고객 JWT",
+      "request": "PushSubscriptionInput",
+      "requestFields": "deviceId, endpoint, expirationTime, keys",
+      "response": "200 PushMutationResult (data)",
+      "responseModel": "PushMutationResult",
+      "errors": "COMMON_400, COMMON_401, COMMON_403, PUSH_DEVICE_LIMIT_REACHED",
+      "description": "본인 기기만 등록. 공급자 HTTPS 주소·키 검증, 저장 암호화, 동일 주소의 다른 기기/고객 인수 금지. 기능 OFF/알림 미동의/이미 만료된 구독은 success=false. 신규 기기 등록 한도 도달 시 429 PUSH_DEVICE_LIMIT_REACHED; 기존 소유 기기 요청은 유지.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-36",
+      "feature": "F10 (추가 제안)",
+      "summary": "기기 시스템 푸시 구독 해제",
+      "method": "DELETE",
+      "path": "/api/v1/push/subscriptions/{deviceId}",
+      "auth": "고객 JWT",
+      "request": "deviceId",
+      "requestFields": "deviceId (path)",
+      "response": "200 PushMutationResult (data)",
+      "responseModel": "PushMutationResult",
+      "errors": "COMMON_400, COMMON_401, COMMON_403",
+      "description": "JWT 본인의 구독 비밀만 해제. 없는/타 고객 기기는 멱등 성공으로 동일 응답하되 변경하지 않는다. 앱 내부 알림 동의와 기존 금융 상태는 유지.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-37",
+      "feature": "F10 (추가 제안)",
+      "summary": "기기 활성·알림 확인 및 신규 알림 조회",
+      "method": "POST",
+      "path": "/api/v1/notifications/heartbeat",
+      "auth": "고객 JWT",
+      "request": "PushHeartbeatInput",
+      "requestFields": "deviceId, clientId, sequence, active, acknowledgedNotificationIds",
+      "response": "200 PushHeartbeatResult (data)",
+      "responseModel": "PushHeartbeatResult",
+      "errors": "COMMON_400, COMMON_401, COMMON_403, PUSH_DEVICE_LIMIT_REACHED",
+      "description": "동일 clientId의 역순/동일 sequence는 활성 상태를 변경하지 않는다. 15초 초과 비활성. 새 급여의 미확인 앱 알림 최대 1개. OFF면 빈 배열. ID는 기기별 공개 UUID. 신규 기기 등록 한도 도달 시 429 PUSH_DEVICE_LIMIT_REACHED; 기존 소유 기기 요청은 유지.",
+      "priority": "P2",
+      "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
+      "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
+      "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
     }
   ],
   "models": [
@@ -5419,6 +5491,186 @@
           "loginId",
           "password",
           "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushConfig",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "vapidPublicKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "65바이트 P-256 공개키의 base64url. OFF이면 null."
+          }
+        },
+        "required": [
+          "enabled",
+          "vapidPublicKey"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushSubscriptionInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "minLength": 1,
+            "maxLength": 2048,
+            "writeOnly": true
+          },
+          "expirationTime": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 253402300799999
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "writeOnly": true
+              },
+              "auth": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "writeOnly": true
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "deviceId",
+          "endpoint",
+          "keys"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushHeartbeatInput",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "acknowledgedNotificationIds": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "deviceId",
+          "clientId",
+          "sequence",
+          "active",
+          "acknowledgedNotificationIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushSalaryNotification",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "notificationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "SALARY_DEPOSIT"
+          }
+        },
+        "required": [
+          "notificationId",
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushHeartbeatResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "notificationsEnabled": {
+            "type": "boolean"
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "notifications": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PushSalaryNotification"
+            }
+          }
+        },
+        "required": [
+          "notificationsEnabled",
+          "subscribed",
+          "notifications"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "PushMutationResult",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
         ],
         "additionalProperties": false
       }
