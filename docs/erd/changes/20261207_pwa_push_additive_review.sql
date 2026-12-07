@@ -4,17 +4,17 @@
 \if :{?expected_db}
 \else
   \echo 'expected_db required'
-  \quit
+  SELECT 1/0;
 \endif
 \if :{?expected_db_oid}
 \else
   \echo 'expected_db_oid required'
-  \quit
+  SELECT 1/0;
 \endif
 \if :{?expected_system_identifier}
 \else
   \echo 'expected_system_identifier required'
-  \quit
+  SELECT 1/0;
 \endif
 SELECT (current_database()=:'expected_db'
     AND (SELECT oid::text FROM pg_database WHERE datname=current_database())=:'expected_db_oid'
@@ -29,7 +29,7 @@ SELECT (current_database()=:'expected_db'
 \if :target_ok
 \else
   \echo 'Target/schema mismatch; no changes'
-  \quit
+  SELECT 1/0;
 \endif
 BEGIN;
 SET LOCAL lock_timeout='3s';
@@ -66,19 +66,16 @@ CREATE TABLE push_delivery (
 );
 ALTER TABLE push_device ADD UNIQUE (device_ref);
 ALTER TABLE push_device ADD UNIQUE (endpoint_hash);
-ALTER TABLE push_device ADD CHECK (((endpoint_hash IS NULL AND sealed_subscription IS NULL AND subscribed_at IS NULL AND expires_at IS NULL) OR (endpoint_hash IS NOT NULL AND sealed_subscription IS NOT NULL AND subscribed_at IS NOT NULL)));
 ALTER TABLE push_device ADD FOREIGN KEY (user_id) REFERENCES users(id);
 CREATE INDEX idx_push_device_user ON push_device (user_id);
 ALTER TABLE push_client ADD UNIQUE (device_id, client_ref);
-ALTER TABLE push_client ADD CHECK (sequence BETWEEN 1 AND 9007199254740991);
 ALTER TABLE push_client ADD FOREIGN KEY (device_id) REFERENCES push_device(id);
 ALTER TABLE push_delivery ADD UNIQUE (notification_id, device_id);
 ALTER TABLE push_delivery ADD UNIQUE (public_id);
-ALTER TABLE push_delivery ADD CHECK (state IN ('PENDING','OFFERED','ACKNOWLEDGED','CLAIMED','SENDING','SENT','FAILED','UNKNOWN','SUPPRESSED'));
-ALTER TABLE push_delivery ADD CHECK (state NOT IN ('CLAIMED','SENDING','SENT','FAILED','UNKNOWN') OR claimed_at IS NOT NULL);
-ALTER TABLE push_delivery ADD CHECK (((state IN ('ACKNOWLEDGED','SENT','FAILED','UNKNOWN','SUPPRESSED') AND finished_at IS NOT NULL) OR (state IN ('PENDING','OFFERED','CLAIMED','SENDING') AND finished_at IS NULL)));
-ALTER TABLE push_delivery ADD CHECK (state NOT IN ('OFFERED','ACKNOWLEDGED') OR offered_client_ref IS NOT NULL);
 ALTER TABLE push_delivery ADD FOREIGN KEY (notification_id) REFERENCES payday_notification(id);
 ALTER TABLE push_delivery ADD FOREIGN KEY (device_id) REFERENCES push_device(id);
 CREATE INDEX idx_push_delivery_device_state ON push_delivery (device_id, state);
+ALTER TABLE push_device ADD CONSTRAINT ck_push_device_erd_v21 CHECK ((((endpoint_hash IS NULL AND sealed_subscription IS NULL AND subscribed_at IS NULL AND expires_at IS NULL) OR (endpoint_hash IS NOT NULL AND sealed_subscription IS NOT NULL AND subscribed_at IS NOT NULL))));
+ALTER TABLE push_client ADD CONSTRAINT ck_push_client_erd_v21 CHECK ((sequence BETWEEN 1 AND 9007199254740991));
+ALTER TABLE push_delivery ADD CONSTRAINT ck_push_delivery_erd_v21 CHECK ((state IN ('PENDING','OFFERED','ACKNOWLEDGED','CLAIMED','SENDING','SENT','FAILED','UNKNOWN','SUPPRESSED')) AND (state NOT IN ('CLAIMED','SENDING','SENT','FAILED','UNKNOWN') OR claimed_at IS NOT NULL) AND (((state IN ('ACKNOWLEDGED','SENT','FAILED','UNKNOWN','SUPPRESSED') AND finished_at IS NOT NULL) OR (state IN ('PENDING','OFFERED','CLAIMED','SENDING') AND finished_at IS NULL))) AND (state NOT IN ('OFFERED','ACKNOWLEDGED') OR offered_client_ref IS NOT NULL));
 COMMIT;

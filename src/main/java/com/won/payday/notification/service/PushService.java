@@ -126,7 +126,7 @@ public class PushService {
         if (device != null) {
             clearSubscription(device);
             jdbc.update("UPDATE push_client SET active=false WHERE device_id=?",device.id());
-            suppress(device.id(),now());
+            // 기기 OS 푸시만 해제한다. 급여 알림 동의 및 앱 내부 알림은 유지한다.
         }
         return new Mutation(true);
     }
