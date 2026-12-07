@@ -176,6 +176,11 @@ class DemoPayrollDepositPostgresIntegrationTest {
         String old=(String)waiting.get("availableSalaryId");assertNotNull(old);
         var oldSalary=read("/salaries/"+old);assertEquals("UNAVAILABLE",oldSalary.get("eligibility"));
         assertEquals(0L,((Number)oldSalary.get("selectableMaxKrw")).longValue());
+        var oldRecommendation=read("/salaries/"+old+"?includeRecommendation=true");
+        assertEquals("INELIGIBLE",oldRecommendation.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE,oldRecommendation.get("allocationRecommended"));
+        assertNull(oldRecommendation.get("requiredReserveKrw"));
+        assertNull(oldRecommendation.get("allocatableSurplusKrw"));
         var rejected=request(postBody("/runs","pre-credit-old-rejected",Map.of("salaryId",old,"principalKrw",100000L)),jwt,422);
         assertEquals("EXCEEDS_AVAILABLE",((Map<?,?>)rejected.get("error")).get("code"));
         // 새 정책에서는 만료 회차의 신규 세션을 만들 수 없다. 격리 DB에만 구 정책의 미적용 세션을 재현한다.
@@ -234,6 +239,11 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals("ELIGIBLE",salary.get("eligibility"));assertEquals(expected.amount(),((Number)salary.get("selectableMaxKrw")).longValue());
         assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
         assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
+        var newRecommendation=read("/salaries/"+ref+"?includeRecommendation=true");
+        assertEquals("INELIGIBLE",newRecommendation.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.FALSE,newRecommendation.get("allocationRecommended"));
+        assertEquals(expected.amount(),((Number)newRecommendation.get("selectableMaxKrw")).longValue());
+        assertEquals(ref,read("/dashboard").get("currentSalaryId"));
         long txn=scalar("SELECT id FROM bank_transaction WHERE source_row_key=?",ref);
         var prepared=FinancialPreparationProbe.inspect(context,owner,txn,expected.amount());
         assertNotNull(prepared.fact());

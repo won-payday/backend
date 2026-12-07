@@ -36,6 +36,13 @@ class ExistingSalaryRecommendationTest {
         assertEquals(199_999L, below.allocatableSurplusKrw());
         assertEquals(RecommendationStatus.BELOW_THRESHOLD, below.status());
         assertFalse(below.recommended());
+        var above = ExistingSalaryRecommendation.classify(1_500_000L, 1_299_999L);
+        assertEquals(200_001L, above.allocatableSurplusKrw());
+        assertTrue(above.recommended());
+        var exact = ExistingSalaryRecommendation.classify(1_500_000L, 1_500_000L);
+        assertEquals(0L, exact.allocatableSurplusKrw());
+        assertEquals(RecommendationStatus.BELOW_THRESHOLD, exact.status());
+        assertFalse(exact.recommended());
         var insufficient = ExistingSalaryRecommendation.classify(1_500_000L, 1_500_001L);
         assertEquals(0L, insufficient.allocatableSurplusKrw());
         assertEquals(RecommendationStatus.INSUFFICIENT, insufficient.status());
