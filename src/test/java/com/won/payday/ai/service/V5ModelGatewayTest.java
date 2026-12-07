@@ -182,6 +182,34 @@ class V5ModelGatewayTest {
         verify(client,times(1)).generate(anyString(),anyString());
     }
 
+    @Test
+    void compareReviewRejectsFalseCompletionAndPreservesNaturalExplanation() {
+        String key="common.compare";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        var row=V5ReservationProjection.row("fact_id","f1","kind","choice","phrases",java.util.List.of("직접 증권계좌 입금 200,000원 계획(실제 매수 아님)"));
+        var catalog=V5ReservationProjection.row("plan_ref","plan","facts",java.util.List.of(row));
+        var side=V5ReservationProjection.row("total_new_allocation_krw",200000L,
+                "items",java.util.List.of(V5ReservationProjection.row("item_ref","item-1","purpose","SECURITIES_DEPOSIT",
+                        "new_allocation_krw",200000L,"execution_total_krw",200000L)));
+        var payload=V5ReservationProjection.row("selected_original",side,"edited",side,
+                "comparison_facts",Map.of("original",catalog,"edited",catalog),
+                "changes",java.util.List.of(),"validation",Map.of("blockers",java.util.List.of()));
+        var bad=V5ReservationProjection.row("changes",java.util.List.of(),"benefits",java.util.List.of(
+                Map.of("text","20만 원어치 매수가 끝났어.","evidence_ids",java.util.List.of("e1"))),
+                "tradeoffs",java.util.List.of(),"execution_issues",java.util.List.of(),"evidence_ids",java.util.List.of("e1"));
+        var good=V5ReservationProjection.row("changes",java.util.List.of(),"benefits",java.util.List.of(
+                Map.of("text","20만 원을 증권계좌에 넣어 둘 계획이야. 아직 매수하지 않았어.","evidence_ids",java.util.List.of("e1"))),
+                "tradeoffs",java.util.List.of(),"execution_issues",java.util.List.of(),"evidence_ids",java.util.List.of("e1"));
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) return reviewVerdict(user,user.contains("매수가 끝났어")?"REJECT":"ALLOW");
+            return new LlmResult(schema.writeJson(system.contains("CORRECTION")?good:bad),null,null,null,1);
+        });
+        var result=gateway.invoke(key,"run",1L,payload,Set.of("e1"));
+        assertEquals(good,result.response());
+        verify(client,times(4)).generate(anyString(),anyString());
+    }
+
     private Map<String,Object> shape(String name) throws Exception {
         return schema.readObject(new org.springframework.core.io.ClassPathResource(
                 "fixtures/ai/personas-v5/shape/"+name).getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
