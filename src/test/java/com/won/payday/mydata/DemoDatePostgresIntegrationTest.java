@@ -300,6 +300,18 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(3100000L,amount(salary,"selectableMaxKrw"));
         assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
         assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
+        if (!directInvestment && !execute && expiryCase == 0) {
+            // 독립 날짜별 검산: 생활 125만 + 대출 50만 + 적금 자동납입 30만 + 증권 정기이체 0원.
+            // 공통 분석 결과를 기대값으로 재사용하지 않고 실제 GET에서 205만/105만을 각각 확인한다.
+            long sessionsBefore = jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE user_id=?",Long.class,owner);
+            var preview = getData("/salaries/"+salaryId+"?includeRecommendation=true");
+            assertEquals(3_100_000L,amount(preview,"selectableMaxKrw"));
+            assertEquals(2_050_000L,amount(preview,"requiredReserveKrw"));
+            assertEquals(1_050_000L,amount(preview,"allocatableSurplusKrw"));
+            assertEquals("RECOMMENDED",preview.get("allocationRecommendationStatus"));
+            assertEquals(Boolean.TRUE,preview.get("allocationRecommended"));
+            assertEquals(sessionsBefore,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE user_id=?",Long.class,owner));
+        }
         long deposit = jdbc.queryForObject("""
                 SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
                 WHERE a.user_id=? AND t.source_row_key=?

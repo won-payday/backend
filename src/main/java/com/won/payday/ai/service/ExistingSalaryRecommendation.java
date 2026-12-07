@@ -9,6 +9,7 @@ import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import com.won.payday.payday.dto.SalaryDtos.Recommendation;
 import com.won.payday.payday.dto.SalaryDtos.RecommendationStatus;
+import com.won.payday.payday.service.SalaryRecommendation;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Objects;
@@ -26,7 +27,7 @@ import static com.won.payday.ai.service.AnalysisCandidateVerifier.amount;
 /** 기존 급여 카드 전용, 분석 실행/세션/LLM 및 쓰기 없는 보수적 진단. */
 @Service
 @RequiredArgsConstructor
-public class ExistingSalaryRecommendation {
+public class ExistingSalaryRecommendation implements SalaryRecommendation {
     // 팀 승인 전 잠정 기준. 선택 원금 한도 및 실행 권한에 적용하지 않는다.
     static final long PROVISIONAL_THRESHOLD_KRW = 200_000L;
     private final OnboardingService onboarding;
@@ -40,6 +41,8 @@ public class ExistingSalaryRecommendation {
     private final PlannedCashflowRepository planned;
     private final ScheduledSecuritiesTransfers securities;
 
+    // 호출자가 소유권/원금 검증 때 확보한 고객 잠금을 유지한다. FOR UPDATE 때문에 readOnly 전환 금지.
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Recommendation evaluate(long owner, long depositId, long cap, OffsetDateTime creditedAt) {
         if (cap < PROVISIONAL_THRESHOLD_KRW)
@@ -82,7 +85,7 @@ public class ExistingSalaryRecommendation {
         if (saving == null) return unknown();
         var observedAt = query.observationTime();
         if (observedAt == null || observedAt.isBefore(scope.asOf())) return unknown();
-        var debt = debts.project(scope, data, refs, next, living, observedAt);
+        var debt = debts.projectMandatory(scope, data, refs, next, living, observedAt);
         if (!Objects.equals(debt.mandatoryNewKrw(),
                 Math.subtractExact(baseline.mandatoryNeedKrw(), baseline.newLivingNeedKrw()))) return unknown();
         var obligations = V5DebtAnalysis.mergeObligations(living.obligations(), debt.obligations());

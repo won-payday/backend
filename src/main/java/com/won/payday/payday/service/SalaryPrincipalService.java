@@ -1,7 +1,6 @@
 package com.won.payday.payday.service;
 
 import com.won.payday.global.domain.WonAmount;
-import com.won.payday.ai.service.ExistingSalaryRecommendation;
 import com.won.payday.payday.dto.SalaryDtos.Recommendation;
 import com.won.payday.payday.dto.SalaryDtos.RecommendationStatus;
 
@@ -44,7 +43,7 @@ public class SalaryPrincipalService implements SalaryLookup {
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verifiedTransactions;
     private final SalaryRemainingPrincipalReview remainingReview;
-    private final ExistingSalaryRecommendation recommendations;
+    private final SalaryRecommendation recommendations;
 
     /** #21에서 같은 트랜잭션 안에 이 값을 사용해 세션을 생성한다. */
     public record Principal(long depositTxnId, long salaryAccountId, long depositKrw,
