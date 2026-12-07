@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
+import {gzipSync,gunzipSync} from "node:zlib";
+import {verifyPack} from "./verify_rolling_signup_pack.mjs";
 import {project,projectRolling,loadInputs,ROLLING_FIRST,ROLLING_LAST} from "./project_demo_date_v21.mjs";
 import {compile} from "./project_signup_templates.mjs";
 
@@ -115,4 +118,58 @@ test("검토 마스터 SQL은 날짜별 합성 약정·우대 8행만 추가하�
   const old=project(base,sql,expected,proposed,"2026-12-08",holidays,null);
   assert.throws(()=>compile(old.sql,old.seed,false,true),/review-only/);
   assert.throws(()=>compile(v.sql,v.seed,true,true),/review-only/);
+});
+
+test("검토 pack 전체 무결성과 승인 리소스의 재생성 원천 일치 검사",()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"payday-pack-integrity-"));
+  const review=path.join(root,"review"),release=path.join(root,"release");
+  const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
+  const write=(dir,m)=>fs.writeFileSync(path.join(dir,"manifest.json"),JSON.stringify(m));
+  try {
+    fs.mkdirSync(review);
+    const m={format:1,generator:"rolling-v1",approved:false,sha256:{}};
+    for(let ms=Date.parse(ROLLING_FIRST+"T00:00:00Z");ms<=Date.parse(ROLLING_LAST+"T00:00:00Z");ms+=86400000){
+      const date=new Date(ms).toISOString().slice(0,10);
+      // Small synthetic structural fixture; the real generator is separately exercised in CI.
+      const c={version:"rolling-signup-review-"+date,date,sourceAsOf:date+"T00:00:00+09:00",
+        approved:false,master:["synthetic fixture"],plans:Object.fromEntries(
+          ["P01","P02","P03","P04","P05"].map(p=>[p,["synthetic "+p]]))};
+      const bytes=gzipSync(JSON.stringify(c));
+      fs.writeFileSync(path.join(review,date+".json.gz"),bytes);
+      m.sha256[date]=hash(bytes);
+    }
+    write(review,m);
+    assert.equal(verifyPack(review).scenarios,1790);
+    assert.throws(()=>verifyPack(review,true),/requires regenerated/);
+    assert.throws(()=>verifyPack(review,true,review),/approval mismatch/);
+    fs.cpSync(review,release,{recursive:true});
+    const approved={...m,approved:true,sha256:{...m.sha256}};
+    write(release,approved);
+    assert.equal(verifyPack(release,true,review).status,"RELEASE_CONTENT_MATCH");
+    assert.throws(()=>verifyPack(release),/approval mismatch/);
+    const name=ROLLING_FIRST+".json.gz",file=path.join(release,name);
+    const original=fs.readFileSync(file);
+    fs.rmSync(file);
+    assert.throws(()=>verifyPack(release,true,review),/file set mismatch/);
+    fs.writeFileSync(file,original);
+    fs.writeFileSync(path.join(release,"unexpected.json"),"{}");
+    assert.throws(()=>verifyPack(release,true,review),/file set mismatch/);
+    fs.rmSync(path.join(release,"unexpected.json"));
+    fs.writeFileSync(file,Buffer.from("tampered"));
+    assert.throws(()=>verifyPack(release,true,review),/digest mismatch/);
+    // A recalculated hash must not allow edited catalog bytes through the release guard.
+    const edited=JSON.parse(gunzipSync(original));
+    edited.plans.P01[0]="different synthetic source";
+    const changed=gzipSync(JSON.stringify(edited));
+    fs.writeFileSync(file,changed);
+    approved.sha256[ROLLING_FIRST]=hash(changed);
+    write(release,approved);
+    assert.throws(()=>verifyPack(release,true,review),/differs from regenerated/);
+    edited.approved=true;
+    const invalid=gzipSync(JSON.stringify(edited));
+    fs.writeFileSync(file,invalid);
+    approved.sha256[ROLLING_FIRST]=hash(invalid);
+    write(release,approved);
+    assert.throws(()=>verifyPack(release,true,review),/catalog contract mismatch/);
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });

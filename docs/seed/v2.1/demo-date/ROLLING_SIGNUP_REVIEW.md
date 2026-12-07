@@ -32,3 +32,10 @@ CI는 격리 PostgreSQL에서 실제 HTTP 가입·Cookie 세션·같은 날짜 �
 ### 신규 금융 회귀에서 발견한 기존 가입 호환성 결함
 
 `5589c6d`의 실제 금융 CI에서 두 테스트 모두 자산 조회 급여 추천 null(146행)로 실패했다. 원인은 기존 MockAssetReader의 P01~P05 고정 참조 문법이 가입자의 SG<고객 ID>- 원천 참조를 거부한 것이다. 기존 원천 문법, DB 소유권, 조회 증빙 검증을 유지하며 인증 고객의 정확한 namespace 및 최대 길이/문법만 추가 허용한다. 다른 고객 namespace, 비정상 문자열 및 범위 밖 시나리오는 거절한다. 기존/신규 고객 자산 조회와 급여 추천 회귀를 포함한다. 새 head 금융 CI는 별도 확인한다.
+
+## 승인 후보 전달 및 DEV 활성화 (후속 #149/#70/#161)
+
+- `Rolling signup synthetic review`의 전체 성공 run에서만 `rolling-signup-review-<run_id>-<run_attempt>` artifact를 검토 대상으로 사용한다. 격리 PostgreSQL job의 검산 20개 날짜·고객 조합 및 모의 실행 테스트가 실제 통과한 뒤 검토용 gzip 358개, 미승인 manifest, `rolling-review-evidence.json`만 업로드한다. PR head와 실제 checkout SHA, run/attempt, manifest SHA-256 및 검산 결과를 증거로 남긴다. 운영 DB dump, 테스트 XML, 토큰, 로그 원문 및 실제 고객 데이터는 업로드하지 않는다. artifact 보존 14일은 기존 workflow 관례에 맞춘 검토용이며 운영 저장소가 아니다.
+- 별도 승인 PR은 최신 원천·기대값에 대한 팀의 확정 기록(#149/#58)과 전체 성공 CI의 SHA/run/manifest digest를 대조한다. 변경된 원천으로 새 pack을 생성해야 하면 다시 정적/격리 검산한다. 기존 고정 날짜 자료를 바꾸지 않는다. **artifact는 자동 승인이 아니며 현재 단계에서는 승인 리소스를 커밋하지 않는다.**
+- 검토 자료 점검: `node scripts/verify_rolling_signup_pack.mjs NEW_REVIEW_DIRECTORY --review`. 팀의 명시적인 승인 후에만 별도 승인 PR에서 해당 날짜별 gzip 파일 358개 및 manifest를 `src/main/resources/mock/signup/rolling/`에 등록하고 manifest의 승인 값만 true로 변경한다. 개별 catalog는 approved=false를 유지한다. 증거 JSON은 승인 근거이지 런타임 리소스가 아니므로 해당 디렉터리에 복사하지 않는다. CI는 실제 등록 자료가 존재할 경우 현재 소스에서 새로 생성한 검토 pack과 압축 해제된 catalog 전체를 대조하고, 정확한 파일 집합·날짜·승인 값·크기·SHA-256을 각각 검증한다. 손상·부분 복사·hash만 다시 계산한 데이터 변조·현재 소스와 불일치 시 FAIL. 사람이 승인하지 않은 pack의 등록·활성화를 이 검사가 허용한다는 뜻은 아니다.
+- 승인 PR 머지·기존 배포 및 보존 절차(#70) 후에만 기존 WAS의 승인된 런타임 환경변수 주입 경로로 `APP_SIGNUP_ENABLED=true`, `APP_SIGNUP_ROLLING_ENABLED=true` 및 기존 승인·정원·요청량 제한 설정을 적용한다. 실제 허용값/접근·비용 경계는 팀 결정 및 실환경 검증 필요. 서버·HTTPS·DB 권한·모의 기관·AI 활성화·FE Cookie 가입/로그인·분석/실행을 #161에서 확인. 신규 가입자는 DB 시계로 당일 자료를 선택하고 기존 고객/약정/발표 계정은 보존한다. 최초 스키마/원본 공통 마스터 적용이 필요할 수 있으나 상시 가입 때문에 매일 전체 archive를 복원하거나 Jenkins/Compose를 변경할 필요는 없다. 장애 또는 종료 시 가입 관련 flag를 OFF로 돌리고 기존 고객 데이터 및 로그인은 유지한다. 기존 가입자의 다음 날 원천/견적 자동 갱신과 무제한 정원·공개 인터넷 접근은 별도 범위다.

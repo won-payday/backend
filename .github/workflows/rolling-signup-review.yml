@@ -9,6 +9,9 @@ on:
       - 'scripts/rolling_signup_review.test.mjs'
       - 'scripts/prepare_rolling_signup_review.mjs'
       - 'scripts/package_rolling_signup_review.mjs'
+      - 'scripts/verify_rolling_signup_pack.mjs'
+      - 'src/main/resources/mock/signup/rolling/**'
+      - 'build.gradle'
       - 'src/test/java/com/won/payday/member/service/RollingSignupRuntimePostgresTest.java'
       - 'src/test/java/com/won/payday/member/service/RollingSignupFinancialPostgresTest.java'
       - 'src/test/java/com/won/payday/member/service/RollingSignupProvisioningPostgresTest.java'
@@ -159,6 +162,11 @@ jobs:
           set -euo pipefail
           export PAYDAY_ROLLING_REVIEW_PACK="$RUNNER_TEMP/rolling-pack"
           node scripts/package_rolling_signup_review.mjs "$PAYDAY_ROLLING_REVIEW_PACK"
+          node scripts/verify_rolling_signup_pack.mjs "$PAYDAY_ROLLING_REVIEW_PACK" --review
+          release_dir=src/main/resources/mock/signup/rolling
+          if [ -e "$release_dir" ] || [ -L "$release_dir" ]; then
+            node scripts/verify_rolling_signup_pack.mjs "$release_dir" --release "$PAYDAY_ROLLING_REVIEW_PACK"
+          fi
           ./gradlew test --no-daemon --tests '*RollingSignupRuntimePostgresTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
@@ -177,7 +185,11 @@ jobs:
           gradle_status=0
           ./gradlew test --no-daemon --tests '*RollingSignupFinancialPostgresTest' || gradle_status=$?
           python3 - "$gradle_status" <<'PY'
+          import hashlib
+          import json
+          import os
           import re
+          import subprocess
           import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -189,8 +201,9 @@ jobs:
           # 전체 XML, 응답, 인증 헤더, 예외 메시지 및 원문 stdout은 출력하지 않는다.
           diagnostic = re.compile(r'ROLLING_FINANCE_HTTP date=\d{4}-\d{2}-\d{2} persona=P0[1-5] method=(?:GET|POST|PUT) handler=[A-Za-z0-9_.$]+ expected=\d{3} actual=\d{3} error=[A-Z0-9_]+ location=[A-Za-z0-9_.$:-]+')
           passed = re.compile(r'ROLLING_FINANCE date=\d{4}-\d{2}-\d{2} persona=P0[1-5] salary=\d+ cap=\d+ mandatory=\d+ surplus=\d+ PASS')
-          for entry in passed.finditer(root.findtext('system-out', default='')):
-              print(entry.group(0))
+          verified = [entry.group(0) for entry in passed.finditer(root.findtext('system-out', default=''))]
+          for entry in verified:
+              print(entry)
           for case in cases:
               for kind in ('failure', 'error'):
                   failure = case.find(kind)
@@ -207,4 +220,33 @@ jobs:
                             + ' location=' + (location.group(0) if location else 'UNAVAILABLE'))
           assert int(sys.argv[1]) == 0, 'rolling finance Gradle test failed'
           assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          expected = {(date, 'P0'+str(n)) for date in ('2026-12-08','2026-12-31','2027-02-09','2027-02-28') for n in range(1,6)}
+          actual = {(line.split()[1].split('=')[1],line.split()[2].split('=')[1]) for line in verified}
+          assert len(verified) == 20 and actual == expected, 'rolling finance coverage missing/duplicate'
+          manifest = Path(os.environ['PAYDAY_ROLLING_REVIEW_PACK'])/'manifest.json'
+          raw = manifest.read_bytes()
+          data = json.loads(raw)
+          assert data['approved'] is False and len(data['sha256']) == 358
+          event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          head = event.get('pull_request', {}).get('head', {}).get('sha', os.environ['GITHUB_SHA'])
+          checked_out = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          assert all(re.fullmatch(r'[a-f0-9]{40}', sha) for sha in (head, checked_out))
+          evidence = {
+              'status':'REVIEW_ONLY', 'approved':False, 'headSha':head, 'checkedOutSha':checked_out,
+              'runId':os.environ['GITHUB_RUN_ID'], 'runAttempt':os.environ['GITHUB_RUN_ATTEMPT'],
+              'manifestSha256':hashlib.sha256(raw).hexdigest(),
+              'dates':358, 'staticScenarios':1790,
+              'postgresFinanceCases':verified, 'syntheticCommittedExecution':'PASS',
+              'externalModel':'NOT_RUN', 'devFrontend':'NOT_RUN'
+          }
+          (Path(os.environ['RUNNER_TEMP'])/'rolling-review-evidence.json').write_text(json.dumps(evidence,indent=2)+'\n')
           PY
+      - name: Upload verified synthetic review pack (not an approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rolling-signup-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rolling-pack/
+            ${{ runner.temp }}/rolling-review-evidence.json
+          if-no-files-found: error
+          retention-days: 14
