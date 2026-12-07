@@ -510,12 +510,12 @@ class MockMydataPostgresIntegrationTest {
 
         // #155 표시 전용 회사명은 기존 매칭 토큰과 금융 원천을 바꾸지 않는다.
         String displayMarker = "SEC-COMPANY-PRIVATE-MARKER";
-        assertEquals(1,jdbc.update("UPDATE payday_setting SET company_display_name=? WHERE user_id=?",
+        assertEquals(1,jdbc.update("UPDATE payday_setting SET company_display_name=?, updated_at=clock_timestamp() WHERE user_id=?",
                 displayMarker,c.id()));
         em.clear();
         assertEquals(displayMarker,data(read(c,"/settings/payroll",200)).get("employer"));
-        // 표시명도 온보딩 설정 지문에 포함되므로 변경 후 완료 증빙을 다시 발급한다.
-        send(c,"/onboarding/complete","memo-company-onboarding",Map.of(),200);
+        // 재완료 없이 기존 완료 및 금융 준비를 유지한다.
+        assertEquals(Map.of("next","DASHBOARD","completed",true),data(read(c,"/entry",200)));
         var companyVariant=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
         assertPreparedAmounts("SEC-01 company display",companyVariant.fact(),expected.required("mandatory").asLong(),
                 expected.required("discretionary").asLong(),expected.required("living").asLong());
@@ -2328,8 +2328,17 @@ class MockMydataPostgresIntegrationTest {
                   clock_timestamp()+interval '2 hours',0,?,clock_timestamp()+interval '3 minutes'
                 FROM bank_transaction WHERE id=?
                 """,session,p01.id(),worker,salary));
-        // 동일 설정 재전송은 현재 완료 상태 및 분석 버전을 유지한다.
+        // 동일 설정 재전송 및 같은 정규화 토큰의 표시명 변경은 완료·분석 작업권을 유지한다.
         data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        var displayOnly=new java.util.HashMap<>(payroll(false));
+        displayOnly.put("employer","모의회사  p01");
+        assertEquals(CompanyMatchToken.of("모의회사 P01"),CompanyMatchToken.of((String)displayOnly.get("employer")));
+        data(write(p01,"/settings/payroll",null,displayOnly,200,false));
+        assertEquals(displayOnly.get("employer"),data(read(p01,"/settings/payroll",200)).get("employer"));
+        assertEquals(done,data(read(p01,"/entry",200)));
+        assertEquals(done,data(send(p01,"/onboarding/complete","complete",Map.of(),200)));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request WHERE user_id=? AND operation='ONBOARDING'",Long.class,p01.id()));
+        assertEquals(worker,jdbc.queryForObject("SELECT work_token FROM analysis_session WHERE id=?",UUID.class,session));
         assertEquals(1L,jdbc.queryForObject("SELECT data_version FROM analysis_session WHERE id=?",Long.class,session));
         data(write(p01,"/settings/payroll",null,payroll(true),200,false));
         assertEquals(2L,jdbc.queryForObject("SELECT data_version FROM analysis_session WHERE id=?",Long.class,session));
@@ -2352,6 +2361,108 @@ class MockMydataPostgresIntegrationTest {
         send(p01,"/consents","revoke",consent("BANK",bank(),false),201);
         assertEquals("CONNECT",data(read(p01,"/entry",200)).get("next"));
     }
+    @Test
+    @DisplayName("v2 완료 증빙은 표시명 저장 전에 호환하고 매칭 토큰 변경 시 다시 완료해야 한다")
+    void legacyOnboardingDisplayChange() throws Exception {
+        verifyLegacyOnboardingDisplay(false);
+    }
+
+    @Test
+    @DisplayName("회사명 컬럼 추가 전 v2 완료와 이전 멱등 키도 새 완료 및 표시명 변경 이후 호환한다")
+    void preDisplayColumnOnboardingCompatibility() throws Exception {
+        verifyLegacyOnboardingDisplay(true);
+    }
+
+    private void verifyLegacyOnboardingDisplay(boolean beforeDisplayColumn) throws Exception {
+        Customer p01=customer("P01");
+        String sync=start(p01,all(p01),"legacy-fingerprint-sync");
+        assertEquals("COMPLETED",data(read(p01,"/syncs/"+sync,200)).get("state"));
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        if(beforeDisplayColumn) {
+            jdbc.update("UPDATE payday_setting SET company_display_name=NULL WHERE user_id=?",p01.id());
+        }
+        jdbc.update("UPDATE payday_setting SET updated_at=TIMESTAMPTZ '2026-11-25 00:00:00+00' WHERE user_id=?",p01.id());
+        em.clear();
+        var receipts=context.getBean(com.won.payday.member.service.SetupReceipts.class);
+        // 실제 구 v2 순서 및 SQL로 별도 생성한 불변 완료 fixture. 새 지문 생성기를 호출하지 않는다.
+        String legacy=legacyOnboardingFingerprint(p01.id(),sync,beforeDisplayColumn);
+        receipts.save(p01.id(),"ONBOARDING","legacy-complete",legacy,Map.of("completed",true,"syncId",sync));
+        var first=receipts.firstCompletedAt(p01.id());
+        var done=Map.of("next","DASHBOARD","completed",true);
+        assertEquals(done,data(read(p01,"/entry",200)));
+        assertEquals(done,data(send(p01,"/onboarding/complete","legacy-complete",Map.of(),200)));
+        assertEquals(1L,onboardingCount(p01));
+        if(beforeDisplayColumn) {
+            // 새 키로 v3 완료를 받아도 유효한 구 키의 호환을 보존해야 한다.
+            assertEquals(done,data(send(p01,"/onboarding/complete","new-format-complete",Map.of(),200)));
+            assertEquals(3L,onboardingCount(p01));
+        }
+        var displayOnly=new java.util.HashMap<>(payroll(false));
+        displayOnly.put("employer","모의회사  p01");
+        var saved=data(write(p01,"/settings/payroll",null,displayOnly,200,false));
+        assertEquals(displayOnly.get("employer"),saved.get("employer"));
+        em.clear();
+        assertEquals(CompanyMatchToken.of("모의회사 P01"),jdbc.queryForObject(
+                "SELECT company_match_token FROM payday_setting WHERE user_id=?",String.class,p01.id()));
+        assertTrue(jdbc.queryForObject("""
+                SELECT updated_at<>TIMESTAMPTZ '2026-11-25 00:00:00+00' FROM payday_setting WHERE user_id=?
+                """,Boolean.class,p01.id()));
+        assertEquals(done,data(read(p01,"/entry",200)));
+        long count=beforeDisplayColumn?3L:2L;
+        assertEquals(count,onboardingCount(p01));
+        assertEquals(done,data(send(p01,"/onboarding/complete","legacy-complete",Map.of(),200)));
+        assertEquals(count,onboardingCount(p01));
+        assertEquals(first,receipts.firstCompletedAt(p01.id()));
+        assertEquals(legacy,jdbc.queryForObject("""
+                SELECT request_fingerprint FROM finance_access_request
+                WHERE user_id=? AND operation='ONBOARDING' AND request_key_hash=?
+                """,String.class,p01.id(),com.won.payday.member.service.SetupReceipts.keyHash("legacy-complete")));
+        assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM finance_access_request WHERE user_id=? AND operation='ONBOARDING'
+                  AND payload_json->>'event'='ONBOARDING_FINGERPRINT_UPGRADED'
+                """,Long.class,p01.id()));
+        // 매칭 토큰 변경, 이후 원래 토큰 복귀 모두 재완료 전까지 기존 완료·멱등 키를 복원하지 않는다.
+        var changed=new java.util.HashMap<>(payroll(false));
+        changed.put("employer","별도 합성 회사");
+        data(write(p01,"/settings/payroll",null,changed,200,false));
+        assertEquals(Map.of("next","SETTINGS","completed",false),data(read(p01,"/entry",200)));
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","legacy-complete",Map.of(),409)));
+        data(write(p01,"/settings/payroll",null,payroll(false),200,false));
+        assertEquals(Map.of("next","SETTINGS","completed",false),data(read(p01,"/entry",200)));
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","legacy-complete",Map.of(),409)));
+        // 무효화 직후 표시명만 바꾸어도 완료가 부활하지 않는다.
+        data(write(p01,"/settings/payroll",null,displayOnly,200,false));
+        assertEquals(Map.of("next","SETTINGS","completed",false),data(read(p01,"/entry",200)));
+        assertEquals(count+2,onboardingCount(p01));
+        assertEquals(done,data(send(p01,"/onboarding/complete","legacy-recomplete",Map.of(),200)));
+        assertEquals(first,receipts.firstCompletedAt(p01.id()));
+        assertEquals("IDEMPOTENCY_CONFLICT",error(send(p01,"/onboarding/complete","legacy-complete",Map.of(),409)));
+    }
+
+    private long onboardingCount(Customer c) {
+        return jdbc.queryForObject("SELECT count(*) FROM finance_access_request WHERE user_id=? AND operation='ONBOARDING'",
+                Long.class,c.id());
+    }
+
+    private String legacyOnboardingFingerprint(long owner,String sync,boolean beforeDisplayColumn) {
+        return com.won.payday.member.service.SetupReceipts.hash(List.of("onboarding-v2",sync,0L,
+                legacyDigest("payday_setting x","x.user_id",
+                        beforeDisplayColumn?"to_jsonb(x) - 'company_display_name'":"to_jsonb(x)",owner),
+                legacyDigest("expense_schedule x","x.user_id","to_jsonb(x)",owner),
+                legacyDigest("planned_cashflow x","x.user_id","to_jsonb(x)",owner),
+                legacyDigest("bank_transaction x JOIN bank_account a ON a.id=x.account_id","a.user_id",
+                        "jsonb_build_array(x.id,x.category,x.classification_status,x.consumption_included,x.expense_schedule_id)",owner),
+                legacyDigest("card_usage x JOIN card a ON a.id=x.card_id","a.user_id",
+                        "jsonb_build_array(x.id,x.category,x.classification_status,x.consumption_included)",owner),
+                legacyDigest("transaction_match x JOIN bank_transaction b ON b.id=x.bank_transaction_id JOIN bank_account a ON a.id=b.account_id",
+                        "a.user_id","to_jsonb(x)",owner)));
+    }
+
+    private String legacyDigest(String from,String ownerColumn,String fields,long owner) {
+        return jdbc.queryForObject("SELECT encode(sha256(convert_to(COALESCE(jsonb_agg("+fields+
+                " ORDER BY x.id)::text,'[]'),'UTF8')),'hex') FROM "+from+" WHERE "+ownerColumn+"=?",String.class,owner);
+    }
+
     @Test
     @DisplayName("실제 보유와 가정 매수·미확인 위험등급을 API-05에서 구분한다")
     void assetScoreExcludesHypotheticalHoldingsAndUnknownGrades() throws Exception {

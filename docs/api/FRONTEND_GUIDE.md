@@ -380,7 +380,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
    - 사용자가 새로 같은 지출을 등록하는 것은 허용합니다(각각 계산). 새 등록은 새 키, 응답 유실에는 원래 키와 동일 내용. 같은 키에 다른 요청은 409 IDEMPOTENCY_CONFLICT입니다.
    - expectedProcessingDate와 certainty를 함께 표시합니다. 지정 날짜가 해당 월에 없으면 말일로 보정하며 휴일 규칙을 모르는데 실제 처리일로 확정하지 않습니다.
    - 422 INVALID_SCHEDULE: 항목·항목명·금액·납부일(1~31일)·결제계좌·목적을 확인하고 수정하도록 안내합니다. 409 EXPENSE_CONFLICT: 이미 납부/확보/적용된 고객 지급 건 또는 원천 상태를 확인합니다. 확정 분류의 다른 답변은 409 CLASSIFICATION_CONFLICT입니다.
-4. 완료 버튼 직전에 API-08 최신 목록과 설정을 다시 확인한 후 API-11(새 Idempotency-Key)을 호출합니다. API-11은 서버 최신 상태 확인이며 조회 시점 지문을 받지 않습니다. 다른 탭의 변경으로 화면 목록이 달라질 수 있으므로 최신 상태를 다시 표시합니다. 성공한 경우에만 DASHBOARD/completed=true. 설정·조회 그룹 변경 후는 다시 확인합니다. 설정을 원래 값으로 되돌려도 이전 완료 키를 재사용하지 않습니다. API-08의 종료 원천 수정안(active=false, expectedProcessingDate=null)은 미래 지출로 표시하지 않으며 비활성화는 가능하고 재활성화는 차단됩니다. 409 SETUP_INCOMPLETE면 누락된 단계로, CONSENT_REQUIRED면 연결 화면으로, SYNC_CONFLICT면 STEP 2의 재조회 절차로 이동합니다.
+4. 완료 버튼 직전에 API-08 최신 목록과 설정을 다시 확인한 후 API-11(새 Idempotency-Key)을 호출합니다. API-11은 서버 최신 상태 확인이며 조회 시점 지문을 받지 않습니다. 다른 탭의 변경으로 화면 목록이 달라질 수 있으므로 최신 상태를 다시 표시합니다. 성공한 경우에만 DASHBOARD/completed=true. 실제 설정·조회 그룹 변경 후는 다시 확인합니다. API-07에서 표시 회사명만 달라지고 정규화 매칭 토큰과 나머지 설정이 동일하면 기존 완료를 유지합니다. 실제 설정을 원래 값으로 되돌려도 이전 완료 키를 재사용하지 않습니다. API-08의 종료 원천 수정안(active=false, expectedProcessingDate=null)은 미래 지출로 표시하지 않으며 비활성화는 가능하고 재활성화는 차단됩니다. 409 SETUP_INCOMPLETE면 누락된 단계로, CONSENT_REQUIRED면 연결 화면으로, SYNC_CONFLICT면 STEP 2의 재조회 절차로 이동합니다.
 
 **화면 테스트 자료:** [assets.json](examples/assets.json) (구성 지표 미확정 상태 예시; 정상 계산 응답도 별도로 확인), [expenses.json](examples/expenses.json)
 
