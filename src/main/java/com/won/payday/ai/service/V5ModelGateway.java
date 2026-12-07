@@ -144,6 +144,7 @@ public class V5ModelGateway {
         String userJson = schema.writeJson(request);
         String systemPrompt = planCorrection ? entry.prompt()+PLAN_CORRECTION : entry.prompt();
         Rejection previousRejection = null;
+        AnalysisPublicTextReview.Reason previousReviewReason = null;
 
         // 응답 형식 오류나 공급자 호출 실패만 한 번 재시도한다.
         // 요청 자체 오류, 비활성 상태, BLOCKED 응답은 재시도하지 않는다.
@@ -157,6 +158,8 @@ public class V5ModelGateway {
             try {
                 // 두 번째 호출만 서버 고정 교정 안내를 추가하고 요청 envelope/ID는 그대로 사용한다.
                 String prompt = previousRejection == null ? systemPrompt : systemPrompt+previousRejection.retryHint();
+                if(previousRejection==Rejection.PUBLIC_TEXT_REVIEW && previousReviewReason!=null)
+                    prompt += "\n[SERVER REVIEW CORRECTION] "+previousReviewReason.correction();
                 result = client.generate(prompt, userJson);
             } catch (BusinessException e) {
                 var code = e.getErrorCode();
@@ -214,11 +217,23 @@ public class V5ModelGateway {
                 }
                 if (AnalysisPublicTextReview.requiresReview(stage,payload)) {
                     rejection=Rejection.PUBLIC_TEXT_REVIEW;
-                    AnalysisPublicTextReview.verify(schema,client,
-                            AnalysisPublicTextReview.reviewInput(stage,payload,response),()->{
-                                checkLease.run();
-                                registry.requireActivationAllowed();
-                            });
+                    var reviewInput=AnalysisPublicTextReview.reviewInput(stage,payload,response);
+                    long reviewStarted=System.nanoTime();
+                    AnalysisPublicTextReview.Verdict verdict;
+                    try {
+                        verdict=AnalysisPublicTextReview.verify(schema,client,reviewInput,()->{
+                            checkLease.run();
+                            registry.requireActivationAllowed();
+                        });
+                    } catch(BusinessException failure) {
+                        log.warn("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision=ERROR code={} elapsedMillis={}",
+                                role,stage,attempt+1,failure.getErrorCode(),java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));
+                        throw failure;
+                    }
+                    log.info("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision={} reason={} elapsedMillis={}",
+                            role,stage,attempt+1,verdict.allowed()?"ALLOW":"REJECT",verdict.reason(),
+                            java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));
+                    if(!verdict.allowed()) throw new AnalysisPublicTextReview.Rejected(verdict.reason());
                 }
                 return new WireResult(requestId, role, stage, response);
             } catch (BusinessException e) {
@@ -233,6 +248,7 @@ public class V5ModelGateway {
                 if (finish == LlmResult.FinishReason.FILTERED || finish == LlmResult.FinishReason.REFUSED)
                     throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
                 previousRejection = rejection;
+                previousReviewReason=e instanceof AnalysisPublicTextReview.Rejected rejected?rejected.reason():null;
                 if (attempt == 1) {
                     // 거절된 JSON, 고객 답변, 공급자 오류 상세는 응답에 포함하지 않는다.
                     throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");

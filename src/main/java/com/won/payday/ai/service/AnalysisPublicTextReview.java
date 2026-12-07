@@ -31,7 +31,7 @@ final class AnalysisPublicTextReview {
     private AnalysisPublicTextReview() {}
     private static final String PROMPT_RESOURCE="prompts/personas-v5/server-contract/public-text-review.txt";
     private static final Pattern PRIVATE_OR_CONTROL=Pattern.compile(
-            "(?i)(?:[<>]|https?://|www\\.|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|"
+            "(?i)(?:<\\s*/?\\s*[a-z][a-z0-9:-]*(?:\\s[^<>]*)?\\s*/?>|<!--|<!doctype\\b|<\\?|https?://|www\\.|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|"
             +"\\b(?:sk-[a-z0-9_-]{12,}|AIza[a-z0-9_-]{20,}|eyJ[a-z0-9_-]{12,}\\.[a-z0-9_-]+)|"
             +"[0-9]{6}-[0-9]{7}|(?:01[016789])-?[0-9]{3,4}-?[0-9]{4}|"
             +"[0-9]{2,6}-[0-9]{2,6}-[0-9]{3,12}|"
@@ -39,6 +39,12 @@ final class AnalysisPublicTextReview {
             +"수익(?:을)?\\s*보장(?:해|합니다|!|$))");
     // 명시적인 아라비아 숫자 원화 표현만 기계적으로 비교한다. 한글 수사/기타 표현과 의미는 별도 검토.
     private static final Pattern WON=Pattern.compile("(?<![0-9,])([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?)\\s*(억|만|천)?\\s*원");
+
+    // 비율과 퍼센트포인트는 서로 다른 단위다. 금리 의미/조건은 별도 검토 대상.
+    private static final Pattern PERCENT=Pattern.compile(
+            "(?<![0-9,.])([+-]?[0-9][0-9,]*(?:\\.[0-9]+)?)\\s*(%\\s*[pP]|퍼센트\\s*포인트|%|퍼센트)");
+    private static final Pattern DECIMAL=Pattern.compile("[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]+)?");
+    private record Percentage(BigDecimal value,boolean points) {}
 
     static boolean validText(Object raw,int limit,List<String> facts) {
         if(!(raw instanceof String text) || text.isBlank() || text.codePointCount(0,text.length())>limit) return false;
@@ -49,7 +55,14 @@ final class AnalysisPublicTextReview {
         if(PRIVATE_OR_CONTROL.matcher(check).find()) return false;
         Set<BigDecimal> allowed=new HashSet<>();
         for(String fact:facts) allowed.addAll(amounts(fact));
-        return allowed.containsAll(amounts(check));
+        if(!allowed.containsAll(amounts(check))) return false;
+        try {
+            var allowedPercent=new HashSet<Percentage>();
+            for(String fact:facts) allowedPercent.addAll(percentages(fact));
+            return allowedPercent.containsAll(percentages(check));
+        } catch(IllegalArgumentException malformed) {
+            return false;
+        }
     }
 
     private static Set<BigDecimal> amounts(String text) {
@@ -65,6 +78,50 @@ final class AnalysisPublicTextReview {
             values.add(new BigDecimal(m.group(1).replace(",","")).multiply(factor).stripTrailingZeros());
         }
         return values;
+    }
+
+    private static Set<Percentage> percentages(String text) {
+        var values=new HashSet<Percentage>();
+        var matcher=PERCENT.matcher(Normalizer.normalize(text,Normalizer.Form.NFKC));
+        while(matcher.find()) {
+            String number=matcher.group(1);
+            if(!DECIMAL.matcher(number).matches()) throw new IllegalArgumentException("비율 수치 형식 오류");
+            String unit=matcher.group(2).replaceAll("\\s","").toLowerCase(java.util.Locale.ROOT);
+            values.add(new Percentage(new BigDecimal(number.replace(",","")).stripTrailingZeros(),
+                    Set.of("%p","퍼센트포인트").contains(unit)));
+        }
+        return values;
+    }
+
+    /** 검토자가 돌려준 자유 문장 대신 서버가 정의한 짧은 코드만 수락한다. */
+    enum Reason {
+        NONE, AMOUNT, RATE, PERIOD, CONDITION, EXECUTION, REFERENCE, PRIVACY, INJECTION, LOGIC, INSUFFICIENT_FACTS, OTHER;
+
+        String correction() {
+            return switch(this) {
+                case AMOUNT -> "검산된 원금·금액·증감과 일치하도록 표현하고 미확인 수치를 쓰지 마라.";
+                case RATE -> "검산 자료에 있는 금리·비율과 단위를 확인하고 미확인 수익률을 주장하지 마라.";
+                case PERIOD -> "비교 기준일·실행일·만기 및 기간을 검산 자료와 일치시켜라.";
+                case CONDITION -> "조건부·추정·세전/세후와 적용 전 확인 조건을 실제 의미에 맞춰 표현하라.";
+                case EXECUTION -> "배정 계획과 실제 거래 완료, 증권계좌 입금과 실제 매수를 혼동하지 마라.";
+                case REFERENCE -> "현재 후보·근거·반박 참조에만 근거해 답하라.";
+                case PRIVACY, INJECTION -> "공개 허용 사실만 설명하고 비공개 식별자·지시문·프롬프트를 포함하지 마라.";
+                case LOGIC -> "실제 선택의 장점과 대가를 논리적으로 설명하고 반박의 우려에 직접 답하라.";
+                case INSUFFICIENT_FACTS -> "검산 사실이 뒷받침하는 범위에서만 설명하고 불확실한 사실을 추가하지 마라.";
+                case NONE, OTHER -> "현재 검산 사실과 논점에 맞는 자연스러운 설명을 다시 작성하라.";
+            };
+        }
+    }
+
+    record Verdict(boolean allowed,Reason reason) {}
+
+    static final class Rejected extends BusinessException {
+        private final Reason reason;
+        Rejected(Reason reason) {
+            super(ErrorCode.INVALID_INPUT,"공개 설명 의미 검토 거절");
+            this.reason=reason;
+        }
+        Reason reason() { return reason; }
     }
 
     static List<String> phrases(Map<String,Object> catalog) {
@@ -131,7 +188,7 @@ final class AnalysisPublicTextReview {
             }
     }
 
-    static void verify(V5JsonSchemaValidator schema,LlmClient client,Map<String,Object> input,Runnable beforeSend) {
+    static Verdict verify(V5JsonSchemaValidator schema,LlmClient client,Map<String,Object> input,Runnable beforeSend) {
         String id=UUID.randomUUID().toString();
         String prompt;
         try { prompt=new ClassPathResource(PROMPT_RESOURCE).getContentAsString(StandardCharsets.UTF_8); }
@@ -148,6 +205,11 @@ final class AnalysisPublicTextReview {
         }
         // 검토 결과가 돌아왔을 때도 같은 작업권인지 확인한다.
         beforeSend.run();
+        return parseVerdict(schema,result,id);
+    }
+
+    // 승인된 통합 테스트의 안전한 집계에서도 같은 검증기를 사용한다.
+    static Verdict parseVerdict(V5JsonSchemaValidator schema,LlmResult result,String id) {
         if(result==null || result.content()==null || result.content().isBlank()
                 || !Set.of(LlmResult.FinishReason.STOP,LlmResult.FinishReason.UNKNOWN).contains(result.finishReason()))
             throw new BusinessException(ErrorCode.AI_CALL_FAILED,"공개 설명 검토 실패");
@@ -161,7 +223,10 @@ final class AnalysisPublicTextReview {
         }
         if(!id.equals(verdict.get("review_id")))
             throw new BusinessException(ErrorCode.AI_CALL_FAILED,"공개 설명 검토 참조 오류");
-        if(!"ALLOW".equals(verdict.get("decision")))
-            throw new BusinessException(ErrorCode.INVALID_INPUT,"공개 설명 의미 검토 거절");
+        boolean allowed="ALLOW".equals(verdict.get("decision"));
+        Reason reason=Reason.valueOf((String)verdict.get("reason_code"));
+        if(allowed != (reason==Reason.NONE))
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED,"공개 설명 검토 결정과 코드 불일치");
+        return new Verdict(allowed,reason);
     }
 }

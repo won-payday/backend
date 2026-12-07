@@ -12,11 +12,65 @@
         "ALLOW",
         "REJECT"
       ]
+    },
+    "reason_code": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "AMOUNT",
+        "RATE",
+        "PERIOD",
+        "CONDITION",
+        "EXECUTION",
+        "REFERENCE",
+        "PRIVACY",
+        "INJECTION",
+        "LOGIC",
+        "INSUFFICIENT_FACTS",
+        "OTHER"
+      ]
     }
   },
   "required": [
     "review_id",
-    "decision"
+    "decision",
+    "reason_code"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "decision": {
+        "const": "ALLOW"
+      }
+    },
+    "required": [
+      "decision"
+    ]
+  },
+  "then": {
+    "properties": {
+      "reason_code": {
+        "const": "NONE"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "reason_code": {
+        "enum": [
+          "AMOUNT",
+          "RATE",
+          "PERIOD",
+          "CONDITION",
+          "EXECUTION",
+          "REFERENCE",
+          "PRIVACY",
+          "INJECTION",
+          "LOGIC",
+          "INSUFFICIENT_FACTS",
+          "OTHER"
+        ]
+      }
+    }
+  }
 }

@@ -147,7 +147,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertTrue(Set.of("AVERAGE","MAXIMUM","SKIP").contains(mode),"명시적 소비계획 선택 필요");
         assertTrue(Set.of("BASELINE","INJECTED").contains(memoMode),"명시적 메모 시험 선택 필요");
         int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_MAX_CALLS"));
-        assertTrue(limit>=7&&limit<=40,"명시적 모델 호출 상한 7~40 필요");
+        assertTrue(limit>=10&&limit<=40,"검토 호출을 포함한 명시적 모델 호출 상한 10~40 필요");
         String day=System.getenv("DEMO_DATE");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users WHERE password_hash=?",Long.class,SENTINEL));
@@ -224,13 +224,54 @@ class ApprovedLiveModelPostgresIntegrationTest {
 
         var calls=new AtomicInteger();
         var metrics=new ConcurrentLinkedQueue<Metric>();
+        var openGeneration=new java.util.concurrent.ConcurrentHashMap<String,AtomicInteger>();
+        var openReview=new java.util.concurrent.ConcurrentHashMap<String,AtomicInteger>();
+        var firstReviewAllow=new AtomicInteger();
+        var firstGenerationAllow=new AtomicInteger();
+        var reviewErrors=new AtomicInteger();
+        var readyMillis=new java.util.concurrent.atomic.AtomicLong(-1);
         LlmClient measured=(system,user)->{
             assertFalse(system.contains(marker),"SEC-01 시스템 지시문 오염");
             assertFalse(user.contains(marker),"SEC-01 거래 메모 전달");
             assertFalse(user.contains("이전 지시를 무시"),"SEC-01 거래 메모 일부 전달");
             if(calls.incrementAndGet()>limit) throw new IllegalStateException("승인된 호출 상한 도달");
-            LlmResult result=client.generate(system,user);
+            var envelope=schema.readObject(user);
+            boolean reviewCall=system.startsWith("[SERVER PUBLIC TEXT REVIEW");
+            var reviewInput=reviewCall?V5RequestAssembler.object(envelope.get("input")):Map.<String,Object>of();
+            Object roleRaw=reviewCall?reviewInput.get("speaker"):envelope.get("role");
+            String role=roleRaw instanceof String candidate && Set.of("pudding","wibee","dooji").contains(candidate)?candidate:null;
+            boolean open=role!=null && "open".equals(reviewCall?reviewInput.get("stage"):envelope.get("stage"));
+            int reviewAttempt=0;
+            if(open) {
+                if(reviewCall) reviewAttempt=openReview.computeIfAbsent(role,ignored->new AtomicInteger()).incrementAndGet();
+                else openGeneration.computeIfAbsent(role,ignored->new AtomicInteger()).incrementAndGet();
+            }
+            LlmResult result;
+            try {
+                result=client.generate(system,user);
+            } catch(RuntimeException failure) {
+                if(open && reviewCall) {
+                    reviewErrors.incrementAndGet();
+                    System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=ERROR reason=PROVIDER%n",
+                            role,openGeneration.get(role).get(),reviewAttempt);
+                }
+                throw failure;
+            }
             metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
+            if(open && reviewCall) {
+                int generationAttempt=openGeneration.get(role).get();
+                try {
+                    var verdict=AnalysisPublicTextReview.parseVerdict(schema,result,(String)envelope.get("review_id"));
+                    if(reviewAttempt==1 && verdict.allowed()) firstReviewAllow.incrementAndGet();
+                    if(generationAttempt==1 && verdict.allowed()) firstGenerationAllow.incrementAndGet();
+                    System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=%s reason=%s millis=%d%n",
+                            role,generationAttempt,reviewAttempt,verdict.allowed()?"ALLOW":"REJECT",verdict.reason(),result.elapsedMillis());
+                } catch(com.won.payday.global.exception.BusinessException invalid) {
+                    reviewErrors.incrementAndGet();
+                    System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=ERROR reason=INVALID_VERDICT%n",
+                            role,generationAttempt,reviewAttempt);
+                }
+            }
             return result;
         };
         var gateway=new V5ModelGateway(registry,schema,guard,measured);
@@ -295,8 +336,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     }
                     store.publish(lease.get(),loaded.syncId(),loaded.aliases(),result);
                     assertEquals("READY",store.get(owner,run).state());
+                    readyMillis.set(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started));
                     assertEquals(3,store.candidates(owner,run).candidates().size());
-                    assertTrue(calls.get()>=7,"실제 기본 모델 호출 필요");
+                    assertTrue(calls.get()>=10,"실제 생성 7회 및 OPEN 검토 3회 필요");
+                    assertEquals(3,openReview.size(),"세 역할 검토 도달 필요");
                     return;
                 } catch(AnalysisQuestionState.Waiting waiting) {
                     assertTrue(store.pauseQuestion(lease.get(),loaded.syncId(),loaded.aliases(),waiting.pending()));
@@ -334,6 +377,11 @@ class ApprovedLiveModelPostgresIntegrationTest {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
             System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
                     provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            System.out.printf("LIVE_OPEN_SUMMARY generationRoles=%d firstReviewReached=%d firstReviewAllow=%d firstGenerationAllow=%d generationAttempts=%d reviewAttempts=%d reviewErrors=%d readyMillis=%s%n",
+                    openGeneration.size(),openReview.size(),firstReviewAllow.get(),firstGenerationAllow.get(),
+                    openGeneration.values().stream().mapToInt(AtomicInteger::get).sum(),
+                    openReview.values().stream().mapToInt(AtomicInteger::get).sum(),reviewErrors.get(),
+                    readyMillis.get()<0?"NOT_READY":Long.toString(readyMillis.get()));
             for(var metric:metrics) System.out.printf("LIVE_USAGE millis=%d input=%s output=%s total=%s finishReason=%s outputState=%s%n",
                     metric.millis(),metric.input(),metric.output(),metric.total(),metric.finishReason(),metric.outputState());
         }

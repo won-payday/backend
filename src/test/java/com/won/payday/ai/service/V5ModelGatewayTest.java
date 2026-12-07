@@ -150,14 +150,14 @@ class V5ModelGatewayTest {
         var user=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(client,times(4)).generate(system.capture(),user.capture());
         assertEquals(user.getAllValues().get(0),user.getAllValues().get(2));
-        assertTrue(system.getAllValues().get(2).contains("공개") || system.getAllValues().get(2).contains("검산 사실"));
+        assertTrue(system.getAllValues().get(2).contains("배정 계획과 실제 거래 완료"));
         assertFalse(system.getAllValues().get(2).contains("이미 투자"));
         assertEquals(valid.get("text"),V5RequestAssembler.object(schema.readObject(user.getAllValues().get(3)).get("input")).get("proposed_text"));
     }
 
     private LlmResult reviewVerdict(String user,String decision) {
         return new LlmResult(schema.writeJson(Map.of("review_id",schema.readObject(user).get("review_id"),
-                "decision",decision)),null,null,null,1);
+                "decision",decision,"reason_code","ALLOW".equals(decision)?"NONE":"EXECUTION")),null,null,null,1);
     }
 
     @Test
@@ -169,7 +169,7 @@ class V5ModelGatewayTest {
                 "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary","추가 여유금 250,000원 유지 계획")));
         var valid=Map.<String,Object>of("text","여유금으로 남겨 두는 건 어때?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
         when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(valid),null,null,null,1),
-                new LlmResult("{\"review_id\":\"wrong\",\"decision\":\"ALLOW\"}",null,null,null,1));
+                new LlmResult("{\"review_id\":\"wrong\",\"decision\":\"ALLOW\",\"reason_code\":\"NONE\"}",null,null,null,1));
         var request=new V5RequestAssembler.Request(key,"run",1L,payload,Set.of(id));
         assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(request)).getErrorCode());
         verify(client,times(2)).generate(anyString(),anyString());
