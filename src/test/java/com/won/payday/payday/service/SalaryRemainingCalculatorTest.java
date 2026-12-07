@@ -106,6 +106,11 @@ class SalaryRemainingCalculatorTest {
         var salary = row(1, SALARY, IN, 1_000, AS_OF.minusHours(3));
         var debit = row(2, FIXED_LIVING, OUT, 100, AS_OF.minusHours(3));
         var acct = account(1_200, 1_200, AS_OF);
+        // 정상 원천이 먼저 통과해야 미확인 분기 검증의 거짓 양성을 방지할 수 있다.
+        when(debit.getTransAt()).thenReturn(AS_OF.minusHours(1));
+        assertEquals(new SalaryRemainingCalculator.Result(900,900),
+                calc(acct,salary,AS_OF,NEXT,List.of(salary,debit)));
+        when(debit.getTransAt()).thenReturn(AS_OF.minusHours(3));
         assertNull(calc(acct,salary,AS_OF,NEXT,List.of(salary,debit)));
         when(debit.getTransAt()).thenReturn(null);
         assertNull(calc(acct,salary,AS_OF,NEXT,List.of(salary,debit)));
@@ -170,6 +175,8 @@ class SalaryRemainingCalculatorTest {
         when(row.getAmount()).thenReturn(amount);
         when(row.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
         when(row.getClassificationStatus()).thenReturn(CONFIRMED);
+        // Mockito의 Long 기본 반환값(0L)은 원거래 참조가 없는 정상 거래(null)와 다르다.
+        when(row.getReversalOfId()).thenReturn(null);
         return row;
     }
 

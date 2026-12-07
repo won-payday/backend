@@ -70,8 +70,12 @@ class SalaryRemainingPrincipalReviewTest {
         when(history.getId()).thenReturn(32L);
         when(history.getScopeKey()).thenReturn("P01:MOCK_SAVINGS_HISTORY");
 
+        // decisions(rows)는 mock getter를 호출하므로 when(...) 바깥에서 완성한다.
+        var classified = decisions(rows);
+        var batch = new VerifiedTransactionReader.Batch(owner,"sync",AS_OF,classified);
+        var changedBatch = new VerifiedTransactionReader.Batch(owner,"changed",AS_OF,classified);
         when(financeSyncs.findAllOwnedByUserId(owner)).thenReturn(List.of(main,history));
-        when(reader.read(owner)).thenReturn(new VerifiedTransactionReader.Batch(owner,"sync",AS_OF,decisions(rows)));
+        when(reader.read(owner)).thenReturn(batch);
         when(transactions.findAllOwnedByUserId(owner)).thenReturn(rows);
         assertEquals(new SalaryRemainingCalculator.Result(3_100_000,3_100_000),
                 service.evaluate(owner,account,salary,setting,verified));
@@ -82,9 +86,9 @@ class SalaryRemainingPrincipalReviewTest {
         when(main.getRangeEnd()).thenReturn(DAY.minusDays(1));
         assertNull(service.evaluate(owner,account,salary,setting,verified));
         when(main.getRangeEnd()).thenReturn(DAY);
-        when(reader.read(owner)).thenReturn(new VerifiedTransactionReader.Batch(owner,"changed",AS_OF,decisions(rows)));
+        when(reader.read(owner)).thenReturn(changedBatch);
         assertNull(service.evaluate(owner,account,salary,setting,verified));
-        when(reader.read(owner)).thenReturn(new VerifiedTransactionReader.Batch(owner,"sync",AS_OF,decisions(rows)));
+        when(reader.read(owner)).thenReturn(batch);
         when(financeSyncs.findAllOwnedByUserId(owner)).thenReturn(List.of(history));
         assertNull(service.evaluate(owner,account,salary,setting,verified));
     }

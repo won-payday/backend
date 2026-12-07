@@ -27,3 +27,11 @@
 - SalaryRemainingCalculatorTest, SalaryRemainingPrincipalReviewTest, SalaryPrincipalServiceTest: 기존 잔액/기타 입금, 실제 차감/소진, 중복·타 계좌·카드, 부분/다중 환불, 조회 누락, 순서, 최신 회차, 0/null/초과, 검토 조회와 세션 동일 한도 및 공개 API 유지. 기존 Seed 기대값과 분리. 이 테스트는 새 독립 금융 정답 또는 실제 PostgreSQL/모델 검산 성공이 아니다.
 - LivingCashflowCalculatorTest의 합성 경계: 기납부 금액·현재 소비를 잔여 원금에서 다시 배정하지 않고 다음 급여일 전까지의 신규 필요액만 반영. 기존 #20의 전망 공식은 수정하지 않는다. V5CashflowProjection·대출/적금/증권·실제 원천 연결·기존 세션과 5종 검산은 추가 통합 검증 대상.
 - FE #26/#68: 주요 금액 selectableMaxKrw, 실제 입금액 amountKrw 별도. 0과 null을 구분, 기존 계획 표시, 초과/원천 변경 시 API-13 재조회. 현재 필드·상태·오류 구조 유지; 새로운 산식은 정책 합의 이후에만 실제 응답으로 적용. 이 문서는 배포 완료나 계약 변경 공지가 아니다.
+
+## 12/07 촬영 우선 결정 및 테스트 보완
+
+- 사용자 요청으로 12/08 촬영은 기존 P01 320만원 정책을 유지한다. #153은 Draft 검토 상태를 유지하며, 팀 정책·독립 검산 합의 전 공개 경로/DB/기존 기대값을 변경하지 않는다.
+- 최초 c08de63 CI에서 검토 계산기 7건과 원천 검증 1건이 실패했다. Mockito Long 기본값과 실제 nullable reversalOfId의 차이를 명시적으로 stubbing하고, 조회 Batch는 when 밖에서 먼저 생성하도록 수정한다. 정상 경로가 통과하는지 먼저 확인하는 검증도 추가한다. 기대값을 실패 결과에 맞춰 변경하지 않는다.
+- SalaryRemainingLivingIntegrationTest: 동일 은행 원천과 실제 TransactionClassificationPolicy의 Decision으로 잔여 급여와 LivingCashflowCalculator를 연결한다. 합성 산술 검토값은 급여 100만원, 출금 10만원, 변동 전망 평균 40만원(30/40/50). 생활비 포함: 잔여 90/필수 30/선택 60만원; 제외: 90/40/50만원; 고정 생활비 20만원 중 부분납부 10만원: 90/50/40만원. 선택 원금 외 자유 재원은 0원. 모두 팀 승인 전 검토 사례이며 기존 독립 P01 fixture와 분리한다.
+- 위 테스트는 실제 분류기와 두 계산기를 잇는 합성 경계 테스트다. 실제 V5CashflowProjection의 거래/지급 매칭, 원천 DB, API-13/14/15 및 GPT 통합/세션 호환을 검증한 것으로 간주하지 않는다. 실제 적용 시 승인된 독립 사례로 해당 경로를 별도 검증한다.
+- FE는 현재 계약대로 selectableMaxKrw를 주요 금액으로 표시하고 실제 입금액 amountKrw와 구분한다. 새 정책의 unallocatedKrw 의미/0/null 처리와 독립 기대값은 합의 후 공유한다.
