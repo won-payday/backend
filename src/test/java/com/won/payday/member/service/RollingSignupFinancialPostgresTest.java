@@ -142,7 +142,13 @@ class RollingSignupFinancialPostgresTest {
         String sync=(String)postData("/syncs","rolling-sync-"+login,Map.of("consentIds",ids),202).get("syncId");
         assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"),persona);
         String account="SG"+owner+"-"+persona+"-B001";
-        var recommendation=(Map<?,?>)getData("/assets").get("payrollRecommendation");
+        var assets=getData("/assets");
+        var accounts=((List<?>)assets.get("accounts")).stream().map(x->(Map<?,?>)x).toList();
+        assertFalse(accounts.isEmpty(), "신규 가입 고객의 검증된 자산 조회 필수");
+        assertTrue(accounts.stream().allMatch(a->String.valueOf(a.get("accountRef")).startsWith("SG"+owner+"-")));
+        assertTrue(accounts.stream().anyMatch(a->account.equals(a.get("accountRef"))));
+        assertTrue(accounts.stream().anyMatch(a->("SG"+owner+"-"+persona+"-SEC001").equals(a.get("accountRef"))));
+        var recommendation=(Map<?,?>)assets.get("payrollRecommendation");
         assertNotNull(recommendation,persona+" "+day.date());
         assertEquals(account,recommendation.get("salaryAccountRef"));
         assertEquals("모의회사 "+persona,recommendation.get("employer"));
