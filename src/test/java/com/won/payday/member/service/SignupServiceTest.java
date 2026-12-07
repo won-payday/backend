@@ -37,6 +37,24 @@ class SignupServiceTest {
     }
 
     @Test
+    @DisplayName("같은 배포 이미지에 승인된 여러 날짜가 있어도 KST 당일 자료만 선택한다")
+    void selectsApprovedDailyCatalogWithoutRedeploy() throws Exception {
+        var review = SignupCatalog.read("mock/signup/review-catalog.json");
+        var date1 = java.time.LocalDate.parse("2026-12-08");
+        var date2 = date1.plusDays(1);
+        var date3 = date2.plusDays(1);
+        var first = new SignupCatalog.Catalog(review.version(), date1.toString(), date1 + "T00:00:00+09:00", true, review.master(), review.plans());
+        var second = new SignupCatalog.Catalog(review.version(), date2.toString(), date2 + "T00:00:00+09:00", true, review.master(), review.plans());
+        var third = new SignupCatalog.Catalog(review.version(), date3.toString(), date3 + "T00:00:00+09:00", false, review.master(), review.plans());
+        var daily = new SignupCatalog(true, 20, java.util.Map.of(date1, first, date2, second, date3, third));
+        assertSame(first, daily.requireApproved(OffsetDateTime.parse("2026-12-08T14:59:59Z")));
+        assertSame(second, daily.requireApproved(OffsetDateTime.parse("2026-12-08T15:00:00Z")));
+        assertThrows(BusinessException.class, () -> daily.requireApproved(OffsetDateTime.parse("2026-12-10T00:00:00+09:00")));
+        assertThrows(BusinessException.class, () -> daily.requireApproved(OffsetDateTime.parse("2026-12-11T00:00:00+09:00")));
+        assertThrows(IllegalArgumentException.class, () -> new SignupCatalog(true, 20, java.util.Map.of(date2, first)));
+    }
+
+    @Test
     @DisplayName("예약 ID와 잘못된 비밀번호 및 닉네임을 거절한다")
     void rejectsInvalidSignup() {
         for (String id : java.util.List.of("PAYDAY", "PAYDAY02", "P01", "P05")) {

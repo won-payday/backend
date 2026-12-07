@@ -1039,5 +1039,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ### #149 회원가입 추가 계약 (FE #75, 검토용)
 
 - 로그인 화면의 회원가입 → POST `/auth/signup` (API base /api/v1), body `{loginId,password,name}`. 인증 헤더 불필요. 시나리오/금액/고객 ID/비밀번호 확인을 서버로 보내지 않는다. 대문자 영문·숫자 ID 1~10자, 비밀번호 8자 이상/UTF-8 72바이트 이하, 닉네임 1~100자(공백만/제어 문자 금지). 비밀번호 확인은 FE 내부. 예약 ID는 사용 불가. 번호 API-33 및 화면 계약은 FE 합의 대기.
-- 200은 기존 LoginData: accessToken, tokenType=Bearer, expiresIn, user(id/name). 기존 로그인 성공 흐름으로 연결 후 API-01의 실제 진입 분기 이용; 동의/설정은 새로 진행. 가입 응답에는 시나리오 번호/금융 데이터가 없다. 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE(예약/중복), 429 SIGNUP_LIMIT_REACHED, 503 PAYDAY_TEMPORARILY_UNAVAILABLE. 응답 유실은 신규 가입 성공을 추정하지 말고 동일 ID로 로그인 안내. 기존 계정 전환 시 캐시/폴링/임시 상태 정리.
+- 200은 기존 LoginData: accessToken, tokenType=Bearer, expiresIn, user(id/name). 기존 로그인 성공 흐름으로 연결 후 API-01의 실제 진입 분기 이용; 동의/설정은 새로 진행. 가입 응답에는 시나리오 번호/금융 데이터가 없다. 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE(예약/중복), 429 SIGNUP_LIMIT_REACHED(전체 가입 정원) 또는 SIGNUP_RATE_LIMIT(잠시 후 재시도, 자동 반복 금지), 503 PAYDAY_TEMPORARILY_UNAVAILABLE. 응답 유실은 신규 가입 성공을 추정하지 말고 동일 ID로 로그인 안내. 기존 계정 전환 시 캐시/폴링/임시 상태 정리.
 - **현재 실제 가입은 비활성:** 수정 P02~P05 확정 및 당일 검증 번들/운영 승인 전 503. Mock만 연결 가능, 실제 성공으로 기록하지 않음. P01은 발표 PAYDAY 고정 계정, 나머지 공용 계정은 #70 승인된 운영 절차에서만 비활성화. 실제 GPT는 #120/#58/#68, FE가 직접 모델/키를 호출하지 않는다. [구현·검증 가이드](SIGNUP_IMPLEMENTATION.md).
+
+- #151 리뷰 후속: 회원가입 아이디는 서버 자동 대문자 변환 없음. FE에서 대문자·숫자 입력만 허용하거나 명확히 안내(자동 변환 여부는 기존 로그인 UI와 합의). API-33 및 자동 로그인은 기존 LoginData 응답 재사용 제안으로 FE #75의 계약 확인 필요. 429가 Gateway에서 반환되는 경우 JSON 공통 응답이 아닐 수 있어 HTTP 상태 자체도 처리. 503은 가입 준비 중/중지 상태로 표시하며 기존 로그인 경로 제공. 승인된 당일 자료·Gateway/GPT 운영 통제 전 실제 가입은 OFF.

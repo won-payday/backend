@@ -7,6 +7,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.LinkedHashMap;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +24,7 @@ public class SignupCatalog {
     static final String OWNER_MARKER = "__SIGNUP_OWNER__";
     private final boolean enabled;
     private final int maxAccounts;
-    private final Catalog catalog;
+    private final Map<LocalDate, Catalog> catalogs;
 
     public record Catalog(String version, String date, String sourceAsOf, boolean approved,
                           List<String> master, Map<String, List<String>> plans) {
@@ -32,12 +34,10 @@ public class SignupCatalog {
                     || !LocalDate.parse(date).equals(OffsetDateTime.parse(sourceAsOf).atZoneSameInstant(KST).toLocalDate())
                     || master == null || master.isEmpty() || master.size() > 200
                     || plans == null || !plans.keySet().equals(Set.copyOf(PERSONAS))
-                    || master.stream().anyMatch(s -> s == null || !s.startsWith("INSERT INTO pg_temp.signup_seed_ids SELECT ")
-                        || s.contains(OWNER_MARKER))
-                    || plans.values().stream().anyMatch(p -> p == null || p.isEmpty() || p.size() > 2000
-                        || p.stream().anyMatch(s -> s == null || !s.startsWith("WITH inserted AS (INSERT INTO public.")))) {
+                    || plans.values().stream().anyMatch(p -> p == null || p.isEmpty() || p.size() > 2000)) {
                 throw new IllegalArgumentException("회원가입 템플릿 형식 불일치");
             }
+            SignupSqlGuard.validate(master, plans);
             master = List.copyOf(master);
             plans = plans.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
                     Map.Entry::getKey, e -> List.copyOf(e.getValue())));
@@ -52,17 +52,40 @@ public class SignupCatalog {
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Catalog catalog) {
-        this.enabled = enabled;
-        this.maxAccounts = maxAccounts;
-        this.catalog = catalog;
+        this(enabled, maxAccounts, catalog == null ? Map.of() : Map.of(LocalDate.parse(catalog.date()), catalog));
     }
 
-    private static Catalog loadProduction() {
+    SignupCatalog(boolean enabled, int maxAccounts, Map<LocalDate, Catalog> catalogs) {
+        this.enabled = enabled;
+        this.maxAccounts = maxAccounts;
+        this.catalogs = Map.copyOf(catalogs);
+        this.catalogs.forEach((date, catalog) -> {
+            if (!date.equals(LocalDate.parse(catalog.date()))) throw new IllegalArgumentException("가입 자료 날짜 불일치");
+        });
+    }
+
+    private static Map<LocalDate, Catalog> loadProduction() {
         try {
-            return read("mock/signup/catalog.json");
+            Map<LocalDate, Catalog> loaded = new LinkedHashMap<>();
+            Catalog baseline = read("mock/signup/catalog.json");
+            loaded.put(LocalDate.parse(baseline.date()), baseline);
+            var resources = new PathMatchingResourcePatternResolver()
+                    .getResources("classpath*:mock/signup/dates/*.json");
+            if (resources.length > 31) throw new IllegalArgumentException("가입 자료 개수 초과");
+            for (var resource : resources) {
+                Catalog daily;
+                try (var input = resource.getInputStream()) {
+                    daily = JsonMapper.builder().build().readValue(input, Catalog.class);
+                }
+                LocalDate date = LocalDate.parse(daily.date());
+                if (!(daily.date() + ".json").equals(resource.getFilename()) || loaded.putIfAbsent(date, daily) != null) {
+                    throw new IllegalArgumentException("가입 자료 날짜 불일치 또는 중복");
+                }
+            }
+            return Map.copyOf(loaded);
         } catch (IOException | RuntimeException invalid) {
-            // 미승인/손상된 리소스로 기존 로그인과 금융 서비스 기동까지 막지는 않는다.
-            return null;
+            // 하나라도 손상되면 가입 전체를 닫고 기존 로그인과 금융 서비스는 유지한다.
+            return Map.of();
         }
     }
 
@@ -72,9 +95,15 @@ public class SignupCatalog {
         }
     }
 
+    void requirePrepared() {
+        if (!enabled || maxAccounts < 1 || catalogs.values().stream().noneMatch(Catalog::approved)) {
+            throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        }
+    }
+
     Catalog requireApproved(OffsetDateTime now) {
-        if (!enabled || maxAccounts < 1 || catalog == null || !catalog.approved() || now == null
-                || !LocalDate.parse(catalog.date()).equals(now.atZoneSameInstant(KST).toLocalDate())
+        Catalog catalog = now == null ? null : catalogs.get(now.atZoneSameInstant(KST).toLocalDate());
+        if (!enabled || maxAccounts < 1 || catalog == null || !catalog.approved()
                 || OffsetDateTime.parse(catalog.sourceAsOf()).isAfter(now)) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }

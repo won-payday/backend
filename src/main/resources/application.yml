@@ -79,6 +79,10 @@ app:
   signup:
     enabled: ${APP_SIGNUP_ENABLED:false}
     max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:0}
+    # Gateway 접근/호출량과 GPT 비용 제한의 실환경 검증 승인 후에만 명시적으로 활성화.
+    access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:false}
+    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:0}
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:0}
   jwt:
     secret: ${JWT_SECRET:}
   payday:

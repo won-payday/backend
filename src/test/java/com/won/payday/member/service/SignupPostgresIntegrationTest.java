@@ -116,8 +116,10 @@ class SignupPostgresIntegrationTest {
         long usersBefore = count("users"), accountsBefore = count("bank_account"), syncBefore = count("finance_sync");
         var plans = new LinkedHashMap<>(catalog.plans());
         var bad = new ArrayList<>(plans.get("P01"));
-        // 마지막 매핑의 논리 키 중복으로, 앞선 금융 원천이 이미 삽입된 뒤 실제 DB 예외를 유발한다.
-        bad.add(bad.getFirst());
+        // 문법/논리 키는 유효하지만 같은 고객의 은행 원천 키를 재삽입하여 실제 DB UNIQUE 실패를 유발한다.
+        String duplicateBank = bad.stream().filter(s -> s.startsWith("WITH inserted AS (INSERT INTO public.bank_account "))
+                .findFirst().orElseThrow();
+        bad.add(duplicateBank.replaceFirst("', id FROM inserted;$", "-ROLLBACK', id FROM inserted;"));
         plans.put("P01", bad);
         var broken = new SignupCatalog.Catalog(catalog.version(),catalog.date(),catalog.sourceAsOf(),false,catalog.master(),plans);
         String raw = "synthetic-" + UUID.randomUUID();

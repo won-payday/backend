@@ -42,6 +42,7 @@ public class SignupProvisioner {
         if (sourceAsOf.isAfter(now)) throw unavailable();
         Long existing = jdbc.queryForObject("SELECT count(*) FROM public.users WHERE login_id=?", Long.class, input.loginId());
         if (existing == null || existing > 0) throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
+        // 가입 고객의 은행 원천 키는 반드시 SG<양수 고객 ID>-로 생성한다(템플릿 검증기·테스트).
         Long count = jdbc.queryForObject("""
                 SELECT count(DISTINCT user_id) FROM public.bank_account
                 WHERE source_account_key ~ '^SG[0-9]+-'
@@ -57,12 +58,14 @@ public class SignupProvisioner {
         if (created.size() != 1 || created.getFirst() <= 0) throw unavailable();
         long owner = created.getFirst();
 
+        jdbc.execute("SET LOCAL standard_conforming_strings = on");
         jdbc.execute("CREATE TEMP TABLE signup_seed_ids (k text PRIMARY KEY, id bigint NOT NULL) ON COMMIT DROP");
         one(jdbc.update("INSERT INTO pg_temp.signup_seed_ids(k,id) VALUES (?,?)", persona, owner));
-        for (String sql : catalog.master()) one(jdbc.update(sql));
+        for (String sql : catalog.master()) one(jdbc.update(sql.substring(0, sql.length() - 1)));
         // 템플릿은 빌드 시 생성한 불변 SQL이다. 동적 치환은 DB가 발급한 양수 내부 ID만 허용한다.
         List<String> statements = catalog.plans().get(persona);
-        for (String sql : statements) one(jdbc.update(sql.replace(SignupCatalog.OWNER_MARKER, Long.toString(owner))));
+        for (String sql : statements) one(jdbc.update(sql.substring(0, sql.length() - 1)
+                .replace(SignupCatalog.OWNER_MARKER, Long.toString(owner))));
         Long staged = jdbc.queryForObject("SELECT count(*) FROM pg_temp.signup_seed_ids", Long.class);
         if (staged == null || staged != 1L + catalog.master().size() + statements.size()) throw unavailable();
         jdbc.execute("DROP TABLE pg_temp.signup_seed_ids");

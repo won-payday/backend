@@ -330,9 +330,21 @@ jobs:
             node scripts/project_signup_templates.mjs "$tmp/dated/customer_seed.json" "$tmp/dated/seed_customers.sql" "$tmp/production.json" "$signup_approval"
             cmp "$tmp/production.json" src/main/resources/mock/signup/catalog.json
           fi
-          # 날짜별 생성 경로 자체를 검토본으로 사전 확인. 실제 승인 또는 공개 가입은 수행하지 않는다.
-          node scripts/project_demo_date_v21.mjs 2026-12-08 --out "$tmp/date-review"
-          node scripts/project_signup_templates.mjs "$tmp/date-review/customer_seed.json" "$tmp/date-review/seed_customers.sql" "$tmp/date-review-catalog.json" --review
+          # 같은 이미지의 추가 날짜 번들 전부를 파일명/날짜/원천/승인 상태와 대조한다.
+          shopt -s nullglob
+          for file in src/main/resources/mock/signup/dates/*.json; do
+            read -r date approval < <(node -e 'const x=require("./"+process.argv[1]); if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x.date)||typeof x.approved!=="boolean")process.exit(1); console.log(x.date,x.approved?"--approved":"--review")' "$file")
+            test "$(basename "$file")" = "$date.json"
+            test "$date" != "$signup_date"
+            node scripts/project_demo_date_v21.mjs "$date" --out "$tmp/extra-$date"
+            node scripts/project_signup_templates.mjs "$tmp/extra-$date/customer_seed.json" "$tmp/extra-$date/seed_customers.sql" "$tmp/extra-$date.json" "$approval"
+            cmp "$tmp/extra-$date.json" "$file"
+          done
+          # 촬영/발표 3일의 생성 경로 자체도 검토본으로 확인한다. 실제 승인은 수행하지 않는다.
+          for date in 2026-12-08 2026-12-09 2026-12-10; do
+            node scripts/project_demo_date_v21.mjs "$date" --out "$tmp/date-review-$date"
+            node scripts/project_signup_templates.mjs "$tmp/date-review-$date/customer_seed.json" "$tmp/date-review-$date/seed_customers.sql" "$tmp/date-review-$date.json" --review
+          done
           ./gradlew test --no-daemon --tests '*SignupPostgresIntegrationTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET

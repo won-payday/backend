@@ -20,11 +20,14 @@ public class SignupService {
     private final SignupProvisioner provisioner;
     private final PasswordVerifier passwords;
     private final JwtTokenService tokens;
+    private final SignupAdmission admission;
 
     public LoginData signup(SignupInput input) {
         validate(input);
         tokens.requireConfigured();
-        try {
+        catalog.requirePrepared();
+        // 유효 입력도 승인된 접근 경계·WAS별 호출량/동시 처리 제한을 통과해야 DB/BCrypt에 접근한다.
+        try (var permit = admission.acquire()) {
             var approved = catalog.requireApproved(provisioner.databaseNow());
             String hash = passwords.encodeForSignup(input.password());
             String persona = SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));

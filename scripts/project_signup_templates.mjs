@@ -104,7 +104,16 @@ function compile(sql, seed, approved) {
     plans[r.owner].push(mapSql("WITH inserted AS (INSERT INTO public."+r.table+" ("+r.cols.join(", ")+") VALUES ("+vals.join(", ")+") RETURNING id) INSERT INTO payday_seed_ids SELECT "+quote(r.key)+", id FROM inserted;"));
     available.add(r.key);
   }
-  for(const p of personas)assert(plans[p].length>0&&plans[p].some(s=>s.includes("INSERT INTO public.bank_account ")),"missing customer plan");
+  // 가입 한도 집계가 SG<양수 내부 ID>- 은행 원천에 의존하므로 모든 계좌의 owner/키 규칙을 확인한다.
+  for(const p of personas){
+    const accounts=rows.filter(r=>r.owner===p&&r.table==="bank_account");
+    assert(accounts.length>0,"missing bank account");
+    for(const row of accounts){
+      assert(row.vals[row.cols.indexOf("user_id")]==="(SELECT id FROM payday_seed_ids WHERE k='"+p+"')","invalid bank owner");
+      const key=unquote(row.vals[row.cols.indexOf("source_account_key")]);
+      assert(plans[p].some(s=>s.includes("INSERT INTO public.bank_account ")&&s.includes(quote(namespaced(key,p)))),"missing namespaced bank key");
+    }
+  }
   return {version:seed.metadata.datasetVersion,date,sourceAsOf:asOf,approved,master,plans};
 }
 
