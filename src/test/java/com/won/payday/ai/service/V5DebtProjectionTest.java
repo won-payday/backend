@@ -254,8 +254,16 @@ class V5DebtProjectionTest {
                 "score_policy_version","review","currency","KRW","rate_unit","DECIMAL_RATIO","tax_basis","UNKNOWN",
                 "timezone","Asia/Seoul","comparison_end_day",refs.day(end),"next_payday",refs.day(NEXT));
         var analysis=new V5DebtAnalysis(service,schema);
+        var mandatoryRefs=refs.fork();
+        var mandatoryOnly=service.projectMandatory(scope,data,mandatoryRefs,NEXT,cashflow,AT);
         var prepared=analysis.prepare(scope,data,refs,context,cashflow);
         assertEquals(required,prepared.projection().mandatoryNewKrw());
+        assertEquals(required,mandatoryOnly.mandatoryNewKrw());
+        assertEquals(prepared.projection().obligations(),mandatoryOnly.obligations());
+        assertEquals(prepared.projection().unknowns(),mandatoryOnly.unknowns());
+        assertTrue(mandatoryOnly.quotes().isEmpty());
+        assertTrue(mandatoryRefs.save().liveQuoteDeadlines().isEmpty());
+        assertFalse(prepared.projection().quotes().isEmpty());
         assertEquals(1,prepared.obligations().size());
         assertEquals(loanRef,prepared.obligations().getFirst().get("target_ref"));
         assertEquals("estimated",prepared.obligations().getFirst().get("certainty"));

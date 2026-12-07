@@ -29,7 +29,28 @@ public final class SalaryDtos {
 
     public record Matched(String eventId, Match state, String salaryId, boolean notificationSent) {}
 
+    public enum RecommendationStatus { NOT_REQUESTED, INELIGIBLE, UNCONFIRMED, INSUFFICIENT, BELOW_THRESHOLD, RECOMMENDED }
+
+    public record Recommendation(Long requiredReserveKrw, Long allocatableSurplusKrw, RecommendationStatus status) {
+        public static Recommendation unavailable(RecommendationStatus status) {
+            return new Recommendation(null, null, status);
+        }
+        public boolean recommended() { return status == RecommendationStatus.RECOMMENDED; }
+    }
+
     public record Salary(String salaryId, String employerLabel, LocalDate creditedDate, OffsetDateTime creditedAt,
                          long amountKrw, Long selectableMaxKrw, String currency, String existingPlanId,
-                         Eligibility eligibility) {}
+                         Eligibility eligibility, Long requiredReserveKrw, Long allocatableSurplusKrw,
+                         boolean allocationRecommended, RecommendationStatus allocationRecommendationStatus) {
+        public Salary(String salaryId, String employerLabel, LocalDate creditedDate, OffsetDateTime creditedAt,
+                      long amountKrw, Long selectableMaxKrw, String currency, String existingPlanId, Eligibility eligibility) {
+            this(salaryId, employerLabel, creditedDate, creditedAt, amountKrw, selectableMaxKrw, currency,
+                    existingPlanId, eligibility, null, null, false, RecommendationStatus.NOT_REQUESTED);
+        }
+        public Salary withRecommendation(Recommendation result) {
+            return new Salary(salaryId, employerLabel, creditedDate, creditedAt, amountKrw, selectableMaxKrw,
+                    currency, existingPlanId, eligibility, result.requiredReserveKrw(), result.allocatableSurplusKrw(),
+                    result.recommended(), result.status());
+        }
+    }
 }

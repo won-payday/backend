@@ -60,6 +60,18 @@ public class V5DebtProjection {
     /** 원천/비교 기준일은 그대로 유지하고 견적 유효성만 실제 관측 시각에 대조한다. */
     Projection project(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
                        LocalDate nextPayday, V5CashflowProjection.Projection cashflow, OffsetDateTime quoteObservedAt) {
+        return project(scope,data,refs,nextPayday,cashflow,quoteObservedAt,true);
+    }
+
+    /** 카드 노출 진단에는 약정 납부 검증만 필요하다. 추가 상환 견적/효과를 선계산하지 않는다. */
+    Projection projectMandatory(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
+                       LocalDate nextPayday, V5CashflowProjection.Projection cashflow, OffsetDateTime observedAt) {
+        return project(scope,data,refs,nextPayday,cashflow,observedAt,false);
+    }
+
+    private Projection project(V5RequestAssembler.Scope scope, FinancialSnapshot data, V5References refs,
+                       LocalDate nextPayday, V5CashflowProjection.Projection cashflow, OffsetDateTime quoteObservedAt,
+                       boolean includeQuotes) {
         if (quoteObservedAt == null || quoteObservedAt.isBefore(scope.asOf()))
             throw new IllegalStateException("견적 관측 시각 불일치");
         assembler.registerSources(scope, data, refs);
@@ -242,6 +254,7 @@ public class V5DebtProjection {
                 repayments.add(row("transaction_ref",ref,"loan_ref",loanRef,"day",refs.day(r.transDate()),
                         "paid_krw",r.amount(),"evidence_refs",ev));
             }
+            if (!includeQuotes) continue;
             for (var q : data.loanRepaymentQuotes()) {
                 if (!Objects.equals(q.loanId(),loan.id()) || q.quoteAsOf()==null || q.quoteAsOf().isAfter(scope.asOf())
                         || !"MOCK_BANK".equals(q.quoteSource()) || q.executionDate()==null
