@@ -51,30 +51,39 @@ class AnalysisPublicTextReviewTest {
                 "items", List.of(java.util.Map.of("new_allocation_krw", 300)));
         var planAfter = java.util.Map.of("total_new_allocation_krw", 200,
                 "items", List.of(java.util.Map.of("new_allocation_krw", 200)));
+        // 검증기에는 wire 형식으로 필수 배열을 포함해 전달한다. 빈 배열과 누락은 다르다.
+        var catalog = java.util.Map.<String,Object>of("plan_ref", "synthetic-plan", "facts", List.of());
+        var comparisonFacts = java.util.Map.of("original", catalog, "edited", catalog);
         var payload = java.util.Map.<String,Object>of(
-                "comparison_facts", java.util.Map.of("original", java.util.Map.of(), "edited", java.util.Map.of()),
+                "comparison_facts", comparisonFacts,
                 "selected_original", planBefore, "edited", planAfter,
                 "changes", List.of(java.util.Map.of("change_krw", -100)));
         for (String valid : List.of("배정액 변화는 -100원이야.", "배정액이 100원 감소했어.", "배정액 변화는 −100원이야.")) {
-            var response = java.util.Map.<String,Object>of("changes",
-                    List.of(java.util.Map.of("explanation", valid, "evidence_ids", List.of("synthetic-change"))));
+            var response = comparisonResponse(valid);
             assertDoesNotThrow(() -> AnalysisPublicTextReview.validateComparison(payload,response), valid);
         }
         for (String invalid : List.of("배정액 변화는 -101원이야.", "배정액이 101원 감소했어.")) {
-            var response = java.util.Map.<String,Object>of("changes",
-                    List.of(java.util.Map.of("explanation", invalid, "evidence_ids", List.of("synthetic-change"))));
+            var response = comparisonResponse(invalid);
             assertEquals(com.won.payday.global.exception.ErrorCode.INVALID_INPUT,
                     assertThrows(com.won.payday.global.exception.BusinessException.class,
                             () -> AnalysisPublicTextReview.validateComparison(payload,response)).getErrorCode());
         }
         var increase = java.util.Map.<String,Object>of(
-                "comparison_facts", java.util.Map.of("original", java.util.Map.of(), "edited", java.util.Map.of()),
+                "comparison_facts", comparisonFacts,
                 "selected_original", planAfter, "edited", planBefore,
                 "changes", List.of(java.util.Map.of("change_krw", 100)));
-        var wrongSign = java.util.Map.<String,Object>of("changes",
-                List.of(java.util.Map.of("explanation", "배정액 변화는 -100원이야.", "evidence_ids", List.of("synthetic-change"))));
-        assertThrows(com.won.payday.global.exception.BusinessException.class,
-                () -> AnalysisPublicTextReview.validateComparison(increase,wrongSign));
+        var wrongSign = comparisonResponse("배정액 변화는 -100원이야.");
+        assertEquals(com.won.payday.global.exception.ErrorCode.INVALID_INPUT,
+                assertThrows(com.won.payday.global.exception.BusinessException.class,
+                        () -> AnalysisPublicTextReview.validateComparison(increase,wrongSign)).getErrorCode());
+    }
+
+    private static java.util.Map<String,Object> comparisonResponse(String explanation) {
+        return java.util.Map.of(
+                "changes", List.of(java.util.Map.of("item_ref", "synthetic-item",
+                        "explanation", explanation, "evidence_ids", List.of("synthetic-change"))),
+                "benefits", List.of(), "tradeoffs", List.of(), "execution_issues", List.of(),
+                "evidence_ids", List.of("synthetic-change"));
     }
 
     @Test
