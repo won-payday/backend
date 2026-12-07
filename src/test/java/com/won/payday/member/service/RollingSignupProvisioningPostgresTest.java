@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named = "PAYDAY_ROLLING_SIGNUP_INTEGRATION_TEST", matches = "true")
 @Transactional
-class RollingSignupPostgresIntegrationTest {
+class RollingSignupProvisioningPostgresTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired MockSourceReplay replay;
     @Autowired MockMydataPolicy policy;

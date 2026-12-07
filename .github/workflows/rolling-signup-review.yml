@@ -8,7 +8,7 @@ on:
       - 'scripts/project_signup_templates.mjs'
       - 'scripts/rolling_signup_review.test.mjs'
       - 'scripts/prepare_rolling_signup_review.mjs'
-      - 'src/test/java/com/won/payday/member/service/RollingSignupPostgresIntegrationTest.java'
+      - 'src/test/java/com/won/payday/member/service/RollingSignupProvisioningPostgresTest.java'
       - 'src/main/java/**'
       - 'docs/erd/v2.1/**'
       - 'scripts/dev_seed_v21.py'
@@ -140,11 +140,11 @@ jobs:
           set -euo pipefail
           export PAYDAY_ROLLING_CATALOG_FIRST="$RUNNER_TEMP/rolling-first/catalog.json"
           export PAYDAY_ROLLING_CATALOG_SECOND="$RUNNER_TEMP/rolling-second/catalog.json"
-          ./gradlew test --no-daemon --tests '*RollingSignupPostgresIntegrationTest'
+          ./gradlew test --no-daemon --tests '*RollingSignupProvisioningPostgresTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-          files = list(Path('build/test-results/test').glob('TEST-*RollingSignupPostgresIntegrationTest.xml'))
+          files = list(Path('build/test-results/test').glob('TEST-*RollingSignupProvisioningPostgresTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)

@@ -28,6 +28,11 @@ public class SignupCatalog {
     private final boolean enabled;
     private final int maxAccounts;
     private final Map<LocalDate, Catalog> catalogs;
+    private final RollingSignupPack rolling;
+
+    record Selection(Catalog catalog, SignupSqlGuard.RollingMasters rollingMasters) {
+        @Override public String toString() { return "SignupSelection[REDACTED]"; }
+    }
 
     public record Catalog(String version, String date, String sourceAsOf, boolean approved,
                           List<String> master, Map<String, List<String>> plans) {
@@ -51,8 +56,8 @@ public class SignupCatalog {
 
     @org.springframework.beans.factory.annotation.Autowired
     public SignupCatalog(@Value("${app.signup.enabled:false}") boolean enabled,
-                         @Value("${app.signup.max-accounts:0}") int maxAccounts) {
-        this(enabled, maxAccounts, loadProduction());
+                         @Value("${app.signup.max-accounts:0}") int maxAccounts, RollingSignupPack rolling) {
+        this(enabled, maxAccounts, loadProduction(), rolling);
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Catalog catalog) {
@@ -60,7 +65,12 @@ public class SignupCatalog {
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Map<LocalDate, Catalog> catalogs) {
+        this(enabled, maxAccounts, catalogs, RollingSignupPack.disabled());
+    }
+
+    SignupCatalog(boolean enabled, int maxAccounts, Map<LocalDate, Catalog> catalogs, RollingSignupPack rolling) {
         this.enabled = enabled;
+        this.rolling = java.util.Objects.requireNonNull(rolling);
         this.maxAccounts = maxAccounts;
         this.catalogs = Map.copyOf(catalogs);
         this.catalogs.forEach((date, catalog) -> {
@@ -109,7 +119,8 @@ public class SignupCatalog {
     }
 
     void requirePrepared() {
-        if (!enabled || maxAccounts < 1 || catalogs.values().stream().noneMatch(Catalog::approved)) {
+        if (!enabled || maxAccounts < 1 || catalogs.isEmpty()
+                || (catalogs.values().stream().noneMatch(Catalog::approved) && !rolling.prepared())) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
     }
@@ -121,6 +132,15 @@ public class SignupCatalog {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
         return catalog;
+    }
+
+    Selection requireSelection(OffsetDateTime now) {
+        requirePrepared();
+        if (now == null) throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        // 기존 고정 촬영 자료가 승인되어 있으면 우선한다. 원천시각 제한 우회 금지.
+        var fixed = catalogs.get(now.atZoneSameInstant(KST).toLocalDate());
+        if (fixed != null && fixed.approved()) return new Selection(requireApproved(now), null);
+        return rolling.require(now);
     }
 
     int maxAccounts() { return maxAccounts; }
