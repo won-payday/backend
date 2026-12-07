@@ -128,7 +128,7 @@ jobs:
           if psql -X -w -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/conflict.sql" > "$RUNNER_TEMP/conflict.log" 2>&1; then
             echo 'conflicting version unexpectedly accepted'; exit 1
           fi
-          grep -q 'rolling master exact match failed\|null value in column\|violates not-null constraint' "$RUNNER_TEMP/conflict.log"
+          grep -q 'rolling master exact match failed' "$RUNNER_TEMP/conflict.log"
           fingerprint_all > "$RUNNER_TEMP/rolling-after-conflict"
           diff -u "$RUNNER_TEMP/rolling-before" "$RUNNER_TEMP/rolling-after-conflict"
           fingerprint_original > "$RUNNER_TEMP/original-after"

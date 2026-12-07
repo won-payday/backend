@@ -90,7 +90,8 @@ export function compile(sql, seed, approved, prepareRollingMaster=false) {
     throw Error("unsupported seed update");
   }
   const available=new Set(master.map(s=>s.match(/SELECT '([^']+)'/)[1]));
-  const reviewSteps=prepareRollingMaster?[...master]:[];
+  const requireMapping=key=>"DO $guard$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_temp.signup_seed_ids WHERE k="+quote(key)+") THEN RAISE EXCEPTION 'rolling master exact match failed'; END IF; END $guard$;";
+  const reviewSteps=prepareRollingMaster?master.flatMap(s=>[s,requireMapping(s.match(/SELECT '([^']+)'/)[1])]):[];
   const rollingTerms=new Set();
   const benefitCounts=new Map();
   for(const r of rows.filter(r=>r.common)){
@@ -124,7 +125,7 @@ export function compile(sql, seed, approved, prepareRollingMaster=false) {
     const where=r.cols.map((c,i)=>({c,v:r.vals[i]})).filter(x=>x.c!=="created_at").map(x=>x.c+" IS NOT DISTINCT FROM "+x.v).join(" AND ");
     const lookup=mapSql("INSERT INTO payday_seed_ids SELECT "+quote(r.key)+", id FROM public."+r.table+" WHERE "+where+";");
     master.push(lookup);
-    if(prepareRollingMaster)reviewSteps.push(lookup);
+    if(prepareRollingMaster)reviewSteps.push(lookup,requireMapping(r.key));
     available.add(r.key);
   }
   for(const r of rows.filter(r=>!r.common)){
