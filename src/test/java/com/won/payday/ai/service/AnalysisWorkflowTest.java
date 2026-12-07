@@ -960,6 +960,7 @@ class AnalysisWorkflowTest {
         var start=new com.won.payday.ai.dto.AnalysisRunDtos.RunInput(0,input.scope().dataVersion());
         when(store.start(lease.owner(),lease.id(),"key",start)).thenReturn(new AnalysisRunStore.Started(null,lease));
         when(store.work(lease)).thenReturn(work);
+        when(store.renewProviderWork(lease,false)).thenReturn(lease);
         when(store.checkpoint(eq(lease),isNull(),any(AnalysisWorkflow.Draft.class))).thenReturn(lease);
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
         when(prompts.activationAllowed()).thenReturn(true);
