@@ -303,6 +303,29 @@ class DemoDatePostgresIntegrationTest {
         assertEquals("READY",getData(path).get("state"));
         var cards = (List<?>)getData(path+"/candidates").get("candidates");
         assertEquals(3,cards.size());
+        // 12/07 모의 약정: 30만원 정상 자동이체 11회 인정 가정.
+        // 독립 날짜별 Decimal 검산(verify_demo_date_finance.py)에서 확인한 세전 조건부 차액.
+        long expectedBonus = switch(day) {
+            case "2026-12-06" -> 3896L;
+            case "2026-12-07", "2026-12-08" -> 3907L;
+            case "2026-12-09" -> 3903L;
+            case "2026-12-10" -> 3906L;
+            default -> throw new IllegalArgumentException("검증 날짜 미지원");
+        };
+        for (var rawCard:cards) {
+            var savingLines=((List<?>)((Map<?,?>)rawCard).get("lines")).stream()
+                    .map(x->(Map<?,?>)x).filter(x->"SAVING_DEPOSIT".equals(x.get("purpose"))
+                            &&"KEEP".equals(x.get("timing"))).toList();
+            assertEquals(1,savingLines.size());
+            var savingLine=savingLines.getFirst();
+            assertEquals(300000L,amount(savingLine,"amountKrw"));
+            var bonus=((List<?>)savingLine.get("effects")).stream().map(x->(Map<?,?>)x)
+                    .filter(x->"BONUS_INTEREST".equals(x.get("metric"))).toList();
+            assertEquals(1,bonus.size(),"승인된 모의 약정의 11회 조건부 우대 차액");
+            assertEquals(expectedBonus,amount(bonus.getFirst(),"amountKrw"));
+            assertEquals("CONDITIONAL",bonus.getFirst().get("certainty"));
+            assertEquals("PRE_TAX",bonus.getFirst().get("taxBasis"));
+        }
         var card = directInvestment?cards.stream().map(x->(Map<?,?>)x)
                 .filter(x->"DOOJI".equals(x.get("role"))).findFirst().orElseThrow():(Map<?,?>)cards.getFirst();
         String candidateId = (String)card.get("candidateId");
