@@ -42,9 +42,8 @@ public class OpenAiLlmClient implements LlmClient {
                     .call()
                     .chatResponse();
         } catch (RuntimeException exception) {
-            logFailure(exception);
             // 공급자 메시지·본문·스택 및 원인 예외를 API 응답에 전달하지 않는다.
-            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+            throw classifyFailure(exception);
         }
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
         String content = response == null || response.getResult() == null
@@ -75,18 +74,23 @@ public class OpenAiLlmClient implements LlmClient {
         return new LlmResult(content, promptTokens, completionTokens, totalTokens, elapsedMillis,finishReason);
     }
 
-    private void logFailure(RuntimeException exception) {
+    private LlmProviderException classifyFailure(RuntimeException exception) {
         Throwable cause = exception;
         Integer status = null;
+        boolean timedOut = false;
         String causeType = exception.getClass().getSimpleName();
         // 래핑된 SDK 오류도 상태 코드만 추출하고 메시지 및 스택은 기록하지 않는다.
         for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
             causeType = cause.getClass().getSimpleName();
-            if (cause instanceof OpenAIServiceException serviceException) {
+            if (cause instanceof OpenAIServiceException serviceException && status == null) {
                 status = serviceException.statusCode();
             }
+            if (cause instanceof java.net.SocketTimeoutException
+                    || cause instanceof java.net.http.HttpTimeoutException
+                    || cause instanceof java.util.concurrent.TimeoutException) timedOut = true;
         }
         log.warn("AI 모델 호출 실패: type={}, causeType={}, httpStatus={}",
                 exception.getClass().getSimpleName(), causeType, status);
+        return new LlmProviderException(status,timedOut);
     }
 }

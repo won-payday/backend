@@ -164,6 +164,9 @@ class OpenAiLlmClientTest {
         BusinessException error = assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input"));
         assertEquals(ErrorCode.AI_CALL_FAILED.getMessage(), error.getMessage());
         assertNull(error.getCause());
+        var classified=assertInstanceOf(LlmProviderException.class,error);
+        assertEquals(429,classified.httpStatus());
+        assertTrue(classified.retryable());
         assertTrue(output.toString().contains("httpStatus=429"));
         assertFalse(output.toString().contains("synthetic-secret-body"));
     }
@@ -173,9 +176,31 @@ class OpenAiLlmClientTest {
     void logsTimeoutType(CapturedOutput output) {
         when(call.chatResponse()).thenThrow(new RuntimeException("synthetic-private-request",
                 new SocketTimeoutException("synthetic-private-request")));
-        assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input"));
+        var classified=assertInstanceOf(LlmProviderException.class,
+                assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input")));
+        assertNull(classified.httpStatus());
+        assertTrue(classified.retryable());
         assertTrue(output.toString().contains("SocketTimeoutException"));
         assertFalse(output.toString().contains("synthetic-private-request"));
+    }
+
+    @Test
+    @DisplayName("두 호환 공급자의 일시 오류와 영구·미확인 오류를 안전하게 구분한다")
+    void classifiesTransientOnly() {
+        for (int status : new int[]{408,429,500,502,503,504})
+            assertTrue(new LlmProviderException(status,false).retryable());
+        for (int status : new int[]{400,401,403,404,422,501})
+            assertFalse(new LlmProviderException(status,true).retryable());
+        assertFalse(new LlmProviderException(null,false).retryable());
+        assertTrue(new LlmProviderException(null,true).retryable());
+        var unavailable=mock(OpenAIServiceException.class);
+        when(unavailable.statusCode()).thenReturn(503);
+        when(call.chatResponse()).thenThrow(new RuntimeException("synthetic-private",unavailable));
+        var failure=assertInstanceOf(LlmProviderException.class,
+                assertFailure(ErrorCode.AI_CALL_FAILED,()->llm.generate("system","input")));
+        assertEquals(503,failure.httpStatus());
+        assertTrue(failure.retryable());
+        assertNull(failure.getCause());
     }
 
     private ChatResponse responseWith(String content) {

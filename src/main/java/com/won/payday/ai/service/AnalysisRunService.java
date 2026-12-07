@@ -77,10 +77,13 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 var work = store.opinionWork(lease);
                 if (work==null) return;
                 boolean reply = work.entry().challenge()!=null;
-                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request.key(),request.runId(),
-                        request.dataVersion(),request.payload(),request.evidenceIds()));
+                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request,()->{
+                    if (store.opinionWork(lease)==null) throw new LeaseLost();
+                }));
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
+        } catch (LeaseLost obsolete) {
+            // 큐 대기/재시도 중 이전 작업권은 공급자 전송 및 결과 저장 금지.
         } catch (RuntimeException rejected) {
             // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
             store.failOpinion(lease,WORK_FAILED);
@@ -113,8 +116,10 @@ public class AnalysisRunService implements AnalysisRunCommands {
             }
             var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
                 if (store.revisionWork(lease) == null) throw new LeaseLost();
-                // gateway 내부 승인 잠금/요청 검증은 그대로 유지한다.
-                return model.invoke(request.key(), request.runId(), request.dataVersion(), request.payload(), request.evidenceIds());
+                // 큐 대기/재시도 뒤에도 같은 수정 작업권을 재확인한다.
+                return model.invoke(request,()->{
+                    if (store.revisionWork(lease)==null) throw new LeaseLost();
+                });
             });
             store.finishRevision(lease, work.revision(), loaded.syncId(), result);
         } catch (LeaseLost obsolete) {
