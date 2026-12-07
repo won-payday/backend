@@ -8028,6 +8028,15 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MODEL_AUTHORED",
+              "SERVER_MODEL_OFF",
+              "SERVER_MODEL_ERROR"
+            ],
+            "description": "신규 Draft 발언 출처. MODEL_AUTHORED만 AI 발언. 구 세션은 미포함 가능. 서버 안내는 별도 안내로 표시."
           }
         },
         "required": [
@@ -8955,6 +8964,56 @@
               }
             ],
             "description": "검증된 현재 수정 미리보기 ID; Java 검산·현재 세션/작업권 검증 성공 시 발급하며 선택적 모델 비교 비활성/예상된 모델 응답 실패는 발급 차단 조건이 아니다. 검산 차단 시 null."
+          },
+          "aiExplanation": {
+            "description": "선택적 검토 통과 AI 비교 원문. 모델 OFF/예상 실패/검산 차단 또는 구 세션은 null/미포함. 기존 changes, benefits, tradeoffs는 서버의 중립 증감/안내로 유지.",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "lineId": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lineId",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "benefits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "tradeoffs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "changes",
+                  "benefits",
+                  "tradeoffs"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [

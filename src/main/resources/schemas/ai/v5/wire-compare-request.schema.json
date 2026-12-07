@@ -115,6 +115,22 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "comparison_facts": {
+              "type": "object",
+              "properties": {
+                "original": {
+                  "$ref": "internal/candidate-explanation-facts.schema.json"
+                },
+                "edited": {
+                  "$ref": "internal/candidate-explanation-facts.schema.json"
+                }
+              },
+              "required": [
+                "original",
+                "edited"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

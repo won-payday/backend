@@ -237,7 +237,7 @@ class AnalysisWorkflow {
             cards.set(index,explainedCard);
             history.add(frozen);
             speeches.add(row("messageId", frozen.get("speech_id"), "seq", frozen.get("turn_no"), "role", speaker,
-                    "stage", "OPENING", "message", frozen.get("text"),
+                    "stage", "OPENING", "message", frozen.get("text"), "source", "MODEL_AUTHORED",
                     "replyToMessageIds", List.of(), "candidateId", card.get("candidateId"), "evidenceSummaries", List.of()));
             // 같은 작업권 체크포인트에 검산된 모델 설명과 해당 첫 발표를 함께 저장한다.
             progress.update(d -> d.withMeeting(List.copyOf(validated), List.copyOf(history), List.copyOf(speeches)));

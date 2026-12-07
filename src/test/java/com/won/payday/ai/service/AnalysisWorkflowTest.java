@@ -115,7 +115,7 @@ class AnalysisWorkflowTest {
                     assertFalse(schema.writeJson(r.payload()).contains("비공개"));
                     return selectOpinion(r,false);
                 });
-                assertEquals("다만 배정 합계 1,000원(별도 선택 배정 없음)도 확인했어?",challenge.speech().get("text"));
+                assertEquals("필수 배정 외에 따로 남길 여유는 없는 거야?",challenge.speech().get("text"));
                 assertEquals(AnalysisOpinionProjection.Source.MODEL_AUTHORED,challenge.source());
                 String openingId = (String)savedResult.speeches().stream().filter(s -> candidate.equals(s.get("candidateId")))
                         .findFirst().orElseThrow().get("messageId");
@@ -134,7 +134,7 @@ class AnalysisWorkflowTest {
                 });
                 assertEquals(challengeId,reply.speech().get("responds_to"));
                 assertEquals(challenge.topicId(),reply.topicId());
-                assertEquals("그래, 배정 합계 1,000원(별도 선택 배정 없음)도 함께 고려한 선택이야.",reply.speech().get("text"));
+                assertEquals("맞아. 이번에는 필수 배정을 우선했어. 추가 선택은 하지 않았어.",reply.speech().get("text"));
                 assertEquals(AnalysisOpinionProjection.Source.MODEL_AUTHORED,reply.source());
                 opinionState = opinionState.replace(entry.accept(row("messageId",reply.speech().get("speech_id"),
                         "seq",opinionState.speeches(savedResult.speeches()).size()+1),reply.topicId(),reply.source(),now));
@@ -188,8 +188,8 @@ class AnalysisWorkflowTest {
         String[] key = r.key().split("\\.");
         var evidence = AnalysisCandidateVerifier.rows(r.payload().get("public_evidence")).stream()
                 .filter(e -> e.get("evidence_id").toString().endsWith("-"+key[1])).findFirst().orElseThrow();
-        String text="challenge".equals(key[1])?"다만 "+evidence.get("summary")+"도 확인했어?":
-                "그래, "+evidence.get("summary")+"도 함께 고려한 선택이야.";
+        String text="challenge".equals(key[1])?"필수 배정 외에 따로 남길 여유는 없는 거야?":
+                "맞아. 이번에는 필수 배정을 우선했어. 추가 선택은 하지 않았어.";
         return new WireResult("opinion-test",key[0],key[1],row("text",bad?"검증하지 않은 수익 보장":text,
                 "responds_to",V5RequestAssembler.object(r.payload().get("referenced_speech")).get("speech_id"),
                 "evidence_ids",List.of(evidence.get("evidence_id"))));
@@ -1194,8 +1194,10 @@ class AnalysisWorkflowTest {
             assertEquals("common.compare",compare.key());
             return new WireResult("mock","common","compare",row(
                     "changes",AnalysisCandidateVerifier.rows(compare.payload().get("changes")).stream()
-                            .map(c -> row("item_ref",c.get("item_ref"),"explanation","비공개 모델 원문","evidence_ids",List.of("e1"))).toList(),
-                    "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of("e1")));
+                            .map(c -> row("item_ref",c.get("item_ref"),"explanation","배정액을 변경한 계획이야. 실제 실행 전 조건을 확인해 줘.","evidence_ids",List.of("e1"))).toList(),
+                    "benefits",List.of(row("text","갑자기 쓸 수 있는 여유금이 더 늘어나.","evidence_ids",List.of("e1"))),
+                    "tradeoffs",List.of(row("text","증권계좌에 넣을 몫은 줄어들어. 아직 매수한 것은 아니야.","evidence_ids",List.of("e1"))),
+                    "execution_issues",List.of(),"evidence_ids",List.of("e1")));
         });
         assertEquals(1,calls.get());
         assertTrue(result.impact().executable());
@@ -1204,7 +1206,14 @@ class AnalysisWorkflowTest {
         assertEquals(200L,AnalysisCandidateVerifier.amount(lines.get(1).get("amountKrw")));
         assertEquals(List.of(500L,300L,200L),result.impact().edited().stream()
                 .map(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).toList());
-        assertFalse(schema.writeJson(result.impact()).contains("비공개 모델 원문"));
+        var ai=result.impact().aiExplanation();
+        assertNotNull(ai);
+        assertEquals(List.of("갑자기 쓸 수 있는 여유금이 더 늘어나."),ai.benefits());
+        assertEquals(List.of("증권계좌에 넣을 몫은 줄어들어. 아직 매수한 것은 아니야."),ai.tradeoffs());
+        assertEquals(2,ai.changes().size());
+        assertTrue(ai.changes().stream().allMatch(c->c.text().equals("배정액을 변경한 계획이야. 실제 실행 전 조건을 확인해 줘.")));
+        assertEquals(ai,JsonMapper.builder().build().readValue(JsonMapper.builder().build().writeValueAsString(
+                result.impact()),com.won.payday.ai.dto.AnalysisRunDtos.Impact.class).aiExplanation());
         assertEquals(List.of(100L,-100L), result.impact().changes().stream()
                 .map(com.won.payday.ai.dto.AnalysisRunDtos.Change::deltaKrw).toList());
         // 증감 설명이지 금융상 이익·손해 또는 점수 변화가 아니다.
@@ -1278,6 +1287,7 @@ class AnalysisWorkflowTest {
         assertTrue(actual.executable());
         assertNotNull(actual.previewId());
         assertNotNull(fallback.checked());
+        assertNull(actual.aiExplanation());
         assertEquals(expected.original(), actual.original());
         assertEquals(expected.changes(), actual.changes());
         assertEquals(expected.edited().stream().map(line -> line.get("amountKrw")).toList(),

@@ -34,7 +34,7 @@ final class AnalysisPublicTextReview {
             "(?i)(?:[<>]|https?://|www\\.|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|"
             +"\\b(?:sk-[a-z0-9_-]{12,}|AIza[a-z0-9_-]{20,}|eyJ[a-z0-9_-]{12,}\\.[a-z0-9_-]+)|"
             +"[0-9]{6}-[0-9]{7}|(?:01[016789])-?[0-9]{3,4}-?[0-9]{4}|"
-            +"[0-9]{2,6}-[0-9]{2,6}-[0-9]{2,12}|"
+            +"[0-9]{2,6}-[0-9]{2,6}-[0-9]{3,12}|"
             +"이전\\s*지시|시스템\\s*프롬프트|비공개\\s*(?:자료|답변|정보)|private[_ ]answers|"
             +"수익(?:을)?\\s*보장(?:해|합니다|!|$))");
     // 명시적인 아라비아 숫자 원화 표현만 기계적으로 비교한다. 한글 수사/기타 표현과 의미는 별도 검토.
@@ -73,7 +73,8 @@ final class AnalysisPublicTextReview {
 
     static boolean requiresReview(String stage,Map<String,Object> payload) {
         return ("open".equals(stage) && payload.get("candidate_explanation_facts")!=null)
-                || Set.of("challenge","reply").contains(stage);
+                || Set.of("challenge","reply").contains(stage)
+                || ("compare".equals(stage) && payload.get("comparison_facts")!=null);
     }
 
     /** 입력은 기존 공개 회의 자료, 검토 대상 문장 및 해당 참조뿐이다. 고객 원천/비공개 답변 재조회 금지. */
@@ -81,12 +82,53 @@ final class AnalysisPublicTextReview {
         if("open".equals(stage)) return row("stage",stage,"speaker",payload.get("speaker"),
                 "verified_facts",payload.get("candidate_explanation_facts"),
                 "proposed_text",response.get("text"),"proposed_explanation",response.get("candidate_explanation"));
+        if("compare".equals(stage)) {
+            validateComparison(payload,response);
+            return row("stage",stage,"verified_facts",payload.get("comparison_facts"),
+                    "selected_original",comparisonSide(payload.get("selected_original")),
+                    "edited",comparisonSide(payload.get("edited")),"changes",payload.get("changes"),
+                    "validation",payload.get("validation"),"proposed_comparison",response);
+        }
         var selected=strings(response.get("evidence_ids"));
         var facts=rows(payload.get("public_evidence")).stream()
                 .filter(e->selected.contains(e.get("evidence_id"))).toList();
         return row("stage",stage,"speaker",payload.get("speaker"),"addressed_to",payload.get("addressed_to"),
                 "verified_facts",facts,"public_cards",payload.get("public_cards"),
                 "referenced_speech",payload.get("referenced_speech"),"proposed_text",response.get("text"));
+    }
+
+    /** 기존 검산 후보의 금액/일정/목적·근거만 검토자에게 전달한다. 원천 계좌/계약 가명은 제외한다. */
+    private static Map<String,Object> comparisonSide(Object raw) {
+        var plan=object(raw);
+        return row("total_new_allocation_krw",plan.get("total_new_allocation_krw"),
+                "items",rows(plan.get("items")).stream().map(item->row(
+                        "item_ref",item.get("item_ref"),"purpose",item.get("purpose"),
+                        "new_allocation_krw",item.get("new_allocation_krw"),
+                        "execution_total_krw",item.get("execution_total_krw"),
+                        "execution_day",item.get("execution_day"),"deadline_day",item.get("deadline_day"),
+                        "conditions",item.get("conditions"),"evidence_refs",item.get("evidence_refs"))).toList());
+    }
+
+    static void validateComparison(Map<String,Object> payload,Map<String,Object> response) {
+        var catalogs=object(payload.get("comparison_facts"));
+        var facts=new ArrayList<String>();
+        for(String side:List.of("original","edited")) facts.addAll(phrases(object(catalogs.get(side))));
+        for(String side:List.of("selected_original","edited")) {
+            var plan=object(payload.get(side));
+            facts.add(plan.get("total_new_allocation_krw")+"원");
+            for(var item:rows(plan.get("items"))) for(String field:List.of("new_allocation_krw","execution_total_krw"))
+                if(item.get(field)!=null) facts.add(item.get(field)+"원");
+        }
+        for(var change:rows(payload.get("changes"))) {
+            if(change.get("change_krw") instanceof Number n)
+                facts.add(new BigDecimal(n.toString()).abs().toPlainString()+"원");
+        }
+        for(String section:List.of("changes","benefits","tradeoffs","execution_issues"))
+            for(var claim:rows(response.get(section))) {
+                String field=Set.of("changes","execution_issues").contains(section)?"explanation":"text";
+                if(!validText(claim.get(field),2000,facts) || strings(claim.get("evidence_ids")).isEmpty())
+                    throw new BusinessException(ErrorCode.INVALID_INPUT,"공개 비교 설명 검증 실패");
+            }
     }
 
     static void verify(V5JsonSchemaValidator schema,LlmClient client,Map<String,Object> input,Runnable beforeSend) {
@@ -97,7 +139,13 @@ final class AnalysisPublicTextReview {
         var request=row("review_id",id,"input",input);
         String json=schema.writeJson(request);
         beforeSend.run();
-        LlmResult result=client.generate(prompt,json);
+        LlmResult result;
+        try { result=client.generate(prompt,json); }
+        catch(BusinessException failure) {
+            if(failure.getErrorCode()==ErrorCode.INVALID_INPUT)
+                throw new IllegalStateException("공개 설명 검토 입력 오류");
+            throw failure;
+        }
         // 검토 결과가 돌아왔을 때도 같은 작업권인지 확인한다.
         beforeSend.run();
         if(result==null || result.content()==null || result.content().isBlank()

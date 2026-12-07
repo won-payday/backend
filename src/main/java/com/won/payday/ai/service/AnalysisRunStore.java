@@ -384,7 +384,7 @@ public class AnalysisRunStore {
         String speakerCandidate = (String)result.candidates().stream().filter(c -> role.equals(c.get("role")))
                 .findFirst().orElseThrow().get("candidateId");
         Map<String,Object> speech = V5ReservationProjection.row("messageId",messageId,"seq",seq,"role",role,
-                "stage",stage.toUpperCase(java.util.Locale.ROOT),"message",message,"replyToMessageIds",List.of(reference),
+                "stage",stage.toUpperCase(java.util.Locale.ROOT),"message",message,"source",proposed.source().name(),"replyToMessageIds",List.of(reference),
                 "candidateId",speakerCandidate,"evidenceSummaries",List.of(proposed.summary()));
         touch(session,time);
         var next = entry.accept(speech,proposed.topicId(),proposed.source(),earlier(time.plus(workTtl),session.getExpiresAt()));
