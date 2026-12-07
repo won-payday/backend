@@ -12,7 +12,28 @@ import java.util.*;
 final class LiveAiReport implements AutoCloseable {
     private static final String APPROVAL="PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER";
     private final Path directory;
-    private final boolean followup;
+    private final Scope scope;
+    enum Scope {
+        READY,FULL,ORIGINAL_EXECUTION,COMPARE_FIXTURE;
+        boolean followup() { return this!=READY; }
+        boolean validLimit(int limit) {
+            return switch(this) {
+                case READY,ORIGINAL_EXECUTION -> limit>=7&&limit<=40;
+                case FULL -> limit>=20&&limit<=40;
+                case COMPARE_FIXTURE -> limit==2;
+            };
+        }
+        static Scope from(Map<String,String> env) {
+            boolean followup="true".equals(env.get("PAYDAY_LIVE_AI_REPORT_FOLLOWUP"));
+            String explicit=env.get("PAYDAY_LIVE_AI_REPORT_SCOPE");
+            if (explicit==null) return followup?FULL:READY;
+            final Scope selected;
+            try { selected=valueOf(explicit); }
+            catch(IllegalArgumentException invalid) { throw new IllegalStateException("지원하지 않는 검증 범위"); }
+            if (!followup||selected==READY) throw new IllegalStateException("명시 범위에는 후속 승인 필요");
+            return selected;
+        }
+    }
     private final boolean execute;
     private static final String FOLLOWUP_APPROVAL="PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER";
     private static final String EXECUTE_APPROVAL="PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER";
@@ -26,12 +47,13 @@ final class LiveAiReport implements AutoCloseable {
         final Map<String,String> parts=new LinkedHashMap<>();
         Entry(String title) { this.title=title; }
     }
-    private LiveAiReport(Path directory,boolean followup,boolean execute) {
-        this.directory=directory; this.followup=followup; this.execute=execute;
+    private LiveAiReport(Path directory,Scope scope,boolean execute) {
+        this.directory=directory; this.scope=scope; this.execute=execute;
     }
-    static LiveAiReport disabled() { return new LiveAiReport(null,false,false); }
+    static LiveAiReport disabled() { return new LiveAiReport(null,Scope.READY,false); }
     boolean enabled() { return directory!=null; }
-    boolean followup() { return followup; }
+    Scope scope() { return scope; }
+    boolean followup() { return scope.followup(); }
     boolean execute() { return execute; }
     // 사전 DB 검사와 승인 판정이 동일한 의도 판별 규칙을 사용한다.
     static boolean executionRequested(Map<String,String> env) {
@@ -45,16 +67,21 @@ final class LiveAiReport implements AutoCloseable {
     static LiveAiReport openAt(Path root,Map<String,String> env,String provider,String model,String day,String clock,
                                String answer,String memo,String source,int limit) throws IOException {
         String approval=env.get(APPROVAL);
-        boolean full="true".equals(env.get("PAYDAY_LIVE_AI_REPORT_FOLLOWUP"));
+        Scope scope=Scope.from(env);
+        boolean full=scope.followup();
         boolean execute=executionRequested(env);
+        if (scope==Scope.COMPARE_FIXTURE && execute)
+            throw new IllegalStateException("합성 변경 비교 범위는 커밋 금지");
         if (!full && (env.containsKey(FOLLOWUP_APPROVAL)||execute))
             throw new IllegalStateException("후속 실행 플래그 및 승인 범위 불일치");
         if (approval==null && !full) return disabled();
         LiveProviderSettings.requireLocal(env);
         if (!provider.equals(approval)||!provider.equals(env.get("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER")))
             throw new IllegalStateException("공급자별 프로젝트 전송 및 로컬 원문 보관 승인 필요");
-        if (full && (!provider.equals(env.get(FOLLOWUP_APPROVAL))||limit<20))
-            throw new IllegalStateException("후속 호출 공급자별 별도 승인 및 기본 20회 이상 상한 필요");
+        if (!scope.validLimit(limit))
+            throw new IllegalStateException("검증 범위별 명시 호출 상한 불일치");
+        if (full && !provider.equals(env.get(FOLLOWUP_APPROVAL)))
+            throw new IllegalStateException("후속 호출 공급자별 별도 승인 필요");
         if (execute && (!provider.equals(env.get(EXECUTE_APPROVAL))
                 || !"payday_seed_review:DISPOSABLE".equals(env.get(DISPOSABLE_CONFIRM))
                 || !"ACTUAL_DAY".equals(clock)))
@@ -67,17 +94,23 @@ final class LiveAiReport implements AutoCloseable {
         boolean posix=Files.getFileStore(root).supportsFileAttributeView("posix");
         var dir=posix?Files.createTempDirectory(root,"p01-",PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
                 :Files.createTempDirectory(root,"p01-");
-        var report=new LiveAiReport(dir,full,execute);
+        var report=new LiveAiReport(dir,scope,execute);
         for(String name:List.of("OPENAI_API_KEY","GEMINI_API_KEY","PAYDAY_JPA_TEST_DB_PASSWORD")) report.secret(env.get(name));
         report.metadata.put("Git SHA (실행자 지정)",sha);
         report.metadata.put("공급자 / 모델",provider+" / "+model);
-        report.metadata.put("합성 고객","P01");
-        report.metadata.put("기준일 / 재현 모드",day+" / "+clock);
-        report.metadata.put("원천 기준시각",source);
-        report.metadata.put("질문 선택 / 메모",answer+" / "+memo);
+        report.metadata.put("검증 범위",scope.name());
+        report.metadata.put("합성 고객",scope==Scope.COMPARE_FIXTURE?"독립 1,000원 합성 수정 fixture (P01 아님)":"P01");
+        report.metadata.put("기준일 / 재현 모드",scope==Scope.COMPARE_FIXTURE?"2026-12-03 / 합성 계산 fixture; DB는 격리 확인용":day+" / "+clock);
+        report.metadata.put("원천 기준시각",scope==Scope.COMPARE_FIXTURE?"2026-12-03T09:00:00+09:00 (합성 fixture)":source);
+        report.metadata.put("질문 선택 / 메모",scope==Scope.COMPARE_FIXTURE?"범위 밖":answer+" / "+memo);
         report.metadata.put("최대 공급자 호출",Integer.toString(limit));
-        report.metadata.put("후속 절차",full?"의견 6조합·실제 변경 비교·적용·승인·실행 전 확인":"READY까지");
-        report.metadata.put("DB 모드",execute?"당일 일회용 DB 커밋형 — 증권 입금 1건":"기본 롤백");
+        report.metadata.put("후속 절차",switch(scope) {
+            case READY -> "READY까지";
+            case FULL -> "의견 6조합·실제 변경 비교·적용·승인·실행 전 확인";
+            case ORIGINAL_EXECUTION -> "실제 후보 READY·원안 적용·승인·실행 전 확인; 의견/변경 비교 제외";
+            case COMPARE_FIXTURE -> "합성 원안 Java 실제 변경 검산 및 common.compare만 실제 모델 호출; P01/REST/실행 제외";
+        });
+        report.metadata.put("DB 모드",scope==Scope.COMPARE_FIXTURE?"격리 검사만; 금융/세션 DB 쓰기 없음":execute?"당일 일회용 DB 커밋형 — 증권 입금 1건":"기본 롤백");
         return report;
     }
     synchronized void secret(String value) {

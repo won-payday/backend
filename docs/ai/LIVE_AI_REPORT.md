@@ -10,6 +10,13 @@
 - 각 실제 LlmClient 전송 시도의 System/User/반환 원문 및 공급자 반환 토큰/종료/시간을 별도 카드로 기록한다(재전송도 별도 카드이나 재시도 원인/순번 표지는 없음). 공급자 반환 카드는 wire 검증 전 결과이며 개별 카드가 wire 검증 성공을 뜻하지 않는다. 실제 wire 통과는 별도 단계 기록과 대조한다. 개별 거절 사유·재시도 여부의 정확한 대응은 HTML만으로 확인할 수 없고 테스트의 안전한 Gateway 오류/검증 로그를 별도 확인한다. 예외 호출은 고정 업무 오류 enum(예: AI_CALL_FAILED, AI_EMPTY_RESPONSE) 또는 고정 TEST_ERROR/UNEXPECTED_RUNTIME 분류만 남기고 공급자 반환 시간·토큰·종료 정보는 UNKNOWN이다. 공급자 HTTP 상세·메시지·스택은 기록하지 않는다. Java 검산과 실제 모델 결과는 분리. 의견은 내부 출처 MODEL_SELECTED와 서버 대체를 구분한다. 비교는 현행 계약의 실제 호출 및 서버 대체 안내를 검사하며 모델 원문 공개/채택을 주장하지 않는다. 정상 COMPLETED 의견은 각 모델 수락 PASS/FAIL 및 6조합 종합을 기록한다. 의견 작업 자체가 COMPLETED에 도달하지 못하면 FAIL 카드를 남기고 구조 검증을 즉시 중단한다. 다른 필수 assertion이나 작업 예외에서도 부분 보고서만 남을 수 있으며 이후 미실행 단계를 PASS로 간주하지 않는다. 서버 대체·호출 부족이나 실제 비교/실행 전 확인 NOT_RUN은 전체 실모델 성공으로 인정하지 않는다. 구조 검증을 통과한 범위에서 가능한 원안/수정안 롤백 검증을 마친 후 종합 JUnit 실패로 기록하며, 어떤 누락·실패도 일회용 DB 커밋으로 진행하지 않는다.
 - **당일 커밋형 모의 실행**: 별도 승인된 새 일회용 로컬 review DB(보고서 생성 전에 합성 계정 5개 외 전체 계정 추가 여부 검사)에서만 API-29 확인→API-22 접수→API-23 결과→같은 요청 재전송→은행 잔액 감소/증권 예수금 증가 및 거래 1회·연결·매수 없음·대시보드/캘린더/이력 재조회(이번 실행의 mock_transaction_id로 달력 entryId를 식별하여 정확히 한 건 검증). 선택된 증권 입금 1건만 실행한다. 다른 금융 항목 전체의 모의 실행, 실제 금융거래, FE/DEV, 비동기 분석 경합 검증은 범위 밖이다. REQUIRES_NEW 실행 직전 TestTransaction을 종료/커밋하므로 계정·계획·증빙이 DB에 남는다. 실패하더라도 자동 초기화하지 않으며 다음 실행 전 새 승인된 초기 archive를 별도 일회용 DB에 준비한다. 과거 재현에서는 커밋 금지.
 
+## 독립 집중 검증 범위 (선택)
+
+기본 READY 및 기존 FULL(후속 전체)은 변경하지 않는다. FULL에서 적격 두 행이 없으면 여전히 실제 변경 NOT_RUN 및 전체 실패/커밋 금지다. API-20은 기존 행만 편집하므로 실제 후보에 없는 추가 현금 행을 추가할 수 없다. 이 제약을 운영에서 완화하거나 AI 생성 원안을 조작하지 않는다.
+
+- **ORIGINAL_EXECUTION**: 실제 P01 READY 이후 당일 NOW 증권 입금이 있는 실제 VALID CANDIDATE 원안을 우선 선택하고 적용·승인·KEEP 차단·NOW 실행 전 확인·조회 검증. 의견과 수정 비교는 명시적 범위 밖(NOT_RUN)이며 이전 실행 결과를 합산하여 PASS 처리하지 않는다. 당일 별도 커밋 승인과 신규 일회용 DB 조건, 실제 증권 입금 항목·검산·모든 해당 범위 검증 성공 시에만 API-22/23 커밋 실행한다. 적격 입금 부재, 모델 READY 실패, 적용/승인/실행 확인 실패는 여전히 FAIL/커밋 차단. 이 모드의 PASS는 전체 후속/변경 비교 PASS가 아니다. 7~40회 중 승인된 한도(예시 15회).
+- **COMPARE_FIXTURE**: 기존 AnalysisWorkflowTest.revisionRevalidatesWholeAllocationAndKeepsOriginal 독립 합성 1,000원 fixture를 공유한다. 생활비 500원 유지, 추가 현금 200→300원, 증권 입금 300→200원, 두 행 ±100원, 총액 1,000원 불변을 Java 검산하고 실제 common.compare 호출과 서버 대체 여부를 확인한다. 실제 P01 AI 후보를 만들어 넣지 않으며 DB의 금융/세션 쓰기, P01 조회/분석·의견·REST 적용/승인/실행을 하지 않는다. 기존 초기 로컬 review DB 격리 검사는 유지한다. 공급자별 프로젝트 전송/원문 보관/후속 승인 필요, 호출 상한 정확히 2(최초+기존 재시도), 커밋 옵션이 있으면 보고서 생성 전에 거절. 실제 모델 수락이 없으면 FAIL. 이 결과는 합성 변경 비교 경계 검증이며 P01 실제 후보의 변경 비교는 여전히 NOT_RUN일 수 있다.
+
 ## 실행 (Windows PowerShell)
 
 [검증 런북](VERIFICATION_RUNBOOK.md)의 기존 승인, 합성 P01~P05 초기 review DB와 날짜, 등록표·키·비용 및 보안 절차를 먼저 충족한다. 프로젝트 외부 전송·원문 보관·후속 모델 호출·DB 커밋은 각각 승인 대상이다. 공급자를 바꾸면 승인 재사용 금지. Git 작업 트리가 깨끗한지 확인한다.
@@ -29,7 +36,7 @@ $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
 $env:PAYDAY_LIVE_AI_MAX_CALLS="20"
 # 이전 실행 옵션이 남아 있어도 기본 실행은 READY까지만.
-Remove-Item Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
+Remove-Item Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
 # GEMINI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 기존 승인된 비밀 주입 경로 사용
 ```
 
@@ -44,9 +51,27 @@ $env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER="GEMINI"
 $env:PAYDAY_LIVE_AI_MAX_CALLS="30"
 ```
 
+### 선택: 집중 범위 (후속 승인 필수, 서로 독립 실행)
+
+기본 설정 및 별도 후속 공급자 승인 설정 후 다음 중 하나만 선택한다. FULL은 scope 환경변수를 지운 기본 후속 실행이다.
+
+```powershell
+# 원안 적용/승인/입금 검증만 (기본 롤백)
+$env:PAYDAY_LIVE_AI_REPORT_SCOPE="ORIGINAL_EXECUTION"
+$env:PAYDAY_LIVE_AI_MAX_CALLS="15"
+```
+
+또는 기존 11/25 초기 로컬 review DB 그대로 합성 변경 비교만 별도 검증한다.
+
+```powershell
+$env:PAYDAY_LIVE_AI_REPORT_SCOPE="COMPARE_FIXTURE"
+$env:PAYDAY_LIVE_AI_MAX_CALLS="2"
+Remove-Item Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
+```
+
 ### 선택: 당일 실제 모의 증권 입금까지 (커밋형)
 
-후속 설정까지 충족한 뒤 **별도 팀 승인, 개인 전용 일회용 초기 DB(payday_seed_review), 실제 날짜 12/06~12/10 KST 06:00 이후**를 확인한 경우만 실행한다. 접속 대상은 localhost/127.0.0.1의 허용된 포트만이며 sentinel 5계정·빈 계획/세션/승인/실행/확인값을 검사한다. 공유 DEV/PRD 또는 기존 개인 데이터가 있는 DB 금지. 아래 날짜 예시는 실제 12/08에만 유효하다.
+FULL 또는 ORIGINAL_EXECUTION 후속 설정까지 충족한 뒤(COMPARE_FIXTURE는 금지) **별도 팀 승인, 개인 전용 일회용 초기 DB(payday_seed_review), 실제 날짜 12/06~12/10 KST 06:00 이후**를 확인한 경우만 실행한다. 접속 대상은 localhost/127.0.0.1의 허용된 포트만이며 sentinel 5계정·빈 계획/세션/승인/실행/확인값을 검사한다. 공유 DEV/PRD 또는 기존 개인 데이터가 있는 DB 금지. 아래 날짜 예시는 실제 12/08에만 유효하다.
 
 ```powershell
 $env:DEMO_DATE="2026-12-08"
@@ -63,7 +88,7 @@ try {
     .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
     if ($LASTEXITCODE -ne 0) { Write-Warning "테스트 실패: 이번 실행 부분 보고서와 JUnit 확인" }
 } finally {
-    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_SHA,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
+    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_SHA,Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
 }
 $new = @(Get-ChildItem $reportRoot -Directory -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -notin $before -and (Test-Path (Join-Path $_.FullName 'report.html')) })

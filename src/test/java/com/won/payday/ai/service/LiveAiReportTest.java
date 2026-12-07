@@ -69,6 +69,44 @@ class LiveAiReportTest {
         try(var files=Files.list(temp.resolve("reports"))) { assertEquals(directories,files.count()); }
     }
 
+    @Test void focusedScopesRequireApprovalAndNeverCommitFixture() throws Exception {
+        var env=approved();
+        env.put("PAYDAY_LIVE_AI_REPORT_SCOPE","ORIGINAL_EXECUTION");
+        assertThrows(IllegalStateException.class,()->open(env));
+        env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP","true");
+        assertThrows(IllegalStateException.class,()->open(env));
+        env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER","GEMINI");
+        try(var original=LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-11-25",
+                "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",15)) {
+            assertEquals(LiveAiReport.Scope.ORIGINAL_EXECUTION,original.scope());
+            assertFalse(original.execute());
+        }
+        env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","GEMINI");
+        env.put("PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM","payday_seed_review:DISPOSABLE");
+        assertThrows(IllegalStateException.class,()->open(env));
+        try(var original=openActual(env)) {
+            assertEquals(LiveAiReport.Scope.ORIGINAL_EXECUTION,original.scope());
+            assertTrue(original.execute());
+        }
+        env.put("PAYDAY_LIVE_AI_REPORT_SCOPE","COMPARE_FIXTURE");
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-12-08","ACTUAL_DAY","AVERAGE","BASELINE","synthetic",2));
+        env.remove("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER");
+        env.remove("PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM");
+        assertThrows(IllegalStateException.class,()->open(env)); // fixture 상한은 정확히 2
+        Path file;
+        try(var fixture=LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-11-25",
+                "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",2)) {
+            assertEquals(LiveAiReport.Scope.COMPARE_FIXTURE,fixture.scope());
+            assertFalse(fixture.execute()); file=fixture.file();
+        }
+        assertTrue(Files.readString(file).contains("P01 아님"));
+        env.put("PAYDAY_LIVE_AI_REPORT_SCOPE","TYPO");
+        assertThrows(IllegalStateException.class,()->open(env));
+        env.remove("PAYDAY_LIVE_AI_REPORT_SCOPE");
+        try(var full=open(env)) { assertEquals(LiveAiReport.Scope.FULL,full.scope()); }
+    }
+
     @Test void changedSelectionConservesPrincipalAndNeverInventsLines() {
         var cash=Map.of("lineId","cash","purpose","EXTRA_CASH_RESERVE","amountKrw",200_000L);
         var deposit=Map.of("lineId","sec","purpose","SECURITIES_DEPOSIT","timing","NOW","executionDate","2026-12-08","amountKrw",300_000L);
