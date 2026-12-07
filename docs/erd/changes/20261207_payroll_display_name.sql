@@ -2,15 +2,15 @@
 \set ON_ERROR_STOP on
 \if :{?expected_db}
 \else
-  \quit 3
+  DO $ BEGIN RAISE EXCEPTION 'Missing or mismatched approved database identity'; END $;
 \endif
 \if :{?expected_db_oid}
 \else
-  \quit 3
+  DO $ BEGIN RAISE EXCEPTION 'Missing or mismatched approved database identity'; END $;
 \endif
 \if :{?expected_system_identifier}
 \else
-  \quit 3
+  DO $ BEGIN RAISE EXCEPTION 'Missing or mismatched approved database identity'; END $;
 \endif
 SELECT current_database() = :'expected_db'
   AND (SELECT oid::text FROM pg_database WHERE datname=current_database()) = :'expected_db_oid'
@@ -18,7 +18,7 @@ SELECT current_database() = :'expected_db'
   AND NOT pg_is_in_recovery() AS target_ok \gset
 \if :target_ok
 \else
-  \quit 3
+  DO $ BEGIN RAISE EXCEPTION 'Missing or mismatched approved database identity'; END $;
 \endif
 BEGIN;
 SET LOCAL lock_timeout='5s';

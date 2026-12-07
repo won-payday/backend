@@ -200,6 +200,16 @@ jobs:
           if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=wrong_db -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"; then
             echo 'Wrong target unexpectedly accepted'; exit 1
           fi
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -f "$ddl"; then
+            echo 'Missing identity unexpectedly accepted'; exit 1
+          fi
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid=0 -v expected_system_identifier="$sys_id" -f "$ddl"; then
+            echo 'Wrong database OID unexpectedly accepted'; exit 1
+          fi
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier=0 -f "$ddl"; then
+            echo 'Wrong system identity unexpectedly accepted'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payday_setting' AND column_name='company_display_name'")" = 0
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
           python3 scripts/dev_seed_v21.py --mode review --action inspect
