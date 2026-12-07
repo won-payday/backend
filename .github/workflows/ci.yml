@@ -29,5 +29,8 @@ jobs:
       - name: Gradle 설정 (캐시 포함)
         uses: gradle/actions/setup-gradle@v4
 
+      - name: PWA 최초 설정 자동화 검증
+        run: python3 -m unittest discover -s scripts -p 'test_init_push_config.py'
+
       - name: 빌드·테스트
         run: ./gradlew build --no-daemon
