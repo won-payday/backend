@@ -210,6 +210,31 @@ class ScheduledSavingsAllocationTest {
     }
 
     @Test
+    @DisplayName("최소 인정액 미확인 null과 명시적 0을 구분하고 다른 우대 조건은 유지한다")
+    void unknownRecognitionMinimumNeverProducesBonus() throws Exception {
+        var unknown=scheduledEffects(DUE,500000L,null,true,null);
+        assertEquals(List.of("GENERAL_INTEREST"),unknown.stream().map(e->e.get("metric")).toList());
+        assertEquals(595L,AnalysisCandidateVerifier.amount(unknown.getFirst().get("amount_krw")));
+        var taxed=scheduledEffects(DUE,500000L,null,true,new java.math.BigDecimal("0.154"));
+        assertEquals(List.of("GENERAL_INTEREST","OTHER"),taxed.stream().map(e->e.get("metric")).toList());
+        assertEquals(503L,AnalysisCandidateVerifier.amount(taxed.getLast().get("amount_krw")));
+
+        // 0은 실제로 근거가 확인되어 명시된 경우를 가정한 합성 경계이며, 현재 Seed의 null을 변경하지 않는다.
+        var noMinimum=scheduledEffects(DUE,500000L,0L,true,null);
+        assertEquals(List.of("GENERAL_INTEREST","BONUS_INTEREST"),noMinimum.stream().map(e->e.get("metric")).toList());
+        assertEquals(((Number)independentCase("expected-results.json","S13","expected").get("bonusDifference")).longValue(),
+                AnalysisCandidateVerifier.amount(noMinimum.getLast().get("amount_krw")));
+        assertTrue(scheduledEffects(DUE,500000L,0L,false,null).isEmpty());
+        assertFalse(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(null,300000L));
+        assertFalse(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(-1L,300000L));
+        assertFalse(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(0L,null));
+        assertFalse(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(0L,0L));
+        assertFalse(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(300001L,300000L));
+        assertTrue(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(300000L,300000L));
+        assertTrue(V5SavingInvestmentAnalysis.meetsKnownRecognitionMinimum(0L,300000L));
+    }
+
+    @Test
     @DisplayName("최소 인정액 미달은 우대만 제외하고 세전 기본이자는 세율 미확인에도 남긴다")
     void minimumAndTaxOnlyLimitTheirOwnEffects() throws Exception {
         var below=scheduledEffects(DUE,500000L,350000L,true,null);

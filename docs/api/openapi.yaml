@@ -8371,7 +8371,7 @@
         ]
       },
       "FinancialEffect": {
-        "description": "검산된 특정 행의 효과. FEE=모의 견적 수수료, WAIT_COST_ADVANTAGE=동일 원금 오늘/대기 비용 차이(순효과 아님), GENERAL_INTEREST=만기 세전 기본이자(세율 미확인도 가능), OTHER=과세율 확인된 세후 기본이자 추정, BONUS_INTEREST=회차 인정·최소 인정액 및 만기 유지 조건의 계약 전체 우대 차액(세전), POST_DEPOSIT_SCORE=단일 직접 증권 입금 직후 구성. 기간/세금/확실성 별도, 합산 금지. 미확인 값은 생략 또는 null.",
+        "description": "검산된 특정 행의 효과. FEE=모의 견적 수수료, WAIT_COST_ADVANTAGE=동일 원금 오늘/대기 비용 차이(순효과 아님), GENERAL_INTEREST=만기 세전 기본이자(세율 미확인도 가능), OTHER=과세율 확인된 세후 기본이자 추정, BONUS_INTEREST=회차 인정·확인된 최소 인정액 충족 및 만기 유지 조건의 계약 전체 우대 차액(세전, 최소 인정액 미확인 null/미달이면 미제공), POST_DEPOSIT_SCORE=단일 직접 증권 입금 직후 구성. 기간/세금/확실성 별도, 합산 금지. 미확인 값은 생략 또는 null.",
         "type": "object",
         "properties": {
           "metric": {
