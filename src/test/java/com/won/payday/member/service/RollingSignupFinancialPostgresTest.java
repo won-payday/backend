@@ -3,6 +3,7 @@ package com.won.payday.member.service;
 import com.won.payday.ai.dto.AnalysisRunDtos;
 import com.won.payday.ai.service.AnalysisRunStore;
 import com.won.payday.ai.service.FinancialPreparationProbe;
+import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.global.security.PasswordVerifier;
 import com.won.payday.member.dto.SignupInput;
 import com.won.payday.mydata.service.MockMydataPolicy;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,13 +49,13 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.method.HandlerMethod;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** #167/#58: actual PostgreSQL and actual finance HTTP/services; no external model.
  * Only the isolated test observation clock and synthetic model replies are simulated.
@@ -82,6 +84,8 @@ class RollingSignupFinancialPostgresTest {
     @Autowired MockMydataPolicy policy;
     private MockMvc mvc;
     private String token;
+    private Day dayUnderTest;
+    private String personaUnderTest;
 
     @AfterEach
     void restoreAuditClock() { auditingHandler.setDateTimeProvider(auditDateTimeProvider); }
@@ -124,6 +128,8 @@ class RollingSignupFinancialPostgresTest {
         }
     }
     private long provision(Day day,String persona,String login,String raw,String hash) throws Exception {
+        dayUnderTest=day;
+        personaUnderTest=persona;
         setTime(day.source().plusMinutes(1));
         var catalog=source(day);
         // Deterministic persona coverage, separate from random HTTP signup acceptance.
@@ -387,11 +393,35 @@ class RollingSignupFinancialPostgresTest {
 
     private Map<?,?> data(MockHttpServletRequestBuilder request,int code) throws Exception {
         if (token != null) request.header("Authorization","Bearer "+token);
-        String raw = mvc.perform(request).andExpect(status().is(code)).andReturn()
-                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var result=mvc.perform(request).andReturn();
+        var http=result.getResponse();
+        String raw=http.getContentAsString(StandardCharsets.UTF_8);
+        if(http.getStatus()!=code) {
+            // 테스트 전용 진단: 실제 응답 본문/요청 헤더/고객 참조/예외 메시지는 기록하지 않는다.
+            String handler=result.getHandler() instanceof HandlerMethod method
+                    ? method.getBeanType().getSimpleName()+"."+method.getMethod().getName() : "UNMAPPED";
+            Exception cause=result.getResolvedException();
+            String location=cause==null ? "NONE" : Arrays.stream(cause.getStackTrace())
+                    .filter(frame->frame.getClassName().startsWith("com.won.payday."))
+                    .findFirst().map(frame->frame.getClassName()+":"+frame.getLineNumber()).orElse("NONE");
+            fail("ROLLING_FINANCE_HTTP date="+dayUnderTest.date()+" persona="+personaUnderTest
+                    +" method="+result.getRequest().getMethod()+" handler="+handler
+                    +" expected="+code+" actual="+http.getStatus()+" error="+diagnosticCode(raw)
+                    +" location="+location);
+        }
         var response = JSON.readValue(raw, Map.class);
         assertEquals(true,response.get("success"));
         return (Map<?,?>)response.get("data");
+    }
+
+    private static String diagnosticCode(String raw) {
+        try {
+            String code=JSON.readTree(raw).path("error").path("code").asText();
+            return Arrays.stream(ErrorCode.values()).map(ErrorCode::getCode)
+                    .filter(code::equals).findFirst().orElse("UNAVAILABLE");
+        } catch(Exception ignored) {
+            return "UNAVAILABLE";
+        }
     }
 
     private Map<?,?> postData(String path,String key,Map<String,?> body,int code) throws Exception {

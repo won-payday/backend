@@ -174,12 +174,30 @@ jobs:
         run: |
           set -euo pipefail
           export PAYDAY_ROLLING_REVIEW_PACK="$RUNNER_TEMP/rolling-pack"
-          ./gradlew test --no-daemon --tests '*RollingSignupFinancialPostgresTest'
-          python3 - <<'PY'
+          gradle_status=0
+          ./gradlew test --no-daemon --tests '*RollingSignupFinancialPostgresTest' || gradle_status=$?
+          python3 - "$gradle_status" <<'PY'
+          import re
+          import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
           files = list(Path('build/test-results/test').glob('TEST-*RollingSignupFinancialPostgresTest.xml'))
-          assert len(files) == 1
-          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(files) == 1, 'rolling finance test XML missing or ambiguous'
+          root = ET.parse(files[0]).getroot()
+          cases = root.findall('testcase')
+          # 실패 시에도 검토용 날짜/유형, 안전한 상태 코드와 코드 위치만 출력한다.
+          # 전체 XML, 응답, 인증 헤더, 예외 메시지 및 원문 stdout은 출력하지 않는다.
+          diagnostic = re.compile(r'ROLLING_FINANCE_HTTP date=\d{4}-\d{2}-\d{2} persona=P0[1-5] method=(?:GET|POST|PUT) handler=[A-Za-z0-9_.$]+ expected=\d{3} actual=\d{3} error=[A-Z0-9_]+ location=[A-Za-z0-9_.$:-]+')
+          passed = re.compile(r'ROLLING_FINANCE date=\d{4}-\d{2}-\d{2} persona=P0[1-5] salary=\d+ cap=\d+ mandatory=\d+ surplus=\d+ PASS')
+          for entry in passed.finditer(root.findtext('system-out', default='')):
+              print(entry.group(0))
+          for case in cases:
+              for kind in ('failure', 'error'):
+                  failure = case.find(kind)
+                  if failure is not None:
+                      match = diagnostic.search(failure.get('message', ''))
+                      if match:
+                          print(match.group(0))
+          assert int(sys.argv[1]) == 0, 'rolling finance Gradle test failed'
           assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           PY
