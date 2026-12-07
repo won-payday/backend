@@ -7,6 +7,9 @@ import com.won.payday.member.dto.LoginData;
 import com.won.payday.member.dto.LoginInput;
 import com.won.payday.member.service.CustomerLogin;
 import com.won.payday.member.service.CustomerEntry;
+import com.won.payday.global.security.BrowserSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -27,8 +30,26 @@ public class AuthController {
 
     @Operation(summary = "모의 고객 ID 로그인")
     @PostMapping("/auth/login")
-    public ApiResponse<LoginData> login(@Valid @RequestBody LoginInput input) {
-        return ApiResponse.ok(authService.login(input));
+    public ApiResponse<LoginData> login(@Valid @RequestBody LoginInput input,
+            HttpServletRequest request, HttpServletResponse response) {
+        BrowserSession.requireIntentIfRequested(request);
+        return ApiResponse.ok(BrowserSession.login(authService.login(input), request, response));
+    }
+
+    @GetMapping("/auth/session")
+    public ApiResponse<SessionStatus> session(@AuthenticationPrincipal CustomerPrincipal customer,
+            HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return ApiResponse.ok(new SessionStatus("user_" + customer.userId()));
+    }
+
+    public record SessionStatus(String userId) {}
+
+    @PostMapping("/auth/logout")
+    public ApiResponse<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+        BrowserSession.requireIntent(request);
+        BrowserSession.clear(response);
+        return ApiResponse.ok();
     }
 
     @Operation(summary = "서비스 진입 상태")
