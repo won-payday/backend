@@ -53,7 +53,6 @@ def config_bytes(subject):
         storage = secrets.token_bytes(32)
     cutoff = dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     values = {
-        "APP_PUSH_ENABLED": "true",
         "APP_PUSH_VAPID_PUBLIC_KEY": b64url(public),
         "APP_PUSH_VAPID_PRIVATE_KEY": b64url(private),
         "APP_PUSH_VAPID_SUBJECT": subject,
@@ -141,7 +140,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True, help="Git 외부 0700 디렉터리의 .env.push 절대 경로")
     parser.add_argument("--subject", required=True, help="승인된 mailto 운영자 연락처")
     parser.add_argument("--activate", action="store_true", required=True,
-                        help="최초 활성화가 승인되었음을 명시; 서버를 자동 실행하지 않음")
+                        help="최초 설정 생성 승인을 명시; 활성 스위치를 쓰거나 서버를 실행하지 않음")
     args = parser.parse_args(argv)
     try:
         created = initialize(args.output, args.subject)
@@ -152,7 +151,7 @@ def main(argv=None):
         print("비밀 설정 파일 준비 실패. 대상 디렉터리 및 권한을 확인하세요.", file=sys.stderr)
         return 1
     if created:
-        print("최초 푸시 설정 생성 완료. 승인된 WAS 런타임에 동일 파일을 연결하세요.")
+        print("최초 푸시 설정 생성 완료. 동일 파일을 연결하고 승인 후 별도 활성 스위치를 설정하세요.")
     else:
         print("기존 푸시 설정 유지. 파일 내용 및 키를 변경하지 않았습니다.")
     return 0

@@ -35,10 +35,10 @@ class InitPushConfigTest(unittest.TestCase):
         after = dt.datetime.now(dt.timezone.utc)
         values = self.values()
         self.assertTrue(set(values) == {
-            "APP_PUSH_ENABLED", "APP_PUSH_VAPID_PUBLIC_KEY", "APP_PUSH_VAPID_PRIVATE_KEY",
+            "APP_PUSH_VAPID_PUBLIC_KEY", "APP_PUSH_VAPID_PRIVATE_KEY",
             "APP_PUSH_VAPID_SUBJECT", "APP_PUSH_STORAGE_KEY", "APP_PUSH_NOT_BEFORE",
         })
-        self.assertEqual(values["APP_PUSH_ENABLED"], "true")
+        self.assertNotIn("APP_PUSH_ENABLED", values)
         self.assertEqual(values["APP_PUSH_VAPID_SUBJECT"], self.subject)
         cutoff = dt.datetime.fromisoformat(values["APP_PUSH_NOT_BEFORE"].replace("Z", "+00:00"))
         self.assertTrue(before <= cutoff <= after)
@@ -66,12 +66,23 @@ class InitPushConfigTest(unittest.TestCase):
         self.assertTrue(self.output.read_bytes() == old)
         self.assertEqual(list(self.directory.iterdir()), [self.output])
 
+    def test_previous_file_is_preserved_even_if_it_contains_switch(self):
+        # 이전 초안이 만든 파일도 자동 수정/회전하지 않는다.
+        self.assertTrue(initialize(self.output, self.subject))
+        with self.output.open("ab") as stream:
+            stream.write(b"APP_PUSH_ENABLED=true\n")
+        old = self.output.read_bytes()
+        self.assertFalse(initialize(self.output, self.subject))
+        self.assertTrue(self.output.read_bytes() == old)
+        # 이전 파일의 스위치는 Compose environment에서 명시적으로 덮어쓴다.
+
     def test_parallel_initialization_publishes_one_file(self):
         with ThreadPoolExecutor(max_workers=2) as workers:
             results = list(workers.map(lambda _: initialize(self.output, self.subject), range(2)))
         self.assertEqual(sorted(results), [False, True])
         self.assertEqual(list(self.directory.iterdir()), [self.output])
-        self.assertEqual(len(self.values()), 6)
+        self.assertEqual(len(self.values()), 5)
+        self.assertNotIn("APP_PUSH_ENABLED", self.values())
 
     def test_unsafe_directory_or_file_is_rejected(self):
         self.directory.chmod(0o755)
@@ -118,9 +129,8 @@ class InitPushConfigTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
         created = subprocess.run([*command, "--activate"], capture_output=True, timeout=20)
         self.assertEqual(created.returncode, 0)
-        for key, value in self.values().items():
-            if key != "APP_PUSH_ENABLED":
-                self.assertTrue(value.encode() not in created.stdout + created.stderr)
+        for value in self.values().values():
+            self.assertTrue(value.encode() not in created.stdout + created.stderr)
         again = subprocess.run([*command, "--activate"], capture_output=True, timeout=20)
         self.assertEqual(again.returncode, 0)
         self.assertTrue("유지".encode() in again.stdout)
