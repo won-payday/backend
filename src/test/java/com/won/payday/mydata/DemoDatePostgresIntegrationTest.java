@@ -145,56 +145,108 @@ class DemoDatePostgresIntegrationTest {
                 "accepted",true,"termsVersion","demo-v1"),201).get("consentId");
     }
 
-    /** #157: 별도 P03 원천의 실제 GET 선계산. P01의 촬영/분석 fixture를 수정하지 않는다. */
+    /** #58: 기존 날짜별 독립 기대값을 전 고객의 실제 API-13 및 금융 준비에 연결한다. */
     @Test @Order(0)
-    void datedP03ExistingSalaryRecommendationWithoutSessionOrWrite() throws Exception {
+    void datedAllFiveExistingSalaryRecommendationMatchesIndependentFixture() throws Exception {
         String day = date();
         OffsetDateTime source = OffsetDateTime.parse(day+"T06:00:00+09:00");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         setTime(source.plusHours(6));
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        long owner = jdbc.queryForObject("SELECT id FROM users WHERE login_id='P03'",Long.class);
-        String raw = UUID.randomUUID().toString();
-        assertEquals(1,jdbc.update("UPDATE users SET login_id='PAYDAY03',password_hash=? WHERE id=? AND password_hash=?",
-                new BCryptPasswordEncoder(12).encode(raw),owner,SENTINEL));
-        em.clear();
-        token = (String)postData("/auth/login","existing-salary-login",
-                Map.of("loginId","PAYDAY03","password",raw),200).get("accessToken");
-        assertNotNull(token);
-        var ids = List.of(consent("BANK",List.of("ACCOUNT","TRANSACTION","LOAN")),
-                consent("CARD",List.of("ACCOUNT","BILL","TRANSACTION")),
-                consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING")));
-        String sync = (String)postData("/syncs","existing-salary-sync",Map.of("consentIds",ids),202).get("syncId");
-        assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"));
-        var recommendation = (Map<?,?>)getData("/assets").get("payrollRecommendation");
-        assertNotNull(recommendation);
-        assertEquals("P03-B001",recommendation.get("salaryAccountRef"));
-        putData("/settings/payroll",Map.of("salaryAccountRef","P03-B001","livingAccountRef","P03-B001",
-                "employer",recommendation.get("employer"),"payday",recommendation.get("payday"),
-                "notifications",false,"paydayShiftRule","PREVIOUS_BUSINESS_DAY"));
-        postData("/onboarding/complete","existing-salary-complete",Map.of(),200);
-        var home = getData("/dashboard");
-        assertNull(home.get("currentSalaryId"));
-        String salaryId = (String)home.get("availableSalaryId");
-        assertNotNull(salaryId);
-        var before = getData("/salaries/"+salaryId);
-        assertEquals("ELIGIBLE",before.get("eligibility"));
-        assertEquals("NOT_REQUESTED",before.get("allocationRecommendationStatus"));
-        assertEquals(2_600_000L,amount(before,"selectableMaxKrw"));
-        // 독립 날짜별 검산 verification.json의 P03: 생활 140만 + 대출 70만 = 210만, 50만 여유.
-        var counts = new LinkedHashMap<String,Long>();
-        for (String table : List.of("analysis_session","allocation_plan","finance_access_request",
-                "finance_sync","bank_transaction","payday_notification","payroll_event_receipt"))
-            counts.put(table,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class));
-        var preview = getData("/salaries/"+salaryId+"?includeRecommendation=true");
-        assertEquals(2_600_000L,amount(preview,"selectableMaxKrw"));
-        assertEquals(2_100_000L,amount(preview,"requiredReserveKrw"));
-        assertEquals(500_000L,amount(preview,"allocatableSurplusKrw"));
-        assertEquals(Boolean.TRUE,preview.get("allocationRecommended"));
-        assertEquals("RECOMMENDED",preview.get("allocationRecommendationStatus"));
-        assertEquals(preview,getData("/salaries/"+salaryId+"?includeRecommendation=true"));
-        assertEquals(before,getData("/salaries/"+salaryId));
-        counts.forEach((table,count)->assertEquals(count,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class),table));
+        var dated = independentDate(day);
+        var independent = JSON.readTree(new org.springframework.core.io.ClassPathResource(
+                "fixtures/verification/v2.1/selected-principal-remaining-expected.json").getContentAsByteArray());
+        assertEquals(5,dated.required("people").size());
+        assertEquals(5,independent.required("personas").size());
+        var seen = new java.util.HashSet<String>();
+        // #157/#161: 팀 확정 전 잠정 권장 기준 20만원. 독립 여유금으로 권장 여부를 검산하며,
+        // 기준 변경 시 승인된 정책과 함께 이 기대값을 갱신한다(운영 상수 참조로 회귀를 숨기지 않는다).
+        final long provisionalThresholdKrw = 200_000L;
+        for (var expected : dated.required("people")) {
+            String persona = expected.required("id").asText();
+            assertTrue(seen.add(persona), "독립 기대값 중복");
+            var original = java.util.stream.StreamSupport.stream(independent.required("personas").spliterator(),false)
+                    .filter(p -> persona.equals(p.required("id").asText())).findFirst().orElseThrow();
+            long salary = expected.required("salaryKrw").asLong();
+            long cap = expected.required("selectableMaxKrw").asLong();
+            long mandatory = expected.required("mandatoryKrw").asLong();
+            long surplus = expected.required("discretionaryKrw").asLong();
+            assertEquals(original.required("salary").asLong(),salary,persona);
+            assertEquals(original.required("selectableMax").asLong(),cap,persona);
+            assertEquals(original.required("mandatory").asLong(),mandatory,persona);
+            assertEquals(original.required("discretionary").asLong(),surplus,persona);
+            assertEquals(expected.required("alreadySpentSalaryKrw").asLong(),salary-cap,persona);
+            String account = persona+"-B001";
+            long owner = jdbc.queryForObject("SELECT id FROM users WHERE login_id=?",Long.class,persona);
+            String raw = UUID.randomUUID().toString();
+            String login = "P01".equals(persona) ? "PAYDAY" : "PAYDAY"+persona.substring(1);
+            assertEquals(1,jdbc.update("UPDATE users SET login_id=?,password_hash=? WHERE id=? AND password_hash=?",
+                    login,new BCryptPasswordEncoder(12).encode(raw),owner,SENTINEL));
+            em.clear();
+            token = null;
+            token = (String)postData("/auth/login","existing-salary-login-"+persona,
+                    Map.of("loginId",login,"password",raw),200).get("accessToken");
+            assertNotNull(token,persona);
+            var ids = List.of(consent("BANK",List.of("ACCOUNT","TRANSACTION","LOAN")),
+                    consent("CARD",List.of("ACCOUNT","BILL","TRANSACTION")),
+                    consent("SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING")));
+            String sync = (String)postData("/syncs","existing-salary-sync-"+persona,Map.of("consentIds",ids),202).get("syncId");
+            assertEquals("COMPLETED",getData("/syncs/"+sync).get("state"),persona);
+            var recommendation = (Map<?,?>)getData("/assets").get("payrollRecommendation");
+            assertNotNull(recommendation,persona);
+            assertEquals(account,recommendation.get("salaryAccountRef"),persona);
+            putData("/settings/payroll",Map.of("salaryAccountRef",account,"livingAccountRef",account,
+                    "employer",recommendation.get("employer"),"payday",recommendation.get("payday"),
+                    "notifications",false,"paydayShiftRule","PREVIOUS_BUSINESS_DAY"));
+            postData("/onboarding/complete","existing-salary-complete-"+persona,Map.of(),200);
+            var home = getData("/dashboard");
+            assertNull(home.get("currentSalaryId"),persona);
+            String salaryId = (String)home.get("availableSalaryId");
+            assertNotNull(salaryId,persona);
+            var before = getData("/salaries/"+salaryId);
+            assertEquals("ELIGIBLE",before.get("eligibility"),persona);
+            assertEquals("NOT_REQUESTED",before.get("allocationRecommendationStatus"),persona);
+            assertEquals(salary,amount(before,"amountKrw"),persona);
+            assertEquals(cap,amount(before,"selectableMaxKrw"),persona);
+            var counts = new LinkedHashMap<String,Long>();
+            for (String table : List.of("analysis_session","allocation_plan","finance_access_request",
+                    "finance_sync","bank_transaction","payday_notification","payroll_event_receipt"))
+                counts.put(table,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class));
+            var preview = getData("/salaries/"+salaryId+"?includeRecommendation=true");
+            assertEquals(cap,amount(preview,"selectableMaxKrw"),persona);
+            assertEquals(mandatory,amount(preview,"requiredReserveKrw"),persona);
+            assertEquals(surplus,amount(preview,"allocatableSurplusKrw"),persona);
+            boolean expectedRecommended = surplus >= provisionalThresholdKrw;
+            String recommendationContext = persona+" (잠정 권장 기준 "+provisionalThresholdKrw+"원)";
+            assertEquals(expectedRecommended,preview.get("allocationRecommended"),recommendationContext);
+            assertEquals(expectedRecommended ? "RECOMMENDED" : "BELOW_THRESHOLD",
+                    preview.get("allocationRecommendationStatus"),recommendationContext);
+            assertEquals(preview,getData("/salaries/"+salaryId+"?includeRecommendation=true"),persona);
+            assertEquals(before,getData("/salaries/"+salaryId),persona);
+            counts.forEach((table,count)->assertEquals(count,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class),persona+" "+table));
+            long deposit = jdbc.queryForObject("""
+                    SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
+                    WHERE a.user_id=? AND t.source_row_key=?
+                    """,Long.class,owner,salaryId);
+            var prepared = FinancialPreparationProbe.inspect(context,owner,deposit,cap);
+            assertNotNull(prepared.fact(),persona);
+            assertNull(prepared.shortfallKrw(),persona);
+            var facts = (Map<?,?>)prepared.fact().get("facts");
+            assertEquals(expected.required("livingKrw").asLong(),amount(facts,"baseline_cash_need_krw"),persona);
+            assertEquals(mandatory,amount(facts,"mandatory_need_krw"),persona);
+            assertEquals(surplus,amount(prepared.fact(),"discretionary_krw"),persona);
+            assertEquals(dated.required("daysToNext").asInt(),prepared.nextPaydayOffset(),persona);
+            System.out.printf("FINANCE_CHECK date=%s case=%s salary=%d cap=%d mandatory=%d surplus=%d result=PASS%n",
+                    day,persona,salary,cap,mandatory,surplus);
+        }
+        assertEquals(Set.of("P01","P02","P03","P04","P05"),seen);
+    }
+
+    private static tools.jackson.databind.JsonNode independentDate(String day) throws Exception {
+        var report = JSON.readTree(java.nio.file.Files.readString(
+                java.nio.file.Path.of("docs/seed/v2.1/demo-date/verification.json"),StandardCharsets.UTF_8));
+        return java.util.stream.StreamSupport.stream(report.required("dates").spliterator(),false)
+                .filter(entry -> day.equals(entry.required("date").asText())).findFirst().orElseThrow();
     }
 
     @Test @Order(1)
@@ -373,13 +425,7 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(3,cards.size());
         // 12/07 모의 약정: 30만원 정상 자동이체 11회 인정 가정.
         // 독립 날짜별 Decimal 검산(verify_demo_date_finance.py)에서 확인한 세전 조건부 차액.
-        long expectedBonus = switch(day) {
-            case "2026-12-06" -> 3896L;
-            case "2026-12-07", "2026-12-08" -> 3907L;
-            case "2026-12-09" -> 3903L;
-            case "2026-12-10" -> 3906L;
-            default -> throw new IllegalArgumentException("검증 날짜 미지원");
-        };
+        long expectedBonus = independentDate(day).required("saving").required("freeConditionalBonusIncrementKrw").asLong();
         for (var rawCard:cards) {
             var savingLines=((List<?>)((Map<?,?>)rawCard).get("lines")).stream()
                     .map(x->(Map<?,?>)x).filter(x->"SAVING_DEPOSIT".equals(x.get("purpose"))
