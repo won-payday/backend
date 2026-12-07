@@ -58,3 +58,7 @@
 ### #154 PWA 추가 후보 (12/07, #153 머지 후)
 
 현재 검토 후보 42/665. #153의 `allocation_plan.unallocated_amount`와 정확한 CHECK 보존. 기존 39/642 스키마에 알림 테이블 3개만 추가하는 [DDL](../changes/20261207_pwa_push_additive_review.sql)과 실제 격리 CI 검증 추가. 기존 39/641 또는 잘못된 #153 CHECK는 적용 대상이 아니다. #70 승인·백업/복원·실기기 검증 전 DEV 미변경.
+
+### #155 급여 설정 재조회
+
+현행 #154 머지 기준 42/665에서 42/666으로 변경 제안. `payday_setting.company_display_name` nullable VARCHAR(100) 추가, CHECK/FK 변경 없음. 기존 행과 토큰은 보존하며 회사명을 추정하지 않는다. 실제 DEV 적용은 #70 대상 확인 및 승인 후 별도 SQL 또는 신규 archive를 사용한다.

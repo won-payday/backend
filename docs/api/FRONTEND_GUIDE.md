@@ -1061,3 +1061,10 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 기존 `src/api/push.ts`의 4개 API 및 공통 envelope를 유지한다. 5초 heartbeat, 동일 clientId 증가 sequence, 기기별 알림 UUID ACK, 앱 활성 시 내부 알림, 모든 탭 비활성 15초 초과 또는 명시 비활성 이후 미확인 건에만 시스템 푸시. VAPID 미설정/OFF는 기존 UI·세션과 무관. 앱 자체 급여 배너 및 시스템 푸시 동의를 혼동하지 않는다. [상세 계약/시연 테스트](PUSH_IMPLEMENTATION.md). 실제 브라우저·기기 검증 전 연결 완료로 표시하지 않는다.
 
 - #154 리뷰 반영 / 최종 FE 일괄 공유 대상(미전달): API-34~37과 FE #82 계약을 확정하고, 신규 기기 등록 429 `PUSH_DEVICE_LIMIT_REACHED`(즉시 반복 재등록 금지)와 기존 403 소유권 오류를 구분한다. 기존 금융 화면과 로그인 세션에는 영향 없이 처리. 5분 신규성 창·60초 TTL, ACK/로그아웃/계정 전환을 합의하고 실제 HTTPS 기기에서 검증한다. 12/08 촬영 이후 진행, Draft 유지.
+
+### #155 급여 설정 재진입 (API-38)
+
+- 화면 진입 시 GET `/api/v1/settings/payroll` 호출. 저장 행 존재(`configured=true`)는 최초 완료와 별개다.
+- 초기값은 저장값 → 추천값 → 직접 입력. `notifications=false`는 반드시 유지(`|| true` 금지); null만 미확인으로 처리하고 알림 미확인은 명시 동의 전 OFF. 기존 회사명 null은 토큰을 복원하지 않고 추천/직접 입력.
+- 조회 실패는 신규 고객으로 취급하지 말고 재시도 및 저장 차단. `configured=false`는 정상 미설정이며 필드 null. 저장 계좌 참조가 null이거나 현재 목록에서 선택 불가면 재선택 안내(알림 OFF 등 다른 저장값 유지); 기존 CALENDAR_DAY 등은 읽되 새 PUT은 기존 PREVIOUS_BUSINESS_DAY 계약 유지.
+- GET 응답의 `configured`는 저장 행 유무, PUT 응답에는 추가하지 않는다. 고객 확인 이후에만 PUT, 기존 API-11 완료 검증 유지. DEV/FE 연동 확인 별도.

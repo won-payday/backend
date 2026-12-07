@@ -35,6 +35,7 @@ CREATE TABLE payday_setting (
     user_id BIGINT NOT NULL,
     salary_account_id BIGINT NOT NULL,
     company_match_token VARCHAR(128),
+    company_display_name VARCHAR(100),
     payday_day_of_month INTEGER NOT NULL,
     payday_shift_rule VARCHAR(32) NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,

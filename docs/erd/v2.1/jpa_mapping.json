@@ -3,7 +3,7 @@
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
     "tables": 42,
-    "columns": 665,
+    "columns": 666,
     "singleForeignKeys": 114,
     "checks": 231,
     "compositeForeignKeys": 12,
@@ -34,7 +34,7 @@
       "table": "payday_setting",
       "class": "com.won.payday.payday.domain.PaydaySetting",
       "repository": "com.won.payday.payday.repository.PaydaySettingRepository",
-      "columns": 9,
+      "columns": 10,
       "owner": "userId",
       "audit": "UpdatedTimeEntity",
       "foreignKeys": 3,

@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 665개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 666개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -81,6 +81,7 @@ ID·비밀번호 로그인 및 고객 소유권의 기준. 실제 고객 개인�
 | `user_id` | `BIGINT` | N | FK → users.id | — | 소유 고객 |
 | `salary_account_id` | `BIGINT` | N | FK → bank_account.id | — | 급여 계좌 |
 | `company_match_token` | `VARCHAR(128)` | Y | — | — | 백엔드 급여 식별용 가명 토큰; AI 금지 |
+| `company_display_name` | `VARCHAR(100)` | Y | — | — | 고객 확인 표시용 회사명(최대 100자); 기존 미저장 NULL; 인증 본인 설정 조회 전용, AI·매칭·로그 제외 |
 | `payday_day_of_month` | `INTEGER` | N | — | — | 급여일 1~31일. 지정일이 없는 달은 말일로 보정한 뒤, 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일로 앞당긴다. 실제 확인된 입금일 우선. 급여 지급일에 한정한 MVP 가정이며 기관별 자동납부·예적금 지급일은 원천 일정 우선. |
 | `payday_shift_rule` | `VARCHAR(32)` | N | — | — | 신규 API-07 저장은 PREVIOUS_BUSINESS_DAY 고정(생략 시 동일). 기존 저장 enum과 CALENDAR_DAY 구정책 검산 호환 유지; UNKNOWN/NEXT_BUSINESS_DAY 신규 저장·분석 미지원. API-25 캘린더 구현 후속, DEV 미검증. |
 | `updated_at` | `TIMESTAMPTZ` | N | — | — | 설정 수정 시각 |

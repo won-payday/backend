@@ -1,6 +1,6 @@
 # 우리WON 페이데이 ERD v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 42개 테이블 · 665개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영. 리뷰용·실제 DB 미적용. 42개 테이블 · 666개 컬럼. 이전 설계는 Git 이력 및 archive로 보존.
 
 [실제 테이블 관계 그림](ERD_RELATIONSHIPS.svg) · [저장 흐름도](STORAGE_FLOW.svg)
 
@@ -159,6 +159,7 @@ erDiagram
         BIGINT user_id FK
         BIGINT salary_account_id FK
         VARCHAR_128_ company_match_token
+        VARCHAR_100_ company_display_name
         INTEGER payday_day_of_month
         VARCHAR_32_ payday_shift_rule
         TIMESTAMPTZ updated_at
