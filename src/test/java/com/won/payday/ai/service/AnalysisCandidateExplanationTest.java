@@ -35,12 +35,18 @@ class AnalysisCandidateExplanationTest {
     }
 
     // 합성 테스트 전용 모델 응답. 운영 코드는 이 helper를 사용할 수 없다.
-    static Map<String,Object> syntheticOpening(V5RequestAssembler.Request request,String text) {
+    static Map<String,Object> syntheticOpening(V5RequestAssembler.Request request) {
         var catalog=object(request.payload().get("candidate_explanation_facts"));
         assertNotNull(catalog);
         String role=request.key().split("\\.")[0];
-        return row("text",text,"responds_to",null,"evidence_ids",List.of(),
-                "candidate_explanation",synthetic(catalog,role));
+        var explanation=synthetic(catalog,role);
+        String text=(String)object(explanation.get("final_reason")).get("text");
+        if(!AnalysisMeetingSpeech.validOpening(catalog,text)) {
+            text=rows(catalog.get("facts")).stream().flatMap(f->strings(f.get("phrases")).stream())
+                    .map(p->"나는 "+p+"에 집중했어.")
+                    .filter(p->AnalysisMeetingSpeech.validOpening(catalog,p)).findFirst().orElseThrow();
+        }
+        return row("text",text,"responds_to",null,"evidence_ids",List.of(),"candidate_explanation",explanation);
     }
     private static Map<String,Object> synthetic(Map<String,Object> catalog,String role) {
         var all=rows(catalog.get("facts"));

@@ -82,3 +82,8 @@ selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 
 팀 원문 14종은 그대로 유지한다. 서버 부록의 조건부 OPEN 확장: 요청 payload에 candidate_explanation_facts={plan_ref,facts:[{fact_id,kind,phrases}]}가 있을 때만 응답 candidate_explanation={plan_ref,premises,advantages,drawbacks,final_reason}을 반드시 포함한다. 각 claim은 {fact_ids,text}, 참조 1~3개; 배열별 최대 4개. 원문의 3필드 제한과 충돌하는 경우 이 조건부 확장에 한하여 부록 우선(팀 리뷰 필수). 없으면 기존 3필드만. 서버가 검산한 자기 후보의 공개 사실 명사구만 전송하고, 모델이 사실 선택·배열·어조·문장 조합을 작성한다. 임의 사실을 허용하지 않는 제한 문법이며 자유 한국어의 완전한 의미 검증은 아니다. 검증된 문장은 재작성하지 않으며 검증 실패 시 기존 Gateway 2회 한도 및 FAILED/명시 재시도 경로를 사용한다. REST/기본 7회/최대 19회(추가 질문/CALC/재시도 제외) 불변. OPEN 응답 길이 90자는 기존 발언 text에만 적용; 후보 설명은 별도 claim 길이 350자. 팀 정책·실제 모델 품질 및 비용/실패율 검증 전 병합 금지.
 
 #135 리뷰 후속: 한국어 받침에 따른 이/가·을/를 검증을 추가하고, 괄호 조건은 제거하지 않으며 조사 판정만 괄호 앞 명사를 기준으로 한다. 중립 어미 사용을 권장한다. 이전 #128 활성화와 이전 #58/#68 실모델 결과는 새 계약의 승인이 아니므로 이 작업 브랜치 운영 등록표를 잠갔다. [실모델 검증 절차](../VERIFICATION_RUNBOOK.md)에 따른 새 승인 및 동일 계약의 반복 검증 전 일반 활성화/머지 금지. 기본 호출 수와 검증 실패 정책은 변경하지 않는다.
+
+
+## #136 실제 AI 발언 (Draft)
+
+OPEN 응답 text는 기존 candidate_explanation_facts의 자기 후보 금액 근거로 작성(90자, evidence_ids=[], responds_to=null). CHALLENGE/REPLY는 기존 public_evidence 객체를 사용하되 opinion-v3-...-challenge/-reply의 summary를 완성 발언 대신 검산된 사실 명사구로 제공한다. 단계별 정확히 하나의 ID, 같은 논점·참조, 120자, 허용 접두사/어미 및 조사·조건 검증 후 모델 text를 그대로 공개한다. 원문 14종·응답 스키마 필드/타입·호출 단계 수 유지. 부록 open/challenge/reply 및 Gateway 의미 검증이 변경되므로 이전 활성화 승인 승계 금지. 비차단 서버 안내는 별도 출처이며 #135/#141/#70 잠금/배포 게이트 유지. 제한 문법의 표현력/성공률은 별도 실모델 검증 필요.

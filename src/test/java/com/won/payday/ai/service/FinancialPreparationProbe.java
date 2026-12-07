@@ -390,7 +390,7 @@ public final class FinancialPreparationProbe {
                     V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
             if ("prepare".equals(key[1])) return testPlan(input,key[0],"dooji".equals(key[0])?investment:null);
             if ("open".equals(key[1])) return new V5ModelGateway.WireResult("opening",key[0],"open",
-                    AnalysisCandidateExplanationTest.syntheticOpening(request,"검산용 발표"));
+                    AnalysisCandidateExplanationTest.syntheticOpening(request));
             throw new AssertionError("불필요한 모델 단계");
         },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft))));
         if (directInvestment) {

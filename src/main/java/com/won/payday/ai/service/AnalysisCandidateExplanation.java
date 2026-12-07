@@ -190,7 +190,7 @@ final class AnalysisCandidateExplanation {
 
     // 괄호 속 보충 조건이 아니라 앞의 실제 명사에 맞는 조사를 요구한다.
     // 종성이 없는 한글/종성이 있는 한글을 구분하고, 그 밖의 끝 글자는 중립 어미만 허용한다.
-    private static boolean validParticle(String phrase,String ending) {
+    static boolean validParticle(String phrase,String ending) {
         char particle=ending.charAt(0);
         if(particle!='이' && particle!='가' && particle!='을' && particle!='를') return true;
         String noun=phrase.stripTrailing();

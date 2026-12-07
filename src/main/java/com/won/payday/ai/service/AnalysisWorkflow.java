@@ -13,7 +13,6 @@ import com.won.payday.ai.service.V5RequestAssembler.Scope;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -202,6 +201,9 @@ class AnalysisWorkflow {
                     && Objects.equals(turn.get("text"), speech.get("message"))
                     && turn.get("responds_to") == null && List.of().equals(turn.get("evidence_ids")),
                     "저장된 첫 발표 불일치");
+            var ownCard=cards.stream().filter(c->role(turn.get("speaker")).equals(c.get("role"))).findFirst().orElseThrow();
+            require(AnalysisMeetingSpeech.validOpening(AnalysisCandidateExplanation.catalog(ownCard),turn.get("text")),
+                    "저장된 모델 첫 발표 검산 불일치");
         }
         // 비공개 답변·근거 상세는 회의 또는 REST 발언에 복사하지 않는다.
         while (history.size() < OPENING_COUNT) {
@@ -217,19 +219,20 @@ class AnalysisWorkflow {
             payload.put("candidate_explanation_facts",catalog);
             var request=assembler.checked(baseRequest.key(),scope,payload,baseRequest.evidenceIds());
             var proposed=call(request,invoke,checkLease);
-            guard.validateResponse(proposed.stage(),proposed.response(),null,request.evidenceIds());
             Map<String,Object> explanation;
-            try { explanation=AnalysisCandidateExplanation.validate(catalog,proposed.response().get("candidate_explanation")); }
-            catch(BusinessException invalid) {
+            try {
+                guard.validateResponse(proposed.stage(),proposed.response(),null,request.evidenceIds());
+                AnalysisMeetingSpeech.validateForRequest("open",request.payload(),proposed.response());
+                explanation=AnalysisCandidateExplanation.validate(catalog,proposed.response().get("candidate_explanation"));
+            } catch(BusinessException invalid) {
                 if(invalid.getErrorCode()!=ErrorCode.INVALID_INPUT) throw invalid;
                 throw new BusinessException(ErrorCode.AI_CALL_FAILED,"후보 설명을 검증할 수 없습니다.");
             }
             var explained=new LinkedHashMap<>(validated.get(index));
             explained.put("model_explanation",explanation);
             var explainedCard=publicCard(explained,day);
-            // #135: 모델 작성 카드 설명을 그대로 보존. #136의 첫 발표 공개 계약은 별도 변경한다.
-            var safe = row("text", openingText(explainedCard), "responds_to", null, "evidence_ids", List.of());
-            var frozen = meeting.freeze(request, new WireResult(proposed.requestId(), proposed.role(), proposed.stage(), safe), true);
+            // 설명과 첫 발표는 모두 모델 작성 결과를 검증한 뒤 그대로 고정한다.
+            var frozen = meeting.freeze(request, proposed, true);
             validated.set(index,explained);
             cards.set(index,explainedCard);
             history.add(frozen);
@@ -280,55 +283,6 @@ class AnalysisWorkflow {
                     || message.codePointCount(0, message.length()) > 90) return false;
         }
         return true;
-    }
-
-    /** 선택 배정 중 가장 큰 양수 행(없으면 전체 최대 행)을 소개한다. 합계·수익·비공개 이유를 추정하지 않는다. */
-    static String openingText(Map<String,Object> card) {
-        var lines = rows(card.get("lines")).stream()
-                .filter(line -> amount(line.get("amountKrw")) > 0).toList();
-        var order = Comparator.comparingLong((Map<String,Object> line) -> amount(line.get("amountKrw")))
-                .thenComparing(line -> (String) line.get("category"))
-                .thenComparing(line -> (String) line.get("timing"))
-                .thenComparing(line -> (String) line.get("certainty"));
-        var highlight = lines.stream().filter(AnalysisWorkflow::optionalOpeningLine).max(order)
-                .orElseGet(() -> lines.stream().max(order)
-                        .orElseThrow(() -> new IllegalStateException("첫 발표 배정 항목 누락")));
-        String money = String.format(Locale.KOREA, "%,d원", amount(highlight.get("amountKrw")));
-        boolean keep = "KEEP".equals(highlight.get("timing"));
-        boolean conditional = "CONDITIONAL".equals(highlight.get("certainty"));
-        String category = (String) highlight.get("category");
-        String label = switch (category) {
-            case "LIVING" -> conditional ? "절감 전제 생활비" : "생활비";
-            case "EXTRA_CASH" -> "추가 여유금";
-            case "REQUIRED_DEBT" -> "약정 상환";
-            case "EXTRA_DEBT" -> "추가 대출 상환";
-            case "SAVING" -> keep ? "적금 자동납입" : "적금 납입";
-            case "INVESTMENT" -> keep ? "증권 정기이체" : "증권계좌 입금";
-            default -> throw new IllegalStateException("첫 발표 항목 유형 오류");
-        };
-        String reason = switch (category) {
-            case "LIVING" -> conditional ? "소비 절감이 전제야." : "이번 주기 지출을 위한 몫이야.";
-            case "EXTRA_CASH" -> "생활비 외 여유금을 남기는 계획이야.";
-            case "REQUIRED_DEBT" -> "약정 납부를 위한 몫이야.";
-            case "EXTRA_DEBT" -> "추가로 갚는 계획이고 실행 전 확인이 필요해.";
-            case "SAVING" -> keep ? "예정된 자동납입을 위한 몫이야." : "납입 계획이고 실행 전 확인이 필요해.";
-            case "INVESTMENT" -> keep ? "예정된 계좌 이체용 몫이야." : "계좌 입금 계획이야. 매수는 아니야.";
-            default -> throw new IllegalStateException("첫 발표 항목 유형 오류");
-        };
-        return switch ((String) card.get("role")) {
-            case "PUDDING" -> "나는 " + label + "에 " + money + "을 잡아둔 안이야. " + reason;
-            case "WIBEE" -> "내 안에서 눈여겨볼 건 " + label + " " + money + " 배정이야. " + reason;
-            case "DOOJI" -> label + " " + money + " 배정! " + reason;
-            default -> throw new IllegalStateException("첫 발표 역할 오류");
-        };
-    }
-
-    private static boolean optionalOpeningLine(Map<String,Object> line) {
-        return switch ((String) line.get("category")) {
-            case "EXTRA_CASH", "EXTRA_DEBT" -> true;
-            case "SAVING", "INVESTMENT" -> !"KEEP".equals(line.get("timing"));
-            default -> false;
-        };
     }
 
     AnalysisRevisionWorkflow.Result revise(Prepared input, AnalysisRunStore.RevisionWork work,

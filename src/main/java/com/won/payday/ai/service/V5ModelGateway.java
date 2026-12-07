@@ -29,7 +29,7 @@ import java.util.UUID;
 public class V5ModelGateway {
     private static final Set<String> MEETING = Set.of("open", "challenge", "reply");
     private enum Rejection {
-        INCOMPLETE_FINISH, EMPTY_OUTPUT, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING, CANDIDATE_EXPLANATION;
+        INCOMPLETE_FINISH, EMPTY_OUTPUT, JSON_PARSE, RESPONSE_SCHEMA, RESPONSE_CONTRACT, FACT_PACK_MISMATCH, ACK_BINDING, CANDIDATE_EXPLANATION, MEETING_SPEECH;
 
         // 공급자 메시지, 실패한 JSON, 금융값/ID/경로를 절대 포함하지 않는 서버 고정 교정 문구.
         String retryHint() {
@@ -41,6 +41,7 @@ public class V5ModelGateway {
                         case RESPONSE_SCHEMA -> "필수 키, 자료형, 허용 코드 및 추가 필드 금지 규칙을 다시 확인하라.";
                         case RESPONSE_CONTRACT -> "현재 요청에 허용된 근거와 단계의 교차 조건을 다시 확인하라.";
                         case CANDIDATE_EXPLANATION -> "현재 자기 후보의 fact_ids, 종류, 금액과 모든 조건을 보존하고 OPEN 후보 설명의 제한 문법을 다시 확인하라.";
+                        case MEETING_SPEECH -> "현재 단계와 참조 ID, 해당 검산 명사구 전체 및 허용 어미·조사를 확인하고 발언을 간결하게 작성하라.";
                         case FACT_PACK_MISMATCH, ACK_BINDING -> "확정된 서버 자료가 있다면 현재 요청 ID를 그대로 사용한 FACT_PACK_ACK 형식을 확인하라. 확정 자료가 없으면 완료로 응답하지 마라.";
                         case INCOMPLETE_FINISH, EMPTY_OUTPUT -> "불필요한 설명 없이 허용된 응답을 간결하고 완전하게 작성하라. 필요한 QUESTION/CALC/BLOCKED는 유지하라.";
                     };
@@ -187,6 +188,10 @@ public class V5ModelGateway {
                 if ("open".equals(stage)) {
                     rejection=Rejection.CANDIDATE_EXPLANATION;
                     AnalysisCandidateExplanation.validateForRequest(payload,response);
+                }
+                if (MEETING.contains(stage)) {
+                    rejection=Rejection.MEETING_SPEECH;
+                    AnalysisMeetingSpeech.validateForRequest(stage,payload,response);
                 }
                 if ("FACT_PACK_ACK".equals(response.get("type"))) {
                     rejection = Rejection.ACK_BINDING;

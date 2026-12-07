@@ -112,7 +112,7 @@ class V5ModelGatewayTest {
                 V5ReservationProjection.row("role","pudding","plan_ref","candidate-1")),"public_evidence",java.util.List.of(),
                 "candidate_explanation_facts",AnalysisCandidateExplanation.catalog(card));
         var request=new V5RequestAssembler.Request("pudding.open","run",1L,payload,Set.of());
-        var valid=AnalysisCandidateExplanationTest.syntheticOpening(request,"소개");
+        var valid=AnalysisCandidateExplanationTest.syntheticOpening(request);
         var missing=new java.util.LinkedHashMap<>(valid);
         missing.remove("candidate_explanation");
         when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(missing),null,null,null,1),
@@ -122,6 +122,28 @@ class V5ModelGatewayTest {
         var captured=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(client,times(2)).generate(anyString(),captured.capture());
         assertEquals(captured.getAllValues().getFirst(),captured.getAllValues().getLast());
+    }
+
+    @Test
+    @DisplayName("발언 의미 위반은 기존 Gateway 교정 한도에서만 재요청하고 검증된 모델 문장을 보존한다")
+    void meetingSpeechUsesExistingCorrection() {
+        String key="wibee.challenge";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        String id="opinion-v3-topic-1-challenge", fact="추가 여유금 250,000원 유지 계획(추가 상환·저축·투자에 미배정)";
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary",fact)));
+        var bad=Map.<String,Object>of("text","수익 보장","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var valid=Map.<String,Object>of("text","다만 "+fact+"도 고려했어?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        when(client.generate(anyString(),anyString())).thenReturn(new LlmResult(schema.writeJson(bad),null,null,null,1),
+                new LlmResult(schema.writeJson(valid),null,null,null,1));
+        var result=gateway.invoke(key,"run",1L,payload,Set.of(id));
+        assertEquals(valid,result.response());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(2)).generate(system.capture(),user.capture());
+        assertEquals(user.getAllValues().getFirst(),user.getAllValues().getLast());
+        assertTrue(system.getAllValues().getLast().contains("검산 명사구"));
+        assertFalse(system.getAllValues().getLast().contains("수익 보장"));
     }
 
     private Map<String,Object> shape(String name) throws Exception {

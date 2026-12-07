@@ -235,6 +235,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         };
         var gateway=new V5ModelGateway(registry,schema,guard,measured);
         var modelExplanations=new java.util.concurrent.ConcurrentHashMap<String,Map<String,Object>>();
+        var modelOpenings=new java.util.concurrent.ConcurrentHashMap<String,String>();
         long started=System.nanoTime();
         boolean priorityAnswered=false;
         try {
@@ -257,8 +258,11 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     var result=workflow.run(input,loaded.syncId(),work.meeting(),
                             request->{
                                 var reply=gateway.invoke(request);
-                                if("open".equals(reply.stage())) modelExplanations.put(AnalysisWorkflow.role(reply.role()),
-                                        V5RequestAssembler.object(reply.response().get("candidate_explanation")));
+                                if("open".equals(reply.stage())) {
+                                    modelExplanations.put(AnalysisWorkflow.role(reply.role()),
+                                            V5RequestAssembler.object(reply.response().get("candidate_explanation")));
+                                    modelOpenings.put(AnalysisWorkflow.role(reply.role()),(String)reply.response().get("text"));
+                                }
                                 return reply;
                             },
                             ()->{},draft->lease.set(java.util.Objects.requireNonNull(
@@ -266,6 +270,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     assertTrue(priorityAnswered,"P01 공통 질문 누락");
                     assertEquals(3,result.candidates().size());
                     assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+                    for(var speech:result.speeches()) assertEquals(modelOpenings.get(speech.get("role")),speech.get("message"));
                     for(var card:result.candidates()) {
                         assertEquals("VALID",card.get("validationStatus"));
                         assertNotNull(card.get("finalReason"),"실제 OPEN 후보 설명 필요");
