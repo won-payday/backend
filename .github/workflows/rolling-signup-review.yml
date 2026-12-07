@@ -198,6 +198,13 @@ jobs:
                       match = diagnostic.search(failure.get('message', ''))
                       if match:
                           print(match.group(0))
+                      # HTTP 이외 단언/메모리 오류도 고정된 타입과 테스트 위치만 남긴다.
+                      failure_type = failure.get('type', '')
+                      if not re.fullmatch(r'[A-Za-z0-9_.$]+', failure_type):
+                          failure_type = 'UNKNOWN'
+                      location = re.search(r'RollingSignupFinancialPostgresTest\.java:\d+', failure.text or '')
+                      print('ROLLING_FINANCE_FAILURE type=' + failure_type
+                            + ' location=' + (location.group(0) if location else 'UNAVAILABLE'))
           assert int(sys.argv[1]) == 0, 'rolling finance Gradle test failed'
           assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           PY

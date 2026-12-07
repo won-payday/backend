@@ -53,6 +53,7 @@ import org.springframework.web.method.HandlerMethod;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -286,6 +287,12 @@ class RollingSignupFinancialPostgresTest {
                     assertTrue(((List<?>)prepared.fact().get("options")).stream().map(x->(Map<?,?>)x)
                             .noneMatch(x->"EXTRA_REPAYMENT".equals(x.get("purpose"))));
                 }
+                // 같은 트랜잭션의 신규 고객 20명과 DB 검증은 유지한다.
+                // 영속성 컨텍스트와 JdbcTemplate spy 호출 이력만 비워 테스트 메모리 누적을 막는다.
+                // clearInvocations는 시계 stub을 유지한다. 실제 DB 행을 삭제하거나 롤백하지 않는다.
+                em.flush();
+                em.clear();
+                clearInvocations(jdbc);
                 System.out.printf("ROLLING_FINANCE date=%s persona=%s salary=%d cap=%d mandatory=%d surplus=%d PASS%n",
                         day.date(),persona,salary,cap,mandatory,surplus);
             }
