@@ -1,0 +1,240 @@
+package com.won.payday.member.service;
+
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.security.PasswordVerifier;
+import com.won.payday.member.dto.SignupInput;
+import com.won.payday.mydata.service.MockMydataPolicy;
+import com.won.payday.mydata.service.MockSourceReplay;
+import com.won.payday.support.ReviewDatabase;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** 승인 fixture는 격리 DB 테스트에서만 사용한다. 실제 서비스는 기존 DB 시계를 사용한다. */
+@SpringBootTest(properties = {
+        "spring.jpa.hibernate.ddl-auto=validate", "spring.sql.init.mode=never",
+        "spring.ai.model.chat=none", "app.signup.enabled=false",
+        "app.signup.access-controls-approved=true", "app.signup.max-attempts-per-minute=20",
+        "app.signup.max-in-flight=2", "app.signup.rolling-enabled=false",
+        "app.mydata.mock.enabled=true", "app.mydata.mock.terms-version=rolling-review",
+        "app.mydata.mock.consent-validity-seconds=86400"
+})
+@ActiveProfiles("local")
+@Import(RollingSignupRuntimePostgresTest.IsolatedConfig.class)
+@EnabledIfEnvironmentVariable(named = "PAYDAY_ROLLING_SIGNUP_RUNTIME_TEST", matches = "true")
+class RollingSignupRuntimePostgresTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final AtomicReference<OffsetDateTime> CLOCK = new AtomicReference<>();
+    private static final String FIRST = "2026-12-09", SECOND = "2027-02-10", FAIL = "2026-12-11";
+    @Autowired JdbcTemplate jdbc;
+    @Autowired SignupCatalog catalog;
+    @Autowired SignupProvisioner provisioner;
+    @Autowired PasswordVerifier passwords;
+    @Autowired WebApplicationContext context;
+
+    @DynamicPropertySource
+    static void isolatedDb(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", ReviewDatabase::url);
+        registry.add("spring.datasource.username", () -> System.getenv("PAYDAY_JPA_TEST_DB_USERNAME"));
+        registry.add("spring.datasource.password", () -> System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD"));
+        String secret = UUID.randomUUID().toString() + UUID.randomUUID();
+        registry.add("app.jwt.secret", () -> secret);
+    }
+
+    private static Path packDir() {
+        return Path.of(System.getenv("PAYDAY_ROLLING_REVIEW_PACK"));
+    }
+    private static Resource resource(String name, boolean approveForTest) {
+        String file = name.substring(RollingSignupPack.ROOT.length());
+        Path path = packDir().resolve(file);
+        if (!approveForTest || !file.equals("manifest.json")) return new FileSystemResource(path);
+        try {
+            String source = Files.readString(path);
+            if (!source.contains("\"approved\": false")) throw new IllegalStateException("검토 pack만 테스트 승인 가능");
+            return new ByteArrayResource(source.replace("\"approved\": false", "\"approved\": true")
+                    .getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    @TestConfiguration
+    static class IsolatedConfig {
+        @Bean @Primary
+        SignupCatalog approvedTestCatalog() throws Exception {
+            var fixed = SignupCatalog.read("mock/signup/review-catalog.json");
+            var pack = new RollingSignupPack(true, (java.util.function.Function<String, Resource>) name -> resource(name, true));
+            return new SignupCatalog(true, 20, Map.of(java.time.LocalDate.parse(fixed.date()), fixed), pack);
+        }
+        @Bean @Primary
+        SignupProvisioner controlledTestClock(JdbcTemplate jdbc, MockSourceReplay replay, MockMydataPolicy policy) {
+            return new TestClockProvisioner(jdbc, replay, policy);
+        }
+    }
+    static class TestClockProvisioner extends SignupProvisioner {
+        TestClockProvisioner(JdbcTemplate jdbc, MockSourceReplay replay, MockMydataPolicy policy) {
+            super(jdbc, replay, policy);
+        }
+        @Override OffsetDateTime databaseNow() { return java.util.Objects.requireNonNull(CLOCK.get()); }
+    }
+
+    private long count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Long.class, args);
+    }
+    private void time(String date) {
+        CLOCK.set(OffsetDateTime.parse(date + "T00:00:00+09:00"));
+    }
+    private long terms(String date) {
+        return count("SELECT count(*) FROM product_terms WHERE terms_version LIKE ?", "%-ROLLING-V1-" + date.replace("-", ""));
+    }
+    private long benefits(String date) {
+        return count("""
+                SELECT count(*) FROM savings_benefit b JOIN product_terms t ON t.id=b.terms_id
+                WHERE t.terms_version LIKE ?
+                """, "%-ROLLING-V1-" + date.replace("-", ""));
+    }
+    private String request(String id, String raw) {
+        return JSON.writeValueAsString(Map.of("loginId", id, "password", raw, "name", "체험"));
+    }
+
+    @Test
+    @DisplayName("검토 pack·잘못된 digest·미지원 날짜 및 고정 경로 우회를 차단한다")
+    void rejectsUnapprovedOrCorruptedPack() {
+        var now = OffsetDateTime.parse(FIRST + "T00:00:00+09:00");
+        var review = new RollingSignupPack(true, (java.util.function.Function<String, Resource>) name -> resource(name, false));
+        assertFalse(review.prepared());
+        assertThrows(BusinessException.class, () -> review.require(now));
+        var corrupt = new RollingSignupPack(true, (java.util.function.Function<String, Resource>) name ->
+                name.endsWith(".json.gz") ? new ByteArrayResource(new byte[]{1,2,3}) : resource(name, true));
+        assertTrue(corrupt.prepared());
+        assertThrows(BusinessException.class, () -> corrupt.require(now));
+        assertThrows(BusinessException.class, () -> catalog.requireSelection(OffsetDateTime.parse("2027-12-01T00:00:00+09:00")));
+        var fixedReview = assertDoesNotThrow(() -> SignupCatalog.read("mock/signup/review-catalog.json"));
+        var fixed = new SignupCatalog.Catalog(fixedReview.version(), fixedReview.date(), fixedReview.sourceAsOf(), true,
+                fixedReview.master(), fixedReview.plans());
+        var closed = new SignupCatalog(true, 20, Map.of(java.time.LocalDate.parse(fixed.date()), fixed), review);
+        assertThrows(BusinessException.class, closed::requirePrepared);
+        var original = new SignupCatalog(true, 20, fixed);
+        assertSame(fixed, original.requireSelection(OffsetDateTime.parse(fixed.sourceAsOf())).catalog());
+        var selection = catalog.requireSelection(now);
+        assertEquals(8, selection.rollingMasters().byLookup().size());
+        assertEquals(4, selection.rollingMasters().benefitCounts().size());
+        assertEquals(FIRST, selection.catalog().date());
+        assertEquals("2026-12-10", catalog.requireSelection(OffsetDateTime.parse("2026-12-09T15:00:00Z")).catalog().date());
+    }
+
+    @Test
+    @DisplayName("실제 가입 HTTP가 당일 약정을 자동 추가·재사용하고 두 날짜의 고객을 격리하며 쿠키를 발급한다")
+    void commitsThroughActualSignupAndRollsBackFailures() throws Exception {
+        assertEquals("payday_seed_review", jdbc.queryForObject("SELECT current_database()", String.class));
+        assertEquals(5L, count("SELECT count(*) FROM users"));
+        var originalTerms = jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id");
+        var originalBalances = jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id");
+        assertEquals(0L, terms(FIRST));
+        assertEquals(0L, terms(SECOND));
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        String raw = "synthetic-" + UUID.randomUUID();
+        int number = 1;
+        for (String date : java.util.List.of(FIRST, FIRST, SECOND)) {
+            time(date);
+            String login = "RGAPI" + number++;
+            var response = mvc.perform(post("/api/v1/auth/signup")
+                            .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON).content(request(login, raw)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.tokenType").value("Cookie"))
+                    .andExpect(jsonPath("$.data.accessToken").doesNotExist()).andReturn().getResponse();
+            long owner = count("SELECT id FROM users WHERE login_id=?", login);
+            String header = response.getHeader("Set-Cookie");
+            assertNotNull(header);
+            assertTrue(header.startsWith("__Host-payday-session=") && header.contains("HttpOnly")
+                    && header.contains("Secure") && header.contains("SameSite=Strict"));
+            var cookie = new Cookie("__Host-payday-session", header.split(";",2)[0].substring("__Host-payday-session=".length()));
+            mvc.perform(get("/api/v1/auth/session").cookie(cookie)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.userId").value("user_" + owner));
+            assertEquals(1L, count("""
+                    SELECT count(*) FROM bank_account WHERE user_id=? AND source_account_key ~ '^SG[0-9]+-P0[1-5]-B001$'
+                    """, owner));
+            assertEquals(4L, terms(date));
+            assertEquals(4L, benefits(date));
+            assertEquals(0L, count("""
+                    SELECT count(*) FROM savings_contract s JOIN product_terms t ON t.id=s.applied_terms_id
+                    WHERE s.user_id=? AND t.terms_version NOT LIKE ?
+                    """, owner, "%-ROLLING-V1-" + date.replace("-", "")));
+            assertEquals(0L, count("""
+                    SELECT count(*) FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
+                    WHERE l.user_id=? AND t.terms_version NOT LIKE ?
+                    """, owner, "%-ROLLING-V1-" + date.replace("-", "")));
+        }
+        assertEquals(8L, count("SELECT count(*) FROM users"));
+        assertEquals(originalTerms, jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id"));
+        assertEquals(originalBalances, jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id"));
+
+        // Exact same-version conflict must not overwrite even a synthetic contract.
+        time(FIRST);
+        String version = "MOCK-CONTRACT-20260105-ROLLING-V1-" + FIRST.replace("-", "");
+        String before = jdbc.queryForObject("SELECT source_clause FROM product_terms WHERE terms_version=?", String.class, version);
+        assertEquals(1, jdbc.update("UPDATE product_terms SET source_clause='isolated test conflict' WHERE terms_version=?", version));
+        try {
+            mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                            .content(request("RGCONFLICT", raw)))
+                    .andExpect(status().isServiceUnavailable()).andExpect(header().doesNotExist("Set-Cookie"));
+            assertEquals("isolated test conflict", jdbc.queryForObject("SELECT source_clause FROM product_terms WHERE terms_version=?", String.class, version));
+            assertEquals(0L, count("SELECT count(*) FROM users WHERE login_id='RGCONFLICT'"));
+        } finally {
+            assertEquals(1, jdbc.update("UPDATE product_terms SET source_clause=? WHERE terms_version=?", before, version));
+        }
+        // New day: a late customer INSERT failure must rollback all newly added masters as well.
+        time(FAIL);
+        assertEquals(0L, terms(FAIL));
+        var selected = catalog.requireSelection(CLOCK.get());
+        var original = selected.catalog();
+        var plans = new LinkedHashMap<>(original.plans());
+        var bad = new ArrayList<>(plans.get("P01"));
+        String duplicate = bad.stream().filter(s -> s.startsWith("WITH inserted AS (INSERT INTO public.bank_account ")).findFirst().orElseThrow();
+        bad.add(duplicate.replaceFirst("', id FROM inserted;$", "-ROLLBACK', id FROM inserted;"));
+        plans.put("P01", bad);
+        var broken = new SignupCatalog.Catalog(original.version(), original.date(), original.sourceAsOf(), false, original.master(), plans);
+        var rejected = new SignupCatalog.Selection(broken, SignupSqlGuard.rollingMasters(broken));
+        assertThrows(RuntimeException.class, () -> provisioner.createSelected(new SignupInput("RGFAIL", raw, "체험"),
+                passwords.encodeForSignup(raw), rejected, "P01", 20));
+        assertEquals(0L, count("SELECT count(*) FROM users WHERE login_id='RGFAIL'"));
+        assertEquals(0L, terms(FAIL));
+        assertEquals(0L, benefits(FAIL));
+        assertEquals(8L, count("SELECT count(*) FROM users"));
+        assertEquals(originalTerms, jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id"));
+        assertEquals(originalBalances, jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id"));
+    }
+}

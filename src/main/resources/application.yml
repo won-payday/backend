@@ -79,6 +79,8 @@ app:
   # #149 최종 승인된 당일 합성 템플릿과 운영 허용량 확인 전 기본 OFF.
   signup:
     enabled: ${APP_SIGNUP_ENABLED:false}
+    # #167: 승인된 배포 pack이 별도로 있어야 하며 기본 OFF.
+    rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:false}
     max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:0}
     # Gateway 접근/호출량과 GPT 비용 제한의 실환경 검증 승인 후에만 명시적으로 활성화.
     access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:false}

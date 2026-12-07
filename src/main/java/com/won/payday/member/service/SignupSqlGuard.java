@@ -2,6 +2,10 @@ package com.won.payday.member.service;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.time.LocalDate;
+import java.math.BigDecimal;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -115,6 +119,118 @@ final class SignupSqlGuard {
             }
             require(bank);
         }
+    }
+
+    // Exact column allowlists; fixed, bound INSERT only for synthetic daily masters.
+    private static final List<String> TERM_COLUMNS = List.of("product_id", "terms_version",
+            "effective_from", "effective_to", "applies_to_existing", "existing_customer_rule",
+            "source_document", "source_clause", "verified_at", "verification_status", "rules_json", "source_url");
+    private static final List<String> BENEFIT_COLUMNS = List.of("condition_code", "condition_name",
+            "condition_type", "threshold_amount", "threshold_count", "minimum_eligible_amount",
+            "bonus_rate", "bonus_group_code", "group_bonus_cap", "total_bonus_cap", "performance_period_rule",
+            "assessment_date_rule", "bonus_principal_scope", "bonus_interest_period_rule",
+            "maturity_required", "verification_status", "source_clause", "terms_id");
+    private static final Set<String> DATE_COLUMNS = Set.of("effective_from", "effective_to");
+    private static final Set<String> BOOLEAN_COLUMNS = Set.of("applies_to_existing", "maturity_required");
+    private static final Set<String> MONEY_COLUMNS = Set.of("threshold_amount", "minimum_eligible_amount");
+    private static final Set<String> RATE_COLUMNS = Set.of("bonus_rate", "group_bonus_cap", "total_bonus_cap");
+
+    record MasterInsert(String key, String sql, List<Object> args) {
+        @Override public String toString() { return "MasterInsert[REDACTED]"; }
+    }
+    record RollingMasters(Map<String, MasterInsert> byLookup, Map<String, Integer> benefitCounts) {
+        @Override public String toString() { return "RollingMasters[REDACTED]"; }
+    }
+
+    /** 승인된 pack의 기존 조회문에서 합성 약정 INSERT만 바인딩 방식으로 구성한다. */
+    static RollingMasters rollingMasters(SignupCatalog.Catalog catalog) {
+        require(!catalog.approved() && catalog.version().equals("rolling-signup-review-" + catalog.date()));
+        String suffix = "-ROLLING-V1-" + LocalDate.parse(catalog.date()).toString().replace("-", "");
+        Map<String, MasterInsert> inserts = new LinkedHashMap<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Set<String> versions = new HashSet<>();
+        for (String sql : catalog.master()) {
+            Masked m = mask(sql);
+            var row = MASTER.matcher(m.code());
+            if (!row.matches()) continue;
+            String table = row.group(2);
+            if (!table.equals("product_terms") && !table.equals("savings_benefit")) continue;
+            String key = m.key(row.group(1));
+            Map<String, String> predicates = new LinkedHashMap<>();
+            for (String condition : row.group(3).split(" AND ", -1)) {
+                var predicate = PREDICATE.matcher(condition);
+                require(predicate.matches() && predicates.putIfAbsent(predicate.group(1), predicate.group(2)) == null);
+            }
+            boolean term = table.equals("product_terms");
+            List<String> columns = term ? TERM_COLUMNS : BENEFIT_COLUMNS;
+            require(predicates.keySet().equals(Set.copyOf(columns)));
+            require("UNKNOWN".equals(m.literal(predicates.get("verification_status"))));
+            if (term) {
+                String version = m.literal(predicates.get("terms_version"));
+                String product = reference(m, predicates.get("product_id"));
+                require(product.startsWith("PRODUCT:") && version.matches("MOCK-CONTRACT-[A-Z0-9-]{1,39}-ROLLING-V1-[0-9]{8}")
+                        && version.length() <= 64 && version.endsWith(suffix)
+                        && key.equals(product.substring("PRODUCT:".length()) + ":" + version.substring(0, version.length() - suffix.length()))
+                        && versions.add(product + ":" + version));
+                require("NULL".equals(predicates.get("source_url")) && "NULL".equals(predicates.get("verified_at"))
+                        && "NULL".equals(predicates.get("effective_to"))
+                        && "NULL".equals(predicates.get("applies_to_existing")));
+                String json = jsonLiteral(m, predicates.get("rules_json"));
+                var rules = JsonMapper.builder().build().readTree(json);
+                require(rules.isObject() && "MOCK_CONTRACT".equals(rules.path("source").asText())
+                        && product.substring("PRODUCT:".length()).equals(rules.path("publicProductKey").asText()));
+                require(counts.putIfAbsent(key, 0) == null);
+            } else {
+                String linked = reference(m, predicates.get("terms_id"));
+                String condition = m.literal(predicates.get("condition_code"));
+                require(counts.containsKey(linked) && condition.matches("[A-Z0-9_]{1,64}")
+                        && key.equals(linked + ":" + condition));
+                counts.compute(linked, (k, n) -> n + 1);
+            }
+            List<Object> args = new ArrayList<>();
+            List<String> placeholders = new ArrayList<>();
+            for (String column : columns) {
+                String v = predicates.get(column);
+                if (v.equals("NULL")) {
+                    placeholders.add("NULL");
+                } else if (column.equals("product_id") || column.equals("terms_id")) {
+                    args.add(reference(m, v));
+                    placeholders.add("(SELECT id FROM pg_temp.signup_seed_ids WHERE k=?)");
+                } else if (column.equals("rules_json")) {
+                    args.add(jsonLiteral(m, v)); placeholders.add("?::jsonb");
+                } else if (DATE_COLUMNS.contains(column)) {
+                    args.add(LocalDate.parse(m.literal(v))); placeholders.add("?");
+                } else if (BOOLEAN_COLUMNS.contains(column)) {
+                    require(v.equals("TRUE") || v.equals("FALSE"));
+                    args.add(v.equals("TRUE")); placeholders.add("?");
+                } else if (MONEY_COLUMNS.contains(column)) {
+                    args.add(Long.parseLong(v)); placeholders.add("?");
+                } else if (column.equals("threshold_count")) {
+                    args.add(Integer.parseInt(v)); placeholders.add("?");
+                } else if (RATE_COLUMNS.contains(column)) {
+                    args.add(new BigDecimal(v)); placeholders.add("?");
+                } else {
+                    args.add(m.literal(v)); placeholders.add("?");
+                }
+            }
+            String conflict = term ? "product_id, terms_version" : "terms_id, condition_code";
+            String insert = "INSERT INTO public." + table + " (" + String.join(", ", columns) + ") VALUES ("
+                    + String.join(", ", placeholders) + ") ON CONFLICT (" + conflict + ") DO NOTHING";
+            require(inserts.putIfAbsent(sql, new MasterInsert(key, insert, List.copyOf(args))) == null);
+        }
+        require(counts.size() == 4 && counts.values().stream().mapToInt(Integer::intValue).sum() == 4
+                && inserts.size() == 8 && counts.values().stream().allMatch(n -> n == 0 || n == 2));
+        return new RollingMasters(Map.copyOf(inserts), Map.copyOf(counts));
+    }
+
+    private static String reference(Masked m, String token) {
+        var ref = REF_PATTERN.matcher(token);
+        require(ref.matches());
+        return m.key(ref.group(1));
+    }
+    private static String jsonLiteral(Masked m, String token) {
+        require(token.endsWith("::jsonb"));
+        return m.literal(token.substring(0, token.length() - "::jsonb".length()));
     }
 
     private static String value(Masked m, String v, Set<String> available) {

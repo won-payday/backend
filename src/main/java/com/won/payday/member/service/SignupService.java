@@ -28,10 +28,10 @@ public class SignupService {
         catalog.requirePrepared();
         // 유효 입력도 승인된 접근 경계·WAS별 호출량/동시 처리 제한을 통과해야 DB/BCrypt에 접근한다.
         try (var permit = admission.acquire()) {
-            var approved = catalog.requireApproved(provisioner.databaseNow());
+            var approved = catalog.requireSelection(provisioner.databaseNow());
             String hash = passwords.encodeForSignup(input.password());
             String persona = SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));
-            var created = provisioner.create(input, hash, approved, persona, catalog.maxAccounts());
+            var created = provisioner.createSelected(input, hash, approved, persona, catalog.maxAccounts());
             // create()는 별도 Spring 트랜잭션 프록시에서 정상 커밋된 뒤 반환된다.
             return new LoginData(tokens.issue(created.owner(), hash), "Bearer", JwtTokenService.EXPIRES_IN_SECONDS,
                     new LoginData.User("user_" + created.owner(), created.name()));

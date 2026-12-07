@@ -74,9 +74,9 @@ public class MockAssetReader {
                 && complete(proof.get(Scope.BANK_SAVINGS.key))) {
             var banks=bank.findAllOwnedByUserId(owner);
             var saves=saving.findAllOwnedByUserId(owner);
-            if(count(b)==banks.size()+saves.size() && banks.stream().allMatch(a->ref(a.getSourceAccountKey())
+            if(count(b)==banks.size()+saves.size() && banks.stream().allMatch(a->ref(owner,a.getSourceAccountKey())
                     && matches(b,a.getSyncId(),a.getBalanceAsOf()) && "KRW".equals(a.getCurrencyCode()))
-                    && saves.stream().allMatch(a->ref(a.getSourceAccountKey()) && matches(b,a.getSyncId(),a.getBalanceAsOf()))) {
+                    && saves.stream().allMatch(a->ref(owner,a.getSourceAccountKey()) && matches(b,a.getSyncId(),a.getBalanceAsOf()))) {
                 for(var a:banks) accounts.add(new Account(a.getSourceAccountKey(),label(a.getProductName()),maskedSuffix(a.getAccountNumberMasked()),Institution.BANK,"BANK",
                         money(a.getBalance()),money(a.getWithdrawableAmount()),time(a.getBalanceAsOf()),
                         setting!=null&&Objects.equals(setting.getSalaryAccountId(),a.getId()),
@@ -103,9 +103,9 @@ public class MockAssetReader {
             Map<Long,SecuritiesAccount> byId=new HashMap<>();
             secs.forEach(a->byId.put(a.getId(),a));
             if(count(sec)==secs.size() && count(holdingProof)==owned.size() &&
-                    secs.stream().allMatch(a->ref(a.getSourceAccountKey()) && "KRW".equals(a.getCurrencyCode())
+                    secs.stream().allMatch(a->ref(owner,a.getSourceAccountKey()) && "KRW".equals(a.getCurrencyCode())
                             && !Boolean.TRUE.equals(a.getIsAccountLink()) && matches(sec,a.getSyncId(),a.getValuationAt()))
-                    && owned.stream().allMatch(a->ref(a.getSourceHoldingKey()) && byId.containsKey(a.getAccountId())
+                    && owned.stream().allMatch(a->ref(owner,a.getSourceHoldingKey()) && byId.containsKey(a.getAccountId())
                             && matches(holdingProof,a.getSyncId(),a.getValuationAt()))) {
                 for(var a:secs) accounts.add(new Account(a.getSourceAccountKey(),"모의 증권계좌 (예수금)",null,Institution.SECURITIES,
                         "SECURITIES",money(a.getCashBalance()),money(a.getWithdrawableAmount()),time(a.getValuationAt()),false,false,certainty(a.getCashBalance()),
@@ -175,7 +175,15 @@ public class MockAssetReader {
         return sync!=null && p.evidenceIds().contains(sync) && asOf!=null && p.result().asOf()!=null
                 && asOf.toInstant().equals(OffsetDateTime.parse(p.result().asOf()).toInstant());
     }
-    private static boolean ref(String value) { return value!=null&&value.matches("P0[1-5]-[A-Za-z0-9_-]{1,120}"); }
+    // Existing synthetic keys remain supported. Signup keys must additionally match
+    // the authenticated owner's namespace; an arbitrary SG prefix is never accepted.
+    // Repository ownership and current proof checks are still mandatory above.
+    static boolean ref(long owner,String value) {
+        if(owner<=0||value==null||value.length()>128)return false;
+        String prefix="SG"+owner+"-";
+        String local=value.startsWith(prefix)?value.substring(prefix.length()):value;
+        return local.matches("P0[1-5]-[A-Za-z0-9_-]{1,120}");
+    }
     private static String label(String value) { return value==null||value.isBlank()?"모의 금융상품":value; }
     // 검증된 마스킹 원천만 마지막 네 자리 표시용으로 제공. 전체 번호/임의 문자열은 차단한다.
     static String maskedSuffix(String value) {

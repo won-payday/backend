@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 승인된 불변 템플릿의 고객 소유 행만 생성. 기존 사용자/공통 마스터는 변경하지 않는다. */
+/** 승인된 불변 템플릿으로 신규 고객을 생성한다. rolling 경로만 별도 모의 약정 버전을 추가한다. */
 @Service
 @RequiredArgsConstructor
 public class SignupProvisioner {
@@ -31,12 +31,25 @@ public class SignupProvisioner {
     @Transactional
     public Created create(SignupInput input, String hash, SignupCatalog.Catalog catalog,
                           String persona, int maxAccounts) {
+        return createInternal(input, hash, catalog, null, persona, maxAccounts);
+    }
+
+    @Transactional
+    public Created createSelected(SignupInput input, String hash, SignupCatalog.Selection selection,
+                                  String persona, int maxAccounts) {
+        if (selection == null || selection.catalog() == null
+                || (selection.rollingMasters() == null && !selection.catalog().approved())) throw unavailable();
+        return createInternal(input, hash, selection.catalog(), selection.rollingMasters(), persona, maxAccounts);
+    }
+
+    private Created createInternal(SignupInput input, String hash, SignupCatalog.Catalog catalog,
+                                   SignupSqlGuard.RollingMasters rolling, String persona, int maxAccounts) {
         if (!PasswordVerifier.isActiveHash(hash) || !SignupCatalog.PERSONAS.contains(persona)
                 || maxAccounts < 1) throw unavailable();
         // 다중 WAS에서도 신규 가입 수와 동시 생성 순서를 직렬화한다.
         jdbc.execute("SELECT pg_advisory_xact_lock(149, 1)");
         var now = databaseNow();
-        if (catalog.approved() && !LocalDate.parse(catalog.date())
+        if ((catalog.approved() || rolling != null) && !LocalDate.parse(catalog.date())
                 .equals(now.atZoneSameInstant(SignupCatalog.KST).toLocalDate())) throw unavailable();
         OffsetDateTime sourceAsOf = OffsetDateTime.parse(catalog.sourceAsOf());
         if (sourceAsOf.isAfter(now)) throw unavailable();
@@ -61,7 +74,29 @@ public class SignupProvisioner {
         jdbc.execute("SET LOCAL standard_conforming_strings = on");
         jdbc.execute("CREATE TEMP TABLE signup_seed_ids (k text PRIMARY KEY, id bigint NOT NULL) ON COMMIT DROP");
         one(jdbc.update("INSERT INTO pg_temp.signup_seed_ids(k,id) VALUES (?,?)", persona, owner));
-        for (String sql : catalog.master()) one(jdbc.update(sql.substring(0, sql.length() - 1)));
+        if (rolling != null) {
+            // 기존 검토 SQL과 동일한 잠금 순서. 공유 기존 약정 UPDATE 금지.
+            jdbc.execute("SET LOCAL lock_timeout = '5s'");
+            jdbc.execute("LOCK TABLE public.product_terms, public.savings_benefit IN SHARE ROW EXCLUSIVE MODE");
+        }
+        for (String sql : catalog.master()) {
+            var insert = rolling == null ? null : rolling.byLookup().get(sql);
+            if (insert != null) {
+                int rows = jdbc.update(insert.sql(), insert.args().toArray());
+                if (rows != 0 && rows != 1) throw unavailable();
+            }
+            // 기존 행은 값이 완전히 일치할 때만 참조한다.
+            one(jdbc.update(sql.substring(0, sql.length() - 1)));
+        }
+        if (rolling != null) {
+            for (var entry : rolling.benefitCounts().entrySet()) {
+                Long actual = jdbc.queryForObject("""
+                        SELECT count(*) FROM public.savings_benefit
+                        WHERE terms_id=(SELECT id FROM pg_temp.signup_seed_ids WHERE k=?)
+                        """, Long.class, entry.getKey());
+                if (actual == null || actual.longValue() != entry.getValue()) throw unavailable();
+            }
+        }
         // 템플릿은 빌드 시 생성한 불변 SQL이다. 동적 치환은 DB가 발급한 양수 내부 ID만 허용한다.
         List<String> statements = catalog.plans().get(persona);
         for (String sql : statements) one(jdbc.update(sql.substring(0, sql.length() - 1)
@@ -75,6 +110,8 @@ public class SignupProvisioner {
                 || replay.snapshot(owner, sourceAsOf).values().stream().anyMatch(p -> !p.complete())) {
             throw unavailable();
         }
+        if (rolling != null && !LocalDate.parse(catalog.date())
+                .equals(databaseNow().atZoneSameInstant(SignupCatalog.KST).toLocalDate())) throw unavailable();
         return new Created(owner, input.name().strip());
     }
 
