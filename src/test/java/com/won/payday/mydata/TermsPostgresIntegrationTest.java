@@ -78,6 +78,8 @@ class TermsPostgresIntegrationTest {
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM finance_access_request",Long.class));
     }
     private record Customer(long id,String token) {}
+    // #139 이전 DTO의 정확한 필드 구성으로 구 지문을 별도 재현한다.
+    private record LegacyGrant(Institution institution,List<String> scopes,Boolean accepted,String termsVersion) {}
     private Customer customer(String login) {
         long id=jdbc.queryForObject("SELECT id FROM users WHERE login_id=?",Long.class,login);
         String hash=new BCryptPasswordEncoder(12).encode(UUID.randomUUID().toString());
@@ -159,9 +161,11 @@ class TermsPostgresIntegrationTest {
             assertEquals("NOT_ACCEPTED",current(c,id).get("state"));
         }
         // 구 v1 요청 지문은 null 해시가 추가되더라도 기존 바이트 규칙과 같다.
-        String old="{\"institution\":\"BANK\",\"scopes\":[\"ACCOUNT\",\"LOAN\",\"TRANSACTION\"],\"accepted\":true,\"termsVersion\":\"demo-v1\"}";
-        var legacy=new Grant(Institution.BANK,List.of("ACCOUNT","LOAN","TRANSACTION"),true,"demo-v1");
-        assertEquals(MockSourceReplay.sha256(old),SetupReceipts.hash(legacy));
+        var scopes=List.of("ACCOUNT","LOAN","TRANSACTION");
+        var old=new LegacyGrant(Institution.BANK,scopes,true,"demo-v1");
+        var legacy=new Grant(Institution.BANK,scopes,true,"demo-v1");
+        assertEquals(JSON.writeValueAsString(old),JSON.writeValueAsString(legacy));
+        assertEquals(MockSourceReplay.sha256(JSON.writeValueAsString(old)),SetupReceipts.hash(legacy));
     }
 
     @Test @DisplayName("서비스 약관 누락·위조 원문·구버전·누락 해시 및 알 수 없는 필드를 거절한다")

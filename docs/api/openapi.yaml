@@ -6646,7 +6646,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-api-id": "API-41"
       }
     },
     "/consents/status": {
@@ -6712,7 +6713,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "x-api-id": "API-43"
       }
     },
     "/consents/service-terms": {
@@ -6801,7 +6803,8 @@
               }
             }
           }
-        }
+        },
+        "x-api-id": "API-42"
       }
     }
   },
