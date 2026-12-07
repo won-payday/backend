@@ -427,7 +427,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*SignupPostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 3 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          assert len(cases) == 6 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
       - name: 세 기관 동의·조회·자산 모의 API 검증
