@@ -1062,7 +1062,8 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(principal,((Number)plan.get("principalKrw")).longValue());
         assertEquals(unallocated,((Number)plan.get("unallocatedKrw")).longValue());
         assertEquals(unallocated,jdbc.queryForObject("SELECT unallocated_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
-        assertEquals(3_200_000L,jdbc.queryForObject("SELECT deposit_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
+        assertEquals(fixture.required("salaryAmount").asLong(),
+                jdbc.queryForObject("SELECT deposit_amount FROM allocation_plan WHERE applied_session_id=?",Long.class,id));
         if (opinionLease!=null) {
             assertFalse(com.won.payday.ai.service.FinancialPreparationProbe.publishOpinionFixture(analysisRuns,opinionLease,
                     opponent.toLowerCase(java.util.Locale.ROOT),"challenge",openingId,"late-after-apply"));

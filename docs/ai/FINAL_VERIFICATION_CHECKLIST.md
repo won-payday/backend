@@ -95,9 +95,9 @@ try {
 
 | 사례 | 원금/금융 기대값 및 증거 | 실행 상태 |
 | --- | --- | --- |
-| 날짜별 P01~P05 | `selected-principal-remaining-expected.json` 및 `docs/seed/v2.1/demo-date/verification.json`의 각 persona별 입금/상한/필수/여유; 실제 세 기관 조회·온보딩·API-13 기본/권장 조회·반복 무쓰기·금융 준비 및 다음 급여일까지 대조. 기존 P03 검증을 전원으로 확대. | NOT_RUN (새 SHA CI 확인) |
+| 날짜별 P01~P05 | `selected-principal-remaining-expected.json` 및 `docs/seed/v2.1/demo-date/verification.json`의 각 persona별 입금/상한/필수/여유; 실제 세 기관 조회·온보딩·API-13 기본/권장 조회·반복 무쓰기·금융 준비 및 다음 급여일까지 대조. 기존 P03 검증을 전원으로 확대. 권장 여부는 팀 확정 전 잠정 20만원 기준과 독립 여유금으로 대조하며, 확정 기준 변경 시 기대값도 함께 검토한다. | NOT_RUN (새 SHA CI 확인) |
 | P01-PARTIAL | 기존 boundary: 300만원 선택, 필수 205만원, 여유 95만원, 보유 급여 미배분 10만원. 세 후보 합계→수정 미리보기→적용→동일 재전송·DB 스냅샷/계획 상세 재조회. 입금 320만원 유지. 20만원으로 재계산하지 않음. | NOT_RUN |
 | S13 날짜별 우대 | 기존 독립 Decimal 보고서의 freeConditionalBonusIncrementKrw를 세 VALID 카드의 30만원 KEEP 우대 효과와 직접 대조. 원본 S13 3,904원은 역사 원천 별도. | NOT_RUN |
 | 기존 평균/최대/SKIP·정확/1원 부족·미연결·CALC·만기 제외·중복/만료/부분 실행 | 기존 MockMydataPostgresIntegrationTest 및 DemoDatePostgresIntegrationTest와 일반 검산 단위 테스트 보존. 질문 독립 기대값의 PENDING_TEAM_INDEPENDENT_REVIEW 표지 유지. | 최종 SHA 재실행 대기 |
 
-기존 날짜별 CI 5개 matrix, 각 6개 테스트(전원 조회 1건 포함), 원본 JPA 격리 HTTP 42개(기존 41 + 부분 적용 1) 필수. 모든 기존 테스트 및 skip/error 차단 유지. CI 성공은 합성 모델·실제 격리 PostgreSQL/HTTP의 증거이며 외부 Gemini/공유 DEV/실제 촬영 인수를 의미하지 않는다. 날짜별 `FINANCE_CHECK` 집계에는 합성 persona ID와 독립 기대값 일치 후 금액만 포함한다. #161에 실제 검증 SHA와 실행 링크, 미해결 항목을 전달한다.
+기존 날짜별 CI 5개 matrix, 각 6개 테스트(전원 조회 1건 포함), 원본 JPA 격리 HTTP 42개(기존 41 + 부분 적용 1) 필수. 모든 기존 테스트 및 skip/error 차단 유지. CI 성공은 합성 모델·실제 격리 PostgreSQL/HTTP의 증거이며 외부 Gemini/공유 DEV/실제 촬영 인수를 의미하지 않는다. 날짜별 `FINANCE_CHECK`는 합성 persona ID와 독립 기대값 일치 후 금액만 출력하는 테스트 표준출력이다. 현행 Gradle/CI는 이 표준출력을 로그에 표시하거나 테스트 XML을 artifact로 보존하지 않으므로 CI 증거는 날짜별 각 6건 실행 및 failure/error/skipped 0건을 강제하는 검증 단계의 성공으로 갈음한다. 이를 개별 `FINANCE_CHECK` 집계 또는 원본 XML을 직접 확보한 결과로 기록하지 않는다. #161에 실제 검증 SHA와 실행 링크, 미해결 항목을 전달한다.

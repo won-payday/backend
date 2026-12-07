@@ -159,6 +159,9 @@ class DemoDatePostgresIntegrationTest {
         assertEquals(5,dated.required("people").size());
         assertEquals(5,independent.required("personas").size());
         var seen = new java.util.HashSet<String>();
+        // #157/#161: 팀 확정 전 잠정 권장 기준 20만원. 독립 여유금으로 권장 여부를 검산하며,
+        // 기준 변경 시 승인된 정책과 함께 이 기대값을 갱신한다(운영 상수 참조로 회귀를 숨기지 않는다).
+        final long provisionalThresholdKrw = 200_000L;
         for (var expected : dated.required("people")) {
             String persona = expected.required("id").asText();
             assertTrue(seen.add(persona), "독립 기대값 중복");
@@ -213,8 +216,11 @@ class DemoDatePostgresIntegrationTest {
             assertEquals(cap,amount(preview,"selectableMaxKrw"),persona);
             assertEquals(mandatory,amount(preview,"requiredReserveKrw"),persona);
             assertEquals(surplus,amount(preview,"allocatableSurplusKrw"),persona);
-            assertEquals(Boolean.TRUE,preview.get("allocationRecommended"),persona);
-            assertEquals("RECOMMENDED",preview.get("allocationRecommendationStatus"),persona);
+            boolean expectedRecommended = surplus >= provisionalThresholdKrw;
+            String recommendationContext = persona+" (잠정 권장 기준 "+provisionalThresholdKrw+"원)";
+            assertEquals(expectedRecommended,preview.get("allocationRecommended"),recommendationContext);
+            assertEquals(expectedRecommended ? "RECOMMENDED" : "BELOW_THRESHOLD",
+                    preview.get("allocationRecommendationStatus"),recommendationContext);
             assertEquals(preview,getData("/salaries/"+salaryId+"?includeRecommendation=true"),persona);
             assertEquals(before,getData("/salaries/"+salaryId),persona);
             counts.forEach((table,count)->assertEquals(count,jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class),persona+" "+table));
