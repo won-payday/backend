@@ -2248,7 +2248,7 @@
         ],
         "operationId": "getRun",
         "summary": "분석·질문·회의 진행 조회",
-        "description": "유효 세션 진행·질문·공개 발언(최대 15)·opinions·수정 미리보기 조회. 세 후보 동일 버전 VALID 전 회의 금지. 첫 발표 3개 완료 후 READY(#21); 선택/수정 #22 머지 및 선택형 의견 #90 작업 브랜치. GET은 고객→세션 행 잠금에서 조회한다. 유효한 최초 분석 RUNNING에서 현재 자료/버전의 PLAN 교정 소진 기록과 만료 작업권이 확인된 경우에만 FAILED(AI_CALL_FAILED, retryable=true)를 저장하고 기존 작업권을 해제한다. 조회는 AI 호출·TTL 연장·교정 한도 초기화를 하지 않는다. 기존 실패 응답 필드/상태 및 재시도 규칙 유지. 활성 작업의 체크포인트와 잠금 경합이 가능하므로 같은 runId의 중첩 폴링은 피한다. OPENING 1~90자, CHALLENGE/REPLY 1~120자(공백·문장부호·줄바꿈 포함), 고정 줄 수 없음. 서버 검증 후 seq/messageId 공개. #136 Draft 첫 발표와 선택형 의견은 실제 모델이 검산 근거로 작성한 text를 제한 문법·참조·길이 검증 후 그대로 공개한다. 미검증 자유 서술 및 조건은 공개하지 않는다. OFF/예상 의견 실패의 명시적 서버 안내는 실제 AI 성공이 아니다. 이전 9턴 세션은 NEEDS_REANALYSIS, 기본 분석/수정 오류와 해당 의견 오류는 분리한다. #141 공통 입력에 제공한 유효 대출 견적이 실제 DB 시각에서 만료되거나 증빙이 불일치하면 NEEDS_REANALYSIS로 질문/후보/발언/의견/수정 미리보기를 무효화한다. 유효기한 정각부터 만료, 이전 요청은 기존 STALE_VERSION/RUN_NOT_READY/APPLY_CONFLICT 계약으로 차단한다. 새 분석에서 만료 견적을 선택 옵션으로 사용하지 않는다. 자료 버전 변경 시 이전 결과 무효화, 만료/삭제/타인 404.\n홈 이동이나 뒤로가기는 분석 취소가 아니다. 유효 세션은 기존 TTL·작업 상태 정책에 따라 유지한다. 알고 있는 유효 runId의 진행 상태는 재조회할 수 있으며 만료된 세션을 복원하지 않는다.\nAPI-20 수정 비교에서 AI 비활성/예상된 모델 응답 실패만 발생한 경우 검산된 READY impact를 반환한다. 비활성은 별도 안내 없음, 실제 호출/응답 실패만 tradeoffs 비차단 안내를 추가한다. 최초 분석의 AI_DISABLED 및 금융/세션/내부 오류 차단은 유지. 수정 중·실패·차단 상태에서도 원본 후보가 유효하면 opinions와 speeches를 유지한다. COMPLETED는 검증 발언 완료이며 실제 모델 성공을 뜻하지 않는다.",
+        "description": "유효 세션 진행·질문·공개 발언(최대 15)·opinions·수정 미리보기 조회. 세 후보 동일 버전 VALID 전 회의 금지. 첫 발표 3개 완료 후 READY(#21); 선택/수정 #22 머지 및 선택형 의견 #90 작업 브랜치. GET은 고객→세션 행 잠금에서 조회한다. 유효한 최초 분석 RUNNING에서 현재 자료/버전의 PLAN 교정 소진 기록과 만료 작업권이 확인된 경우에만 FAILED(AI_CALL_FAILED, retryable=true)를 저장하고 기존 작업권을 해제한다. 조회는 AI 호출·TTL 연장·교정 한도 초기화를 하지 않는다. 기존 실패 응답 필드/상태 및 재시도 규칙 유지. 활성 작업의 체크포인트와 잠금 경합이 가능하므로 같은 runId의 중첩 폴링은 피한다. OPENING 1~90자, CHALLENGE/REPLY 1~120자(공백·문장부호·줄바꿈 포함), 고정 줄 수 없음. 서버 검증 후 seq/messageId 공개. #136 Draft 첫 발표와 선택형 의견은 실제 모델이 검산 근거로 작성한 text를 구조·참조·수치·길이 검사 및 별도 의미 검토 후 그대로 공개한다. 미검증 자유 서술 및 조건은 공개하지 않는다. OFF/예상 의견 실패의 명시적 서버 안내는 실제 AI 성공이 아니다. 이전 9턴 세션은 NEEDS_REANALYSIS, 기본 분석/수정 오류와 해당 의견 오류는 분리한다. #141 공통 입력에 제공한 유효 대출 견적이 실제 DB 시각에서 만료되거나 증빙이 불일치하면 NEEDS_REANALYSIS로 질문/후보/발언/의견/수정 미리보기를 무효화한다. 유효기한 정각부터 만료, 이전 요청은 기존 STALE_VERSION/RUN_NOT_READY/APPLY_CONFLICT 계약으로 차단한다. 새 분석에서 만료 견적을 선택 옵션으로 사용하지 않는다. 자료 버전 변경 시 이전 결과 무효화, 만료/삭제/타인 404.\n홈 이동이나 뒤로가기는 분석 취소가 아니다. 유효 세션은 기존 TTL·작업 상태 정책에 따라 유지한다. 알고 있는 유효 runId의 진행 상태는 재조회할 수 있으며 만료된 세션을 복원하지 않는다.\nAPI-20 수정 비교에서 AI 비활성/예상된 모델 응답 실패만 발생한 경우 검산된 READY impact를 반환한다. 비활성은 별도 안내 없음, 실제 호출/응답 실패만 tradeoffs 비차단 안내를 추가한다. 최초 분석의 AI_DISABLED 및 금융/세션/내부 오류 차단은 유지. 수정 중·실패·차단 상태에서도 원본 후보가 유효하면 opinions와 speeches를 유지한다. COMPLETED는 검증 발언 완료이며 실제 모델 성공을 뜻하지 않는다.",
         "x-api-id": "API-16",
         "x-feature-id": "F12, F16, F17, F18",
         "x-priority": "P0",
@@ -5628,7 +5628,7 @@
         ],
         "operationId": "requestOpinion",
         "summary": "고객 요청 의견(반박·재반박) 생성",
-        "description": "세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청(#90 작업 브랜치 구현, CI·DEV 미확인). candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 또는 실패 후 새 키 재시도 202. 현재 버전 동일 키·동일 본문 재전송 200, 다른 본문 409. RUNNING은 유효 작업권 상태이며 실제 실행 중인 워커의 생존을 보장하지 않는다. 실패·작업권 만료는 새 키로 재시도하며 확정된 반박과 ID는 보존. 한 조합 최대 2개 발언, 최대 6쌍/15발언. 의견 작업은 기존 분석·수정 상태를 바꾸지 않고 API-16으로 조회; GET은 AI 호출/TTL 연장 없음. 다른 조합은 독립 작업권으로 접수한다. 전역 seq는 저장 순서이며 재반박은 항상 해당 반박 ID를 참조한다. 의견 미요청·진행·실패는 후보 선택 및 수정 비교 차단 조건 아님. #91 적용 시 기본 분석/수정 작업권·최신 검산 조건만 검사하고 독립 의견 작업은 적용을 차단하지 않는다. 취소·적용·만료/자료 변경 후 이전 응답은 저장 금지. 실제 모델·FE·DEV 검증 및 승인 별도. #136 Draft: 검산된 세 후보 및 첫 발표가 있을 때 현재 안·상대의 공개 검산 명사구로 AI가 반박과 재반박을 작성한다. 동일 논점과 단계 ID·제한 문법·길이 검증을 통과한 text만 공개한다. 등록표와 공급자 ON이 모두 필요하며 OFF/예상 오류는 기존 비차단 서버 안내([서버 안내·AI 의견 미생성])로 표시한다. 금융·세션·내부 요청 계약·작업권 오류는 대체하지 않는다. COMPLETED는 검증된 의견 완료이며 실제 모델 호출 성공의 증거는 아니다. 최초 분석은 여전히 기존 AI 활성 조건을 요구한다. REST 요청·응답 필드 형태는 유지. 세 후보/첫 발표가 유효하면 선택·수정 비교 RUNNING/FAILED/BLOCKED 중에도 원본 후보 의견 접수·완료·재사용 가능. API-16의 최신 REST revision, 원본 factPackVersion(=dataVersion), planVersion을 각각 검증한다. 새 멱등 키로 이미 생성된 동일 원본 조합은 200 재사용; 이전 revision 본문은 409 STALE_VERSION. 수정 비교 작업 토큰과 의견 쌍별 토큰은 독립이며 JPA lock_version 증가만으로 수정 결과를 폐기하지 않는다. 원본 자료 변경/만료 시 이전 의견 무효화. INVALID_CANDIDATE는 API-19와 동일 409, INVALID_OPPONENT는 422. 수정 상태/impact 및 원본 발언을 함께 보존한다. 한 분석 임시 세션의 서로 다른 의견 멱등 키 영수증은 최대 128개(자료 세대 변경 포함). 기존 키의 동일 본문 재전송 및 충돌/STALE 검증은 한도에서도 유지. 한도 이후 신규 키는 429 OPINION_REQUEST_LIMIT(새 저장·모델 호출 없음); 기존 후보·의견 조회와 선택/수정에는 영향 없음. 전체 트래픽 속도 제한과는 별개.",
+        "description": "세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청(#90 작업 브랜치 구현, CI·DEV 미확인). candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 또는 실패 후 새 키 재시도 202. 현재 버전 동일 키·동일 본문 재전송 200, 다른 본문 409. RUNNING은 유효 작업권 상태이며 실제 실행 중인 워커의 생존을 보장하지 않는다. 실패·작업권 만료는 새 키로 재시도하며 확정된 반박과 ID는 보존. 한 조합 최대 2개 발언, 최대 6쌍/15발언. 의견 작업은 기존 분석·수정 상태를 바꾸지 않고 API-16으로 조회; GET은 AI 호출/TTL 연장 없음. 다른 조합은 독립 작업권으로 접수한다. 전역 seq는 저장 순서이며 재반박은 항상 해당 반박 ID를 참조한다. 의견 미요청·진행·실패는 후보 선택 및 수정 비교 차단 조건 아님. #91 적용 시 기본 분석/수정 작업권·최신 검산 조건만 검사하고 독립 의견 작업은 적용을 차단하지 않는다. 취소·적용·만료/자료 변경 후 이전 응답은 저장 금지. 실제 모델·FE·DEV 검증 및 승인 별도. #136 Draft: 검산된 세 후보 및 첫 발표가 있을 때 현재 안·상대의 공개 검산 근거로 AI가 반박과 재반박을 작성한다. 동일 논점과 단계 ID·구조·수치·길이 검사 및 별도 의미 검토을 통과한 text만 공개한다. 등록표와 공급자 ON이 모두 필요하며 OFF/예상 오류는 기존 비차단 서버 안내([서버 안내·AI 의견 미생성])로 표시한다. 금융·세션·내부 요청 계약·작업권 오류는 대체하지 않는다. COMPLETED는 검증된 의견 완료이며 실제 모델 호출 성공의 증거는 아니다. 최초 분석은 여전히 기존 AI 활성 조건을 요구한다. REST 요청·응답 필드 형태는 유지. 세 후보/첫 발표가 유효하면 선택·수정 비교 RUNNING/FAILED/BLOCKED 중에도 원본 후보 의견 접수·완료·재사용 가능. API-16의 최신 REST revision, 원본 factPackVersion(=dataVersion), planVersion을 각각 검증한다. 새 멱등 키로 이미 생성된 동일 원본 조합은 200 재사용; 이전 revision 본문은 409 STALE_VERSION. 수정 비교 작업 토큰과 의견 쌍별 토큰은 독립이며 JPA lock_version 증가만으로 수정 결과를 폐기하지 않는다. 원본 자료 변경/만료 시 이전 의견 무효화. INVALID_CANDIDATE는 API-19와 동일 409, INVALID_OPPONENT는 422. 수정 상태/impact 및 원본 발언을 함께 보존한다. 한 분석 임시 세션의 서로 다른 의견 멱등 키 영수증은 최대 128개(자료 세대 변경 포함). 기존 키의 동일 본문 재전송 및 충돌/STALE 검증은 한도에서도 유지. 한도 이후 신규 키는 429 OPINION_REQUEST_LIMIT(새 저장·모델 호출 없음); 기존 후보·의견 조회와 선택/수정에는 영향 없음. 전체 트래픽 속도 제한과는 별개.",
         "x-api-id": "API-32",
         "x-feature-id": "F18",
         "x-priority": "P0",
@@ -5931,6 +5931,131 @@
         },
         "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
         "x-implementation-status": "PARTIAL_WORK_BRANCH"
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "signup",
+        "summary": "합성 금융 체험 회원가입",
+        "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.",
+        "x-api-id": "API-33",
+        "x-feature-id": "F01 (추가 제안)",
+        "x-priority": "P1",
+        "x-erd-tables": [
+          "users",
+          "finance_sync",
+          "bank_account"
+        ],
+        "x-business-errors": [
+          "LOGIN_ID_UNAVAILABLE",
+          "SIGNUP_LIMIT_REACHED",
+          "SIGNUP_RATE_LIMIT"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupInput"
+              },
+              "example": {
+                "loginId": "USER01",
+                "password": "DEMO_PLACEHOLDER_ONLY",
+                "name": "체험사용자"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDataResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "accessToken": "DEMO_NOT_A_VALID_TOKEN",
+                    "tokenType": "Bearer",
+                    "expiresIn": 3600,
+                    "user": {
+                      "id": "user_demo",
+                      "name": "모의 고객"
+                    }
+                  },
+                  "error": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "409": {
+            "description": "중복 또는 예약 아이디",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "data": null,
+                  "error": {
+                    "code": "LOGIN_ID_UNAVAILABLE",
+                    "message": "사용할 수 없는 아이디입니다."
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "전체 가입 한도 또는 WAS별 가입 요청·동시 처리 한도 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "accountLimit": {
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "SIGNUP_LIMIT_REACHED",
+                        "message": "현재 체험 회원가입 한도에 도달했습니다."
+                      }
+                    }
+                  },
+                  "rateLimit": {
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "SIGNUP_RATE_LIMIT",
+                        "message": "회원가입 요청이 많습니다. 잠시 후 다시 시도해 주세요."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
       }
     }
   },
@@ -8255,7 +8380,7 @@
         ]
       },
       "FinancialEffect": {
-        "description": "검산된 특정 행의 효과. FEE=모의 견적 수수료, WAIT_COST_ADVANTAGE=동일 원금 오늘/대기 비용 차이(순효과 아님), GENERAL_INTEREST/OTHER=만기 기본이자 세전/세후 추정, BONUS_INTEREST=계약 전체 조건부 만기 우대 차액(세전), POST_DEPOSIT_SCORE=단일 직접 증권 입금 직후 구성. 기간/세금/확실성 별도, 합산 금지. 미확인 값은 생략 또는 null.",
+        "description": "검산된 특정 행의 효과. FEE=모의 견적 수수료, WAIT_COST_ADVANTAGE=동일 원금 오늘/대기 비용 차이(순효과 아님), GENERAL_INTEREST=만기 세전 기본이자(세율 미확인도 가능), OTHER=과세율 확인된 세후 기본이자 추정, BONUS_INTEREST=회차 인정·확인된 최소 인정액 충족 및 만기 유지 조건의 계약 전체 우대 차액(세전, 최소 인정액 미확인 null/미달이면 미제공), POST_DEPOSIT_SCORE=단일 직접 증권 입금 직후 구성. 기간/세금/확실성 별도, 합산 금지. 미확인 값은 생략 또는 null.",
         "type": "object",
         "properties": {
           "metric": {
@@ -8556,7 +8681,7 @@
             }
           },
           "advantages": {
-            "description": "모델 작성 후 검산 근거·제한 문법을 통과한 장점. 실제 우위/수익 보장 아님. 근거가 없으면 빈 배열.",
+            "description": "모델 작성 후 검산 근거·구조·수치·길이 검사 및 별도 의미 검토를 통과한 장점. 실제 우위/수익 보장 아님. 근거가 없으면 빈 배열.",
             "type": "array",
             "items": {
               "type": "string",
@@ -8564,7 +8689,7 @@
             }
           },
           "drawbacks": {
-            "description": "모델 작성 후 검산 근거·제한 문법을 통과한 감수할 점. 서로 다른 금융 효과를 합산하지 않음.",
+            "description": "모델 작성 후 검산 근거·구조·수치·길이 검사 및 별도 의미 검토를 통과한 감수할 점. 서로 다른 금융 효과를 합산하지 않음.",
             "type": "array",
             "items": {
               "type": "string",
@@ -11038,6 +11163,35 @@
           "employer",
           "payday",
           "sampleCount"
+        ],
+        "additionalProperties": false
+      },
+      "SignupInput": {
+        "type": "object",
+        "properties": {
+          "loginId": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{1,10}$",
+            "description": "기존 로그인 ID 형식. PAYDAY 및 숫자 접미사·P01~P05 예약 ID 불가."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "writeOnly": true,
+            "description": "공백만으로 구성 불가, UTF-8 최대 72바이트."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "체험용 닉네임, 공백만/제어 문자 불가."
+          }
+        },
+        "required": [
+          "loginId",
+          "password",
+          "name"
         ],
         "additionalProperties": false
       }

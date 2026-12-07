@@ -16,6 +16,21 @@ class AnalysisPublicTextReviewTest {
     }
 
     @Test
+    void signedAndCompoundWonAmountsUseEntireExpression() {
+        var facts=List.of("검산 금액 15,000원", "수수료 1,000원", "차이 -15,000원", "금액 12,000,000원");
+        for(String text:List.of("1만 5천 원","1만5천원","1만 5000원","1.5만원","+15,000원",
+                "-1만 5천 원","−15,000원","1천2백만원"))
+            assertTrue(AnalysisPublicTextReview.validText(text,90,facts),text);
+        for(String text:List.of("1만 6천 원","-1,000원","−1천 원","15,001원","1,00원"))
+            assertFalse(AnalysisPublicTextReview.validText(text,90,facts),text);
+        assertFalse(AnalysisPublicTextReview.validText("1만 5천 원",90,List.of("5,000원")));
+        assertFalse(AnalysisPublicTextReview.validText("-1만 5천 원",90,List.of("15,000원")));
+        assertFalse(AnalysisPublicTextReview.validText("15,000원",90,List.of("-15,000원")));
+        assertFalse(AnalysisPublicTextReview.validText("다만 1,001원",90,List.of("1,000원")));
+        assertTrue(AnalysisPublicTextReview.validText("다만 1,000원",90,List.of("1,000원")));
+    }
+
+    @Test
     void percentagesAndPointsMustMatchVerifiedFactsButNotWording() {
         var facts=List.of("약정 금리 2.50%, 차이 1.25%p, 감소 -0.5%");
         for(String text:List.of("2.5퍼센트 금리가 전제야.","금리는 2.50％야.","차이는 1.25퍼센트포인트야.",

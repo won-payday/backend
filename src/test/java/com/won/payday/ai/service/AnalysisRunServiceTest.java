@@ -126,8 +126,14 @@ class AnalysisRunServiceTest {
                     java.util.Map.of(),java.util.Set.of());
             when(store.revise(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
             when(store.revisionWork(lease)).thenReturn(revision);
+            when(store.renewProviderWork(lease,true)).thenReturn(lease);
             when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases,prepared,"sync"));
             when(model.comparisonEnabled()).thenReturn(enabled);
+            when(model.invoke(eq(request),any(Runnable.class))).thenAnswer(invocation -> {
+                Runnable guard=invocation.getArgument(1);
+                for(int i=0;i<4;i++) guard.run(); // 생성·검토 거절·교정 생성·재검토
+                return null;
+            });
             when(workflow.revise(eq(prepared),eq(revision),any(),any())).thenAnswer(invocation -> {
                 java.util.function.BooleanSupplier available = invocation.getArgument(2);
                 java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke = invocation.getArgument(3);
@@ -138,6 +144,7 @@ class AnalysisRunServiceTest {
             service.revise(1,id,"key",input);
             verify(model).comparisonEnabled();
             verify(model,times(enabled ? 1 : 0)).invoke(eq(request),any(Runnable.class));
+            verify(store,times(enabled ? 5 : 0)).renewProviderWork(lease,true);
             verify(store).finishRevision(lease,2,"sync",result);
             verify(store,never()).failRevision(any(),any(),any());
             verifyNoInteractions(prompts);
@@ -145,7 +152,7 @@ class AnalysisRunServiceTest {
             if (enabled) {
                 // 이미 인계된 작업은 모델 호출조차 하지 않으며 실패/성공도 기록하지 않는다.
                 clearInvocations(model,store);
-                when(store.revisionWork(lease)).thenReturn(revision,null);
+                when(store.renewProviderWork(lease,true)).thenReturn(null);
                 service.revise(1,id,"key",input);
                 verify(model,never()).invoke(any(V5RequestAssembler.Request.class),any(Runnable.class));
                 verify(store,never()).finishRevision(any(),anyLong(),any(),any());
@@ -202,6 +209,39 @@ class AnalysisRunServiceTest {
         new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, model).start(1, id, "key", input);
         verify(store).stopShortfall(renewed, "sync", aliases, shortfall);
         verifyNoInteractions(prompts, model, workflow);
+    }
+
+    @Test
+    @DisplayName("분석 공급자 호출 직전 갱신된 작업권 버전만 결과 저장에 사용한다")
+    void analysisProviderRenewalPropagatesLatestVersion() {
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(V5PromptRegistry.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var workflow=mock(AnalysisWorkflow.class);
+        var model=mock(V5ModelGateway.class);
+        var id=UUID.randomUUID();
+        var input=new RunInput(0,1L);
+        var initial=new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var second=new AnalysisRunStore.Lease(1,id,1,2,initial.token());
+        var third=new AnalysisRunStore.Lease(1,id,1,3,initial.token());
+        var work=new AnalysisRunStore.Work(initial,1,1,UUID.randomUUID(),null,null);
+        var prepared=mock(AnalysisWorkflow.Prepared.class);
+        var result=mock(AnalysisWorkflow.Published.class);
+        when(store.start(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,initial));
+        when(store.work(initial)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        when(store.renewProviderWork(initial,false)).thenReturn(second);
+        when(store.renewProviderWork(second,false)).thenReturn(third);
+        when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any())).thenAnswer(invocation -> {
+            Runnable guard=invocation.getArgument(3 + 1);
+            guard.run();
+            guard.run();
+            return result;
+        });
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(1,id,"key",input);
+        verify(store).publish(third,"sync",null,result);
+        verify(store,never()).publish(eq(initial),any(),any(),any());
     }
 
     @Test

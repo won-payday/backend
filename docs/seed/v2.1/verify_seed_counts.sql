@@ -127,6 +127,20 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.product_score_evidence) <> 2 THEN RAISE EXCEPTION 'product_score_evidence: expected 2 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.product_terms) <> 9 THEN RAISE EXCEPTION 'product_terms: expected 9 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.savings_benefit) <> 8 THEN RAISE EXCEPTION 'savings_benefit: expected 8 rows'; END IF;
+  -- 한 모의 약정만 회당 30만원을 명시한다. 공식 상품과 나머지 조건은 미확인 null 유지.
+  IF (SELECT count(*) FROM savings_benefit WHERE minimum_eligible_amount IS NOT NULL) <> 1
+     OR (SELECT count(*) FROM savings_benefit b JOIN product_terms t ON t.id=b.terms_id
+          WHERE t.terms_version='MOCK-CONTRACT-20260105' AND t.rules_json->>'source'='MOCK_CONTRACT'
+            AND b.condition_code='AUTO_TRANSFER_11' AND b.minimum_eligible_amount=300000
+            AND b.threshold_count=11 AND b.bonus_rate=0.002 AND b.maturity_required IS TRUE
+            AND b.verification_status='UNKNOWN' AND b.source_clause LIKE '%시연 전용 모의 가정%') <> 1
+  THEN RAISE EXCEPTION 'Synthetic auto-transfer recognition minimum mismatch'; END IF;
+  IF (SELECT count(*) FROM savings_contract s JOIN savings_benefit b ON b.terms_id=s.applied_terms_id
+          JOIN savings_benefit_progress p ON p.benefit_id=b.id AND p.contract_id=s.id AND p.terms_id=s.applied_terms_id
+         WHERE s.source_account_key IN ('P01-S-FREE','P04-S-FREE') AND s.planned_monthly_amount=300000
+           AND b.condition_code='AUTO_TRANSFER_11' AND b.minimum_eligible_amount=300000
+           AND p.recognized_count=10 AND p.status='CONDITIONAL' AND p.source_type='MOCK') <> 2
+  THEN RAISE EXCEPTION 'Synthetic recognition contract/progress mismatch'; END IF;
   IF (SELECT COUNT(*) FROM public.savings_benefit_progress) <> 8 THEN RAISE EXCEPTION 'savings_benefit_progress: expected 8 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.savings_contract) <> 4 THEN RAISE EXCEPTION 'savings_contract: expected 4 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.savings_deposit) <> 36 THEN RAISE EXCEPTION 'savings_deposit: expected 36 rows'; END IF;

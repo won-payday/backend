@@ -113,9 +113,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 return;
             }
             var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
-                if (store.revisionWork(lease) == null) throw new LeaseLost();
-                // gateway 내부 승인 잠금/요청 검증은 그대로 유지한다.
-                return model.invoke(request,()->{ if (store.revisionWork(lease)==null) throw new LeaseLost(); });
+                // 각 생성/교정/의미 검토 호출 직전, 이미 만료되거나 인계된 수정 토큰은 갱신하지 않는다.
+                Runnable checkLease = () -> {
+                    if (store.renewProviderWork(lease,true)==null) throw new LeaseLost();
+                };
+                checkLease.run();
+                return model.invoke(request,checkLease);
             });
             store.finishRevision(lease, work.revision(), loaded.syncId(), result);
         } catch (LeaseLost obsolete) {
@@ -172,9 +175,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
             }
             try {
                 Runnable checkLease = () -> {
-                    // 병렬 PREPARE와 게이트웨이 재시도가 최신 체크포인트의 작업권을 확인한다.
+                    // 병렬 PREPARE와 게이트웨이의 생성/검토 호출이 최신 버전을 함께 사용한다.
                     synchronized (current) {
-                        if (store.work(current.get()) == null) throw new LeaseLost();
+                        var next = store.renewProviderWork(current.get(),false);
+                        if (next == null) throw new LeaseLost();
+                        current.set(next);
                     }
                 };
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,

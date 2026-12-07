@@ -81,6 +81,23 @@ JOIN savings_contract s ON s.id=f.savings_contract_id
 WHERE s.source_account_key='P01-S-FREE' AND f.source_kind='AUTO_TRANSFER' AND f.status='SCHEDULED'
 """)
 assert len(deposits)==11 and Decimal(planned[1])==300000
+# 실제 상품의 미확인 최소액과 모의 고객 약정을 분리한다.
+mock_benefits = query("""
+SELECT s.source_account_key,b.minimum_eligible_amount,b.threshold_count,b.bonus_rate,
+       b.verification_status,b.maturity_required,t.rules_json->>'source',
+       p.recognized_count,p.status,p.source_type,s.planned_monthly_amount
+FROM savings_contract s JOIN product_terms t ON t.id=s.applied_terms_id
+JOIN savings_benefit b ON b.terms_id=t.id AND b.condition_code='AUTO_TRANSFER_11'
+JOIN savings_benefit_progress p ON p.contract_id=s.id AND p.benefit_id=b.id AND p.terms_id=t.id
+WHERE s.source_account_key IN ('P01-S-FREE','P04-S-FREE')
+ORDER BY s.source_account_key
+""")
+assert len(mock_benefits)==2
+for line, key in zip(mock_benefits, ("P01-S-FREE","P04-S-FREE")):
+    row=line.split("|")
+    assert row[:3]==[key,"300000","11"] and Decimal(row[3])==Decimal("0.002")
+    assert row[4:]==["UNKNOWN","t","MOCK_CONTRACT","10","CONDITIONAL","MOCK","300000"]
+assert single("SELECT count(*) FROM savings_benefit WHERE minimum_eligible_amount IS NOT NULL")==["1"]
 maturity=dt.date.fromisoformat(free[0])
 weighted=Decimal(0)
 for entry in [x.split("|") for x in deposits]+[planned]:

@@ -748,6 +748,26 @@ public class AnalysisRunStore {
                 state.aliases(), state.meeting(), state.questions());
     }
 
+    /** 공급자 호출 직전만 유효한 토큰을 연장한다. 세션 TTL/절대 만료와 원천 견적은 연장하지 않는다. */
+    @Transactional
+    public Lease renewProviderWork(Lease lease, boolean revision) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        var time = now();
+        if (!(revision ? currentRevisionWorker(session, lease, time) : currentWorker(session, lease, time))) return null;
+        var state = read(session);
+        if (revision ? state.selection().pending() == null || state.selection().candidateId() == null
+                : state.selection().pending() != null) return null;
+        requireFreshQuotes(session, state.aliases(), time);
+        time = now();
+        if (!(revision ? currentRevisionWorker(session, lease, time) : currentWorker(session, lease, time))
+                || !session.getAbsoluteExpiresAt().isAfter(time)) return null;
+        requireFreshQuotes(session, state.aliases(), time);
+        session.setWorkExpiresAt(earlier(time.plus(workTtl), earlier(session.getExpiresAt(), session.getAbsoluteExpiresAt())));
+        sessions.flush();
+        return new Lease(lease.owner(), lease.id(), lease.revision(), session.getLockVersion(), lease.token());
+    }
+
     @Transactional
     public Lease checkpoint(Lease lease, V5References.Saved aliases, AnalysisWorkflow.Draft draft) {
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);

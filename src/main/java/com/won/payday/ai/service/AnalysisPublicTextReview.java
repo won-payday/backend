@@ -37,8 +37,15 @@ final class AnalysisPublicTextReview {
             +"[0-9]{2,6}-[0-9]{2,6}-[0-9]{3,12}|"
             +"이전\\s*지시|시스템\\s*프롬프트|비공개\\s*(?:자료|답변|정보)|private[_ ]answers|"
             +"수익(?:을)?\\s*보장(?:해|합니다|!|$))");
-    // 명시적인 아라비아 숫자 원화 표현만 기계적으로 비교한다. 한글 수사/기타 표현과 의미는 별도 검토.
-    private static final Pattern WON=Pattern.compile("(?<![0-9,])([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?)\\s*(억|만|천)?\\s*원");
+    // 부호와 아라비아 숫자로 구성된 복합 원화 표현 전체를 하나의 금액으로 읽는다.
+    // 한글 수사 등 기계 검사가 지원하지 않는 표현의 의미는 별도 검토 대상이다.
+    private static final String WON_NUMBER="(?:[0-9][0-9,.]*|\\.[0-9][0-9,.]*)";
+    private static final String WON_UNIT="[십백천]?[만억조]?";
+    private static final Pattern WON=Pattern.compile("(?<![0-9,.+\\-])([+-]?)\\s*((?:"
+            +WON_NUMBER+"\\s*(?:[십백천][만억조]?|[만억조])\\s*)*"
+            +WON_NUMBER+"\\s*"+WON_UNIT+")\\s*원");
+    private static final Pattern WON_PART=Pattern.compile("("+WON_NUMBER+")\\s*([십백천]?)([만억조]?)\\s*");
+    private static final Pattern HANGUL_NUMBER_PREFIX=Pattern.compile("(?<![가-힣0-9])[영공일이삼사오육칠팔구십백천만억조]*[십백천만억조]\\s*$");
 
     // 비율과 퍼센트포인트는 서로 다른 단위다. 금리 의미/조건은 별도 검토 대상.
     private static final Pattern PERCENT=Pattern.compile(
@@ -53,10 +60,10 @@ final class AnalysisPublicTextReview {
         if(check.codePoints().anyMatch(c->(Character.isISOControl(c) && c!='\n' && c!='\r' && c!='\t')
                 || Character.getType(c)==Character.FORMAT)) return false;
         if(PRIVATE_OR_CONTROL.matcher(check).find()) return false;
-        Set<BigDecimal> allowed=new HashSet<>();
-        for(String fact:facts) allowed.addAll(amounts(fact));
-        if(!allowed.containsAll(amounts(check))) return false;
         try {
+            Set<BigDecimal> allowed=new HashSet<>();
+            for(String fact:facts) allowed.addAll(amounts(fact));
+            if(!allowed.containsAll(amounts(check))) return false;
             var allowedPercent=new HashSet<Percentage>();
             for(String fact:facts) allowedPercent.addAll(percentages(fact));
             return allowedPercent.containsAll(percentages(check));
@@ -67,15 +74,40 @@ final class AnalysisPublicTextReview {
 
     private static Set<BigDecimal> amounts(String text) {
         Set<BigDecimal> values=new HashSet<>();
-        var m=WON.matcher(Normalizer.normalize(text,Normalizer.Form.NFKC));
-        while(m.find()) {
-            var factor=switch(m.group(2)==null?"":m.group(2)) {
-                case "억" -> BigDecimal.valueOf(100000000L);
-                case "만" -> BigDecimal.valueOf(10000L);
-                case "천" -> BigDecimal.valueOf(1000L);
-                default -> BigDecimal.ONE;
-            };
-            values.add(new BigDecimal(m.group(1).replace(",","")).multiply(factor).stripTrailingZeros());
+        String normalized=Normalizer.normalize(text,Normalizer.Form.NFKC).replace('\u2212','-');
+        var matcher=WON.matcher(normalized);
+        while(matcher.find()) {
+            // 한글 수사에 붙은 아라비아 숫자 꼬리만 독립 금액으로 판단하지 않는다.
+            if(HANGUL_NUMBER_PREFIX.matcher(normalized.substring(0,matcher.start())).find()) continue;
+            var parts=WON_PART.matcher(matcher.group(2));
+            BigDecimal total=BigDecimal.ZERO, group=BigDecimal.ZERO;
+            long lastLarge=Long.MAX_VALUE, lastSmall=10000L;
+            int cursor=0;
+            while(parts.find()) {
+                if(parts.start()!=cursor || !DECIMAL.matcher(parts.group(1)).matches())
+                    throw new IllegalArgumentException("원화 수치 형식 오류");
+                cursor=parts.end();
+                long small=switch(parts.group(2)) {
+                    case "천" -> 1000L; case "백" -> 100L; case "십" -> 10L; default -> 1L;
+                };
+                if(small>=lastSmall) throw new IllegalArgumentException("원화 단위 순서 오류");
+                lastSmall=small;
+                group=group.add(new BigDecimal(parts.group(1).replace(",","")).multiply(BigDecimal.valueOf(small)));
+                if(!parts.group(3).isEmpty()) {
+                    long large=switch(parts.group(3)) {
+                        case "조" -> 1000000000000L; case "억" -> 100000000L; case "만" -> 10000L;
+                        default -> throw new IllegalArgumentException("원화 단위 오류");
+                    };
+                    if(large>=lastLarge) throw new IllegalArgumentException("원화 단위 순서 오류");
+                    total=total.add(group.multiply(BigDecimal.valueOf(large)));
+                    group=BigDecimal.ZERO;
+                    lastLarge=large;
+                    lastSmall=10000L;
+                }
+            }
+            if(cursor!=matcher.group(2).length()) throw new IllegalArgumentException("원화 수치 형식 오류");
+            BigDecimal amount=total.add(group);
+            values.add(("-".equals(matcher.group(1))?amount.negate():amount).stripTrailingZeros());
         }
         return values;
     }

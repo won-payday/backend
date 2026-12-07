@@ -178,13 +178,10 @@ final class AnalysisCandidateExplanation {
         catch(BusinessException e) { throw new IllegalStateException("저장 후보 설명 검증 실패"); }
         var premises=new LinkedHashSet<>(serverConditions);
         var modelPremises=rows(verified.get(PREMISES));
-        var expressed=new HashSet<String>();
-        for(var c:modelPremises) {
-            expressed.addAll(strings(c.get("fact_ids")));
-            premises.add((String)c.get("text"));
-        }
-        // 모델이 생략해도 필수 사실/전제는 남긴다. 이는 장단점이나 선택 이유의 대체 문장이 아니다.
-        for(var f:rows(catalog.get("facts"))) if(PREMISES.equals(f.get("kind")) && !expressed.contains(f.get("fact_id")))
+        for(var c:modelPremises) premises.add((String)c.get("text"));
+        // 모델의 근거 인용/요약이 필수 서버 전제 전체를 대체하지 않는다. 동일 문자열만 중복 제거한다.
+        // 장단점이나 선택 이유는 여전히 검토된 모델 원문이다.
+        for(var f:rows(catalog.get("facts"))) if(PREMISES.equals(f.get("kind")))
             premises.add(strings(f.get("phrases")).getFirst());
         return new Summary(List.copyOf(premises),texts(verified,ADVANTAGES),texts(verified,DRAWBACKS),
                 (String)object(verified.get(REASON)).get("text"));

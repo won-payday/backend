@@ -94,6 +94,41 @@ class AnalysisRunStoreRecoveryTest {
     }
 
     @Test
+    @DisplayName("분석·수정 공급자 호출은 만료 전 작업권을 갱신하되 절대 기한과 이전 토큰을 보호한다")
+    void providerLeaseRenewalCoversFourCallsAndFencesExpiredWork() {
+        for(boolean revision:List.of(false,true)) {
+            var entity=session(2,true);
+            org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+            if(revision) {
+                var state=JSON.readValue(entity.getSessionData(),AnalysisRunState.class);
+                var edit=new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,List.of(
+                        new com.won.payday.ai.dto.AnalysisRunDtos.EditLine("line",100L,null)));
+                var selected=state.selection().select(1,UUID.randomUUID()).accept(2,edit,"key","hash");
+                entity.setSessionData(JSON.writeValueAsString(state.withSelection(selected,null)));
+            }
+            var lease=new AnalysisRunStore.Lease(1L,entity.getId(),1L,0L,entity.getWorkToken());
+            var absolute=NOW.plusSeconds(240);
+            entity.setExpiresAt(absolute);
+            entity.setAbsoluteExpiresAt(absolute);
+            for(int seconds:List.of(0,50,100,150)) {
+                var time=NOW.plusSeconds(seconds);
+                when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
+                        .thenReturn(time);
+                assertNotNull(store.renewProviderWork(lease,revision));
+                var expected=time.plusMinutes(3).isBefore(absolute)?time.plusMinutes(3):absolute;
+                assertEquals(expected,entity.getWorkExpiresAt());
+                assertEquals(absolute,entity.getExpiresAt());
+            }
+            var old=new AnalysisRunStore.Lease(1L,entity.getId(),1L,0L,UUID.randomUUID());
+            assertNull(store.renewProviderWork(old,revision));
+            when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
+                    .thenReturn(absolute);
+            assertNull(store.renewProviderWork(lease,revision));
+            assertEquals(absolute,entity.getWorkExpiresAt());
+        }
+    }
+
+    @Test
     @DisplayName("견적 만료 정각부터 동일 원천·활성 작업도 재분석이 필요하고 재개·저장을 차단한다")
     void quoteExpiryFencesSameSnapshotAndActiveLease() {
         var entity=session(2,true);

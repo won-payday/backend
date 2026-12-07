@@ -68,6 +68,35 @@ class AnalysisFinancialEffectsTest {
         assertNull(AnalysisFinancialEffects.singleDepositScore(Map.of("line-1",publicRows)));
     }
 
+    @Test @DisplayName("JSON 저장·복원 후 동일 점수의 scale 차이는 허용하고 실제 수치/행/조건 변경은 거절한다")
+    void sameScoreAfterSessionJsonRoundTrip() {
+        var score=new BigDecimal("1.00000000");
+        var effect=effect("POST_DEPOSIT_SCORE",null,score,0,"UNKNOWN",List.of("ev-securities-test"));
+        var rows=AnalysisFinancialEffects.publicEffects(checked(
+                item("SECURITIES_DEPOSIT","securities-test","opt-securities-test",null,0L),
+                List.of(effect)),DAY).get("line-1");
+        var calculated=row("lines",List.of(row("lineId","line-1","amountKrw",300000L,"effects",rows)),
+                "postDepositScore",score);
+        // AnalysisRunStore의 기본 비정형 JSON 매퍼로 저장/복원한 실제 타입 경계.
+        var storeMapper=JsonMapper.builder().build();
+        var stored=storeMapper.readValue(storeMapper.writeValueAsString(calculated),Map.class);
+        var schema=new com.won.payday.ai.contract.V5JsonSchemaValidator();
+        var restored=schema.readObject(schema.writeJson(stored));
+        var rebuilt=schema.readObject(schema.writeJson(calculated));
+        assertTrue(AnalysisRevisionWorkflow.sameJsonValues(restored,rebuilt));
+        assertTrue(AnalysisRevisionWorkflow.sameJsonValues(new BigDecimal("1.0"),score));
+        assertFalse(AnalysisRevisionWorkflow.sameJsonValues(restored,row("lines",calculated.get("lines"),
+                "postDepositScore",new BigDecimal("1.00000001"))));
+        var changedEffect=new java.util.LinkedHashMap<>(rows.getFirst());
+        changedEffect.put("score",new BigDecimal("1.00000001"));
+        assertFalse(AnalysisRevisionWorkflow.sameJsonValues(restored,row("lines",List.of(
+                row("lineId","line-1","amountKrw",300000L,"effects",List.of(changedEffect))),"postDepositScore",score)));
+        assertFalse(AnalysisRevisionWorkflow.sameJsonValues(List.of(1,2),List.of(2,1)));
+        assertFalse(AnalysisRevisionWorkflow.sameJsonValues(Map.of("score","1.0"),Map.of("score",score)));
+        assertFalse(AnalysisRevisionWorkflow.sameJsonValues(row("score",null),Map.of()));
+        assertFalse(AnalysisRevisionWorkflow.sameJsonValues(Map.of("amount",300000),Map.of("amount",300001)));
+    }
+
     @Test @DisplayName("입금 지표는 단일 직접 입금만 허용하고 매수 가정·구 세션·미확인 효과를 반환하지 않는다")
     void onlyDirectDepositScore() {
         var item=item("SECURITIES_DEPOSIT","securities-test","opt-securities-test",null,0L);

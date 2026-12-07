@@ -163,6 +163,26 @@ class AnalysisCandidateExplanationTest {
     }
 
     @Test
+    void modelPremiseCitationCannotRemoveRequiredServerReconfirmation() {
+        var card=card(List.of(line("EXTRA_CASH",250000L,"KEEP","CONFIRMED",List.of()),
+                line("EXTRA_DEBT",500000L,"WAIT","ESTIMATED",List.of())));
+        var catalog=AnalysisCandidateExplanation.catalog(card);
+        var model=synthetic(catalog,"wibee");
+        var required=facts(catalog,"premises").stream()
+                .filter(f->phrase(f).contains("실제 적용·실행 전 재확인")).findFirst().orElseThrow();
+        String original="예상 금액을 참고한 계획이야.";
+        model.put("premises",List.of(row("fact_ids",List.of(required.get("fact_id")),"text",original)));
+        var projected=AnalysisCandidateExplanation.project(card,model,List.of("서버 전제"));
+        assertTrue(projected.premises().contains(original));
+        assertTrue(projected.premises().contains(phrase(required)));
+        assertTrue(projected.premises().contains("서버 전제"));
+        assertEquals(object(model.get("final_reason")).get("text"),projected.finalReason());
+        model.put("premises",List.of(row("fact_ids",List.of(required.get("fact_id")),"text",phrase(required))));
+        assertEquals(1,AnalysisCandidateExplanation.project(card,model,List.of()).premises().stream()
+                .filter(phrase(required)::equals).count());
+    }
+
+    @Test
     void modelCanComposeMultipleVerifiedFactsInItsOwnOrder() {
         var card=card(List.of(line("EXTRA_CASH",250000L,"KEEP","CONFIRMED",List.of()),
                 line("EXTRA_DEBT",500000L,"WAIT","ESTIMATED",

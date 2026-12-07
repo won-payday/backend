@@ -27,7 +27,7 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 31개 목표 API, 89개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 총 32개 operation). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
 | [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (68개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
@@ -90,7 +90,7 @@ API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다
 
 ## #134 후보별 검산 금융 효과 (구현 PR)
 
-기존 API-18 `lines[].effects`, `postDepositScore`와 API-20 `original`/`edited` 및 원안·수정안 입금 점수 필드에 서버 계산 결과를 연결한다. 동일 선택 행의 옵션·금액·날짜·견적·근거 검증 후만 반환하며 만기 효과와 공통 기간 대기 비용, 세전/세후, 조건부/추정을 분리한다. 세후 미확인 값은 표시하지 않는다. 실제 매수 가정 점수는 null, 단일 직접 증권 입금의 예수금 구성 효과만 제공. 요청·응답 필드 추가 없음. #141 선행 병합 후 통합 CI 및 FE 연동 검증 필요. [프론트 연동 가이드](FRONTEND_GUIDE.md) 참조.
+기존 API-18 `lines[].effects`, `postDepositScore`와 API-20 `original`/`edited` 및 원안·수정안 입금 점수 필드에 서버 계산 결과를 연결한다. 동일 선택 행의 옵션·금액·날짜·견적·근거 검증 후만 반환하며 만기 효과와 공통 기간 대기 비용, 세전/세후, 조건부/추정을 분리한다. 세율 미확인이라도 검산된 세전 기본이자는 표시하고 세후 추정만 보류한다. 다음 달 KEEP의 처리월 현재 완료·예정액 및 한도 검증과 최소 인정액에 따라 조건부 만기 효과를 제공한다. 최소 인정액 미확인(null) 또는 미달이면 우대 차액만 제외하고 필수 KEEP·검산된 기본이자는 유지한다. 0은 실제 확인된 최소액으로 명시된 경우에만 유효하며, 미확인 null을 0으로 대체하지 않는다. 12/07 백엔드 담당자 결정으로 v2.1의 우리자유적금 모의 적용 약정(P01/P04) 한 건에 회당 30만원 이상 인정 가정을 명시한다. 공식 약정과 기타 미확인 최소액은 변경하지 않는다. 날짜별 archive·가입 번들은 동일 원천으로 재생성 및 격리 검증해야 한다. 실제 매수 가정 점수는 null, 단일 직접 증권 입금의 예수금 구성 효과만 제공. 요청·응답 필드 추가 없음. #141 선행 병합 후 통합 CI 및 FE 연동 검증 필요. [프론트 연동 가이드](FRONTEND_GUIDE.md) 참조.
 
 ## #135 후보별 검산 설명 (구현 PR)
 
@@ -159,6 +159,11 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 
 ### #141 분석 중 견적 만료 재검증 (구현 PR)
 원천 asOf와 DB 실제 견적 유효시각을 분리한다. 공통 입력의 유효 견적 만료/불일치 시 API-16 NEEDS_REANALYSIS, API-18 RUN_NOT_READY, 이전 버전/적용 요청은 기존 STALE_VERSION/APPLY_CONFLICT로 차단한다. 최신 분석에서 만료 견적을 옵션으로 제공하지 않는다. API 필드·물리 스키마 변경 없음. 상세 [FE 가이드](FRONTEND_GUIDE.md) 및 [저장 계약](../erd/v2.1/STORAGE_CONTRACT.md). CI·팀 정책/FE 실제 검증 별도.
+
+### #149 체험 회원가입 (추가 API-33 제안)
+
+- POST `/api/v1/auth/signup` — 공개 가입 경로, 기존 `LoginData` 성공 응답 재사용. 요청 `loginId/password/name`, 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE, 429 SIGNUP_LIMIT_REACHED 또는 SIGNUP_RATE_LIMIT, 503 PAYDAY_TEMPORARILY_UNAVAILABLE. API 번호/계약은 FE 합의 대기.
+- 기본 OFF, 수정 P02~P05 및 당일 템플릿 승인 전 503. 현재 번들은 과거 검토용이며 배포 활성화 금지. P01/PAYDAY와 기존 API 유지. [구현·검증 가이드](SIGNUP_IMPLEMENTATION.md).
 
 
 ## #136 실제 AI 공개 발언 (Draft)
