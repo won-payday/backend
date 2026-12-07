@@ -207,3 +207,7 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 - 위 #153(39/642) 배포·복원 경로는 유지한다. #154는 #153 머지 41e4e1c 기준 39/642 → 42/665 후보이다. 기존 39/641이면 #153의 승인된 선행 변경 및 검증부터 완료한다. #154 DDL은 39/642와 정확한 #153 CHECK, 대상 DB명/OID/system identifier를 확인해야만 신규 알림 테이블을 추가한다. 구 archive를 새 이미지에 그대로 복원하지 않는다.
 - 기존 DB에 데이터를 유지하는 경우 두 WAS 쓰기 중지, 정확한 대상 및 #70 승인, 전체 백업·격리 복원, 기존 데이터/권한 및 #153 적용 증거 확인 후 [추가 DDL 검토안](../../changes/20261207_pwa_push_additive_review.sql)을 적용한다. 새 스키마는 42/665 및 CHECK 231조건/41개 객체. 활성 데이터가 있는 DB에는 초기 Seed verify를 실행하지 않는다. 별도 날짜별 archive는 최종 SHA로 재생성한다.
 - [PWA 연동 계약](../../../api/PUSH_IMPLEMENTATION.md): 기본 OFF, 실제 외부 통신 및 FE #82 실기기 검증 전 머지/배포 금지. #154 때문에 현재 #153 DEV 설정이나 운영 DB를 변경하지 않는다.
+
+### #155 급여 설정 조회 컬럼
+
+#154에 이어 신규 `payday_setting.company_display_name` VARCHAR(100) NULL 추가. 기존 DB를 보존하는 경우 승인된 [SQL](../../changes/20261207_payroll_display_name.sql)을 새 WAS 기동 전 대상 DB명·OID·시스템 식별자 확인 후 적용·검증하거나 예정된 신규 스키마 archive를 사용한다. 기존 Jenkins/Compose/환경변수/DDL 설정은 변경하지 않는다. 기존 42/665 archive에는 이 컬럼이 없다. 이전 #154 업그레이드가 필요한 경우 #153→#154→#155 순서로 준비한다. 최종 동일 SHA archive/이미지 사용 및 기존 #70 운영 절차 유지.
