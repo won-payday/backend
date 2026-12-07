@@ -7,6 +7,16 @@ import com.won.payday.member.dto.SignupInput;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.ResourcePatternResolver;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SignupServiceTest {
@@ -52,6 +62,45 @@ class SignupServiceTest {
         assertThrows(BusinessException.class, () -> daily.requireApproved(OffsetDateTime.parse("2026-12-10T00:00:00+09:00")));
         assertThrows(BusinessException.class, () -> daily.requireApproved(OffsetDateTime.parse("2026-12-11T00:00:00+09:00")));
         assertThrows(IllegalArgumentException.class, () -> new SignupCatalog(true, 20, java.util.Map.of(date2, first)));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("정상 미승인 기본 자료는 오류 로그 없이 로딩한다")
+    void intentionalOffIsNotCatalogCorruption(CapturedOutput output) throws Exception {
+        var resolver = mock(ResourcePatternResolver.class);
+        when(resolver.getResource("classpath:mock/signup/catalog.json"))
+                .thenReturn(new ClassPathResource("mock/signup/catalog.json"));
+        when(resolver.getResources("classpath*:mock/signup/dates/*.json")).thenReturn(new Resource[0]);
+        var loaded = SignupCatalog.loadProduction(resolver);
+        assertFalse(loaded.isEmpty());
+        assertTrue(loaded.values().stream().noneMatch(SignupCatalog.Catalog::approved));
+        assertFalse(output.getAll().contains("SIGNUP_CATALOG_INVALID"));
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, assertThrows(BusinessException.class,
+                () -> new SignupCatalog(true, 10, loaded).requirePrepared()).getErrorCode());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("날짜별 자료 손상·탐색 오류는 전체 가입을 닫고 원문 없는 고정 경고만 남긴다")
+    void catalogFailureLogsWithoutLeakingContent(CapturedOutput output) throws Exception {
+        var resolver = mock(ResourcePatternResolver.class);
+        when(resolver.getResource("classpath:mock/signup/catalog.json"))
+                .thenReturn(new ClassPathResource("mock/signup/catalog.json"));
+        var broken = new ByteArrayResource("SYNTHETIC_PRIVATE_CATALOG_MARKER".getBytes(StandardCharsets.UTF_8));
+        when(resolver.getResources("classpath*:mock/signup/dates/*.json"))
+                .thenReturn(new Resource[]{broken})
+                .thenThrow(new IOException("SYNTHETIC_PRIVATE_EXCEPTION_MARKER"));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var loaded = SignupCatalog.loadProduction(resolver);
+            assertTrue(loaded.isEmpty());
+            var closed = new SignupCatalog(true, 10, loaded);
+            assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,
+                    assertThrows(BusinessException.class, closed::requirePrepared).getErrorCode());
+        }
+        assertEquals(2, output.getAll().split("SIGNUP_CATALOG_INVALID", -1).length - 1);
+        assertFalse(output.getAll().contains("SYNTHETIC_PRIVATE_CATALOG_MARKER"));
+        assertFalse(output.getAll().contains("SYNTHETIC_PRIVATE_EXCEPTION_MARKER"));
     }
 
     @Test

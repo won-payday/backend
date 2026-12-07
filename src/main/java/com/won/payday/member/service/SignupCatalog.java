@@ -9,6 +9,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.LinkedHashMap;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.io.support.ResourcePatternResolver;
+import lombok.extern.slf4j.Slf4j;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 검증된 배포 리소스만 사용한다. 고객 요청으로 SQL/시나리오/파일 경로를 받지 않는다. */
+@Slf4j
 @Component
 public class SignupCatalog {
     static final List<String> PERSONAS = List.of("P01", "P02", "P03", "P04", "P05");
@@ -65,12 +68,19 @@ public class SignupCatalog {
     }
 
     private static Map<LocalDate, Catalog> loadProduction() {
+        return loadProduction(new PathMatchingResourcePatternResolver());
+    }
+
+    // 리소스 탐색 실패/손상 검증을 실제 로딩 경계에서 회귀 테스트한다.
+    static Map<LocalDate, Catalog> loadProduction(ResourcePatternResolver resolver) {
         try {
             Map<LocalDate, Catalog> loaded = new LinkedHashMap<>();
-            Catalog baseline = read("mock/signup/catalog.json");
+            Catalog baseline;
+            try (var input = resolver.getResource("classpath:mock/signup/catalog.json").getInputStream()) {
+                baseline = JsonMapper.builder().build().readValue(input, Catalog.class);
+            }
             loaded.put(LocalDate.parse(baseline.date()), baseline);
-            var resources = new PathMatchingResourcePatternResolver()
-                    .getResources("classpath*:mock/signup/dates/*.json");
+            var resources = resolver.getResources("classpath*:mock/signup/dates/*.json");
             if (resources.length > 31) throw new IllegalArgumentException("가입 자료 개수 초과");
             for (var resource : resources) {
                 Catalog daily;
@@ -85,6 +95,8 @@ public class SignupCatalog {
             return Map.copyOf(loaded);
         } catch (IOException | RuntimeException invalid) {
             // 하나라도 손상되면 가입 전체를 닫고 기존 로그인과 금융 서비스는 유지한다.
+            // 예외 상세·리소스 경로·SQL·금융 원문은 운영 로그에 전달하지 않는다.
+            log.warn("SIGNUP_CATALOG_INVALID 가입 자료 검증 실패: 가입 비활성");
             return Map.of();
         }
     }
