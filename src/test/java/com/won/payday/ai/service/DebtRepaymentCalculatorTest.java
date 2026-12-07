@@ -86,6 +86,27 @@ class DebtRepaymentCalculatorTest {
                 time(data,"dataAsOf"),amount(data,"assignedBudget"),amount(data,"availableAllocationAmount")).status());
     }
 
+    @Test @DisplayName("C03 수정 원금·날짜는 이전 견적을 재사용할 수 없다")
+    void independentEditedPrincipalRequiresNewQuote() throws Exception {
+        var in=input("C03"); var exp=expected("C03"); var data=scenario("P01");
+        var qs=quotes(data);
+        var old=qs.stream().filter(q->q.ref().equals(in.get("oldQuoteId"))).findFirst().orElseThrow();
+        assertEquals(amount(in,"oldPrincipal"),old.principal());
+        assertEquals(date(in,"oldDate"),old.executionDate());
+        var result=calculator.assess(qs,old.loanRef(),date(in,"newDate"),amount(in,"newPrincipal"),
+                time(data,"dataAsOf"),amount(data,"assignedBudget"),amount(data,"availableAllocationAmount"));
+        assertNotNull(result.quote());
+        assertEquals(in.get("newQuoteId"),result.quote().ref());
+        assertEquals(exp.get("oldQuoteReusable"),old.ref().equals(result.quote().ref()));
+        assertEquals(QuoteStatus.CONDITIONAL,result.status());
+        assertFalse(result.quoteUsableNow());
+        var oldOnly=calculator.assess(List.of(old),old.loanRef(),date(in,"newDate"),amount(in,"newPrincipal"),
+                time(data,"dataAsOf"),amount(data,"assignedBudget"),amount(data,"availableAllocationAmount"));
+        assertEquals(QuoteStatus.MISSING,oldOnly.status());
+        assertFalse(oldOnly.quoteUsableNow());
+        // API 재분석·수정 설명 갱신은 이 단위 테스트에서 검증하지 않는다.
+    }
+
     @Test @DisplayName("L11·L13·L-PARTIAL: 만료·누락·부분 견적은 실행 불가")
     void failClosed() throws Exception {
         var expired=assess("L11",(String)input("L11").get("quoteId"),amount(scenario("L11"),"assignedBudget"));

@@ -27,6 +27,16 @@ public class PasswordVerifier {
         return hash != null && ACTIVE_HASH.matcher(hash).matches();
     }
 
+    /** 가입용 신규 해시. 로그인과 동일한 BCrypt 비용 및 UTF-8 바이트 경계를 사용한다. */
+    public String encodeForSignup(String raw) {
+        if (raw == null || raw.isBlank() || raw.length() < 8
+                || raw.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new com.won.payday.global.exception.BusinessException(
+                    com.won.payday.global.exception.ErrorCode.INVALID_INPUT);
+        }
+        return encoder.encode(raw);
+    }
+
     public boolean matches(String raw, String stored) {
         boolean active = isActiveHash(stored);
         // BCrypt의 72바이트 경계를 넘는 비밀번호를 절사하여 인증하지 않는다.

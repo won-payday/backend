@@ -52,6 +52,26 @@ class AppliedPlanReadServiceTest {
     @Test
     @DisplayName("부분 성공액만 미실행액에서 차감하고 캘린더의 원천 거래를 중복 합산하지 않는다")
     void partialSuccessAndVerifiedCalendar() {
+        assertPartialSuccessAndVerifiedCalendar(100000L, 40000L, 60000L);
+    }
+
+    @Test
+    @DisplayName("P01-EXEC 독립 검산의 계획 60만원·성공 40만원·잔여 20만원을 실제 조회 서비스에 대조한다")
+    void independentPartialExecutionMatchesRemaining() throws Exception {
+        var schema = new com.won.payday.ai.contract.V5JsonSchemaValidator();
+        var source = schema.readObject(new org.springframework.core.io.ClassPathResource(
+                "fixtures/verification/v1/case-inputs.json").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        var expectations = schema.readObject(new org.springframework.core.io.ClassPathResource(
+                "fixtures/verification/v1/expected-results.json").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        var values = (Map<?, ?>) ((List<?>) source.get("cases")).stream().map(v -> (Map<?, ?>) v)
+                .filter(v -> "P01-EXEC".equals(v.get("id"))).findFirst().orElseThrow().get("inputs");
+        var expected = (Map<?, ?>) ((List<?>) expectations.get("cases")).stream().map(v -> (Map<?, ?>) v)
+                .filter(v -> "P01-EXEC".equals(v.get("id"))).findFirst().orElseThrow().get("expected");
+        assertPartialSuccessAndVerifiedCalendar(((Number) values.get("planned")).longValue(),
+                ((Number) values.get("successful")).longValue(), ((Number) expected.get("remaining")).longValue());
+    }
+
+    private void assertPartialSuccessAndVerifiedCalendar(long planned, long successful, long remaining) {
         long owner = 7L;
         var items = mock(AllocationItemRepository.class);
         var executions = mock(AllocationExecutionRepository.class);
@@ -67,8 +87,8 @@ class AppliedPlanReadServiceTest {
         when(plan.getId()).thenReturn(1L);
         when(plan.getUserId()).thenReturn(owner);
         when(plan.getDepositTxnId()).thenReturn(2L);
-        when(plan.getDepositAmount()).thenReturn(150000L);
-        when(plan.getPrincipalAmount()).thenReturn(100000L);
+        when(plan.getDepositAmount()).thenReturn(planned + 50000L);
+        when(plan.getPrincipalAmount()).thenReturn(planned);
         when(plan.getPlanVersion()).thenReturn(1L);
         when(plan.getSelectedRole()).thenReturn("pudding");
         when(plan.getStatus()).thenReturn(PlanStatus.PARTIALLY_EXECUTED);
@@ -77,8 +97,8 @@ class AppliedPlanReadServiceTest {
         when(item.getId()).thenReturn(3L);
         when(item.getPlanId()).thenReturn(1L);
         when(item.getPlanVersion()).thenReturn(1L);
-        when(item.getPlannedAmount()).thenReturn(100000L);
-        when(item.getExecutionTotalAmount()).thenReturn(100000L);
+        when(item.getPlannedAmount()).thenReturn(planned);
+        when(item.getExecutionTotalAmount()).thenReturn(planned);
         when(item.getPurpose()).thenReturn(AllocationPurpose.SAVING_DEPOSIT);
         when(item.getStatus()).thenReturn(ItemStatus.PARTIALLY_EXECUTED);
         when(item.getExecutionTiming()).thenReturn(ExecutionTiming.WAIT);
@@ -103,8 +123,8 @@ class AppliedPlanReadServiceTest {
         when(receipt.getItemId()).thenReturn(3L);
         when(receipt.getPlanId()).thenReturn(1L);
         when(receipt.getPlanVersion()).thenReturn(1L);
-        when(receipt.getRequestedAmount()).thenReturn(100000L);
-        when(receipt.getExecutedAmount()).thenReturn(40000L);
+        when(receipt.getRequestedAmount()).thenReturn(planned);
+        when(receipt.getExecutedAmount()).thenReturn(successful);
         when(receipt.getStatus()).thenReturn(ExecutionStatus.PARTIALLY_EXECUTED);
         when(receipt.getExecutionKind()).thenReturn(ExecutionKind.MOCK_APPROVED);
         var executedAt = OffsetDateTime.parse("2026-12-21T12:00:00+09:00");
@@ -118,39 +138,39 @@ class AppliedPlanReadServiceTest {
         var postedDate = LocalDate.of(2026, 12, 21);
         when(txn.getId()).thenReturn(12L);
         when(txn.getAccountId()).thenReturn(10L);
-        when(txn.getAmount()).thenReturn(40000L);
+        when(txn.getAmount()).thenReturn(successful);
         when(txn.getDirection()).thenReturn(TransactionDirection.OUT);
         when(txn.getDedupStatus()).thenReturn(DedupStatus.CONFIRMED);
         when(txn.getReversalOfId()).thenReturn(null);
         when(txn.getTransDate()).thenReturn(postedDate);
         when(transactions.findOwnedByIds(eq(owner), anyCollection())).thenReturn(List.of(txn));
         var decision = new Decision(new Ref(Source.BANK, 12L), 10L, postedDate, TransactionCategory.FIXED_SAVING,
-                ClassificationStatus.CONFIRMED, false, 0L, -40000L, -40000L, false, false);
+                ClassificationStatus.CONFIRMED, false, 0L, -successful, -successful, false, false);
         var existing = new CalendarEntry(SetupReferences.ref(owner, "calendar-bank", 12L), postedDate,
-                Direction.OUT, 40000L, "적금 출금", State.POSTED, Certainty.CONFIRMED);
+                Direction.OUT, successful, "적금 출금", State.POSTED, Certainty.CONFIRMED);
         var month = YearMonth.of(2026, 12);
         var asOf = LocalDate.of(2026, 12, 22);
 
         var pending = service.pending(owner, List.of(plan));
         assertEquals(1, pending.size());
-        assertEquals(60000L, pending.getFirst().remainingKrw());
+        assertEquals(remaining, pending.getFirst().remainingKrw());
         var additions = service.calendarEntries(owner, List.of(plan), month, asOf, List.of(txn),
                 Map.of(12L, decision), List.of(), Set.of(), List.of(existing));
         assertEquals(1, additions.size());
         assertEquals(pending.getFirst().lineId(), additions.getFirst().entryId());
-        assertEquals(60000L, additions.getFirst().amountKrw());
+        assertEquals(remaining, additions.getFirst().amountKrw());
         assertEquals(State.ESTIMATED, additions.getFirst().state());
         var all = service.calendarEntries(owner, List.of(plan), month, asOf, List.of(txn),
                 Map.of(12L, decision), List.of(), Set.of(), List.of());
         assertEquals(2, all.size());
         assertEquals(existing.entryId(), all.getFirst().entryId());
-        assertEquals(40000L, all.getFirst().amountKrw());
+        assertEquals(successful, all.getFirst().amountKrw());
         assertEquals(State.POSTED, all.getFirst().state());
 
         var missing = assertThrows(BusinessException.class, () -> service.calendarEntries(owner, List.of(plan), month,
                 asOf, List.of(txn), Map.of(), List.of(), Set.of(), List.of(existing)));
         assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, missing.getErrorCode());
-        var inconsistent = new CalendarEntry(existing.entryId(), postedDate, Direction.OUT, 39999L,
+        var inconsistent = new CalendarEntry(existing.entryId(), postedDate, Direction.OUT, successful - 1L,
                 "적금 출금", State.POSTED, Certainty.CONFIRMED);
         var mismatch = assertThrows(BusinessException.class, () -> service.calendarEntries(owner, List.of(plan), month,
                 asOf, List.of(txn), Map.of(12L, decision), List.of(), Set.of(), List.of(inconsistent)));
@@ -172,7 +192,7 @@ class AppliedPlanReadServiceTest {
         var carried = service.calendarEntries(owner, List.of(plan), month,
                 asOf, List.of(), Map.of(), List.of(), Set.of(), List.of());
         assertEquals(1, carried.size());
-        assertEquals(60000L, carried.getFirst().amountKrw());
+        assertEquals(remaining, carried.getFirst().amountKrw());
         assertEquals(State.ESTIMATED, carried.getFirst().state());
     }
 

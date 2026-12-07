@@ -27,7 +27,7 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 31개 목표 API, 89개 Schema. JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 총 32개 operation). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
 | [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (68개 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
@@ -151,3 +151,8 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 
 ### #141 분석 중 견적 만료 재검증 (구현 PR)
 원천 asOf와 DB 실제 견적 유효시각을 분리한다. 공통 입력의 유효 견적 만료/불일치 시 API-16 NEEDS_REANALYSIS, API-18 RUN_NOT_READY, 이전 버전/적용 요청은 기존 STALE_VERSION/APPLY_CONFLICT로 차단한다. 최신 분석에서 만료 견적을 옵션으로 제공하지 않는다. API 필드·물리 스키마 변경 없음. 상세 [FE 가이드](FRONTEND_GUIDE.md) 및 [저장 계약](../erd/v2.1/STORAGE_CONTRACT.md). CI·팀 정책/FE 실제 검증 별도.
+
+### #149 체험 회원가입 (추가 API-33 제안)
+
+- POST `/api/v1/auth/signup` — 공개 가입 경로, 기존 `LoginData` 성공 응답 재사용. 요청 `loginId/password/name`, 400 입력 오류, 409 LOGIN_ID_UNAVAILABLE, 429 SIGNUP_LIMIT_REACHED 또는 SIGNUP_RATE_LIMIT, 503 PAYDAY_TEMPORARILY_UNAVAILABLE. API 번호/계약은 FE 합의 대기.
+- 기본 OFF, 수정 P02~P05 및 당일 템플릿 승인 전 503. 현재 번들은 과거 검토용이며 배포 활성화 금지. P01/PAYDAY와 기존 API 유지. [구현·검증 가이드](SIGNUP_IMPLEMENTATION.md).
