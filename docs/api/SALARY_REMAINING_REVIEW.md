@@ -32,6 +32,6 @@
 
 - 사용자 요청으로 12/08 촬영은 기존 P01 320만원 정책을 유지한다. #153은 Draft 검토 상태를 유지하며, 팀 정책·독립 검산 합의 전 공개 경로/DB/기존 기대값을 변경하지 않는다.
 - 최초 c08de63 CI에서 검토 계산기 7건과 원천 검증 1건이 실패했다. Mockito Long 기본값과 실제 nullable reversalOfId의 차이를 명시적으로 stubbing하고, 조회 Batch는 when 밖에서 먼저 생성하도록 수정한다. 정상 경로가 통과하는지 먼저 확인하는 검증도 추가한다. 기대값을 실패 결과에 맞춰 변경하지 않는다.
-- SalaryRemainingLivingIntegrationTest: 동일 은행 원천과 실제 TransactionClassificationPolicy의 Decision으로 잔여 급여와 LivingCashflowCalculator를 연결한다. 합성 산술 검토값은 급여 100만원, 출금 10만원, 변동 전망 평균 40만원(30/40/50). 생활비 포함: 잔여 90/필수 30/선택 60만원; 제외: 90/40/50만원; 고정 생활비 20만원 중 부분납부 10만원: 90/50/40만원. 선택 원금 외 자유 재원은 0원. 모두 팀 승인 전 검토 사례이며 기존 독립 P01 fixture와 분리한다.
+- SalaryRemainingLivingIntegrationTest: 동일 은행 원천과 실제 TransactionClassificationPolicy의 Decision으로 잔여 급여와 LivingCashflowCalculator를 연결한다. 합성 산술 검토값은 기존 잔액 25만원, 급여 100만원, 출금 10만원, 현재 잔액/출금가능액 115만원(기존 산식 100만원), 변동 전망 평균 40만원(30/40/50). 생활비 포함: 잔여 90/필수 30/선택 60만원; 제외: 90/40/50만원; 고정 생활비 20만원 중 부분납부 10만원: 90/50/40만원. 선택 원금 외 자유 재원은 0원. 모두 팀 승인 전 검토 사례이며 기존 독립 P01 fixture와 분리한다.
 - 위 테스트는 실제 분류기와 두 계산기를 잇는 합성 경계 테스트다. 실제 V5CashflowProjection의 거래/지급 매칭, 원천 DB, API-13/14/15 및 GPT 통합/세션 호환을 검증한 것으로 간주하지 않는다. 실제 적용 시 승인된 독립 사례로 해당 경로를 별도 검증한다.
 - FE는 현재 계약대로 selectableMaxKrw를 주요 금액으로 표시하고 실제 입금액 amountKrw와 구분한다. 새 정책의 unallocatedKrw 의미/0/null 처리와 독립 기대값은 합의 후 공유한다.

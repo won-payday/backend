@@ -88,7 +88,12 @@ class SalaryRemainingLivingIntegrationTest {
         var movement = classified.stream().filter(d -> d.ref().equals(new Ref(Source.BANK,2L)))
                 .findFirst().orElseThrow();
         assertEquals(-100_000L, movement.accountMovementKrw());
-        var remaining = SalaryRemainingCalculator.calculate(account(900_000,900_000,AS_OF),
+        // 입금 전 잔액 25만원으로 10만원 출금 이후에도 계좌 잔액은 115만원.
+        // 기존 min(급여 입금액, 잔액, 출금가능액)만으로는 100만원 전액을 선택하게 된다.
+        var account = account(1_150_000,1_150_000,AS_OF);
+        assertEquals(1_000_000L, Math.min(salary.getAmount(),
+                Math.min(account.getBalance(),account.getWithdrawableAmount())));
+        var remaining = SalaryRemainingCalculator.calculate(account,
                 salary, AS_OF, SYNC, NEXT, bankRows, classified);
         assertNotNull(remaining);
 
