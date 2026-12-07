@@ -12,6 +12,7 @@ import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.MockMydataService.VerifiedSync;
 import com.won.payday.payday.domain.PaydaySetting;
 import com.won.payday.payday.dto.PayrollDtos.Settings;
+import com.won.payday.payday.dto.PayrollDtos.SavedSettings;
 import com.won.payday.payday.dto.PayrollDtos.SettingsInput;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import java.time.OffsetDateTime;
@@ -31,6 +32,28 @@ public class PayrollSettingsService implements PayrollSettings {
     private final PaydayUserRepository users;
     private final SetupMutationService mutation;
 
+    /** 재연결 전에도 본인 설정만 읽는다. 금융 원천/설정 완료 검증은 PUT에서 유지한다. */
+    @Transactional(readOnly = true)
+    @Override
+    public SavedSettings get(long owner) {
+        var rows = settings.findAllOwnedByUserId(owner);
+        if (rows.isEmpty()) return SavedSettings.absent();
+        if (rows.size() != 1) throw new IllegalStateException("고객 급여 설정 중복");
+        var s = rows.getFirst();
+        return new SavedSettings(true, savedAccountRef(owner, s.getSalaryAccountId()),
+                savedAccountRef(owner, s.getLivingAccountId()), s.getCompanyDisplayName(),
+                s.getPaydayDayOfMonth(), s.getSalaryNotificationEnabled(), s.getPaydayShiftRule());
+    }
+
+    private String savedAccountRef(long owner, Long id) {
+        if (id == null) return null;
+        var account = bank.findOwnedById(id, owner)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (account.getSourceAccountKey() == null || account.getSourceAccountKey().isBlank())
+            throw new IllegalStateException("저장된 계좌 참조 미확인");
+        return account.getSourceAccountKey();
+    }
+
     @Transactional
     @Override
     public Settings save(long owner, SettingsInput input) {
@@ -42,7 +65,8 @@ public class PayrollSettingsService implements PayrollSettings {
         BankAccount salary=resolve(accounts,verified,input.salaryAccountRef());
         BankAccount living=resolve(accounts,verified,input.livingAccountRef());
         users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
-        String token=CompanyMatchToken.of(input.employer());
+        String displayName=input.employer().strip();
+        String token=CompanyMatchToken.of(displayName);
         var shift=input.paydayShiftRule()==null?PayrollCalendar.RULE:input.paydayShiftRule();
         if (shift != PayrollCalendar.RULE) throw new BusinessException(ErrorCode.INVALID_INPUT);
         var rows=settings.findAllOwnedByUserId(owner);
@@ -54,18 +78,20 @@ public class PayrollSettingsService implements PayrollSettings {
             || !Objects.equals(setting.getPaydayDayOfMonth(),input.payday())
             || !Objects.equals(setting.getSalaryNotificationEnabled(),input.notifications())
             || setting.getPaydayShiftRule()!=shift;
-        if(changed) {
+        boolean displayChanged=!Objects.equals(setting.getCompanyDisplayName(),displayName);
+        if(changed || displayChanged) {
             setting.setSalaryAccountId(salary.getId());
             setting.setLivingAccountId(living.getId());
             setting.setCompanyMatchToken(token);
+            setting.setCompanyDisplayName(displayName);
             setting.setPaydayDayOfMonth(input.payday());
             setting.setSalaryNotificationEnabled(input.notifications());
             setting.setPaydayShiftRule(shift);
             settings.saveAndFlush(setting);
-            mutation.invalidateAnalysis(owner);
+            if(changed) mutation.invalidateAnalysis(owner);
         }
         if(!verified.equals(mydata.requireVerifiedSync(owner))) throw new BusinessException(ErrorCode.SYNC_CONFLICT);
-        return new Settings(salary.getSourceAccountKey(),living.getSourceAccountKey(),input.employer().strip(),
+        return new Settings(salary.getSourceAccountKey(),living.getSourceAccountKey(),displayName,
                 input.payday(),input.notifications(),shift);
     }
 

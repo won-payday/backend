@@ -40,6 +40,10 @@ public class PaydaySetting extends UpdatedTimeEntity {
     @Column(name = "company_match_token", nullable = true, length = 128)
     private String companyMatchToken;
 
+    /** 고객이 확인한 표시용 회사명. 매칭·AI 입력에는 사용하지 않는다. */
+    @Column(name = "company_display_name", length = 100)
+    private String companyDisplayName;
+
     @Column(name = "payday_day_of_month", nullable = false)
     private Integer paydayDayOfMonth;
 

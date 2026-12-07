@@ -50,5 +50,15 @@ public final class PayrollDtos {
         @Override public String toString() { return "Settings[redacted]"; }
     }
 
+    /** configured는 저장 행 존재 여부이며 최초 설정 완료 여부와 다르다. */
+    public record SavedSettings(boolean configured, String salaryAccountRef, String livingAccountRef,
+                                String employer, Integer payday, Boolean notifications,
+                                PaydayShiftRule paydayShiftRule) {
+        public static SavedSettings absent() {
+            return new SavedSettings(false, null, null, null, null, null, null);
+        }
+        @Override public String toString() { return "SavedSettings[redacted]"; }
+    }
+
     private static BusinessException invalid() { return new BusinessException(ErrorCode.INVALID_INPUT); }
 }
