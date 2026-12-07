@@ -66,3 +66,5 @@ API-32의 의견 상태/발언/후보는 기존 analysis_session의 현재 자�
 | API-35 | PUT `/api/v1/push/subscriptions` | `push_device`, `payday_setting` |
 | API-36 | DELETE `/api/v1/push/subscriptions/{deviceId}` | `push_device`, `push_client` |
 | API-37 | POST `/api/v1/notifications/heartbeat` | `payday_notification`, `payday_setting`, `push_device`, `push_client`, `push_delivery` |
+
+- API-38 GET `/api/v1/settings/payroll`: payday_setting(인증 고객 소유 행, 표시 회사명 포함), bank_account(소유 계좌 참조). 금융 원천/설정 완료 상태를 요구하지 않으며 쓰기 없음. API-07 PUT은 기존 검증 유지, 표시 회사명 추가 저장.

@@ -1,8 +1,8 @@
 {
   "version": "0.3.0-review",
-  "operationCount": 36,
-  "schemaCount": 75,
-  "exampleCount": 134,
+  "operationCount": 37,
+  "schemaCount": 77,
+  "exampleCount": 135,
   "fixtureCount": 16,
   "operations": [
     {
@@ -107,7 +107,7 @@
       "response": "200 Settings (data)",
       "responseModel": "Settings",
       "errors": "ACCOUNT_INELIGIBLE, CONSENT_REQUIRED, SETUP_INCOMPLETE, SYNC_CONFLICT",
-      "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명은 매칭 토큰만 저장, AI 원문 금지. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
+      "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명 매칭 토큰과 고객 확인 표시용 이름을 저장하되 AI·로그에 원문 미노출. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
@@ -675,6 +675,24 @@
       "review": "frontend#82 계약; 실제 HTTPS·모바일 검증 대기",
       "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
       "implementationStatus": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
+    },
+    {
+      "id": "API-38",
+      "feature": "F06",
+      "summary": "저장된 급여 설정 조회",
+      "method": "GET",
+      "path": "/api/v1/settings/payroll",
+      "auth": "본인 JWT Bearer",
+      "request": "본문 없음",
+      "requestFields": "본문 없음",
+      "response": "200 SavedSettings (data)",
+      "responseModel": "SavedSettings",
+      "errors": "공통 인증/조회 실패",
+      "description": "인증 고객 본인 저장 설정 조회. 최초 설정 완료/현재 기관 연결과 독립. configured=false는 저장 행 없음, 각 필드 null. true는 저장 행 존재; 기존 회사명/알림/생활비 계좌 미저장 값은 null, false는 그대로 반환. 소유권 불일치 또는 조회 실패는 오류로 반환. 계좌 참조는 저장값이며 PUT에서 현재 유효 계좌 및 조회를 재검증한다. 토큰 미노출.",
+      "priority": "P0",
+      "review": null,
+      "contractStatus": "NEW_ENDPOINT_REVIEW",
+      "implementationStatus": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
     }
   ],
   "models": [
@@ -5671,6 +5689,98 @@
         },
         "required": [
           "success"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SavedSettings",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "salaryAccountRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "livingAccountRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "employer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "payday": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 31
+          },
+          "notifications": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "paydayShiftRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PREVIOUS_BUSINESS_DAY",
+              "NEXT_BUSINESS_DAY",
+              "CALENDAR_DAY",
+              "UNKNOWN",
+              null
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "salaryAccountRef",
+          "livingAccountRef",
+          "employer",
+          "payday",
+          "notifications",
+          "paydayShiftRule"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "SavedSettingsResponse",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/SavedSettings"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
         ],
         "additionalProperties": false
       }
