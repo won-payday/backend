@@ -514,6 +514,8 @@ class MockMydataPostgresIntegrationTest {
                 displayMarker,c.id()));
         em.clear();
         assertEquals(displayMarker,data(read(c,"/settings/payroll",200)).get("employer"));
+        // 표시명도 온보딩 설정 지문에 포함되므로 변경 후 완료 증빙을 다시 발급한다.
+        send(c,"/onboarding/complete","memo-company-onboarding",Map.of(),200);
         var companyVariant=com.won.payday.ai.service.FinancialPreparationProbe.inspect(context,c.id(),deposit,selected);
         assertPreparedAmounts("SEC-01 company display",companyVariant.fact(),expected.required("mandatory").asLong(),
                 expected.required("discretionary").asLong(),expected.required("living").asLong());
