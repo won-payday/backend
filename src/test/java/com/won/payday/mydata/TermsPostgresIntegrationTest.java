@@ -170,7 +170,7 @@ class TermsPostgresIntegrationTest {
         assertEquals("CONSENT_REQUIRED",error(send(c,"/consents","bank",grant(c,"BANK",true),409)));
         assertEquals("CONNECT",data(read(c,"/entry",200)).get("next"));
         assertEquals("CONSENT_REQUIRED",error(send(c,"/onboarding/complete","early",Map.of(),409)));
-        var invalid=new HashMap<>(service(c,true));
+        Map<String,Object> invalid=new HashMap<>(service(c,true));
         invalid.put("documentHash","0".repeat(64));
         assertEquals("INVALID_SCOPE",error(send(c,"/consents/service-terms","forged",invalid,422)));
         invalid=new HashMap<>(service(c,true)); invalid.put("userId",c.id());
