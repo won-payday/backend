@@ -321,7 +321,7 @@ jobs:
           node scripts/project_signup_templates.mjs docs/seed/v2.1/customer/customer_seed.json docs/seed/v2.1/customer/seed_customers.sql "$tmp/catalog.json" --review
           cmp "$tmp/catalog.json" src/test/resources/mock/signup/review-catalog.json
           # 실제 배포용 번들은 검토본과 독립 관리한다. 승인 번들이면 날짜별 표준 생성기 결과와 일치해야 한다.
-          read -r signup_date signup_approval < <(node -e 'const x=require("./src/main/resources/mock/signup/catalog.json"); if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.date)||typeof x.approved!=="boolean")process.exit(1); console.log(x.date,x.approved?"--approved":"--review")')
+          read -r signup_date signup_approval < <(node -e 'const x=require("./src/main/resources/mock/signup/catalog.json"); if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x.date)||typeof x.approved!=="boolean")process.exit(1); console.log(x.date,x.approved?"--approved":"--review")')
           if test "$signup_approval" = --review && cmp -s "$tmp/catalog.json" src/main/resources/mock/signup/catalog.json; then
             # 초기 미승인 역사 검토본: 당일 projection과 가입 승인은 별도다.
             :
