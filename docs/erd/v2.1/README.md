@@ -1,8 +1,8 @@
 # 우리WON 페이데이 ERD v2.1 — 최종 v5 정합화
 
-> 2026-12-07 develop 41e4e1c (#153 머지) 검토 기준: 39개 테이블 / 642개 컬럼. #89/#93/#96/#114 머지 구조. 기존 목적성 확보금 2종 제거. 날짜별 격리 CI 및 12/07 로컬 복원·검산 통과, 실제 DEV·모델·FE 통합은 별도. [#70 운영 가이드](dev-apply/README.md).
+> 2026-12-07 develop fce563e (#164 포함) 정적 대조 기준: 42개 테이블 / 666개 컬럼. #153 미배분액, #154 알림 3테이블, #156 표시 회사명 컬럼 병합. 정식 설계 승인 및 실제 DEV 적용·FE/모델 통합 검증 별도. [#70 운영 가이드](dev-apply/README.md).
 
-> #154 통합 후보: 42개 테이블 / 665개 컬럼, 단일 FK 114개·복합 FK 12개, CHECK 231조건(통합 객체 41개), UNIQUE 54개, 일반 인덱스 13개·부분 UNIQUE INDEX 2개. #153의 미배분액 컬럼과 CHECK 및 기존 금융 Seed 551행 유지. 신규 알림 테이블 초기 0행. 실제 DEV 적용·통합 전 미머지. [PWA 연동](../../api/PUSH_IMPLEMENTATION.md).
+> #153 당시 39/642 → #154 42/665 → #156 42/666. 현재 모델 단일 FK 114개 + 복합 FK 12개, CHECK 231개, UNIQUE 54개, 명시적 인덱스 15개(일반 13, 부분 UNIQUE 2). [PWA 연동](../../api/PUSH_IMPLEMENTATION.md).
 
 ## 기준 및 파일
 
@@ -33,7 +33,7 @@
 
 ## 검증
 
-모델·SQL·사전·ERD는 동일 생성기 기준. 39개 테이블, 641개 컬럼, 110개 단일 FK + 12개 복합 FK, 224개 CHECK 조건, 49개 UNIQUE, 13개 명시적 인덱스(일반 11, 부분 UNIQUE 2). [최종 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154) 5/5 및 12/07 담당자 로컬 복원 검증 통과. 실제 DEV 적용 미확인.
+모델·SQL·사전·ERD는 동일 생성기 기준. 현재 42/666과 이전 39개 테이블, 641개 컬럼, 110개 단일 FK + 12개 복합 FK, 224개 CHECK 조건, 49개 UNIQUE, 13개 명시적 인덱스(일반 11, 부분 UNIQUE 2). [최종 날짜별 CI](https://github.com/won-payday/backend/actions/runs/47672906154) 5/5 및 12/07 담당자 로컬 복원 검증 통과. 실제 DEV 적용 미확인.
 
 - 유휴 TTL 30분, 최대 2시간, 청소 60초, 작업 lease 180초는 초기 설정 제안. 실제 구현·검증은 #65. [인프라 설계](https://github.com/won-payday/infra/blob/develop/docs/infrastructure.md).
 
@@ -55,10 +55,10 @@
 
 39개 테이블 / 642개 컬럼 / CHECK 225조건. `allocation_plan.unallocated_amount` nullable BIGINT 추가; 신규 확정 당시 검증된 미배분액을 기록한다. 기존 NULL은 역사적 응답 유지. 원본 급여·거래·기존 계획 변경 없음. 최신 CI 및 #70 승인 전 실제 적용 금지.
 
-### #154 PWA 추가 후보 (12/07, #153 머지 후)
+### #154 PWA 병합 이력 (12/07, #153 머지 후)
 
-현재 검토 후보 42/665. #153의 `allocation_plan.unallocated_amount`와 정확한 CHECK 보존. 기존 39/642 스키마에 알림 테이블 3개만 추가하는 [DDL](../changes/20261207_pwa_push_additive_review.sql)과 실제 격리 CI 검증 추가. 기존 39/641 또는 잘못된 #153 CHECK는 적용 대상이 아니다. #70 승인·백업/복원·실기기 검증 전 DEV 미변경.
+당시 병합 기준 42/665. #153의 `allocation_plan.unallocated_amount`와 정확한 CHECK 보존. 기존 39/642 스키마에 알림 테이블 3개만 추가하는 [DDL](../changes/20261207_pwa_push_additive_review.sql)과 실제 격리 CI 검증 추가. 기존 39/641 또는 잘못된 #153 CHECK는 적용 대상이 아니다. #70 승인·백업/복원·실기기 검증 전 DEV 미변경.
 
 ### #155 급여 설정 재조회
 
-현행 #154 머지 기준 42/665에서 42/666으로 변경 제안. `payday_setting.company_display_name` nullable VARCHAR(100) 추가, CHECK/FK 변경 없음. 기존 행과 토큰은 보존하며 회사명을 추정하지 않는다. 실제 DEV 적용은 #70 대상 확인 및 승인 후 별도 SQL 또는 신규 archive를 사용한다.
+#156 병합으로 #154 기준 42/665에서 42/666으로 변경. `payday_setting.company_display_name` nullable VARCHAR(100) 추가, CHECK/FK 변경 없음. 기존 행과 토큰은 보존하며 회사명을 추정하지 않는다. 실제 DEV 적용은 #70 대상 확인 및 승인 후 별도 SQL 또는 신규 archive를 사용한다.
