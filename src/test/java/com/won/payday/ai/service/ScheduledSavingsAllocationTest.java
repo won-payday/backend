@@ -158,8 +158,10 @@ class ScheduledSavingsAllocationTest {
         refs.register("terms",22L);
         refs.register("benefit",23L);
         refs.register("benefit-progress",24L);
+        // Mockito의 thenReturn 인수 계산 중 다른 mock을 호출하지 않는다.
+        LocalDate subscribedAt=contract.subscribedAt();
         when(data.productTerms()).thenReturn(List.of(new ProductTermsRow(22L,21L,"MOCK-CONTRACT-S13",
-                contract.subscribedAt(),null,null,null,"UNKNOWN",schema.writeJson(row("source","MOCK_CONTRACT",
+                subscribedAt,null,null,null,"UNKNOWN",schema.writeJson(row("source","MOCK_CONTRACT",
                         "publicProductKey","FREE","base_rate",baseRate,"monthly_limit",monthlyLimit)))));
         var benefit=mock(SavingsBenefitRow.class);
         when(benefit.id()).thenReturn(23L);
@@ -171,7 +173,7 @@ class ScheduledSavingsAllocationTest {
         when(benefit.bonusRate()).thenReturn(bonusRate);
         when(data.savingsBenefits()).thenReturn(List.of(benefit));
         when(data.savingsBenefitProgress()).thenReturn(List.of(new SavingsBenefitProgressRow(24L,20L,23L,
-                contract.subscribedAt(),maturity.minusDays(1),maturity.minusDays(1),null,null,recognized,
+                subscribedAt,maturity.minusDays(1),maturity.minusDays(1),null,null,recognized,
                 "CONDITIONAL",AT,"MOCK",22L)));
         // S13 12/07 처리월 및 합성 같은 달 경계. 원본 약정/시연 Seed를 변경하지 않는다.
         when(data.plannedCashflows()).thenReturn(List.of(new PlannedCashflowRow(40L,10L,null,30L,null,null,20L,
