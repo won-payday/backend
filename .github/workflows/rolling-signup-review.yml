@@ -8,6 +8,8 @@ on:
       - 'scripts/project_signup_templates.mjs'
       - 'scripts/rolling_signup_review.test.mjs'
       - 'scripts/prepare_rolling_signup_review.mjs'
+      - 'scripts/package_rolling_signup_review.mjs'
+      - 'src/test/java/com/won/payday/member/service/RollingSignupRuntimePostgresTest.java'
       - 'src/test/java/com/won/payday/member/service/RollingSignupProvisioningPostgresTest.java'
       - 'src/main/java/**'
       - 'docs/erd/v2.1/**'
@@ -148,4 +150,20 @@ jobs:
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          PY
+      - name: Verify runtime pack and actual signup HTTP in isolated PostgreSQL
+        env:
+          PAYDAY_ROLLING_SIGNUP_RUNTIME_TEST: 'true'
+        run: |
+          set -euo pipefail
+          export PAYDAY_ROLLING_REVIEW_PACK="$RUNNER_TEMP/rolling-pack"
+          node scripts/package_rolling_signup_review.mjs "$PAYDAY_ROLLING_REVIEW_PACK"
+          ./gradlew test --no-daemon --tests '*RollingSignupRuntimePostgresTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*RollingSignupRuntimePostgresTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           PY

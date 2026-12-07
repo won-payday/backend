@@ -120,7 +120,7 @@ public class SignupCatalog {
 
     void requirePrepared() {
         if (!enabled || maxAccounts < 1 || catalogs.isEmpty()
-                || (catalogs.values().stream().noneMatch(Catalog::approved) && !rolling.prepared())) {
+                || (rolling.requested() ? !rolling.prepared() : catalogs.values().stream().noneMatch(Catalog::approved))) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
     }
@@ -137,10 +137,10 @@ public class SignupCatalog {
     Selection requireSelection(OffsetDateTime now) {
         requirePrepared();
         if (now == null) throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        // 기존 고정 촬영 자료가 승인되어 있으면 우선한다. 원천시각 제한 우회 금지.
-        var fixed = catalogs.get(now.atZoneSameInstant(KST).toLocalDate());
-        if (fixed != null && fixed.approved()) return new Selection(requireApproved(now), null);
-        return rolling.require(now);
+        // 명시적으로 선택한 자료 계열만 사용한다. 고정 경로는 기본값으로 유지하며
+        // rolling 자료 누락/손상 시 다른 날짜나 고정 자료로 우회하지 않는다.
+        if (rolling.requested()) return rolling.require(now);
+        return new Selection(requireApproved(now), null);
     }
 
     int maxAccounts() { return maxAccounts; }

@@ -33,6 +33,7 @@ public class RollingSignupPack {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final Function<String, Resource> resources;
     private final Manifest manifest;
+    private final boolean requested;
     private SignupCatalog.Selection cached;
 
     public record Manifest(int format, String generator, boolean approved, Map<String, String> sha256) {
@@ -57,6 +58,7 @@ public class RollingSignupPack {
 
     RollingSignupPack(boolean enabled, Function<String, Resource> resources) {
         this.resources = resources;
+        this.requested = enabled;
         Manifest loaded = null;
         if (enabled) {
             try (var in = resources.apply(ROOT + "manifest.json").getInputStream()) {
@@ -71,6 +73,7 @@ public class RollingSignupPack {
 
     static RollingSignupPack disabled() { return new RollingSignupPack(false, (Function<String, Resource>) null); }
 
+    boolean requested() { return requested; }
     boolean prepared() { return manifest != null; }
 
     synchronized SignupCatalog.Selection require(OffsetDateTime now) {

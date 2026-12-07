@@ -1,7 +1,7 @@
-# #167 상시 시연 가입 — 동적 원천 및 날짜별 불변 약정 검토
+# #167 상시 시연 가입 — 동적 원천·불변 약정 및 런타임 검토
 
 ## 현재 범위
-기존 API-33 및 서버의 P01~P05 균등 랜덤, 고객별 namespace/원자적 가입, 접근/정원/동시성 제한을 그대로 유지한다. 본 PR은 **동적 원천 생성 및 날짜별 불변 약정 검토 단계**이며 공개 가입을 활성화하지 않는다. 기존 12/06~10 촬영 archive/원본 독립 검산/입금 전 variant는 변경하지 않는다.
+기존 API-33 및 서버의 P01~P05 균등 랜덤, 고객별 namespace/원자적 가입, 접근/정원/동시성 제한을 그대로 유지한다. 본 PR은 **동적 원천 생성, 날짜별 불변 약정 및 회원가입 런타임 연결 검토 단계**이며 공개 가입을 활성화하지 않는다. 기존 12/06~10 촬영 archive/원본 독립 검산/입금 전 variant는 변경하지 않는다.
 
 - `node scripts/project_demo_date_v21.mjs 2026-12-08 --out NEW_DIRECTORY --rolling-signup`
 - `node scripts/project_signup_templates.mjs NEW_DIRECTORY/customer_seed.json NEW_DIRECTORY/seed_customers.sql NEW_DIRECTORY/catalog.json --review`
@@ -17,7 +17,9 @@
    - **격리 PostgreSQL 17 `payday_seed_review` 전용:** 초기 표준 Seed 및 제약 검증 완료 후 `psql -X -w -v ON_ERROR_STOP=1 -f NEW_DIRECTORY/master_review.sql`. 공유 DEV/PRD 실행 금지. 스크립트는 명시적 트랜잭션, DB 이름/버전 가드, 기존 가입 advisory lock, 두 마스터 테이블 잠금, 8행 INSERT ON CONFLICT DO NOTHING 후 각 매핑의 즉시 정확 일치 확인 및 전체 우대 개수 검사로 충돌 시 전체 롤백한다. 실제 고객 행을 생성하거나 기존 행을 수정하지 않는다.
    - 별도 CI에서 두 날짜 추가/재실행, 같은 버전 값 불일치 롤백, 기존 마스터/고객 원장 불변 및 실제 가입 Provisioner로 5종×2일+동일 날짜 P01 재사용을 검증한다. 테스트 전용 시계로 실제 PostgreSQL FK/원천을 검증하며 공개 회원가입 API 성공/실제 Java 전체 금융 분석 검증과 구분한다.
    - 실제 운영 도입 시 공개 상품 카탈로그·마스터 목록에 날짜별 모의 약정이 공식 약정처럼 표시되지 않는지 확인, 고객별 적용 ID 기반 금융 계산 및 #58/#68 독립 검증 필요. 새 DB 컬럼·테이블/의존성은 없다.
-3. **런타임 생성/배포:** 현재 SignupCatalog는 이미지 내부의 당일 승인된 catalog만 허용한다. 동적 생성기를 실제 WAS/운영자 준비 도구와 연결하는 후속 개발이 필요하다. 런타임에서 요청 입력으로 임의 SQL/파일 경로/시나리오를 받지 않는다. 기존 Jenkins/Compose 유지 우선. 기존 고객 재로그인 원천 갱신 정책 및 고객별 원천 provenance는 별도 합의한다.
+3. **런타임 연결:** WAS 안에 Node/새 의존성을 넣지 않고, 해시 고정된 원본으로 지원 기간 전체의 날짜별 gzip 가입 자료와 SHA-256 manifest를 사전 생성한다. 승인된 pack을 이미지에 포함하면 일일 배포나 DB 전체 복원 없이 DB 시계의 KST 날짜를 선택한다. 기존 API-33/랜덤 선택/인증/정원/접근 제한 유지. `APP_SIGNUP_ROLLING_ENABLED=false`가 기본이며 기존 고정 자료 경로를 사용한다. true이면 승인된 rolling pack만 사용하고 자료 누락·손상·범위 밖·미승인 시 503, 다른 날짜/고정 경로 fallback 금지. 고객별 복제 SQL 문법 검증, 일일 리소스 SHA-256/압축·해제 크기 상한, KST 자정 원천 및 가입 트랜잭션 시작·종료 시 날짜 일치 검증. 검산 기준은 2026-12-08~2027-11-30.
+   - `node scripts/package_rolling_signup_review.mjs NEW_DIRECTORY`는 358개 `YYYY-MM-DD.json.gz` 및 `manifest.json`을 생성하며 반드시 approved=false. 생성기나 런타임 설정이 자료를 자동 승인하지 않는다. 검토 자료 자체는 여전히 catalog.approved=false이고 일반 --approved 경로는 막는다. 별도 팀 승인 PR에서만 5종 원천/독립 검산·승인된 최종 SHA와 pack digest를 검토하여 `src/main/resources/mock/signup/rolling/` 아래 자료와 manifest.approved=true를 등록한다. 지금 해당 승인 pack은 미등록이다. CI는 승인 상태를 테스트 메모리에서만 시뮬레이션하며 운영 리소스에 기록하지 않는다.
+   - 기존 API 가입 트랜잭션에서 허용된 정확 일치 마스터 SELECT의 조건으로부터 **고정 컬럼·파라미터 바인딩된** 모의 약정/우대 INSERT만 파생한다. 날짜·모의 출처·UNKNOWN 검증/공시 URL 없음, 4개 약정/4개 우대 및 종속 참조를 검사한다. 공통 FK 조회, advisory lock, 마스터 테이블 잠금, ON CONFLICT DO NOTHING + 정확 일치 검사, 기존 replay를 유지한다. 이미 존재하는 날짜는 재사용, 실패 시 신규 고객과 신규 마스터 함께 롤백. 기존 공개 상품/점수 근거는 읽기 전용이다. 기존 가입자 원천 자동 갱신/provenance는 별도 합의한다. 실제 DEV/PRD 설정, 배포, DDL 및 기존 데이터 변경 없음.
 4. P02~P05 최종 자료 및 독립 기대값의 팀 승인, 공통 마스터 일치, 승인된 원천/생성기 버전·배포 SHA, 게이트/정원/비용/FE Cookie 성공 경로와 실제 #70/#161 인수 검증 전 OFF 유지. 로컬에서도 실제 외부 모델은 승인된 공급자만 사용한다. PRD 활성화 및 DB 전체 교체는 범위 밖.
 
-이 검토 PR의 병합 여부와 상시 시연 실제 완료는 별개다. #167을 열린 상태로 유지한다. #149/#58/#68/#70/#161 및 frontend#75/#85와 연계한다.
+CI는 격리 PostgreSQL에서 실제 HTTP 가입·Cookie 세션·같은 날짜 재사용·날짜 전환·마스터 충돌·후반 고객 삽입 실패 롤백을 검증한다. 실제 전체 금융 분석/모델 호출 및 DEV/FE는 별도다. 이 검토 PR의 병합 여부와 상시 시연 실제 완료는 별개다. #167을 열린 상태로 유지한다. #149/#58/#68/#70/#161 및 frontend#75/#85와 연계한다.
