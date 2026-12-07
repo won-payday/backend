@@ -47,11 +47,12 @@ public class PayrollSettingsService implements PayrollSettings {
 
     private String savedAccountRef(long owner, Long id) {
         if (id == null) return null;
-        var account = bank.findOwnedById(id, owner)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (account.getSourceAccountKey() == null || account.getSourceAccountKey().isBlank())
-            throw new IllegalStateException("저장된 계좌 참조 미확인");
-        return account.getSourceAccountKey();
+        // 삭제·재연결 등으로 본인 참조가 확인되지 않으면 해당 필드만 비운다.
+        // DB 조회 예외는 그대로 전파하며 타 고객의 계좌는 조회하지 않는다.
+        return bank.findOwnedById(id, owner)
+                .map(BankAccount::getSourceAccountKey)
+                .filter(ref -> !ref.isBlank())
+                .orElse(null);
     }
 
     @Transactional

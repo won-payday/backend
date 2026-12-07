@@ -197,18 +197,20 @@ jobs:
           db_oid="$(psql -X -w -Atc 'SELECT oid::text FROM pg_database WHERE datname=current_database()')"
           sys_id="$(psql -X -w -Atc 'SELECT system_identifier::text FROM pg_control_system()')"
           ddl=docs/erd/changes/20261207_payroll_display_name.sql
-          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=wrong_db -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"; then
-            echo 'Wrong target unexpectedly accepted'; exit 1
-          fi
-          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -f "$ddl"; then
-            echo 'Missing identity unexpectedly accepted'; exit 1
-          fi
-          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid=0 -v expected_system_identifier="$sys_id" -f "$ddl"; then
-            echo 'Wrong database OID unexpectedly accepted'; exit 1
-          fi
-          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier=0 -f "$ddl"; then
-            echo 'Wrong system identity unexpectedly accepted'; exit 1
-          fi
+          expect_identity_rejected() {
+            local output
+            if output="$(psql -X -w -v ON_ERROR_STOP=1 "$@" -f "$ddl" 2>&1)"; then
+              echo 'Invalid identity unexpectedly accepted'; exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -Fq 'ERROR:  Missing or mismatched approved database identity' <<< "$output"
+          }
+          expect_identity_rejected -v expected_db=wrong_db -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id"
+          expect_identity_rejected -v expected_db=payday_seed_review -v expected_db_oid="$db_oid"
+          expect_identity_rejected -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id"
+          expect_identity_rejected -v expected_db=payday_seed_review -v expected_system_identifier="$sys_id"
+          expect_identity_rejected -v expected_db=payday_seed_review -v expected_db_oid=0 -v expected_system_identifier="$sys_id"
+          expect_identity_rejected -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier=0
           test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payday_setting' AND column_name='company_display_name'")" = 0
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"

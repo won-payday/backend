@@ -3,7 +3,6 @@ package com.won.payday.payday.service;
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.domain.FinanceEnums.PaydayShiftRule;
-import com.won.payday.global.exception.BusinessException;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.SetupMutationService;
 import com.won.payday.mydata.service.MockMydataService;
@@ -79,11 +78,16 @@ class PayrollSettingsReadTest {
     }
 
     @Test
-    @DisplayName("다른 고객의 계좌를 반환하지 않고 조회 실패를 미설정과 구분한다")
+    @DisplayName("미확인 계좌만 비우고 OFF를 보존하며 실제 조회 실패는 전파한다")
     void ownership() {
         saved();
         when(bank.findOwnedById(10L,1L)).thenReturn(Optional.empty());
-        assertThrows(BusinessException.class,() -> service.get(1L));
+        var partial = service.get(1L);
+        assertTrue(partial.configured());
+        assertNull(partial.salaryAccountRef());
+        assertEquals("LIVING", partial.livingAccountRef());
+        assertEquals(Boolean.FALSE, partial.notifications());
+        assertEquals(25, partial.payday());
         when(settings.findAllOwnedByUserId(1L)).thenThrow(new IllegalStateException("조회 실패"));
         assertThrows(IllegalStateException.class,() -> service.get(1L));
     }
