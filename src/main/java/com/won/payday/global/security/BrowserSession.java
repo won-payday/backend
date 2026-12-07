@@ -6,6 +6,8 @@ import com.won.payday.member.dto.LoginData;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Collections;
+import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 
@@ -16,9 +18,11 @@ public final class BrowserSession {
     private BrowserSession() {}
 
     public static boolean browserIntent(HttpServletRequest request) {
-        String site = request.getHeader("Sec-Fetch-Site");
-        return "1".equals(request.getHeader(INTENT))
-                && (site == null || "same-origin".equals(site));
+        // 중복·쉼표 결합 등 모호한 헤더를 첫 값만으로 승인하지 않는다.
+        List<String> intent = Collections.list(request.getHeaders(INTENT));
+        List<String> site = Collections.list(request.getHeaders("Sec-Fetch-Site"));
+        return intent.equals(List.of("1"))
+                && (site.isEmpty() || site.equals(List.of("same-origin")));
     }
 
     public static boolean safeMethod(HttpServletRequest request) {
@@ -36,13 +40,15 @@ public final class BrowserSession {
 
     static String token(HttpServletRequest request) {
         String value = null;
+        boolean seen = false;
         if (request.getCookies() == null) return null;
         for (Cookie cookie : request.getCookies()) {
             if (!COOKIE.equals(cookie.getName())) continue;
-            if (value != null) return null;
+            if (seen) return null;
+            seen = true;
             value = cookie.getValue();
         }
-        return value;
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static ResponseCookie.ResponseCookieBuilder cookie(String value) {

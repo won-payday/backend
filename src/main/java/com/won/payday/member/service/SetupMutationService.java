@@ -14,6 +14,13 @@ public class SetupMutationService {
     private final JdbcTemplate jdbc;
     private final SetupReceipts receipts;
 
+    /** 표시명 저장 전 유효한 구 완료 지문만 보존한다. 미완료 고객의 완료를 새로 만들지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void preserveDisplayOnlyCompletion(long owner,String syncId) {
+        var fingerprints=receipts.onboardingFingerprints(owner,syncId);
+        receipts.upgradeLegacyCompletion(owner,syncId,fingerprints);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void invalidateAnalysis(long owner) {
         receipts.invalidateCompletion(owner);
