@@ -154,6 +154,7 @@ public class AnalysisRunStore {
         if (state.selection().candidateId() != null) return new Started(run(session, state), null);
         OffsetDateTime checkTime = now();
         requireLive(session, checkTime);
+        requireFreshQuotes(session, state.aliases(), checkTime);
         // 소진 기록 저장 후 프로세스가 중단된 경우를 현재 접수 트랜잭션에서 먼저 실패로 확정한다.
         // 동일 키는 실패 상태 반환, 새 키는 기존 명시 재시도 경로에서만 종료 한도를 초기화한다.
         state = recoverExhaustedPlan(session,state,checkTime);
@@ -168,6 +169,7 @@ public class AnalysisRunStore {
             throw error(ErrorCode.STALE_VERSION);
         OffsetDateTime now = now();
         requireLive(session, now);
+        requireFreshQuotes(session, state.aliases(), now);
         // 같은 접수 키의 재전송은 위에서 반환된다. 새 키의 명시적 FAILED 재시도만
         // 종료된 CALC/PLAN 교정 단계를 초기화한다(만료된 소진 작업의 실패 복구 포함).
         // 한도가 남은 작업권 교체는 저장한 한도를 유지한다.
@@ -216,6 +218,7 @@ public class AnalysisRunStore {
         boolean changed = pending.global() && amount != null;
         OffsetDateTime time = now();
         requireLive(session, time);
+        requireFreshQuotes(session, state.aliases(), time);
         if (changed) session.setDataVersion(Math.incrementExact(session.getDataVersion()));
         var next = state.questions().answered(pending, amount, input.answerType(), key,
                 new Receipt(fingerprint, session.getDataVersion()), changed);
@@ -252,6 +255,8 @@ public class AnalysisRunStore {
             throw error(ErrorCode.STALE_VERSION);
         OffsetDateTime time = now();
         if (!currentWorker(session, lease, time)) return false;
+        requireFreshQuotes(session, state.aliases(), time);
+        requireFreshQuotes(session, aliases, time);
         state = state.withMeeting(aliases, state.meeting()).withQuestions(state.questions().withPending(question), false);
         session.setSessionData(JSON.writeValueAsString(state));
         session.setStatus(AnalysisSessionStatus.NEEDS_INPUT);
@@ -282,6 +287,7 @@ public class AnalysisRunStore {
         requireSelectionPrincipal(owner,session,state);
         time = now();
         requireLive(session,time);
+        requireFreshQuotes(session, state.aliases(), time);
         if (pastExecution(result,time)) throw error(ErrorCode.STALE_VERSION);
         var opinions = state.opinions();
         var entry = opinions.find(input.candidateId(),input.opponentRole());
@@ -318,6 +324,7 @@ public class AnalysisRunStore {
         catch (BusinessException invalid) { return null; }
         var after = now();
         return session.getExpiresAt().isAfter(after) && entry.active(after)
+                && freshQuotes(session, state.aliases(), after)
                 && !pastExecution(state.published(),after) ? state : null;
     }
 
@@ -330,7 +337,8 @@ public class AnalysisRunStore {
         if (state==null) return null;
         var time = now();
         var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
-        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)) return null;
+        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)
+                || !freshQuotes(session, state.aliases(), time)) return null;
         touch(session,time);
         entry = entry.renew(lease.token(),earlier(time.plus(workTtl),session.getExpiresAt()));
         state = state.withOpinions(state.opinions().replace(entry));
@@ -348,7 +356,8 @@ public class AnalysisRunStore {
         if (state==null) return false;
         var time = now();
         var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
-        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)) return false;
+        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)
+                || !freshQuotes(session, state.aliases(), time)) return false;
         var result = state.published();
         var target = result.candidates().stream().filter(c -> lease.candidateId().equals(c.get("candidateId")))
                 .findFirst().orElseThrow();
@@ -392,7 +401,8 @@ public class AnalysisRunStore {
         if (state==null) return false;
         var time = now();
         var entry = state.opinions().find(lease.candidateId(),lease.opponentRole());
-        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)) return false;
+        if (!entry.active(time) || !session.getExpiresAt().isAfter(time)
+                || !freshQuotes(session, state.aliases(), time)) return false;
         touch(session,time);
         session.setSessionData(JSON.writeValueAsString(state.withOpinions(state.opinions().replace(entry.fail(issue)))));
         sessions.flush();
@@ -462,6 +472,7 @@ public class AnalysisRunStore {
         var candidate = V5RequestAssembler.object(checked.get("candidate"));
         var candidateId = UUID.fromString((String) candidate.get("plan_id"));
         requireSelectionPrincipal(owner, session, state);
+        requireFreshQuotes(session, state.aliases(), now());
         if (candidateId.equals(state.selection().candidateId())) return session(session, state);
         if (activeWork(session, now())) throw error(ErrorCode.SELECTION_LOCKED);
         long revision = state.revision(session.getDataVersion());
@@ -469,6 +480,7 @@ public class AnalysisRunStore {
         if (revision > Integer.MAX_VALUE) throw error(ErrorCode.STALE_VERSION);
         time = now();
         requireLive(session, time);
+        requireFreshQuotes(session, state.aliases(), time);
         state = state.withSelection(state.selection().select(revision, candidateId), null);
         session.setStatus(AnalysisSessionStatus.READY);
         clearLease(session);
@@ -512,6 +524,7 @@ public class AnalysisRunStore {
         }
         time = now();
         requireLive(session, time);
+        requireFreshQuotes(session, state.aliases(), time);
         UUID token = UUID.randomUUID();
         session.setStatus(AnalysisSessionStatus.RUNNING);
         touch(session, time);
@@ -525,8 +538,10 @@ public class AnalysisRunStore {
     @Transactional(readOnly = true)
     public RevisionWork revisionWork(Lease lease) {
         var session = sessions.findOwnedById(lease.id(), lease.owner()).orElse(null);
-        if (!currentRevisionWorker(session, lease, now())) return null;
+        var time = now();
+        if (!currentRevisionWorker(session, lease, time)) return null;
         var state = read(session);
+        requireFreshQuotes(session, state.aliases(), time);
         var selection = state.selection();
         if (selection.pending() == null || selection.candidateId() == null) return null;
         var checked = selectedChecked(session, state, selection.candidateId().toString());
@@ -554,6 +569,7 @@ public class AnalysisRunStore {
             throw error(ErrorCode.STALE_VERSION);
         time = now();
         if (!currentRevisionWorker(session, lease, time)) return false;
+        requireFreshQuotes(session, state.aliases(), time);
         if (result.impact().executable() && pastLines(result.impact().edited(), time))
             throw error(ErrorCode.STALE_VERSION);
         state = state.withSelection(state.selection().complete(result.impact(), result.checked()), null);
@@ -671,6 +687,7 @@ public class AnalysisRunStore {
         }
         if (pastLines(targetLines, time)) throw error(ErrorCode.PLAN_NOT_EXECUTABLE);
         var principal = requireSelectionPrincipal(owner, session, state);
+        requireFreshQuotes(session, state.aliases(), now());
         // Work는 기존 Java 원천 조회에 필요한 범위만 전달한다. token이 없어 결과 저장 권한은 없다.
         var work = new Work(new Lease(owner, id, session.getDataVersion(), session.getLockVersion(), null),
                 session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(), state.aliases(),
@@ -701,7 +718,9 @@ public class AnalysisRunStore {
 
     /** 원천 변경·TTL 경과를 재검증하고, 계획 저장과 같은 트랜잭션에서만 삭제한다. */
     void deleteApplied(AnalysisSession session) {
-        requireLive(session, now());
+        var time = now();
+        requireLive(session, time);
+        requireFreshQuotes(session, read(session).aliases(), time);
         sessions.delete(session);
         sessions.flush();
     }
@@ -720,8 +739,10 @@ public class AnalysisRunStore {
     @Transactional(readOnly = true)
     public Work work(Lease lease) {
         var session = sessions.findOwnedById(lease.id(), lease.owner()).orElse(null);
-        if (!ownsWork(session, lease, now())) return null;
+        var time = now();
+        if (!ownsWork(session, lease, time)) return null;
         var state = read(session);
+        requireFreshQuotes(session, state.aliases(), time);
         if (state.selection().pending() != null) return null;
         return new Work(lease, session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(),
                 state.aliases(), state.meeting(), state.questions());
@@ -732,7 +753,10 @@ public class AnalysisRunStore {
         var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
         OffsetDateTime time = now();
         if (!currentWorker(session, lease, time)) return null;
-        session.setSessionData(JSON.writeValueAsString(read(session).withMeeting(aliases, draft)));
+        var state = read(session);
+        requireFreshQuotes(session, state.aliases(), time);
+        requireFreshQuotes(session, aliases, time);
+        session.setSessionData(JSON.writeValueAsString(state.withMeeting(aliases, draft)));
         touch(session, time);
         session.setWorkExpiresAt(earlier(time.plus(workTtl), session.getExpiresAt()));
         sessions.flush();
@@ -754,6 +778,8 @@ public class AnalysisRunStore {
                 || !mydata.requireVerifiedSync(lease.owner()).syncId().equals(syncId)) throw error(ErrorCode.STALE_VERSION);
         var time = now();
         if (!currentWorker(session, lease, time)) return;
+        requireFreshQuotes(session, state.aliases(), time);
+        requireFreshQuotes(session, aliases, time);
         if (pastExecution(result, time)) throw error(ErrorCode.STALE_VERSION);
         session.setSessionData(JSON.writeValueAsString(state.withResult(aliases, result)));
         session.setStatus(AnalysisSessionStatus.READY);
@@ -778,6 +804,8 @@ public class AnalysisRunStore {
                 || !proof.sourceAsOf().isEqual(aliases.asOf())) throw error(ErrorCode.STALE_VERSION);
         OffsetDateTime time = now();
         if (!currentWorker(session, lease, time)) return false;
+        requireFreshQuotes(session, state.aliases(), time);
+        requireFreshQuotes(session, aliases, time);
         var issue = new Issue(ErrorCode.INSUFFICIENT_FUNDS.getCode(),
                 "필수 배정액이 선택한 월급 원금보다 큽니다.", false, shortfall.amountKrw());
         session.setSessionData(JSON.writeValueAsString(state.withMeeting(aliases, null).withIssue(issue)));
@@ -804,6 +832,7 @@ public class AnalysisRunStore {
 
     private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
         var state = read(session);
+        if (!freshQuotes(session, state.aliases(), time)) return state.invalidated();
         // 이전 고정 9턴 세션은 새 계약의 READY 또는 부분 발표로 재사용하지 않는다.
         if (state.meeting()!=null && (state.meeting().history().size()>AnalysisWorkflow.OPENING_COUNT
                 || state.meeting().speeches().size()>AnalysisWorkflow.OPENING_COUNT)) return state.invalidated();
@@ -828,6 +857,41 @@ public class AnalysisRunStore {
         if (state.selection().impact() != null && state.selection().impact().executable()
                 && pastLines(state.selection().impact().edited(), time)) return state.invalidated();
         return state;
+    }
+
+    /**
+     * 자료 기준시각의 일자 단위 근거와 DB 현재시각의 견적 TTL은 독립적이다.
+     * 공통 입력에서 유효하게 제공했던 견적 하나라도 만료/변경되면 고정안과 질문을 재사용하지 않는다.
+     * 과거 세션의 가명표만으로 유효 견적 유무를 복원할 수 없으므로 견적이 있는 구 세션은 재분석한다.
+     */
+    boolean freshQuotes(AnalysisSession session, V5References.Saved saved, OffsetDateTime time) {
+        if (saved == null) return true;
+        if (!Objects.equals(saved.owner(), session.getUserId()) || !Objects.equals(saved.runId(), session.getId())
+                || saved.asOf() == null || time.isBefore(saved.asOf())) return false;
+        var deadlines = saved.liveQuoteDeadlines();
+        if (deadlines == null)
+            return saved.aliases().stream().noneMatch(a -> "quote".equals(a.kind()));
+        for (var entry : deadlines.entrySet()) {
+            if (!time.isBefore(entry.getValue())) return false;
+            var matches = saved.aliases().stream()
+                    .filter(a -> "quote".equals(a.kind()) && entry.getKey().equals(a.token())).toList();
+            if (matches.size() != 1) return false;
+            // 고객 소유·원천 상한·최초 검증한 유효기간을 재확인한다. 다른 고객/새 견적으로 바꾸지 않는다.
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM loan_repayment_quote q JOIN loan l ON l.id=q.loan_id
+                        WHERE l.user_id=? AND q.id=? AND q.quote_source='MOCK_BANK'
+                          AND q.verification_status='MOCK_CONFIRMED'
+                          AND q.quote_as_of<=? AND q.quote_valid_until=? AND q.quote_valid_until>?
+                    )
+                    """, Boolean.class, session.getUserId(), matches.getFirst().id(),
+                    saved.asOf(), entry.getValue(), time))) return false;
+        }
+        return true;
+    }
+
+    private void requireFreshQuotes(AnalysisSession session, V5References.Saved saved, OffsetDateTime time) {
+        if (!freshQuotes(session, saved, time)) throw error(ErrorCode.STALE_VERSION);
     }
 
     private static boolean pastLines(List<Map<String,Object>> lines, OffsetDateTime now) {
@@ -932,6 +996,7 @@ public class AnalysisRunStore {
     }
 
     private Run run(AnalysisSession entity, AnalysisRunState state) {
+        if (state.aliases() != null && !freshQuotes(entity, state.aliases(), now())) state = state.invalidated();
         UUID id = entity.getId();
         Issue issue = state.setupInvalidated() ? SETUP_CHANGED : state.issue();
         String runState = state.setupInvalidated() ? "NEEDS_REANALYSIS" : entity.getStatus().name();

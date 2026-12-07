@@ -144,3 +144,6 @@ API-30 POST /runs/{runId}/apply 및 API-31 DELETE /runs/{runId} 구현. 목표 �
 
 ### #23 3차 (12/06)
 API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결, API-25 명시 매칭으로 확인된 부분 지급 잔여, API-26 성공 출금 대조, API-27 실제 DB 견적 만료 확인. 기존 REST 구조·DB·Seed 유지. 상세는 [DASHBOARD_IMPLEMENTATION.md](DASHBOARD_IMPLEMENTATION.md). PR/CI/FE/DEV 검증 및 #57/#92 실제 흐름은 별도.
+
+### #141 분석 중 견적 만료 재검증 (구현 PR)
+원천 asOf와 DB 실제 견적 유효시각을 분리한다. 공통 입력의 유효 견적 만료/불일치 시 API-16 NEEDS_REANALYSIS, API-18 RUN_NOT_READY, 이전 버전/적용 요청은 기존 STALE_VERSION/APPLY_CONFLICT로 차단한다. 최신 분석에서 만료 견적을 옵션으로 제공하지 않는다. API 필드·물리 스키마 변경 없음. 상세 [FE 가이드](FRONTEND_GUIDE.md) 및 [저장 계약](../erd/v2.1/STORAGE_CONTRACT.md). CI·팀 정책/FE 실제 검증 별도.

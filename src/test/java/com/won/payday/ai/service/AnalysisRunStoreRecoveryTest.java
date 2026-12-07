@@ -92,4 +92,51 @@ class AnalysisRunStoreRecoveryTest {
         assertEquals(ErrorCode.RUN_NOT_AVAILABLE,assertThrows(BusinessException.class,()->store.get(1,expired.getId())).getErrorCode());
         verify(sessions,never()).flush();
     }
+
+    @Test
+    @DisplayName("견적 만료 정각부터 동일 원천·활성 작업도 재분석이 필요하고 재개·저장을 차단한다")
+    void quoteExpiryFencesSameSnapshotAndActiveLease() {
+        var entity=session(2,true);
+        var state=JSON.readValue(entity.getSessionData(),AnalysisRunState.class);
+        var refs=new V5References(1L,entity.getId(),1L,SOURCE);
+        String quote=refs.register("quote",42L);
+        var deadline=NOW.plusSeconds(10);
+        refs.liveQuote(quote,deadline);
+        var saved=refs.save();
+        entity.setSessionData(JSON.writeValueAsString(state.withMeeting(saved,state.meeting())));
+        when(sessions.findOwnedById(entity.getId(),1L)).thenReturn(Optional.of(entity));
+        when(jdbc.queryForObject(startsWith("SELECT EXISTS"),eq(Boolean.class),eq(1L),eq(42L),
+                argThat((OffsetDateTime t)->t!=null && SOURCE.isEqual(t)),
+                argThat((OffsetDateTime t)->t!=null && deadline.isEqual(t)),any(OffsetDateTime.class))).thenReturn(true);
+        assertTrue(store.freshQuotes(entity,saved,deadline.minusNanos(1000)));
+        assertFalse(store.freshQuotes(entity,saved,deadline));
+        assertFalse(store.freshQuotes(entity,saved,deadline.plusNanos(1000)));
+        var legacy=new V5References.Saved(1L,entity.getId(),1L,SOURCE,saved.aliases());
+        assertFalse(store.freshQuotes(entity,legacy,NOW));
+        assertTrue(store.freshQuotes(entity,new V5References(1L,entity.getId(),1L,SOURCE).save(),NOW));
+        org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+        var lease=new AnalysisRunStore.Lease(1L,entity.getId(),1L,0L,entity.getWorkToken());
+        assertEquals("RUNNING",store.get(1L,entity.getId()).state());
+        assertNotNull(store.work(lease));
+        when(jdbc.queryForObject(startsWith("SELECT EXISTS"),eq(Boolean.class),eq(1L),eq(42L),
+                argThat((OffsetDateTime t)->t!=null && SOURCE.isEqual(t)),
+                argThat((OffsetDateTime t)->t!=null && deadline.isEqual(t)),any(OffsetDateTime.class))).thenReturn(false);
+        assertFalse(store.freshQuotes(entity,saved,NOW));
+        when(jdbc.queryForObject(startsWith("SELECT EXISTS"),eq(Boolean.class),eq(1L),eq(42L),
+                argThat((OffsetDateTime t)->t!=null && SOURCE.isEqual(t)),
+                argThat((OffsetDateTime t)->t!=null && deadline.isEqual(t)),any(OffsetDateTime.class))).thenReturn(true);
+        when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
+                .thenReturn(deadline);
+        var expires=entity.getExpiresAt();
+        assertEquals("NEEDS_REANALYSIS",store.get(1L,entity.getId()).state());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                ()->store.start(1L,entity.getId(),"original",new RunInput(0,1L))).getErrorCode());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,()->store.work(lease)).getErrorCode());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                ()->store.checkpoint(lease,saved,state.meeting())).getErrorCode());
+        assertEquals(ErrorCode.RUN_NOT_READY,assertThrows(BusinessException.class,
+                ()->store.candidates(1L,entity.getId())).getErrorCode());
+        assertEquals(expires,entity.getExpiresAt());
+        verify(sessions,never()).flush();
+    }
 }

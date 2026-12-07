@@ -121,7 +121,7 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*DemoDatePostgresIntegrationTest.xml'))
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 3 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          assert len(cases) == 5 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           restore_initial
           trap - EXIT
