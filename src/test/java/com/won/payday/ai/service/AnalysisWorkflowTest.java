@@ -916,7 +916,114 @@ class AnalysisWorkflowTest {
     }
 
     @Test
-    @DisplayName("공통 현금 조건 확정 후 위비의 중복 개인 질문은 재시도 가능한 FAILED로 저장한다")
+    @DisplayName("검산된 추가 상환 옵션이 없을 때 위비 질문만 교정하고 나머지 후보와 공통 분석은 보존한다")
+    void unverifiedRepaymentQuestionCorrectsOnlyWibee() throws Exception {
+        var input=prepared(); // 필수 생활비만 있는 기존 합성 계약 fixture; 추가 상환 옵션 없음
+        var requests=new ConcurrentLinkedQueue<V5RequestAssembler.Request>();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var result=workflow.run(input,"sync",null,r->{
+            requests.add(r);
+            if ("wibee.prepare".equals(r.key()) && !r.planCorrection()) return unverifiedRepaymentQuestion();
+            return reply(r,false);
+        },()->{},saved::set);
+        assertEquals(8,requests.size());
+        for (String key:List.of("common.analyze","pudding.prepare","dooji.prepare"))
+            assertEquals(1,requests.stream().filter(r->key.equals(r.key())).count());
+        var wibee=requests.stream().filter(r->"wibee.prepare".equals(r.key())).toList();
+        assertEquals(2,wibee.size());
+        assertFalse(wibee.getFirst().planCorrection());
+        assertTrue(wibee.getLast().planCorrection());
+        assertEquals(wibee.getFirst().payload(),wibee.getLast().payload());
+        assertEquals(wibee.getFirst().evidenceIds(),wibee.getLast().evidenceIds());
+        assertEquals(Map.of("wibee.prepare",1),saved.get().planRejections());
+        assertEquals(3,result.candidates().size());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+    }
+
+    @Test
+    @DisplayName("PLAN과 잘못된 QUESTION은 같은 교정 한도를 소모하고 소진 상태를 저장한다")
+    void mixedPrepareRejectionsSharePersistedBudget() throws Exception {
+        var input=prepared();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        var calls=new ConcurrentLinkedQueue<String>();
+        var failure=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+            calls.add(r.key());
+            if ("wibee.prepare".equals(r.key())) {
+                int n=count.incrementAndGet();
+                assertEquals(n>1,r.planCorrection());
+                return n==2?reply(r,true):unverifiedRepaymentQuestion();
+            }
+            return reply(r,false);
+        },()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+        assertEquals(3,count.get());
+        assertEquals(2,saved.get().validated().size());
+        assertEquals(Map.of("wibee.prepare",3),saved.get().planRejections());
+        assertFalse(calls.stream().anyMatch(k->k.endsWith(".open")));
+        var json=JsonMapper.builder().build();
+        var restored=json.readValue(json.writeValueAsString(saved.get()),AnalysisWorkflow.Draft.class);
+        calls.clear();
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->workflow.run(input,"sync",restored,
+                r->{calls.add(r.key());return reply(r,false);},()->{},saved::set)).getErrorCode());
+        assertTrue(calls.isEmpty());
+        var recovered=workflow.run(input,"sync",restored.retryFailedCalculations(),
+                r->{calls.add(r.key());return reply(r,false);},()->{},saved::set);
+        assertEquals(List.of("wibee.prepare","pudding.open","wibee.open","dooji.open"),List.copyOf(calls));
+        for (var checked:restored.validated())
+            assertTrue(recovered.candidates().stream().anyMatch(c->c.get("candidateId").equals(
+                    ((Map<?,?>)checked.get("candidate")).get("plan_id"))));
+    }
+
+    @Test
+    @DisplayName("잘못된 상환일 질문을 교정한 뒤 실제 검산 가능한 질문은 기존대로 고객에게 표시한다")
+    void correctedValidQuestionRemainsVisible() throws Exception {
+        var input=withQuestionOptions(); // 당일 옵션만 있고 상환일 비교 견적은 없다.
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        var waiting=assertThrows(AnalysisQuestionState.Waiting.class,()->workflow.run(input,"sync",null,r->{
+            if ("wibee.prepare".equals(r.key()))
+                return count.incrementAndGet()==1?unverifiedRepaymentQuestion():cashPreferenceQuestion();
+            return cashPlan(r,false);
+        },()->{},saved::set));
+        assertEquals(2,count.get());
+        assertEquals("wibee",waiting.pending().asker());
+        assertEquals(AnalysisQuestionPolicy.TOPIC,waiting.pending().wireQuestion().get("context"));
+        assertEquals(2,saved.get().validated().size());
+        assertEquals(Map.of("wibee.prepare",1),saved.get().planRejections());
+    }
+
+    @Test
+    @DisplayName("질문 교정 저장 뒤 작업권을 상실하면 다시 전송하지 않는다")
+    void questionCorrectionCannotSendAfterLeaseLoss() throws Exception {
+        var input=prepared();
+        var lost=new java.util.concurrent.atomic.AtomicBoolean();
+        var corrected=new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(IllegalStateException.class,()->workflow.run(input,"sync",null,r->{
+            if ("wibee.prepare".equals(r.key())) {
+                if (r.planCorrection()) corrected.incrementAndGet();
+                return unverifiedRepaymentQuestion();
+            }
+            return reply(r,false);
+        },()->{
+            if (lost.get()) throw new IllegalStateException("합성 작업권 상실");
+        },draft->{
+            if (draft.planRejections().containsKey("wibee.prepare")) lost.set(true);
+        }));
+        assertTrue(lost.get());
+        assertEquals(0,corrected.get());
+    }
+
+    private WireResult unverifiedRepaymentQuestion() {
+        return new WireResult("question","wibee","prepare",row("type","QUESTION","payload",row(
+                "question_id","model-repayment-question","context",RoleAllocationQuestion.REPAYMENT_DAY,
+                "question","추가 상환일 선택","scope","local_preference","choices",List.of(
+                        row("label","오늘","value",0,"effect","오늘 추가 상환"),
+                        row("label","내일","value",1,"effect","내일 추가 상환")),"evidence_ids",List.of("e1"))));
+    }
+
+    @Test
+    @DisplayName("공통 현금 조건 확정 후 위비의 중복 개인 질문 교정 소진은 재시도 가능한 FAILED로 저장한다")
     void rejectedPrivateModelQuestionIsRetryableWorkFailure() throws Exception {
         var input=withConfirmedGlobalCash();
         var store=mock(AnalysisRunStore.class);
@@ -942,7 +1049,7 @@ class AnalysisWorkflowTest {
             return reply(request,false);
         });
         new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(lease.owner(),lease.id(),"key",start);
-        assertEquals(List.of("wibee.prepare"),List.copyOf(questioned));
+        assertEquals(List.of("wibee.prepare","wibee.prepare","wibee.prepare"),List.copyOf(questioned));
         var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
         verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
         assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());
