@@ -60,7 +60,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")
