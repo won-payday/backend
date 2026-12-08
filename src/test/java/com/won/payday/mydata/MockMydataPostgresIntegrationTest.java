@@ -1144,6 +1144,34 @@ class MockMydataPostgresIntegrationTest {
                 .allMatch(line->"KEEP".equals(line.get("timing"))));
         assertEquals("COMMON_404",error(read(p02,"/plans/"+planId,404)));
         assertEquals("DUPLICATE_PLAN",error(send(p01,"/runs","new-analysis",body,409)));
+
+        if ("ORIGINAL".equals(mode)) {
+            // #191: 역사 P01의 실제 원안 적용→승인→KEEP 차단→대시보드 재조회.
+            // 외부 AI/HTML 보고서와 독립, 기존 검산된 원천 및 실제 REST 경계를 사용한다.
+            String planPath="/plans/"+planId;
+            assertEquals(List.of(),detail.get("approvalQuotes"));
+            var approvalBody=Map.of("planVersion",plan.get("version"),"confirmed",true,"confirmedQuotes",List.of());
+            long transactions=jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class);
+            var approval=data(send(p01,planPath+"/approvals","dashboard-approve",approvalBody,201));
+            assertEquals(approval,data(send(p01,planPath+"/approvals","dashboard-approve",approvalBody,200)));
+            assertEquals("APPROVED",((Map<?,?>)data(read(p01,planPath,200)).get("plan")).get("status"));
+            var keep=((List<?>)approval.get("items")).stream().map(x->(Map<?,?>)x)
+                    .filter(x->"KEEP".equals(x.get("timing"))).findFirst().orElseThrow();
+            var blockedKeep=data(send(p01,planPath+"/items/"+keep.get("lineId")+"/execution-check",
+                    "dashboard-keep",Map.of("approvalId",approval.get("approvalId"),
+                            "planVersion",approval.get("planVersion"),"requestedKrw",keep.get("amountKrw")),200));
+            assertEquals("BLOCKED",blockedKeep.get("status"));
+            assertNull(blockedKeep.get("checkRef"));
+            var approvedHome=data(read(p01,"/dashboard",200));
+            assertEquals(true,approvedHome.get("hasPlan"));
+            for(String field:List.of("reservedKrw","spentKrw","remainingLivingKrw","pending"))
+                assertEquals(home.get(field),approvedHome.get(field),field);
+            assertEquals(approvedHome,data(read(p01,"/dashboard",200)));
+            data(read(p01,"/calendar?month=2026-11",200));
+            assertEquals(transactions,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+            assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution WHERE plan_id IN (SELECT id FROM allocation_plan WHERE applied_session_id=?)",Long.class,id));
+        }
+
     }
 
     @Test
