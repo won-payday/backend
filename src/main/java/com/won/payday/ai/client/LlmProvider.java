@@ -52,6 +52,12 @@ enum LlmProvider {
                 ? ResponseFormat.Type.JSON_OBJECT : ResponseFormat.Type.TEXT).build();
     }
 
+    void applyOutputCap(OpenAiChatOptions.Builder builder, int cap) {
+        if (cap <= 0) throw new IllegalArgumentException("AI 출력 상한 설정 오류");
+        if (this == GEMINI) builder.maxTokens(cap);
+        else builder.maxCompletionTokens(cap);
+    }
+
     OpenAiChatOptions.Builder optionsBuilder(String model, String key) {
         var builder = OpenAiChatOptions.builder()
                 .baseUrl(baseUrl).apiKey(requireKey(key)).model(requireModel(model))

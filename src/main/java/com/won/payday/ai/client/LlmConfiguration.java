@@ -45,10 +45,7 @@ public class LlmConfiguration {
         var budget = new PresentationAiBudget(accessMode, env.getProperty("app.ai.presentation.directory", ""),
                 provider.id(), modelName, outputCap);
         var options = provider.optionsBuilder(modelName, key);
-        if ("presentation".equals(accessMode)) {
-            if (provider == LlmProvider.GEMINI) options.maxTokens(outputCap);
-            else options.maxCompletionTokens(outputCap);
-        }
+        if ("presentation".equals(accessMode)) provider.applyOutputCap(options, outputCap);
         var model = OpenAiChatModel.builder()
                 .options(options.build())
                 .observationRegistry(observationRegistry)

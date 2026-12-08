@@ -1054,8 +1054,8 @@ class AnalysisWorkflowTest {
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
         when(prompts.activationAllowed()).thenReturn(true);
         var questioned=new ConcurrentLinkedQueue<String>();
-        when(model.invoke(any(V5RequestAssembler.Request.class),any(Runnable.class))).thenAnswer(invocation->{
-            var request=invocation.<V5RequestAssembler.Request>getArgument(0);
+        when(model.invoke(eq(lease.owner()),any(V5RequestAssembler.Request.class),any(Runnable.class))).thenAnswer(invocation->{
+            var request=invocation.<V5RequestAssembler.Request>getArgument(1);
             if ("wibee.prepare".equals(request.key())) {
                 questioned.add(request.key());
                 return repeatedCashQuestion("wibee","prepare","local_preference");

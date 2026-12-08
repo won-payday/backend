@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -18,7 +19,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -28,7 +30,9 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 final class PresentationAiBudget {
-    private static final Object JVM_LOCK = new Object();
+    private static final ReentrantLock JVM_LOCK = new ReentrantLock(true);
+    private static final long LOCK_WAIT_MILLIS = 1000;
+    private static final long LOCK_POLL_MILLIS = 25;
     private static final long MAX_LEDGER_BYTES = 2_000_000;
     private static final String HEADER = "PAYDAY-AI-BUDGET-V1 ";
     private final boolean presentation;
@@ -187,24 +191,47 @@ final class PresentationAiBudget {
     private interface Operation<T> { T run(Ledger ledger) throws IOException; }
 
     private <T> T withLedger(Operation<T> action) {
-        // JVM 내부 겹침과 동일 파일에 대한 별도 WAS 프로세스 경합을 모두 직렬화한다.
-        synchronized (JVM_LOCK) {
-            try {
-                Path path = directory.resolve("usage.log");
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("장부 없음");
-                try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ,
-                        StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-                     FileLock lock = channel.tryLock()) {
-                    if (lock == null) throw new IOException("장부 잠금 실패");
-                    return action.run(new Ledger(channel));
-                }
-            } catch (BusinessException expected) {
-                throw expected;
-            } catch (IOException | RuntimeException failed) {
-                // 경로, 고객 ID, 설정값, 공급자 원문, 예외 메시지를 남기지 않는다.
-                log.warn("AI_DEMO_LEDGER_UNAVAILABLE");
-                throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
+        // 같은 JVM 및 다른 WAS 프로세스의 짧은 경합만 대기한다. 장부의 I/O 실패는 재시도하지 않는다.
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LOCK_WAIT_MILLIS);
+        boolean locked = false;
+        try {
+            locked = JVM_LOCK.tryLock(LOCK_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            if (!locked) throw new IOException("JVM 장부 잠금 대기 초과");
+            Path path = directory.resolve("usage.log");
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("장부 없음");
+            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                 FileLock lock = acquireFileLock(channel, deadline)) {
+                return action.run(new Ledger(channel));
             }
+        } catch (BusinessException expected) {
+            throw expected;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            log.warn("AI_DEMO_LEDGER_LOCK_INTERRUPTED");
+            throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
+        } catch (IOException | RuntimeException failed) {
+            // 경로, 고객 ID, 설정값, 공급자 원문, 예외 메시지를 남기지 않는다.
+            log.warn("AI_DEMO_LEDGER_UNAVAILABLE");
+            throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
+        } finally {
+            if (locked) JVM_LOCK.unlock();
+        }
+    }
+
+    private static FileLock acquireFileLock(FileChannel channel, long deadline)
+            throws IOException, InterruptedException {
+        while (true) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            try {
+                FileLock lock = channel.tryLock();
+                if (lock != null) return lock;
+            } catch (OverlappingFileLockException busy) {
+                // 동일 JVM의 다른 채널에 이미 잡힌 잠금도 동일한 대기 한도를 사용한다.
+            }
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) throw new IOException("파일 장부 잠금 대기 초과");
+            TimeUnit.NANOSECONDS.sleep(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(LOCK_POLL_MILLIS)));
         }
     }
 

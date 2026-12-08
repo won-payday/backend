@@ -5,12 +5,15 @@ import com.won.payday.global.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
+import java.nio.channels.FileChannel;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PresentationAiBudgetTest {
@@ -125,5 +128,55 @@ class PresentationAiBudgetTest {
             gate.countDown();
             assertNotEquals(first.get(), second.get());
         }
+    }
+
+    @Test @DisplayName("신규 접수만 차감하고 실제 전송 없는 작업은 토큰·비용·동시 슬롯을 예약하지 않는다")
+    void requestAccountingIndependentOfProviderAttempts() throws Exception {
+        init();
+        var b = budget();
+        b.admitRequest(1);
+        b.admitRequest(1);
+        denied(ErrorCode.AI_BUDGET_EXHAUSTED, () -> b.admitRequest(1));
+        assertEquals(3, Files.readAllLines(directory.resolve("usage.log")).size());
+        b.complete(b.reserve(1, "s", "u"), normal());
+        b.complete(b.reserve(1, "s", "u"), normal());
+        denied(ErrorCode.AI_BUDGET_EXHAUSTED, () -> b.reserve(1, "s", "u"));
+    }
+
+    @Test @DisplayName("잠금의 짧은 경합이 해소되면 정상 예약을 이어간다")
+    void waitsForContendedFile() throws Exception {
+        init();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+             var channel = FileChannel.open(directory.resolve("usage.log"), StandardOpenOption.WRITE)) {
+            var entered = new CountDownLatch(1);
+            java.util.concurrent.Future<PresentationAiBudget.Attempt> future;
+            try (var ignored = channel.lock()) {
+                future = executor.submit(() -> { entered.countDown(); return budget().reserve(1, "s", "u"); });
+                assertTrue(entered.await(2, TimeUnit.SECONDS));
+                Thread.sleep(100);
+                assertFalse(future.isDone(), "잠금 보유 중 전송 예약 금지");
+            }
+            budget().complete(future.get(3, TimeUnit.SECONDS), normal());
+        }
+    }
+
+    @Test @DisplayName("장기 잠금 경합은 503으로 차단하고 장부 차감도 하지 않는다")
+    void refusesAfterLockDeadline() throws Exception {
+        init();
+        try (var channel = FileChannel.open(directory.resolve("usage.log"), StandardOpenOption.WRITE);
+             var ignored = channel.lock()) {
+            denied(ErrorCode.AI_BUDGET_UNAVAILABLE, () -> budget().reserve(1, "s", "u"));
+            assertEquals(1, Files.readAllLines(directory.resolve("usage.log")).size());
+        }
+    }
+
+    @Test @DisplayName("예약 출력 토큰 초과는 전역 중단을 영속화한다")
+    void stopsOnCompletionTokenOverrun() throws Exception {
+        init();
+        var b = budget();
+        var attempt = b.reserve(1, "s", "u");
+        denied(ErrorCode.AI_BUDGET_UNAVAILABLE,
+                () -> b.complete(attempt, new LlmResult("{}", 10, 101, 111, 1)));
+        denied(ErrorCode.AI_DISABLED, () -> budget().reserve(2, "s", "u"));
     }
 }

@@ -126,3 +126,8 @@ else { Write-Warning "이번 실행의 유일한 보고서를 확인하지 못�
 ## 보관 안전
 
 출력은 Git에서 무시되는 build/live-ai-reports/p01-*/report.html. 합성 DB 검사 후 생성, 일반 CI/운영/공유 DB 금지, 기존 결과 덮어쓰기 금지. HTML은 스크립트/원격 리소스가 없는 오프라인 문서이며 CSP와 escape 적용. 알려진 API 키/DB 비밀번호/JWT/테스트 비밀번호 해시/일회용 실행 확인값은 보관 시 제거한다. 임의 비밀이 모든 경우 탐지된다는 의미가 아니므로 실제 고객 원천 사용 금지, 팀 외 공유 금지. POSIX 개인 디렉터리/파일 권한, Windows는 사용자 관리 ACL 확인 필요. 공유 폴더/동기화 드라이브에서 실행 금지. 보고서를 Git/CI artifact/Notion/팀 채팅으로 자동 업로드하지 않는다. 실행 실패 시 정상 종료까지 수집한 내용을 INCOMPLETE로 작성하며 프로세스 강제 종료 시 보존은 보장하지 않는다. 실행 후 필요한 검토 기간만 로컬 보관하고 승인된 절차로 정리한다. 실제 모델 응답 원문을 일반 Gradle 로그/테스트 assertion 메시지로 출력하지 않는다.
+
+
+## #197 발표 권한과 격리 하네스 (Draft 후보)
+
+운영 WAS의 LlmClient는 인증 고객이 없는 generate 호출을 차단한다. 기존 동기 격리 하네스는 Spring app.ai.provider=none 및 presentation OFF로 고정하고 test 소스의 isolatedProjectClient로 기존 승인된 모델을 호출한다. 별도 PAYDAY_APPROVED_LIVE_AI_TEST=true, 공급자별 프로젝트 입력 승인, 등록표의 정확한 조합 및 CI 금지, 기존 DB/범위/호출 상한을 유지한다. 운영 권한을 완화하는 테스트 모드나 HTTP 우회는 없다. 선택적 PAYDAY_LIVE_AI_OUTPUT_TOKENS는 승인된 후보 출력 한도 실측에만 사용하며 공급자별 SDK 전송 상한을 적용한다. 운영 presentation 장부/다중 WAS/비동기 경합과 #120/#150 통합 실제 모델 검증은 별도이고 본 변경에서 실호출하지 않았다.
