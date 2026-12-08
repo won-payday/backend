@@ -47,7 +47,7 @@ class AnalysisRunServiceTest {
         verify(store,times(2)).publishOpinion(lease,proposed);
         verify(store,never()).failOpinion(any(),any());
         verify(model,times(2)).opinionEnabled();
-        verify(model,never()).invoke(any(V5RequestAssembler.Request.class),any(Runnable.class));
+        verify(model,never()).invoke(anyLong(),any(V5RequestAssembler.Request.class),any(Runnable.class));
         verifyNoInteractions(prompts);
         verify(store,never()).stop(any(),any(),any());
     }
@@ -137,7 +137,7 @@ class AnalysisRunServiceTest {
             var service = new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model);
             service.revise(1,id,"key",input);
             verify(model).comparisonEnabled();
-            verify(model,times(enabled ? 1 : 0)).invoke(eq(request),any(Runnable.class));
+            verify(model,times(enabled ? 1 : 0)).invoke(eq(1L),eq(request),any(Runnable.class));
             verify(store).finishRevision(lease,2,"sync",result);
             verify(store,never()).failRevision(any(),any(),any());
             verifyNoInteractions(prompts);
@@ -147,7 +147,7 @@ class AnalysisRunServiceTest {
                 clearInvocations(model,store);
                 when(store.revisionWork(lease)).thenReturn(revision,(AnalysisRunStore.RevisionWork)null);
                 service.revise(1,id,"key",input);
-                verify(model,never()).invoke(any(V5RequestAssembler.Request.class),any(Runnable.class));
+                verify(model,never()).invoke(anyLong(),any(V5RequestAssembler.Request.class),any(Runnable.class));
                 verify(store,never()).finishRevision(any(),anyLong(),any(),any());
                 verify(store,never()).failRevision(any(),any(),any());
             }

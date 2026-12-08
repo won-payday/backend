@@ -63,6 +63,11 @@ springdoc:
 app:
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
+    # #197: 별도 운영 장부와 승인 없이는 실모델 전송 금지.
+    presentation:
+      mode: ${AI_ACCESS_MODE:off}
+      directory: ${AI_PRESENTATION_BUDGET_DIR:}
+      output-tokens: ${AI_PRESENTATION_OUTPUT_TOKENS:0}
     openai:
       model: ${OPENAI_MODEL:gpt-5-mini}
       api-key: ${OPENAI_API_KEY:}

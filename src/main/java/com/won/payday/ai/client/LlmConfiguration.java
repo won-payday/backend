@@ -40,13 +40,22 @@ public class LlmConfiguration {
         String modelName = provider.requireModel(env.getProperty(prefix + ".model"));
         String key = provider.requireKey(env.getProperty(prefix + ".api-key"));
         var observationRegistry = observations.getIfUnique(() -> ObservationRegistry.NOOP);
+        String accessMode = env.getProperty("app.ai.presentation.mode", "off");
+        int outputCap = env.getProperty("app.ai.presentation.output-tokens", Integer.class, 0);
+        var budget = new PresentationAiBudget(accessMode, env.getProperty("app.ai.presentation.directory", ""),
+                provider.id(), modelName, outputCap);
+        var options = provider.optionsBuilder(modelName, key);
+        if ("presentation".equals(accessMode)) {
+            if (provider == LlmProvider.GEMINI) options.maxTokens(outputCap);
+            else options.maxCompletionTokens(outputCap);
+        }
         var model = OpenAiChatModel.builder()
-                .options(provider.optionsBuilder(modelName, key).build())
+                .options(options.build())
                 .observationRegistry(observationRegistry)
                 .meterRegistry(meters.getIfUnique())
                 .build();
         var adapter = new OpenAiLlmClient(ChatClient.builder(model, observationRegistry, null, null), model);
-        return new ApprovedClient(registry, provider, modelName, adapter);
+        return new ApprovedClient(registry, provider, modelName, adapter, budget);
     }
 
     /** Gateway의 등록표 및 작업권 검사를 대체하지 않는 추가 전송 경계. */
@@ -55,12 +64,14 @@ public class LlmConfiguration {
         private final LlmProvider provider;
         private final String model;
         private final LlmClient delegate;
+        private final PresentationAiBudget budget;
 
-        ApprovedClient(V5PromptRegistry registry, LlmProvider provider, String model, LlmClient delegate) {
+        ApprovedClient(V5PromptRegistry registry, LlmProvider provider, String model, LlmClient delegate, PresentationAiBudget budget) {
             this.registry = registry;
             this.provider = provider;
             this.model = model;
             this.delegate = delegate;
+            this.budget = budget;
         }
 
         @Override
@@ -69,9 +80,25 @@ public class LlmConfiguration {
         }
 
         @Override
+        public void admitRequest(long owner) {
+            if (enabled()) budget.admitRequest(owner);
+        }
+
+        @Override
         public LlmResult generate(String systemPrompt, String userPrompt) {
             if (!enabled()) throw new BusinessException(ErrorCode.AI_DISABLED);
-            return delegate.generate(systemPrompt, userPrompt);
+            // WAS 내부에서도 검증된 고객 없는 실제 전송을 허용하지 않는다.
+            throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
+        }
+
+        @Override
+        public LlmResult generateForCustomer(long owner, String systemPrompt, String userPrompt) {
+            if (!enabled()) throw new BusinessException(ErrorCode.AI_DISABLED);
+            var attempt = budget.reserve(owner, systemPrompt, userPrompt);
+            if (!enabled()) throw new BusinessException(ErrorCode.AI_DISABLED);
+            var result = delegate.generate(systemPrompt, userPrompt);
+            budget.complete(attempt, result);
+            return result;
         }
     }
 }
