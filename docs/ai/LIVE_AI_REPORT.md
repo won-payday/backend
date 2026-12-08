@@ -55,7 +55,8 @@ $env:GEMINI_MODEL="gemini-3.5-flash-lite"
 $env:DEMO_DATE="2026-11-25"
 $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
-$env:PAYDAY_LIVE_AI_MAX_CALLS="20"
+# Gemini: 범위별 자동 안전 상한 사용. OpenAI는 별도 승인된 값을 명시.
+Remove-Item Env:PAYDAY_LIVE_AI_MAX_CALLS -ErrorAction SilentlyContinue
 # 이전 실행 옵션이 남아 있어도 기본 실행은 READY까지만.
 Remove-Item Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
 # GEMINI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 기존 승인된 비밀 주입 경로 사용
@@ -63,13 +64,13 @@ Remove-Item Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,E
 
 ### 선택: 후속 실모델 (롤백)
 
-위 기본 설정 후 별도로 승인받은 경우에만 아래를 실행한다. #150 정상 FULL 최소 36회(최초 10 + 의견 24 + 비교 2). 승인된 한도 36~40회에서만 실행하며 질문/CALC/교정/일시 오류가 있으면 한도를 초과해 실패할 수 있다. 기존 최대 40회를 유지하고 실제 승인 비용을 초과하지 않는다.
+위 기본 설정과 공급자별 후속 범위 승인을 충족한 경우에만 실행한다. #150 정상 FULL 최소 36회(최초 10 + 의견 24 + 비교 2). 승인된 Gemini 무료 티어 개발 검증은 기본 안전 상한 80회(명시적 하향 36~80회), OPENAI는 명시적 승인 상한 36~40회. 질문/CALC/교정/일시 오류도 상한에 포함한다.
 
 ```powershell
 $env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP="true"
 $env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER="GEMINI"
-# FULL 승인 상한 36~40회 중 지정 (예시는 40, 실제 비용 발생)
-$env:PAYDAY_LIVE_AI_MAX_CALLS="40"
+# Gemini FULL: 기본 80회. OpenAI는 선택 공급자 승인 및 명시적 상한 36~40회 필요.
+Remove-Item Env:PAYDAY_LIVE_AI_MAX_CALLS -ErrorAction SilentlyContinue
 ```
 
 ### 선택: 집중 범위 (후속 승인 필수, 서로 독립 실행)
@@ -129,4 +130,7 @@ else { Write-Warning "이번 실행의 유일한 보고서를 확인하지 못�
 
 
 ## 12/08 #150 통합 검증 계약 (Draft)
-등록표 활성화와 별도 승인 없이는 실제 모델을 호출하지 않는다. READY/ORIGINAL_EXECUTION 10~40회, FULL 36~40회, COMPARE_FIXTURE 정확히 2회. 의미 검토 호출도 동일 상한에 산입한다. 기존 HTML 보안·커밋 금지 및 범위별 합격 경계는 유지한다. 기존 계약으로 수행한 검증 결과를 이 계약의 PASS로 소급하지 않는다.
+등록표 활성화와 외부 전송/검증 범위 승인 없이는 실제 모델을 호출하지 않는다. 공급자별 로컬 안전/비용 상한은 아래 최신 정책을 적용한다. 의미 검토 호출도 동일 상한에 산입한다. 기존 HTML 보안·커밋 금지 및 범위별 합격 경계는 유지한다. 기존 계약으로 수행한 검증 결과를 이 계약의 PASS로 소급하지 않는다.
+
+### 공급자별 로컬 검증 호출 정책 (12/08 최신)
+팀이 승인한 합성 입력·검증 범위 및 검토된 계약의 Gemini 무료 티어 반복 검증은 매번 비용 횟수 재승인을 요구하지 않는다. 실행자가 계정의 실제 무료 티어·쿼터를 확인하며 유료 과금 경로라면 비용 승인을 먼저 확인한다. 코드는 과금 티어를 판별하지 않는다. `PAYDAY_LIVE_AI_MAX_CALLS` 미설정 시 Gemini READY/ORIGINAL_EXECUTION=40, FULL=80, COMPARE_FIXTURE=2를 자동 적용한다. 선택적 명시값은 해당 범위 최소~기본 상한 이내로만 지정한다. OPENAI는 동일 변수 명시 필수(READY/ORIGINAL_EXECUTION 10~40, FULL 36~40, COMPARE_FIXTURE 2). 합성 의미 검토는 정확히 8건: Gemini는 `PAYDAY_LIVE_AI_REVIEW_CORPUS_MAX_CALLS` 생략 시 8, OPENAI는 명시 8. 둘 다 기존 별도 보안 검증 실행 플래그를 유지한다. 공급자/범위별 전송 승인, 등록표, 로컬 격리, 원문 저장·후속·DB 커밋 승인, 금융/보안 검증과 단계별 재시도 제한은 불변. 이 상한은 테스트 실행당 전송 시도 수이며 운영 WAS 총량/달러 한도 또는 계정 무료 쿼터를 보장하지 않는다.

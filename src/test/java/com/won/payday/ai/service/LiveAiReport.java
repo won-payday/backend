@@ -16,13 +16,6 @@ final class LiveAiReport implements AutoCloseable {
     enum Scope {
         READY,FULL,ORIGINAL_EXECUTION,COMPARE_FIXTURE;
         boolean followup() { return this!=READY; }
-        boolean validLimit(int limit) {
-            return switch(this) {
-                case READY,ORIGINAL_EXECUTION -> limit>=10&&limit<=40;
-                case FULL -> limit>=36&&limit<=40;
-                case COMPARE_FIXTURE -> limit==2;
-            };
-        }
         static Scope from(Map<String,String> env) {
             boolean followup="true".equals(env.get("PAYDAY_LIVE_AI_REPORT_FOLLOWUP"));
             String explicit=env.get("PAYDAY_LIVE_AI_REPORT_SCOPE");
@@ -78,8 +71,8 @@ final class LiveAiReport implements AutoCloseable {
         LiveProviderSettings.requireLocal(env);
         if (!provider.equals(approval)||!provider.equals(env.get("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER")))
             throw new IllegalStateException("공급자별 프로젝트 전송 및 로컬 원문 보관 승인 필요");
-        if (!scope.validLimit(limit))
-            throw new IllegalStateException("검증 범위별 명시 호출 상한 불일치");
+        if (!LiveAiCallPolicy.validWorkflowLimit(scope,provider,limit))
+            throw new IllegalStateException("공급자·검증 범위별 호출 상한 불일치");
         if (full && !provider.equals(env.get(FOLLOWUP_APPROVAL)))
             throw new IllegalStateException("후속 호출 공급자별 별도 승인 필요");
         if (execute && (!provider.equals(env.get(EXECUTE_APPROVAL))

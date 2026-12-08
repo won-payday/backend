@@ -63,12 +63,14 @@ class AnalysisOpinionProjectionTest {
     @Test
     @DisplayName("최대 금액 논점으로도 120자 이하의 모델 작성 반박과 답변을 구성할 수 있다")
     void allRoleAnglesFitAndAvoidPromises() {
-        var card=row("candidateId","c","totalNewAllocationKrw",Long.MAX_VALUE,"lines",List.of(
-                line("cash","EXTRA_CASH","KEEP","CONFIRMED",Long.MAX_VALUE),
-                line("debt","EXTRA_DEBT","NOW","ESTIMATED",Long.MAX_VALUE),
-                line("saving","SAVING","WAIT","ESTIMATED",Long.MAX_VALUE),
-                line("invest","INVESTMENT","NOW","ESTIMATED",Long.MAX_VALUE),
-                line("living","LIVING","KEEP","CONDITIONAL",Long.MAX_VALUE)));
+        // 19자리 금액의 문장 길이 경계는 유지하되, 검산 합계가 long을 넘는 가짜 후보는 만들지 않는다.
+        long each=Long.MAX_VALUE/5;
+        var card=row("candidateId","c","totalNewAllocationKrw",Math.multiplyExact(each,5),"lines",List.of(
+                line("cash","EXTRA_CASH","KEEP","CONFIRMED",each),
+                line("debt","EXTRA_DEBT","NOW","ESTIMATED",each),
+                line("saving","SAVING","WAIT","ESTIMATED",each),
+                line("invest","INVESTMENT","NOW","ESTIMATED",each),
+                line("living","LIVING","KEEP","CONDITIONAL",each)));
         for(String opponent:List.of("PUDDING","WIBEE","DOOJI")) for(String owner:List.of("PUDDING","WIBEE","DOOJI")) {
             if(owner.equals(opponent)) continue;
             var topics=AnalysisOpinionProjection.topics(card,owner,opponent);

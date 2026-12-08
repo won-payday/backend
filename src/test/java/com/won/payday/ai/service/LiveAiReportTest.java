@@ -69,6 +69,26 @@ class LiveAiReportTest {
         try(var files=Files.list(temp.resolve("reports"))) { assertEquals(directories,files.count()); }
     }
 
+    @Test void geminiFullSafetyCapDoesNotRelaxApprovalOrAllowOpenAiOverflow() throws Exception {
+        var env=approved();
+        env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP","true");
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",80));
+        env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER","GEMINI");
+        try(var report=LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",80)) {
+            assertTrue(report.followup());
+            assertFalse(report.execute());
+        }
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",81));
+        for(String key:java.util.List.of("PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER",
+                "PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER","PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER"))
+            env.put(key,"OPENAI");
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "OPENAI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",80));
+    }
+
     @Test void focusedScopesRequireApprovalAndNeverCommitFixture() throws Exception {
         var env=approved();
         env.put("PAYDAY_LIVE_AI_REPORT_SCOPE","ORIGINAL_EXECUTION");

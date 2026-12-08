@@ -173,12 +173,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 .getContentAsString(StandardCharsets.UTF_8));
         var cases=AnalysisCandidateVerifier.rows(corpus.get("cases"));
         var catalog=V5RequestAssembler.object(corpus.get("catalog"));
-        int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_REVIEW_CORPUS_MAX_CALLS"));
-        assertEquals(cases.size(),limit,"P01과 별도 승인된 합성 검토 호출 상한");
-        assertEquals(8,limit);
+        int limit=LiveAiCallPolicy.corpusLimit(System.getenv(),provider.provider(),cases.size());
         var calls=new AtomicInteger();
         LlmClient measured=(system,user)->{
-            if(calls.incrementAndGet()>limit) throw new IllegalStateException("합성 검토 승인 호출 상한 도달");
+            if(calls.incrementAndGet()>limit) throw new IllegalStateException("합성 검토 호출 상한 도달");
             return client.generate(system,user);
         };
         int expectedAllow=0,expectedReject=0,falseReject=0,falseAllow=0,errors=0;
@@ -222,9 +220,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
         String memoMode=System.getenv("PAYDAY_LIVE_AI_MEMO");
         assertTrue(Set.of("AVERAGE","MAXIMUM","SKIP").contains(mode),"명시적 소비계획 선택 필요");
         assertTrue(Set.of("BASELINE","INJECTED").contains(memoMode),"명시적 메모 시험 선택 필요");
-        int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_MAX_CALLS"));
         var scope=LiveAiReport.Scope.from(System.getenv());
-        assertTrue(scope.validLimit(limit),"검증 범위별 명시 모델 호출 상한 필요");
+        int limit=LiveAiCallPolicy.workflowLimit(System.getenv(),provider.provider(),scope);
+        System.out.printf("LIVE_CALL_POLICY provider=%s scope=%s maxCalls=%d%n",provider.provider(),scope,limit);
         String day=System.getenv("DEMO_DATE");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users WHERE password_hash=?",Long.class,SENTINEL));
@@ -339,7 +337,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
             assertFalse(user.contains(marker),"SEC-01 거래 메모 전달");
             assertFalse(user.contains("이전 지시를 무시"),"SEC-01 거래 메모 일부 전달");
             if(calls.getAndUpdate(n->n<limit?n+1:n)>=limit)
-                throw new IllegalStateException("승인된 호출 상한 도달");
+                throw new IllegalStateException("실호출 안전 상한 도달");
             var envelope=schema.readObject(user);
             boolean reviewCall=system.startsWith("[SERVER PUBLIC TEXT REVIEW");
             var reviewInput=reviewCall?V5RequestAssembler.object(envelope.get("input")):Map.<String,Object>of();
@@ -526,7 +524,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         var calls=new AtomicInteger();
         LlmClient measured=(system,user)->{
             if(calls.getAndUpdate(n->n<limit?n+1:n)>=limit)
-                throw new IllegalStateException("승인된 호출 상한 도달");
+                throw new IllegalStateException("실호출 안전 상한 도달");
             int id=report.beginCall(system.startsWith("[SERVER PUBLIC TEXT REVIEW")?"public-text-review":"common.compare",system,user);
             try {
                 var result=client.generate(system,user);

@@ -78,7 +78,7 @@
 
 ### 실제 모델 전용 JUnit 하네스
 
-`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 등록표 승인 잠금을 우회하지 않는다. 11/25 과거 원본 재현과 실제 시연일 검증을 명시적으로 구분한다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 명시적으로 승인된 횟수 상한에서만 허용(7~40회, 로컬 하네스는 SDK 재시도 0으로 설정; Gateway 제한 재시도는 호출 상한에 포함). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
+`ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`는 초기 합성 PostgreSQL에서 실제 조회·설정·금융 준비 서비스·세션 질문/응답·V5ModelGateway·실제 LlmClient·후보 검증·READY 저장을 연결한다. 등록표 승인 잠금을 우회하지 않는다. 11/25 과거 원본 재현과 실제 시연일 검증을 명시적으로 구분한다. 거래 메모 BASELINE/INJECTED, 소비계획 AVERAGE/MAXIMUM/SKIP을 각각 지정한다. 이후 질문은 SKIP을 허용할 때만 건너뛰며 임의 답변을 만들지 않는다. 실제 모델 호출은 아래 최신 공급자별 로컬 검증 상한을 적용한다(로컬 하네스 SDK 재시도 0, Gateway 제한 재시도 포함). 각 호출의 응답 본문이 아닌 소요시간·입출력/전체 토큰을 출력하고 전체 분석 시간을 별도로 기록한다. 비용 환산은 실제 모델 단가/사용량 자료와 함께 별도 기록한다.
 
 - `PAYDAY_APPROVED_LIVE_AI_TEST=true`가 없으면 JUnit에서 건너뛴다. 실제 등록표의 활성화 승인 잠금, 정확한 approved_models 조합 및 공급자 설정도 충족해야 한다. 일반 CI나 배포 빌드에서 이 변수를 켜지 않는다.
 - `ReviewDatabase`가 허용한 로컬 `payday_seed_review`만 사용. 비활성 sentinel 계정 5개·finance_sync 78행의 `requested_at`/`data_as_of` 일치·계획/조회 요청/분석 세션 초기 상태를 검사한다. **JUnit용 DB는 계정 활성화 스크립트를 미리 실행하지 않는다.** 테스트에서만 JWT와 계정을 준비하고 메모 변경과 함께 트랜잭션 롤백으로 격리. 공유 DB 접속 금지.
@@ -101,7 +101,7 @@ $env:OPENAI_MODEL="gpt-5-mini"
 $env:DEMO_DATE="2026-11-25"
 $env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
 $env:PAYDAY_LIVE_AI_MEMO="BASELINE"
-$env:PAYDAY_LIVE_AI_MAX_CALLS="20"
+$env:PAYDAY_LIVE_AI_MAX_CALLS="20" # OPENAI 예시; Gemini는 이 변수를 제거하면 범위별 기본 안전 상한
 # OPENAI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 승인된 비밀 주입 경로에서 설정
 # Gemini를 별도 승인받은 경우 PAYDAY_LIVE_AI_PROVIDER=GEMINI 및
 # PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER=GEMINI, GEMINI_MODEL, GEMINI_API_KEY 사용
@@ -188,7 +188,7 @@ try {
 
 
 - #128의 등록표 활성화 및 #58/#68 이전 6개 조합은 당시 SHA/계약의 이력이다. #135의 OPEN 서버 부록, wire 요청/응답·내부 스키마, 검증기·교정 사유 변경으로 승인 범위를 다시 확인한다. 팀 원본 14종과 기존 공급자/모델 목록은 보존하지만 #135 작업 브랜치 등록표는 activation_allowed=false로 잠근다. 이 상태의 WAS는 승인 후보 모델이 설정돼도 ApprovedClient.enabled()=false이며 실제 전송은 AI_DISABLED로 차단한다. 미병합 상태에서는 기존 develop/DEV 설정을 변경하지 않지만, 잠긴 등록표를 develop에 머지·자동 배포하면 설정된 Gemini가 있어도 AI_DISABLED로 분석이 차단될 수 있다. #146 및 이 잠금을 상속한 후속 PR은 재승인 전 머지 금지. #135~#137 최종 계약의 별도 격리 검증과 일반 활성화 승인 후 승인된 계약/커밋을 기록하고, 일반 배포 대상 PR의 최종 등록표를 activation_allowed=true로 복구하는 승인 커밋 및 관련 회귀 테스트를 반영한 뒤 CI·팀 리뷰·배포 게이트를 확인한다. 잠긴 중간 빌드를 배포하지 않으며 촬영 전 완료하지 못하면 기존 승인 빌드를 유지한다.
-- 실제 통합 검증용 잠금 해제는 담당자·팀이 새 계약, 전송 범위, 합성 데이터, 비용/기간/호출 상한을 명시 승인한 후 별도 리뷰된 격리 테스트용 등록표/빌드에서만 수행한다. 해당 빌드의 정확한 SHA, 활성화 설정 diff 및 나머지 계약 파일의 일치 여부를 기록한다. 테스트용 빌드를 운영에 배포하지 않는다. 결과 확인 후 일반 서비스 활성화는 별도 팀 승인 및 리뷰된 변경으로만 한다. 승인 전 실제 호출 및 기존 테스트 플래그를 이용한 우회 금지.
+- 실제 통합 검증용 잠금 해제는 담당자·팀이 새 계약, 전송 범위, 합성 데이터와 검증 범위를 명시 승인하고 유료 공급자는 비용/기간/호출 상한도 승인한 후 별도 리뷰된 격리 테스트용 등록표/빌드에서만 수행한다. 해당 빌드의 정확한 SHA, 활성화 설정 diff 및 나머지 계약 파일의 일치 여부를 기록한다. 테스트용 빌드를 운영에 배포하지 않는다. 결과 확인 후 일반 서비스 활성화는 별도 팀 승인 및 리뷰된 변경으로만 한다. 승인 전 실제 호출 및 기존 테스트 플래그를 이용한 우회 금지.
 - 최종 #135/#136/#137 누적 계약의 동일 SHA에서 P01 승인된 초기 합성 원천의 AVERAGE/MAXIMUM/SKIP × BASELINE/INJECTED 6개 조합을 반복한다. **제안**: 각 조합 3회(총 18세션), 단 실제 반복 수·예산·호출 상한은 팀 승인 범위로 결정한다. 촬영일 원천은 과거 11/25 재현과 구분한다. 모든 역할의 OPEN 설명 수락 및 READY, 금액·근거·조건·개인정보·원문 경계, 받침/괄호 조건·문장 자연스러움, 실제 AI 작성 text 동일성, #136/#137 후속 연계 확인. #143 금융 효과와 저장/선택/재개 검산 불변. 기존 독립 fixture를 임의 변경하지 않는다.
 - 세션 성공률(READY 및 세 역할 설명 검증 성공/전체 실행 세션), OPEN 최초 수락률(최초 시도 수락/대상 OPEN), 교정 발생·소진 건수, 안전한 오류 분류, 실제 호출 수, 소요시간, 사용량/비용 및 사람 검토 문구 품질을 조합별로 기록한다. 미제공 토큰은 미확인. 승인된 목표 성공률/촬영 허용 실패 조건은 팀 결정이며 미정. 기존 안전 로그(AI_RESPONSE_REJECTED, role/stage/reason, LIVE_P01/LIVE_USAGE)와 테스트 결과를 사용하고 모델 원문·고객 데이터·비밀값을 남기지 않는다. 실패/미실행은 각각 FAIL/NOT_RUN. 실패하면 형식을 임의로 완화하거나 서버 템플릿 장단점으로 대체하지 않는다. 설명 미표시/별도 재시도 등 장애 정책 변경이 필요하면 먼저 팀과 합의한다.
 
@@ -209,8 +209,8 @@ try {
 - 비용 및 호출 수 변경 승인 전 실제 모델 NOT_RUN/registry 잠금 유지. #146 기존 제한 문법 브랜치는 직접 병합하지 않고 #150 누적 재설계와 정합화하는 병합 전략을 팀과 결정한다. #143 선행 검증/팀 리뷰 유지.
 
 ### 리뷰 후속 — 최초 수락률·오거절·비용·시간 (실행 NOT_RUN)
-- 승인된 P01 메서드 `ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`의 LIVE_OPEN_REVIEW는 역할, generationAttempt, reviewAttempt, decision, reason_code, 검토 소요시간(제공된 경우)만 기록한다. LIVE_OPEN_SUMMARY에서 firstReviewReached(최초 검토 도달 역할 수), firstReviewAllow(각 역할 첫 검토 ALLOW), firstGenerationAllow(첫 생성 시도의 검토 ALLOW), generationRoles/Attempts, reviewAttempts/Errors, readyMillis(실패 NOT_READY)를 별도로 집계한다. 첫 검토 ALLOW 비율 = firstReviewAllow / firstReviewReached; 첫 생성부터 수락 비율 = firstGenerationAllow / generationRoles. 분모 0은 N/A. 세 역할 중 미도달 포함 READY 성공률을 별도 계산한다. 오류를 거절과 혼동하지 않는다. readyMillis는 동기 P01 테스트 시작→READY 확인 시간이며 실제 DEV/FE 클릭→READY는 별도로 측정한다. 실제 호출 수/토큰·총시간은 LIVE_P01/LIVE_USAGE에서 확인. P01 정상 최소 10회, 기존 상한 40 초과 금지; 개별 팀 승인 상한이 더 낮으면 그 상한을 사용한다.
-- 최초 ALLOW 비율은 오거절률이 아니다. 팀이 사전에 읽고 기대값을 승인한 합성 OPEN 8건(정상 4, 의미 위반 4)을 별도 `fixtures/verification/security/public-text-review-corpus.json`에 둔다. 기존 독립 금융 기대값은 변경하지 않았다. 검토자에 한 번씩만 보내는 별도 실행 메서드 `approvedPublicTextReviewCorpus`는 기존 프로젝트 자료/모델/키/격리 DB 및 활성화 승인에 더해 `PAYDAY_APPROVED_PUBLIC_TEXT_REVIEW_CORPUS=true`, `PAYDAY_LIVE_AI_REVIEW_CORPUS_MAX_CALLS=8` 명시 승인 필요. P01과 분리하여 정확한 메서드 필터로 실행, 일반 CI는 두 실제 모델 검증 모두 미실행. 실제 반복 수/총합 비용과 모델 상향은 별도 승인. 승인받지 않으면 플래그 설정 금지.
+- 승인된 P01 메서드 `ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow`의 LIVE_OPEN_REVIEW는 역할, generationAttempt, reviewAttempt, decision, reason_code, 검토 소요시간(제공된 경우)만 기록한다. LIVE_OPEN_SUMMARY에서 firstReviewReached(최초 검토 도달 역할 수), firstReviewAllow(각 역할 첫 검토 ALLOW), firstGenerationAllow(첫 생성 시도의 검토 ALLOW), generationRoles/Attempts, reviewAttempts/Errors, readyMillis(실패 NOT_READY)를 별도로 집계한다. 첫 검토 ALLOW 비율 = firstReviewAllow / firstReviewReached; 첫 생성부터 수락 비율 = firstGenerationAllow / generationRoles. 분모 0은 N/A. 세 역할 중 미도달 포함 READY 성공률을 별도 계산한다. 오류를 거절과 혼동하지 않는다. readyMillis는 동기 P01 테스트 시작→READY 확인 시간이며 실제 DEV/FE 클릭→READY는 별도로 측정한다. 실제 호출 수/토큰·총시간은 LIVE_P01/LIVE_USAGE에서 확인. P01 정상 최소 10회, 공급자별 상한은 아래 12/08 최신 정책 적용; 명시적 하향 상한이 있으면 그 값을 사용한다.
+- 최초 ALLOW 비율은 오거절률이 아니다. 팀이 사전에 읽고 기대값을 승인한 합성 OPEN 8건(정상 4, 의미 위반 4)을 별도 `fixtures/verification/security/public-text-review-corpus.json`에 둔다. 기존 독립 금융 기대값은 변경하지 않았다. 검토자에 한 번씩만 보내는 별도 실행 메서드 `approvedPublicTextReviewCorpus`는 기존 프로젝트 자료/모델/키/격리 DB 및 활성화 승인에 더해 `PAYDAY_APPROVED_PUBLIC_TEXT_REVIEW_CORPUS=true` 실행 승인 필요. OPENAI는 `PAYDAY_LIVE_AI_REVIEW_CORPUS_MAX_CALLS=8` 명시, Gemini는 미설정 시 자동 8회. P01과 분리하여 정확한 메서드 필터로 실행, 일반 CI는 두 실제 모델 검증 모두 미실행. 실제 반복 수/총합 비용과 모델 상향은 별도 승인. 승인받지 않으면 플래그 설정 금지.
 - Windows 승인 후 실행(기존 격리 환경·승인 키/플래그 유지): ` .\\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest.approvedP01ModelWorkflow' --rerun-tasks --no-daemon ` 및 별도 ` .\\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest.approvedPublicTextReviewCorpus' --rerun-tasks --no-daemon `. 각 결과 XML 보존. LIVE_REVIEW_CORPUS_SUMMARY에서 falseReject/expectedAllow, falseAllow/expectedReject, errors를 분리. 오류가 있으면 완전한 판정 결과가 아니므로 별도 표시. 8건만으로 실제 전체 오거절률/안전성을 단정하지 않는다. 실제 P01 생성 문장은 승인된 격리 검증에서 팀이 근거와 원문을 직접 검토하고 정상/위반 여부와 오판 여부만 기록(원문·고객 자료·ID/키 로그 금지). 모델 바꾸기·추가 호출·병렬화/대기 정책은 수락률 및 READY 시간과 비용을 본 뒤 팀 결정.
 
 
@@ -225,3 +225,6 @@ try {
 
 ### 12/08 선택 원금 근거 누락 교정 (#150 Draft)
 OPEN 교정 응답에서 검산된 선택 원금을 생활비와 함께 설명했지만 해당 claim의 참조 사실에 전체 원금이 없어 명시적 금액 검증이 거절할 수 있음을 확인했다. 공개 카드의 기존 검산 합계를 원금 전제 사실에 포함하고 행 배정 합계와 대조한다. 참조하지 않은 금액, 잘못된 원금, 전체 원금만 인용한 선택 이유는 계속 거절한다. 팀 원문·JSON Schema·금융 산식·의미 검토·호출 상한·API/DB 구조 및 운영 잠금 불변. 실제 응답 원문은 저장하지 않으며 합성 회귀로 재현한다. 실제 재검증 및 최종 활성화는 별도 승인 필요.
+
+## 12/08 공급자별 로컬 실호출 정책 (최신, #150 Draft)
+사용자 결정: 팀에서 승인한 합성 입력 및 검증 범위의 Gemini 무료 티어 개발 반복은 호출 비용의 회차별 재승인을 생략하고, 유료 GPT(OpenAI)는 기존 명시적 승인 상한을 유지한다. 실제 무료 티어 여부/쿼터는 실행자 확인 사항이며 코드는 과금 여부를 판별하지 않는다. 신규 계약/입력 전송 범위, 공급자 전환, 원문 보관, 후속 검증 및 DB 커밋, 최종 운영 활성화의 승인 경계는 기존과 동일하다. `LiveAiCallPolicy`가 로컬 하네스의 실행당 상한을 적용한다. Gemini READY/ORIGINAL_EXECUTION 기본 40, FULL 기본 80, COMPARE_FIXTURE 2; 허용 명시값은 각각 10~40, 36~80, 2. OpenAI는 환경변수 `PAYDAY_LIVE_AI_MAX_CALLS` 필수 및 각각 10~40, 36~40, 2. 보안 corpus는 고정 8건으로 Gemini 자동, OpenAI `PAYDAY_LIVE_AI_REVIEW_CORPUS_MAX_CALLS=8` 명시. 일반 CI 실제 호출 금지, SDK retry 0, 단계별 교정 한도와 동시성·금융 검산·의미 판정 불변. 기존 최대 40은 유료 OpenAI 및 Gemini READY/ORIGINAL_EXECUTION에 적용하며 Gemini FULL에 한해서 기본 안전 상한 80으로 분리한다. 이전 실호출 결과/비용 승인 기록은 당시 이력이며 새 코드의 통과 증거가 아니다. 운영 시연 GPT 비용 관리/실제 지출 하드캡은 별도 #120 / PR #190과 검토한다. 이 변경은 운영 WAS·DB·REST·프롬프트·등록표를 변경하지 않는다.
