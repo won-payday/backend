@@ -300,6 +300,7 @@ class LivingCashflowCalculatorTest {
     @Test
     @DisplayName("늦은 급여 진입 시 이미 납부한 월세와 적금 및 기사용 생활비를 재배정하지 않는다")
     void lateEntryUsesOnlyOutstandingLivingAndDebt() {
+        // TODO: 기대값 팀 확인 필요 — 노션 정책 예시이며 기존 승인 독립 fixture에는 없는 합성 경계.
         // 12/08 확정 정책의 합성 검산: 입금 320만 - 사용 120만 = 잔여 200만.
         // 완료 주기 변동생활비 65만 - 기사용 25만 = 남은 40만.
         // 월세 65만 및 적금 30만은 완료, 대출 50만 + 카드 30만은 미납.
