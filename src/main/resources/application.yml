@@ -72,6 +72,8 @@ app:
     targets: ${APP_ADMIN_TARGETS:}
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
+    # 학생 전용 고정 분석. 실제 공급자 전송 승인과 독립적이며 기본 OFF.
+    student-fixed-enabled: ${APP_AI_STUDENT_FIXED_ENABLED:false}
     # #197: 별도 운영 장부와 승인 없이는 실모델 전송 금지.
     presentation:
       mode: ${AI_ACCESS_MODE:off}

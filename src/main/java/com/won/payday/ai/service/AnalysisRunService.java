@@ -34,16 +34,19 @@ public class AnalysisRunService implements AnalysisRunCommands {
     private final AnalysisFinancialInputs financial;
     private final AnalysisWorkflow workflow;
     private final V5ModelGateway model;
+    private final StudentAnalysisAccess students;
 
     public AnalysisRunService(AnalysisRunStore store, V5PromptRegistry prompts,
                               @Qualifier("applicationTaskExecutor") TaskExecutor executor,
-                              AnalysisFinancialInputs financial, AnalysisWorkflow workflow, V5ModelGateway model) {
+                              AnalysisFinancialInputs financial, AnalysisWorkflow workflow, V5ModelGateway model,
+                              StudentAnalysisAccess students) {
         this.store = store;
         this.prompts = prompts;
         this.executor = executor;
         this.financial = financial;
         this.workflow = workflow;
         this.model = model;
+        this.students = students;
     }
 
     @Override
@@ -62,7 +65,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
         var started = store.requestOpinion(owner,id,key,input);
         if (started.lease()==null) return new OpinionAccepted(started.response(),false);
         try {
-            model.admitRequest(owner);
+            if (!students.fixedMode(owner)) model.admitRequest(owner);
         } catch (BusinessException denied) {
             store.failOpinion(started.lease(), issue(denied));
             throw denied;
@@ -78,14 +81,18 @@ public class AnalysisRunService implements AnalysisRunCommands {
 
     private void generateOpinion(AnalysisRunStore.OpinionLease lease) {
         try {
+            boolean fixed = students.fixedMode(lease.owner());
             // 완료한 반박은 저장되어 재시도할 때 재반박만 호출한다.
             for (int i=0;i<2;i++) {
                 var work = store.opinionWork(lease);
                 if (work==null) return;
                 boolean reply = work.entry().challenge()!=null;
-                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(lease.owner(),request,()->{
-                    if (store.opinionWork(lease)==null) throw new LeaseLost();
-                }));
+                var proposed = workflow.opinion(work,()->!fixed && model.opinionEnabled(),request -> {
+                    if (fixed) throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
+                    return model.invoke(lease.owner(),request,()->{
+                        if (store.opinionWork(lease)==null) throw new LeaseLost();
+                    });
+                });
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
         } catch (LeaseLost obsolete) {
@@ -103,7 +110,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
         var started = store.revise(owner, id, key, input);
         if (started.lease() != null) {
             try {
-                model.admitRequest(owner);
+                if (!students.fixedMode(owner)) model.admitRequest(owner);
             } catch (BusinessException denied) {
                 store.failRevision(started.lease(), issue(denied), BLOCKED);
                 throw denied;
@@ -128,7 +135,9 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 store.failRevision(lease, INPUTS_UNVERIFIED, BLOCKED);
                 return;
             }
-            var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
+            boolean fixed = students.fixedMode(lease.owner());
+            var result = workflow.revise(loaded.prepared(), work, ()->!fixed && model.comparisonEnabled(), request -> {
+                if (fixed) throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
                 if (store.revisionWork(lease) == null) throw new LeaseLost();
                 // 큐 대기/재시도 뒤에도 같은 수정 작업권을 재확인한다.
                 return model.invoke(lease.owner(),request,()->{
@@ -156,7 +165,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
     private Run dispatch(long owner, UUID id, AnalysisRunStore.Started started) {
         if (started.lease() != null) {
             try {
-                model.admitRequest(owner);
+                if (!students.fixedMode(owner)) model.admitRequest(owner);
             } catch (BusinessException denied) {
                 store.stop(started.lease(), issue(denied), BLOCKED);
                 throw denied;
@@ -187,7 +196,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 store.stopShortfall(current.get(), loaded.syncId(), saved, loaded.shortfall());
                 return;
             }
-            if (!prompts.activationAllowed()) {
+            boolean fixed = students.fixedMode(firstLease.owner());
+            if (!fixed && !prompts.activationAllowed()) {
                 store.stop(current.get(), DISABLED, BLOCKED);
                 return;
             }
@@ -203,7 +213,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
                     }
                 };
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
-                    request -> model.invoke(firstLease.owner(),request,checkLease),
+                    request -> {
+                        if (!fixed) return model.invoke(firstLease.owner(),request,checkLease);
+                        checkLease.run();
+                        return StudentFixedAnalysis.respond(loaded.prepared(),request);
+                    },
                     checkLease,
                     draft -> {
                         if (!renew(current, saved, draft)) throw new LeaseLost();

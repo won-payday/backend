@@ -1,6 +1,7 @@
 package com.won.payday.ai.client;
 
 import com.won.payday.ai.prompt.V5PromptRegistry;
+import com.won.payday.ai.service.StudentAnalysisAccess;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -18,7 +19,8 @@ public class LlmConfiguration {
 
     @Bean
     LlmClient llmClient(Environment env, V5PromptRegistry registry,
-                        ObjectProvider<ObservationRegistry> observations, ObjectProvider<MeterRegistry> meters) {
+                        ObjectProvider<ObservationRegistry> observations, ObjectProvider<MeterRegistry> meters,
+                        StudentAnalysisAccess students) {
         if (!"none".equals(env.getProperty("spring.ai.model.chat", "none")))
             throw new IllegalStateException("Spring AI 자동 공급자 대신 AI_CHAT_PROVIDER를 사용해야 합니다.");
         String selected = env.getProperty("app.ai.provider", "none");
@@ -52,7 +54,7 @@ public class LlmConfiguration {
                 .meterRegistry(meters.getIfUnique())
                 .build();
         var adapter = new OpenAiLlmClient(ChatClient.builder(model, observationRegistry, null, null), model);
-        return new ApprovedClient(registry, provider, modelName, adapter, budget);
+        return new ApprovedClient(registry, provider, modelName, adapter, budget, students);
     }
 
     /** Gateway의 등록표 및 작업권 검사를 대체하지 않는 추가 전송 경계. */
@@ -62,13 +64,16 @@ public class LlmConfiguration {
         private final String model;
         private final LlmClient delegate;
         private final PresentationAiBudget budget;
+        private final StudentAnalysisAccess students;
 
-        ApprovedClient(V5PromptRegistry registry, LlmProvider provider, String model, LlmClient delegate, PresentationAiBudget budget) {
+        ApprovedClient(V5PromptRegistry registry, LlmProvider provider, String model, LlmClient delegate, PresentationAiBudget budget,
+                       StudentAnalysisAccess students) {
             this.registry = registry;
             this.provider = provider;
             this.model = model;
             this.delegate = delegate;
             this.budget = budget;
+            this.students = students;
         }
 
         @Override
@@ -78,7 +83,10 @@ public class LlmConfiguration {
 
         @Override
         public void admitRequest(long owner) {
-            if (enabled()) budget.admitRequest(owner);
+            if (enabled()) {
+                students.requirePaidAllowed(owner);
+                budget.admitRequest(owner);
+            }
         }
 
         @Override
@@ -91,6 +99,7 @@ public class LlmConfiguration {
         @Override
         public LlmResult generateForCustomer(long owner, String systemPrompt, String userPrompt) {
             if (!enabled()) throw new BusinessException(ErrorCode.AI_DISABLED);
+            students.requirePaidAllowed(owner);
             var attempt = budget.reserve(owner, systemPrompt, userPrompt);
             if (!enabled()) throw new BusinessException(ErrorCode.AI_DISABLED);
             var result = delegate.generate(systemPrompt, userPrompt);
