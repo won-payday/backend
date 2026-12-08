@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 REST API",
     "version": "0.3.0-review",
-    "description": "API v0.3.0-review · 12/04 확정 정책과 작업 시점의 구현·PR·CI·DEV 상태를 구분한다. #112(761bd51) API-19/20 선택·수정 비교 머지, #90 작업 브랜치 API-32 및 API-16 opinions 통합. API-06 폐기, API-12 기관 서버 전용. 최초 분석 모델 필수, 수정/의견 검산 기반 선택적 모델. 실제 모델 활성화·DEV 검증·독립 검산 별도. 적용/취소/승인/실행 및 적용 후 집계·상세 조회의 후속 검증은 관련 PR 확인. API-07 직전 영업일 고정·생략 허용, API-28 대문자 영문·숫자 전용, API-05 만기 조회는 양수 지급액·확정 지급일만 제공. 정책 원문: docs/api/DECISIONS.md."
+    "description": "v0.3.0-review · 12/07 develop 계약 및 #160 브라우저 인증 반영. #150 미병합 후보 제외. API-06 폐기, API-12 기관 전용, 숨김 운영자 경로 제외. API-39/40은 구현된 세션/로그아웃의 문서 번호 제안. 실제 DEV/최종 모델 검증 별도. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다."
   },
   "servers": [
     {
@@ -18,6 +18,9 @@
   "security": [
     {
       "bearerAuth": []
+    },
+    {
+      "browserSession": []
     }
   ],
   "tags": [
@@ -142,7 +145,7 @@
         ],
         "operationId": "grantConsent",
         "summary": "기관별 연결 동의 기록",
-        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.",
+        "description": "기관별 허용 범위·약관 버전·동의/거절 및 만료 기록. BANK/CARD/SECURITIES 세 기관 모두 현재 유효 동의·연결 필요. 거절·만료·철회/범위 밖은 조회 금지. 실제 범위 코드·동의 유효 기간 및 감사 이력 정책은 팀 확인.\n\n동의 재전송은 원래 키와 동일 본문으로만 수행한다.\n#139 신규 계약 ON에서는 문서별 현재 documentHash 및 서비스 약관 선행 동의 필수. accepted=false 철회는 원천 조회 장애와 별도로 접수한다. 기존 OFF 계약 유지. 신규 계약에서 정상 형식이지만 현재 문서와 다른 version/hash는 409 TERMS_DOCUMENT_CHANGED. 문서 및 상태 재조회 후 최신 원문을 표시하고 고객의 명시적 동의와 새 키가 필요. 해시 누락/형식 오류는 400, scope 오류는 422. OFF 기존 계약 유지.",
         "x-api-id": "API-02",
         "x-feature-id": "F02",
         "x-priority": "P0",
@@ -150,7 +153,10 @@
           "finance_connection"
         ],
         "x-business-errors": [
-          "INVALID_SCOPE"
+          "INVALID_SCOPE",
+          "TERMS_DOCUMENT_CHANGED",
+          "IDEMPOTENCY_CONFLICT",
+          "CONSENT_REQUIRED"
         ],
         "parameters": [
           {
@@ -262,7 +268,7 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "description": "업무 상태 충돌: CONSENT_REQUIRED / IDEMPOTENCY_CONFLICT / TERMS_DOCUMENT_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -277,6 +283,28 @@
                       "error": {
                         "code": "IDEMPOTENCY_CONFLICT",
                         "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  },
+                  "termsDocumentChanged": {
+                    "summary": "현재 약관 버전 또는 해시 불일치",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "TERMS_DOCUMENT_CHANGED",
+                        "message": "최신 약관을 다시 확인하고 동의해 주세요."
+                      }
+                    }
+                  },
+                  "consentRequired": {
+                    "summary": "유효한 서비스 약관 동의 필요",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "CONSENT_REQUIRED",
+                        "message": "세 기관의 현재 유효한 동의가 필요합니다."
                       }
                     }
                   }
@@ -1020,7 +1048,7 @@
         ],
         "operationId": "savePayrollSettings",
         "summary": "급여·생활비 계좌와 급여일·알림 저장",
-        "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명 매칭 토큰과 고객 확인 표시용 이름을 저장하되 AI·로그에 원문 미노출. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 변경 시 임시 분석 무효화. 타 고객/없는 참조 404, 부적격 422.",
+        "description": "본인 활성 원화 입출금계좌(급여·생활비 동일 가능). 회사명 매칭 토큰과 고객 확인 표시용 이름을 저장하되 AI·로그에 원문 미노출. 급여일 1~31일. 말일 보정 후 주말·대한민국 공휴일(대체공휴일 포함)이면 직전 영업일. #93 작업 브랜치의 API-07 신규 설정은 PREVIOUS_BUSINESS_DAY 고정, 생략 시 동일 값 저장. 다른 값·명시 null은 400. 기존 CALENDAR_DAY DB 행은 구정책 검산 호환용; 신규 API 저장 불가. 지원 달력 2026~2027년, 범위 밖 예정일은 미확인 처리. 실제 확인된 입금 거래일 보존. 머지·DEV 배포 및 새 독립 검산은 별도. notifications는 boolean 필수 전달, 미동의 false로도 설정 완료. 매칭 토큰 또는 실제 설정 변경 시 온보딩 완료 및 임시 분석 무효화. 정규화 매칭 토큰과 나머지 설정이 같고 표시 회사명만 변경되면 완료 및 분석 유지. 타 고객/없는 참조 404, 부적격 422.",
         "x-api-id": "API-07",
         "x-feature-id": "F06",
         "x-priority": "P0",
@@ -2050,7 +2078,7 @@
                 "accountRef": "contract-demo-bank",
                 "payerLabel": "합성 테스트 급여",
                 "postedAt": "2026-12-01T09:00:00+09:00",
-                "amountKrw": 100000,
+                "amountKrw": 200000,
                 "kind": "SALARY"
               }
             }
@@ -2185,8 +2213,8 @@
                         "employerLabel": "합성 테스트 급여",
                         "creditedDate": "2026-12-01",
                         "creditedAt": "2026-12-01T09:00:00+09:00",
-                        "amountKrw": 100000,
-                        "selectableMaxKrw": 100000,
+                        "amountKrw": 200000,
+                        "selectableMaxKrw": 200000,
                         "currency": "KRW",
                         "existingPlanId": null,
                         "eligibility": "ELIGIBLE",
@@ -2558,9 +2586,9 @@
                               "targetAccountRef": "contract-demo-bank",
                               "targetLabel": "합성 계약 테스트용 적금",
                               "targetRef": "contract-demo-saving",
-                              "amountKrw": 100000,
+                              "amountKrw": 200000,
                               "existingFundingKrw": 0,
-                              "executionTotalKrw": 100000,
+                              "executionTotalKrw": 200000,
                               "executionDate": "2026-12-01",
                               "deadline": null,
                               "timing": "NOW",
@@ -2578,9 +2606,9 @@
                               "targetAccountRef": "contract-demo-bank",
                               "targetLabel": "합성 계약 테스트용 적금",
                               "targetRef": "contract-demo-saving",
-                              "amountKrw": 100000,
+                              "amountKrw": 200000,
                               "existingFundingKrw": 0,
-                              "executionTotalKrw": 100000,
+                              "executionTotalKrw": 200000,
                               "executionDate": "2026-12-01",
                               "deadline": null,
                               "timing": "NOW",
@@ -3388,7 +3416,7 @@
           }
         },
         "x-contract-status": "TARGET_WITH_PARTIAL_QUESTION_SUPPORT",
-        "x-implementation-status": "PARTIAL_WORK_BRANCH"
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/runs/{runId}/candidates": {
@@ -3439,7 +3467,7 @@
                       {
                         "candidateId": "contract-demo-pudding",
                         "role": "PUDDING",
-                        "totalNewAllocationKrw": 100000,
+                        "totalNewAllocationKrw": 200000,
                         "lines": [
                           {
                             "lineId": "draft-pudding-1",
@@ -3448,9 +3476,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -3475,7 +3503,7 @@
                       {
                         "candidateId": "contract-demo-wibi",
                         "role": "WIBEE",
-                        "totalNewAllocationKrw": 100000,
+                        "totalNewAllocationKrw": 200000,
                         "lines": [
                           {
                             "lineId": "draft-wibi-1",
@@ -3484,9 +3512,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -3511,7 +3539,7 @@
                       {
                         "candidateId": "contract-demo-duji",
                         "role": "DOOJI",
-                        "totalNewAllocationKrw": 100000,
+                        "totalNewAllocationKrw": 200000,
                         "lines": [
                           {
                             "lineId": "draft-duji-1",
@@ -3520,9 +3548,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -3716,9 +3744,9 @@
                         "targetAccountRef": "contract-demo-bank",
                         "targetLabel": "합성 계약 테스트용 적금",
                         "targetRef": "contract-demo-saving",
-                        "amountKrw": 100000,
+                        "amountKrw": 200000,
                         "existingFundingKrw": 0,
-                        "executionTotalKrw": 100000,
+                        "executionTotalKrw": 200000,
                         "executionDate": "2026-12-01",
                         "deadline": null,
                         "timing": "NOW",
@@ -3755,9 +3783,9 @@
                         "targetAccountRef": "contract-demo-bank",
                         "targetLabel": "합성 계약 테스트용 적금",
                         "targetRef": "contract-demo-saving",
-                        "amountKrw": 100000,
+                        "amountKrw": 200000,
                         "existingFundingKrw": 0,
-                        "executionTotalKrw": 100000,
+                        "executionTotalKrw": 200000,
                         "executionDate": "2026-12-01",
                         "deadline": null,
                         "timing": "NOW",
@@ -3918,7 +3946,7 @@
                 "approvalId": "contract-demo-approval",
                 "planVersion": 1,
                 "checkRef": "DEMO_NOT_A_REAL_CHECK_TOKEN",
-                "requestedKrw": 100000,
+                "requestedKrw": 200000,
                 "confirmed": true
               }
             }
@@ -3938,9 +3966,9 @@
                     "executionId": "contract-demo-execution",
                     "lineId": "contract-item-1",
                     "status": "PENDING",
-                    "requestedKrw": 100000,
+                    "requestedKrw": 200000,
                     "executedKrw": null,
-                    "remainingKrw": 100000,
+                    "remainingKrw": 200000,
                     "asOf": "2026-12-01T09:01:00+09:00",
                     "reason": null,
                     "investmentFollowupAvailable": false
@@ -3963,9 +3991,9 @@
                     "executionId": "contract-demo-execution",
                     "lineId": "contract-item-1",
                     "status": "PENDING",
-                    "requestedKrw": 100000,
+                    "requestedKrw": 200000,
                     "executedKrw": null,
-                    "remainingKrw": 100000,
+                    "remainingKrw": 200000,
                     "asOf": "2026-12-01T09:01:00+09:00",
                     "reason": null,
                     "investmentFollowupAvailable": false
@@ -4089,9 +4117,9 @@
                         "executionId": "contract-demo-execution",
                         "lineId": "contract-item-1",
                         "status": "PENDING",
-                        "requestedKrw": 100000,
+                        "requestedKrw": 200000,
                         "executedKrw": null,
-                        "remainingKrw": 100000,
+                        "remainingKrw": 200000,
                         "asOf": "2026-12-01T09:01:00+09:00",
                         "reason": null,
                         "investmentFollowupAvailable": false
@@ -4107,8 +4135,8 @@
                         "executionId": "contract-demo-execution",
                         "lineId": "contract-item-1",
                         "status": "SUCCEEDED",
-                        "requestedKrw": 100000,
-                        "executedKrw": 100000,
+                        "requestedKrw": 200000,
+                        "executedKrw": 200000,
                         "remainingKrw": 0,
                         "asOf": "2026-12-01T09:02:00+09:00",
                         "reason": null,
@@ -4473,7 +4501,7 @@
                         "plan": {
                           "planId": "contract-demo-plan",
                           "salaryId": "contract-demo-salary",
-                          "principalKrw": 100000,
+                          "principalKrw": 200000,
                           "unallocatedKrw": 0,
                           "version": 1,
                           "status": "READY_FOR_CONFIRMATION",
@@ -4487,9 +4515,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -4514,7 +4542,7 @@
                         "plan": {
                           "planId": "contract-demo-plan",
                           "salaryId": "contract-demo-salary",
-                          "principalKrw": 100000,
+                          "principalKrw": 200000,
                           "unallocatedKrw": 0,
                           "version": 1,
                           "status": "READY_FOR_CONFIRMATION",
@@ -4528,9 +4556,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 대출 중도상환",
                             "targetRef": "contract-demo-loan",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -4547,11 +4575,11 @@
                             "lineId": "contract-item-1",
                             "quote": {
                               "quoteRef": "contract-demo-quote-1",
-                              "principalKrw": 100000,
+                              "principalKrw": 200000,
                               "feeKrw": 0,
                               "settlementInterestKrw": 0,
                               "otherCostKrw": 0,
-                              "totalDebitKrw": 100000,
+                              "totalDebitKrw": 200000,
                               "executionDate": "2026-12-01",
                               "validUntil": "2026-12-01T09:05:00+09:00",
                               "source": "MOCK_BANK",
@@ -4603,7 +4631,7 @@
         ],
         "operationId": "login",
         "summary": "모의 고객 ID·비밀번호 로그인",
-        "description": "ID(loginId)와 비밀번호로 로그인한다. 대문자 영문·숫자 1~10자(소문자·공백·이메일 불허). 형식 오류 400, 서버 자동 대문자 변환 없음. 유효 형식의 미등록 ID·비밀번호 오류·비활성 계정은 동일 401. #15 코드 및 신규 DB CHECK 반영, DEV 배포·계정 활성화는 별도. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증/JWT 계약 유지. 시연 계정 활성화는 #70 승인 후 수행. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.",
+        "description": "ID(loginId)와 비밀번호로 로그인한다. 대문자 영문·숫자 1~10자(소문자·공백·이메일 불허). 형식 오류 400, 서버 자동 대문자 변환 없음. 유효 형식의 미등록 ID·비밀번호 오류·비활성 계정은 동일 401. #15 코드 및 신규 DB CHECK 반영, DEV 배포·계정 활성화는 별도. 이메일 로그인 미지원. users.login_id로 고객을 찾고 비밀번호 해시를 검증한다. 내부 users.id는 고객 관계 및 인증 주체로 유지한다. 기존 이메일은 로그인에 사용하지 않는 선택 정보로 보존. 기존 인증/JWT 계약 유지. 시연 계정 활성화는 #70 승인 후 수행. 예시는 P01 원천 기반 화면/형식 테스트이며 실제 호출·금융 검산·실행 성공이 아님. 인증·버전/진행 상태·승인/실행 ID는 화면 조작 예시.\n\n공개 로그인 경로. 등록되지 않은 ID와 틀린 비밀번호는 동일한 401 INVALID_CREDENTIALS 본문으로 응답한다. 등록되지 않은 ID에도 동일 비용의 더미 비밀번호 해시 검증을 수행하여 계정 존재 여부가 응답 코드·본문·처리 경로로 노출되지 않게 한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
         "x-api-id": "API-28",
         "x-feature-id": "F01",
         "x-priority": "P0",
@@ -4648,6 +4676,21 @@
                     }
                   },
                   "error": null
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "브라우저 인증 선택 시 세션 쿠키 설정. 실제 값을 기록하지 않는다.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -4699,7 +4742,19 @@
           }
         },
         "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
-        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED"
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "브라우저 인증 선택. 생략 시 기존 Bearer. 제공된 Sec-Fetch-Site는 same-origin이어야 한다."
+          }
+        ]
       }
     },
     "/plans/{planId}/items/{itemId}/execution-check": {
@@ -4763,7 +4818,7 @@
                   "value": {
                     "approvalId": "contract-demo-approval",
                     "planVersion": 1,
-                    "requestedKrw": 100000
+                    "requestedKrw": 200000
                   }
                 },
                 "blockedP01": {
@@ -4798,10 +4853,10 @@
                         "lineId": "contract-item-1",
                         "approvalId": "contract-demo-approval",
                         "planVersion": 1,
-                        "requestedKrw": 100000,
-                        "remainingKrw": 100000,
-                        "currentlyExecutableKrw": 100000,
-                        "availableKrw": 100000,
+                        "requestedKrw": 200000,
+                        "remainingKrw": 200000,
+                        "currentlyExecutableKrw": 200000,
+                        "availableKrw": 200000,
                         "quote": null,
                         "checkedAt": "2026-12-01T09:00:00+09:00",
                         "expiresAt": "2026-12-01T09:05:00+09:00",
@@ -4882,8 +4937,8 @@
                         "lineId": "contract-item-1",
                         "approvalId": "contract-demo-approval",
                         "planVersion": 1,
-                        "requestedKrw": 100000,
-                        "remainingKrw": 100000,
+                        "requestedKrw": 200000,
+                        "remainingKrw": 200000,
                         "currentlyExecutableKrw": null,
                         "availableKrw": null,
                         "quote": null,
@@ -5003,7 +5058,7 @@
                   "data": {
                     "planId": "contract-demo-plan",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "version": 1,
                     "status": "READY_FOR_CONFIRMATION",
@@ -5110,7 +5165,7 @@
         ],
         "operationId": "createSession",
         "summary": "급여별 임시 분석 세션 생성",
-        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 API-13 동일 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
+        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 신규·기존 급여 공통 최소 200,000원부터 API-13 동일 selectableMaxKrw 이하 원금 검증. 양수 하한 미달 400 BELOW_MIN_PRINCIPAL, 상한 초과 422 EXCEEDS_AVAILABLE. 20만원 미만 구 임시 세션은 NEEDS_REANALYSIS, 새 키와 유효 원금으로 API-14 재요청; 기존 확정 계획·실행 이력은 유지. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
         "x-api-id": "API-14",
         "x-feature-id": "F11",
         "x-priority": "P0",
@@ -5122,6 +5177,7 @@
           "finance_connection"
         ],
         "x-business-errors": [
+          "BELOW_MIN_PRINCIPAL",
           "EXCEEDS_AVAILABLE",
           "DUPLICATE_PLAN"
         ],
@@ -5147,7 +5203,7 @@
               },
               "example": {
                 "salaryId": "contract-demo-salary",
-                "principalKrw": 100000
+                "principalKrw": 200000
               }
             }
           }
@@ -5173,7 +5229,7 @@
                   "data": {
                     "runId": "contract-demo-run",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "planVersion": 0,
                     "status": "DRAFT",
@@ -5206,7 +5262,7 @@
                   "data": {
                     "runId": "contract-demo-run",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "planVersion": 0,
                     "status": "DRAFT",
@@ -5220,7 +5276,36 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error400"
+            "description": "입력 형식 오류 또는 최소 배분 원금 미달",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalidInput": {
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "COMMON_400",
+                        "message": "입력 형식 오류"
+                      }
+                    }
+                  },
+                  "belowMinPrincipal": {
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "BELOW_MIN_PRINCIPAL",
+                        "message": "최소 배분 금액은 200,000원입니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Error401"
@@ -5459,7 +5544,7 @@
                   "data": {
                     "runId": "contract-demo-run",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "planVersion": 0,
                     "status": "SELECTED",
@@ -5605,7 +5690,7 @@
                 "items": [
                   {
                     "lineId": "draft-wibi-1",
-                    "amountKrw": 100000,
+                    "amountKrw": 200000,
                     "executionDate": "2026-12-01"
                   }
                 ]
@@ -6031,7 +6116,7 @@
           }
         },
         "x-contract-status": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
-        "x-implementation-status": "PARTIAL_WORK_BRANCH"
+        "x-implementation-status": "CONTROLLER_PRESENT_PARTIAL"
       }
     },
     "/auth/signup": {
@@ -6041,7 +6126,7 @@
         ],
         "operationId": "signup",
         "summary": "합성 금융 체험 회원가입",
-        "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.",
+        "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
         "x-api-id": "API-33",
         "x-feature-id": "F01 (추가 제안)",
         "x-priority": "P1",
@@ -6093,10 +6178,28 @@
                   "error": null
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "브라우저 인증 선택 시 세션 쿠키 설정. 실제 값을 기록하지 않는다.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
           },
           "409": {
             "description": "중복 또는 예약 아이디",
@@ -6156,7 +6259,19 @@
           }
         },
         "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
-        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA"
+        "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_APPROVED_DATA",
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "브라우저 인증 선택. 생략 시 기존 Bearer. 제공된 Sec-Fetch-Site는 same-origin이어야 한다."
+          }
+        ]
       }
     },
     "/push/config": {
@@ -6405,6 +6520,362 @@
         "x-contract-status": "PROPOSED_PENDING_FE_ALIGNMENT",
         "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
       }
+    },
+    "/auth/session": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "getBrowserSession",
+        "summary": "현재 고객 인증 확인",
+        "description": "현재 인증된 고객의 userId만 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
+        "x-api-id": "API-39",
+        "x-feature-id": "F01 (문서 ID 제안)",
+        "x-priority": "P0",
+        "x-erd-tables": [
+          "users"
+        ],
+        "x-business-errors": [],
+        "x-contract-status": "NEW_ENDPOINT_REVIEW",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logoutBrowserSession",
+        "summary": "브라우저 세션 쿠키 삭제",
+        "description": "브라우저 의도 필수, 쿠키가 없거나 JWT 만료 후에도 쿠키 만료(Max-Age=0) 및 data=null 반환. 복사 JWT 전역 폐기 또는 금융 상태 초기화 아님. 잘못된 의도 403. 문서 ID 팀 확인 전 제안.",
+        "x-api-id": "API-40",
+        "x-feature-id": "F01 (문서 ID 제안)",
+        "x-priority": "P0",
+        "x-erd-tables": [
+          "users"
+        ],
+        "x-business-errors": [],
+        "x-contract-status": "NEW_ENDPOINT_REVIEW",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "1 필수. 제공된 Sec-Fetch-Site는 same-origin이어야 한다."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "headers": {
+              "Cache-Control": {
+                "description": "캐시 금지",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "세션 쿠키 만료",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserLogoutResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/consents/documents": {
+      "get": {
+        "tags": [
+          "MyData"
+        ],
+        "operationId": "getTermsDocuments",
+        "summary": "네 가지 약관 원문 조회",
+        "description": "서버 등록 원문·버전·해시·범위·효력. enforced=false는 신규 계약 비활성 검토용 문서.",
+        "x-feature-id": "F02",
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsCatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "x-api-id": "API-41"
+      }
+    },
+    "/consents/status": {
+      "get": {
+        "tags": [
+          "MyData"
+        ],
+        "operationId": "getTermsConsentStatus",
+        "summary": "현재 본인 약관 동의 상태",
+        "description": "과거 접수 active와 현재 효력을 구분한다. ready는 동의 준비 여부이며 조회 완료를 뜻하지 않는다.",
+        "x-feature-id": "F02",
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "x-api-id": "API-43"
+      }
+    },
+    "/consents/service-terms": {
+      "post": {
+        "tags": [
+          "MyData"
+        ],
+        "operationId": "recordServiceTerms",
+        "summary": "서비스 이용약관 동의·철회",
+        "description": "신규 계약 ON에서만 접수. accepted=false는 철회. 새 접수는 구 기관 동의·완료 및 임시 분석을 무효화한다. 재전송은 과거 영수증만 반환. 신규 계약에서 정상 형식이지만 현재 문서와 다른 version/hash는 409 TERMS_DOCUMENT_CHANGED. 문서 및 상태 재조회 후 최신 원문을 표시하고 고객의 명시적 동의와 새 키가 필요. 해시 누락/형식 오류는 400, scope 오류는 422. OFF 기존 계약 유지.",
+        "x-feature-id": "F02",
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "responses": {
+          "201": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceTermsReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "업무 상태 충돌: IDEMPOTENCY_CONFLICT / TERMS_DOCUMENT_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "같은 키에 다른 요청 내용",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "동일 요청 키를 다른 내용에 사용할 수 없습니다."
+                      }
+                    }
+                  },
+                  "termsDocumentChanged": {
+                    "summary": "현재 약관 버전 또는 해시 불일치",
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "TERMS_DOCUMENT_CHANGED",
+                        "message": "최신 약관을 다시 확인하고 동의해 주세요."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "동일 작업·동일 본문 재시도에 같은 키 사용"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceTermsGrant"
+              }
+            }
+          }
+        },
+        "x-api-id": "API-42",
+        "x-business-errors": [
+          "TERMS_DOCUMENT_CHANGED",
+          "IDEMPOTENCY_CONFLICT"
+        ]
+      }
     }
   },
   "components": {
@@ -6419,6 +6890,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "모의 기관 서버 전용 인증; 고객 토큰 금지"
+      },
+      "browserSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-payday-session",
+        "description": "Secure, HttpOnly, SameSite=Strict, Path=/, host-only. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다."
       }
     },
     "schemas": {
@@ -6575,11 +7052,18 @@
         "type": "object",
         "properties": {
           "accessToken": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "tokenType": {
-            "const": "Bearer"
+            "type": "string",
+            "enum": [
+              "Bearer",
+              "Cookie"
+            ]
           },
           "expiresIn": {
             "type": "integer",
@@ -6612,7 +7096,30 @@
           "expiresIn",
           "user"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "accessToken": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tokenType": {
+                "const": "Bearer"
+              }
+            }
+          },
+          {
+            "properties": {
+              "accessToken": {
+                "type": "null"
+              },
+              "tokenType": {
+                "const": "Cookie"
+              }
+            }
+          }
+        ]
       },
       "Entry": {
         "type": "object",
@@ -6661,6 +7168,11 @@
           "termsVersion": {
             "type": "string",
             "minLength": 1
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "신규 계약 ON에서 필수, 기존 demo-v1 OFF에서는 생략"
           }
         },
         "required": [
@@ -6711,6 +7223,11 @@
                 "type": "null"
               }
             ]
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "신규 계약의 접수 당시 문서 지문. 기존 응답은 생략"
           }
         },
         "required": [
@@ -11227,8 +11744,9 @@
           },
           "principalKrw": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
+            "minimum": 200000,
+            "maximum": 9007199254740991,
+            "description": "신규·기존 급여 공통 최소 배분 원금 200,000원; API-13 선택 상한 이하"
           }
         },
         "required": [
@@ -11896,6 +12414,330 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "BrowserSessionStatus": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      "BrowserSessionStatusResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BrowserSessionStatus"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "BrowserLogoutResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "type": "null"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "TermsDocument": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "enum": [
+              "SERVICE_TERMS",
+              "BANK",
+              "CARD",
+              "SECURITIES"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "validitySeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "title",
+          "version",
+          "documentHash",
+          "required",
+          "scopes",
+          "validitySeconds",
+          "body"
+        ]
+      },
+      "TermsCatalog": {
+        "type": "object",
+        "properties": {
+          "enforced": {
+            "type": "boolean"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermsDocument"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "enforced",
+          "documents"
+        ]
+      },
+      "ServiceTermsGrant": {
+        "type": "object",
+        "properties": {
+          "termsVersion": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "termsVersion",
+          "documentHash",
+          "accepted"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceTermsReceipt": {
+        "type": "object",
+        "properties": {
+          "consentId": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "consentId",
+          "termsVersion",
+          "documentHash",
+          "accepted",
+          "recordedAt"
+        ]
+      },
+      "TermsConsentStatus": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "NOT_ACCEPTED",
+              "ACTIVE",
+              "REVOKED",
+              "EXPIRED",
+              "VERSION_CHANGED",
+              "PARTIAL",
+              "RECONSENT_REQUIRED",
+              "INVALID"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "consentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "termsVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "documentId",
+          "state",
+          "active",
+          "scopes"
+        ]
+      },
+      "TermsStatus": {
+        "type": "object",
+        "properties": {
+          "enforced": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermsConsentStatus"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "enforced",
+          "ready",
+          "consents"
+        ]
+      },
+      "TermsCatalogResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TermsCatalog"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ]
+      },
+      "ServiceTermsReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ServiceTermsReceipt"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ]
+      },
+      "TermsStatusResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TermsStatus"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ]
       }
     },
     "responses": {

@@ -48,23 +48,38 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         // 헬스체크·문서 및 공개 로그인·가입은 기존 토큰 유무와 독립적으로 처리한다.
         return !path.startsWith("/api/v1/")
                 || ("POST".equals(request.getMethod()) && ("/api/v1/auth/login".equals(path)
-                || "/api/v1/auth/signup".equals(path)));
+                || "/api/v1/auth/signup".equals(path)
+                || "/api/v1/auth/signup/availability".equals(path)
+                || "/api/v1/auth/logout".equals(path)));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
         List<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
+        String credential;
         if (headers.isEmpty()) {
-            chain.doFilter(request, response);
-            return;
+            if (request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/internal/")) {
+                chain.doFilter(request, response);
+                return;
+            }
+            credential = BrowserSession.token(request);
+            if (credential == null) {
+                chain.doFilter(request, response);
+                return;
+            }
+            if (!BrowserSession.safeMethod(request) && !BrowserSession.browserIntent(request)) {
+                errors.write(response, ErrorCode.FORBIDDEN);
+                return;
+            }
+        } else {
+            if (headers.size() != 1 || !headers.getFirst().regionMatches(true, 0, "Bearer ", 0, 7)) {
+                errors.write(response, ErrorCode.UNAUTHORIZED);
+                return;
+            }
+            credential = headers.getFirst().substring(7);
         }
-        if (headers.size() != 1 || !headers.getFirst().regionMatches(true, 0, "Bearer ", 0, 7)) {
-            errors.write(response, ErrorCode.UNAUTHORIZED);
-            return;
-        }
-        String credential = headers.getFirst().substring(7);
-        if ("POST".equals(request.getMethod())
+        if (!headers.isEmpty() && "POST".equals(request.getMethod())
                 && request.getRequestURI().equals(request.getContextPath() + SecurityConfig.PAYROLL_EVENT_PATH)
                 && payrollToken.length > 0 && credential.length() == payrollToken.length
                 && MessageDigest.isEqual(payrollToken, credential.getBytes(StandardCharsets.UTF_8))) {
@@ -72,7 +87,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        if ("POST".equals(request.getMethod())
+        if (!headers.isEmpty() && "POST".equals(request.getMethod())
                 && request.getRequestURI().equals(request.getContextPath() + SecurityConfig.DEMO_DEPOSIT_PATH)
                 && depositToken.length > 0 && credential.length() == depositToken.length
                 && MessageDigest.isEqual(depositToken, credential.getBytes(StandardCharsets.UTF_8))) {

@@ -56,7 +56,7 @@ class AnalysisWorkflow {
     // 역할/단계별 한 작업의 안전 상한. 질문 및 공급자 자체 재시도는 별도다.
     static final int MAX_CALC_STEPS = 8;
     static final int CALC_CORRECTIONS = 2;
-    // 최초 PLAN + 최대 2회 교정. CALC/게이트웨이 형식 재시도와 별개.
+    // PREPARE의 PLAN/QUESTION 의미 거절 합산: 최초 + 최대 2회 교정. CALC/게이트웨이 재시도와 별개.
     static final int MAX_PLAN_REJECTIONS = 3;
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
@@ -94,6 +94,7 @@ class AnalysisWorkflow {
             calculations = calculations == null ? Map.of() : Map.copyOf(calculations);
             if (!Set.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare")
                     .containsAll(calculations.keySet())) throw new IllegalStateException("계산 체크포인트 역할 오류");
+            // 기존 JSONB 필드명 유지. 역할별 PLAN 및 모델 QUESTION 의미 거절을 합산한다.
             planRejections = planRejections == null ? Map.of() : Map.copyOf(planRejections);
             if (!Set.of("pudding.prepare","wibee.prepare","dooji.prepare").containsAll(planRejections.keySet())
                     || planRejections.values().stream().anyMatch(n -> n < 1 || n > MAX_PLAN_REJECTIONS))
@@ -360,26 +361,29 @@ class AnalysisWorkflow {
                 Map<String,Object> candidate;
                 try {
                     WireResult proposal = finished.get();
-                    if ("QUESTION".equals(proposal.response().get("type"))) {
-                        questions.put(role, acceptModelQuestion(input, request, proposal, draft.syncId()));
-                        continue;
-                    }
-                    var local=DoojiReductionQuestion.selected(input,role);
+                    boolean question="QUESTION".equals(proposal.response().get("type"));
+                    var local=question?null:DoojiReductionQuestion.selected(input,role);
                     try {
+                        if (question) {
+                            questions.put(role, acceptModelQuestion(input, request, proposal, draft.syncId()));
+                            continue;
+                        }
                         candidate = verifier.verify(scope, role, context, proposal.response(), input.budget(),
                                 local==null?input.rules():local.options().rules(), common.evidenceIds(),
                                 local==null?input.existingFunds():local.options().funds(),
                                 local==null?input.optionalAccountCaps():local.options().caps());
-                    } catch (PlanRejected rejected) {
-                        // 응답에서 유래한 명시적 PLAN 거절만 교정한다. 서버 불변식/원천 오류는 그대로 전파.
+                    } catch (PlanRejected | RejectedModelQuestion rejected) {
+                        // 명시적인 모델 PLAN/QUESTION 의미 거절만 같은 PREPARE 교정 한도에 포함한다.
+                        // 원천/서버 오류·고객 API-17 답변·공통 ANALYZE는 이 경계 밖이다.
                         String key = request.key();
                         checkLease.run();
                         progress.update(d -> d.withPlanRejection(key));
                         int count = progress.current().planRejections().get(key);
-                        log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",
-                                role,rejected.reason(),count);
+                        if (rejected instanceof PlanRejected plan)
+                            log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",role,plan.reason(),count);
+                        else log.warn("AI_QUESTION_REJECTED role={} rejectedAttempts={}",role,count);
                         if (count >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
-                        // 교정도 완료 큐에 등록한다. 소비자는 다른 완료 후보를 즉시 검산·저장할 수 있다.
+                        // 동일 완료 큐/체크포인트/작업권으로 실패 역할만 교정한다. 다른 후보는 보존한다.
                         pending.put(responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response()),request);
                         continue;
                     }
@@ -421,7 +425,14 @@ class AnalysisWorkflow {
         } catch (BusinessException e) {
             if (e.getErrorCode() != ErrorCode.INVALID_ANSWER) throw e;
             // 모델 원문·고객 답변·금액을 오류 메시지로 반사하지 않는다.
-            throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI가 제안한 질문을 검증할 수 없습니다.");
+            throw new RejectedModelQuestion();
+        }
+    }
+
+    /** 질문 의미 검증에서 INVALID_ANSWER가 발생했을 때만 사용하는 내부 표지. */
+    private static final class RejectedModelQuestion extends BusinessException {
+        private RejectedModelQuestion() {
+            super(ErrorCode.AI_CALL_FAILED, "AI가 제안한 질문을 검증할 수 없습니다.");
         }
     }
 
@@ -468,7 +479,7 @@ class AnalysisWorkflow {
 
     private static final class PlanCorrectionsExhausted extends BusinessException {
         private PlanCorrectionsExhausted() {
-            super(ErrorCode.AI_CALL_FAILED, "AI 배분안 교정 한도에 도달했습니다.");
+            super(ErrorCode.AI_CALL_FAILED, "AI 배분안 또는 질문 교정 한도에 도달했습니다.");
         }
     }
 

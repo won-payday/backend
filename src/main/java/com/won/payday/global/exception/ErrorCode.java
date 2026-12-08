@@ -28,6 +28,7 @@ public enum ErrorCode {
 
     // 기관 동의·조회 (#16)
     INVALID_SCOPE(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_SCOPE", "동의 범위 또는 약관 버전을 확인해 주세요."),
+    TERMS_DOCUMENT_CHANGED(HttpStatus.CONFLICT, "TERMS_DOCUMENT_CHANGED", "최신 약관을 다시 확인하고 동의해 주세요."),
     CONSENT_REQUIRED(HttpStatus.CONFLICT, "CONSENT_REQUIRED", "세 기관의 현재 유효한 동의가 필요합니다."),
     SYNC_CONFLICT(HttpStatus.CONFLICT, "SYNC_CONFLICT", "최신 조회 상태를 확인하고 다시 요청해 주세요."),
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "동일 요청 키를 다른 내용에 사용할 수 없습니다."),
@@ -48,6 +49,7 @@ public enum ErrorCode {
     INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_FUNDS", "선택 금액이 현재 배분 가능액을 초과합니다."),
 
     // 임시 분석 (API-14~18)
+    BELOW_MIN_PRINCIPAL(HttpStatus.BAD_REQUEST, "BELOW_MIN_PRINCIPAL", "최소 배분 금액은 200,000원입니다."),
     EXCEEDS_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "EXCEEDS_AVAILABLE", "선택 금액이 현재 배분 가능액을 초과합니다."),
     DUPLICATE_PLAN(HttpStatus.CONFLICT, "DUPLICATE_PLAN", "이미 이 급여에 적용된 배분안이 있습니다."),
     INVALID_ANSWER(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ANSWER", "현재 질문에 허용된 답변을 확인해 주세요."),

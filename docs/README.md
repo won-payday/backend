@@ -20,7 +20,7 @@
 - 자산 구성 지표는 예적금·증권 예수금·투자상품 기준, 입출금 통장 제외. 목표 점수 입력 없음. 매수 가정은 방향만 설명하고 증권계좌 이체까지만 모의 실행(실제 매수·금융거래 없음).
 - Java가 금융 계산·검증, AI는 검증된 값으로 전략 판단·비교·설명. 공통 분석 1개 + 푸딩·위비·두지 3개, 세 후보 VALID 후 첫 발표 3개로 선택 가능. 고객 요청 조합만 반박/재반박 생성·재사용. 기본 7회, 최대 19회(질문/CALC/재시도/수정 비교 제외); 첫 발표 최대 90자, 이후 최대 120자, 줄 수 제한 없음. 회의 중 고정안 변경 금지.
 - 현재 분석·질문·후보·발언·수정 비교는 PostgreSQL 기한부 세션만 사용. 적용·취소·만료 시 임시 정보 삭제; 최종 적용안·승인·실행 증빙 영구 보존. 완료 또는 처리 중 거래가 있는 계획 단순 덮어쓰기 금지. [저장 계약](erd/v2.1/STORAGE_CONTRACT.md).
-- 시연은 정상 P01~P05 합성 Seed와 최신 독립 기대값 기준. 과거 58건의 원본 및 구정책/예외 fixture 보존, 기획 설명용 숫자나 FE 화면 Mock은 실검산 정답이 아님. [Seed](seed/v2.1/README.md), [선택 원금 독립 기대값](../src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json).
+- 시연은 정상 P01~P05 합성 Seed와 최신 독립 기대값 기준. 과거 58건의 원본 및 구정책/예외 fixture 보존, 기획 설명용 숫자나 FE 화면 Mock은 실검산 정답이 아님. [Seed](seed/v2.1/README.md), [최신 잔여 급여 독립 기대값](../src/test/resources/fixtures/verification/v2.1/selected-principal-remaining-expected.json), [이전 선택 원금 기대값](../src/test/resources/fixtures/verification/v2.1/selected-principal-expected.json).
 
 ## 기능별 확인 경로 및 변경 이력
 
@@ -38,6 +38,8 @@
 [API 계약](api/README.md)의 x-contract-status, 카탈로그, Controller/DTO/테스트 및 대상 환경의 Swagger/실제 응답을 함께 확인한다. 문서만으로 완료 여부를 단정하지 않고, 고정 시점의 검증을 이후 커밋이나 다른 환경에 확대 적용하지 않는다.
 
 ## 저장소 내 관리 문서
+
+- [최종 산출물 정합화 및 인수 범위](FINAL_DELIVERY.md).
 
 - [팀 공통 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [백엔드 AI 작업 지침](../AGENTS.md).
 - [DB 관리 규칙](erd/DB_RULES.md), [ERD 관리](erd/README.md), [계산 계약](erd/v2.1/CALCULATION_CONTRACT.md).

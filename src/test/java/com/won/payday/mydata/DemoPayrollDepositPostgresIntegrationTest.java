@@ -181,7 +181,10 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(Boolean.FALSE,oldRecommendation.get("allocationRecommended"));
         assertNull(oldRecommendation.get("requiredReserveKrw"));
         assertNull(oldRecommendation.get("allocatableSurplusKrw"));
-        var rejected=request(postBody("/runs","pre-credit-old-rejected",Map.of("salaryId",old,"principalKrw",100000L)),jwt,422);
+        var belowMinimum=request(postBody("/runs","pre-credit-old-minimum",Map.of("salaryId",old,"principalKrw",100000L)),jwt,400);
+        assertEquals("BELOW_MIN_PRINCIPAL",((Map<?,?>)belowMinimum.get("error")).get("code"));
+        // 최소 원금을 충족해도 선택 상한이 0원인 이전 급여는 거절해야 한다.
+        var rejected=request(postBody("/runs","pre-credit-old-rejected",Map.of("salaryId",old,"principalKrw",200000L)),jwt,422);
         assertEquals("EXCEEDS_AVAILABLE",((Map<?,?>)rejected.get("error")).get("code"));
         // 새 정책에서는 만료 회차의 신규 세션을 만들 수 없다. 격리 DB에만 구 정책의 미적용 세션을 재현한다.
         UUID oldRun=UUID.randomUUID();

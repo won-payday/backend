@@ -93,6 +93,7 @@ public class MockMydataPolicy {
     }
     public boolean enabled() { return enabled; }
     public String termsVersion() { return termsVersion; }
+    public long validitySeconds() { return validitySeconds; }
     public OffsetDateTime expiry(OffsetDateTime now) { return now.plusSeconds(validitySeconds); }
     public Set<String> required(Institution institution) {
         Set<String> required = new java.util.HashSet<>(Arrays.stream(Scope.values())

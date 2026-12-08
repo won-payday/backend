@@ -34,6 +34,19 @@ class SignupServiceTest {
     }
 
     @Test
+    @DisplayName("동적 검토 전용 자료는 승인 플래그를 바꿔도 가입에 사용할 수 없다")
+    void rollingReviewCannotActivate() throws Exception {
+        var review = SignupCatalog.read("mock/signup/review-catalog.json");
+        String version = "rolling-signup-review-" + review.date();
+        var rolling = new SignupCatalog.Catalog(version, review.date(), review.sourceAsOf(),
+                false, review.master(), review.plans());
+        assertThrows(BusinessException.class,
+                () -> new SignupCatalog(true, 10, rolling).requirePrepared());
+        assertThrows(IllegalArgumentException.class, () -> new SignupCatalog.Catalog(
+                version, review.date(), review.sourceAsOf(), true, review.master(), review.plans()));
+    }
+
+    @Test
     @DisplayName("승인 번들도 당일·원천 시각·양수 가입 한도를 모두 만족해야 한다")
     void approvedCatalogStillRequiresRuntimeGates() throws Exception {
         var review = SignupCatalog.read("mock/signup/review-catalog.json");

@@ -81,6 +81,8 @@ public class PayrollSettingsService implements PayrollSettings {
             || setting.getPaydayShiftRule()!=shift;
         boolean displayChanged=!Objects.equals(setting.getCompanyDisplayName(),displayName);
         if(changed || displayChanged) {
+            // v2 완료 증빙은 표시명/updated_at이 바뀌기 전 검증해야 한다.
+            if(!changed && displayChanged) mutation.preserveDisplayOnlyCompletion(owner,verified.syncId());
             setting.setSalaryAccountId(salary.getId());
             setting.setLivingAccountId(living.getId());
             setting.setCompanyMatchToken(token);

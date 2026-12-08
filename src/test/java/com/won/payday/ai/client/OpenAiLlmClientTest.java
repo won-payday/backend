@@ -164,6 +164,9 @@ class OpenAiLlmClientTest {
         BusinessException error = assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input"));
         assertEquals(ErrorCode.AI_CALL_FAILED.getMessage(), error.getMessage());
         assertNull(error.getCause());
+        var classified=assertInstanceOf(LlmProviderException.class,error);
+        assertEquals(429,classified.httpStatus());
+        assertTrue(classified.retryable());
         assertTrue(output.toString().contains("httpStatus=429"));
         assertFalse(output.toString().contains("synthetic-secret-body"));
     }
@@ -173,9 +176,58 @@ class OpenAiLlmClientTest {
     void logsTimeoutType(CapturedOutput output) {
         when(call.chatResponse()).thenThrow(new RuntimeException("synthetic-private-request",
                 new SocketTimeoutException("synthetic-private-request")));
-        assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input"));
+        var classified=assertInstanceOf(LlmProviderException.class,
+                assertFailure(ErrorCode.AI_CALL_FAILED, () -> llm.generate("system", "input")));
+        assertNull(classified.httpStatus());
+        assertTrue(classified.retryable());
         assertTrue(output.toString().contains("SocketTimeoutException"));
         assertFalse(output.toString().contains("synthetic-private-request"));
+    }
+
+    @Test
+    @DisplayName("SDK 전체 요청 timeout만 고정 전송 예외로 식별하고 취소/기타 중단은 재시도하지 않는다")
+    void distinguishesSdkCallDeadlineFromCancellation(CapturedOutput output) {
+        var timeout = new java.io.InterruptedIOException("timeout");
+        timeout.initCause(new java.io.IOException("Canceled")); // OkHttp timeoutExit cancels the call itself.
+        var sdkTimeout = new com.openai.errors.OpenAIIoException("synthetic-private",timeout);
+        when(call.chatResponse()).thenThrow(new RuntimeException("wrapped",sdkTimeout));
+        var failure=assertInstanceOf(LlmProviderException.class,
+                assertFailure(ErrorCode.AI_CALL_FAILED,()->llm.generate("system","input")));
+        assertTrue(failure.retryable());
+        assertNull(failure.getCause());
+        for (Throwable cause : java.util.List.of(
+                new com.openai.errors.OpenAIIoException("synthetic-private",new java.io.InterruptedIOException("interrupted")),
+                new com.openai.errors.OpenAIIoException("synthetic-private",new java.io.InterruptedIOException("executor rejected")),
+                new com.openai.errors.OpenAIIoException("synthetic-private",new java.io.IOException("Canceled")),
+                new java.io.InterruptedIOException("timeout"),
+                new java.util.concurrent.CancellationException("synthetic-private"),
+                new InterruptedException("synthetic-private"))) {
+            doThrow(new RuntimeException("wrapped",cause)).when(call).chatResponse();
+            var cancelled=assertInstanceOf(LlmProviderException.class,
+                    assertFailure(ErrorCode.AI_CALL_FAILED,()->llm.generate("system","input")));
+            assertFalse(cancelled.retryable(),cause.getClass().getSimpleName());
+            assertNull(cancelled.getCause());
+        }
+        assertFalse(output.toString().contains("synthetic-private"));
+    }
+
+    @Test
+    @DisplayName("두 호환 공급자의 일시 오류와 영구·미확인 오류를 안전하게 구분한다")
+    void classifiesTransientOnly() {
+        for (int status : new int[]{408,429,500,502,503,504})
+            assertTrue(new LlmProviderException(status,false).retryable());
+        for (int status : new int[]{400,401,403,404,422,501})
+            assertFalse(new LlmProviderException(status,true).retryable());
+        assertFalse(new LlmProviderException(null,false).retryable());
+        assertTrue(new LlmProviderException(null,true).retryable());
+        var unavailable=mock(OpenAIServiceException.class);
+        when(unavailable.statusCode()).thenReturn(503);
+        when(call.chatResponse()).thenThrow(new RuntimeException("synthetic-private",unavailable));
+        var failure=assertInstanceOf(LlmProviderException.class,
+                assertFailure(ErrorCode.AI_CALL_FAILED,()->llm.generate("system","input")));
+        assertEquals(503,failure.httpStatus());
+        assertTrue(failure.retryable());
+        assertNull(failure.getCause());
     }
 
     private ChatResponse responseWith(String content) {

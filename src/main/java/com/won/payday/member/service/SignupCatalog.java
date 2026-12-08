@@ -28,11 +28,17 @@ public class SignupCatalog {
     private final boolean enabled;
     private final int maxAccounts;
     private final Map<LocalDate, Catalog> catalogs;
+    private final RollingSignupPack rolling;
+
+    record Selection(Catalog catalog, SignupSqlGuard.RollingMasters rollingMasters) {
+        @Override public String toString() { return "SignupSelection[REDACTED]"; }
+    }
 
     public record Catalog(String version, String date, String sourceAsOf, boolean approved,
                           List<String> master, Map<String, List<String>> plans) {
         public Catalog {
             if (version == null || !version.matches("[A-Za-z0-9._-]{1,160}")
+                    || (approved && version.startsWith("rolling-signup-review-"))
                     || date == null || sourceAsOf == null
                     || !LocalDate.parse(date).equals(OffsetDateTime.parse(sourceAsOf).atZoneSameInstant(KST).toLocalDate())
                     || master == null || master.isEmpty() || master.size() > 200
@@ -50,8 +56,8 @@ public class SignupCatalog {
 
     @org.springframework.beans.factory.annotation.Autowired
     public SignupCatalog(@Value("${app.signup.enabled:false}") boolean enabled,
-                         @Value("${app.signup.max-accounts:0}") int maxAccounts) {
-        this(enabled, maxAccounts, loadProduction());
+                         @Value("${app.signup.max-accounts:0}") int maxAccounts, RollingSignupPack rolling) {
+        this(enabled, maxAccounts, loadProduction(), rolling);
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Catalog catalog) {
@@ -59,7 +65,12 @@ public class SignupCatalog {
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Map<LocalDate, Catalog> catalogs) {
+        this(enabled, maxAccounts, catalogs, RollingSignupPack.disabled());
+    }
+
+    SignupCatalog(boolean enabled, int maxAccounts, Map<LocalDate, Catalog> catalogs, RollingSignupPack rolling) {
         this.enabled = enabled;
+        this.rolling = java.util.Objects.requireNonNull(rolling);
         this.maxAccounts = maxAccounts;
         this.catalogs = Map.copyOf(catalogs);
         this.catalogs.forEach((date, catalog) -> {
@@ -108,7 +119,8 @@ public class SignupCatalog {
     }
 
     void requirePrepared() {
-        if (!enabled || maxAccounts < 1 || catalogs.values().stream().noneMatch(Catalog::approved)) {
+        if (!enabled || maxAccounts < 1 || catalogs.isEmpty()
+                || (rolling.requested() ? !rolling.prepared() : catalogs.values().stream().noneMatch(Catalog::approved))) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
     }
@@ -120,6 +132,15 @@ public class SignupCatalog {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
         return catalog;
+    }
+
+    Selection requireSelection(OffsetDateTime now) {
+        requirePrepared();
+        if (now == null) throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        // 명시적으로 선택한 자료 계열만 사용한다. 고정 경로는 기본값으로 유지하며
+        // rolling 자료 누락/손상 시 다른 날짜나 고정 자료로 우회하지 않는다.
+        if (rolling.requested()) return rolling.require(now);
+        return new Selection(requireApproved(now), null);
     }
 
     int maxAccounts() { return maxAccounts; }

@@ -3,9 +3,9 @@
 우리은행 급여 거래를 기준으로 다음 급여일까지 생활비·필수 납부를 확보하고 대출 추가 상환 및 저축·투자 배분안을 제안하는 모의 금융 서비스입니다.
 
 - MVP는 이번 급여 중 고객 선택 원금만 배분합니다. 기존 잔액·미배분 월급·목적성 확보금·월급 외 유입은 배분 재원에서 제외합니다. 최근 3개 완료 급여 주기, 필수 생활비·약정 원리금·적금 자동납입·증권 정기이체를 먼저 확인합니다. 대출 미보유와 조회 실패를 구분합니다.
-- 최신 AI 목표는 공통 분석 및 세 친구의 독립 배분안 검산 후 첫 발표 3개, 고객 요청 조합별 의견(기본 7회, 최대 19회)입니다. 고정 9턴 방식은 현행 목표가 아니며, 12/04 확인 기준 develop 실행 코드에 남아 있는 전환 대상입니다. 실제 전환 여부는 작업 시점의 브랜치·관련 PR·테스트에서 확인하며, 전환이 확인되기 전에는 기존 제약이 제거됐다고 가정하지 않습니다. [AI 계약 및 구현 경계](docs/ai/personas-v5/README.md).
+- 최신 AI 목표는 공통 분석 및 세 친구의 독립 배분안 검산 후 첫 발표 3개, 고객 요청 조합별 의견(기본 7회, 최대 19회)입니다. 고정 9턴 방식은 이전 계약이며 현재 develop에 첫 발표 3개 후 요청형 의견 경로가 병합되었습니다. 기존 검산 기반 공개 문장과 #150 미병합 자연어 후보, 실제 모델·DEV 검증을 구분합니다. [AI 계약 및 구현 경계](docs/ai/personas-v5/README.md).
 - 금융 계산·검증은 Java 백엔드, AI는 검증된 사실에 기반한 전략 판단·설명 담당입니다. 실제 금융거래를 수행하지 않으며 고객 승인 후 실행도 모의입니다. 중간 분석·후보·질문·대화는 PostgreSQL analysis_session에 임시 저장하고 적용·취소·만료 시 삭제하며, 급여별 최종 적용안과 승인·실행 결과만 영구 보관합니다.
-- [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
+- [최종 제출본 정합화 및 잔여 검증](docs/FINAL_DELIVERY.md) · [개발 기준](docs/README.md) · [ERD 관리](docs/erd/README.md) · [DB 관리 규칙](docs/erd/DB_RULES.md) · [프롬프트 관리](src/main/resources/prompts/README.md)
 - [#13 DB 검증 및 기존 DEV 최초 적용](docs/erd/v2.1/DB_REVIEW_WORKFLOW.md): 참고 DDL과 실제 Hibernate 생성/보완·Seed 적재를 구분합니다. 실제 DEV는 승인된 대상·권한·복구 절차 확인 후에만 적용합니다.
 - 관련 레포: [frontend](https://github.com/won-payday/frontend) · [infra](https://github.com/won-payday/infra)
 - 팀 컨벤션: [GitHub](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md)
@@ -18,7 +18,7 @@
 
 ![우리WON 페이데이 소프트웨어 아키텍처](docs/architecture/payday_architecture_vector.svg)
 
-> 2026-12-02 MVP 목표 설계 기준입니다. 점선은 목표 설계 또는 개발 중인 구성 요소를 나타내며, 실제 구현 상태는 최신 develop을 참고합니다. 인프라 구성은 [infra 저장소](https://github.com/won-payday/infra)를 참고하세요.
+> 2026-12-02 MVP 목표 설계 그림입니다. 최신 인증/AI/DB 계약 및 실제 배포 상태는 [최종 산출물 정합화](docs/FINAL_DELIVERY.md)에서 별도로 확인합니다. 점선은 목표 설계 또는 개발 중인 구성 요소를 나타내며, 실제 구현 상태는 최신 develop을 참고합니다. 인프라 구성은 [infra 저장소](https://github.com/won-payday/infra)를 참고하세요.
 
 [SVG 원본](docs/architecture/payday_architecture_vector.svg) · [draw.io 편집용 원본](docs/architecture/payday_architecture_vector.drawio)
 
@@ -172,7 +172,7 @@ JWT 기능 개발에 대비해 개인 로컬 전용 임의 키를 설정합니�
 for /f %i in ('powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"') do @set "JWT_SECRET=%i"
 ```
 
-위 명령은 대화형 CMD용입니다(배치 파일에서는 %%i). 직접 개인 임의 문자열 32자 이상을 설정해도 됩니다. 현재 JWT 인증 필터는 별도 기능 작업 범위입니다.
+위 명령은 대화형 CMD용입니다(배치 파일에서는 %%i). 직접 개인 임의 문자열 32자 이상을 설정해도 됩니다. JWT 인증 필터 및 브라우저 쿠키 경로가 병합되어 있으며 실제 DEV 인증과 개인 테스트를 구분합니다.
 
 - set으로 설정한 변수는 현재 CMD와 자식 프로세스에만 적용되므로 새 CMD에서는 다시 설정합니다.
 - .env.example은 예시 파일입니다. Spring Boot가 .env 파일을 자동 로드하지 않습니다. IDE에서 실행한다면 Run Configuration의 Environment variables에 동일한 값을 설정합니다.

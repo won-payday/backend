@@ -6,17 +6,17 @@
 
 | 구분 | API | 프론트 작업 기준 |
 | --- | --- | --- |
-| 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
+| 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28, 41~43 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
 | 기관 서버 전용 | 12 | FE 직접 호출 금지 |
 | 분석·후보 | 14, 15, 16, 18 | 세션/시작/조회/후보의 실제 응답, 후보 검산과 첫 발표 완료 조건 및 모델 활성화 여부 확인 |
-| 질문 | 17 | #24 작업 브랜치: 검산된 추가 현금 확보액·공통 변동생활비·두지 추가 투자액·위비 상환일·두지 조건부 소비 절감 질문 부분 구현. 병합·실제 모델 활성화·DEV 검증 전 Mock 유지 |
+| 질문 | 17 | 병합된 질문 구현: 검산된 추가 현금 확보액·공통 변동생활비·두지 추가 투자액·위비 상환일·두지 조건부 소비 절감 질문 부분 구현. 최종 실제 모델·DEV 검증 전 Mock과 실제 결과 구분 |
 | 조회 | 24~27 | #97/#99 변경 이력 및 [조회 구현 경계](DASHBOARD_IMPLEMENTATION.md) 확인. 최초 홈·캘린더·이력·영구 상세와 적용/실행 이후 조회의 실제 범위를 구분 |
 | 선택형 의견·선택·수정·적용·승인·실행 | 19~23, 29~32 | 최신 Controller/DTO, 관련 PR 및 통합 테스트로 연동 가능 여부 확인. 미연동 부분만 Mock 유지 |
 | 폐기 | 06 | 호출 금지 |
 
 - OpenAPI의 `x-contract-status`와 API 카탈로그는 기록된 계약/구현 상태를 찾기 위한 출발점이다. 최신 코드·PR·실제 응답과 불일치하면 확인하여 공유하고 문서를 갱신한다.
-- `Run.opinions`은 #90 작업 브랜치에서 필수 배열이다. 미요청은 빈 배열. 실제 DEV 검증 전 구버전 응답 누락은 빈 배열로 안전하게 표시한다.
-- `Issue.shortfallKrw`는 검증된 필수액이 선택 원금을 초과할 때만 `BLOCKED / INSUFFICIENT_FUNDS`에 포함하도록 #24 작업 브랜치에서 연결한다. 미확인/조회 실패는 부족액으로 표시하지 않는다. PR 병합·CI·DEV 확인 전 FE가 실제 지원을 가정하거나 부족액을 임의 계산하지 않는다.
+- `Run.opinions`은 #90 병합 계약에서 필수 배열이다. 미요청은 빈 배열. 실제 DEV 검증 전 구버전 응답 누락은 빈 배열로 안전하게 표시한다.
+- `Issue.shortfallKrw`는 검증된 필수액이 선택 원금을 초과할 때만 `BLOCKED / INSUFFICIENT_FUNDS`에 포함하도록 #24 후속 병합 계약에서 연결한다. 미확인/조회 실패는 부족액으로 표시하지 않는다. 최종 CI·DEV 확인 전 FE가 실제 지원을 가정하거나 부족액을 임의 계산하지 않는다.
 - 자동 처리 예정분은 KEEP으로 별도 직접 실행하지 않는다. 직접 거래의 ESTIMATED/CONDITIONAL은 계획 검산이며 실행 가능 확정이 아니다.
 - 분석 `runId`와 최종 적용 후 `planId`를 구분한다. 이미 확정된 같은 급여 재분석/재적용 금지. 고객 요청 상대 의견만 생성하는 목표 계약과 실제 구현의 차이를 확인한다.
 - 합성 정상 성공 JSON은 UI 전용. P01~P05의 독립 회귀 및 최신 CI, 실제 DEV 배포 결과는 각각 확인한다.
@@ -27,8 +27,8 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 31개 기존 목표 API + #149 추가 API-33 제안(현재 develop 32개 operation; #154 후보 4개 추가(총 36개)). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (#154 후보 포함 75개 모델 항목) |
+| [OpenAPI](openapi.yaml) | 42개 operation / 114개 OpenAPI schema (#160 브라우저 보조 2개 및 #169 약관 3개 문서 ID 제안 포함). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (89개 선별 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -40,12 +40,12 @@
 
 ## 핵심 흐름
 
-1. ID·비밀번호 로그인 → 세 기관(BANK/CARD/SECURITIES) 유효 연결·조회 → 최초 설정 완료. 고객 목표 점수 설정은 제외.
+1. ID·비밀번호 로그인 → 신규 계약 ON이면 API-41 약관 원문 4종 → API-42 서비스 동의 → API-02 기관별 동의 → API-43 현재 효력 → 세 기관(BANK/CARD/SECURITIES) 유효 연결·조회 → 최초 설정 완료. OFF에서는 기존 demo-v1 유지. 고객 목표 점수 설정은 제외.
 2. 급여 및 원금 확인 → 임시 분석 세션 생성(API-14: POST /runs) 및 시작(API-15: POST /runs/{runId}/start). Session.runId만 사용하며 영구 계획은 생성하지 않는다.
 3. 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 의견 모델 ON 시 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음. (API-15~19, API-32).
-4. 최종 적용(API-30 제안)에서만 영구 계획/항목 저장 및 임시 세션 삭제. 이때 반환된 Plan.planId만 /plans 경로에 사용한다. REST에서는 DB PK를 숫자로 가정하지 않고 불투명 문자열로 처리한다.
+4. 최종 적용(API-30)에서만 영구 계획/항목 저장 및 임시 세션 삭제. 이때 반환된 Plan.planId만 /plans 경로에 사용한다. REST에서는 DB PK를 숫자로 가정하지 않고 불투명 문자열로 처리한다.
 5. 고객 승인(API-21) → 실행 전 확인(API-29) → 실행 접수(API-22) → 결과 조회(API-23). 적용·승인·실행 성공을 서로 구분한다.
-6. 적용 전 취소(API-31 제안)·만료 시 임시 세션 삭제. 급여별 최종 적용안과 승인·실행 증빙만 조회한다.
+6. 적용 전 취소(API-31)·만료 시 임시 세션 삭제. 급여별 최종 적용안과 승인·실행 증빙만 조회한다.
 
 ## API 목록
 
@@ -64,7 +64,7 @@
 | API-11 | F09 | POST | `/api/v1/onboarding/complete` | 최초 설정 완료 | 200 Entry | P0 |
 | API-12 | F10 | POST | `/api/v1/internal/payroll-events` | 모의 급여 입금 이벤트 수신 | 200 Matched | P0 |
 | API-13 | F10, F11 | GET | `/api/v1/salaries/{salaryId}` | 이번 급여 입금액·선택 가능액 조회 | 200 Salary | P0 |
-| API-14 | F11 | POST | `/api/v1/runs` | 급여별 임시 분석 세션 생성 | 201 Session (신규), 200 Session (재사용) | P0 |
+| API-14 | F11 | POST | `/api/v1/runs` | 급여별 임시 분석 세션 생성 (최소 원금 20만원) | 201 Session (신규), 200 Session (재사용) | P0 |
 | API-15 | F12, F13, F14, F15 | POST | `/api/v1/runs/{runId}/start` | 분석 시작 또는 실패·보류 후 재시도 | 202 Run | P0 |
 | API-16 | F12, F16, F17, F18 | GET | `/api/v1/runs/{runId}` | 분석·질문·회의 진행 조회 | 200 Run | P0 |
 | API-17 | F16, F17 | POST | `/api/v1/runs/{runId}/questions/{questionId}/answers` | 분석 질문 답변·건너뛰기 | 202 Run | P0 |
@@ -82,7 +82,7 @@
 | API-29 | F22 | POST | `/api/v1/plans/{planId}/items/{itemId}/execution-check` | 모의 실행 전 금액·견적·잔액 확인 | 200 ExecutionCheck | P0 |
 | API-30 | F20/F21 연계 (제안) | POST | `/api/v1/runs/{runId}/apply` | 검증된 배분안 최종 적용 (제안) | 200 Plan | P0 (경로 합의 전 제안) |
 | API-31 | F20/F21 연계 (제안) | DELETE | `/api/v1/runs/{runId}` | 미적용 세션 취소 (제안) | 200 CancelResult | P0 (경로 합의 전 제안) |
-| API-32 | F18 | POST | `/api/v1/runs/{runId}/opinions` | 요청 상대 의견 생성·재사용 | 202 Run / 200 Run | P0 (#90 작업 브랜치) |
+| API-32 | F18 | POST | `/api/v1/runs/{runId}/opinions` | 요청 상대 의견 생성·재사용 | 202 Run / 200 Run | P0 |
 
 API-12는 모의 기관 서버 전용이다. 프론트는 호출하지 않는다. API-20은 DECISIONS.md에 기록된 202 Run+API-16 폴링 방식을 사용한다. 실제 FE 연동 확인은 별도다. 세부 필드와 성공/실패 응답은 OpenAPI를 참고한다.
 
@@ -117,7 +117,7 @@ P01~P05 기존 금융 Seed 및 독립 기대값은 그대로 유지한다. 합�
 
 이번 급여 선택 원금만 배분. 생활비(미납 카드 청구 포함)·약정 원리금·적금 자동납입·증권 정기이체를 각각 한 번 먼저 배정. 기존 계좌 잔액·미배분 급여·월급 외 유입금은 배분 계산 제외. 자동처리 예정분 KEEP, 추가분만 직접 실행.
 
-- API-05: #123 작업 브랜치 `payrollRecommendation` 선택 필드(조회 전용), 마스킹 계좌번호 표시 보완. [프론트 연동 가이드](FRONTEND_GUIDE.md#step-3-자산-조회-및-최초-설정); 실제 병합·DEV 연동은 별도.
+- API-05: #123 후속 병합 `payrollRecommendation` 선택 필드(조회 전용), 마스킹 계좌번호 표시 보완. [프론트 연동 가이드](FRONTEND_GUIDE.md#step-3-자산-조회-및-최초-설정); 실제 병합·DEV 연동은 별도.
 - API-07: #93 코드 급여일 1~31·말일→직전 영업일, PREVIOUS_BUSINESS_DAY 명시 또는 생략(동일 저장), `notifications=false` 정상. 다른 값 400; DEV 미검증. [12/04 확정 계약 및 현재 연동 기준](DECISIONS.md#1204-확정-계약) 참조.
 - API-08/09: 기관 일정 4종 읽기 전용, 생활비 편집만 허용, 거래처 선택.
 - API-32 `POST /runs/{runId}/opinions`: Idempotency-Key, OpinionInput, 신규 202/재사용 200. API-16 `Run.opinions` 조회. 첫 발표 이후 바로 후보 선택 가능.
@@ -167,7 +167,7 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 
 - #152 팀 확정 신규 급여 잔여액 정책: API-13/14 공통 한도 및 미배분액 의미 변경, P01 310만원/205만원/105만원. 기존 320만원 실제 입금과 원본 Seed 보존. 구 임시 세션은 재분석 필요. 상세 [급여 정책/검증](SALARY_REMAINING_REVIEW.md), [FE 가이드](FRONTEND_GUIDE.md). 실제 DEV/GPT·최신 CI 검증 대기.
 
-- #140: [PWA 급여 입금 알림 계약 및 운영 검증](PUSH_IMPLEMENTATION.md) — FE #82 기준 API-34~37 제안. 기존 API-12 및 자동 급여 배너와 분리. 기본 OFF, 실제 통합 전 머지 금지.
+- #140: [PWA 급여 입금 알림 계약 및 운영 검증](PUSH_IMPLEMENTATION.md) — FE #82 기준 API-34~37 제안. 기존 API-12 및 자동 급여 배너와 분리. BE 병합, 기본 OFF 및 실기기/운영 승인 별도.
 
 ### #155 API-38 추가
 
@@ -184,6 +184,31 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 - 프론트는 기존 급여 ID가 확정된 경우에만 조회하고 일반 상세 query와 별도 key 사용. React Query 동시 요청 중복 제거, 자동 폴링 금지, 화면 진입/기관 동기화/급여·지출·설정·실행 변경 시 무효화 및 재조회. 권장 결과를 장기 저장하지 않고 실제 배분 전 기존 한도 검증 유지. 서버 공유 캐시는 설정/지출 갱신 시 오권장 위험을 피하기 위해 사용하지 않는다.
 - 금융 자료 기준은 검증된 sourceAsOf(시연 날짜 포함). 다음 보정 급여일은 제외. 기존 분석과 동일한 계좌별 보수적 계산을 적용하며 미확인 기타 잔액·장래 유입은 차감 근거로 인정하지 않는다. 확인된 기납부/미납 및 정기이체는 기존 검산 경로 재사용. 절감 가정/AI 선택지는 적용하지 않는다.
 - P01 기존 촬영 동작과 별도 합성 잔여 급여 검산. DB·인프라 변경 없음. 실제 DEV 연동과 팀 기준 합의는 별도.
+
+## #64 제출본 보완 — 병합된 추가 경로
+
+| API | Method / 경로 | 상태 |
+|---|---|---|
+| API-33 | POST `/api/v1/auth/signup` | 합성 금융 체험 회원가입; 실제 DEV 검증 별도 |
+| API-34 | GET `/api/v1/push/config` | VAPID 공개키 및 활성 상태 조회; 실제 DEV 검증 별도 |
+| API-35 | PUT `/api/v1/push/subscriptions` | 기기 구독 등록·갱신; 실제 DEV 검증 별도 |
+| API-36 | DELETE `/api/v1/push/subscriptions/{deviceId}` | 기기 시스템 푸시 구독 해제; 실제 DEV 검증 별도 |
+| API-37 | POST `/api/v1/notifications/heartbeat` | 기기 활성·알림 확인 및 신규 알림 조회; 실제 DEV 검증 별도 |
+| API-38 | GET `/api/v1/settings/payroll` | 저장된 급여 설정 조회; 실제 DEV 검증 별도 |
+| API-39 (번호 제안) | GET `/api/v1/auth/session` | 현재 고객 인증 확인; 실제 DEV 검증 별도 |
+| API-40 (번호 제안) | POST `/api/v1/auth/logout` | 브라우저 세션 쿠키 삭제; 실제 DEV 검증 별도 |
+
+[브라우저 인증](BROWSER_SESSION.md) 기준 Cookie/Bearer 계약. API-13 권장 조회는 기존 급여 전용 opt-in, 잠정 20만원, API-38은 저장값 조회. #150 미병합 계약 제외. 실제 Springdoc 출력과 최종 DEV 응답 별도 확인.
+
+### #139 서비스 및 기관 약관 계약 (새 계약 활성화 전 검토)
+
+| API 번호(제안) | 경로 | 설명 |
+| --- | --- | --- |
+| API-41 | GET `/api/v1/consents/documents` | 문서 4개 원문·버전·해시·필수 범위·효력 |
+| API-42 | POST `/api/v1/consents/service-terms` | 서비스 약관 동의/철회 접수, 멱등 키 |
+| API-43 | GET `/api/v1/consents/status` | 인증 고객의 현재 동의 효력 및 증빙 |
+
+API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `demo-v1`/기존 FE 계약은 OFF에서 유지한다. 기존 API-03은 기관 consentIds 3개만 받으며 서비스 약관 권한은 서버에서 검증한다. 문서 번호는 제안, [상세 계약](TERMS_CONTRACT.md) 참조. API-02/42의 현재 문서 version/hash 불일치는 409 TERMS_DOCUMENT_CHANGED(400 요청 형식, 422 scope와 구분). 고객 인증 후 원문 열람·동의 확정. #169 병합, PR head df79e91 격리 PostgreSQL 7/7 및 기존 44/44 통과. 실제 DEV 활성화/연동 검증 별도. 카탈로그 exampleCount는 OpenAPI 전체의 단일 example 및 이름 있는 examples 항목의 출현 횟수(공통/중복 포함), fixtureCount는 examples 디렉터리의 JSON 파일 수.
 
 
 ## #136 실제 AI 공개 발언 (Draft)

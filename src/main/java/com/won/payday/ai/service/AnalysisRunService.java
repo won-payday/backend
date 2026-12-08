@@ -82,6 +82,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
                         }));
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
+        } catch (LeaseLost obsolete) {
+            // 큐 대기/재시도 중 이전 작업권은 공급자 전송 및 결과 저장 금지.
         } catch (RuntimeException rejected) {
             // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
             store.failOpinion(lease,WORK_FAILED);

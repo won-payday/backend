@@ -5,6 +5,9 @@ import com.won.payday.member.dto.LoginData;
 import com.won.payday.member.dto.SignupInput;
 import com.won.payday.member.service.SignupService;
 import io.swagger.v3.oas.annotations.Operation;
+import com.won.payday.global.security.BrowserSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +23,9 @@ public class SignupController {
 
     @Operation(summary = "합성 금융 체험 회원가입 (승인된 시연 환경 전용)")
     @PostMapping("/signup")
-    public ApiResponse<LoginData> signup(@Valid @RequestBody SignupInput input) {
-        return ApiResponse.ok(signup.signup(input));
+    public ApiResponse<LoginData> signup(@Valid @RequestBody SignupInput input,
+            HttpServletRequest request, HttpServletResponse response) {
+        BrowserSession.requireIntentIfRequested(request);
+        return ApiResponse.ok(BrowserSession.login(signup.signup(input), request, response));
     }
 }

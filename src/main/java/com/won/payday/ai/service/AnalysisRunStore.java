@@ -121,8 +121,8 @@ public class AnalysisRunStore {
         } else {
             state = currentState(owner, session, now);
             var receipt = checkedReceipt(state.createReceipts().get(key), fingerprint, session.getDataVersion());
-            // 구 원금 정책의 작업/후보는 재사용하지 않는다. 같은 금액이어도 새 분석이 필요하다.
-            boolean oldPolicy = state.input() == null || !state.input().currentPolicy();
+            // 구 원금 정책 또는 하한 미달 작업은 재사용하지 않는다. 유효 원금과 새 키로 재분석한다.
+            boolean oldPolicy = !currentPrincipalPolicy(session);
             if (receipt != null && !state.setupInvalidated() && input.equals(state.input()))
                 return new Created(session(session, state), false);
             if (activeWork(session, now) && !oldPolicy) throw error(ErrorCode.RUN_ALREADY_RUNNING);
@@ -855,7 +855,8 @@ public class AnalysisRunStore {
 
     private AnalysisRunState currentState(long owner, AnalysisSession session, OffsetDateTime time) {
         var state = read(session);
-        if (state.input() == null || !state.input().currentPolicy()) return state.invalidated();
+        if (state.input() == null || !state.input().currentPolicy()
+                || !SalaryPrincipalService.hasMinimumPrincipal(session.getPrincipalAmount())) return state.invalidated();
         if (!freshQuotes(session, state.aliases(), time)) return state.invalidated();
         // 이전 고정 9턴 세션은 새 계약의 READY 또는 부분 발표로 재사용하지 않는다.
         if (state.meeting()!=null && (state.meeting().history().size()>AnalysisWorkflow.OPENING_COUNT
@@ -998,7 +999,8 @@ public class AnalysisRunStore {
 
     private static boolean currentPrincipalPolicy(AnalysisSession session) {
         var input = read(session).input();
-        return input != null && input.currentPolicy();
+        return input != null && input.currentPolicy()
+                && SalaryPrincipalService.hasMinimumPrincipal(session.getPrincipalAmount());
     }
 
     private static void clearLease(AnalysisSession session) {
@@ -1027,7 +1029,11 @@ public class AnalysisRunStore {
     private Run run(AnalysisSession entity, AnalysisRunState state) {
         if (state.aliases() != null && !freshQuotes(entity, state.aliases(), now())) state = state.invalidated();
         UUID id = entity.getId();
-        Issue issue = state.setupInvalidated() ? SETUP_CHANGED : state.issue();
+        Issue issue = state.setupInvalidated()
+                ? (!SalaryPrincipalService.hasMinimumPrincipal(entity.getPrincipalAmount())
+                    ? new Issue(ErrorCode.BELOW_MIN_PRINCIPAL.getCode(), ErrorCode.BELOW_MIN_PRINCIPAL.getMessage(), false)
+                    : SETUP_CHANGED)
+                : state.issue();
         String runState = state.setupInvalidated() ? "NEEDS_REANALYSIS" : entity.getStatus().name();
         if (state.snapshotId() == null) throw unavailable();
         var progress = state.published();

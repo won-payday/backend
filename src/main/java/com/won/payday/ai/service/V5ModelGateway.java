@@ -2,6 +2,7 @@ package com.won.payday.ai.service;
 
 import com.won.payday.ai.client.LlmClient;
 import com.won.payday.ai.client.LlmResult;
+import com.won.payday.ai.client.LlmProviderException;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.prompt.V5PromptRegistry;
@@ -17,6 +18,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 모델 호출의 내부 경계이며 컨트롤러나 실행·승인 서비스가 아니다.
@@ -52,10 +56,15 @@ public class V5ModelGateway {
     static final String PLAN_CORRECTION = """
 
             [SERVER PREPARE 교정]
-            직전 PLAN은 서버의 옵션 또는 원금 검증을 통과하지 못했다.
+            직전 PREPARE 응답(PLAN 또는 QUESTION)은 서버 의미 검증을 통과하지 못했다.
             현재 요청의 허용 options에서 항목마다 정확히 하나의 옵션을 식별하라.
             category, account_ref, min/max/step, execution_day와 해당 옵션의 고유 evidence_ids를 다시 대조하라.
             필수 배정, 고객 답변, 선택 원금 전액을 유지하고 중복·상호 배타 옵션은 제외하라.
+            QUESTION은 이미 답한 주제를 반복하지 말고, 서로 다른 두 선택 모두 현재 서버의 검산 옵션으로
+            필수 배정 및 원금 전액을 충족하며 실제 전략 차이가 있는 경우에만 제안하라.
+            추가 상환일 질문은 동일 대출·동일 추가 상환 원금의 당일/후일 검산 옵션 및 같은 기간의
+            비용 비교 근거가 있어야 한다. 견적 또는 대출이 존재한다는 사실만으로 질문하지 마라.
+            유효 질문이 없고 계획이 가능하면 현재 검산 옵션으로 PLAN을 반환하라.
             기존 CALC/QUESTION/BLOCKED 계약과 모든 금융 제약은 그대로 적용한다.
             """;
 
@@ -63,7 +72,9 @@ public class V5ModelGateway {
     private final V5JsonSchemaValidator schema;
     private final V5WireGuard guard;
     private final LlmClient client;
-
+    // 한 WAS는 한 공급자만 선택한다. 초기 분석/의견/비교를 포함한 모든 Gateway 전송에 공유한다.
+    private final Semaphore providerSlots = new Semaphore(2,true);
+    private static final long QUEUE_WAIT_SECONDS=65L;
 
     /**
      * 형식 검증을 거친 제안이며 승인안이나 공개 가능한 발언이 아니다.
@@ -146,31 +157,46 @@ public class V5ModelGateway {
         Rejection previousRejection = null;
         AnalysisPublicTextReview.Reason previousReviewReason = null;
 
-        // 응답 형식 오류나 공급자 호출 실패만 한 번 재시도한다.
-        // 요청 자체 오류, 비활성 상태, BLOCKED 응답은 재시도하지 않는다.
-        // SDK 자체 재시도는 별도 설정이다.
+        // 기존 wire 단계 총 전송 상한(2회)을 유지한다. SDK 재시도는 0이다.
+        // 알려진 일시 공급자 장애만 지연 재전송하고 형식 오류는 기존 고정 교정 정책을 사용한다.
         for (int attempt = 0; attempt < 2; attempt++) {
-            // 공급자 재전송 직전에도 작업권과 활성화 잠금을 확인한다.
-            // 검사 실패는 모델 오류/응답 교정으로 처리하지 않는다.
-            checkLease.run();
-            if (attempt > 0) registry.requireActivationAllowed();
-            LlmResult result;
+            LlmResult result=null;
+            BusinessException providerFailure=null;
+            acquireProviderSlot();
             try {
-                // 두 번째 호출만 서버 고정 교정 안내를 추가하고 요청 envelope/ID는 그대로 사용한다.
+                // 큐/재시도 대기 중 만료되거나 승인 취소된 요청을 공급자로 보내지 않는다.
+                // 검사 실패는 공급자 오류로 분류하지 않는다.
+                checkLease.run();
+                registry.requireActivationAllowed();
                 String prompt = previousRejection == null ? systemPrompt : systemPrompt+previousRejection.retryHint();
                 if(previousRejection==Rejection.PUBLIC_TEXT_REVIEW && previousReviewReason!=null)
                     prompt += "\n[SERVER REVIEW CORRECTION] "+previousReviewReason.correction();
-                result = client.generate(prompt, userJson);
-            } catch (BusinessException e) {
-                var code = e.getErrorCode();
+                try {
+                    result = client.generate(prompt, userJson);
+                } catch (BusinessException e) {
+                    providerFailure=e;
+                }
+            } finally {
+                providerSlots.release();
+            }
+            if (providerFailure!=null) {
+                var code=providerFailure.getErrorCode();
                 if (code == ErrorCode.INVALID_INPUT) {
-                    // 공급자에 전달할 내부 입력 자체가 잘못된 경우 재시도하지 않는다.
                     throw new IllegalStateException("AI 호출 입력 검증 실패");
                 }
-                if (code != ErrorCode.AI_CALL_FAILED && code != ErrorCode.AI_EMPTY_RESPONSE) throw e;
-                log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={}",role,stage,code,attempt+1);
+                if (code != ErrorCode.AI_CALL_FAILED && code != ErrorCode.AI_EMPTY_RESPONSE) throw providerFailure;
+                if (providerFailure instanceof LlmProviderException failure) {
+                    log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={} httpStatus={} retryable={}",
+                            role,stage,code,attempt+1,failure.httpStatus(),failure.retryable());
+                    if (attempt==1 || !failure.retryable()) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                    // 슬롯을 놓은 뒤 기다린다. 다른 역할은 진행하고 동시 재시도 집중을 완화한다.
+                    pauseTransientRetry();
+                } else {
+                    log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={}",role,stage,code,attempt+1);
+                    // 빈 응답 교정 및 이전 LlmClient 구현의 일반 오류 계약은 기존 2회 상한 내 유지.
+                    if (attempt==1) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                }
                 previousRejection = code == ErrorCode.AI_EMPTY_RESPONSE ? Rejection.EMPTY_OUTPUT : null;
-                if (attempt == 1) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
                 continue;
             }
             Rejection rejection = Rejection.INCOMPLETE_FINISH;
@@ -256,6 +282,27 @@ public class V5ModelGateway {
             }
         }
         throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+    }
+
+    private void acquireProviderSlot() {
+        try {
+            if (!providerSlots.tryAcquire(QUEUE_WAIT_SECONDS,TimeUnit.SECONDS)) {
+                log.warn("AI_PROVIDER_QUEUE_TIMEOUT");
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+            }
+        } catch (InterruptedException cancelled) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+        }
+    }
+
+    private static void pauseTransientRetry() {
+        try {
+            Thread.sleep(2_000L+ThreadLocalRandom.current().nextLong(0L,501L));
+        } catch (InterruptedException cancelled) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+        }
     }
 
     private static Set<String> ids(List<?> rows, String key) {

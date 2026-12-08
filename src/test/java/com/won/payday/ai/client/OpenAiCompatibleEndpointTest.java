@@ -34,6 +34,39 @@ class OpenAiCompatibleEndpointTest {
         verifyNoRetry(LlmProvider.GEMINI, "/v1beta/openai/", "gemini-test");
     }
 
+    @Test
+    @DisplayName("실제 호환 SDK timeout은 일시 실패이며 SDK 자체 전송은 한 번")
+    void sdkTimeoutIsClassifiedWithoutHiddenRetry() throws Exception {
+        for (var provider : LlmProvider.values()) {
+            var attempts=new java.util.concurrent.atomic.AtomicInteger();
+            var release=new java.util.concurrent.CountDownLatch(1);
+            var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+            server.createContext("/",exchange->{
+                try(exchange) {
+                    attempts.incrementAndGet();
+                    exchange.getRequestBody().readAllBytes();
+                    try { release.await(10,java.util.concurrent.TimeUnit.SECONDS); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                }
+            });
+            server.start();
+            try {
+                String name=provider==LlmProvider.OPENAI?"gpt-test":"gemini-test";
+                var model=OpenAiChatModel.builder().options(provider.optionsBuilder(name,"synthetic-loopback-only")
+                        .baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+"/v1")
+                        .timeout(Duration.ofSeconds(2)).build()).build();
+                var adapter=new OpenAiLlmClient(ChatClient.builder(model),model);
+                var error=assertThrows(LlmProviderException.class,()->adapter.generate("Return JSON","{}"));
+                assertNull(error.httpStatus());
+                assertTrue(error.retryable());
+                assertEquals(1,attempts.get());
+            } finally {
+                release.countDown();
+                server.stop(0);
+            }
+        }
+    }
+
     private void verifyNoRetry(LlmProvider provider, String path, String modelName) throws Exception {
         var attempts = new java.util.concurrent.atomic.AtomicInteger();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);

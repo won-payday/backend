@@ -83,6 +83,11 @@ abstract class MockitoAgentArgumentProvider implements CommandLineArgumentProvid
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 격리 PostgreSQL의 20명 금융 검산과 실제 모의 실행 테스트 전용 JVM.
+    // 일반 테스트/bootRun/DEV WAS의 메모리 설정에는 영향을 주지 않는다.
+    if (System.getenv('PAYDAY_ROLLING_FINANCE_TEST') == 'true') {
+        maxHeapSize = '1536m'
+    }
     def agent = objects.newInstance(MockitoAgentArgumentProvider)
     agent.agentClasspath.from(configurations.mockitoAgent)
     jvmArgumentProviders.add(agent)

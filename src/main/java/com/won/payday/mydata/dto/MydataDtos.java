@@ -2,11 +2,13 @@ package com.won.payday.mydata.dto;
 
 import com.won.payday.global.validation.RequestFields;
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -25,20 +27,33 @@ public final class MydataDtos {
 
     public record Grant(@NotNull Institution institution,
                         @NotNull @Size(min=1, max=16) List<@NotBlank @Size(max=64) String> scopes,
-                        @NotNull Boolean accepted, @NotBlank @Size(max=128) String termsVersion) {
+                        @NotNull Boolean accepted, @NotBlank @Size(max=128) String termsVersion,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp="[0-9a-f]{64}") String documentHash) {
+        public Grant(Institution institution,List<String> scopes,Boolean accepted,String termsVersion) {
+            this(institution,scopes,accepted,termsVersion,null);
+        }
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static Grant fromJson(Map<String, Object> values) {
-            if (!RequestFields.exactly(values, Set.of("institution","scopes","accepted","termsVersion"))
+            if (!RequestFields.allowed(values, Set.of("institution","scopes","accepted","termsVersion"),
+                    Set.of("institution","scopes","accepted","termsVersion","documentHash"))
+                    || (values.containsKey("documentHash") && !(values.get("documentHash") instanceof String))
                     || !(values.get("institution") instanceof String name)
                     || !(values.get("accepted") instanceof Boolean accepted)
                     || !(values.get("termsVersion") instanceof String terms)) throw bad();
-            try { return new Grant(Institution.valueOf(name), strings(values.get("scopes")), accepted, terms); }
+            try { return new Grant(Institution.valueOf(name), strings(values.get("scopes")), accepted, terms,
+                    (String) values.get("documentHash")); }
             catch (IllegalArgumentException invalid) { throw bad(); }
         }
     }
 
     public record GrantResult(String consentId, Institution institution, boolean active,
-                              List<String> scopes, String termsVersion, String expiresAt) {}
+                              List<String> scopes, String termsVersion, String expiresAt,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) String documentHash) {
+        public GrantResult(String consentId,Institution institution,boolean active,List<String> scopes,
+                           String termsVersion,String expiresAt) {
+            this(consentId,institution,active,scopes,termsVersion,expiresAt,null);
+        }
+    }
 
     public record SyncInput(@NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=128) String> consentIds,
                             @Size(min=1,max=128) String retryOfSyncId,
