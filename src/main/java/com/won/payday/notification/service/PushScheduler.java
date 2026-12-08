@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** 기존 금융 실행 복구 스케줄러와 별도 스레드. 외부 통신은 DB 트랜잭션 밖에서만. */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="app.admin.reset-maintenance",havingValue="false",matchIfMissing=true)
 public final class PushScheduler {
     private static final Logger LOG = LoggerFactory.getLogger(PushScheduler.class);
     private final PushService service;

@@ -21,6 +21,8 @@ public class SignupProvisioner {
     private final JdbcTemplate jdbc;
     private final MockSourceReplay replay;
     private final MockMydataPolicy policy;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
 
     record Created(long owner, String name) {}
 
@@ -112,6 +114,7 @@ public class SignupProvisioner {
         }
         if (rolling != null && !LocalDate.parse(catalog.date())
                 .equals(databaseNow().atZoneSameInstant(SignupCatalog.KST).toLocalDate())) throw unavailable();
+        if(resetRegistry!=null)resetRegistry.captureNew(owner,LocalDate.parse(catalog.date()),catalog.version());
         return new Created(owner, input.name().strip());
     }
 
