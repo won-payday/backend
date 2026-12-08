@@ -12,13 +12,15 @@ import org.springframework.stereotype.Service;
 public class SignupAvailability {
     private final SignupCatalog catalog;
     private final SignupAdmission admission;
+    private final SignupProvisioner provisioner;
     private final PaydayUserRepository users;
 
     public boolean available(String loginId) {
         if (loginId == null || !loginId.matches("[A-Z0-9]{1,10}"))
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         catalog.requirePrepared();
-        try (var permit = admission.acquire()) {
+        try (var permit = admission.acquireAvailability()) {
+            catalog.requireSelection(provisioner.databaseNow());
             if (loginId.matches("PAYDAY[0-9]*|P0[1-5]")) return false;
             return users.findByLoginId(loginId).isEmpty();
         } catch (DataAccessException unavailable) {
