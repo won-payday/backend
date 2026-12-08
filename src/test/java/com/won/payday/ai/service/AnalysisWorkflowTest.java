@@ -1322,6 +1322,58 @@ class AnalysisWorkflowTest {
         assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
     }
 
+    @Test
+    @DisplayName("고객 수정 생활비는 하한 이상만 허용하고 원안과 필수 옵션을 유지한다")
+    void revisionAllowsLivingIncreaseOnlyAboveVerifiedFloor() throws Exception {
+        var fixture = LiveAiComparisonFixture.create(schema, guard);
+        var original = fixture.revision();
+        var lines = original.originalLines();
+        String living = (String) lines.getFirst().get("lineId");
+        String cash = (String) lines.get(1).get("lineId");
+        // 독립 합성 원안 500 + 200 + 300 = 1000. 100원을 여유금에서 생활비로 이동.
+        for (long value : List.of(500L, 600L, 700L)) {
+            var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                    new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,value,null),
+                    new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,700L-value,null)));
+            var work = new AnalysisRunStore.RevisionWork(original.work(),3,original.candidateId(),input,
+                    original.originalChecked(),lines);
+            var result = workflow.revise(fixture.input(),work,() -> false,
+                    ignored -> { throw new AssertionError("외부 모델 호출 금지"); });
+            assertTrue(result.impact().executable());
+            assertNotNull(result.impact().previewId());
+            assertEquals(lines,result.impact().original());
+            assertEquals(value,AnalysisCandidateVerifier.amount(result.impact().edited().getFirst().get("amountKrw")));
+            assertEquals(1000L,result.impact().edited().stream()
+                    .mapToLong(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).sum());
+            assertEquals("KEEP",result.impact().edited().getFirst().get("timing"));
+            assertNull(result.impact().edited().getFirst().get("executionDate"));
+            assertEquals(500L,AnalysisCandidateVerifier.amount(lines.getFirst().get("amountKrw")));
+            assertEquals(500L,fixture.input().rules().getFirst().limits().maxKrw());
+            // 동일 요청으로 다시 검산해도 공개 수정안이 일치해야 API-30 적용이 가능하다.
+            var recheck = workflow.revise(fixture.input(),work,() -> false,
+                    ignored -> { throw new AssertionError("외부 모델 호출 금지"); });
+            assertEquals(result.impact().edited(),recheck.impact().edited());
+        }
+        var invalidEdits = List.of(
+                List.of(new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,499L,null),
+                        new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,201L,null)),
+                List.of(new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,600L,null)),
+                List.of(new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,600L,fixture.day()),
+                        new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,100L,null)));
+        for (var edits : invalidEdits) {
+            var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,edits);
+            var work = new AnalysisRunStore.RevisionWork(original.work(),3,original.candidateId(),input,
+                    original.originalChecked(),lines);
+            var blocked = workflow.revise(fixture.input(),work,
+                    () -> { throw new AssertionError("미검증 수정안은 모델에 전달하지 않는다"); },
+                    ignored -> { throw new AssertionError("외부 모델 호출 금지"); });
+            assertFalse(blocked.impact().executable());
+            assertNull(blocked.impact().previewId());
+            assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
+            assertEquals(lines,blocked.impact().original());
+        }
+    }
+
     private static void assertValidFallback(com.won.payday.ai.dto.AnalysisRunDtos.Impact expected,
                                             AnalysisRevisionWorkflow.Result fallback, String notice) {
         var actual = fallback.impact();
