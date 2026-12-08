@@ -128,9 +128,14 @@ class DemoInviteCliPostgresIntegrationTest {
         DemoInviteCli.run(env, clock);
         assertFalse(ledger.sessionActive(owner, renewed));
         action(env, path, event, "ISSUE");
-        target(env, url, owner, "D194TESTA1", "QR", outputDir.resolve("closed.txt"));
+        Path closedOutput = outputDir.resolve("closed.txt");
+        target(env, url, owner, "D194TESTA1", "QR", closedOutput);
         assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,
                 assertThrows(BusinessException.class, () -> DemoInviteCli.run(env, clock)).getErrorCode());
+        // 실패 후 원문 출력 유실/부분 쓰기와 구분할 수 없으므로 기존 출력 경로를 자동 재사용하지 않는다.
+        assertTrue(Files.isRegularFile(closedOutput));
+        assertEquals(0L, Files.size(closedOutput));
+        assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> DemoInviteCli.run(env, clock));
         assertEquals(before, jdbc.queryForObject("SELECT count(*) FROM public.users", Long.class));
         assertEquals(connections, jdbc.queryForObject("SELECT count(*) FROM public.finance_connection", Long.class));
     }

@@ -10,6 +10,7 @@ import com.won.payday.member.repository.PaydayUserRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 /** 기존 계정/JWT만 사용한다. 신규 가입·동의·금융 쓰기 없음. 설정 누락 시 기존 로그인은 유지한다. */
 @Service
+@Slf4j
 public class DemoInviteService {
     private final DemoInviteConfig config;
     private final DemoInviteLedger ledger;
@@ -54,9 +56,21 @@ public class DemoInviteService {
     private static DemoInviteConfig configured(boolean enabled, boolean approved, String path, String event,
             String key, String jwtKey, String origin, String start, String end, int global, int peer,
             int owner, String allowedOwners) {
-        if (!enabled || !approved || key.equals(jwtKey)) return null;
+        if (!enabled) return null;
+        if (!approved) {
+            log.warn("DEMO_INVITE_APPROVAL_REQUIRED_DISABLED");
+            return null;
+        }
+        if (java.util.Objects.equals(key, jwtKey)) {
+            log.warn("DEMO_INVITE_CONFIG_INVALID_DISABLED");
+            return null;
+        }
         try { return DemoInviteConfig.parse(path, event, key, origin, start, end, global, peer, owner, allowedOwners); }
-        catch (RuntimeException invalid) { return null; }
+        catch (RuntimeException invalid) {
+            // 일반 로그인/회원가입 기동은 유지. 값·경로·예외 메시지/stack trace는 기록하지 않는다.
+            log.warn("DEMO_INVITE_CONFIG_INVALID_DISABLED");
+            return null;
+        }
     }
 
     public void requireOrigin(List<String> origin) {

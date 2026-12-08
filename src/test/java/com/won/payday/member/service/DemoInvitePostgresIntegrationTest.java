@@ -97,6 +97,7 @@ class DemoInvitePostgresIntegrationTest {
     static void cleanSyntheticLedger() throws Exception {
         if (config != null) {
             Files.deleteIfExists(config.path());
+            Files.deleteIfExists(DemoInviteLedger.lockPath(config.path()));
             Files.deleteIfExists(config.path().getParent());
         }
     }

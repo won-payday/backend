@@ -146,7 +146,7 @@ class DemoInviteLedgerTest {
         byte[] before = Files.readAllBytes(config.path());
 
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Process peer = startPeer(config.path());
+            Process peer = startPeer(DemoInviteLedger.lockPath(config.path()));
             try {
                 assertEquals("LOCKED", pool.submit(() -> peer.inputReader().readLine()).get(10, TimeUnit.SECONDS));
                 code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> ledger.exchange(Kind.QR, qr, PEER, this::login));
@@ -177,5 +177,71 @@ class DemoInviteLedgerTest {
                 .getLocation().toURI()).toString();
         return new ProcessBuilder(java, "-cp", classes, DemoInviteLockPeer.class.getName(), path.toString())
                 .redirectErrorStream(true).start();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("스냅샷 교체 직전 실패는 이전 정상 장부와 기존 세션을 보존한다")
+    void failedPublishBeforeMovePreservesAcknowledgedState() throws Exception {
+        var config = config(100, 100, 20);
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var ledger = new DemoInviteLedger(config, clock);
+        ledger.initialize();
+        var issued = ledger.issue(1, Set.of(Kind.QR, Kind.PC_CODE), 120, LOGIN, HASH);
+        String qr = issued.get(0).credential(), pc = issued.get(1).credential();
+        UUID mobile = session(ledger.exchange(Kind.QR, qr, PEER, this::login));
+        Path lockFile = DemoInviteLedger.lockPath(config.path());
+        Object lockIdentity = Files.readAttributes(lockFile, java.nio.file.attribute.BasicFileAttributes.class).fileKey();
+        byte[] before = Files.readAllBytes(config.path());
+        var failing = new DemoInviteLedger(config, clock, phase -> {
+            if (phase == DemoInviteLedger.WritePhase.BEFORE_MOVE) throw new java.io.IOException("synthetic failure");
+        });
+        code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> failing.revoke(1, Set.of(Kind.QR)));
+        assertTrue(java.security.MessageDigest.isEqual(before, Files.readAllBytes(config.path())));
+        var restarted = new DemoInviteLedger(config, clock);
+        assertTrue(restarted.sessionActive(1, mobile));
+        code(ErrorCode.DEMO_INVITE_INVALID, () -> restarted.exchange(Kind.QR, qr, PEER, this::login));
+        assertTrue(restarted.sessionActive(1, session(restarted.exchange(Kind.PC_CODE, pc, PEER, this::login))));
+        assertNotNull(lockIdentity);
+        assertEquals(lockIdentity, Files.readAttributes(lockFile, java.nio.file.attribute.BasicFileAttributes.class).fileKey());
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(config.path()));
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(lockFile));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("소비 스냅샷 교체 뒤 디렉터리 동기화 실패는 로그인 반환을 금지한다")
+    void unknownPublishDoesNotReturnLoginOrReenableUsedCredential() throws Exception {
+        var config = config(100, 100, 20);
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var ledger = new DemoInviteLedger(config, clock);
+        ledger.initialize();
+        String qr = ledger.issue(1, Set.of(Kind.QR), 120, LOGIN, HASH).getFirst().credential();
+        var publications = new java.util.concurrent.atomic.AtomicInteger();
+        var failing = new DemoInviteLedger(config, clock, phase -> {
+            if (phase == DemoInviteLedger.WritePhase.AFTER_MOVE && publications.incrementAndGet() == 2)
+                throw new java.io.IOException("synthetic directory sync failure");
+        });
+        code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> failing.exchange(Kind.QR, qr, PEER, this::login));
+        assertEquals(2, publications.get());
+        // 프로세스 재생성 시 현재 보이는 완전한 snapshot을 디렉터리 fsync 후 검증.
+        // 실제 전원 장애에서 어느 미확정 상태가 남을지는 이 테스트가 보증하지 않는다.
+        var restarted = new DemoInviteLedger(config, clock);
+        code(ErrorCode.DEMO_INVITE_INVALID, () -> restarted.exchange(Kind.QR, qr, PEER, this::login));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("잠금 파일 손상·소실 및 구형 단일 파일 장부의 자동 승계를 차단한다")
+    void missingOrInvalidLockFailsClosedWithoutInitializing() throws Exception {
+        var config = config(100, 100, 20);
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var ledger = new DemoInviteLedger(config, clock);
+        ledger.initialize();
+        String qr = ledger.issue(1, Set.of(Kind.QR), 120, LOGIN, HASH).getFirst().credential();
+        Path lockFile = DemoInviteLedger.lockPath(config.path());
+        Files.writeString(lockFile, "corrupt");
+        code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> ledger.exchange(Kind.QR, qr, PEER, this::login));
+        Files.delete(lockFile); // 격리 합성 파일만 삭제하여 소실을 재현한다.
+        code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> ledger.exchange(Kind.QR, qr, PEER, this::login));
+        code(ErrorCode.TEMPORARILY_UNAVAILABLE, ledger::initialize);
+        assertFalse(Files.exists(lockFile));
     }
 }
