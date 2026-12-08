@@ -350,9 +350,16 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 else openGeneration.computeIfAbsent(role,ignored->new AtomicInteger()).incrementAndGet();
             }
             int captureId=report.enabled()?report.beginCall(reviewCall?"public-text-review":envelope.get("role")+"."+envelope.get("stage"),system,user):0;
+            Object stageRaw=reviewCall?reviewInput.get("stage"):envelope.get("stage");
+            String timingStage=stageRaw instanceof String name && Set.of("analyze","prepare","open","challenge","reply","compare").contains(name)
+                    ?name:"UNKNOWN";
+            String timingRole=role!=null?role:("common".equals(roleRaw)||"compare".equals(timingStage))?"common":"UNKNOWN";
+            long callStarted=System.nanoTime();
+            boolean returned=false;
             LlmResult result;
             try {
                 result=client.generate(system,user);
+                returned=true;
                 if (report.enabled()) report.endCall(captureId,result);
             } catch(RuntimeException | Error failure) {
                 report.failedCall(captureId,failure);
@@ -362,6 +369,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
                             role,openGeneration.get(role).get(),reviewAttempt);
                 }
                 throw failure;
+            } finally {
+                System.out.printf("LIVE_CALL_TIMING role=%s stage=%s kind=%s outcome=%s elapsedMillis=%d%n",
+                        timingRole,timingStage,reviewCall?"REVIEW":"GENERATION",returned?"RETURNED":"ERROR",
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-callStarted));
             }
             metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
             if(open && reviewCall) {
@@ -410,6 +421,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                                     modelExplanations.put(AnalysisWorkflow.role(reply.role()),
                                             V5RequestAssembler.object(reply.response().get("candidate_explanation")));
                                     modelOpenings.put(AnalysisWorkflow.role(reply.role()),(String)reply.response().get("text"));
+                                    recordOpeningQuality(request,reply);
                                 }
                                 return reply;
                             },
@@ -516,6 +528,29 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     metric.millis(),metric.input(),metric.output(),metric.total(),metric.finishReason(),metric.outputState());
         }
         } finally { report=LiveAiReport.disabled(); }
+    }
+
+    /** 실제 수락된 OPEN에 한해서 인용 구조를 기록한다. 의미/문체 품질에 대한 자동 PASS는 아니다. */
+    private void recordOpeningQuality(V5RequestAssembler.Request request,V5ModelGateway.WireResult reply) {
+        var catalog=V5RequestAssembler.object(request.payload().get("candidate_explanation_facts"));
+        var facts=AnalysisCandidateVerifier.rows(catalog.get("facts"));
+        var explanation=V5RequestAssembler.object(reply.response().get("candidate_explanation"));
+        var advantages=AnalysisCandidateVerifier.rows(explanation.get("advantages")).stream()
+                .flatMap(claim->AnalysisCandidateVerifier.strings(claim.get("fact_ids")).stream()).collect(Collectors.toSet());
+        var reason=AnalysisCandidateVerifier.strings(V5RequestAssembler.object(explanation.get("final_reason")).get("fact_ids"));
+        long directAvailable=facts.stream().filter(f->"advantages".equals(f.get("kind")) && "DIRECT_PLANNED".equals(f.get("source_scope"))).count();
+        long directCited=facts.stream().filter(f->"advantages".equals(f.get("kind")) && "DIRECT_PLANNED".equals(f.get("source_scope"))
+                && advantages.contains(f.get("fact_id"))).count();
+        long scheduledCited=facts.stream().filter(f->"advantages".equals(f.get("kind")) && "SCHEDULED_KEEP".equals(f.get("source_scope"))
+                && advantages.contains(f.get("fact_id"))).count();
+        long directReasonCited=facts.stream().filter(f->("choice".equals(f.get("kind")) || "DIRECT_PLANNED".equals(f.get("source_scope")))
+                && reason.contains(f.get("fact_id"))).count();
+        System.out.printf("LIVE_OPEN_QUALITY role=%s directAdvantageAvailable=%d directAdvantageCited=%d scheduledAdvantageCited=%d directReasonCited=%d humanReview=PENDING%n",
+                reply.role(),directAvailable,directCited,scheduledCited,directReasonCited);
+        if(report.enabled()) report.stage("OPEN 설명 품질 검토 | "+reply.role(),
+                pretty(Map.of("directAdvantageAvailable",directAvailable,"directAdvantageCited",directCited,
+                        "scheduledAdvantageCited",scheduledCited,"directReasonCited",directReasonCited,
+                        "humanReview","PENDING: 실제 원문으로 선택 이유 구체성, 조건 보존, 고유 전략 및 자연스러운 말투 확인")));
     }
 
     /** 기존 독립 합성 회귀 원안으로만 검증: 실제 모델은 common.compare에만 사용한다. DB/REST 미검증. */

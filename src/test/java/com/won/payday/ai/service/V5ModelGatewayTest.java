@@ -281,6 +281,56 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("ANALYZE 및 모든 PREPARE wire 단계는 혼합 형식·공급자 오류에도 최초 포함 두 전송만 허용")
+    void financialWireStagesStillStopAtTwoAttempts() {
+        for(String key:java.util.List.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare")) {
+            when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+            for(boolean secondIsProviderFailure:java.util.List.of(false,true)) {
+                reset(client);
+                var first=new LlmResult("not-json",null,null,null,1);
+                var third=new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",null,null,null,1);
+                var stubbing=when(client.generate(anyString(),anyString())).thenReturn(first);
+                if(secondIsProviderFailure) stubbing.thenThrow(new com.won.payday.ai.client.LlmProviderException(503,false)).thenReturn(third);
+                else stubbing.thenReturn(new LlmResult("{}",null,null,null,1,LlmResult.FinishReason.LENGTH),third);
+                var request=new V5RequestAssembler.Request(key,"run",1L,Map.of(),Set.of());
+                assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(request)).getErrorCode(),key);
+                var user=org.mockito.ArgumentCaptor.forClass(String.class);
+                var system=org.mockito.ArgumentCaptor.forClass(String.class);
+                verify(client,times(2)).generate(system.capture(),user.capture());
+                assertEquals(user.getAllValues().get(0),user.getAllValues().get(1),key);
+                assertTrue(system.getAllValues().get(1).contains("JSON 문법"),key);
+                assertTrue(system.getAllValues().stream().noneMatch(v->v.contains("SERVER PUBLIC TEXT REVIEW")),key);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("공개 단계 세 생성·세 거절과 일시적 검토 장애 재전송 한 번으로 최대 7회 후 안전 종료")
+    void publicTextExhaustsAtSevenWithoutReviewBypass() {
+        String key="wibee.challenge",id="opinion-v3-topic-1-challenge";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary","추가 여유금 250,000원 유지 계획")));
+        var rejected=Map.<String,Object>of("text","25만 원을 이미 투자했어.","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var generated=new java.util.concurrent.atomic.AtomicInteger();
+        var reviewed=new java.util.concurrent.atomic.AtomicInteger();
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) {
+                if(reviewed.incrementAndGet()==1) throw new com.won.payday.ai.client.LlmProviderException(503,false);
+                return reviewVerdict(user,"REJECT");
+            }
+            generated.incrementAndGet();
+            return new LlmResult(schema.writeJson(rejected),null,null,null,1);
+        });
+        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->
+                gateway.invoke(key,"run",1L,payload,Set.of(id))).getErrorCode());
+        assertEquals(3,generated.get());
+        assertEquals(4,reviewed.get());
+        verify(client,times(7)).generate(anyString(),anyString());
+    }
+
+    @Test
     void transientReviewFailureRetriesOnlyReviewAndPreservesOriginalText() {
         String key="wibee.challenge",id="opinion-v3-topic-1-challenge";
         when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
@@ -309,6 +359,28 @@ class V5ModelGatewayTest {
     private LlmResult reviewVerdict(String user,String decision) {
         return new LlmResult(schema.writeJson(Map.of("review_id",schema.readObject(user).get("review_id"),
                 "decision",decision,"reason_code","ALLOW".equals(decision)?"NONE":"EXECUTION")),null,null,null,1);
+    }
+
+    @Test
+    void lostLeaseAfterTransientReviewFailurePreventsFurtherTransmission() {
+        String key="wibee.challenge",id="opinion-v3-topic-1-challenge";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary","추가 여유금 250,000원 유지 계획")));
+        var good=Map.<String,Object>of("text","25만 원을 여유금으로 남기는 건 어때?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var checks=new java.util.concurrent.atomic.AtomicInteger();
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) throw new com.won.payday.ai.client.LlmProviderException(503,false);
+            return new LlmResult(schema.writeJson(good),null,null,null,1);
+        });
+        var request=new V5RequestAssembler.Request(key,"run",1L,payload,Set.of(id));
+        var lost=new IllegalStateException("lease lost");
+        assertSame(lost,assertThrows(IllegalStateException.class,()->gateway.invoke(request,()->{
+            if(checks.incrementAndGet()==3) throw lost;
+        })));
+        assertEquals(3,checks.get());
+        verify(client,times(2)).generate(anyString(),anyString());
     }
 
     @Test

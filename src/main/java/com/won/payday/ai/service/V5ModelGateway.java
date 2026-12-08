@@ -162,151 +162,193 @@ public class V5ModelGateway {
         int maxAttempts=reviewedText?3:2;
         boolean generationTransportRetried=false;
         boolean reviewTransportRetried=false;
-        for (int attempt = 0; attempt < maxAttempts; attempt++) {
-            LlmResult result=null;
-            BusinessException providerFailure=null;
-            acquireProviderSlot();
-            try {
-                // 큐/재시도 대기 중 만료되거나 승인 취소된 요청을 공급자로 보내지 않는다.
-                // 검사 실패는 공급자 오류로 분류하지 않는다.
-                checkLease.run();
-                registry.requireActivationAllowed();
-                String prompt = systemPrompt+String.join("",corrections);
+        var timing=new StageTiming();
+        try {
+            for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                LlmResult result=null;
+                BusinessException providerFailure=null;
+                timing.acquire(this::acquireProviderSlot);
                 try {
-                    result = client.generate(prompt, userJson);
-                } catch (BusinessException e) {
-                    providerFailure=e;
-                }
-            } finally {
-                providerSlots.release();
-            }
-            if (providerFailure!=null) {
-                var code=providerFailure.getErrorCode();
-                if (code == ErrorCode.INVALID_INPUT) {
-                    throw new IllegalStateException("AI 호출 입력 검증 실패");
-                }
-                if (code != ErrorCode.AI_CALL_FAILED && code != ErrorCode.AI_EMPTY_RESPONSE) throw providerFailure;
-                if (providerFailure instanceof LlmProviderException failure) {
-                    log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={} httpStatus={} retryable={}",
-                            role,stage,code,attempt+1,failure.httpStatus(),failure.retryable());
-                    if (attempt+1>=maxAttempts || generationTransportRetried || !failure.retryable())
-                        throw new BusinessException(ErrorCode.AI_CALL_FAILED);
-                    generationTransportRetried=true;
-                    // 슬롯을 놓은 뒤 기다린다. 다른 역할은 진행하고 동시 재시도 집중을 완화한다.
-                    pauseTransientRetry();
-                } else {
-                    log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={}",role,stage,code,attempt+1);
-                    // 빈 응답은 형식 교정. 미분류 공급자 실패 재전송은 기존 1회 한도 유지.
-                    if (attempt+1>=maxAttempts || (code!=ErrorCode.AI_EMPTY_RESPONSE && generationTransportRetried))
-                        throw new BusinessException(ErrorCode.AI_CALL_FAILED);
-                    if(code!=ErrorCode.AI_EMPTY_RESPONSE) generationTransportRetried=true;
-                }
-                if(code==ErrorCode.AI_EMPTY_RESPONSE) corrections.add(Rejection.EMPTY_OUTPUT.retryHint());
-                continue;
-            }
-            Rejection rejection = Rejection.INCOMPLETE_FINISH;
-            // 명시적 비정상 종료는 JSON 파싱보다 먼저 차단한다. UNKNOWN은 이전/미제공 공급자 호환.
-            var finish = result == null ? LlmResult.FinishReason.UNKNOWN : result.finishReason();
-            try {
-                if (finish != LlmResult.FinishReason.STOP && finish != LlmResult.FinishReason.UNKNOWN)
-                    throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 종료 상태 오류");
-                rejection = Rejection.EMPTY_OUTPUT;
-                if (result == null || result.content() == null || result.content().isBlank())
-                    throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 없음");
-                rejection = Rejection.JSON_PARSE;
-                var response = schema.readObject(result.content());
-                rejection = Rejection.RESPONSE_CONTRACT;
-                // ANALYZE/PREPARE의 CALC는 재개 경계에서 형식·연산·대상·근거를 함께 검증한다.
-                // 잘못된 CALC도 안전한 REJECTED로 교정할 수 있도록 여기서 먼저 소모하지 않는다.
-                boolean calculation = "CALC".equals(response.get("type")) && Set.of("analyze","prepare").contains(stage);
-                if (!calculation) guard.validateResponse(stage, response, expectedSpeechId, evidence);
-                if ("open".equals(stage)) {
-                    rejection=Rejection.CANDIDATE_EXPLANATION;
-                    AnalysisCandidateExplanation.validateForRequest(payload,response);
-                }
-                if (MEETING.contains(stage)) {
-                    rejection=Rejection.MEETING_SPEECH;
-                    AnalysisMeetingSpeech.validateForRequest(stage,payload,response);
-                }
-                if ("FACT_PACK_ACK".equals(response.get("type"))) {
-                    rejection = Rejection.ACK_BINDING;
-                    if (!"common.analyze".equals(key))
-                        throw new BusinessException(ErrorCode.INVALID_INPUT,"공통 완료 확인 단계 오류");
-                    var facts = guard.validateFactPackAck(response,requestId,object(payload.get("server_fact_pack")),evidence);
-                    // 내부 워크플로는 기존 FACT_PACK 형태만 받는다. ACK/모델 원문을 저장하지 않는다.
-                    response = new LinkedHashMap<>(Map.of("type","FACT_PACK","payload",facts));
-                    log.info("AI_FACT_PACK_ACK_ACCEPTED role={} stage={}",role,stage);
-                } else if ("FACT_PACK".equals(response.get("type"))) {
-                    rejection = Rejection.FACT_PACK_MISMATCH;
-                    // 이전 공급자의 전체 응답은 기존 비교 검증을 그대로 적용한다.
-                    var facts = guard.validateFactPack(response, object(payload.get("server_fact_pack")), evidence);
-                    response = new LinkedHashMap<>(Map.of("type", "FACT_PACK", "payload", facts));
-                    log.info("AI_FACT_PACK_LEGACY_ACCEPTED role={} stage={}",role,stage);
-                } else if ("compare".equals(stage)) {
-                    guard.validateCompare(response, evidence, ids((List<?>) payload.get("changes"), "item_ref"),
-                            ids((List<?>) object(payload.get("validation")).get("blockers"), "issue_ref"));
-                }
-                if (reviewedText) {
-                    rejection=Rejection.PUBLIC_TEXT_REVIEW;
-                    var reviewInput=AnalysisPublicTextReview.reviewInput(stage,payload,response);
-                    long reviewStarted=System.nanoTime();
-                    AnalysisPublicTextReview.Verdict verdict;
-                    while(true) {
-                        try {
-                            // 의미 검토도 같은 공급자 동시 호출 상한과 대기 후 작업권 검사를 사용한다.
-                            acquireProviderSlot();
-                            try {
-                                verdict=AnalysisPublicTextReview.verify(schema,client,reviewInput,()->{
-                                    checkLease.run();
-                                    registry.requireActivationAllowed();
-                                });
-                            } finally {
-                                providerSlots.release();
-                            }
-                            break;
-                        } catch(BusinessException failure) {
-                            log.warn("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision=ERROR code={} elapsedMillis={}",
-                                    role,stage,attempt+1,failure.getErrorCode(),java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));
-                            // 응답 의미/형식 거절이나 영구 장애는 재검토로 우회하지 않는다. 동일 생성문, 새 검토 ID.
-                            if(!(failure instanceof LlmProviderException transientFailure)
-                                    || !transientFailure.retryable() || reviewTransportRetried) throw failure;
-                            reviewTransportRetried=true;
-                            log.warn("AI_PUBLIC_REVIEW_RETRY role={} stage={} generationAttempt={} httpStatus={}",
-                                    role,stage,attempt+1,transientFailure.httpStatus());
-                            pauseTransientRetry();
-                        }
+                    // 큐/재시도 대기 중 만료되거나 승인 취소된 요청을 공급자로 보내지 않는다.
+                    // 검사 실패는 공급자 오류로 분류하지 않는다.
+                    timing.check(checkLease);
+                    registry.requireActivationAllowed();
+                    String prompt = systemPrompt+String.join("",corrections);
+                    try {
+                        timing.generationAttempts++;
+                        result = client.generate(prompt, userJson);
+                    } catch (BusinessException e) {
+                        providerFailure=e;
                     }
-                    log.info("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision={} reason={} elapsedMillis={}",
-                            role,stage,attempt+1,verdict.allowed()?"ALLOW":"REJECT",verdict.reason(),
-                            java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));
-                    if(!verdict.allowed()) throw new AnalysisPublicTextReview.Rejected(verdict.reason());
+                } finally {
+                    providerSlots.release();
                 }
-                return new WireResult(requestId, role, stage, response);
-            } catch (BusinessException e) {
-                if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
-                if (e instanceof V5JsonSchemaValidator.ContractViolation) rejection = Rejection.RESPONSE_SCHEMA;
-                // 오류 메시지·JSON 경로·모델 원문·요청 ID·금융 값은 기록하지 않는다.
-                log.warn("AI_RESPONSE_REJECTED role={} stage={} reason={} finishReason={} attempt={} outputState={} outputTokens={}",
-                        role,stage,rejection,finish,attempt+1,
-                        result == null ? LlmResult.OutputState.EMPTY : result.outputState(),
-                        result == null ? null : result.completionTokens());
-                // 안전 필터/거부의 우회 재요청은 하지 않는다. 단계별 고정 상한 이내에서 종료.
-                if (finish == LlmResult.FinishReason.FILTERED || finish == LlmResult.FinishReason.REFUSED)
-                    throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
-                corrections.add(rejection.retryHint());
-                if(e instanceof AnalysisCandidateExplanation.Rejected rejected) {
-                    log.warn("AI_CANDIDATE_EXPLANATION_REJECTED role={} stage={} reason={} attempt={}",role,stage,rejected.reason(),attempt+1);
-                    corrections.add("\n[SERVER EXPLANATION CORRECTION] "+rejected.reason().correction());
+                if (providerFailure!=null) {
+                    var code=providerFailure.getErrorCode();
+                    if (code == ErrorCode.INVALID_INPUT) {
+                        throw new IllegalStateException("AI 호출 입력 검증 실패");
+                    }
+                    if (code != ErrorCode.AI_CALL_FAILED && code != ErrorCode.AI_EMPTY_RESPONSE) throw providerFailure;
+                    if (providerFailure instanceof LlmProviderException failure) {
+                        log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={} httpStatus={} retryable={}",
+                                role,stage,code,attempt+1,failure.httpStatus(),failure.retryable());
+                        if (attempt+1>=maxAttempts || generationTransportRetried || !failure.retryable())
+                            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                        generationTransportRetried=true;
+                        // 슬롯을 놓은 뒤 기다린다. 다른 역할은 진행하고 동시 재시도 집중을 완화한다.
+                        pauseTransientRetry();
+                    } else {
+                        log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={}",role,stage,code,attempt+1);
+                        // 빈 응답은 형식 교정. 미분류 공급자 실패 재전송은 기존 1회 한도 유지.
+                        if (attempt+1>=maxAttempts || (code!=ErrorCode.AI_EMPTY_RESPONSE && generationTransportRetried))
+                            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                        if(code!=ErrorCode.AI_EMPTY_RESPONSE) generationTransportRetried=true;
+                    }
+                    if(code==ErrorCode.AI_EMPTY_RESPONSE) corrections.add(Rejection.EMPTY_OUTPUT.retryHint());
+                    continue;
                 }
-                if(e instanceof AnalysisPublicTextReview.Rejected rejected)
-                    corrections.add("\n[SERVER REVIEW CORRECTION] "+rejected.reason().correction());
-                if (attempt+1>=maxAttempts) {
-                    // 거절된 JSON, 고객 답변, 공급자 오류 상세는 응답에 포함하지 않는다.
-                    throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
+                Rejection rejection = Rejection.INCOMPLETE_FINISH;
+                // 명시적 비정상 종료는 JSON 파싱보다 먼저 차단한다. UNKNOWN은 이전/미제공 공급자 호환.
+                var finish = result == null ? LlmResult.FinishReason.UNKNOWN : result.finishReason();
+                try {
+                    if (finish != LlmResult.FinishReason.STOP && finish != LlmResult.FinishReason.UNKNOWN)
+                        throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 종료 상태 오류");
+                    rejection = Rejection.EMPTY_OUTPUT;
+                    if (result == null || result.content() == null || result.content().isBlank())
+                        throw new BusinessException(ErrorCode.INVALID_INPUT,"AI 응답 없음");
+                    rejection = Rejection.JSON_PARSE;
+                    var response = schema.readObject(result.content());
+                    rejection = Rejection.RESPONSE_CONTRACT;
+                    // ANALYZE/PREPARE의 CALC는 재개 경계에서 형식·연산·대상·근거를 함께 검증한다.
+                    // 잘못된 CALC도 안전한 REJECTED로 교정할 수 있도록 여기서 먼저 소모하지 않는다.
+                    boolean calculation = "CALC".equals(response.get("type")) && Set.of("analyze","prepare").contains(stage);
+                    if (!calculation) guard.validateResponse(stage, response, expectedSpeechId, evidence);
+                    if ("open".equals(stage)) {
+                        rejection=Rejection.CANDIDATE_EXPLANATION;
+                        AnalysisCandidateExplanation.validateForRequest(payload,response);
+                    }
+                    if (MEETING.contains(stage)) {
+                        rejection=Rejection.MEETING_SPEECH;
+                        AnalysisMeetingSpeech.validateForRequest(stage,payload,response);
+                    }
+                    if ("FACT_PACK_ACK".equals(response.get("type"))) {
+                        rejection = Rejection.ACK_BINDING;
+                        if (!"common.analyze".equals(key))
+                            throw new BusinessException(ErrorCode.INVALID_INPUT,"공통 완료 확인 단계 오류");
+                        var facts = guard.validateFactPackAck(response,requestId,object(payload.get("server_fact_pack")),evidence);
+                        // 내부 워크플로는 기존 FACT_PACK 형태만 받는다. ACK/모델 원문을 저장하지 않는다.
+                        response = new LinkedHashMap<>(Map.of("type","FACT_PACK","payload",facts));
+                        log.info("AI_FACT_PACK_ACK_ACCEPTED role={} stage={}",role,stage);
+                    } else if ("FACT_PACK".equals(response.get("type"))) {
+                        rejection = Rejection.FACT_PACK_MISMATCH;
+                        // 이전 공급자의 전체 응답은 기존 비교 검증을 그대로 적용한다.
+                        var facts = guard.validateFactPack(response, object(payload.get("server_fact_pack")), evidence);
+                        response = new LinkedHashMap<>(Map.of("type", "FACT_PACK", "payload", facts));
+                        log.info("AI_FACT_PACK_LEGACY_ACCEPTED role={} stage={}",role,stage);
+                    } else if ("compare".equals(stage)) {
+                        guard.validateCompare(response, evidence, ids((List<?>) payload.get("changes"), "item_ref"),
+                                ids((List<?>) object(payload.get("validation")).get("blockers"), "issue_ref"));
+                    }
+                    if (reviewedText) {
+                        rejection=Rejection.PUBLIC_TEXT_REVIEW;
+                        var reviewInput=AnalysisPublicTextReview.reviewInput(stage,payload,response);
+                        long reviewStarted=System.nanoTime();
+                        AnalysisPublicTextReview.Verdict verdict;
+                        while(true) {
+                            try {
+                                // 의미 검토도 같은 공급자 동시 호출 상한과 대기 후 작업권 검사를 사용한다.
+                                timing.acquire(this::acquireProviderSlot);
+                                try {
+                                    verdict=AnalysisPublicTextReview.verify(schema,(system,user)->{
+                                        timing.reviewAttempts++;
+                                        return client.generate(system,user);
+                                    },reviewInput,()->{
+                                        timing.check(checkLease);
+                                        registry.requireActivationAllowed();
+                                    });
+                                } finally {
+                                    providerSlots.release();
+                                }
+                                break;
+                            } catch(BusinessException failure) {
+                                log.warn("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision=ERROR code={} elapsedMillis={}",
+                                        role,stage,attempt+1,failure.getErrorCode(),java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));
+                                // 응답 의미/형식 거절이나 영구 장애는 재검토로 우회하지 않는다. 동일 생성문, 새 검토 ID.
+                                if(!(failure instanceof LlmProviderException transientFailure)
+                                        || !transientFailure.retryable() || reviewTransportRetried) throw failure;
+                                reviewTransportRetried=true;
+                                log.warn("AI_PUBLIC_REVIEW_RETRY role={} stage={} generationAttempt={} httpStatus={}",
+                                        role,stage,attempt+1,transientFailure.httpStatus());
+                                pauseTransientRetry();
+                            }
+                        }
+                        log.info("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision={} reason={} elapsedMillis={}",
+                                role,stage,attempt+1,verdict.allowed()?"ALLOW":"REJECT",verdict.reason(),
+                                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));
+                        if(!verdict.allowed()) throw new AnalysisPublicTextReview.Rejected(verdict.reason());
+                    }
+                    timing.accepted=true;
+                    return new WireResult(requestId, role, stage, response);
+                } catch (BusinessException e) {
+                    if (e.getErrorCode() != ErrorCode.INVALID_INPUT) throw e;
+                    if (e instanceof V5JsonSchemaValidator.ContractViolation) rejection = Rejection.RESPONSE_SCHEMA;
+                    // 오류 메시지·JSON 경로·모델 원문·요청 ID·금융 값은 기록하지 않는다.
+                    log.warn("AI_RESPONSE_REJECTED role={} stage={} reason={} finishReason={} attempt={} outputState={} outputTokens={}",
+                            role,stage,rejection,finish,attempt+1,
+                            result == null ? LlmResult.OutputState.EMPTY : result.outputState(),
+                            result == null ? null : result.completionTokens());
+                    // 안전 필터/거부의 우회 재요청은 하지 않는다. 단계별 고정 상한 이내에서 종료.
+                    if (finish == LlmResult.FinishReason.FILTERED || finish == LlmResult.FinishReason.REFUSED)
+                        throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
+                    corrections.add(rejection.retryHint());
+                    if(e instanceof AnalysisCandidateExplanation.Rejected rejected) {
+                        log.warn("AI_CANDIDATE_EXPLANATION_REJECTED role={} stage={} reason={} attempt={}",role,stage,rejected.reason(),attempt+1);
+                        corrections.add("\n[SERVER EXPLANATION CORRECTION] "+rejected.reason().correction());
+                    }
+                    if(e instanceof AnalysisPublicTextReview.Rejected rejected)
+                        corrections.add("\n[SERVER REVIEW CORRECTION] "+rejected.reason().correction());
+                    if (attempt+1>=maxAttempts) {
+                        // 거절된 JSON, 고객 답변, 공급자 오류 상세는 응답에 포함하지 않는다.
+                        throw new BusinessException(ErrorCode.AI_CALL_FAILED, "AI 응답을 검증할 수 없습니다.");
+                    }
                 }
+            }
+            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+        } finally {
+            timing.log(role,stage);
+        }
+    }
+
+    /** 단일 Gateway 단계의 단조 시계 측정. 금융값/원문/ID를 기록하지 않는다. */
+    private static final class StageTiming {
+        private final long started=System.nanoTime();
+        private long lastCheck=started;
+        private long maxQueueNanos;
+        private long maxCheckGapNanos;
+        private int generationAttempts,reviewAttempts;
+        private boolean accepted;
+        void acquire(Runnable acquireSlot) {
+            long begin=System.nanoTime();
+            try { acquireSlot.run(); }
+            finally { maxQueueNanos=Math.max(maxQueueNanos,System.nanoTime()-begin); }
+        }
+        void check(Runnable checkLease) {
+            try { checkLease.run(); }
+            finally {
+                long now=System.nanoTime();
+                maxCheckGapNanos=Math.max(maxCheckGapNanos,now-lastCheck);
+                lastCheck=now;
             }
         }
-        throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+        void log(String role,String stage) {
+            long now=System.nanoTime();
+            // 시작·종료 경계를 포함하는 콜백 간격이며 실제 DB 만료까지의 잔여 시간을 뜻하지 않는다.
+            maxCheckGapNanos=Math.max(maxCheckGapNanos,now-lastCheck);
+            log.info("AI_STAGE_TIMING role={} stage={} outcome={} generationAttempts={} reviewAttempts={} elapsedMillis={} maxQueueMillis={} maxCheckGapMillis={}",
+                    role,stage,accepted?"WIRE_ACCEPTED":"NOT_ACCEPTED",generationAttempts,reviewAttempts,
+                    TimeUnit.NANOSECONDS.toMillis(now-started),TimeUnit.NANOSECONDS.toMillis(maxQueueNanos),
+                    TimeUnit.NANOSECONDS.toMillis(maxCheckGapNanos));
+        }
     }
 
     private void acquireProviderSlot() {
