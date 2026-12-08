@@ -1,18 +1,6 @@
 name: Pre-credit payroll demo verification
 
 on:
-  pull_request:
-    branches: [develop]
-    paths:
-      - 'scripts/project_demo_date_v21.mjs'
-      - 'scripts/dev_seed_v21.py'
-      - 'scripts/activate_demo_accounts.py'
-      - 'docs/seed/v2.1/**'
-      - 'src/main/java/**'
-      - 'src/main/resources/application.yml'
-      - 'src/main/resources/mock/payroll/**'
-      - 'src/test/java/**'
-      - '.github/workflows/pre-credit-review.yml'
   push:
     branches: [develop]
     paths:
@@ -47,6 +35,13 @@ on:
       - 'src/main/resources/mock/**'
       - 'src/test/resources/fixtures/verification/v2.1/**'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      verification_only:
+        description: Run all dated checks without publishing deployment archives
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -189,7 +184,7 @@ jobs:
           sha256sum "payday-$variant-$DEMO_DATE.dump" pending_deposit.json > SHA256SUMS
           printf 'tested_commit=%s\npr_head=%s\nvariant=%s\n' "$GITHUB_SHA" "$PR_HEAD_SHA" "$variant" > COMMIT_SHA
       - uses: actions/upload-artifact@v4
-        if: matrix.persona == 'P02' && github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+        if: matrix.persona == 'P02' && github.ref == 'refs/heads/develop' && github.event_name != 'pull_request' && inputs.verification_only != true
         with:
           name: payday-pre-credit-p02-${{ matrix.date }}
           path: ${{ runner.temp }}/pre-credit-archive/

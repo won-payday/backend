@@ -1,29 +1,8 @@
 name: Rolling signup synthetic review
 
 on:
-  pull_request:
-    branches: [develop]
-    paths:
-      - 'scripts/project_demo_date_v21.mjs'
-      - 'scripts/project_signup_templates.mjs'
-      - 'scripts/rolling_signup_review.test.mjs'
-      - 'scripts/prepare_rolling_signup_review.mjs'
-      - 'scripts/package_rolling_signup_review.mjs'
-      - 'scripts/verify_rolling_signup_pack.mjs'
-      - 'scripts/stage_rolling_signup_release.mjs'
-      - 'src/main/resources/mock/signup/rolling/**'
-      - 'build.gradle'
-      - 'src/test/java/com/won/payday/member/service/RollingSignupRuntimePostgresTest.java'
-      - 'src/test/java/com/won/payday/member/service/RollingSignupFinancialPostgresTest.java'
-      - 'src/test/java/com/won/payday/member/service/RollingSignupProvisioningPostgresTest.java'
-      - 'src/main/java/**'
-      - 'docs/erd/v2.1/**'
-      - 'scripts/dev_seed_v21.py'
-      - 'docs/seed/v2.1/**'
-      - 'src/test/resources/fixtures/verification/v2.1/**'
-      - 'src/main/java/com/won/payday/payday/service/PayrollCalendar.java'
-      - '.github/workflows/rolling-signup-review.yml'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
