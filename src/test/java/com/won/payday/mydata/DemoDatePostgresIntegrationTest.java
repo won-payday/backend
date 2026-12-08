@@ -277,11 +277,25 @@ class DemoDatePostgresIntegrationTest {
         verifyDatedP01(false,false,2);
     }
 
+    @Test @Order(0)
+    void datedP01ExactMandatoryPrincipal() throws Exception {
+        verifyDatedP01(false,false,0,2_050_000L);
+    }
+
+    @Test @Order(0)
+    void datedP01OneWonDiscretionaryPrincipal() throws Exception {
+        verifyDatedP01(false,false,0,2_050_001L);
+    }
+
     private void verifyDatedP01(boolean directInvestment,boolean execute) throws Exception {
         verifyDatedP01(directInvestment,execute,0);
     }
 
     private void verifyDatedP01(boolean directInvestment,boolean execute,int expiryCase) throws Exception {
+        verifyDatedP01(directInvestment,execute,expiryCase,null);
+    }
+
+    private void verifyDatedP01(boolean directInvestment,boolean execute,int expiryCase,Long boundaryPrincipal) throws Exception {
         String day = date();
         LocalDate today = LocalDate.parse(day);
         String credited = "2026-12-06".equals(day) ? "2026-12-04" : day;
@@ -368,6 +382,10 @@ class DemoDatePostgresIntegrationTest {
                 SELECT t.id FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id
                 WHERE a.user_id=? AND t.source_row_key=?
                 """,Long.class,owner,salaryId);
+        if (boundaryPrincipal != null) {
+            verifyPrincipalBoundary(owner,salaryId,deposit,boundaryPrincipal);
+            return;
+        }
         var prepared = FinancialPreparationProbe.inspect(context,owner,deposit,3100000L);
         assertNotNull(prepared.fact(),"dated source must prepare real server facts");
         var facts = (Map<?,?>)prepared.fact().get("facts");
@@ -590,6 +608,104 @@ class DemoDatePostgresIntegrationTest {
             TestTransaction.flagForCommit(); TestTransaction.end();
             verifyCommitted(owner,raw,day,source,simulated,planPath,direct,approved,bankBalance,securitiesBalance,bankTransactions,total);
         }
+    }
+
+    /** 독립 P01 날짜별 기대값: 생활 125만, 대출 50만, 적금 30만, 정기 증권 0. */
+    private void verifyPrincipalBoundary(long owner,String salaryId,long deposit,long principal) throws Exception {
+        final long mandatory = 2_050_000L;
+        final long cap = 3_100_000L;
+        long surplus = principal - mandatory;
+        var shortage = FinancialPreparationProbe.inspect(context,owner,deposit,mandatory-1);
+        assertNull(shortage.fact());
+        assertEquals(1L,shortage.shortfallKrw());
+        for (long budget : new long[]{mandatory,mandatory+1,mandatory+199_999L,cap}) {
+            var prepared = FinancialPreparationProbe.inspect(context,owner,deposit,budget);
+            assertNotNull(prepared.fact(),"principal="+budget);
+            assertNull(prepared.shortfallKrw());
+            assertEquals(mandatory,amount((Map<?,?>)prepared.fact().get("facts"),"mandatory_need_krw"));
+            assertEquals(budget-mandatory,amount(prepared.fact(),"discretionary_krw"));
+        }
+
+        var created = postData("/runs","boundary-create",Map.of("salaryId",salaryId,"principalKrw",principal),201);
+        UUID id = UUID.fromString((String)created.get("runId"));
+        String path = "/runs/"+id;
+        var lease = runs.start(owner,id,"boundary-start",new AnalysisRunDtos.RunInput(0,1L)).lease();
+        assertNotNull(lease);
+        // 최대 전망은 원금을 초과하므로 공통 변동생활비 질문을 발급하지 않는다.
+        FinancialPreparationProbe.publishForSelection(context,runs,lease);
+        assertEquals("READY",getData(path).get("state"));
+        var cards = ((List<?>)getData(path+"/candidates").get("candidates")).stream().map(x->(Map<?,?>)x).toList();
+        assertEquals(3,cards.size());
+        assertEquals(3L,cards.stream().map(c->c.get("candidateId")).distinct().count());
+        for (var card : cards) {
+            assertEquals("VALID",card.get("validationStatus"));
+            assertEquals(principal,amount(card,"totalNewAllocationKrw"));
+            var lines = ((List<?>)card.get("lines")).stream().map(x->(Map<?,?>)x).toList();
+            assertEquals(principal,lines.stream().mapToLong(x->amount(x,"amountKrw")).sum());
+            assertEquals(1_250_000L,lines.stream().filter(x->"LIVING".equals(x.get("category"))).mapToLong(x->amount(x,"amountKrw")).sum());
+            assertEquals(500_000L,lines.stream().filter(x->"REQUIRED_DEBT".equals(x.get("category"))).mapToLong(x->amount(x,"amountKrw")).sum());
+            assertEquals(300_000L,lines.stream().filter(x->"SAVING".equals(x.get("category"))).mapToLong(x->amount(x,"amountKrw")).sum());
+            var cash = lines.stream().filter(x->"EXTRA_CASH".equals(x.get("category"))).toList();
+            assertEquals(surplus==0?0:1,cash.size());
+            assertEquals(surplus,cash.stream().mapToLong(x->amount(x,"amountKrw")).sum());
+            assertTrue(lines.stream().allMatch(x->"KEEP".equals(x.get("timing"))));
+        }
+        var card = cards.getFirst();
+        String candidateId = (String)card.get("candidateId");
+        putData(path+"/selection",Map.of("candidateId",candidateId,"revision",1L,"factPackVersion",1L,"planVersion",0));
+        var living = ((List<?>)card.get("lines")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"LIVING".equals(x.get("category"))).findFirst().orElseThrow();
+        var line = new LinkedHashMap<String,Object>();
+        line.put("lineId",living.get("lineId")); line.put("amountKrw",living.get("amountKrw"));
+        line.put("executionDate",living.get("executionDate"));
+        var pending = runs.revise(owner,id,"boundary-preview",AnalysisRunDtos.EditInput.fromJson(
+                Map.of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(line))));
+        assertNotNull(pending.lease());
+        assertTrue(FinancialPreparationProbe.finishSelectionRevision(context,runs,pending.lease()));
+        var impact = (Map<?,?>)getData(path).get("impact");
+        assertEquals(true,impact.get("executable"));
+        assertEquals(List.of(),impact.get("changes"));
+        var plan = postData(path+"/apply","boundary-apply",Map.of("salaryId",salaryId,"revision",2L,
+                "factPackVersion",1L,"expectedPlanVersion",0,"candidateId",candidateId,
+                "source","PREVIEW","previewId",impact.get("previewId")),200);
+        assertEquals("READY_FOR_CONFIRMATION",plan.get("status"));
+        assertEquals(principal,amount(plan,"principalKrw"));
+        assertEquals(cap-principal,amount(plan,"unallocatedKrw"));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE id=?",Long.class,id));
+        assertEquals(principal,jdbc.queryForObject("""
+                SELECT sum(i.planned_amount) FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id
+                WHERE p.user_id=?
+                """,Long.class,owner));
+        String planPath = "/plans/"+plan.get("planId");
+        var before = getData("/dashboard");
+        assertEquals(true,before.get("hasPlan"));
+        long balance = jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner);
+        long transactions = jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class);
+        var approval = postData(planPath+"/approvals","boundary-approve",
+                Map.of("planVersion",plan.get("version"),"confirmed",true,"confirmedQuotes",List.of()),201);
+        var approved = ((List<?>)approval.get("items")).stream().map(x->(Map<?,?>)x).toList();
+        assertFalse(approved.isEmpty());
+        assertTrue(approved.stream().allMatch(x->"KEEP".equals(x.get("timing"))));
+        for (var item : approved) {
+            var blocked = postData(planPath+"/items/"+item.get("lineId")+"/execution-check",
+                    "boundary-keep-"+item.get("lineId"),Map.of("approvalId",approval.get("approvalId"),
+                            "planVersion",approval.get("planVersion"),"requestedKrw",item.get("amountKrw")),200);
+            assertEquals("BLOCKED",blocked.get("status"));
+            assertNull(blocked.get("checkRef"));
+        }
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM execution_check",Long.class));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
+        assertEquals(balance,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key='P01-B001'",Long.class,owner));
+        assertEquals(transactions,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+        var after = getData("/dashboard");
+        assertEquals(true,after.get("hasPlan"));
+        for (String field : List.of("reservedKrw","spentKrw","remainingLivingKrw","pending"))
+            assertEquals(before.get(field),after.get(field),field);
+        var detail = getData(planPath);
+        assertEquals("APPROVED",((Map<?,?>)detail.get("plan")).get("status"));
+        assertEquals(cap-principal,amount((Map<?,?>)detail.get("plan"),"unallocatedKrw"));
+        assertTrue(((List<?>)getData("/plans").get("items")).stream().map(x->(Map<?,?>)x)
+                .anyMatch(x->plan.get("planId").equals(x.get("planId"))));
     }
 
     /** 실제 PostgreSQL 견적은 수정하지 않고 시연일의 DB 관측 시각만 경계로 이동한다. */
