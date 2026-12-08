@@ -52,12 +52,31 @@ enum LlmProvider {
                 ? ResponseFormat.Type.JSON_OBJECT : ResponseFormat.Type.TEXT).build();
     }
 
+    // OpenAI의 명시적 시연 추론 수준만 허용한다. 공란은 공급자 기본값 유지.
+    // Gemini에서는 OpenAI 전용 설정을 읽거나 전송하지 않는다.
+    String reasoningEffort(String value) {
+        if (this != OPENAI || value == null || value.isEmpty()) return "";
+        return switch (value) {
+            case "low", "medium", "high" -> value;
+            default -> throw new IllegalArgumentException("OPENAI_REASONING_EFFORT는 공란/low/medium/high 중 하나여야 합니다.");
+        };
+    }
+
     OpenAiChatOptions.Builder optionsBuilder(String model, String key) {
+        return optionsBuilder(model, key, "");
+    }
+
+    OpenAiChatOptions.Builder optionsBuilder(String model, String key, String effort) {
         var builder = OpenAiChatOptions.builder()
                 .baseUrl(baseUrl).apiKey(requireKey(key)).model(requireModel(model))
                 .timeout(Duration.ofSeconds(60)).maxRetries(0);
         // Gemini 호환 모드만 JSON_OBJECT. OpenAI의 기존 응답 옵션은 유지한다.
         if (jsonObjectMode) builder.responseFormat(responseFormat());
+        String selectedEffort = reasoningEffort(effort);
+        if (!selectedEffort.isEmpty()) {
+            // 추론 모델 요청에서 지원하지 않는 샘플링 옵션을 지정하지 않는다.
+            builder.reasoningEffort(selectedEffort).temperature(null).topP(null);
+        }
         return builder;
     }
 }

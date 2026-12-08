@@ -39,9 +39,11 @@ public class LlmConfiguration {
         String prefix = provider.propertyPrefix();
         String modelName = provider.requireModel(env.getProperty(prefix + ".model"));
         String key = provider.requireKey(env.getProperty(prefix + ".api-key"));
+        String effort = provider == LlmProvider.OPENAI
+                ? env.getProperty(prefix + ".reasoning-effort", "") : "";
         var observationRegistry = observations.getIfUnique(() -> ObservationRegistry.NOOP);
         var model = OpenAiChatModel.builder()
-                .options(provider.optionsBuilder(modelName, key).build())
+                .options(provider.optionsBuilder(modelName, key, effort).build())
                 .observationRegistry(observationRegistry)
                 .meterRegistry(meters.getIfUnique())
                 .build();
