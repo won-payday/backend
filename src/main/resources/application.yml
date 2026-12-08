@@ -92,6 +92,9 @@ app:
       consent-validity-seconds: ${APP_MYDATA_MOCK_CONSENT_VALIDITY_SECONDS:0}
   # #149 최종 승인된 당일 합성 템플릿과 운영 허용량 확인 전 기본 OFF.
   signup:
+    # 학생용 P01 DB 가입 후보. 고정 AI/관리자 연동 및 공개 접근 검증 후 별도 승인.
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}
+    student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:}
     enabled: ${APP_SIGNUP_ENABLED:false}
     # #167: 승인된 배포 pack이 별도로 있어야 하며 기본 OFF.
     rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:false}

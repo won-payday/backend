@@ -49,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.ai.model.chat=none", "app.signup.enabled=false",
         "app.signup.access-controls-approved=true", "app.signup.max-attempts-per-minute=20",
         "app.signup.max-in-flight=2", "app.signup.rolling-enabled=false",
+        "app.signup.student-enabled=true", "app.signup.student-origin=https://student.example.invalid",
         "app.mydata.mock.enabled=true", "app.mydata.mock.terms-version=rolling-review",
         "app.mydata.mock.consent-validity-seconds=86400"
 })
@@ -167,16 +168,33 @@ class RollingSignupRuntimePostgresTest {
         assertEquals(0L, terms(SECOND));
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String raw = "synthetic-" + UUID.randomUUID();
+        time(FIRST);
+        mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(request("STUCLASS1",raw)))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/auth/signup").secure(true).header("X-Payday-Student","1")
+                        .header("X-Payday-Browser","1").header("Origin","https://wrong.example.invalid")
+                        .contentType(MediaType.APPLICATION_JSON).content(request("STUCLASS1",raw)))
+                .andExpect(status().isForbidden());
+        assertEquals(5L,count("SELECT count(*) FROM users"));
         int number = 1;
+        var students=new ArrayList<Long>();
         for (String date : java.util.List.of(FIRST, FIRST, SECOND)) {
             time(date);
-            String login = "RGAPI" + number++;
-            var response = mvc.perform(post("/api/v1/auth/signup")
-                            .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
-                            .contentType(MediaType.APPLICATION_JSON).content(request(login, raw)))
+            boolean student=number<3;
+            String login = (student ? "STUCLASS" : "RGAPI") + number++;
+            var req=post("/api/v1/auth/signup")
+                    .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
+                    .contentType(MediaType.APPLICATION_JSON).content(request(login, raw));
+            if(student)req.secure(true).header("X-Payday-Student","1").header("Origin","https://student.example.invalid");
+            var response = mvc.perform(req)
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.tokenType").value("Cookie"))
                     .andExpect(jsonPath("$.data.accessToken").doesNotExist()).andReturn().getResponse();
             long owner = count("SELECT id FROM users WHERE login_id=?", login);
+            if(student) {
+                students.add(owner);
+                assertEquals(1L,count("SELECT count(*) FROM bank_account WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-P01-B001"));
+            }
             String header = response.getHeader("Set-Cookie");
             assertNotNull(header);
             assertTrue(header.startsWith("__Host-payday-session=") && header.contains("HttpOnly")
@@ -199,6 +217,24 @@ class RollingSignupRuntimePostgresTest {
                     """, owner, "%-ROLLING-V1-" + date.replace("-", "")));
         }
         assertEquals(8L, count("SELECT count(*) FROM users"));
+        assertEquals(2,students.size());
+        assertNotEquals(students.get(0),students.get(1));
+        long firstStudent=students.getFirst(), secondStudent=students.getLast();
+        long originalSecond=jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",Long.class,secondStudent,"SG"+secondStudent+"-P01-B001");
+        assertEquals(originalSecond,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",Long.class,firstStudent,"SG"+firstStudent+"-P01-B001"));
+        // 격리 복원본의 합성 고객만 수정하여 동일 초기 P01이라도 서로 격리되는지 검증한다.
+        assertEquals(1,jdbc.update("UPDATE bank_account SET balance=balance-1 WHERE user_id=? AND source_account_key=?",firstStudent,"SG"+firstStudent+"-P01-B001"));
+        try {
+            assertEquals(originalSecond,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",Long.class,secondStudent,"SG"+secondStudent+"-P01-B001"));
+        } finally {
+            assertEquals(1,jdbc.update("UPDATE bank_account SET balance=balance+1 WHERE user_id=? AND source_account_key=?",firstStudent,"SG"+firstStudent+"-P01-B001"));
+        }
+        time(FIRST);
+        mvc.perform(post("/api/v1/auth/signup").secure(true).header("X-Payday-Student","1")
+                        .header("X-Payday-Browser","1").header("Origin","https://student.example.invalid")
+                        .contentType(MediaType.APPLICATION_JSON).content(request("STUCLASS1",raw)))
+                .andExpect(status().isConflict());
+        assertEquals(8L,count("SELECT count(*) FROM users"));
         assertEquals(originalTerms, jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id"));
         assertEquals(originalBalances, jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id"));
 

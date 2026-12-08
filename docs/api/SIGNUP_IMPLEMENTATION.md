@@ -66,3 +66,8 @@
 ## #167 상시 시연 경로 (검토)
 
 [동적 원천 및 런타임 검토](../seed/v2.1/demo-date/ROLLING_SIGNUP_REVIEW.md). 기존 API-33·P01~P05 균등 랜덤·브라우저 Cookie/Bearer·접근/정원 게이트는 유지한다. 명시적 `APP_SIGNUP_ROLLING_ENABLED=true` 및 별도 승인된 immutable classpath pack이 있는 경우만 rolling을 선택한다(기본 OFF; 기존 고정 자료 경로). 승인된 KST 당일 gzip 자료만 읽고 SHA-256/형식/원천 시각을 검증하며, 가입 트랜잭션에서 날짜별 합성 모의 약정/우대 8행을 필요할 때만 추가·정확히 대조한다. 기존 공유 약정 및 기존 고객은 변경하지 않는다. 승인 pack 없음·미승인·범위 밖·손상 시 503. 검토 pack 생성기는 승인하지 않으며 실제 팀/운영 승인 및 전체 #58/#68/#70/#161 검증 전 활성화 금지. API 요청/응답 및 DB 스키마 변경 없음.
+
+## 12/09 학생 QR 가입 후보 (최신 정책)
+- 학생은 DB 회원으로 별도 P01 원천을 받는다. API-33의 선택 헤더로 진입을 구분하고 기존 availability·가입 트랜잭션, 당일 승인 자료, 공동 정원/요청 제한, JWT·쿠키를 그대로 재사용한다. STU[A-Z0-9]{1,7}을 학생 가입 ID로 예약하고 일반 가입에서는 STU 접두사를 거절한다. 이미 존재하는 계정 로그인은 바꾸지 않는다. 새 스키마 없음. 현재 접두사는 가입 분리용이며 권한 또는 행사 등록 증빙으로 사용하지 않는다.
+- APP_SIGNUP_STUDENT_ENABLED=false 기본값, APP_SIGNUP_STUDENT_ORIGIN은 승인된 정확한 HTTPS Origin. 기존 APP_SIGNUP_ENABLED/ROLLING/ACCESS_CONTROLS_APPROVED 및 정원·빈도 상한 모두 필요. 동일 출처 HTTPS, X-Payday-Browser, 기존 쿠키/Authorization 없는 요청만 수락. 사용자 입력으로 persona를 변경할 수 없다. 운영 승인 전 기존 STU 충돌과 두 WAS 동일 새 버전, Gateway/TLS 전달 경계 및 전체 정원·동시성, 재접속/중복을 검증한다. 학생의 유료 AI 금지 정책 및 기존 승인 모델 허용목록은 그대로 유지한다. 고정 분석과 관리자 학생 승인/행사 분류·입금 전 원천·FE QR는 후속 구현 전 ON 금지.
+- 격리 rolling HTTP 검증에 같은 날짜 학생 P01 두 계정, Cookie 인증, 중복/잘못된 Origin·일반 가입 예약 ID 거절 및 한 고객 잔액 변경이 다른 고객에 영향을 주지 않는 검증을 추가했다. 실제 배포/학생 가입은 미수행.
