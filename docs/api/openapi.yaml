@@ -6311,7 +6311,7 @@
         ],
         "operationId": "getPushConfig",
         "summary": "VAPID 공개키 및 활성 상태 조회",
-        "description": "기존 JWT 필요. enabled는 외부 Web Push 설정 및 기준시각 검증 결과, vapidPublicKey는 외부 OFF이면 null. inAppEnabled는 웹 내부 heartbeat/접속 관측 및 앱 알림 기능으로 기본 ON. 실제 알림은 고객의 수신 동의/유효 약관 및 신규성 검증을 따른다.",
+        "description": "기존 JWT 필요. enabled는 외부 Web Push 설정 및 기준시각 검증 결과, vapidPublicKey는 외부 OFF이면 null. inAppEnabled는 웹 내부 heartbeat/접속 관측 및 앱 알림 기능으로 기본 OFF(명시적 승인 후 ON). 실제 알림은 고객의 수신 동의/유효 약관 및 신규성 검증을 따른다.",
         "x-api-id": "API-34",
         "x-feature-id": "F10 (추가 제안)",
         "x-priority": "P2",
@@ -12218,7 +12218,7 @@
           },
           "inAppEnabled": {
             "type": "boolean",
-            "description": "웹 내부 heartbeat/급여 알림 사용 가능 여부. 기본 true, 외부 VAPID 키와 독립. 고객 수신 동의와 별개."
+            "description": "웹 내부 heartbeat/급여 알림 사용 가능 여부. 기본 false, 외부 VAPID 키와 독립. 고객 수신 동의와 별개."
           }
         },
         "required": [

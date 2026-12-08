@@ -178,7 +178,10 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         if(presentation==null||!presentation.active()){errors.write(response,ErrorCode.TEMPORARILY_UNAVAILABLE);return;}
         var origins=Collections.list(request.getHeaders(HttpHeaders.ORIGIN));
         var sites=Collections.list(request.getHeaders("Sec-Fetch-Site"));
-        if(!request.isSecure()||!origins.equals(List.of(presentation.origin()))
+        String origin;
+        try{origin=presentation.origin();}
+        catch(BusinessException expired){errors.write(response,ErrorCode.TEMPORARILY_UNAVAILABLE);return;}
+        if(!request.isSecure()||!origins.equals(List.of(origin))
                 ||!(sites.isEmpty()||sites.equals(List.of("same-origin")))
                 ||!Collections.list(request.getHeaders("X-Payday-Guest")).equals(List.of("1"))
                 ||request.getHeaders(HttpHeaders.AUTHORIZATION).hasMoreElements()
@@ -186,7 +189,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response,ErrorCode.FORBIDDEN);return;
         }
         if(request.getContentLengthLong()>4096){errors.write(response,ErrorCode.INVALID_INPUT);return;}
-        if(!presentation.enter()){errors.write(response,ErrorCode.PRESENTATION_RATE_LIMIT);return;}
+        if(!presentation.enter()){errors.write(response,presentation.active()?ErrorCode.PRESENTATION_RATE_LIMIT:ErrorCode.TEMPORARILY_UNAVAILABLE);return;}
         // 절대로 쿠키/JWT를 해석하거나 고객 repository를 조회하지 않는다.
         try{chain.doFilter(request,response);}finally{presentation.leave();}
     }
@@ -208,14 +211,17 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         List<String> origins = Collections.list(request.getHeaders(HttpHeaders.ORIGIN));
         List<String> sites = Collections.list(request.getHeaders("Sec-Fetch-Site"));
         boolean write = !"GET".equals(request.getMethod());
+        String origin;
+        try { origin=admin.origin(); }
+        catch (BusinessException expired) { errors.write(response,ErrorCode.TEMPORARILY_UNAVAILABLE);return; }
         if (!request.isSecure() || !Collections.list(request.getHeaders("X-Payday-Admin")).equals(List.of("1"))
                 || !(sites.isEmpty() || sites.equals(List.of("same-origin")))
-                || !(origins.equals(List.of(admin.origin())) || !write && origins.isEmpty())) {
+                || !(origins.equals(List.of(origin)) || !write && origins.isEmpty())) {
             errors.write(response, ErrorCode.FORBIDDEN);
             return;
         }
         if (!admin.admit(write)) {
-            errors.write(response, ErrorCode.ADMIN_RATE_LIMIT);
+            errors.write(response, admin.active()?ErrorCode.ADMIN_RATE_LIMIT:ErrorCode.TEMPORARILY_UNAVAILABLE);
             return;
         }
         authenticate("presentation-operator", "ROLE_PRESENTATION_ADMIN");

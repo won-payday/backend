@@ -64,7 +64,8 @@ class PushCryptoTest {
         var mydata = mock(MockMydataService.class);
         var service = new PushService(null,transport,terms,mydata,"");
         assertFalse(service.config().enabled());
-        assertTrue(service.config().inAppEnabled());
+        assertFalse(service.config().inAppEnabled());
+        assertFalse(service.deliveryEnabled());
         verifyNoInteractions(terms,mydata);
         assertFalse(output.getAll().contains("PAYDAY_PUSH_CONFIG_INVALID"));
     }

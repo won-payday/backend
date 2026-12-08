@@ -39,13 +39,13 @@ public class PushService {
 
     public PushService(JdbcTemplate jdbc, PushTransport transport, TermsCatalog terms, MockMydataService mydata,
                        String notBefore) {
-        this(jdbc,transport,terms,mydata,notBefore,true,"");
+        this(jdbc,transport,terms,mydata,notBefore,false,"");
     }
 
     @Autowired
     public PushService(JdbcTemplate jdbc, PushTransport transport, TermsCatalog terms, MockMydataService mydata,
                        @Value("${app.push.not-before:}") String notBefore,
-                       @Value("${app.push.in-app-enabled:true}") boolean inApp,
+                       @Value("${app.push.in-app-enabled:false}") boolean inApp,
                        @Value("${app.push.in-app-not-before:}") String appNotBefore) {
         this.jdbc = jdbc;
         this.transport = transport;

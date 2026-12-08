@@ -45,7 +45,13 @@ class PresentationAuthenticationFilterTest {
     @Test void onlyExplicitAnonymousSameOriginNoCustomerLookup()throws Exception{
         var a=admin();var p=new PresentationAccess(a,true,true,UUID.randomUUID().toString());var f=filter(p,a);
         var normal=request();normal.setCookies(new jakarta.servlet.http.Cookie("payday_access","irrelevant"));
-        f.doFilter(normal,new MockHttpServletResponse(),(r,s)->assertNull(SecurityContextHolder.getContext().getAuthentication()));
+        var reached=new java.util.concurrent.atomic.AtomicBoolean();
+        var response=new MockHttpServletResponse();
+        f.doFilter(normal,response,(r,s)->{
+            assertNull(SecurityContextHolder.getContext().getAuthentication());reached.set(true);
+        });
+        assertTrue(reached.get());
+        assertEquals(200,response.getStatus());
         var auth=request();auth.addHeader("Authorization","Bearer "+key());reject(f,auth,403);
         var insecure=request();insecure.setSecure(false);reject(f,insecure,403);
         var cross=request();cross.removeHeader("Origin");cross.addHeader("Origin","https://other.invalid");reject(f,cross,403);
@@ -62,5 +68,15 @@ class PresentationAuthenticationFilterTest {
         for(int i=0;i<4;i++)assertTrue(p.enter());
         assertFalse(p.enter());p.leave();assertTrue(p.enter());
         for(int i=0;i<4;i++)p.leave();
+    }
+
+    @Test void eventEndingDuringOriginLookupReturnsCommon503()throws Exception{
+        var a=admin();
+        var p=mock(PresentationAccess.class);
+        when(p.active()).thenReturn(true);
+        when(p.origin()).thenThrow(new com.won.payday.global.exception.BusinessException(
+                com.won.payday.global.exception.ErrorCode.TEMPORARILY_UNAVAILABLE));
+        reject(filter(p,a),request(),503);
+        verifyNoInteractions(tokens,users);
     }
 }

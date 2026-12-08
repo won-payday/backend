@@ -82,7 +82,17 @@ public class AdminPayrollService {
                 SELECT count(DISTINCT d.user_id) FROM push_device d JOIN push_client c ON c.device_id=d.id
                 WHERE c.active AND c.last_seen_at>=? - interval '15 seconds' AND c.last_seen_at<=?
                 """,Long.class,now,now) : null;
-        // 조회 페이지에서 고객 비밀번호/이메일/금융 잔액/푸시 endpoint를 반환하지 않는다.
+        // 전체 고객은 위 두 집계에만 포함한다. 상세 조회는 승인된 활성 owner/login 조합만 SQL에서 제한한다.
+        // 승인되지 않은 고객의 id/접속/동의/설정/구독을 조회 페이지에 전달하지 않는다.
+        var mappings=access.approved();
+        if(mappings.isEmpty()) return new UserPage(registered,online,presence,now,null,List.of());
+        String pairs=String.join(",",java.util.Collections.nCopies(mappings.size(),"(?,?)"));
+        var args=new ArrayList<Object>();
+        args.add(now);args.add(now);args.add(now);args.add(after);
+        for(var approved:mappings.values()){
+            args.add(approved.owner());args.add(approved.loginId());
+        }
+        args.add(size+1);
         // setupEvidence는 최신 완료 증빙의 존재이며 현재 금융 원천 검증을 대신하지 않는다.
         List<Customer> rows = jdbc.query("""
                 SELECT u.id,u.login_id,(u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$') AS active,
@@ -102,39 +112,40 @@ public class AdminPayrollService {
                 ) j ON true
                 LEFT JOIN LATERAL (
                   SELECT max(c.last_seen_at) AS last_seen,
-                         bool_or(c.active AND c.last_seen_at>=? - interval '15 seconds' AND c.last_seen_at<=?) AS online
-                  FROM push_device d JOIN push_client c ON c.device_id=d.id WHERE d.user_id=u.id
+                         bool_or(c.active AND c.last_seen_at>=? - interval '15 seconds') AS online
+                  FROM push_device d JOIN push_client c ON c.device_id=d.id
+                  WHERE d.user_id=u.id AND c.last_seen_at<=?
                 ) h ON true
-                WHERE u.id>? ORDER BY u.id LIMIT ?
-                """,(rs,n)->new Customer(rs.getLong("id"),rs.getString("login_id"),rs.getBoolean("active"),
+                WHERE u.id>? AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
+                  AND (u.id,u.login_id) IN (%s)
+                ORDER BY u.id LIMIT ?
+                """.formatted(pairs),(rs,n)->new Customer(rs.getLong("id"),rs.getString("login_id"),rs.getBoolean("active"),
                         rs.getObject("last_seen",OffsetDateTime.class),rs.getBoolean("online"),rs.getString("setup"),
                         rs.getObject("salary_notification_enabled",Boolean.class),rs.getBoolean("subscribed")),
-                now,now,now,after,size+1);
-        var mappings=access.approved();
+                args.toArray());
         LocalDate businessDay=day(now);
         var result=new ArrayList<UserRow>();
         for(Customer row:rows.stream().limit(size).toList()) {
             var approved=mappings.get(row.owner());
-            if(approved!=null && (!row.active() || !approved.loginId().equals(row.loginId()))) approved=null;
-            String role=approved==null?"UNVERIFIED":approved.role();
-            String persona=approved==null?null:approved.persona();
-            String state="NOT_APPROVED";
+            // DB가 예상 승인 조합 외의 결과를 반환하면 전체 조회를 fail closed한다.
+            if(approved==null || !row.active() || !approved.loginId().equals(row.loginId()))
+                throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+            String role=approved.role();
+            String persona=approved.persona();
+            var plan=source(approved,businessDay);
+            String state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
             Long amount=null;
             String notification="NOT_APPLICABLE";
-            if(approved!=null) {
-                var plan=source(approved,businessDay);
-                state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
-                if(plan!=null) {
-                    amount=plan.amountKrw();
-                    if(recorded(row.owner(),plan)) {
-                        state="PAID_RECORDED";
-                        notification=notification(row.owner(),plan.depositRef());
-                    }
+            if(plan!=null) {
+                amount=plan.amountKrw();
+                if(recorded(row.owner(),plan)) {
+                    state="PAID_RECORDED";
+                    notification=notification(row.owner(),plan.depositRef());
                 }
             }
             String status=!presence||row.seen()==null||row.seen().isAfter(now)?"UNKNOWN":row.online()?"ONLINE":
                     row.seen().isAfter(now.minusSeconds(60))?"RECENT":"OFFLINE";
-            result.add(new UserRow(userId(row.owner()), approved==null?userId(row.owner()):approved.loginId(),
+            result.add(new UserRow(userId(row.owner()), approved.loginId(),
                     role,persona,row.active(),status,presence?row.seen():null,row.setup(),row.consent(),row.subscribed(),state,amount,notification));
         }
         return new UserPage(registered,online,presence,now,rows.size()>size?result.getLast().userId():null,List.copyOf(result));
@@ -241,9 +252,11 @@ public class AdminPayrollService {
             if(plan==null||!plan.depositRef().equals(target.ref())||plan.amountKrw()!=target.amountKrw())
                 return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
             // 각 호출은 Spring 프록시의 독립 트랜잭션. 같은 급여 참조 재시도는 원장/이벤트 키로 멱등 처리.
-            result=deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
+            result=deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId(),
+                    ()->access.active()&&ticket.expiresAt()>access.now());
         } catch(BusinessException rejected) {
-            return new Payment(id,"BLOCKED",rejected.getErrorCode().getCode(),null,null,null,"NOT_APPLICABLE");
+            return new Payment(id,"BLOCKED",rejected.getErrorCode()==ErrorCode.CHECK_EXPIRED
+                    ?"PREVIEW_EXPIRED":rejected.getErrorCode().getCode(),null,null,null,"NOT_APPLICABLE");
         } catch(RuntimeException uncertain) {
             return new Payment(id,"UNKNOWN","VERIFY_BEFORE_RETRY",null,null,null,"UNKNOWN");
         }

@@ -216,6 +216,31 @@ class DemoPreCreditAdminPostgresTest {
             if(i<4)jwt.add(setup(owner,i!=3));
         }
         time(SOURCE.plusHours(1).plusMinutes(1));
+        // 모든 등록 수는 유지하지만 승인된 활성 owner/login의 상세 행만 keyset 페이지에 포함한다.
+        var listed=new ArrayList<String>();
+        String cursor=null;
+        for(int page=0;page<3;page++){
+            var query=get("/api/v1/internal/admin/users").param("size","2");
+            if(cursor!=null)query.param("cursor",cursor);
+            var data=request(query,ADMIN,200,true);
+            assertEquals(scalar("SELECT count(*) FROM users"),((Number)data.get("registeredUsers")).longValue());
+            assertEquals(false,data.get("presenceEnabled"));
+            assertNull(data.get("onlineUsers"));
+            var rows=(List<?>)data.get("users");
+            assertEquals(2,rows.size());
+            for(Object item:rows) {
+                var row=(Map<?,?>)item;
+                assertEquals(true,row.get("accountActive"));
+                assertNotEquals("UNVERIFIED",row.get("role"));
+                assertEquals("UNKNOWN",row.get("presence"));
+                assertNull(row.get("lastSeenAt"));
+                listed.add((String)row.get("userId"));
+            }
+            cursor=(String)data.get("nextCursor");
+            if(page<2)assertNotNull(cursor);
+        }
+        assertNull(cursor);
+        assertEquals(owners.stream().sorted().map(id->"user_"+id).toList(),listed);
         var preview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","ALL","userIds",List.of()),ADMIN,200,true);
         assertEquals(4,((Number)preview.get("eligibleCount")).intValue());
         assertEquals(6,((List<?>)preview.get("candidates")).size());
@@ -251,5 +276,7 @@ class DemoPreCreditAdminPostgresTest {
                 SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account
                 WHERE user_id NOT IN (?,?,?,?,?,?) ORDER BY id
                 """,owners.toArray()));
+        // XML의 실제 테스트 출력에 남겨 날짜가 다른 stale 결과로 게이트를 통과하지 못하게 한다.
+        System.out.println("PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
     }
 }

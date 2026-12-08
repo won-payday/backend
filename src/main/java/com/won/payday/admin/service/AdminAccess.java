@@ -14,12 +14,15 @@ import java.util.Map;
 import java.util.Set;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** 팀 운영자 전용 별도 자격. 고객 JWT/기관 토큰/초대 자격을 관리자 권한으로 사용하지 않는다. */
 @Component
 public final class AdminAccess {
+    private static final Logger LOG = LoggerFactory.getLogger(AdminAccess.class);
     private static final Set<String> ROLES = Set.of("JUDGE", "PRESENTER", "RESERVE", "MEMBER");
     private final Clock clock;
     private final Config config;
@@ -50,6 +53,7 @@ public final class AdminAccess {
             @Value("${app.demo-invite.key:}") String inviteKey) {
         this.clock = clock;
         Config parsed = null;
+        if (enabled && !approved) LOG.warn("PAYDAY_ADMIN_APPROVAL_REQUIRED_DISABLED");
         if (enabled && approved) {
             try {
                 byte[] tokenBytes = key(token);
@@ -78,7 +82,10 @@ public final class AdminAccess {
                 }
                 if (mapping.size() > 50) throw new IllegalArgumentException("배정 상한");
                 parsed = new Config(sha(token), ticketBytes, origin, from, until, Map.copyOf(mapping));
-            } catch (RuntimeException invalid) { /* 승인/설정 오류는 관리자 기능만 차단한다. 원문 로그 금지. */ }
+            } catch (RuntimeException invalid) {
+                // 일반 고객 인증 기동은 보존하고 값·경로·예외 메시지/stack trace는 기록하지 않는다.
+                LOG.warn("PAYDAY_ADMIN_CONFIG_INVALID_DISABLED");
+            }
         }
         this.config = parsed;
     }

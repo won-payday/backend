@@ -10,6 +10,9 @@ import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -17,6 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AdminAuthenticationFilterTest {
     private static final Instant NOW=Instant.parse("2026-12-09T01:00:00Z");
     private static final String ORIGIN="https://admin.example.invalid";
@@ -57,11 +61,15 @@ class AdminAuthenticationFilterTest {
     @Test
     void separateRoleAndFailClosed()throws Exception{
         var response=new MockHttpServletResponse();
+        var initialReached=new java.util.concurrent.atomic.AtomicBoolean();
         filter(valid()).doFilter(request("GET",PATH,key),response,(a,b)->{
+            initialReached.set(true);
             var auth=SecurityContextHolder.getContext().getAuthentication();
             assertEquals("presentation-operator",auth.getPrincipal());
             assertEquals("ROLE_PRESENTATION_ADMIN",auth.getAuthorities().iterator().next().getAuthority());
         });
+        assertTrue(initialReached.get());
+        assertEquals(200,response.getStatus());
         clear();
         for(String wrong:java.util.List.of(bank,deposit,jwt,invite,random()))reject(valid(),request("GET",PATH,wrong),401);
         reject(valid(),request("GET",PATH,null),401);
@@ -80,7 +88,13 @@ class AdminAuthenticationFilterTest {
         var noOrigin=request("POST","/api/v1/internal/admin/payroll/confirm",key);noOrigin.removeHeader("Origin");
         reject(valid(),noOrigin,403);
         var read=request("GET",PATH,key);read.removeHeader("Origin");
-        filter(valid()).doFilter(read,new MockHttpServletResponse(),(a,b)->assertNotNull(SecurityContextHolder.getContext().getAuthentication()));
+        var reached=new java.util.concurrent.atomic.AtomicBoolean();
+        var readResponse=new MockHttpServletResponse();
+        filter(valid()).doFilter(read,readResponse,(a,b)->{
+            assertNotNull(SecurityContextHolder.getContext().getAuthentication());reached.set(true);
+        });
+        assertTrue(reached.get());
+        assertEquals(200,readResponse.getStatus());
         verifyNoInteractions(tokens,users);
     }
 
@@ -96,5 +110,29 @@ class AdminAuthenticationFilterTest {
         assertFalse(a.admit(true));
         for(int i=0;i<120;i++)assertTrue(a.admit(false));
         assertFalse(a.admit(false));
+    }
+
+    @Test
+    void configurationWarningsDoNotExposeValues(CapturedOutput output) {
+        assertFalse(access(false,false,key,ticketKey,NOW.plusSeconds(600),"").active());
+        assertFalse(output.getAll().contains("PAYDAY_ADMIN_"));
+        assertFalse(access(true,false,key,ticketKey,NOW.plusSeconds(600),"").active());
+        assertFalse(access(true,true,"synthetic-private-token",ticketKey,NOW.plusSeconds(600),"").active());
+        assertTrue(output.getAll().contains("PAYDAY_ADMIN_APPROVAL_REQUIRED_DISABLED"));
+        assertTrue(output.getAll().contains("PAYDAY_ADMIN_CONFIG_INVALID_DISABLED"));
+        assertFalse(output.getAll().contains("synthetic-private-token"));
+        assertFalse(output.getAll().contains(ticketKey));
+        assertFalse(output.getAll().contains(key));
+    }
+
+    @Test
+    void eventEndingDuringOriginLookupReturnsCommon503()throws Exception {
+        var expiring=mock(AdminAccess.class);
+        when(expiring.active()).thenReturn(true);
+        when(expiring.matches(key)).thenReturn(true);
+        when(expiring.origin()).thenThrow(new com.won.payday.global.exception.BusinessException(
+                com.won.payday.global.exception.ErrorCode.TEMPORARILY_UNAVAILABLE));
+        reject(expiring,request("GET",PATH,key),503);
+        verifyNoInteractions(tokens,users);
     }
 }

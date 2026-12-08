@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -56,22 +57,27 @@ public class DemoPayrollDepositService {
 
     @Transactional
     public Deposit deposit(LocalDate day,String requestedRef) {
-        return attempt(day,requestedRef,null,null,false);
+        return attempt(day,requestedRef,null,null,false,()->true);
     }
 
     /** 실제 지급과 동일한 검산 경계, 쓰기 없이 현재 가능 여부만 확인한다. 고객 잠금은 짧게 유지. */
     @Transactional
     public Deposit adminPreview(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,true);
+        return attempt(day,ref,owner,loginId,true,()->true);
     }
 
     /** 배치의 각 고객은 독립 트랜잭션으로 커밋/롤백한다. 정상 내부 기관 응답은 그대로 유지한다. */
     @Transactional
-    public Deposit adminDeposit(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,false);
+    public Deposit adminDeposit(LocalDate day,String ref,long owner,String loginId,BooleanSupplier confirmationValid) {
+        return attempt(day,ref,owner,loginId,false,Objects.requireNonNull(confirmationValid));
     }
 
-    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview) {
+    private static void requireConfirmation(BooleanSupplier valid) {
+        if(!valid.getAsBoolean())throw error(ErrorCode.CHECK_EXPIRED);
+    }
+
+    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview,
+            BooleanSupplier confirmationValid) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
         var plan=expectedOwner==null?pending.resolve(day,requestedRef):pending.resolveAdmin(day,requestedRef,expectedOwner,expectedLogin);
         // 고객 잠금 이전에는 JPA 엔티티를 읽지 않아 이전 잔액이 1차 캐시에 남지 않게 한다.
@@ -88,6 +94,8 @@ public class DemoPayrollDepositService {
                     (rs,n)->rs.getString(1),owner,expectedLogin);
             if(approved.size()!=1||!PasswordVerifier.isActiveHash(approved.getFirst()))throw error(ErrorCode.FORBIDDEN);
         }
+        // 고객 잠금 획득 후 같은 서버 확인권 시계로 재검증한다. 외부 입력 콜백이 아니다.
+        requireConfirmation(confirmationValid);
         OffsetDateTime stamp=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         if(stamp==null||!day.equals(stamp.atZoneSameInstant(SalaryPrincipalService.KST).toLocalDate()))
             throw error(ErrorCode.INVALID_INPUT);
@@ -115,6 +123,7 @@ public class DemoPayrollDepositService {
                     ||!SetupReceipts.isNewSalary(old.getTransAt(),receipts.firstCompletedAt(owner)))
                 throw conflict();
             if(preview)return new Deposit(ref,old.getTransAt(),plan.amountKrw(),"ALREADY_PAID");
+            requireConfirmation(confirmationValid);
             var replay=matched(plan,old.getTransAt());
             return expectedOwner==null?replay:new Deposit(ref,old.getTransAt(),plan.amountKrw(),"ALREADY_PAID");
         }
@@ -142,7 +151,13 @@ public class DemoPayrollDepositService {
                 ||!Objects.equals(jdbc.queryForObject("SELECT result_count FROM finance_sync WHERE id=? AND user_id=?",
                         Integer.class,syncId,owner),plan.beforeSourceCount()))
             throw conflict();
+        // 입금 원장 없이 같은 이벤트 ID 영수증이 존재하면 새 입금의 READY는 성립하지 않는다.
+        // 고객 잠금을 가진 상태에서 읽기만 하며, 기관 경로와 정상 원장 재사용은 기존 계약을 유지한다.
+        if(expectedOwner!=null && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM payroll_event_receipt WHERE event_key_hash=?)
+                """,Boolean.class,SetupReceipts.keyHash(ref))))throw error(ErrorCode.EVENT_CONFLICT);
         if(preview)return new Deposit(ref,stamp,plan.amountKrw(),"READY");
+        requireConfirmation(confirmationValid);
         one(jdbc.update("""
                 UPDATE bank_account SET balance=?,withdrawable_amount=?
                 WHERE id=? AND user_id=? AND balance=? AND withdrawable_amount=? AND balance_as_of=?

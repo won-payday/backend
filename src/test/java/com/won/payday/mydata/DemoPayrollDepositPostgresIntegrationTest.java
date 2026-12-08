@@ -185,14 +185,18 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(true,body(request(adminHeaders(get("/api/v1/internal/admin/session")),ADMIN,200)).get("authenticated"));
         var users=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")),ADMIN,200));
         assertEquals(5L,((Number)users.get("registeredUsers")).longValue());
-        assertEquals(2,((List<?>)users.get("users")).size());
-        assertNotNull(users.get("nextCursor"));
-        assertFalse(firstResult(users,"users").containsKey("passwordHash"));
-        assertFalse(firstResult(users,"users").containsKey("email"));
+        assertEquals(1,((List<?>)users.get("users")).size());
+        assertNull(users.get("nextCursor"));
+        var approvedRow=firstResult(users,"users");
+        assertEquals("user_"+owner,approvedRow.get("userId"));
+        assertEquals("JUDGE",approvedRow.get("role"));
+        assertFalse(approvedRow.containsKey("passwordHash"));
+        assertFalse(approvedRow.containsKey("email"));
         var nextPage=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")
-                .param("cursor",(String)users.get("nextCursor"))),ADMIN,200));
-        assertEquals(2,((List<?>)nextPage.get("users")).size());
-        assertNotEquals(firstResult(users,"users").get("userId"),firstResult(nextPage,"users").get("userId"));
+                .param("cursor","user_"+owner)),ADMIN,200));
+        assertEquals(5L,((Number)nextPage.get("registeredUsers")).longValue());
+        assertTrue(((List<?>)nextPage.get("users")).isEmpty());
+        assertNull(nextPage.get("nextCursor"));
         var beforeSetup=adminPreview("ALL",List.of());
         assertEquals(0,((Number)beforeSetup.get("eligibleCount")).intValue());
         assertNull(beforeSetup.get("ticket"));
@@ -264,6 +268,34 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(oldVersion,scalar("SELECT data_version FROM analysis_session WHERE id=?",oldRun));
         assertEquals(0L,scalar("SELECT count(*) FROM payroll_event_receipt"));
         assertNull(read("/dashboard").get("currentSalaryId"));
+        // 격리 fixture의 선접수 영수증: 입금 원장이 없으면 READY가 아니어야 한다.
+        String eventKey=SetupReceipts.keyHash(ref);
+        assertEquals(1,jdbc.update("""
+                INSERT INTO payroll_event_receipt(event_key_hash,request_fingerprint,match_state,created_at)
+                VALUES (?,?,'UNCONFIRMED',?)
+                """,eventKey,"0".repeat(64),credited));
+        var preexisting=adminPreview("SELECTED",List.of("user_"+owner));
+        assertEquals(0,((Number)preexisting.get("eligibleCount")).intValue());
+        assertNull(preexisting.get("ticket"));
+        assertEquals("BLOCKED",firstResult(preexisting,"candidates").get("status"));
+        assertEquals("EVENT_CONFLICT",firstResult(preexisting,"candidates").get("reason"));
+        assertEquals(expected.before(),balance(owner));
+        assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
+        assertEquals(1L,scalar("SELECT count(*) FROM payroll_event_receipt"));
+        // 이 테스트에서 직접 추가한 격리 증빙만 제거하고 기존 정상 지급 회귀를 계속한다.
+        assertEquals(1,jdbc.update("DELETE FROM payroll_event_receipt WHERE event_key_hash=? AND match_state='UNCONFIRMED'",eventKey));
+        // 고객 잠금 이후/잔액 쓰기 직전의 두 확인권 검사에서 각각 만료를 재현한다.
+        var deposits=context.getBean(com.won.payday.payday.service.DemoPayrollDepositService.class);
+        assertEquals(ErrorCode.CHECK_EXPIRED,assertThrows(BusinessException.class,
+                ()->deposits.adminDeposit(day,ref,owner,expected.login(),()->false)).getErrorCode());
+        var checks=new java.util.concurrent.atomic.AtomicInteger();
+        assertEquals(ErrorCode.CHECK_EXPIRED,assertThrows(BusinessException.class,
+                ()->deposits.adminDeposit(day,ref,owner,expected.login(),()->checks.incrementAndGet()==1)).getErrorCode());
+        assertEquals(2,checks.get());
+        assertEquals(expected.before(),balance(owner));
+        assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
+        assertEquals(journal,scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner));
+        assertEquals(0L,scalar("SELECT count(*) FROM payroll_event_receipt"));
         // 미리보기는 승인 고객/원천을 재검증하지만 금융 원장에는 쓰지 않는다.
         var preview=adminPreview("SELECTED",List.of("user_"+owner));
         assertEquals(1,((Number)preview.get("eligibleCount")).intValue());
