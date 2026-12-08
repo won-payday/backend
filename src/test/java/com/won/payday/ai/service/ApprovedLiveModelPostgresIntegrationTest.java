@@ -119,8 +119,30 @@ class ApprovedLiveModelPostgresIntegrationTest {
     }
 
     private Map<?,?> data(MockHttpServletRequestBuilder req,int code) throws Exception {
-        var raw=mvc.perform(req.header("Authorization","Bearer "+token))
-                .andExpect(status().is(code)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var result=mvc.perform(req.header("Authorization","Bearer "+token)).andReturn();
+        int actual=result.getResponse().getStatus();
+        if(actual!=code) {
+            // URI의 고객/세션/계획 ID와 응답 본문은 출력하지 않는다.
+            String uri=result.getRequest().getRequestURI();
+            String route=uri.startsWith("/api/v1/")?uri.substring("/api/v1/".length()).split("/",2)[0]:"other";
+            if(!Set.of("dashboard","calendar","runs","plans","consents","syncs","onboarding","settings","auth","mydata","payroll","salaries").contains(route))
+                route="other";
+            var runtime=Runtime.getRuntime();
+            System.out.printf("LIVE_HTTP_FAILURE method=%s route=%s expected=%d actual=%d heapUsedMiB=%d heapMaxMiB=%d%n",
+                    result.getRequest().getMethod(),route,code,actual,
+                    (runtime.totalMemory()-runtime.freeMemory())/(1024*1024),runtime.maxMemory()/(1024*1024));
+            Throwable cause=result.getResolvedException();
+            for(int depth=0;cause!=null&&depth<5;depth++,cause=cause.getCause()) {
+                var frames=cause.getStackTrace();
+                var location=java.util.Arrays.stream(frames)
+                        .filter(frame->frame.getClassName().startsWith("com.won.payday.")).findFirst()
+                        .orElse(frames.length==0?null:frames[0]);
+                System.out.printf("LIVE_HTTP_CAUSE depth=%d type=%s location=%s%n",depth,cause.getClass().getName(),
+                        location==null?"UNKNOWN":location.getClassName()+"#"+location.getMethodName()+":"+location.getLineNumber());
+            }
+        }
+        status().is(code).match(result);
+        var raw=result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         var envelope=JSON.readValue(raw,Map.class);
         assertEquals(true,envelope.get("success"));
         return (Map<?,?>)envelope.get("data");
@@ -835,6 +857,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertNull(blocked.get("checkRef"));
         report.stage("최종 적용 / 고객 승인 / KEEP 차단",
                 "PASS: "+source+" 적용, 원금 전액·임시 세션 삭제·승인 재요청·KEEP 직접 실행 차단");
+        var runtime=Runtime.getRuntime();
+        System.out.printf("LIVE_HEAP stage=before_dashboard usedMiB=%d maxMiB=%d%n",
+                (runtime.totalMemory()-runtime.freeMemory())/(1024*1024),runtime.maxMemory()/(1024*1024));
         var beforeHome=getData("/dashboard");
         assertEquals(true,beforeHome.get("hasPlan"));
         getData("/calendar?month="+day.substring(0,7));
