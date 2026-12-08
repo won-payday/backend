@@ -3058,7 +3058,7 @@
                             "code": "INSUFFICIENT_FUNDS",
                             "message": "필수 배분액 대비 100,000원 부족합니다.",
                             "retryable": false,
-                            "shortfallKrw": 200000
+                            "shortfallKrw": 100000
                           }
                         ],
                         "expiresAt": "2026-12-01T09:30:00+09:00",
@@ -3101,7 +3101,7 @@
                             {
                               "optionId": "cash-choice-b",
                               "label": "추가 현금 100,000원 확보",
-                              "amountKrw": 200000
+                              "amountKrw": 100000
                             }
                           ],
                           "allowDirectAmount": false,
@@ -4907,7 +4907,7 @@
                         "lineId": "contract-item-1",
                         "approvalId": "contract-demo-approval",
                         "planVersion": 1,
-                        "requestedKrw": 200000,
+                        "requestedKrw": 100000,
                         "remainingKrw": 20000,
                         "currentlyExecutableKrw": 20000,
                         "availableKrw": 20000,
@@ -5690,7 +5690,7 @@
                 "items": [
                   {
                     "lineId": "draft-wibi-1",
-                    "amountKrw": 100000,
+                    "amountKrw": 200000,
                     "executionDate": "2026-12-01"
                   }
                 ]
