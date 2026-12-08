@@ -286,6 +286,30 @@ jobs:
           print(marker)
           PY
           done
+      - name: Verify independent student signup and admin payroll
+        env:
+          PAYDAY_STUDENT_PRE_CREDIT_TEST: 'true'
+        run: |
+          set -euo pipefail
+          for day in 2026-12-09 2026-12-10; do
+            export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
+            export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
+            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
+            python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          day = os.environ['PAYDAY_PRE_CREDIT_BATCH_DATE']
+          files = list(Path('build/test-results/test').glob('TEST-*StudentPreCreditAdminPostgresTest.xml'))
+          assert len(files) == 1
+          root = ET.parse(files[0]).getroot()
+          cases = root.findall('testcase')
+          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          marker = 'STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=' + day
+          assert marker in (root.findtext('system-out') or '').splitlines(), day
+          print(marker)
+          PY
+          done
       - name: Upload operator pre-credit review catalogs (not an approval)
         uses: actions/upload-artifact@v4
         with:

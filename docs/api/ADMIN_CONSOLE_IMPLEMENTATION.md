@@ -58,3 +58,12 @@ GET 사용자 조회는 전체 고객을 registeredUsers/onlineUsers 집계로�
 - 기본 OFF에서 앱 heartbeat/접속 관측은 중지되며 OS도 OFF이면 PushScheduler 작업을 등록하지 않는다. 발표용 앱 알림을 쓰려면 두 WAS에서 APP_PUSH_IN_APP_ENABLED=true를 명시 승인한다. 기존 OS Web Push를 ON으로 사용하는 환경에서도 기존 앱 활성/ACK 동작을 보존하려면 앱 스위치를 별도로 true로 설정·검증해야 한다. 고객 수신 동의는 이 서버 운영 스위치와 별개이고 기존 급여 입금·배너는 변경하지 않는다.
 - enabled=true/승인 누락은 `PAYDAY_ADMIN_APPROVAL_REQUIRED_DISABLED`, 파싱/중복/형식 오류는 `PAYDAY_ADMIN_CONFIG_INVALID_DISABLED` 고정 WARN만 출력하고 관리자 OFF. 정상 OFF 경고 없음. 다른 인증의 기동을 차단하지 않으며 값/예외 원문 미기록.
 - rolling-postgres의 12/09·10 각 날짜를 강제 재실행하고 해당 날짜 성공 marker와 XML의 skip/failure/error 없음 모두 확인. 합성 CI 검증과 운영 승인·자료 실행은 구분.
+
+
+## 학생 P01 월급 입금 전 시연 후보 (12/09)
+
+- 별도 날짜별 P01 원천은 12/07~10 KST 06:00 기준. 기존 표준 P01과 달리 당일 급여 320만원, 급여 이후 성과급 10만원, 제외 지출 10만원을 아직 발생하지 않은 거래로 보류한다. 입금 전 잔액/출금 가능액 25만원, 이전 급여 3건, BANK-004 36건. 지급 후 잔액 345만원, 원천 37건, 선택 가능 원금 320만원(표준 기입금 P01의 310만원과 구분). 기존 고객과 기존 원천을 수정하지 않는다.
+- `node scripts/prepare_demo_precredit_catalog.mjs 2026-12-09 NEW_DIRECTORY --student-p01`로 검토 catalog 및 digest 생성. 자동 승인 금지. 격리 검증·팀 승인된 정확한 파일/해시만 읽는다. APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED=false 기본 OFF; ON 시 APP_SIGNUP_STUDENT_PRE_CREDIT_FILE/DIGEST/DATE가 동일 당일 승인 자료여야 한다. 잘못되거나 누락되면 학생 가입 503, 표준 P01/rolling으로 우회하지 않는다. 일반 가입 설정/랜덤은 보존. 기존 가입 접근/정원/동시성 제한 필수.
+- 학생별 원천 복제 트랜잭션 안에서 입금 전 잔액·이전 급여·당일 거래 없음·원천 증빙·초기 설정을 재검증, 불일치 롤백. 기존 기관 지급 API에 학생 원천을 노출하지 않는다.
+- APP_ADMIN_STUDENT_TARGETS_ENABLED=false 기본 OFF. 승인된 행사 시간에 생성된 활성 STU, 소유 P01 원천 및 해당 날짜의 입금 전 합성 약정 증빙만 관리자 조회/지급 후보에 추가. 고정 승인 계정과 함께 기존 preview/confirm의 50명 상한(초과 시 503, 일부만 전체 지급하지 않음). 행사별 영구 등록 식별·더 큰 배치 정책은 별도. 일반 미승인 회원은 전체 집계만 유지.
+- 기존 고객별 검산·설정 완료·정확한 급여일/회사/계좌·동의 및 원장 멱등 지급 경로 유지. 학생은 최초 설정에서 P01 급여일을 해당 시연일로 지정해야 한다. 실제 CI/DEV, FE, 동시 지급·부하, 가입/자료/운영 승인 및 공개 QR 검증 전 ON 금지.
