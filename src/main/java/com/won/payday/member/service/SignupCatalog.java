@@ -38,7 +38,7 @@ public class SignupCatalog {
                           List<String> master, Map<String, List<String>> plans) {
         public Catalog {
             if (version == null || !version.matches("[A-Za-z0-9._-]{1,160}")
-                    || (approved && version.startsWith("rolling-signup-review-"))
+                    || (approved && (version.startsWith("rolling-signup-review-") || version.contains("-pre-credit-")))
                     || date == null || sourceAsOf == null
                     || !LocalDate.parse(date).equals(OffsetDateTime.parse(sourceAsOf).atZoneSameInstant(KST).toLocalDate())
                     || master == null || master.isEmpty() || master.size() > 200

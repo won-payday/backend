@@ -73,7 +73,7 @@ public class DemoPayrollDepositService {
 
     private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        var plan=pending.resolve(day,requestedRef);
+        var plan=expectedOwner==null?pending.resolve(day,requestedRef):pending.resolveAdmin(day,requestedRef,expectedOwner,expectedLogin);
         // 고객 잠금 이전에는 JPA 엔티티를 읽지 않아 이전 잔액이 1차 캐시에 남지 않게 한다.
         var owners=jdbc.query("""
                 SELECT user_id FROM bank_account WHERE institution_code=? AND source_account_key=?

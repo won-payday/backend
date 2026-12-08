@@ -254,6 +254,37 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/stage_rolling_signup_release.mjs "$RUNNER_TEMP" --check
+      - name: Generate separate review-only operator pre-credit catalogs
+        run: |
+          set -euo pipefail
+          for day in 2026-12-07 2026-12-08 2026-12-09 2026-12-10; do
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/precredit-$day"
+          done
+      - name: Verify six pre-credit accounts and four independent administrator deposits
+        env:
+          PAYDAY_DEMO_PRE_CREDIT_TEST: 'true'
+        run: |
+          set -euo pipefail
+          for day in 2026-12-09 2026-12-10; do
+            export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
+            export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
+            ./gradlew test --no-daemon --tests '*DemoPreCreditAdminPostgresTest'
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*DemoPreCreditAdminPostgresTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          PY
+          done
+      - name: Upload operator pre-credit review catalogs (not an approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-precredit-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/precredit-2026-12-*/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload verified synthetic review pack (not an approval)
         uses: actions/upload-artifact@v4
         with:

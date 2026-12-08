@@ -7,6 +7,8 @@ import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.support.ReviewDatabase;
+import com.won.payday.support.DemoReviewClock;
+import org.springframework.context.annotation.Import;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDate;
@@ -58,6 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mydata.mock.terms-version=demo-v1","app.mydata.mock.consent-validity-seconds=86400",
         "app.payday.demo-deposit.enabled=true"
 })
+@Import(DemoReviewClock.Config.class)
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_PRE_CREDIT_HTTP_TEST",matches="true")
 class DemoPayrollDepositPostgresIntegrationTest {
@@ -80,6 +83,7 @@ class DemoPayrollDepositPostgresIntegrationTest {
     @Autowired AuditingHandler auditing;
     @Autowired DateTimeProvider auditClock;
     @Autowired AnalysisRunStore runs;
+    @Autowired DemoReviewClock reviewClock;
     private MockMvc mvc;
     private String jwt;
     @AfterEach void restoreAuditClock(){auditing.setDateTimeProvider(auditClock);}
@@ -96,15 +100,16 @@ class DemoPayrollDepositPostgresIntegrationTest {
         String login="PAYDAY"+persona.substring(1);
         var read=new JdbcTemplate(new DriverManagerDataSource(url,user,password));
         long owner=read.queryForObject("SELECT id FROM users WHERE login_id=?",Long.class,persona);
-        Instant now=Instant.now();
+        Instant now=LocalDate.parse(System.getenv("DEMO_DATE")).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant();
         r.add("app.admin.enabled",()->true);r.add("app.admin.access-controls-approved",()->true);
         r.add("app.admin.token",()->ADMIN);r.add("app.admin.ticket-key",()->TICKET);
         r.add("app.admin.origin",()->ADMIN_ORIGIN);
-        r.add("app.admin.starts-at",()->now.minusSeconds(60).toString());
-        r.add("app.admin.ends-at",()->now.plusSeconds(7200).toString());
+        r.add("app.admin.starts-at",()->now.toString());
+        r.add("app.admin.ends-at",()->now.plusSeconds(86399).toString());
         r.add("app.admin.targets",()->owner+":"+login+":JUDGE:"+persona);
     }
     private void setTime(OffsetDateTime time){
+        reviewClock.set(time.toInstant());
         auditing.setDateTimeProvider(()->Optional.of(time.withOffsetSameInstant(ZoneOffset.UTC)));
         doReturn(time).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
     }

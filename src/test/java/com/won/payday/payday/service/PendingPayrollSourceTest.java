@@ -44,4 +44,23 @@ class PendingPayrollSourceTest {
                 "모의 회사",CompanyMatchToken.of("모의 회사"),"old-x","example:MOCK_AGGREGATED",
                 OffsetDateTime.parse("2026-12-07T06:00:00+09:00"),Long.MAX_VALUE,123000L,120000L,12,List.of("older-x")));
     }
+    @Test @DisplayName("운영자 신규 고객은 고유 급여 참조를 사용하고 고정 기관 API 및 다른 고객의 참조를 거절한다")
+    void namespacedJudgeSource() {
+        var source=new PendingPayrollSource();
+        var a=source.forAdminOwner(DAY,100,"D194ABCDE1").getFirst();
+        var b=source.forAdminOwner(DAY,101,"D194ABCDE2").getFirst();
+        assertEquals("SG100-P02-B001",a.accountRef());
+        assertEquals("SG100-demo-payroll-P02-2026-12-07",a.depositRef());
+        assertEquals("SG100-P02-SAL-20261125",a.withheldRef());
+        assertEquals(2800000L,a.amountKrw());
+        assertEquals(4700000L,a.beforeBalanceKrw());
+        assertEquals(21,a.beforeSourceCount());
+        assertTrue(a.priorSalaryRefs().stream().allMatch(x->x.startsWith("SG100-")));
+        assertNotEquals(a.depositRef(),b.depositRef());
+        assertEquals(a,source.resolveAdmin(DAY,a.depositRef(),100,"D194ABCDE1"));
+        assertThrows(BusinessException.class,()->source.resolveAdmin(DAY,b.depositRef(),100,"D194ABCDE1"));
+        assertThrows(BusinessException.class,()->source.resolve(DAY,a.depositRef()));
+        assertThrows(BusinessException.class,()->source.resolveAdmin(DAY,a.depositRef(),100,"PAYDAY02"));
+        assertTrue(source.forAdminOwner(DAY.plusDays(4),100,"D194ABCDE1").isEmpty());
+    }
 }

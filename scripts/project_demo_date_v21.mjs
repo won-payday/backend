@@ -9,7 +9,7 @@ const SHAS=["b60496199469a50f6c543e535239acb8462bbab4","349346f93a7aef962b64c278
 const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
 // PayrollCalendar covers 2026–2027; the next payroll must also be covered.
 export const ROLLING_FIRST="2026-12-08", ROLLING_LAST="2027-11-30";
-export function project(base, sql, expected, proposed, target, holidayList, preCredit, rollingNominal=null) {
+export function project(base, sql, expected, proposed, target, holidayList, preCredit, rollingNominal=null, preCreditMasters=false) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
   const day=s=>Math.floor(Date.parse(s.slice(0,10)+"T00:00:00Z")/86400000);
   const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
@@ -69,6 +69,7 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
   const feeFor=(principal,start,end,today)=>round(BigInt(principal)*73n*BigInt(day(end)-day(today)),10000n*BigInt(day(end)-day(start)));
   assert(feeFor(1000000,"2025-12-01","2028-12-01",original)===4909,"historic fee derivation must reproduce independent L02");
   const fee=feeFor(1000000,originDate,feeEnd,target), waitingInterest=round(1000000n*45n*BigInt(reset-now),1000n*365n);
+  assert(!preCreditMasters||(preCredit?.persona==="P02"&&rollingNominal===null),"operator pre-credit master mode");
   const out=clone(base);
   const tables=out.tables;
   // Translate only typed synthetic source dates. Never move actual public evidence/disclosure dates.
@@ -118,10 +119,10 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
       term.effective_from=originDate;term.rules_json.annual_exemption_reset=resetDate;
     }
   }
-  // Only rolling synthetic contracts receive immutable date-specific versions.
-  // The logical staging keys and all dependent FK references remain unchanged.
-  if(rollingNominal!==null){
-    const suffix="-ROLLING-V1-"+target.replaceAll("-","");
+  // Rolling and operator pre-credit have distinct immutable synthetic contract versions.
+  // Do not reuse a rolling version for a different financial schedule on the same date.
+  if(rollingNominal!==null||preCreditMasters){
+    const suffix=(preCreditMasters?"-PRECREDIT-V1-":"-ROLLING-V1-")+target.replaceAll("-","");
     for(const term of tables.product_terms){
       const old=base.tables.product_terms.find(t=>t._key===term._key);
       assert(old&&old.rules_json.source==="MOCK_CONTRACT"&&term.rules_json.source==="MOCK_CONTRACT"

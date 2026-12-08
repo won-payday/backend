@@ -111,7 +111,7 @@ public class AdminPayrollService {
                         rs.getObject("salary_notification_enabled",Boolean.class),rs.getBoolean("subscribed")),
                 now,now,now,after,size+1);
         var mappings=access.approved();
-        var plans=pending.forDay(day(now));
+        LocalDate businessDay=day(now);
         var result=new ArrayList<UserRow>();
         for(Customer row:rows.stream().limit(size).toList()) {
             var approved=mappings.get(row.owner());
@@ -122,7 +122,7 @@ public class AdminPayrollService {
             Long amount=null;
             String notification="NOT_APPLICABLE";
             if(approved!=null) {
-                var plan=source(approved,plans);
+                var plan=source(approved,businessDay);
                 state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
                 if(plan!=null) {
                     amount=plan.amountKrw();
@@ -150,8 +150,8 @@ public class AdminPayrollService {
                 plan.date(),plan.depositRef()));
     }
 
-    private PendingPayrollSource.Pending source(AdminAccess.Approved a,List<PendingPayrollSource.Pending> plans) {
-        var found=plans.stream().filter(p->p.persona().equals(a.persona())
+    private PendingPayrollSource.Pending source(AdminAccess.Approved a,LocalDate date) {
+        var found=pending.forAdminOwner(date,a.owner(),a.loginId()).stream().filter(p->p.persona().equals(a.persona())
                 && Boolean.TRUE.equals(jdbc.queryForObject("""
                         SELECT EXISTS(SELECT 1 FROM bank_account b JOIN users u ON u.id=b.user_id
                         WHERE b.user_id=? AND u.login_id=? AND b.institution_code='0010001' AND b.source_account_key=?
@@ -170,11 +170,10 @@ public class AdminPayrollService {
                 || request.scope()==Scope.SELECTED&&selected.isEmpty())throw invalid();
         List<Long> owners=request.scope()==Scope.ALL?approved.keySet().stream().sorted().toList():selected;
         LocalDate date=day(stamp());
-        var plans=pending.forDay(date);
         var candidates=new ArrayList<Candidate>();
         var targets=new ArrayList<Target>();
         for(long owner:owners) {
-            Checked checked=check(owner,approved.get(owner),date,plans);
+            Checked checked=check(owner,approved.get(owner),date);
             candidates.add(checked.candidate());
             if(checked.target()!=null)targets.add(checked.target());
         }
@@ -184,10 +183,10 @@ public class AdminPayrollService {
         return new Preview(operation,date.toString(),expiry,List.copyOf(candidates),targets.size(),ticket);
     }
 
-    private Checked check(long owner,AdminAccess.Approved a,LocalDate date,List<PendingPayrollSource.Pending> plans) {
+    private Checked check(long owner,AdminAccess.Approved a,LocalDate date) {
         if(a==null)return excluded(owner,null,"NOT_APPROVED","NOT_APPROVED",null);
         try {
-            var plan=source(a,plans);
+            var plan=source(a,date);
             if(plan==null)return excluded(owner,a,"NO_APPROVED_SOURCE","NO_APPROVED_SOURCE",null);
             var result=deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
             if(!"READY".equals(result.state()))
@@ -238,7 +237,7 @@ public class AdminPayrollService {
             var a=access.approved().get(target.owner());
             if(a==null||!a.loginId().equals(target.loginId())||!a.persona().equals(target.persona())||!a.role().equals(target.role()))
                 return new Payment(id,"BLOCKED","NOT_APPROVED",null,null,null,"NOT_APPLICABLE");
-            var plan=source(a,pending.forDay(date));
+            var plan=source(a,date);
             if(plan==null||!plan.depositRef().equals(target.ref())||plan.amountKrw()!=target.amountKrw())
                 return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
             // 각 호출은 Spring 프록시의 독립 트랜잭션. 같은 급여 참조 재시도는 원장/이벤트 키로 멱등 처리.

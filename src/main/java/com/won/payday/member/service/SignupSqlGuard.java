@@ -145,7 +145,17 @@ final class SignupSqlGuard {
     /** 승인된 pack의 기존 조회문에서 합성 약정 INSERT만 바인딩 방식으로 구성한다. */
     static RollingMasters rollingMasters(SignupCatalog.Catalog catalog) {
         require(!catalog.approved() && catalog.version().equals("rolling-signup-review-" + catalog.date()));
-        String suffix = "-ROLLING-V1-" + LocalDate.parse(catalog.date()).toString().replace("-", "");
+        return syntheticMasters(catalog,"-ROLLING-V1-");
+    }
+
+    /** 별도 운영자 검토 자료에만 허용. 일반 공개 가입 및 rolling master와 버전을 분리한다. */
+    static RollingMasters preCreditMasters(SignupCatalog.Catalog catalog) {
+        require(!catalog.approved() && catalog.version().equals("2026-12-demo-date-" + catalog.date() + "-pre-credit-p02"));
+        return syntheticMasters(catalog,"-PRECREDIT-V1-");
+    }
+
+    private static RollingMasters syntheticMasters(SignupCatalog.Catalog catalog,String versionKind) {
+        String suffix = versionKind + LocalDate.parse(catalog.date()).toString().replace("-", "");
         Map<String, MasterInsert> inserts = new LinkedHashMap<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
         Set<String> versions = new HashSet<>();
@@ -168,7 +178,7 @@ final class SignupSqlGuard {
             if (term) {
                 String version = m.literal(predicates.get("terms_version"));
                 String product = reference(m, predicates.get("product_id"));
-                require(product.startsWith("PRODUCT:") && version.matches("MOCK-CONTRACT-[A-Z0-9-]{1,39}-ROLLING-V1-[0-9]{8}")
+                require(product.startsWith("PRODUCT:") && version.matches("MOCK-CONTRACT-[A-Z0-9-]{1,39}" + versionKind + "[0-9]{8}")
                         && version.length() <= 64 && version.endsWith(suffix)
                         && key.equals(product.substring("PRODUCT:".length()) + ":" + version.substring(0, version.length() - suffix.length()))
                         && versions.add(product + ":" + version));
