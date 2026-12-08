@@ -19,6 +19,8 @@ public class SignupAdmission {
     private final LongSupplier ticker;
     private final ArrayDeque<Long> attempts = new ArrayDeque<>();
     private int inFlight;
+    private final ArrayDeque<Long> availabilityAttempts = new ArrayDeque<>();
+    private int availabilityInFlight;
 
     @Autowired
     public SignupAdmission(@Value("${app.signup.access-controls-approved:false}") boolean approved,
@@ -35,25 +37,36 @@ public class SignupAdmission {
     }
 
     synchronized Permit acquire() {
+        return acquire(false);
+    }
+
+    synchronized Permit acquireAvailability() {
+        return acquire(true);
+    }
+
+    private Permit acquire(boolean availability) {
         if (!approved || maxAttempts < 1 || maxAttempts > 1000 || maxInFlight < 1 || maxInFlight > 64) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
+        var window = availability ? availabilityAttempts : attempts;
         long now = ticker.getAsLong();
-        while (!attempts.isEmpty() && now - attempts.peekFirst() >= WINDOW) attempts.removeFirst();
-        if (attempts.size() >= maxAttempts || inFlight >= maxInFlight) {
+        while (!window.isEmpty() && now - window.peekFirst() >= WINDOW) window.removeFirst();
+        if (window.size() >= maxAttempts || (availability ? availabilityInFlight : inFlight) >= maxInFlight) {
             throw new BusinessException(ErrorCode.SIGNUP_RATE_LIMIT);
         }
-        attempts.addLast(now);
-        inFlight++;
-        return new Permit();
+        window.addLast(now);
+        if (availability) availabilityInFlight++; else inFlight++;
+        return new Permit(availability);
     }
 
     final class Permit implements AutoCloseable {
         private boolean closed;
+        private final boolean availability;
+        private Permit(boolean availability) { this.availability = availability; }
         @Override public void close() {
             synchronized (SignupAdmission.this) {
                 if (!closed) {
-                    inFlight--;
+                    if (availability) availabilityInFlight--; else inFlight--;
                     closed = true;
                 }
             }
