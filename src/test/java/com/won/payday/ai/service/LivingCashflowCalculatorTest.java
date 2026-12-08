@@ -296,4 +296,35 @@ class LivingCashflowCalculatorTest {
                 before.upper().variableNeedKrw() - after.upper().variableNeedKrw());
         assertTrue(after.upper().newLivingNeedKrw() >= after.baseline().newLivingNeedKrw());
     }
+
+    @Test
+    @DisplayName("늦은 급여 진입 시 이미 납부한 월세와 적금 및 기사용 생활비를 재배정하지 않는다")
+    void lateEntryUsesOnlyOutstandingLivingAndDebt() {
+        // TODO: 기대값 팀 확인 필요 — 노션 정책 예시이며 기존 승인 독립 fixture에는 없는 합성 경계.
+        // 12/08 확정 정책의 합성 검산: 입금 320만 - 사용 120만 = 잔여 200만.
+        // 완료 주기 변동생활비 65만 - 기사용 25만 = 남은 40만.
+        // 월세 65만 및 적금 30만은 완료, 대출 50만 + 카드 30만은 미납.
+        var asOf = AS_OF.plusDays(15);
+        var accounts = List.of(new Account("salary", 0L, List.of("ev-account")));
+        var flows = List.of(
+                new Flow("paid-rent", "salary", asOf, Kind.FIXED_LIVING,
+                        650_000L, 650_000L, 0L, "confirmed", List.of("ev-rent")),
+                new Flow("paid-saving", "salary", asOf, Kind.OPTIONAL_SAVING,
+                        300_000L, 300_000L, 0L, "confirmed", List.of("ev-saving")),
+                new Flow("loan", "salary", asOf.plusDays(3), Kind.LOAN,
+                        500_000L, 0L, 0L, "confirmed", List.of("ev-loan")),
+                new Flow("card", "salary", asOf.plusDays(5), Kind.CARD,
+                        300_000L, 0L, 0L, "confirmed", List.of("ev-card")));
+        for (long principal : List.of(1_199_999L, 1_200_000L, 1_200_001L, 2_000_000L)) {
+            var result = calculator.calculate(new Input(asOf, NEXT, principal, "salary",
+                    asOf.plusDays(1), accounts, cycles(List.of(650_000L, 650_000L, 650_000L)),
+                    flows, 250_000L, List.of("ev-current"), false, List.of()));
+            assertFalse(result.unresolved());
+            assertEquals(400_000L, result.baseline().variableNeedKrw());
+            assertEquals(700_000L, result.baseline().newLivingNeedKrw());
+            assertEquals(1_200_000L, result.baseline().mandatoryNeedKrw());
+            assertEquals(principal == 1_199_999L ? 1L : 0L, result.baseline().budgetShortfallKrw());
+            assertEquals(0L, flows.get(1).newRequiredKrw());
+        }
+    }
 }
