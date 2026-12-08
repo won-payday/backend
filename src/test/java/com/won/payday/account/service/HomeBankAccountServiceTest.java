@@ -28,10 +28,11 @@ class HomeBankAccountServiceTest {
 
     @Test
     void returnsOnlyOwnActiveWooriDemandDepositsWithMaskedNumber() {
-        when(repository.findAllOwnedByUserId(1L)).thenReturn(List.of(
+        var accounts = List.of(
                 account("0010001", "ACTIVE", "******4821", 123456L),
                 account("other", "ACTIVE", "******9999", 99L),
-                account("0010001", "CLOSED", "******1111", 100L)));
+                account("0010001", "CLOSED", "******1111", 100L));
+        when(repository.findAllOwnedByUserId(1L)).thenReturn(accounts);
         var result = service.read(1L).accounts();
         assertEquals(1, result.size());
         assertEquals("****4821", result.getFirst().maskedNumber());
@@ -43,9 +44,10 @@ class HomeBankAccountServiceTest {
 
     @Test
     void neverReturnsUnmaskedNumberOrUnknownBalanceAsZero() {
-        when(repository.findAllOwnedByUserId(1L)).thenReturn(List.of(
+        var accounts = List.of(
                 account("0010001", "ACTIVE", "1234567890", null),
-                account("0010001", "ACTIVE", "****1234", 0L)));
+                account("0010001", "ACTIVE", "****1234", 0L));
+        when(repository.findAllOwnedByUserId(1L)).thenReturn(accounts);
         var result = service.read(1L).accounts();
         assertNull(result.getFirst().maskedNumber());
         assertNull(result.getFirst().balanceKrw());
