@@ -23,7 +23,7 @@
 
 ### 필수: 승인된 검증 코드 SHA 확인 (모든 범위, 실호출 환경변수 설정 전)
 
-집중 범위는 해당 하네스가 포함된 검토 완료 SHA에서만 실행한다. ORIGINAL_EXECUTION은 #180 질문 교정까지 포함해야 한다. 예전 a37c084 또는 #180 미포함 #178 단독 SHA를 선택하지 않는다. 담당자가 검토한 최종 SHA를 별도 전달받아 입력한다(현재 HEAD를 승인값으로 자동 대입 금지). 이미 검증한 로컬 통합 SHA efa18424ce821b2f5fe6a01d17d6aee0ab8360d1은 과거 로컬 검증 증거이며 배포 SHA가 아니다. 최종 배포 검증은 #70의 동일 SHA archive/이미지 기준을 따른다.
+집중 범위는 해당 하네스가 포함된 검토 완료 SHA에서만 실행한다. ORIGINAL_EXECUTION은 #180 질문 교정까지 포함해야 한다. 예전 a37c084 또는 #180 미포함 #178 단독 SHA를 선택하지 않는다. 담당자가 검토한 최종 SHA를 별도 전달받아 입력한다(현재 HEAD를 승인값으로 자동 대입 금지). 이미 검증한 로컬 통합 SHA efa18424ce821b2f5fe6a01d17d6aee0ab8360d1은 과거 로컬 검증 증거이며 배포 SHA가 아니다. 최종 배포 검증은 #70의 실제 이미지 SHA 및 [archive 버전/호환성 기준](../seed/v2.1/demo-date/ARCHIVE_VERSIONING.md)을 따른다. 동일 SHA 또는 승인된 대상 SHA의 복원/회귀 증빙이 필요하다.
 
 ```powershell
 $approvedSha = (Read-Host "Approved test commit SHA").Trim()
@@ -68,7 +68,7 @@ Remove-Item Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,E
 ```powershell
 $env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP="true"
 $env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER="GEMINI"
-# 후속/커밋형 권장 25~30회 중 승인된 상한 지정 (예시는 30, 실제 비용 발생)
+# FULL 승인 상한 36~40회 중 지정 (예시는 40, 실제 비용 발생)
 $env:PAYDAY_LIVE_AI_MAX_CALLS="40"
 ```
 

@@ -1,23 +1,47 @@
 name: Demo date seed verification
 
 on:
-  pull_request:
+  push:
     branches: [develop]
     paths:
+      - '.gitattributes'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'docs/erd/**/*.sql'
+      - 'docs/erd/**/*.json'
+      - 'docs/seed/**/*.sql'
+      - 'docs/seed/**/*.json'
+      - 'docs/seed/**/*.csv'
       - 'scripts/project_demo_date_v21.mjs'
+      - 'scripts/project_seed_v21.py'
       - 'scripts/dev_seed_v21.py'
+      - 'scripts/verify_demo_date_finance.py'
       - 'scripts/activate_demo_account.py'
       - 'scripts/activate_demo_accounts.py'
-      - 'docs/seed/v2.1/demo-date/**'
-      - 'docs/seed/v2.1/customer/**'
-      - 'docs/seed/v1/**'
-      - 'docs/erd/v2.1/**'
+      - 'scripts/expand_expense_schedule.py'
+      - 'scripts/expand_finance_access_request_operation.py'
+      - 'src/main/java/**/domain/**'
+      - 'src/main/java/**/config/**'
+      - 'src/main/java/**/PayrollCalendar.java'
+      - 'src/main/java/**/CompanyMatchToken.java'
+      - 'src/main/resources/application*.yml'
+      - 'src/main/resources/application*.yaml'
+      - 'src/main/resources/application*.properties'
+      - 'src/main/resources/db/**'
+      - 'src/main/resources/schema*.sql'
+      - 'src/main/resources/data*.sql'
+      - 'src/main/resources/mock/**'
       - 'src/test/resources/fixtures/verification/v2.1/**'
-      - 'src/main/java/**'
-      - 'src/test/java/**'
-      - 'scripts/verify_demo_date_finance.py'
-      - '.github/workflows/demo-date-review.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      verification_only:
+        description: Run all dated checks without publishing deployment archives
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -222,6 +246,7 @@ jobs:
           sha256sum "payday-demo-$DEMO_DATE.dump" > SHA256SUMS
           printf 'tested_commit=%s\npr_head=%s\n' "$GITHUB_SHA" "$PR_HEAD_SHA" > COMMIT_SHA
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request' && inputs.verification_only != true
         with:
           name: payday-demo-${{ matrix.date }}
           path: ${{ runner.temp }}/demo-archive/
