@@ -208,7 +208,9 @@ final class AnalysisRevisionWorkflow {
             requireEdit(value >= 0 && value <= remaining);
             requireEdit(List.of().equals(old.get("existing_funding"))); // 선택 원금 정책: 기존 확보금 편입 금지
             boolean hold = Set.of("LIVING_RESERVE","EXTRA_CASH_RESERVE").contains(old.get("purpose"));
-            if (source.required()) requireEdit(value == oldAmount && Objects.equals(execution, oldDay));
+            boolean livingIncrease = allowEdit && source.required() && "LIVING_RESERVE".equals(old.get("purpose"))
+                    && value > oldAmount;
+            if (source.required()) requireEdit((value == oldAmount || livingIncrease) && Objects.equals(execution, oldDay));
             if (hold) requireEdit(execution == null);
             if (value == 0) {
                 requireEdit(!source.required());
@@ -221,7 +223,9 @@ final class AnalysisRevisionWorkflow {
                     && (source.required() || !allowEdit ? Objects.equals(r.option().get("option_id"), old.get("option_id")) : true)
                     && fits(r, value, execution)).toList();
             Rule chosen;
-            if (matches.size() == 1) chosen = matches.getFirst();
+            if (livingIncrease) {
+                chosen = recalculateLiving(input, source, value, calculations);
+            } else if (matches.size() == 1) chosen = matches.getFirst();
             else if (allowEdit && matches.isEmpty() && "SECURITIES_DEPOSIT".equals(old.get("purpose"))
                     && !source.required() && Objects.equals(execution, oldDay)) {
                 chosen = recalculateSecurities(input, source, value, execution, caps, baseCalculations, calculations);
@@ -277,6 +281,33 @@ final class AnalysisRevisionWorkflow {
         if (!availableIds.containsAll(strings(checked.get("calculation_refs"))))
             throw new IllegalStateException("수정 비교 검산 근거 누락");
         return new Rebuilt(checked, List.copyOf(calculations));
+    }
+
+    /** 원안 생활비 하한을 유지하고 추가 확보액을 수정안에서만 다시 검산한다. */
+    private Rule recalculateLiving(AnalysisWorkflow.Prepared input, Rule source, long value,
+                                   List<Map<String,Object>> calculations) {
+        var range = source.limits();
+        requireEdit(range != null && range.minKrw() == range.maxKrw() && value > range.minKrw()
+                && value <= input.budget() && range.executionDay() == null
+                && source.option().get("execution_total_krw") == null
+                && List.of().equals(source.option().get("existing_funding")));
+        var option = new LinkedHashMap<>(source.option());
+        String id = "cashflow-revision-" + UUID.randomUUID();
+        // VERIFIED는 배정 검산 성공이지 실제 소비나 생활비 전망을 새로 확인했다는 의미가 아니다.
+        var conditions = new ArrayList<>(strings(source.option().get("conditions")));
+        conditions.add("고객 수정으로 늘린 총 생활비 배정액이며, 실제 지출액이나 새로 산정한 생활비 필요액이 아닙니다.");
+        option.put("conditions", List.copyOf(conditions));
+        option.put("new_allocation_krw", value);
+        option.put("amount_range", row("min_krw", value, "max_krw", value, "step_krw", 1));
+        option.put("calculation_refs", List.of(id));
+        var calculation = row("request_id", id, "calculation_id", id,
+                "context", object(input.analyze().payload().get("context")),
+                "status", "CONDITIONAL".equals(option.get("validation_status")) ? "CONDITIONAL" : "VERIFIED",
+                "amount_krw", value, "effects", List.of(), "option", null, "forecast", null,
+                "asset_score", null, "blockers", List.of(), "evidence_refs", option.get("evidence_ids"));
+        schema.validate("internal/calculation-result", calculation);
+        calculations.add(calculation);
+        return AnalysisFinancialInputs.rule(option);
     }
 
     /** 증권계좌 직접 입금의 검증된 범위 안에서만 새 정확한 입금 원금을 계산한다. 약정/날짜/상품 변경 없음. */
