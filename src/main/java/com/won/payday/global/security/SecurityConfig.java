@@ -1,6 +1,7 @@
 package com.won.payday.global.security;
 
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.admin.service.AdminAccess;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.DemoInviteService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,6 +28,7 @@ public class SecurityConfig {
     static final String PAYROLL_EVENT_PATH = "/api/v1/internal/payroll-events";
     static final String DEMO_DEPOSIT_PATH = "/api/v1/internal/demo-payroll-deposits";
     static final String DEMO_INVITE_PATH = "/api/v1/auth/demo-invite/exchange";
+    static final String ADMIN_PREFIX = "/api/v1/internal/admin";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -46,7 +48,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
-            PaydayUserRepository users, ObjectProvider<DemoInviteService> demoInvites,
+            PaydayUserRepository users, ObjectProvider<DemoInviteService> demoInvites, ObjectProvider<AdminAccess> admins,
             @Value("${app.payday.mock-payroll-token:}") String payrollToken,
             @Value("${app.payday.demo-deposit.token:}") String depositToken) throws Exception {
         SecurityErrorWriter errors = new SecurityErrorWriter();
@@ -55,7 +57,7 @@ public class SecurityConfig {
                 (owner, invite) -> {
                     DemoInviteService service = demoInvites.getIfAvailable();
                     return service != null && service.sessionActive(owner, invite);
-                });
+                }, admins.getIfAvailable());
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -71,6 +73,8 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")
+                        .requestMatchers(HttpMethod.GET, ADMIN_PREFIX + "/users", ADMIN_PREFIX + "/session").hasRole("PRESENTATION_ADMIN")
+                        .requestMatchers(HttpMethod.POST, ADMIN_PREFIX + "/payroll/preview", ADMIN_PREFIX + "/payroll/confirm").hasRole("PRESENTATION_ADMIN")
                         .requestMatchers("/api/v1/internal/**").denyAll()
                         .anyRequest().hasRole("CUSTOMER"))
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);

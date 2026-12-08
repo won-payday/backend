@@ -4,6 +4,8 @@ import com.won.payday.global.config.JpaConfig;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.security.PasswordVerifier;
 import com.won.payday.member.service.DemoAccountBatch;
+import com.won.payday.member.service.DemoPreCreditCatalog;
+import java.nio.file.Path;
 import com.won.payday.member.service.RollingSignupPack;
 import com.won.payday.member.service.SignupProvisioner;
 import com.won.payday.mydata.repository.FinanceSyncRepository;
@@ -58,6 +60,17 @@ public final class DemoAccountCli {
                     || !(url + "|" + date + "|" + batch + "|" + personas + "|" + limit)
                             .equals(required(env, "PAYDAY_DEMO_APPLY_CONFIRM"))) throw invalid();
 
+            String mode=env.getOrDefault("PAYDAY_DEMO_MODE","ROLLING");
+            DemoPreCreditCatalog preCredit=null;
+            if("PRE_CREDIT".equals(mode)) {
+                String digest=required(env,"PAYDAY_DEMO_PRE_CREDIT_SHA256");
+                if(!(url+"|"+date+"|"+batch+"|"+personas+"|"+limit+"|PRE_CREDIT|"+digest)
+                        .equals(required(env,"PAYDAY_DEMO_PRE_CREDIT_CONFIRM")))throw invalid();
+                preCredit=DemoPreCreditCatalog.read(Path.of(required(env,"PAYDAY_DEMO_PRE_CREDIT_CATALOG")),digest,plan.date());
+            } else if(!"ROLLING".equals(mode)
+                    ||env.containsKey("PAYDAY_DEMO_PRE_CREDIT_CATALOG")||env.containsKey("PAYDAY_DEMO_PRE_CREDIT_SHA256")
+                    ||env.containsKey("PAYDAY_DEMO_PRE_CREDIT_CONFIRM"))throw invalid();
+
             String terms = required(env, "PAYDAY_DEMO_MYDATA_TERMS_VERSION");
             long validity = Long.parseLong(required(env, "PAYDAY_DEMO_MYDATA_CONSENT_VALIDITY_SECONDS"));
             if (terms.length() > 128 || validity <= 0 || validity > 31_536_000L) throw invalid();
@@ -68,9 +81,9 @@ public final class DemoAccountCli {
                 var replay = new MockSourceReplay(context.getBean(FinanceSyncRepository.class), jdbc);
                 var policy = new MockMydataPolicy(true, terms, validity, jdbc);
                 var provisioner = new SignupProvisioner(jdbc, replay, policy);
-                var pack = new RollingSignupPack(true, context);
+                var pack = new RollingSignupPack(preCredit==null, context);
                 int created = new DemoAccountBatch(jdbc, provisioner, pack, new PasswordVerifier(),
-                        context.getBean(JpaTransactionManager.class)).prepare(plan);
+                        context.getBean(JpaTransactionManager.class)).prepare(plan,preCredit);
                 System.out.println("DEMO_ACCOUNT_BATCH_COMMITTED slots=" + created);
             }
         } catch (BusinessException rejected) {

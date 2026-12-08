@@ -61,6 +61,15 @@ springdoc:
     path: /v3/api-docs
 
 app:
+  admin:
+    enabled: ${APP_ADMIN_ENABLED:false}
+    access-controls-approved: ${APP_ADMIN_ACCESS_CONTROLS_APPROVED:false}
+    token: ${APP_ADMIN_TOKEN:}
+    ticket-key: ${APP_ADMIN_TICKET_KEY:}
+    origin: ${APP_ADMIN_ORIGIN:}
+    starts-at: ${APP_ADMIN_STARTS_AT:}
+    ends-at: ${APP_ADMIN_ENDS_AT:}
+    targets: ${APP_ADMIN_TARGETS:}
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
     # #197: 별도 운영 장부와 승인 없이는 실모델 전송 금지.
@@ -101,6 +110,8 @@ app:
 
   # 선택 기능. 운영 승인·두 WAS 동일 키·새 알림 시작시각이 없으면 OFF.
   push:
+    in-app-enabled: ${APP_PUSH_IN_APP_ENABLED:false}
+    in-app-not-before: ${APP_PUSH_IN_APP_NOT_BEFORE:}
     enabled: ${APP_PUSH_ENABLED:false}
     vapid-public-key: ${APP_PUSH_VAPID_PUBLIC_KEY:}
     vapid-private-key: ${APP_PUSH_VAPID_PRIVATE_KEY:}

@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -33,9 +34,19 @@ public class PushService {
     private final TermsCatalog terms;
     private final MockMydataService mydata;
     private final OffsetDateTime notBefore;
+    private final OffsetDateTime appNotBefore;
+    private final boolean fixedAppCutoff;
 
     public PushService(JdbcTemplate jdbc, PushTransport transport, TermsCatalog terms, MockMydataService mydata,
-                       @Value("${app.push.not-before:}") String notBefore) {
+                       String notBefore) {
+        this(jdbc,transport,terms,mydata,notBefore,false,"");
+    }
+
+    @Autowired
+    public PushService(JdbcTemplate jdbc, PushTransport transport, TermsCatalog terms, MockMydataService mydata,
+                       @Value("${app.push.not-before:}") String notBefore,
+                       @Value("${app.push.in-app-enabled:false}") boolean inApp,
+                       @Value("${app.push.in-app-not-before:}") String appNotBefore) {
         this.jdbc = jdbc;
         this.transport = transport;
         this.terms = terms;
@@ -44,12 +55,33 @@ public class PushService {
         try { if (!notBefore.isBlank()) parsed = OffsetDateTime.parse(notBefore); }
         catch (java.time.DateTimeException ignored) { /* 선택 기능만 비활성 */ }
         this.notBefore = parsed;
+        OffsetDateTime appStart=null;
+        if(inApp) {
+            try {
+                appStart=appNotBefore.isBlank()?(parsed==null?OffsetDateTime.parse("1970-01-01T00:00:00Z"):parsed)
+                        :OffsetDateTime.parse(appNotBefore);
+            } catch(DateTimeException invalid) { LOG.warn("PAYDAY_IN_APP_CONFIG_INVALID"); }
+        }
+        this.appNotBefore=appStart;
+        this.fixedAppCutoff=appStart!=null&&(!appNotBefore.isBlank()||parsed!=null);
         // Transport 설정 오류는 해당 생성자가 이미 기록했다. 정상 OFF는 경고하지 않는다.
         if (transport.enabled() && parsed == null) LOG.warn("PAYDAY_PUSH_CONFIG_INVALID");
     }
 
     public boolean enabled() { return transport.enabled() && notBefore != null; }
-    public Config config() { return new Config(enabled(), enabled() ? transport.publicKey() : null); }
+    public boolean inAppEnabled() { return appNotBefore != null; }
+    public boolean deliveryEnabled() { return enabled() || inAppEnabled(); }
+    public Config config() { return new Config(enabled(), enabled() ? transport.publicKey() : null, inAppEnabled()); }
+
+    private OffsetDateTime deliveryCutoff() {
+        if(!inAppEnabled()) return notBefore;
+        if(!enabled()) return appNotBefore;
+        return appNotBefore.isBefore(notBefore)?appNotBefore:notBefore;
+    }
+
+    private static OffsetDateTime later(OffsetDateTime value, OffsetDateTime cutoff) {
+        return value==null?null:value.isBefore(cutoff)?cutoff:value;
+    }
 
     record Device(long id, long owner, UUID ref, String sealed, OffsetDateTime subscribedAt, OffsetDateTime expiresAt) {
         boolean subscribed(OffsetDateTime now) {
@@ -83,12 +115,12 @@ public class PushService {
     }
 
     /** 신규 계약의 모든 현재 동의를 재사용한다. 구 계약의 기존 알림 동작은 유지한다. */
-    private OffsetDateTime notificationSince(long owner, OffsetDateTime stamp) {
+    private OffsetDateTime notificationSince(long owner, OffsetDateTime stamp, OffsetDateTime cutoff) {
         if (!optedIn(owner)) return null;
-        if (!terms.enforced()) return notBefore;
+        if (!terms.enforced()) return cutoff;
         var status = mydata.consentStatus(owner);
         if (!status.enforced() || !status.ready() || status.consents().size() != 4) return null;
-        OffsetDateTime since = notBefore;
+        OffsetDateTime since = cutoff;
         try {
             for (var consent : status.consents()) {
                 if (!consent.active() || consent.recordedAt() == null
@@ -127,7 +159,7 @@ public class PushService {
                     AND n.created_at>=? - interval '5 minutes' AND n.created_at<=?
                     AND (CAST(? AS timestamptz) IS NULL OR n.created_at<?)
                 ON CONFLICT(notification_id,device_id) DO NOTHING
-                """,device.id(),stamp,stamp,device.id(),device.owner(),notBefore,stamp,stamp,since,since);
+                """,device.id(),stamp,stamp,device.id(),device.owner(),deliveryCutoff(),stamp,stamp,since,since);
     }
 
     private Device lockOwned(long owner, UUID ref) {
@@ -181,10 +213,10 @@ public class PushService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         lockConsentOwner(owner);
-        if (terms.enforced() && notificationSince(owner,now()) == null) return new Mutation(false);
+        if (terms.enforced() && notificationSince(owner,now(),notBefore) == null) return new Mutation(false);
         Device device = lockOrCreate(owner,input.deviceId());
         OffsetDateTime stamp = now();
-        if (notificationSince(owner,stamp) == null || expiry != null && !expiry.isAfter(stamp)) return new Mutation(false);
+        if (notificationSince(owner,stamp,notBefore) == null || expiry != null && !expiry.isAfter(stamp)) return new Mutation(false);
         try {
             jdbc.update("""
                     UPDATE push_device SET subscribed_at=CASE WHEN endpoint_hash=? THEN subscribed_at ELSE ? END,
@@ -211,11 +243,12 @@ public class PushService {
 
     @Transactional
     public HeartbeatResult heartbeat(long owner, Heartbeat input) {
-        if (!enabled()) return new HeartbeatResult(false,false,List.of());
+        if (!inAppEnabled()) return new HeartbeatResult(false,false,List.of());
         lockConsentOwner(owner);
         Device device = lockOrCreate(owner,input.deviceId());
         OffsetDateTime stamp = now();
-        OffsetDateTime since = notificationSince(owner,stamp);
+        OffsetDateTime consentSince = notificationSince(owner,stamp,deliveryCutoff());
+        OffsetDateTime since = later(consentSince,appNotBefore);
         boolean allowed = since != null;
         if (device.sealed() != null && !device.subscribed(stamp)) clearSubscription(device);
         int accepted = jdbc.update("""
@@ -237,7 +270,7 @@ public class PushService {
                         AND state IN ('OFFERED','CLAIMED')
                     """,stamp,device.id(),ack);
         }
-        suppressObsolete(device,stamp,since);
+        suppressObsolete(device,stamp,consentSince);
         if (!allowed) {
             suppress(device.id(),stamp);
             return new HeartbeatResult(false,device.subscribed(stamp),List.of());
@@ -313,8 +346,9 @@ public class PushService {
             if (device == null) return ClaimAttempt.skipped();
         }
         stamp = now();
-        OffsetDateTime since = notificationSince(device.owner(),stamp);
-        suppressObsolete(device,stamp,since);
+        OffsetDateTime consentSince = notificationSince(device.owner(),stamp,deliveryCutoff());
+        OffsetDateTime since = later(consentSince,notBefore);
+        suppressObsolete(device,stamp,consentSince);
         if (!device.subscribed(stamp) || since == null || active(device.id(),stamp))
             return ClaimAttempt.skipped();
         materialize(device,stamp,since);
@@ -345,7 +379,7 @@ public class PushService {
         Device current = lockOwned(claim.device().owner(),claim.device().ref());
         if (current == null) return false;
         OffsetDateTime stamp = now();
-        OffsetDateTime since = enabled() ? notificationSince(current.owner(),stamp) : null;
+        OffsetDateTime since = enabled() ? notificationSince(current.owner(),stamp,notBefore) : null;
         boolean fresh = since != null && Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM push_delivery v JOIN payday_notification n ON n.id=v.notification_id
                     WHERE v.id=? AND v.device_id=? AND n.user_id=? AND n.status='PENDING'
@@ -393,7 +427,7 @@ public class PushService {
     /** 오래된 발송권은 불명 처리한다. 이미 네트워크에 제출됐을 수 있어 재시도하지 않는다. */
     @Transactional
     public void sweep() {
-        if (!enabled()) return;
+        if (!deliveryEnabled()) return;
         OffsetDateTime stamp = now();
         jdbc.update("""
                 UPDATE push_device SET endpoint_hash=NULL,sealed_subscription=NULL,subscribed_at=NULL,expires_at=NULL
@@ -423,9 +457,10 @@ public class PushService {
                         AND v.state IN ('SENT','ACKNOWLEDGED'))
                 WHERE n.id IN (SELECT p.id FROM payday_notification p WHERE p.status='PENDING'
                     AND p.created_at>=? AND p.created_at<? - interval '5 minutes'
+                    AND (? OR EXISTS(SELECT 1 FROM push_delivery e WHERE e.notification_id=p.id))
                     AND NOT EXISTS(SELECT 1 FROM push_delivery v WHERE v.notification_id=p.id
                         AND v.state IN ('PENDING','OFFERED','CLAIMED','SENDING'))
                     ORDER BY p.id LIMIT 100 FOR UPDATE OF p SKIP LOCKED)
-                """,notBefore,stamp);
+                """,deliveryCutoff(),stamp,enabled()||fixedAppCutoff);
     }
 }

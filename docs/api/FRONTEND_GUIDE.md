@@ -1119,3 +1119,16 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 실제 AI 권한은 #197 별도. [운영 및 보안 계약](DEMO_INVITE_IMPLEMENTATION.md). 실제 DEV/FE 연동 및 Gateway/동일 영속 장부 확인 전 기본 OFF.
 
 - #196 후속: 보호 API의 일시적 503은 로그인 만료(401)와 다르다. 기존 세션을 임의 삭제하거나 초대 교환을 자동 재시도하지 않고 운영자 확인/세션 재조회 안내. 동시 폴링 및 교환 부하의 실환경 확인 전 활성화하지 않는다.
+
+## 12/09 · #205 운영 콘솔 및 웹 내부 알림 계약 (검토 후보)
+
+- API-34 GET /push/config: 기존 enabled와 vapidPublicKey는 **OS Web Push** 상태 그대로. 새 boolean inAppEnabled가 true이면 키가 없어도 heartbeat를 시작한다. 앱 heartbeat 준비/기기 식별은 OS PushManager·Notification 권한·서비스 워커 등록과 분리(PC 동일 출처 휴대폰 프레임 포함, 일반/심사위원 REAL에서만). 실제 학생 /demo는 기존 실제 금융 API 차단 유지, 익명 방송은 BE #206 별도 계약.
+- API-37 기존 5초 heartbeat/sequence/ACK 및 15초 active 기준 재사용. 알림 동의 OFF 고객도 접속 신호는 저장하며 notificationsEnabled=false/빈 알림. 기기 권한은 OS Push에만 필요. 급여 입금 및 신규 급여 배너는 수신 동의와 독립. 알림을 표시한 뒤에만 ACK. 공급자 수락은 실제 OS 표시 성공과 구분.
+- 팀 운영자 전용 API는 공개 고객 Swagger와 분리. [ADMIN_CONSOLE_IMPLEMENTATION.md](ADMIN_CONSOLE_IMPLEMENTATION.md), [admin-openapi.yaml](admin-openapi.yaml). 별도 승인 HTTPS/운영자 자격, 프론트 메모리에서만 수동 입력·관리, 고객 JWT/쿠키·학생/QR 경로와 혼용 금지. 관리 API의 실제 UI 연동 및 Gateway 검증 전 공개 운영 경로 금지.
+- GET /api/v1/internal/admin/users?size=30&cursor=user_N: registeredUsers/onlineUsers는 전체 DB 고객의 집계(관측 OFF이면 onlineUsers=null), users/nextCursor는 승인 owner/login이 일치하고 활성인 합성 계정의 상세만 제공. 비승인 고객은 개인별 ID/가명·접속/동의/기기 등록/설정/금액을 반환하지 않는다. CHECK_REQUIRED는 지급 가능 확정이 아니며 POST /payroll/preview에서 서버 전체 검산. PAID_RECORDED는 급여 원장/이벤트 기록이 확인된 상태. 폴링으로 notificationStatus 갱신. 조회 실패/미확인은 0 또는 미접속으로 단정하지 않음.
+- POST /api/v1/internal/admin/payroll/preview: scope=ALL, userIds=[] 또는 SELECTED, userIds=[user_N,...]. 반환 candidates·eligibleCount·ticket(없으면 null). ALL은 전체 승인 대상이며 페이지 범위 아님. 확인창은 READY 대상/금액 및 제외 사유를 그대로 표시, 실제 confirm에는 ticket만 전송. POST /payroll/confirm 결과는 고객별 PAID/ALREADY_PAID/BLOCKED/UNKNOWN 및 notificationStatus; 응답 유실 시 상태 조회/미리보기 후 운영자 재확인, 같은 승인 ticket 유효기간에만 안전 재시도. 금액·날짜·계좌를 프론트에서 보내거나 계산하지 않는다.
+- 운영자 UI는 승인된 합성 고객만 실제 지급 가능. #208의 P02 전용 PRE_CREDIT 모드로 새로 준비한 D194 독립 계정(12/07~10 승인 원천)은 owner별 급여 참조를 서버가 생성하여 #205 계약 그대로 지급한다. 기존 고정 P02/P03 원천 유지, 일반/기존 rolling 및 미준비 계정은 제외 또는 검산 차단. 새 배치와 실제 자료 승인/검증 전 모든 심사위원 지급 가능으로 표시 금지. 학생 Mock 전원 방송/초기화는 #206/#67 이후.
+
+
+- 기본 OFF에서 앱 heartbeat/접속 관측은 중지되며 OS도 OFF이면 PushScheduler 작업을 등록하지 않는다. 발표용 앱 알림을 쓰려면 두 WAS에서 APP_PUSH_IN_APP_ENABLED=true를 명시 승인한다. 기존 OS Web Push를 ON으로 사용하는 환경에서도 기존 앱 활성/ACK 동작을 보존하려면 앱 스위치를 별도로 true로 설정·검증해야 한다. 고객 수신 동의는 이 서버 운영 스위치와 별개이고 기존 급여 입금·배너는 변경하지 않는다.
+- 관리자 HTTP 429 `ADMIN_RATE_LIMIT`(인증된 단일 WAS 제한)과 Gateway 429(비JSON 가능)는 별도 처리. 관리자 401/403/503을 고객 JWT 만료로 처리하지 않는다. 폴링 중단/제한 안내 및 운영자 확인 후 재개, 지급 confirm 응답 유실/UNKNOWN은 상태 대조 전 자동 재전송 금지. 비승인 고객 집계는 표에 가상 가명 행으로 만들어 표시하지 않는다.

@@ -66,6 +66,37 @@ public class PendingPayrollSource {
         return List.copyOf(manifest.deposits());
     }
 
+    public List<Pending> forDay(LocalDate date) {
+        return deposits.stream().filter(p -> p.date().equals(date)).toList();
+    }
+
+    /** 관리자 승인 배정의 D194 P02 고객만 기존 검산 원천을 소유자별 참조로 투영한다.
+     * 금액·시각·scope는 고정 승인 manifest에서만 가져온다. 일반 기관 API에는 이 경로가 없다.
+     */
+    public List<Pending> forAdminOwner(LocalDate date,long owner,String loginId) {
+        if(owner<=0||loginId==null)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        if(!loginId.matches("D194[A-Z0-9]{5}[1-6]"))return forDay(date);
+        return forDay(date).stream().filter(p->p.persona().equals("P02")&&p.defaultForDate())
+                .map(p->namespace(p,owner)).toList();
+    }
+
+    private static Pending namespace(Pending p,long owner) {
+        String prefix="SG"+owner+"-";
+        String deposit=prefix+p.depositRef();
+        if(deposit.length()>64)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return new Pending(deposit,p.date(),false,p.persona(),prefix+p.accountRef(),p.company(),
+                p.companyToken(),prefix+p.withheldRef(),p.sourceScope(),p.sourceAsOf(),p.amountKrw(),
+                p.beforeBalanceKrw(),p.beforeWithdrawableKrw(),p.beforeSourceCount(),
+                p.priorSalaryRefs().stream().map(ref->prefix+ref).toList());
+    }
+
+    public Pending resolveAdmin(LocalDate date,String ref,long owner,String loginId) {
+        if(ref==null||ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
+        var found=forAdminOwner(date,owner,loginId).stream().filter(p->p.depositRef().equals(ref)).toList();
+        if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return found.getFirst();
+    }
+
     public Pending resolve(LocalDate date,String ref) {
         if(date==null||ref!=null&&ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
         var found=deposits.stream().filter(p->date.equals(p.date())

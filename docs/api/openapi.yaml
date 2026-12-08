@@ -6311,7 +6311,7 @@
         ],
         "operationId": "getPushConfig",
         "summary": "VAPID 공개키 및 활성 상태 조회",
-        "description": "기존 JWT 필요. 환경 설정 및 명시 활성화 기준시각이 없으면 enabled=false, vapidPublicKey=null.",
+        "description": "기존 JWT 필요. enabled는 외부 Web Push 설정 및 기준시각 검증 결과, vapidPublicKey는 외부 OFF이면 null. inAppEnabled는 웹 내부 heartbeat/접속 관측 및 앱 알림 기능으로 기본 OFF(명시적 승인 후 ON). 실제 알림은 고객의 수신 동의/유효 약관 및 신규성 검증을 따른다.",
         "x-api-id": "API-34",
         "x-feature-id": "F10 (추가 제안)",
         "x-priority": "P2",
@@ -6481,7 +6481,7 @@
         ],
         "operationId": "pushHeartbeat",
         "summary": "기기 활성·알림 확인 및 신규 알림 조회",
-        "description": "동일 clientId의 역순/동일 sequence는 활성 상태를 변경하지 않는다. 15초 초과 비활성. 새 급여의 미확인 앱 알림 최대 1개. OFF면 빈 배열. ID는 기기별 공개 UUID. 신규 기기 등록 한도 도달 시 429 PUSH_DEVICE_LIMIT_REACHED; 동일 기기 요청은 기존 소유권 기준으로 처리한다.",
+        "description": "동일 clientId의 역순/동일 sequence는 활성 상태를 변경하지 않는다. 15초 초과 비활성. 새 급여의 미확인 앱 알림 최대 1개. OFF면 빈 배열. ID는 기기별 공개 UUID. 신규 기기 등록 한도 도달 시 429 PUSH_DEVICE_LIMIT_REACHED; 동일 기기 요청은 기존 소유권 기준으로 처리한다. 외부 Web Push OFF여도 inAppEnabled=true이면 접속 신호 저장 및 동의 고객의 앱 알림을 제공한다. 미동의 고객도 접속 상태만 기록한다. inAppEnabled=false인 경우 heartbeat 빈 배열.",
         "x-api-id": "API-37",
         "x-feature-id": "F10 (추가 제안)",
         "x-priority": "P2",
@@ -12206,7 +12206,8 @@
         "type": "object",
         "properties": {
           "enabled": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "외부 OS Web Push 사용 가능 여부. 웹 내부 heartbeat와 별도."
           },
           "vapidPublicKey": {
             "type": [
@@ -12214,11 +12215,16 @@
               "null"
             ],
             "description": "65바이트 P-256 공개키의 base64url. OFF이면 null."
+          },
+          "inAppEnabled": {
+            "type": "boolean",
+            "description": "웹 내부 heartbeat/급여 알림 사용 가능 여부. 기본 false, 외부 VAPID 키와 독립. 고객 수신 동의와 별개."
           }
         },
         "required": [
           "enabled",
-          "vapidPublicKey"
+          "vapidPublicKey",
+          "inAppEnabled"
         ],
         "additionalProperties": false
       },

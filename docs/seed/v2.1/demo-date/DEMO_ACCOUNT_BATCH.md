@@ -4,7 +4,7 @@
 
 심사위원 4명, 발표자 1명, 예비 1명을 한 배치로 생성한다. 기존 PAYDAY 및 일반 가입자는 유지한다. 학생용은 FE Mock 전용이다. 별도 HTTP API·스키마·의존성 변경은 없으며 실제 QR/PC 접속 코드 발급은 #196, 실제 AI 허용·한도는 #197에서 구현한다. 공개 회원가입 설정과 활성화 승인 조건을 변경하지 않는다.
 
-현재 방식은 #149/#167의 **등록된 승인 rolling pack**만 사용한다. 실제 운영일(KST)과 DB 시계, manifest 승인 및 당일 gzip SHA-256, 기존 금융 원천/약정·완전 조회 검증을 거친다. 실제 모델 성공은 별도 증거이며 pack 승인만으로 단정하지 않는다. 검산/실모델 통과한 시나리오를 팀이 승인한 후 6개 슬롯의 P01~P05를 명시한다. 한 유형을 6개에 배정할 수 있으나 독립 사용자·참조로 생성한다. 오늘의 승인 자료가 없거나 기간 밖이면 생성하지 않는다. 자동 날짜 변경, 미승인 fixture, 고정 자료 fallback 금지.
+기본 방식(ROLLING)은 #149/#167의 **등록된 승인 rolling pack**을 사용한다. #208의 별도 PRE_CREDIT 모드는 아래 운영자 전용 준비 절차로만 선택한다. 실제 운영일(KST)과 DB 시계, manifest 승인 및 당일 gzip SHA-256, 기존 금융 원천/약정·완전 조회 검증을 거친다. 실제 모델 성공은 별도 증거이며 pack 승인만으로 단정하지 않는다. 검산/실모델 통과한 시나리오를 팀이 승인한 후 6개 슬롯의 P01~P05를 명시한다. 한 유형을 6개에 배정할 수 있으나 독립 사용자·참조로 생성한다. 오늘의 승인 자료가 없거나 기간 밖이면 생성하지 않는다. 자동 날짜 변경, 미승인 fixture, 고정 자료 fallback 금지.
 
 ## 실행 전
 
@@ -68,3 +68,59 @@ ORDER BY slot;
 - 격리 CI: 실제 CLI의 JPA/JDBC 구성, 6개 계정 커밋, 독립 검산 P01 잔액·원천 완전 조회, 동일 고객 간 잔액 변경 격리, 중복·정원 거절, 마지막 고객 생성 후 오류 주입 시 전체 롤백과 공통 약정/기존 잔액 불변. CI 결과는 PR에서 확인한다.
 - 기존 rolling 금융 CI의 독립 검산·모의 실행 및 가입/로그인 회귀를 별도 유지한다.
 - 실제 6계정 시연 배정, P01~P05 중 사용 유형의 실모델 PASS, #196 인증/재로그인 및 두 기기 동시 사용, #197 AI 한도, #161 실제 FE/DEV/금융 실행 회귀: NOT_RUN. 팀 승인과 실제 적용 증거가 없는 상태에서 완료로 표시하지 않는다.
+
+
+## #208 · 운영자 전용 입금 전 준비 모드 (검토 후보)
+
+발표용 신규 월급 지급은 표준 rolling pack과 다르다. 표준 rolling은 최근 급여가 이미 들어온 상태이므로 기존 금융 자료를 삭제하거나 잔액을 차감해 입금 전 상태로 만들지 않는다. 기존 #194로 만든 계정과 일반 가입 고객은 보존한다. **새로운 배치만** 준비한다.
+
+### 독립 검산 원천
+
+현재 #132의 고정 승인 원천 중 P02 2026-12-07~10을 그대로 사용한다. 6개 슬롯 모두 P02로 복제(동일한 검산 시나리오, 서로 다른 고객/금융 원천). 다른 날짜·다른 페르소나는 미지원이며 원천 확대에 별도 독립 검산/승인 필요.
+
+| 항목 | 계정당 입금 전 | 관리자 지급 후 |
+| --- | ---: | ---: |
+| 급여계좌 잔액 | 4,700,000원 | 7,500,000원 |
+| 당일 신규 급여 | 없음 | 2,800,000원 |
+| BANK-004 주 원천 건수 | 21 | 22 |
+| 급여 이력 | 이전 3건 | 기존 3건 + 신규 1건 |
+| 신규 선택 가능 원금 | 미입금 | 2,800,000원 |
+| 필수/재량(독립 P02 fixture) | 신규 원금 확정 전 | 1,000,000 / 1,800,000원 |
+
+원천 시각은 해당일 06:00 KST. 준비와 지급은 당일에만 가능하고 다음 날짜로 자동 이동하지 않는다. 동의·기관 연결·급여 설정 완료를 자동 처리하지 않는다. 관리자 지급은 실제 당일·승인 owner/login/페르소나·회사/급여일·조회·완료/이력·잔액 및 원천 건수를 재검산한다. SG 고객마다 별도의 계좌, 거래 참조 및 지급 이벤트를 생성한다. P02가 실모델에서 정상 동작하는지와 실제 4명 배정은 별도 승인한다.
+
+### 준비 자료 생성 및 승인
+
+같은 검토 SHA의 기존 고정 데이터/독립 기대값/휴일 원문을 hash pin으로 대조하는 생성기를 사용한다. 현재 등록된 승인 manifest와 동일한 P02 입금 전 투영만 허용. 기존 표준/rolling pack과 별도 합성 약정 버전 -PRECREDIT-V1-YYYYMMDD를 사용하여 같은 날짜의 일반 rolling 약정과 충돌하지 않는다. 공유 기존 약정은 수정하지 않는다. 공개 가입 디렉터리에 이 자료를 등록하지 않는다.
+
+```powershell
+# 실제 사용할 승인 날짜를 지정한다(예시는 합성 검토 날짜).
+node scripts/prepare_demo_precredit_catalog.mjs 2026-12-09 .\build\demo-precredit-review-1209
+```
+
+신규 디렉터리에 catalog.json, catalog.sha256, verification.json이 생성된다. 결과는 REVIEW_ONLY이며 생성 성공/CI artifact만으로 운영 승인 아님. 격리 PostgreSQL 검증과 해당 SHA의 증거, 대상 DB/권한/backup 및 복구, 팀의 P02 승인 확인 후 실제 SHA-256을 운영자가 확인한다. 12/09 및 12/10의 격리 6계정/4인 지급 검증을 rolling-postgres CI에 추가했다. 이전 날짜도 정적 생성 후보이지만 신규 배치 실지급 회귀는 별도 검증한다.
+
+### CLI 추가 환경변수
+
+기존 표의 DB URL/DB명/날짜/배치/정원/동의 설정/확인값 전부 동일하게 적용한다. 기존 ROLLING 기본값은 유지한다. 새 배치 키를 쓰고 6개 persona는 P02,P02,P02,P02,P02,P02로 지정한다.
+
+| 변수 | 값 |
+| --- | --- |
+| PAYDAY_DEMO_MODE | PRE_CREDIT (기본 ROLLING) |
+| PAYDAY_DEMO_PRE_CREDIT_CATALOG | 승인된 로컬 catalog.json 경로 |
+| PAYDAY_DEMO_PRE_CREDIT_SHA256 | 검토 후 승인한 파일 SHA-256(64자리 소문자) |
+| PAYDAY_DEMO_PRE_CREDIT_CONFIRM | DB URL\|날짜\|배치키\|시나리오목록\|정원\|PRE_CREDIT\|승인 SHA-256 |
+
+```powershell
+$env:PAYDAY_DEMO_MODE = "PRE_CREDIT"
+$env:PAYDAY_DEMO_PERSONAS = "P02,P02,P02,P02,P02,P02"
+# 나머지 승인된 기존 변수 및 별도 경로/승인 digest를 실제 운영자가 주입한 뒤:
+$env:PAYDAY_DEMO_PLAN_APPROVED = "$($env:PAYDAY_DEMO_DATE)|$($env:PAYDAY_DEMO_PERSONAS)"
+$env:PAYDAY_DEMO_APPLY_CONFIRM = "$($env:PAYDAY_DEMO_DB_URL)|$($env:PAYDAY_DEMO_DATE)|$($env:PAYDAY_DEMO_BATCH)|$($env:PAYDAY_DEMO_PERSONAS)|$($env:PAYDAY_DEMO_TOTAL_LIMIT)"
+$env:PAYDAY_DEMO_PRE_CREDIT_CONFIRM = "$($env:PAYDAY_DEMO_APPLY_CONFIRM)|PRE_CREDIT|$($env:PAYDAY_DEMO_PRE_CREDIT_SHA256)"
+.\gradlew.bat prepareDemoAccounts --no-daemon
+```
+
+CLI는 크기 제한·digest·일자·버전·출처 시각·기존 SQL 허용 목록 및 별도 약정 버전 검증, 6명 각각 입금 전 잔액/이전 급여 참조/원천 건수/설정·동의 미생성 검사 후 한 트랜잭션에서 커밋한다. 검토 파일/승인 digest의 신뢰는 운영 승인 책임으로 남는다. 승인되지 않은 외부 파일을 실행하지 않는다. 이미 만들어진 계정에는 적용하지 않는다. 승인된 배정표의 실제 owner/login을 확인한 뒤 #196 QR 및 #205 관리자 allowlist, #197 AI 허용에 연결한다. 기존 발표자/심사위원 초대 사용 중인 계정을 덮어쓰지 않으며 새 배치의 초대권을 별도로 발급한다.
+
+**실제 DB 준비, CI 결과, 실제 P02 실모델·실기기·FE 연결은 아직 검증되지 않은 후보**다. DB 스키마 및 인프라 파일 변경 없음.

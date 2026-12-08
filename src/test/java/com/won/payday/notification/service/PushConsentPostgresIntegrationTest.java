@@ -71,7 +71,10 @@ class PushConsentPostgresIntegrationTest {
         var transport=mock(PushTransport.class);
         when(transport.enabled()).thenReturn(true);
         when(transport.seal(anyLong(),any(UUID.class),anyString(),anyString(),anyString())).thenReturn("test-sealed");
-        push=new PushService(jdbc,transport,terms,mydata,cutoff.toString());
+        // 운영 기본 OFF와 독립적으로, 약관/철회 검증은 앱과 OS가 활성화된 조건에서 실행한다.
+        push=new PushService(jdbc,transport,terms,mydata,cutoff.toString(),true,"");
+        assertTrue(push.inAppEnabled());
+        assertTrue(push.enabled());
         device=UUID.randomUUID();client=UUID.randomUUID();sequence=0;
     }
 

@@ -1,6 +1,7 @@
 package com.won.payday.global.security;
 
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.admin.service.AdminAccess;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.member.repository.PaydayUserRepository;
 import jakarta.servlet.FilterChain;
@@ -29,6 +30,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final byte[] payrollToken;
     private final byte[] depositToken;
     private final BiPredicate<Long, UUID> demoSession;
+    private final AdminAccess admin;
 
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken) {
@@ -43,7 +45,14 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken, String depositToken,
                             BiPredicate<Long, UUID> demoSession) {
+        this(tokens, users, errors, payrollToken, depositToken, demoSession, null);
+    }
+
+    JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
+                            SecurityErrorWriter errors, String payrollToken, String depositToken,
+                            BiPredicate<Long, UUID> demoSession, AdminAccess admin) {
         this.tokens = tokens;
+        this.admin = admin;
         this.demoSession = demoSession;
         this.users = users;
         this.errors = errors;
@@ -67,6 +76,10 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
+        if (request.getRequestURI().startsWith(request.getContextPath() + SecurityConfig.ADMIN_PREFIX + "/")) {
+            authenticateAdmin(request, response, chain);
+            return;
+        }
         if ("POST".equals(request.getMethod()) && request.getRequestURI().equals(
                 request.getContextPath() + SecurityConfig.DEMO_INVITE_PATH)) {
             // 공개 교환의 인증·기존 세션 충돌은 전용 controller에서 검사한다.
@@ -142,6 +155,37 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         authenticate(new CustomerPrincipal(verified.userId()), "ROLE_CUSTOMER");
         chain.doFilter(request, response);
+    }
+
+    private void authenticateAdmin(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        if (admin == null || !admin.active()) {
+            errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
+            return;
+        }
+        List<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
+        if (headers.size() != 1 || !headers.getFirst().startsWith("Bearer ")
+                || !admin.matches(headers.getFirst().substring(7))) {
+            errors.write(response, ErrorCode.UNAUTHORIZED);
+            return;
+        }
+        List<String> origins = Collections.list(request.getHeaders(HttpHeaders.ORIGIN));
+        List<String> sites = Collections.list(request.getHeaders("Sec-Fetch-Site"));
+        boolean write = !"GET".equals(request.getMethod());
+        if (!request.isSecure() || !Collections.list(request.getHeaders("X-Payday-Admin")).equals(List.of("1"))
+                || !(sites.isEmpty() || sites.equals(List.of("same-origin")))
+                || !(origins.equals(List.of(admin.origin())) || !write && origins.isEmpty())) {
+            errors.write(response, ErrorCode.FORBIDDEN);
+            return;
+        }
+        if (!admin.admit(write)) {
+            errors.write(response, ErrorCode.ADMIN_RATE_LIMIT);
+            return;
+        }
+        authenticate("presentation-operator", "ROLE_PRESENTATION_ADMIN");
+        chain.doFilter(request,response);
     }
 
     private static void authenticate(Object principal, String role) {

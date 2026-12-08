@@ -62,6 +62,11 @@ public final class DemoAccountBatch {
      * 중복은 성공으로 간주하지 않는다. 영속 provenance 없이 기존 계정을 재배정하지 않는다.
      */
     public int prepare(Plan plan) {
+        return prepare(plan,null);
+    }
+
+    /** 승인된 입금 전 모드는 별도 선택, 기존 rolling 경로에는 영향 없음. */
+    public int prepare(Plan plan,DemoPreCreditCatalog preCredit) {
         return transaction.execute(status -> {
             if (!plan.database().equals(jdbc.queryForObject("SELECT current_database()", String.class))
                     || !Integer.valueOf(17).equals(jdbc.queryForObject(
@@ -74,7 +79,7 @@ public final class DemoAccountBatch {
             jdbc.execute("SELECT pg_advisory_xact_lock(149, 1)");
             var now = provisioner.databaseNow();
             if (!plan.date().equals(now.atZoneSameInstant(SignupCatalog.KST).toLocalDate())) throw unavailable();
-            var selection = pack.require(now);
+            var selection = preCredit==null?pack.require(now):preCredit.require(plan,now);
             for (int slot = 1; slot <= SLOTS; slot++) {
                 if (count("SELECT count(*) FROM public.users WHERE login_id=?", plan.loginId(slot)) != 0) {
                     throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
@@ -98,6 +103,7 @@ public final class DemoAccountBatch {
                 var input = new SignupInput(plan.loginId(slot), raw, name);
                 long owner = provisioner.createSelected(input, passwords.encodeForSignup(raw),
                         selection, persona, plan.totalLimit()).owner();
+                if(preCredit!=null)preCredit.verify(jdbc,owner,plan.loginId(slot));
                 if (count("SELECT count(*) FROM public.bank_account WHERE user_id=? AND source_account_key=?",
                             owner, "SG" + owner + "-" + persona + "-B001") != 1
                         || count("SELECT count(*) FROM public.finance_connection WHERE user_id=?", owner) != 0

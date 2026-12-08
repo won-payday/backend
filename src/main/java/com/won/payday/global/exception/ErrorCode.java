@@ -26,6 +26,7 @@ public enum ErrorCode {
     DEMO_INVITE_INVALID(HttpStatus.UNAUTHORIZED, "DEMO_INVITE_INVALID", "사용할 수 없는 초대입니다. 진행팀에 문의해 주세요."),
     DEMO_INVITE_SESSION_CONFLICT(HttpStatus.CONFLICT, "DEMO_INVITE_SESSION_CONFLICT", "기존 로그인 상태를 확인해 주세요."),
     DEMO_INVITE_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "DEMO_INVITE_RATE_LIMIT", "접속 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
+    ADMIN_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "ADMIN_RATE_LIMIT", "운영 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
 
     // PWA 선택 알림 (#140)
     PUSH_DEVICE_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "PUSH_DEVICE_LIMIT_REACHED", "현재 알림 기기 등록 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."),
