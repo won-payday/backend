@@ -1,0 +1,28 @@
+package com.won.payday.member.service;
+
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.repository.PaydayUserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class SignupAvailability {
+    private final SignupCatalog catalog;
+    private final SignupAdmission admission;
+    private final PaydayUserRepository users;
+
+    public boolean available(String loginId) {
+        if (loginId == null || !loginId.matches("[A-Z0-9]{1,10}"))
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        catalog.requirePrepared();
+        try (var permit = admission.acquire()) {
+            if (loginId.matches("PAYDAY[0-9]*|P0[1-5]")) return false;
+            return users.findByLoginId(loginId).isEmpty();
+        } catch (DataAccessException unavailable) {
+            throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        }
+    }
+}
