@@ -80,4 +80,14 @@ class JwtTokenServiceTest {
                 assertThrows(BusinessException.class, () -> service.issue(1L, HASH)).getErrorCode());
         assertTrue(service.verify("a.b.c").isEmpty());
     }
+
+    @Test
+    void demoClaimIsSignedAndOrdinaryClaimContractRemains() {
+        var service = at(randomSecret(), NOW);
+        assertNull(service.verify(service.issue(1L, HASH)).orElseThrow().demoInviteId());
+        var invite = java.util.UUID.randomUUID();
+        var claims = service.verify(service.issueDemo(1L, HASH, invite)).orElseThrow();
+        assertEquals(invite, claims.demoInviteId());
+        assertTrue(service.matchesCurrentCredential(claims, HASH));
+    }
 }

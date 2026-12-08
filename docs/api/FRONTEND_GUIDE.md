@@ -1096,3 +1096,14 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ### #139 리뷰 후속 — 약관 개정 충돌과 활성화
 
 신규 계약 ON에서 서비스/기관 POST에 정상 형식이나 현재 문서와 다른 version/hash를 보내면 HTTP 409 `TERMS_DOCUMENT_CHANGED`를 반환한다. 400 `COMMON_400`(필수 해시 누락/형식 오류) 및 422 `INVALID_SCOPE`(허용되지 않은 범위)와 구분한다. 409 개정 충돌은 문서/현재 상태 재조회 → 최신 원문 표시 → 고객 명시적 재동의 → 새 요청 키 순서로 복구한다. 자동 동의/자동 전송 금지. 임의 해시도 같은 충돌 코드이므로 실제 개정이 발생했다고 단정하지 않는다. OFF의 기존 계약은 그대로 유지한다. 기관명/동의 제목 사용 승인 및 실제 문안 확정 전 신규 계약 활성화 금지. 정식 시연 전에는 #120에서 승인된 GPT 설정과 약관 문안이 일치하는지 운영 체크리스트에서 확인한다. 약관과 AI 활성화는 코드상 독립이며 공급자 불일치를 운영에서 방지한다. 실제 FE 구현은 이 PR 범위 밖이다.
+
+## #196 발표용 간편 인증 (FE #150 · API-44 번호 제안)
+
+- 학생용 /demo는 실제 서버/API를 호출하지 않는다. /judge만 아래 인증 경로 사용. 일반 로그인/회원가입은 기존대로 유지.
+- QR: /judge#invite=<opaque token>에서 fragment를 메모리로 읽고 즉시 URL에서 제거. 브라우저 저장소/로그/분석 도구/SW 캐시에 저장하지 않음. PC: 12자리 코드 입력(4-4-4, ASCII 공백/하이픈/대소문자 정규화). I/L/O/U 및 Unicode 유사 문자 치환 금지.
+- POST /api/v1/auth/demo-invite/exchange, Content-Type: application/json, X-Payday-Browser: 1, 브라우저가 전송하는 승인 HTTPS Origin 및 제공된 Sec-Fetch-Site=same-origin, credentials: include. Authorization 헤더는 보내지 않는다. 본문은 kind=QR 또는 PC_CODE, credential 두 필드만. GET/미리보기/새로고침은 교환하지 않는다.
+- 성공: 기존 LoginData (tokenType=Cookie, accessToken=null, user, expiresIn). 새 토큰 저장 금지. 기존 세션 복원 및 API-01 next 유지. 약관/기관 연결·설정·승인 자동 완료 금지.
+- 기존 세션 쿠키 존재(만료 포함) 409 DEMO_INVITE_SESSION_CONFLICT: GET /auth/session 확인, 기존 계정 유지 또는 명시적인 전환 확인 후 POST /auth/logout, 이전 상태/캐시/비동기 요청 정리 후 교환. 새로고침은 GET /auth/session으로 복원. 다른 계정에 암묵적으로 전환 금지.
+- 401 DEMO_INVITE_INVALID: 만료·사용·잘못된 값 공통 안내 및 진행팀 재발급. 일반 API의 전역 401 로그인 이동을 이 교환 응답에 그대로 적용하지 않는다. 400 형식, 403 출처/헤더, 429 제한(비JSON 가능), 503 OFF/장부 장애 구분. 자동 재전송 금지. 요청 응답 유실 시 세션 조회로 성공 여부를 확인한 뒤 필요하면 운영자 재발급.
+- QR와 PC 코드는 같은 고객을 가리키지만 각각 독립 일회용. 두 기기의 금융 상태는 공유, 동시 거래 안전은 기존 검산/멱등성 유지. 한 종류 재발급/폐기 시 해당 종류로 발급한 기존 JWT도 무효. 행사 종료/전체 폐기/비활성 시 모두 차단. 브라우저 로그아웃은 기존처럼 쿠키 삭제이며 다시 접속하려면 운영자 재발급이 필요하다.
+- 실제 AI 권한은 #197 별도. [운영 및 보안 계약](DEMO_INVITE_IMPLEMENTATION.md). 실제 DEV/FE 연동 및 Gateway/동일 영속 장부 확인 전 기본 OFF.

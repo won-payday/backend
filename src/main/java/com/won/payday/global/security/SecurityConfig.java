@@ -2,6 +2,8 @@ package com.won.payday.global.security;
 
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.repository.PaydayUserRepository;
+import com.won.payday.member.service.DemoInviteService;
+import org.springframework.beans.factory.ObjectProvider;
 import java.time.Clock;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
@@ -24,6 +26,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
     static final String PAYROLL_EVENT_PATH = "/api/v1/internal/payroll-events";
     static final String DEMO_DEPOSIT_PATH = "/api/v1/internal/demo-payroll-deposits";
+    static final String DEMO_INVITE_PATH = "/api/v1/auth/demo-invite/exchange";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -43,12 +46,16 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
-            PaydayUserRepository users,
+            PaydayUserRepository users, ObjectProvider<DemoInviteService> demoInvites,
             @Value("${app.payday.mock-payroll-token:}") String payrollToken,
             @Value("${app.payday.demo-deposit.token:}") String depositToken) throws Exception {
         SecurityErrorWriter errors = new SecurityErrorWriter();
         // 서블릿 필터로 중복 등록되지 않도록 SecurityFilterChain 안에서만 생성한다.
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors, payrollToken, depositToken);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors, payrollToken, depositToken,
+                (owner, invite) -> {
+                    DemoInviteService service = demoInvites.getIfAvailable();
+                    return service != null && service.sessionActive(owner, invite);
+                });
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -60,7 +67,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")

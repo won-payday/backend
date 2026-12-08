@@ -78,3 +78,7 @@ API-32의 의견 상태/발언/후보는 기존 analysis_session의 현재 자�
 | API-43 | GET `/api/v1/consents/status` | `finance_access_request`, `finance_connection` 현재 효력 조회 |
 
 기존 API-02 신규 ON의 기관별 동의 증빙 원문·해시 역시 `finance_access_request`에 저장한다. 스키마 변경 없음. [약관 계약](TERMS_CONTRACT.md) 참조.
+
+## #196 API-44 (검토 후보)
+
+기존 users의 고객 ID 및 현재 비밀번호 해시 확인만 수행하며 신규 고객/금융 쓰기 없음. 초대 자격의 HMAC 지문, 소비/철회 상태, 행사별 시도량은 금융 ERD와 분리된 승인된 영속 장부에 저장. [인증 운영 계약](DEMO_INVITE_IMPLEMENTATION.md). 물리 DB 변경 없음.

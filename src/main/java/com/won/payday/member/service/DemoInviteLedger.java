@@ -1,0 +1,292 @@
+package com.won.payday.member.service;
+
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.dto.LoginData;
+import com.won.payday.member.service.DemoInviteCredential.Kind;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import com.won.payday.global.security.PasswordVerifier;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 한 호스트의 승인된 영속 파일·동일 inode·POSIX 권한/OS 잠금/fsync를 전제로 한다.
+ * 자동 생성/복구/덮어쓰기 없음. 손상/잠금 실패/파일 소실은 fail-closed.
+ * 금융 DB와 별개이며 기존 회원가입·로그인·ERD를 변경하지 않는다.
+ */
+public final class DemoInviteLedger {
+    private static final Object JVM_LOCK = new Object();
+    private static final int MAX_BYTES = 256 * 1024;
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+    private final DemoInviteConfig config;
+    private final Clock clock;
+
+    public DemoInviteLedger(DemoInviteConfig config, Clock clock) {
+        this.config = java.util.Objects.requireNonNull(config);
+        this.clock = java.util.Objects.requireNonNull(clock);
+    }
+
+    public record Entry(UUID id, long owner, Kind kind, String digest, String accountTag, long expiresAt, boolean used) {
+        @Override public String toString() { return "DemoInviteEntry[REDACTED]"; }
+    }
+    public record State(UUID event, long startsAt, long endsAt, boolean closed, long minute, int total,
+                        Map<String, Integer> peers, Map<String, Integer> owners, Map<String, Entry> entries) {
+        @Override public String toString() { return "DemoInviteState[REDACTED]"; }
+    }
+    public record Issued(Kind kind, String credential) {
+        @Override public String toString() { return "DemoInviteIssued[REDACTED]"; }
+    }
+
+    /** 운영자만 명시적으로 새 행사 장부를 만든다. 기존 장부·손상 장부 재초기화 금지. */
+    public void initialize() {
+        synchronized (JVM_LOCK) {
+            try {
+                requirePrivateDirectory(config.path().getParent());
+                try (var channel = FileChannel.open(config.path(),
+                        Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.READ,
+                                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                     var lock = channel.tryLock()) {
+                    if (lock == null) throw new IOException("초대 장부 잠금 실패");
+                    write(channel, new State(config.event(), config.startsAt(), config.endsAt(), false, -1, 0,
+                            Map.of(), Map.of(), Map.of()));
+                }
+                try (var directory = FileChannel.open(config.path().getParent(), StandardOpenOption.READ)) {
+                    directory.force(true);
+                }
+            } catch (IOException | SecurityException | UnsupportedOperationException failed) {
+                throw unavailable();
+            }
+        }
+    }
+
+    public List<Issued> issue(long owner, Set<Kind> kinds, long ttlSeconds, String loginId, String hash) {
+        if (!config.owners().contains(owner) || kinds == null || kinds.isEmpty()
+                || kinds.size() > 2 || ttlSeconds < 1 || ttlSeconds > 86400
+                || loginId == null || !DemoAccountBatch.isReserved(loginId) || !PasswordVerifier.isActiveHash(hash)) throw invalid();
+        return locked((channel, state) -> {
+            long now = clock.instant().getEpochSecond();
+            if (state.closed() || !config.active(now) || ttlSeconds > config.endsAt() - now) throw unavailable();
+            var entries = new LinkedHashMap<>(state.entries());
+            var issued = new ArrayList<Issued>();
+            for (Kind kind : Kind.values()) {
+                if (!kinds.contains(kind)) continue;
+                String raw = DemoInviteCredential.generate(kind);
+                String digest = digest(kind, DemoInviteCredential.normalize(kind, raw));
+                if (entries.values().stream().anyMatch(e -> e.digest().equals(digest))) throw unavailable();
+                entries.put(slot(owner, kind), new Entry(UUID.randomUUID(), owner, kind, digest,
+                        accountTag(owner, loginId, hash), now + ttlSeconds, false));
+                issued.add(new Issued(kind, raw));
+            }
+            write(channel, withEntries(state, entries));
+            return List.copyOf(issued);
+        });
+    }
+
+    /** 개별 자격·그 자격으로 발급된 세션을 함께 무효화한다. 재발급은 새 UUID를 사용한다. */
+    public void revoke(long owner, Set<Kind> kinds) {
+        if (owner <= 0 || kinds == null || kinds.isEmpty()) throw invalid();
+        locked((channel, state) -> {
+            var entries = new LinkedHashMap<>(state.entries());
+            for (Kind kind : kinds) entries.remove(slot(owner, kind));
+            write(channel, withEntries(state, entries));
+            return Boolean.TRUE;
+        });
+    }
+
+    public void revokeAll() {
+        locked((channel, state) -> {
+            write(channel, new State(state.event(), state.startsAt(), state.endsAt(), true,
+                    state.minute(), state.total(), state.peers(), state.owners(), Map.of()));
+            return Boolean.TRUE;
+        });
+    }
+
+    /**
+     * 시도량은 실패도 먼저 영속 차감한다. 검증/발급 callback은 같은 잠금 안에서 실행하며,
+     * used=true가 fsync된 이후에만 JWT를 호출자에게 반환한다. 실패/응답 유실 자동 재발급 금지.
+     */
+    public LoginData exchange(Kind kind, String raw, String peer,
+            Function<Entry, LoginData> authenticate) {
+        if (peer == null || peer.isBlank() || peer.length() > 128) throw invalid();
+        return locked((channel, state) -> {
+            long now = clock.instant().getEpochSecond();
+            if (state.closed() || !config.active(now)) throw unavailable();
+            long minute = now / 60;
+            if (minute < state.minute()) throw unavailable();
+            if (minute != state.minute()) state = new State(state.event(), state.startsAt(), state.endsAt(),
+                    false, minute, 0, Map.of(), Map.of(), state.entries());
+            var peers = new LinkedHashMap<>(state.peers());
+            var owners = new LinkedHashMap<>(state.owners());
+            String peerKey = config.mac("peer", peer);
+            int peerCount = peers.getOrDefault(peerKey, 0);
+            if (state.total() >= config.globalLimit() || peerCount >= config.peerLimit()) throw rate();
+            peers.put(peerKey, peerCount + 1);
+            String normalized = DemoInviteCredential.normalize(kind, raw);
+            Entry match = normalized == null ? null : find(state.entries(), kind, digest(kind, normalized));
+            String ownerKey = match == null ? null : Long.toString(match.owner());
+            boolean ownerLimited = ownerKey != null && owners.getOrDefault(ownerKey, 0) >= config.ownerLimit();
+            if (ownerKey != null && !ownerLimited) owners.merge(ownerKey, 1, Integer::sum);
+            var charged = new State(state.event(), state.startsAt(), state.endsAt(), false, minute,
+                    state.total() + 1, peers, owners, state.entries());
+            write(channel, charged);
+            if (ownerLimited) throw rate();
+            if (match == null || match.used() || now >= match.expiresAt() || !config.owners().contains(match.owner()))
+                throw invalid();
+            LoginData login = authenticate.apply(match);
+            if (login == null) throw invalid();
+            long finished = clock.instant().getEpochSecond();
+            if (finished < now || finished >= match.expiresAt() || !config.active(finished)) throw invalid();
+            var entries = new LinkedHashMap<>(charged.entries());
+            entries.put(slot(match.owner(), match.kind()), new Entry(match.id(), match.owner(), match.kind(),
+                    match.digest(), match.accountTag(), match.expiresAt(), true));
+            write(channel, withEntries(charged, entries));
+            return login;
+        });
+    }
+
+    /** JWT 자체 유효기간 외에, 행사/자격/고객별 철회 상태를 보호 요청마다 검사한다. */
+    public boolean sessionActive(long owner, UUID inviteId) {
+        if (inviteId == null || !config.owners().contains(owner) || !config.active(clock.instant().getEpochSecond()))
+            return false;
+        return locked((channel, state) -> !state.closed() && config.active(clock.instant().getEpochSecond())
+                && state.entries().values().stream().anyMatch(e -> e.owner() == owner && e.used() && inviteId.equals(e.id())));
+    }
+
+    private static State withEntries(State s, Map<String, Entry> entries) {
+        return new State(s.event(), s.startsAt(), s.endsAt(), s.closed(), s.minute(), s.total(), s.peers(), s.owners(), entries);
+    }
+
+    String accountTag(long owner, String loginId, String hash) {
+        return config.mac("account", owner + ":" + loginId + ":" + hash);
+    }
+
+    private String digest(Kind kind, String normalized) { return config.mac("credential-" + kind.name(), normalized); }
+    private static String slot(long owner, Kind kind) { return owner + ":" + kind.name(); }
+
+    private static Entry find(Map<String, Entry> entries, Kind kind, String digest) {
+        Entry match = null;
+        for (Entry e : entries.values()) {
+            if (e.kind() == kind && MessageDigest.isEqual(e.digest().getBytes(StandardCharsets.US_ASCII),
+                    digest.getBytes(StandardCharsets.US_ASCII))) match = e;
+        }
+        return match;
+    }
+
+    @FunctionalInterface
+    private interface Action<T> { T apply(FileChannel channel, State state) throws IOException; }
+
+    private <T> T locked(Action<T> action) {
+        synchronized (JVM_LOCK) {
+            try {
+                requirePrivateDirectory(config.path().getParent());
+                if (!Files.isRegularFile(config.path(), LinkOption.NOFOLLOW_LINKS)
+                        || !Files.getPosixFilePermissions(config.path(), LinkOption.NOFOLLOW_LINKS)
+                                .equals(PosixFilePermissions.fromString("rw-------"))) throw new IOException("초대 장부 불일치");
+                try (FileChannel channel = FileChannel.open(config.path(), StandardOpenOption.READ,
+                        StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                     FileLock lock = channel.tryLock()) {
+                    if (lock == null) throw new IOException("초대 장부 잠금 실패");
+                    return action.apply(channel, read(channel));
+                }
+            } catch (IOException | SecurityException | UnsupportedOperationException failed) {
+                throw unavailable();
+            }
+        }
+    }
+
+    public static void requirePrivateDirectory(Path dir) throws IOException {
+        if (dir == null || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)
+                || !dir.toRealPath().equals(dir)
+                || !Files.getPosixFilePermissions(dir, LinkOption.NOFOLLOW_LINKS)
+                        .equals(PosixFilePermissions.fromString("rwx------"))) throw new IOException("비공개 디렉터리 필요");
+    }
+
+    private State read(FileChannel channel) throws IOException {
+        long size = channel.size();
+        if (size < 66 || size > MAX_BYTES) throw new IOException("초대 장부 길이 불일치");
+        ByteBuffer buffer = ByteBuffer.allocate((int) size);
+        channel.position(0);
+        while (buffer.hasRemaining()) if (channel.read(buffer) <= 0) throw new IOException("초대 장부 읽기 실패");
+        String text = new String(buffer.array(), StandardCharsets.US_ASCII);
+        if (text.charAt(64) != '\n') throw new IOException("초대 장부 형식 불일치");
+        String data = text.substring(65);
+        if (!MessageDigest.isEqual(text.substring(0, 64).getBytes(StandardCharsets.US_ASCII),
+                config.mac("ledger", data).getBytes(StandardCharsets.US_ASCII))) throw new IOException("초대 장부 HMAC 불일치");
+        try {
+            var state = JSON.readValue(Base64.getDecoder().decode(data), State.class);
+            validate(state);
+            return state;
+        } catch (RuntimeException failed) { throw new IOException("초대 장부 형식 불일치"); }
+    }
+
+    private void validate(State s) {
+        if (s == null || !config.event().equals(s.event()) || s.startsAt() != config.startsAt()
+                || s.endsAt() != config.endsAt() || s.minute() < -1 || s.total() < 0 || s.total() > 1000
+                || s.peers() == null || s.owners() == null || s.entries() == null
+                || s.peers().size() > 1000 || s.owners().size() > 12 || s.entries().size() > 12
+                || (s.closed() && !s.entries().isEmpty()))
+            throw new IllegalArgumentException("장부 행사 불일치");
+        int total = 0;
+        for (var p : s.peers().entrySet()) {
+            if (!p.getKey().matches("[0-9a-f]{64}") || p.getValue() < 1 || p.getValue() > 1000)
+                throw new IllegalArgumentException("장부 시도량 불일치");
+            total += p.getValue();
+        }
+        if (total != s.total() || (s.minute() == -1 && total != 0)) throw new IllegalArgumentException("장부 총량 불일치");
+        for (var p : s.owners().entrySet()) {
+            if (Long.parseLong(p.getKey()) <= 0 || p.getValue() < 1 || p.getValue() > total)
+                throw new IllegalArgumentException("장부 고객 시도량 불일치");
+        }
+        var ids = new HashSet<UUID>();
+        var digests = new HashSet<String>();
+        for (var p : s.entries().entrySet()) {
+            Entry e = p.getValue();
+            if (e.owner() <= 0 || e.kind() == null || e.id() == null || !ids.add(e.id())
+                    || e.digest() == null || !e.digest().matches("[0-9a-f]{64}") || !digests.add(e.digest())
+                    || e.accountTag() == null || !e.accountTag().matches("[0-9a-f]{64}")
+                    || !p.getKey().equals(slot(e.owner(), e.kind()))
+                    || e.expiresAt() <= s.startsAt() || e.expiresAt() > s.endsAt())
+                throw new IllegalArgumentException("장부 자격 불일치");
+        }
+    }
+
+    private void write(FileChannel channel, State state) throws IOException {
+        validate(state);
+        String data = Base64.getEncoder().encodeToString(JSON.writeValueAsBytes(state));
+        byte[] bytes = (config.mac("ledger", data) + "\n" + data).getBytes(StandardCharsets.US_ASCII);
+        if (bytes.length > MAX_BYTES) throw new IOException("초대 장부 상한 초과");
+        channel.position(0);
+        channel.truncate(0);
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        while (buffer.hasRemaining()) if (channel.write(buffer) <= 0) throw new IOException("초대 장부 쓰기 실패");
+        channel.force(true);
+    }
+
+    private static BusinessException invalid() { return new BusinessException(ErrorCode.DEMO_INVITE_INVALID); }
+    private static BusinessException rate() { return new BusinessException(ErrorCode.DEMO_INVITE_RATE_LIMIT); }
+    private static BusinessException unavailable() { return new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE); }
+}

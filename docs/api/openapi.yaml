@@ -53,6 +53,134 @@
     }
   ],
   "paths": {
+    "/auth/demo-invite/exchange": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "exchangeDemoInvite",
+        "summary": "발표용 QR·PC 접속 코드 교환",
+        "description": "발표 전용 #194 사전 승인 계정만 일회용 QR/PC 코드로 인증. 신규 가입·약관 동의·금융 변경 없음. HTTPS 동일 출처 및 X-Payday-Browser: 1, 정확한 Origin 필수; 제공된 Sec-Fetch-Site는 same-origin. Authorization 금지. 기존 세션 쿠키가 있으면 409, 명시 로그아웃 또는 기존 세션 유지 후 재시도. QR fragment는 클라이언트 메모리에서 제거하고 POST body로 교환. 성공 시 accessToken=null/tokenType=Cookie, 기존 API-39/01 재사용. 일반 JWT 최대 3600초와 행사 종료 중 먼저 도달하는 시점까지 유효, 해당 초대 재발급/폐기/전체 종료/비활성 시 보호 요청 차단. 사용/만료/미등록/변조는 동일 401 DEMO_INVITE_INVALID; 429 시도 제한. 기본 OFF, 승인된 동일 호스트 영속 장부 및 Gateway 검증 전 활성화 금지. API-44 번호 제안.",
+        "x-api-id": "API-44",
+        "x-feature-id": "F01 (문서 ID 제안)",
+        "x-priority": "P0",
+        "x-erd-tables": [
+          "users"
+        ],
+        "x-business-errors": [
+          "DEMO_INVITE_INVALID",
+          "DEMO_INVITE_SESSION_CONFLICT",
+          "DEMO_INVITE_RATE_LIMIT"
+        ],
+        "x-contract-status": "PROPOSED_GATED",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "승인된 정확한 HTTPS 출처; 브라우저 자동 전송. 서버 환경 설정과 동일."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoInviteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cookie 전용 기존 LoginData",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Secure; HttpOnly; SameSite=Strict; Path=/ 세션 쿠키",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDataResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "description": "DEMO_INVITE_INVALID: 무효/사용/만료/미등록 공통",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "DEMO_INVITE_SESSION_CONFLICT: 기존 쿠키 있음, 명시 전환 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "DEMO_INVITE_RATE_LIMIT: 시도량 제한; Gateway 응답은 비JSON일 수 있음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/entry": {
       "get": {
         "tags": [
@@ -6899,6 +7027,30 @@
       }
     },
     "schemas": {
+      "DemoInviteInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "QR",
+              "PC_CODE"
+            ]
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "QR은 43자리 base64url 불투명 토큰; PC는 Crockford Base32 12자리(하이픈/ASCII 공백 및 대소문자 정규화). 원문 저장/로그 금지."
+          }
+        },
+        "required": [
+          "kind",
+          "credential"
+        ],
+        "additionalProperties": false
+      },
       "Problem": {
         "type": "object",
         "properties": {
