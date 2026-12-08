@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 운영자 전용 CLI는 고정 상태 코드만 stdout/stderr에 남긴다. WAS 로깅과 별개. -->
+<configuration>
+    <root level="OFF"/>
+</configuration>
