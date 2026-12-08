@@ -39,7 +39,18 @@ public class SignupProvisioner {
                                   String persona, int maxAccounts) {
         if (selection == null || selection.catalog() == null
                 || (selection.rollingMasters() == null && !selection.catalog().approved())) throw unavailable();
-        return createInternal(input, hash, selection.catalog(), selection.rollingMasters(), persona, maxAccounts);
+        var catalog=selection.catalog();
+        boolean studentPreCredit=catalog.version().endsWith("-pre-credit-p01");
+        if(studentPreCredit&&(!"P01".equals(persona)||!StudentSignupAccess.isStudentLoginId(input.loginId())
+                ||selection.rollingMasters()==null))throw unavailable();
+        var created=createInternal(input, hash, catalog, selection.rollingMasters(), persona, maxAccounts);
+        if(studentPreCredit) {
+            var plans=new com.won.payday.payday.service.PendingPayrollSource().forAdminOwner(
+                    LocalDate.parse(catalog.date()),created.owner(),input.loginId());
+            if(plans.size()!=1)throw unavailable();
+            DemoPreCreditCatalog.verifySource(jdbc,created.owner(),plans.getFirst());
+        }
+        return created;
     }
 
     private Created createInternal(SignupInput input, String hash, SignupCatalog.Catalog catalog,

@@ -22,9 +22,10 @@ public class SignupAvailability {
     public boolean available(String loginId, boolean student) {
         if (loginId == null || !loginId.matches("[A-Z0-9]{1,10}"))
             throw new BusinessException(ErrorCode.INVALID_INPUT);
-        catalog.requirePrepared();
+        if(student)catalog.requireStudentPrepared();else catalog.requirePrepared();
         try (var permit = admission.acquireAvailability()) {
-            catalog.requireSelection(provisioner.databaseNow());
+            var now=provisioner.databaseNow();
+            if(student)catalog.requireStudentSelection(now);else catalog.requireSelection(now);
             if (student ? !StudentSignupAccess.isStudentLoginId(loginId) : SignupService.reservedLoginId(loginId)) return false;
             return users.findByLoginId(loginId).isEmpty();
         } catch (DataAccessException unavailable) {

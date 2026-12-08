@@ -167,7 +167,7 @@ class SignupServiceTest {
         var now=OffsetDateTime.parse("2026-12-09T00:00:00+09:00");
         var input=new SignupInput("STUCLASS1","synthetic-test","체험");
         when(provisioner.databaseNow()).thenReturn(now);
-        when(catalog.requireSelection(now)).thenReturn(selection);
+        when(catalog.requireStudentSelection(now)).thenReturn(selection);
         when(catalog.maxAccounts()).thenReturn(10);
         when(passwords.encodeForSignup(input.password())).thenReturn("synthetic-hash");
         when(provisioner.createSelected(input,"synthetic-hash",selection,"P01",10))

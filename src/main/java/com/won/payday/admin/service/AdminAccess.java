@@ -121,6 +121,7 @@ public final class AdminAccess {
 
     public long now() { return clock.instant().getEpochSecond(); }
     public long expiresAt() { requireActive(); return config.end(); }
+    public long startsAt() { requireActive(); return config.start(); }
     public String origin() { requireActive(); return config.origin(); }
 
     public boolean matches(String token) {

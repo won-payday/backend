@@ -30,10 +30,11 @@ public class SignupService {
     public LoginData signup(SignupInput input, boolean student) {
         validate(input, student);
         tokens.requireConfigured();
-        catalog.requirePrepared();
+        if(student)catalog.requireStudentPrepared();else catalog.requirePrepared();
         // 유효 입력도 승인된 접근 경계·WAS별 호출량/동시 처리 제한을 통과해야 DB/BCrypt에 접근한다.
         try (var permit = admission.acquire()) {
-            var approved = catalog.requireSelection(provisioner.databaseNow());
+            var now=provisioner.databaseNow();
+            var approved = student?catalog.requireStudentSelection(now):catalog.requireSelection(now);
             String hash = passwords.encodeForSignup(input.password());
             String persona = student ? "P01" : SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));
             var created = provisioner.createSelected(input, hash, approved, persona, catalog.maxAccounts());

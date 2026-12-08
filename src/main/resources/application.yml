@@ -70,6 +70,7 @@ app:
     starts-at: ${APP_ADMIN_STARTS_AT:}
     ends-at: ${APP_ADMIN_ENDS_AT:}
     targets: ${APP_ADMIN_TARGETS:}
+    student-targets-enabled: ${APP_ADMIN_STUDENT_TARGETS_ENABLED:false}
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
     # 학생 전용 고정 분석. 실제 공급자 전송 승인과 독립적이며 기본 OFF.
@@ -97,6 +98,10 @@ app:
     # 학생용 P01 DB 가입 후보. 고정 AI/관리자 연동 및 공개 접근 검증 후 별도 승인.
     student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}
     student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:}
+    student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:false}
+    student-pre-credit-file: ${APP_SIGNUP_STUDENT_PRE_CREDIT_FILE:}
+    student-pre-credit-digest: ${APP_SIGNUP_STUDENT_PRE_CREDIT_DIGEST:}
+    student-pre-credit-date: ${APP_SIGNUP_STUDENT_PRE_CREDIT_DATE:}
     enabled: ${APP_SIGNUP_ENABLED:false}
     # #167: 승인된 배포 pack이 별도로 있어야 하며 기본 OFF.
     rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:false}
