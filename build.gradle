@@ -105,3 +105,12 @@ tasks.register('prepareDemoAccounts', JavaExec) {
     mainClass = 'com.won.paydayops.DemoAccountCli'
     systemProperty 'logback.configurationFile', 'logback-demo-accounts.xml'
 }
+
+// #196 운영자 전용 초대 발급/폐기. WAS·DB 스키마 기동 없음.
+tasks.register('manageDemoInvites', JavaExec) {
+    group = 'application'
+    description = 'Manage approved one-time demo invitations (explicit operator confirmation required)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.won.paydayops.DemoInviteCli'
+    systemProperty 'logback.configurationFile', 'logback-demo-accounts.xml'
+}

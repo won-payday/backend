@@ -38,6 +38,13 @@ public final class BrowserSession {
         if (request.getHeader(INTENT) != null) requireIntent(request);
     }
 
+    /** 초대 교환에서 기존 브라우저 계정을 암묵적으로 덮어쓰지 않는다. */
+    public static boolean hasSessionCookie(HttpServletRequest request) {
+        if (request.getCookies() == null) return false;
+        for (Cookie cookie : request.getCookies()) if (COOKIE.equals(cookie.getName())) return true;
+        return false;
+    }
+
     static String token(HttpServletRequest request) {
         String value = null;
         boolean seen = false;

@@ -170,6 +170,21 @@ jobs:
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           PY
+      - name: Verify CLI issuance and four judges with eight independent HTTPS invitation exchanges
+        env:
+          PAYDAY_DEMO_INVITE_INTEGRATION_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*DemoInvitePostgresIntegrationTest' --tests '*DemoInviteCliPostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for name in ['DemoInvitePostgresIntegrationTest', 'DemoInviteCliPostgresIntegrationTest']:
+              files = list(Path('build/test-results/test').glob('TEST-*' + name + '.xml'))
+              assert len(files) == 1, name
+              cases = ET.parse(files[0]).getroot().findall('testcase')
+              assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases), name
+          PY
       - name: Verify independently calculated finance and committed synthetic execution
         env:
           PAYDAY_ROLLING_FINANCE_TEST: 'true'

@@ -6,7 +6,7 @@
 
 | 구분 | API | 프론트 작업 기준 |
 | --- | --- | --- |
-| 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28, 41~43 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
+| 진입·동의·조회·설정·급여·인증 | 01~05, 07~11, 13, 28, 41~44 | 현재 Controller·DTO와 실제 DEV 응답을 확인 후 연결. 실패/미확인과 0을 구분 |
 | 기관 서버 전용 | 12 | FE 직접 호출 금지 |
 | 분석·후보 | 14, 15, 16, 18 | 세션/시작/조회/후보의 실제 응답, 후보 검산과 첫 발표 완료 조건 및 모델 활성화 여부 확인 |
 | 질문 | 17 | 병합된 질문 구현: 검산된 추가 현금 확보액·공통 변동생활비·두지 추가 투자액·위비 상환일·두지 조건부 소비 절감 질문 부분 구현. 최종 실제 모델·DEV 검증 전 Mock과 실제 결과 구분 |
@@ -27,8 +27,8 @@
 
 | 문서 | 용도 |
 | --- | --- |
-| [OpenAPI](openapi.yaml) | 42개 operation / 114개 OpenAPI schema (#160 브라우저 보조 2개 및 #169 약관 3개 문서 ID 제안 포함). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
-| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (89개 선별 모델 항목) |
+| [OpenAPI](openapi.yaml) | 43개 operation / 115개 OpenAPI schema (#160 브라우저 보조 2개, #169 약관 3개, #196 초대 인증 API-44 문서 ID 제안 포함). JSON 문법으로 직렬화한 OpenAPI 3.1 문서. 요청·응답·오류의 원본 |
+| [API 카탈로그](API_CATALOG.json) | API ID·경로·모델 목록 (90개 선별 모델 항목) |
 | [프론트 연동 가이드](FRONTEND_GUIDE.md) | 화면별 호출 순서 및 실제로 넘겨야 하는 ID |
 | [공통 규칙](API_RULES.md) | 분석·저장·승인·실행의 상태와 오류 처리 |
 | [ERD 대응표](ERD_MAPPING.md) | API가 참조하는 저장 구조 |
@@ -201,3 +201,11 @@ API-24 생활비 예정·실제·잔여 집계에 #91 금융 기준시각 연결
 | API-43 | GET `/api/v1/consents/status` | 인증 고객의 현재 동의 효력 및 증빙 |
 
 API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `demo-v1`/기존 FE 계약은 OFF에서 유지한다. 기존 API-03은 기관 consentIds 3개만 받으며 서비스 약관 권한은 서버에서 검증한다. 문서 번호는 제안, [상세 계약](TERMS_CONTRACT.md) 참조. API-02/42의 현재 문서 version/hash 불일치는 409 TERMS_DOCUMENT_CHANGED(400 요청 형식, 422 scope와 구분). 고객 인증 후 원문 열람·동의 확정. #169 병합, PR head df79e91 격리 PostgreSQL 7/7 및 기존 44/44 통과. 실제 DEV 활성화/연동 검증 별도. 카탈로그 exampleCount는 OpenAPI 전체의 단일 example 및 이름 있는 examples 항목의 출현 횟수(공통/중복 포함), fixtureCount는 examples 디렉터리의 JSON 파일 수.
+
+### #196 발표용 초대 인증 (검토 후보)
+
+| API 번호(제안) | 경로 | 설명 |
+| --- | --- | --- |
+| API-44 | POST `/api/v1/auth/demo-invite/exchange` | 승인된 사전 준비 계정의 QR·PC 코드 1회 교환, 기존 Cookie 로그인 응답 |
+
+[상세 계약 및 운영 명령](DEMO_INVITE_IMPLEMENTATION.md). 기존 금융 ERD/DB 스키마 및 로그인·가입 API 유지. 기본 OFF, 실제 FE/DEV 및 운영 승인 별도.

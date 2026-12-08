@@ -1,6 +1,7 @@
 package com.won.payday.global.security;
 
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.exception.BusinessException;
 import com.won.payday.member.repository.PaydayUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -11,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
+import java.util.function.BiPredicate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -25,6 +28,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final SecurityErrorWriter errors;
     private final byte[] payrollToken;
     private final byte[] depositToken;
+    private final BiPredicate<Long, UUID> demoSession;
 
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken) {
@@ -33,7 +37,14 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken, String depositToken) {
+        this(tokens, users, errors, payrollToken, depositToken, (owner, invite) -> false);
+    }
+
+    JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
+                            SecurityErrorWriter errors, String payrollToken, String depositToken,
+                            BiPredicate<Long, UUID> demoSession) {
         this.tokens = tokens;
+        this.demoSession = demoSession;
         this.users = users;
         this.errors = errors;
         this.payrollToken = payrollToken.matches("[A-Za-z0-9_-]{43,128}")
@@ -56,6 +67,15 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
+        if ("POST".equals(request.getMethod()) && request.getRequestURI().equals(
+                request.getContextPath() + SecurityConfig.DEMO_INVITE_PATH)) {
+            // 공개 교환의 인증·기존 세션 충돌은 전용 controller에서 검사한다.
+            // DTO 파싱 실패 응답에도 캐시·Referer 방지 헤더를 남긴다.
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+            response.setHeader("Referrer-Policy", "no-referrer");
+            chain.doFilter(request, response);
+            return;
+        }
         List<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
         String credential;
         if (headers.isEmpty()) {
@@ -102,12 +122,20 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         var verified = claims.orElseThrow();
         try {
+            if (verified.demoInviteId() != null && (!headers.isEmpty()
+                    || !demoSession.test(verified.userId(), verified.demoInviteId()))) {
+                errors.write(response, ErrorCode.UNAUTHORIZED);
+                return;
+            }
             // 인증 주체 자체를 확인하는 용도이며 고객 소유 업무 데이터 조회가 아니다.
             var user = users.findById(verified.userId()).orElse(null);
             if (user == null || !tokens.matchesCurrentCredential(verified, user.passwordHashForAuthentication())) {
                 errors.write(response, ErrorCode.UNAUTHORIZED);
                 return;
             }
+        } catch (BusinessException unavailable) {
+            errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
+            return;
         } catch (DataAccessException unavailable) {
             errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
             return;

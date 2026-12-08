@@ -107,3 +107,18 @@ app:
     subject: ${APP_PUSH_VAPID_SUBJECT:}
     storage-key: ${APP_PUSH_STORAGE_KEY:}
     not-before: ${APP_PUSH_NOT_BEFORE:}
+
+  # #196: 승인된 HTTPS/접근 제한·동일 영속 장부 확인 전 OFF.
+  demo-invite:
+    enabled: ${APP_DEMO_INVITE_ENABLED:false}
+    access-controls-approved: ${APP_DEMO_INVITE_ACCESS_CONTROLS_APPROVED:false}
+    path: ${APP_DEMO_INVITE_PATH:}
+    event: ${APP_DEMO_INVITE_EVENT:}
+    key: ${APP_DEMO_INVITE_KEY:}
+    origin: ${APP_DEMO_INVITE_ORIGIN:}
+    starts-at: ${APP_DEMO_INVITE_STARTS_AT:}
+    ends-at: ${APP_DEMO_INVITE_ENDS_AT:}
+    global-limit: ${APP_DEMO_INVITE_GLOBAL_LIMIT:0}
+    peer-limit: ${APP_DEMO_INVITE_PEER_LIMIT:0}
+    owner-limit: ${APP_DEMO_INVITE_OWNER_LIMIT:0}
+    allowed-owners: ${APP_DEMO_INVITE_ALLOWED_OWNERS:}

@@ -1106,3 +1106,16 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 동일 고객의 QR/PC/재로그인/새 run은 같은 장부를 사용한다. #196 초대 인증 및 세션 폐기는 별도. [운영 후보안](../ai/PRESENTATION_AI_BUDGET.md)의 배포 게이트를 충족하기 전 활성화하지 않는다.
 
 - #197 리뷰 후속: 신규 접수 이후 원금/자료 부족이나 실행기 거절은 요청 횟수에 포함될 수 있지만 실제 공급자 전송이 없으면 토큰·비용 차감은 없다. 공급자/등록표가 처음부터 OFF이면 기존 Java-only 흐름 유지. 429/503에서 무조건 자동 재시도하거나 새 세션을 만들지 말고 운영자 확인 안내를 제공한다. 이 내용은 연동 계약 후보이며 실제 FE 적용/팀 전달/DEV 검증은 별도다.
+
+## #196 발표용 간편 인증 (FE #150 · API-44 번호 제안)
+
+- 학생용 /demo는 실제 서버/API를 호출하지 않는다. /judge만 아래 인증 경로 사용. 일반 로그인/회원가입은 기존대로 유지.
+- QR: /judge#invite=<opaque token>에서 fragment를 메모리로 읽고 즉시 URL에서 제거. 브라우저 저장소/로그/분석 도구/SW 캐시에 저장하지 않음. PC: 12자리 코드 입력(4-4-4, ASCII 공백/하이픈/대소문자 정규화). I/L/O/U 및 Unicode 유사 문자 치환 금지.
+- POST /api/v1/auth/demo-invite/exchange, Content-Type: application/json, X-Payday-Browser: 1, 브라우저가 전송하는 승인 HTTPS Origin 및 제공된 Sec-Fetch-Site=same-origin, credentials: include. Authorization 헤더는 보내지 않는다. 본문은 kind=QR 또는 PC_CODE, credential 두 필드만. GET/미리보기/새로고침은 교환하지 않는다.
+- 성공: 기존 LoginData (tokenType=Cookie, accessToken=null, user, expiresIn). 새 토큰 저장 금지. 기존 세션 복원 및 API-01 next 유지. 약관/기관 연결·설정·승인 자동 완료 금지.
+- 기존 세션 쿠키 존재(만료 포함) 409 DEMO_INVITE_SESSION_CONFLICT: GET /auth/session 확인, 기존 계정 유지 또는 명시적인 전환 확인 후 POST /auth/logout, 이전 상태/캐시/비동기 요청 정리 후 교환. 새로고침은 GET /auth/session으로 복원. 다른 계정에 암묵적으로 전환 금지.
+- 401 DEMO_INVITE_INVALID: 만료·사용·잘못된 값 공통 안내 및 진행팀 재발급. 일반 API의 전역 401 로그인 이동을 이 교환 응답에 그대로 적용하지 않는다. 400 형식, 403 출처/헤더, 429 DEMO_INVITE_RATE_LIMIT(또는 Gateway 비JSON 429), 503 TEMPORARILY_UNAVAILABLE(OFF/장부·잠금·DB 장애) 구분. 자동 재전송 금지. 요청 응답 유실 시 세션 조회로 성공 여부를 확인한 뒤 필요하면 운영자 재발급.
+- QR와 PC 코드는 같은 고객을 가리키지만 각각 독립 일회용. 두 기기의 금융 상태는 공유, 동시 거래 안전은 기존 검산/멱등성 유지. 한 종류 재발급/폐기 시 해당 종류로 발급한 기존 JWT도 무효. 행사 종료/전체 폐기/비활성 시 모두 차단. 브라우저 로그아웃은 기존처럼 쿠키 삭제이며 다시 접속하려면 운영자 재발급이 필요하다.
+- 실제 AI 권한은 #197 별도. [운영 및 보안 계약](DEMO_INVITE_IMPLEMENTATION.md). 실제 DEV/FE 연동 및 Gateway/동일 영속 장부 확인 전 기본 OFF.
+
+- #196 후속: 보호 API의 일시적 503은 로그인 만료(401)와 다르다. 기존 세션을 임의 삭제하거나 초대 교환을 자동 재시도하지 않고 운영자 확인/세션 재조회 안내. 동시 폴링 및 교환 부하의 실환경 확인 전 활성화하지 않는다.
