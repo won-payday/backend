@@ -153,6 +153,9 @@ jobs:
           test "$PGHOST" = 127.0.0.1
           test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
           test "$(psql -X -w -Atc 'SELECT (SELECT count(*) FROM push_device)+(SELECT count(*) FROM push_client)+(SELECT count(*) FROM push_delivery)+(SELECT count(*) FROM allocation_plan)')" = 0
+          # #206 신규 운영 테이블도 초기 0행을 확인한 뒤 격리 CI에서만 제거한다.
+          test "$(psql -X -w -Atc 'SELECT count(*) FROM presentation_state')" = 0
+          psql -X -w -v ON_ERROR_STOP=1 -c 'DROP TABLE public.presentation_state'
           # CI에서만 #155의 신규 컬럼을 제거하여 과거 #153 스키마를 정확히 재현한다.
           psql -X -w -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.payday_setting DROP COLUMN company_display_name'
           # CI에서만 새 알림 테이블을 제거하여 #153 직후 39/642 스키마를 재현한다. CASCADE 금지.
@@ -195,6 +198,19 @@ jobs:
           test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payday_setting' AND column_name='company_display_name'")" = 0
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
+      - name: '#206 42/666 선행 스키마에서 익명 운영 테이블 추가 검증'
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public'")" = 666
+          ddl=docs/erd/changes/20261209_presentation_state_additive_review.sql
+          psql -X -w -v ON_ERROR_STOP=1 -f "$ddl"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public'")" = 670
+          test "$(psql -X -w -Atc 'SELECT count(*) FROM presentation_state')" = 0
+          if psql -X -w -v ON_ERROR_STOP=1 -f "$ddl"; then
+            echo 'Already migrated presentation schema unexpectedly accepted'; exit 1
+          fi
           python3 scripts/dev_seed_v21.py --mode review --action inspect
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
