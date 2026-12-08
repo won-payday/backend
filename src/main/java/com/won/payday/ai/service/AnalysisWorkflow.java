@@ -432,6 +432,11 @@ class AnalysisWorkflow {
         // 교정 소진은 다른 역할의 답변으로 해결되지 않는다. 반드시 실패를 먼저 안내한다.
         for (String role : SEATS) if (failures.get(role) instanceof PlanCorrectionsExhausted exhausted)
             throw exhausted;
+        // 권한/운영 한도 차단을 다른 역할 질문으로 숨기거나 후속 전송으로 이어가지 않는다.
+        for (String role : SEATS) if (failures.get(role) instanceof BusinessException failure
+                && Set.of(ErrorCode.AI_ACCESS_DENIED, ErrorCode.AI_BUDGET_EXHAUSTED,
+                        ErrorCode.AI_BUDGET_UNAVAILABLE, ErrorCode.AI_DISABLED).contains(failure.getErrorCode()))
+            throw failure;
         // 그 밖의 질문 우선 정책은 유지한다. 복수 질문/일반 실패 모두 고정 좌석 순서로 결정한다.
         for (String role : SEATS) if (questions.containsKey(role))
             throw new AnalysisQuestionState.Waiting(questions.get(role));

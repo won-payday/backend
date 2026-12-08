@@ -1,6 +1,11 @@
 package com.won.payday.ai.client;
 
 import java.util.Map;
+import com.won.payday.ai.prompt.V5PromptRegistry;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
 
@@ -39,13 +44,40 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
         return settings;
     }
 
+    /** 기존 격리 하네스의 명시 승인 전용. WAS의 LlmClient bean으로 등록하지 않는다. */
+    public static LlmClient isolatedProjectClient(V5PromptRegistry registry, Map<String,String> env) {
+        if (!"true".equals(env.get("PAYDAY_APPROVED_LIVE_AI_TEST")))
+            throw new IllegalStateException("명시적 격리 실모델 테스트 승인 필요");
+        var settings = requireApprovedProjectInputs(env);
+        registry.requireActivationAllowed();
+        var provider = settings.selectedProvider();
+        if (!registry.permitsProvider(provider.id(), settings.model()))
+            throw new BusinessException(ErrorCode.AI_DISABLED);
+        var options = settings.optionsBuilder(env);
+        // 한도 실측은 명시적으로 승인한 후보 출력 상한에서만 수행한다. 생략 시 기존 하네스 계약 유지.
+        String cap = env.get("PAYDAY_LIVE_AI_OUTPUT_TOKENS");
+        if (cap != null) provider.applyOutputCap(options, Integer.parseInt(cap));
+        var model = OpenAiChatModel.builder().options(options.build()).build();
+        var adapter = new OpenAiLlmClient(ChatClient.builder(model), model);
+        return new LlmClient() {
+            @Override public boolean enabled() {
+                return registry.permitsProvider(provider.id(), settings.model());
+            }
+            @Override public LlmResult generate(String system, String user) {
+                registry.requireActivationAllowed();
+                if (!enabled()) throw new BusinessException(ErrorCode.AI_DISABLED);
+                return adapter.generate(system, user);
+            }
+        };
+    }
+
     // 기존 OpenAI 경로는 유지하고 승인된 Gemini 호환 경로만 JSON 객체 모드로 검증한다.
     public boolean jsonObjectMode() { return selectedProvider().jsonObjectMode(); }
     public ResponseFormat responseFormat() { return selectedProvider().responseFormat(); }
 
     public void configure(DynamicPropertyRegistry registry,Map<String,String> env) {
         String secret=requireKey(env);
-        // 통합 테스트도 실제 WAS 설정 경로와 승인 잠금을 사용한다.
+        // WAS 설정 계약의 바인딩 검사용. 실제 격리 프로젝트 호출은 isolatedProjectClient를 사용한다.
         var selected = selectedProvider();
         registry.add("app.ai.provider", selected::id);
         registry.add(selected.propertyPrefix() + ".model", this::model);

@@ -78,6 +78,9 @@ public enum ErrorCode {
 
     // AI 호출
     AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "AI 모델이 비활성화되어 있습니다."),
+    AI_ACCESS_DENIED(HttpStatus.FORBIDDEN, "AI_ACCESS_DENIED", "실제 AI 사용 권한이 없습니다."),
+    AI_BUDGET_EXHAUSTED(HttpStatus.TOO_MANY_REQUESTS, "AI_BUDGET_EXHAUSTED", "현재 발표 AI 사용 한도에 도달했습니다."),
+    AI_BUDGET_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI_BUDGET_UNAVAILABLE", "발표 AI 사용량을 확인할 수 없습니다."),
     AI_CALL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI_CALL_FAILED", "AI 모델 호출에 실패했습니다."),
     AI_EMPTY_RESPONSE(HttpStatus.BAD_GATEWAY, "AI_EMPTY_RESPONSE", "AI 응답이 비어 있습니다.");
 
