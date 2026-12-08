@@ -255,6 +255,37 @@ class V5ModelGatewayTest {
     }
 
     @Test
+    @DisplayName("재반박의 다른 논점 금액 거절 시 고정 수치 경계 교정만 보내고 모델 원문을 유지한다")
+    void replyAmountBoundaryUsesSpecificCorrection() {
+        String key="pudding.reply",topic="opinion-v3-topic-1";
+        String id=topic+"-reply",fact="추가 여유금 250,000원 유지 계획";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of(
+                "speech_id","challenge-1","evidence_ids",java.util.List.of(topic+"-challenge")),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary",fact)));
+        var invalid=Map.<String,Object>of("text","다른 몫 260,000원까지 언급할게.","responds_to","challenge-1",
+                "evidence_ids",java.util.List.of(id));
+        var valid=Map.<String,Object>of("text","여유금을 남겨야 갑작스러운 지출에도 대응할 수 있어.","responds_to","challenge-1",
+                "evidence_ids",java.util.List.of(id));
+        var failure=assertThrows(AnalysisMeetingSpeech.Rejected.class,
+                ()->AnalysisMeetingSpeech.validateForRequest("reply",payload,invalid));
+        assertEquals(AnalysisMeetingSpeech.Failure.TEXT_AMOUNT,failure.reason());
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) return reviewVerdict(user,"ALLOW");
+            return new LlmResult(schema.writeJson(system.contains("SERVER SPEECH CORRECTION")?valid:invalid),null,null,null,1);
+        });
+        assertEquals(valid,gateway.invoke(key,"run",1L,payload,Set.of(id)).response());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(3)).generate(system.capture(),user.capture());
+        assertEquals(user.getAllValues().get(0),user.getAllValues().get(1));
+        assertTrue(system.getAllValues().get(1).contains("선택한 단일 evidence의 summary"));
+        assertFalse(system.getAllValues().get(1).contains("260,000"));
+        assertEquals(valid.get("text"),V5RequestAssembler.object(schema.readObject(user.getAllValues().get(2)).get("input")).get("proposed_text"));
+    }
+
+    @Test
     void publicTextCanUseThirdGenerationAndRetainsAllFixedCorrectionHints() {
         String key="wibee.challenge",id="opinion-v3-topic-1-challenge";
         when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
