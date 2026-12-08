@@ -62,3 +62,5 @@
 ### #155 급여 설정 재조회
 
 #156 병합으로 #154 기준 42/665에서 42/666으로 변경. `payday_setting.company_display_name` nullable VARCHAR(100) 추가, CHECK/FK 변경 없음. 기존 행과 토큰은 보존하며 회사명을 추정하지 않는다. 실제 DEV 적용은 #70 대상 확인 및 승인 후 별도 SQL 또는 신규 archive를 사용한다.
+
+- #67 신규 [관리자 초기화 운영 스키마 검토안](ADMIN_RESET_REVIEW.md): public 42/666과 별개인 비자동 적용 후보. 업무 ERD 승인 변경 아님; 2개 별도 운영 테이블 및 권한·보존·유지보수 검토 필요. 실제 DEV DDL/데이터 변경 없음.

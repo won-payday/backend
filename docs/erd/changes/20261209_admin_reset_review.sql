@@ -74,7 +74,7 @@ $graph$;
 CREATE FUNCTION payday_reset.schema_hash()
 RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog AS $hash$
     SELECT md5(string_agg(v,'|' ORDER BY v)) FROM (
-      SELECT c.relname||':'||a.attnum||':'||a.attname||':'||format_type(a.atttypid,a.atttypmod)||':'||a.attnotnull||':'||a.attidentity||':'||a.attgenerated AS v
+      SELECT c.relname||':'||a.attnum||':'||a.attname||':'||format_type(a.atttypid,a.atttypmod)||':'||a.attnotnull||':'||a.attidentity::text||':'||a.attgenerated::text AS v
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
       WHERE n.nspname='public' AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped
       UNION ALL
@@ -248,6 +248,7 @@ CREATE FUNCTION payday_reset.restore_one(p_owner bigint,p_generation bigint,p_da
 RETURNS bigint LANGUAGE plpgsql SET search_path=pg_catalog AS $restore$
 DECLARE b payday_reset.baseline%ROWTYPE; t record; before_state jsonb; rows_json jsonb; affected bigint; new_generation bigint;
 BEGIN
+    IF p_owner IS NULL OR p_owner<=0 OR p_generation IS NULL OR p_generation<0 OR p_date IS NULL OR p_operation IS NULL THEN RAISE EXCEPTION 'reset input invalid'; END IF;
     -- 함수 직접 호출도 잠금 없이 수행할 수 없도록 재확인한다.
     PERFORM payday_reset.lock_graph();
     IF payday_reset.eligibility(p_owner,p_date)<>'READY' THEN RAISE EXCEPTION 'reset target not ready'; END IF;
