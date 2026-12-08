@@ -69,11 +69,20 @@ class ExistingSalaryRecommendationTest {
     }
 
     @Test
-    void missingVerifiedSourceRemainsUnknown() {
-        // 입금 시각만으로 신규/기존을 구분하여 배분 진입을 막지 않는다.
+    void incompleteOnboardingSkipsFinancialReads() {
         assertEquals(RecommendationStatus.UNCONFIRMED,
                 service.evaluate(7L, 34L, 1_500_000L, null).status());
         verify(onboarding).entry(7L);
         verifyNoInteractions(mydata, verified, query, assembler, cashflow, debts, planned, securities);
+    }
+
+    @Test
+    void missingVerifiedSourceRemainsUnknown() {
+        when(onboarding.entry(7L).completed()).thenReturn(true);
+        when(mydata.findVerifiedSync(7L)).thenReturn(java.util.Optional.empty());
+        assertEquals(RecommendationStatus.UNCONFIRMED,
+                service.evaluate(7L, 34L, 1_500_000L, null).status());
+        verify(mydata).findVerifiedSync(7L);
+        verifyNoInteractions(verified, query, assembler, cashflow, debts, planned, securities);
     }
 }
