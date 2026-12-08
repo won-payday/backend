@@ -173,7 +173,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertTrue(Set.of("AVERAGE","MAXIMUM","SKIP").contains(mode),"명시적 소비계획 선택 필요");
         assertTrue(Set.of("BASELINE","INJECTED").contains(memoMode),"명시적 메모 시험 선택 필요");
         int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_MAX_CALLS"));
-        assertTrue(limit>=7&&limit<=40,"명시적 모델 호출 상한 7~40 필요");
+        var scope=LiveAiReport.Scope.from(System.getenv());
+        assertTrue(scope.validLimit(limit),"검증 범위별 명시 모델 호출 상한 필요");
         String day=System.getenv("DEMO_DATE");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users WHERE password_hash=?",Long.class,SENTINEL));
@@ -201,6 +202,11 @@ class ApprovedLiveModelPostgresIntegrationTest {
         try (var capture=LiveAiReport.open(System.getenv(),provider.provider(),provider.model(),
                 day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,source.toString(),limit)) {
         report=capture;
+        if (report.scope()==LiveAiReport.Scope.COMPARE_FIXTURE) {
+            verifyChangedComparisonFixture(limit);
+            report.complete();
+            return;
+        }
         if(testDate.historical()) {
             // 기존 날짜별 테스트와 동일하게 이 정확한 JDBC 시계 조회만 대체한다.
             // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
@@ -411,6 +417,55 @@ class ApprovedLiveModelPostgresIntegrationTest {
         } finally { report=LiveAiReport.disabled(); }
     }
 
+    /** 기존 독립 합성 회귀 원안으로만 검증: 실제 모델은 common.compare에만 사용한다. DB/REST 미검증. */
+    private void verifyChangedComparisonFixture(int limit) throws Exception {
+        var fixture=LiveAiComparisonFixture.create(schema,guard);
+        var calls=new AtomicInteger();
+        LlmClient measured=(system,user)->{
+            if(calls.getAndUpdate(n->n<limit?n+1:n)>=limit)
+                throw new IllegalStateException("승인된 호출 상한 도달");
+            int id=report.beginCall("common.compare",system,user);
+            try {
+                var result=client.generate(system,user);
+                report.endCall(id,result);
+                return result;
+            } catch(RuntimeException | Error failure) {
+                report.failedCall(id,failure);
+                throw failure;
+            }
+        };
+        var gateway=new V5ModelGateway(registry,schema,guard,measured);
+        report.stage("검증 범위","합성 수정 fixture만 사용. P01 실제 후보/의견/적용/승인/실행은 NOT_RUN.");
+        report.stage("독립 기대값","원금 1,000원; 생활비 500원 유지, 추가 현금 200→300원, 증권 입금 300→200원. 기존 Java 회귀 원천, 실제 모델 생성 안 아님.");
+        var wireAccepted=new java.util.concurrent.atomic.AtomicBoolean();
+        var result=workflow.revise(fixture.input(),fixture.revision(),gateway::comparisonEnabled,request->{
+            assertEquals("common.compare",request.key());
+            var wire=gateway.invoke(request);
+            report.stage("Wire 계약 통과 | common.compare",pretty(wire.response()));
+            wireAccepted.set(true);
+            return wire;
+        });
+        var impact=result.impact();
+        report.stage("합성 변경 비교 결과",pretty(impact));
+        assertTrue(impact.executable());
+        assertNotNull(impact.previewId());
+        assertNotNull(result.checked());
+        assertTrue(impact.issues().isEmpty());
+        assertEquals(fixture.revision().originalLines(),impact.original());
+        assertEquals(List.of(500L,200L,300L),impact.original().stream().map(x->amount(x,"amountKrw")).toList());
+        assertEquals(List.of(500L,300L,200L),impact.edited().stream().map(x->amount(x,"amountKrw")).toList());
+        assertEquals(1000L,impact.edited().stream().mapToLong(x->amount(x,"amountKrw")).sum());
+        assertEquals(List.of(100L,-100L),impact.changes().stream()
+                .map(com.won.payday.ai.dto.AnalysisRunDtos.Change::deltaKrw).toList());
+        assertEquals(impact.original().getFirst(),impact.edited().getFirst());
+        boolean accepted=calls.get()>=1&&wireAccepted.get()
+                &&!impact.tradeoffs().contains("AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.");
+        report.stage("합성 변경 Java 검산 PASS / 실제 AI 비교 "+(accepted?"PASS":"FAIL"),
+                pretty(Map.of("scope","COMPARE_FIXTURE","providerAttempts",calls.get(),"actualModelAccepted",accepted,
+                        "p01ChangedComparison","NOT_RUN","execution","NOT_RUN")));
+        assertTrue(accepted,"합성 변경 비교의 실제 모델 미수락/미호출");
+    }
+
     private static String candidateSummary(Map<?,?> publicCards) {
         var summary=new StringBuilder();
         for (Object raw:(List<?>)publicCards.get("candidates")) {
@@ -439,77 +494,83 @@ class ApprovedLiveModelPostgresIntegrationTest {
         var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway);
         var modelProblems=new ArrayList<String>();
         var coverageProblems=new ArrayList<String>();
-        int pair=0;
-        // 테스트가 명시적으로 여섯 방향을 모두 요청한다. 운영에서 고정 회의를 강제하는 것이 아니다.
-        for (var target:cards) {
-            String candidate=(String)target.get("candidateId");
-            String targetRole=(String)target.get("role");
-            for (String opponent:List.of("PUDDING","WIBEE","DOOJI")) {
-                if (opponent.equals(targetRole)) continue;
-                String key="live-report-opinion-"+(++pair);
-                var current=getData(path);
-                var body=Map.<String,Object>of("candidateId",candidate,"opponentRole",opponent,
-                        "revision",current.get("revision"),"factPackVersion",current.get("factPackVersion"),
-                        "planVersion",current.get("planVersion"));
-                var input=com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput.fromJson(body);
-                report.stage("요청형 의견 | 테스트 선택 "+opponent+" → "+targetRole,pretty(body));
-                int before=calls.get();
-                assertTrue(service.opinion(owner,run,key,input).accepted());
-                var after=getData(path);
-                assertEquals("READY",after.get("state"));
-                var opinion=LiveAiFollowup.rows(after.get("opinions")).stream()
-                        .filter(x->candidate.equals(x.get("candidateId"))&&opponent.equals(x.get("opponentRole")))
-                        .findFirst().orElseThrow();
-                if (!"COMPLETED".equals(opinion.get("status")))
-                    report.stage("의견 작업 상태 | "+opponent+" → "+targetRole,
-                            "FAIL: COMPLETED 미도달. 구조 검증 중단; 이후 단계는 미검증.");
-                assertEquals("COMPLETED",opinion.get("status"));
-                assertEquals(List.of(),opinion.get("issues"));
-                var speeches=LiveAiFollowup.rows(after.get("speeches"));
-                var opening=speeches.stream().filter(x->candidate.equals(x.get("candidateId"))
-                        &&"OPENING".equals(x.get("stage"))).findFirst().orElseThrow();
-                var challenge=speeches.stream().filter(x->java.util.Objects.equals(opinion.get("challengeMessageId"),x.get("messageId")))
-                        .findFirst().orElseThrow();
-                var reply=speeches.stream().filter(x->java.util.Objects.equals(opinion.get("replyMessageId"),x.get("messageId")))
-                        .findFirst().orElseThrow();
-                assertEquals("CHALLENGE",challenge.get("stage"));
-                assertEquals(opponent,challenge.get("role"));
-                assertEquals(List.of(opening.get("messageId")),challenge.get("replyToMessageIds"));
-                assertEquals("REPLY",reply.get("stage"));
-                assertEquals(targetRole,reply.get("role"));
-                assertEquals(List.of(challenge.get("messageId")),reply.get("replyToMessageIds"));
-                // 공개 API에는 모델/서버 출처가 없으므로 승인된 합성 세션에서 해당 두 enum만 읽는다.
-                var sources=jdbc.queryForMap("""
-                        SELECT entry->>'challengeSource' AS challenge_source, entry->>'replySource' AS reply_source
-                        FROM analysis_session a, LATERAL jsonb_array_elements(a.session_data #> '{opinions,entries}') AS x(entry)
-                        WHERE a.id=? AND a.user_id=? AND entry->>'candidateId'=? AND entry->>'opponentRole'=?
-                        """,run,owner,candidate,opponent);
-                int attempts=calls.get()-before;
-                report.stage("의견 실제 출처 | "+opponent+" → "+targetRole,
-                        pretty(Map.of("source",sources,"providerAttempts",attempts)));
-                boolean accepted=LiveAiFollowup.acceptedOpinion(sources,attempts);
-                report.stage("의견 실제 모델 검증 | "+opponent+" → "+targetRole,
-                        accepted?"PASS: 반박·재반박 모두 모델 선택":"FAIL: 모델 미수락/서버 대체 또는 호출 부족");
-                if (!accepted) modelProblems.add("의견 "+opponent+" → "+targetRole+": 모델 미수락/서버 대체");
-                int once=calls.get();
-                assertFalse(service.opinion(owner,run,key,input).accepted(),"같은 요청 재사용");
-                assertEquals(once,calls.get(),"같은 의견 재요청은 모델 재호출 금지");
+        boolean full=report.scope()==LiveAiReport.Scope.FULL;
+        if (full) {
+            int pair=0;
+            // 테스트가 명시적으로 여섯 방향을 모두 요청한다. 운영에서 고정 회의를 강제하는 것이 아니다.
+            for (var target:cards) {
+                String candidate=(String)target.get("candidateId");
+                String targetRole=(String)target.get("role");
+                for (String opponent:List.of("PUDDING","WIBEE","DOOJI")) {
+                    if (opponent.equals(targetRole)) continue;
+                    String key="live-report-opinion-"+(++pair);
+                    var current=getData(path);
+                    var body=Map.<String,Object>of("candidateId",candidate,"opponentRole",opponent,
+                            "revision",current.get("revision"),"factPackVersion",current.get("factPackVersion"),
+                            "planVersion",current.get("planVersion"));
+                    var input=com.won.payday.ai.dto.AnalysisRunDtos.OpinionInput.fromJson(body);
+                    report.stage("요청형 의견 | 테스트 선택 "+opponent+" → "+targetRole,pretty(body));
+                    int before=calls.get();
+                    assertTrue(service.opinion(owner,run,key,input).accepted());
+                    var after=getData(path);
+                    assertEquals("READY",after.get("state"));
+                    var opinion=LiveAiFollowup.rows(after.get("opinions")).stream()
+                            .filter(x->candidate.equals(x.get("candidateId"))&&opponent.equals(x.get("opponentRole")))
+                            .findFirst().orElseThrow();
+                    if (!"COMPLETED".equals(opinion.get("status")))
+                        report.stage("의견 작업 상태 | "+opponent+" → "+targetRole,
+                                "FAIL: COMPLETED 미도달. 구조 검증 중단; 이후 단계는 미검증.");
+                    assertEquals("COMPLETED",opinion.get("status"));
+                    assertEquals(List.of(),opinion.get("issues"));
+                    var speeches=LiveAiFollowup.rows(after.get("speeches"));
+                    var opening=speeches.stream().filter(x->candidate.equals(x.get("candidateId"))
+                            &&"OPENING".equals(x.get("stage"))).findFirst().orElseThrow();
+                    var challenge=speeches.stream().filter(x->java.util.Objects.equals(opinion.get("challengeMessageId"),x.get("messageId")))
+                            .findFirst().orElseThrow();
+                    var reply=speeches.stream().filter(x->java.util.Objects.equals(opinion.get("replyMessageId"),x.get("messageId")))
+                            .findFirst().orElseThrow();
+                    assertEquals("CHALLENGE",challenge.get("stage"));
+                    assertEquals(opponent,challenge.get("role"));
+                    assertEquals(List.of(opening.get("messageId")),challenge.get("replyToMessageIds"));
+                    assertEquals("REPLY",reply.get("stage"));
+                    assertEquals(targetRole,reply.get("role"));
+                    assertEquals(List.of(challenge.get("messageId")),reply.get("replyToMessageIds"));
+                    // 공개 API에는 모델/서버 출처가 없으므로 승인된 합성 세션에서 해당 두 enum만 읽는다.
+                    var sources=jdbc.queryForMap("""
+                            SELECT entry->>'challengeSource' AS challenge_source, entry->>'replySource' AS reply_source
+                            FROM analysis_session a, LATERAL jsonb_array_elements(a.session_data #> '{opinions,entries}') AS x(entry)
+                            WHERE a.id=? AND a.user_id=? AND entry->>'candidateId'=? AND entry->>'opponentRole'=?
+                            """,run,owner,candidate,opponent);
+                    int attempts=calls.get()-before;
+                    report.stage("의견 실제 출처 | "+opponent+" → "+targetRole,
+                            pretty(Map.of("source",sources,"providerAttempts",attempts)));
+                    boolean accepted=LiveAiFollowup.acceptedOpinion(sources,attempts);
+                    report.stage("의견 실제 모델 검증 | "+opponent+" → "+targetRole,
+                            accepted?"PASS: 반박·재반박 모두 모델 선택":"FAIL: 모델 미수락/서버 대체 또는 호출 부족");
+                    if (!accepted) modelProblems.add("의견 "+opponent+" → "+targetRole+": 모델 미수락/서버 대체");
+                    int once=calls.get();
+                    assertFalse(service.opinion(owner,run,key,input).accepted(),"같은 요청 재사용");
+                    assertEquals(once,calls.get(),"같은 의견 재요청은 모델 재호출 금지");
+                }
             }
-        }
-        assertEquals(6,pair);
-        var all=getData(path);
-        assertEquals(6,LiveAiFollowup.rows(all.get("opinions")).size());
-        assertEquals(15,LiveAiFollowup.rows(all.get("speeches")).size());
-        assertEquals(cards,LiveAiFollowup.rows(getData(path+"/candidates").get("candidates")),
-                "의견 생성은 검산된 고정 후보를 변경하지 않는다");
-        report.stage("의견 6조합 / 12발언", "반박·재반박 연결 및 멱등 재요청, 원래 후보 불변 검증");
+            assertEquals(6,pair);
+            var opinionState=getData(path);
+            assertEquals(6,LiveAiFollowup.rows(opinionState.get("opinions")).size());
+            assertEquals(15,LiveAiFollowup.rows(opinionState.get("speeches")).size());
+            assertEquals(cards,LiveAiFollowup.rows(getData(path+"/candidates").get("candidates")),
+                    "의견 생성은 검산된 고정 후보를 변경하지 않는다");
+            report.stage("의견 6조합 / 12발언", "반박·재반박 연결 및 멱등 재요청, 원래 후보 불변 검증");
 
-        report.stage("의견 6조합 실제 모델 수락",
-                modelProblems.isEmpty()?"PASS: 모든 반박·재반박 모델 선택":"FAIL: "+String.join("; ",modelProblems));
+            report.stage("의견 6조합 실제 모델 수락",
+                    modelProblems.isEmpty()?"PASS: 모든 반박·재반박 모델 선택":"FAIL: "+String.join("; ",modelProblems));
+        } else {
+            report.stage("의견 6조합 / 12발언","NOT_RUN: ORIGINAL_EXECUTION 범위 밖; 이전 실행 결과를 현재 실행 PASS로 가져오지 않는다.");
+        }
+        var all=getData(path);
 
         // 현행 API는 기존 행만 수정하며 필수액과 원금 전액을 보존한다.
         // 안전한 두 행 수정이 없으면 가짜 행/금액이나 무변경 미리보기로 대체하지 않는다.
-        var chosen=LiveAiFollowup.choose(cards,day).orElse(null);
+        var chosen=full?LiveAiFollowup.choose(cards,day).orElse(null):null;
         var card=chosen==null?LiveAiFollowup.chooseOriginal(cards,day).orElseThrow():chosen.card();
         String candidate=(String)card.get("candidateId");
         putData(path+"/selection",Map.of("candidateId",candidate,"revision",all.get("revision"),
@@ -518,7 +579,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
         Map<?,?> latest=selected;
         var appliedLines=LiveAiFollowup.rows(card.get("lines"));
         String previewId=null;
-        if (chosen==null) {
+        if (!full) {
+            report.stage("실제 변경 비교","NOT_RUN: ORIGINAL_EXECUTION 범위 밖; 실제 VALID CANDIDATE만 적용.");
+        } else if (chosen==null) {
             String reason="실제 후보에 안전한 두 행 증감 조합 없음";
             coverageProblems.add("실제 변경 비교 NOT_RUN: "+reason);
             report.stage("실제 변경 비교","NOT_RUN: "+reason+". 원안 적용·승인 검증은 계속 진행.");
@@ -639,7 +702,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
         }
         // 누락/대체를 PASS로 바꾸지 않는다. 가능한 롤백 검증을 끝까지 수행한 후 엄격하게 실패시킨다.
         boolean fullyVerified=modelProblems.isEmpty()&&coverageProblems.isEmpty();
-        report.stage("후속 검증 종합",pretty(Map.of("status",fullyVerified?"PASS":"INCOMPLETE / FAILED",
+        report.stage("후속 검증 종합",pretty(Map.of("scope",report.scope().name(),
+                "status",fullyVerified?"PASS":"INCOMPLETE / FAILED",
                 "modelProblems",modelProblems,"coverageProblems",coverageProblems,"appliedSource",source)));
         if (!report.execute() || !fullyVerified)
             report.stage("모의 출금 / 최종 실행 결과",
