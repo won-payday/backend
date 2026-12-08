@@ -150,11 +150,26 @@ public final class PresentationBroadcastService {
 
     private static boolean online(Guest g,long now){return g.lastSeen()<=now&&g.lastSeen()>=now-ONLINE_SECONDS;}
     private static int countOnline(State state,long now){return (int)state.guests().values().stream().filter(g->online(g,now)).count();}
+    // 행사별 SHA-256 가명 중 96비트만 운영자 전용 선택 ID로 사용한다.
+    private static String studentId(String key){return key.substring(0,24);}
+    private static boolean selected(Command c,String key){
+        return c.studentIds().isEmpty()||c.studentIds().contains(studentId(key));
+    }
+    private static void requireKnownStudents(State s,Command c){
+        for(String id:c.studentIds()){
+            if(s.guests().keySet().stream().filter(key->studentId(key).equals(id)).count()!=1)throw invalid();
+        }
+    }
+    private static int estimate(State s,Command c,long now){
+        return (int)s.guests().entrySet().stream()
+                .filter(entry->online(entry.getValue(),now)&&selected(c,entry.getKey())).count();
+    }
     private static void publishDue(State state,long now){
         var due=state.events().stream().filter(e->e.publishedAt()==null&&e.startsAt()<=now&&now<e.expiresAt()).sorted(ORDER).toList();
         for(Stored e:due){
             state.events().set(e.id()-1,e.publish(now));
-            for(Guest g:state.guests().values())if(online(g,now))g.targets().add(e.id());
+            for(var entry:state.guests().entrySet())
+                if(online(entry.getValue(),now)&&selected(e.command(),entry.getKey()))entry.getValue().targets().add(e.id());
         }
     }
     private String hash(UUID device){
@@ -178,6 +193,8 @@ public final class PresentationBroadcastService {
             Guest previous=state.guests().get(key);
             if(previous!=null&&(now<previous.lastSeen()||now-previous.lastSeen()<3))throw rate();
             if(previous==null&&state.guests().size()>=MAX_SESSIONS)throw full();
+            if(previous==null&&state.guests().keySet().stream().anyMatch(k->studentId(k).equals(studentId(key))))
+                throw conflict();
             Guest g=previous==null?Guest.fresh(now):previous.seen(now);
             state.guests().put(key,g);
             var accepted=new ArrayList<Integer>();
@@ -194,7 +211,7 @@ public final class PresentationBroadcastService {
             Stored reset=state.events().stream().filter(e->e.live(now)&&e.kind()==Kind.RESET).max(ORDER).orElse(null);
             Stored salary=state.events().stream().filter(e->e.live(now)&&e.kind()==Kind.SALARY_START
                     &&(reset==null||ORDER.compare(e,reset)>0)).max(ORDER).orElse(null);
-            var notices=state.events().stream().filter(e->e.live(now)&&e.kind()==Kind.ANNOUNCEMENT).sorted(ORDER).toList();
+            var notices=state.events().stream().filter(e->e.live(now)&&e.kind()==Kind.ANNOUNCEMENT&&selected(e.command(),key)).sorted(ORDER).toList();
             if(reset!=null)g.offered().add(reset.id());
             if(salary!=null)g.offered().add(salary.id());
             for(Stored e:notices)g.offered().add(e.id());
@@ -222,7 +239,12 @@ public final class PresentationBroadcastService {
     public AdminView status(){
         return transact(false,(s,now)->new AdminView(gate.eventId(),now,gate.expiresAt(),countOnline(s,now),
                 s.guests().size(),s.guests().values().stream().map(Guest::lastSeen).max(Long::compareTo).orElse(null),
-                MAX_SESSIONS,MAX_EVENTS,s.events().stream().map(e->status(s,e,now)).toList()));
+                MAX_SESSIONS,MAX_EVENTS,s.events().stream().map(e->status(s,e,now)).toList(),
+                s.guests().entrySet().stream()
+                        .map(entry->new StudentPresence(studentId(entry.getKey()),online(entry.getValue(),now),entry.getValue().lastSeen()))
+                        .sorted(Comparator.comparing(StudentPresence::online).reversed()
+                                .thenComparing(Comparator.comparingLong(StudentPresence::lastSeenAtEpochSeconds).reversed())
+                                .thenComparing(StudentPresence::studentId)).toList()));
     }
     private Stored existing(State s,Command c){
         var found=s.events().stream().filter(e->e.command().requestId().equals(c.requestId())).findFirst().orElse(null);
@@ -237,11 +259,12 @@ public final class PresentationBroadcastService {
     public Preview preview(Command c){
         PresentationDtos.validate(c);
         return transact(false,(s,now)->{
+            requireKnownStudents(s,c);
             if(existing(s,c)==null){if(s.events().size()>=MAX_EVENTS)throw full();starts(c,now);}
             long expiry=Math.min(now+120,gate.expiresAt());
             String ticket=admin.seal(JSON.writeValueAsBytes(new Ticket(CONTRACT,gate.eventId(),c,expiry)));
             return new Preview(gate.eventId(),c.requestId(),c.kind(),c.title(),c.body(),c.startsAtEpochSeconds(),
-                    c.ttlSeconds(),countOnline(s,now),expiry,ticket);
+                    c.ttlSeconds(),estimate(s,c,now),expiry,ticket);
         });
     }
     public Confirm confirm(String signed){
@@ -253,6 +276,7 @@ public final class PresentationBroadcastService {
         Command c=ticket.command();PresentationDtos.validate(c);
         Confirm confirmed=transact(false,(s,now)->{
             if(ticket.expiresAtEpochSeconds()<=now||ticket.expiresAtEpochSeconds()>gate.expiresAt())throw invalid();
+            requireKnownStudents(s,c);
             Stored e=existing(s,c);
             if(e==null){
                 if(s.events().size()>=MAX_EVENTS)throw full();

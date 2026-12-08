@@ -23,6 +23,18 @@ class PresentationDtosTest {
             assertThrows(BusinessException.class,()->PresentationDtos.heartbeat(bytes(json)));
     }
 
+    @Test void selectedAnnouncementRejectsUnknownShapeDuplicatesAndOtherKinds(){
+        String id=UUID.randomUUID().toString();
+        String a="{\"requestId\":\""+id+"\",\"kind\":\"ANNOUNCEMENT\",\"title\":\"안내\",\"body\":\"내용\",\"startsAtEpochSeconds\":null,\"ttlSeconds\":60";
+        String student="\"0123456789abcdef01234567\"";
+        assertEquals(java.util.List.of("0123456789abcdef01234567"),PresentationDtos.command(bytes(a+",\"studentIds\":["+student+"]}")).studentIds());
+        assertThrows(BusinessException.class,()->PresentationDtos.command(bytes(a+",\"studentIds\":["+student+","+student+"]}")));
+        assertThrows(BusinessException.class,()->PresentationDtos.command(bytes(a+",\"studentIds\":[\"bad\"]}")));
+        assertThrows(BusinessException.class,()->PresentationDtos.command(bytes(a+",\"studentIds\":null}")));
+        var salary=new PresentationDtos.Command(UUID.randomUUID(),PresentationDtos.Kind.SALARY_START,null,null,null,null,java.util.List.of("0123456789abcdef01234567"));
+        assertThrows(BusinessException.class,()->PresentationDtos.validate(salary));
+    }
+
     @Test void announcementIsPlainTextAndSalaryContainsNoAmount(){
         String id=UUID.randomUUID().toString();
         String prefix="{\"requestId\":\""+id+"\",\"kind\":\"ANNOUNCEMENT\",\"title\":\"안내\",\"body\":";

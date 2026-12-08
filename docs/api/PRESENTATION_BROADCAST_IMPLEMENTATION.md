@@ -9,7 +9,7 @@
 ## 저장/권한 및 활성화
 
 - 기존 PostgreSQL 17에 `presentation_state` 1테이블, 4컬럼, 초기 0행(43/670 후보). JPA Entity와 기존 DB 검증 기준을 사용. 기존 42/666 고객·금융·알림 자료와 FK 없음. 단일 PK=1, 행사 UUID, 만료 시각, 최대 512KiB 버전 1 JSON. 새 인프라/라이브러리 없음.
-- JSON 상태는 행사 내 난수 기기 UUID의 SHA-256(eventId 포함), 마지막 서버 DB 관측 시각, 최대 24개 방송, 각 기기의 방송 당시 대상/응답 제공/ACK 상태, 초당 요청 상한. 원문 기기 UUID, IP, 이름, 고객 ID, 금융·AI 데이터, 쿠키, 키, 관리 자격 저장 금지. 운영자는 개인 ID 목록이 아닌 집계만 본다. 기기 해시는 가명값이며 인증이나 실제 사람 수가 아니다. 행사에 한정해 ACK 집계를 유지하고 25초 초과는 접속 추정에서 제외한다.
+- JSON 상태는 행사 내 난수 기기 UUID의 SHA-256(eventId 포함), 마지막 서버 DB 관측 시각, 최대 24개 방송, 각 기기의 방송 당시 대상/응답 제공/ACK 상태, 초당 요청 상한. 원문 기기 UUID, IP, 이름, 고객 ID, 금융·AI 데이터, 쿠키, 키, 관리 자격 저장 금지. 운영자는 집계와 행사 한정 96비트 가명 선택 ID, 온라인 추정 및 마지막 관측 시각만 본다. 원문 UUID 및 전체 SHA-256은 공개하지 않는다. 접속 목록은 학생 실명/출석 증빙이 아니다. 기기 해시는 가명값이며 인증이나 실제 사람 수가 아니다. 행사에 한정해 ACK 집계를 유지하고 25초 초과는 접속 추정에서 제외한다.
 - 두 WAS는 동일 PostgreSQL 행을 lock + 짧은 transaction으로 직렬화한다. 유효한 다른 행사 UUID/종료 시각을 덮어쓰지 않는다. 공유 DB 시각으로 승인 시작~종료를 검사. 서버 clock과 DB 모두 유효해야 한다. 종료 이후 조회/변경 거절, 60초 주기의 전용 만료 worker가 운영 상태 행만 삭제한다. 서버가 중지된 경우 다음 정상 기동 후 purge. 같은 행사 ID 재사용 금지. 실제 고객/금융 데이터 및 외부 푸시 테이블 삭제 없음.
 - 관리자 #205와 동일한 별도 Bearer, HTTPS·승인 Origin·X-Payday-Admin:1. 고객 JWT, QR, 기관 키로 방송 불가. 익명 경로는 HTTPS, 정확한 Origin, X-Payday-Guest:1, Fetch-Site same-origin(없어도 Origin 검증), Authorization 금지, URL query 금지. 쿠키/JWT를 해석하지 않음. 공개 응답에 운영자 requestId/서명/집계/가명 hash 미노출. 모든 응답 no-store.
 - 기본 OFF: APP_PRESENTATION_ENABLED=false, APP_PRESENTATION_ACCESS_CONTROLS_APPROVED=false, APP_PRESENTATION_EVENT_ID= (새 소문자 UUIDv4). 별도 #205 관리자 활성 및 운영 기간/HTTPS Origin/자격 승인도 필요. 실제 동의·Gateway·FE 검증 전 켜지 않는다. 두 WAS는 동일 이벤트 ID·종료 시각·origin 및 관리자 설정, DB 대상/권한을 사용한다. 행사 종료/장애 시 OFF. 운영자 키/실제 학생 식별자 GitHub/FE 번들 금지.
@@ -53,7 +53,7 @@ heartbeat 요청 키는 정확히 deviceId(UUIDv4), eventId(UUIDv4 또는 null),
 ```json
 {"requestId":"00000000-0000-4000-8000-000000000002","kind":"ANNOUNCEMENT","title":"발표 안내","body":"잠시 후 체험을 시작합니다.","startsAtEpochSeconds":null,"ttlSeconds":120}
 ```
-관리자는 실제 새 UUIDv4 requestId 사용. ANNOUNCEMENT는 제목 80/본문 500 UTF-16 단위 이내, 비어 있거나 제어 문자/각괄호 등 HTML 입력 거절, FE plain text로만 렌더링. 개인 정보·내부 접속정보 입력 금지. SALARY_START/RESET은 title, body, ttlSeconds 모두 null; 임의 금액/개별 고객·기기/URL/HTML 금지. scope는 학생 전체만. startsAtEpochSeconds=null 즉시, 지정 시 해당 UTC epoch seconds. 실제 예약 시간이 지나면 새로운 preview 확인 필요. preview 응답의 온라인 수는 확정 수신자 수가 아님. confirm은 {ticket}만 받는다. 서명된 확인권은 기밀 저장소 아님; 메모리만 사용. 같은 requestId와 동일 내용이면 기존 이벤트 반환, 다른 내용 409, 이벤트 목록에서 requestId로 응답 유실 복구 후 재확인. 120초 만료 시 새 preview. #205 지급 티켓과 종류·행사 ID 대조로 혼용 거절.
+관리자는 실제 새 UUIDv4 requestId 사용. ANNOUNCEMENT는 제목 80/본문 500 UTF-16 단위 이내, 비어 있거나 제어 문자/각괄호 등 HTML 입력 거절, FE plain text로만 렌더링. 개인 정보·내부 접속정보 입력 금지. SALARY_START/RESET은 title, body, ttlSeconds 모두 null; 임의 금액/개별 고객·기기/URL/HTML 금지. 일반 공지는 `studentIds` 선택 배열(최대 100개, 중복/미등록 ID 거절)을 추가로 받을 수 있다. 생략/빈 배열은 전체이며 RESET/SALARY_START는 전체만 허용한다. 선택 공지는 지정한 ID의 heartbeat 응답에만 포함되며, 해당 학생이 재접속해도 유효 기간 내에만 받는다. 관리자 미리보기는 선택 대상 중 온라인 추정 수를 반환한다. 알려진 학생만 선택할 수 있고, 행사 종료 시 가명 목록도 만료된다. startsAtEpochSeconds=null 즉시, 지정 시 해당 UTC epoch seconds. 실제 예약 시간이 지나면 새로운 preview 확인 필요. preview 응답의 온라인 수는 확정 수신자 수가 아님. confirm은 {ticket}만 받는다. 서명된 확인권은 기밀 저장소 아님; 메모리만 사용. 같은 requestId와 동일 내용이면 기존 이벤트 반환, 다른 내용 409, 이벤트 목록에서 requestId로 응답 유실 복구 후 재확인. 120초 만료 시 새 preview. #205 지급 티켓과 종류·행사 ID 대조로 혼용 거절.
 
 예약은 다음 heartbeat 또는 관리자 현황/명령 처리 시 도래한 이벤트를 DB 잠금 안에서 게시한다. publishedAt은 관측 가능한 실제 게시 시각(예약 시각과 다를 수 있음), 아무 관측 없이 TTL이 끝난 공지는 EXPIRED(게시 없음). 동일 예약 시각은 id 순서. 대상 수는 게시 당시 25초 이내 관측 기기 스냅샷. offered는 해당 기기의 응답에 이벤트를 포함했다는 서버 상태, 실제 수신이나 표시 보장 아님. ACK는 클라이언트 자체 처리 보고(APPLIED, DISPLAYED, SUPPRESSED)로 인증된 사람/읽음 보장이 아니다. unconfirmed=targets-acknowledged, lateAcknowledged는 게시 당시 대상 밖의 기기가 이후 ACK한 수. 일반 공지 미동의 선택 시 SUPPRESSED로 ACK, 급여 알림 미동의 시 배너 표시하지 않고 로컬 체험 신호 적용 후 APPLIED, RESET은 APPLIED. 수락·제공·표시·미확인/만료 구분. 운영 감사 상태는 행사 내 유지, 종료 시 운영 상태 삭제; 방송 수락/재시도 로그에는 event ID, broadcast ID, 종류/상태만 기록. 원문 공지/해시/키/IP/개인 식별자 기록 금지.
 
@@ -66,3 +66,7 @@ heartbeat 요청 키는 정확히 deviceId(UUIDv4), eventId(UUIDv4 또는 null),
 ## 검증
 
 단위 엄격 JSON/크기/기기 난수, 관리자/익명 권한 분리, 로컬 제한 테스트. 격리 PG17 통합 테스트는 100개 합성 난수를 20개 단위 병행으로 두 서비스 인스턴스에 분산, 공유 DB 상태/대상·ACK·예약/중복/서명 변조·충돌/만료/reset/설정 불일치·해시/기존 금융 row count 불변 확인. HTTP 보안 경로 일부 MockMvc 통합. 실제 분리 WAS, 실제 Gateway/FE 다중 기기 부하·외부 모델 0회 네트워크 검증, 실제 운영 승인/DDL/배포는 별도. 신규 테이블 0행 기준 Seed/스키마/백업 검증 유지.
+
+### 학생별 목록·대상 공지 보완
+
+관리자 GET의 `students`는 `studentId`(행사별 24자리 소문자 hex 가명), `online`, `lastSeenAtEpochSeconds`를 반환한다. 목록은 온라인 우선, 최근 관측 순이다. 익명 heartbeat 응답에는 이 목록과 가명 ID를 포함하지 않는다. 공지 `studentIds`는 서명 확인권에 포함되어 변조/다른 요청 ID 충돌을 거절한다. 예약 시점의 온라인 선택 기기만 대상 집계, 선택된 오프라인 기기는 재접속 후 늦은 ACK로 분리한다. 일반 공지는 학생의 별도 명시적 수신 선택을 유지하며 OS push로 확대하지 않는다. 학생 급여 입금 전 fixture와 실제 화면 연동은 별도 검증 필요. 새 컬럼/테이블 없음.

@@ -545,6 +545,16 @@
             ],
             "minimum": 30,
             "maximum": 900
+          },
+          "studentIds": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            },
+            "description": "일반 공지만 선택 가능. 생략/빈 배열은 전체. 행사 내 운영자 목록의 ID만 사용."
           }
         },
         "required": [
@@ -829,6 +839,13 @@
             "items": {
               "$ref": "#/components/schemas/EventStatus"
             }
+          },
+          "students": {
+            "type": "array",
+            "maxItems": 300,
+            "items": {
+              "$ref": "#/components/schemas/StudentPresence"
+            }
           }
         },
         "required": [
@@ -840,7 +857,8 @@
           "lastSeenAtEpochSeconds",
           "sessionLimit",
           "eventLimit",
-          "events"
+          "events",
+          "students"
         ]
       },
       "Preview": {
@@ -1044,6 +1062,28 @@
           "success",
           "data",
           "error"
+        ]
+      },
+      "StudentPresence": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "lastSeenAtEpochSeconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "studentId",
+          "online",
+          "lastSeenAtEpochSeconds"
         ]
       }
     }

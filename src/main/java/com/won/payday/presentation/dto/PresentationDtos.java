@@ -17,6 +17,7 @@ public final class PresentationDtos {
     private PresentationDtos() {}
     public static final int MAX_EVENTS=24;
     public static final int MAX_SESSIONS=300;
+    public static final int MAX_SELECTED_STUDENTS=100;
     public static final int POLL_SECONDS=10;
     public static final int ONLINE_SECONDS=25;
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -29,7 +30,14 @@ public final class PresentationDtos {
         @Override public String toString(){return "PresentationHeartbeat[REDACTED]";}
     }
     /** startsAtEpochSeconds=null 즉시. 공지에만 TTL 및 제목/본문 허용. */
-    public record Command(UUID requestId,Kind kind,String title,String body,Long startsAtEpochSeconds,Integer ttlSeconds) {
+    public record Command(UUID requestId,Kind kind,String title,String body,Long startsAtEpochSeconds,Integer ttlSeconds,
+                          List<String> studentIds) {
+        public Command {
+            studentIds=studentIds==null?List.of():List.copyOf(studentIds);
+        }
+        public Command(UUID requestId,Kind kind,String title,String body,Long startsAtEpochSeconds,Integer ttlSeconds){
+            this(requestId,kind,title,body,startsAtEpochSeconds,ttlSeconds,List.of());
+        }
         @Override public String toString(){return "PresentationCommand[REDACTED]";}
     }
     public record Ticket(String contract,UUID eventId,Command command,long expiresAtEpochSeconds) {
@@ -42,9 +50,10 @@ public final class PresentationDtos {
     public record EventStatus(int id,UUID requestId,Kind kind,String state,String title,String body,long acceptedAtEpochSeconds,long startsAtEpochSeconds,
                               Long publishedAtEpochSeconds,long expiresAtEpochSeconds,int targets,int offered,
                               int acknowledged,int displayed,int suppressed,int unconfirmed,int lateAcknowledged) {}
+    public record StudentPresence(String studentId,boolean online,long lastSeenAtEpochSeconds) {}
     public record AdminView(UUID eventId,long observedAtEpochSeconds,long expiresAtEpochSeconds,int onlineSessions,
                             int retainedSessions,Long lastSeenAtEpochSeconds,int sessionLimit,int eventLimit,
-                            List<EventStatus> events) {}
+                            List<EventStatus> events,List<StudentPresence> students) {}
     public record Preview(UUID eventId,UUID requestId,Kind kind,String title,String body,Long startsAtEpochSeconds,
                           Integer ttlSeconds,int onlineEstimate,long expiresAtEpochSeconds,String ticket) {
         @Override public String toString(){return "PresentationPreview[REDACTED]";}
@@ -92,7 +101,9 @@ public final class PresentationDtos {
         return new Heartbeat(uuid(m.get("deviceId"),false),uuid(m.get("eventId"),true),List.copyOf(result));
     }
     public static Command command(byte[] bytes){
-        var m=object(bytes);keys(m,"requestId","kind","title","body","startsAtEpochSeconds","ttlSeconds");
+        var m=object(bytes);
+        if(m.containsKey("studentIds"))keys(m,"requestId","kind","title","body","startsAtEpochSeconds","ttlSeconds","studentIds");
+        else keys(m,"requestId","kind","title","body","startsAtEpochSeconds","ttlSeconds");
         Kind kind=enumeration(Kind.class,m.get("kind"));
         Long starts=m.get("startsAtEpochSeconds")==null?null:integer(m.get("startsAtEpochSeconds"));
         if(starts!=null&&starts<=0)throw invalid();
@@ -101,11 +112,27 @@ public final class PresentationDtos {
             title=text(m.get("title"),80);body=text(m.get("body"),500);
             long n=integer(m.get("ttlSeconds"));if(n<30||n>900)throw invalid();ttl=(int)n;
         } else if(m.get("title")!=null||m.get("body")!=null||m.get("ttlSeconds")!=null)throw invalid();
-        return new Command(uuid(m.get("requestId"),false),kind,title,body,starts,ttl);
+        List<String> students=List.of();
+        if(m.containsKey("studentIds")){
+            if(!(m.get("studentIds") instanceof List<?> items))throw invalid();
+            var selected=new ArrayList<String>();
+            for(Object item:items){
+                if(!(item instanceof String id)||!id.matches("[0-9a-f]{24}"))throw invalid();
+                selected.add(id);
+            }
+            students=List.copyOf(selected);
+        }
+        Command command=new Command(uuid(m.get("requestId"),false),kind,title,body,starts,ttl,students);
+        validate(command);
+        return command;
     }
     public static void validate(Command c){
         if(c==null||!randomUuid(c.requestId())||c.kind()==null
                 ||c.startsAtEpochSeconds()!=null&&c.startsAtEpochSeconds()<=0)throw invalid();
+        if(c.studentIds().size()>MAX_SELECTED_STUDENTS
+                ||new HashSet<>(c.studentIds()).size()!=c.studentIds().size()
+                ||c.studentIds().stream().anyMatch(id->!id.matches("[0-9a-f]{24}"))
+                ||c.kind()!=Kind.ANNOUNCEMENT&&!c.studentIds().isEmpty())throw invalid();
         if(c.kind()==Kind.ANNOUNCEMENT){
             if(!text(c.title(),80).equals(c.title())||!text(c.body(),500).equals(c.body())
                     ||c.ttlSeconds()==null||c.ttlSeconds()<30||c.ttlSeconds()>900)throw invalid();

@@ -132,6 +132,12 @@ class PresentationBroadcastPostgresTest {
                 }
             }
             assertEquals(100,two.status().onlineSessions());assertEquals(100,one.status().retainedSessions());
+            var listed=one.status().students();
+            assertEquals(100,listed.size());
+            assertTrue(listed.stream().allMatch(StudentPresence::online));
+            assertEquals(100,listed.stream().map(StudentPresence::studentId).distinct().count());
+            assertTrue(listed.stream().allMatch(g->g.studentId().matches("[0-9a-f]{24}")));
+            assertTrue(devices.stream().noneMatch(d0->listed.stream().anyMatch(g->g.studentId().equals(d0.toString()))));
             assertThrows(BusinessException.class,()->two.heartbeat(beat(devices.getLast())));
             var cmd=command(Kind.SALARY_START,null);
             var preview=one.preview(cmd);
@@ -179,6 +185,19 @@ class PresentationBroadcastPostgresTest {
             assertTrue(resumed.announcements().isEmpty());
             assertEquals("EXPIRED",statusOf(one.status(),notice.id()).state());
             assertEquals(1,one.status().onlineSessions());
+            String selected=one.status().students().stream().filter(StudentPresence::online).findFirst().orElseThrow().studentId();
+            var chosen=new Command(UUID.randomUUID(),Kind.ANNOUNCEMENT,"개별 안내","선택 학생만",null,30,List.of(selected));
+            var targeted=two.preview(chosen);
+            assertEquals(1,targeted.onlineEstimate());
+            var targetEvent=one.confirm(targeted.ticket()).event();
+            assertEquals(1,targetEvent.targets());
+            time.addAndGet(3);
+            assertEquals(List.of(targetEvent.id()),two.heartbeat(beat(d)).announcements().stream().map(PublicEvent::id).toList());
+            var unselected=one.heartbeat(beat(other,new Ack(targetEvent.id(),Outcome.DISPLAYED)));
+            assertTrue(unselected.announcements().isEmpty());
+            assertTrue(unselected.acceptedAckIds().isEmpty());
+            var unknown=new Command(UUID.randomUUID(),Kind.ANNOUNCEMENT,"개별 안내","미등록",null,30,List.of("000000000000000000000000"));
+            assertThrows(BusinessException.class,()->one.preview(unknown));
             assertEquals(before,financeCounts());
 
             // 잘못된 행사 설정의 인스턴스가 기존 행을 덮어쓰지 않는다.
