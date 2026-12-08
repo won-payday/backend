@@ -27,7 +27,22 @@
 
 ```powershell
 $approvedSha = (Read-Host "Approved test commit SHA").Trim()
-if ($approvedSha -notmatch '^[0-9a-fA-F]{40}
+if ($approvedSha -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid approved SHA" }
+$actualSha = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $actualSha -ne $approvedSha) { throw "Test SHA mismatch" }
+$dirty = @(git status --porcelain)
+if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw "Working tree is not clean" }
+git merge-base --is-ancestor 014ea0b1cd79e060d6682dc877ca23a832b27a3e HEAD
+if ($LASTEXITCODE -ne 0) { throw "Merged question correction is missing" }
+$scopeSource = git show HEAD:src/test/java/com/won/payday/ai/service/LiveAiReport.java
+if ($LASTEXITCODE -ne 0 -or ($scopeSource -join "`n") -notmatch 'ORIGINAL_EXECUTION' -or ($scopeSource -join "`n") -notmatch 'COMPARE_FIXTURE') {
+    throw "Focused verification harness is missing"
+}
+```
+
+과거 efa1842 결과를 다시 읽는 것은 가능하나 위 절차의 신규 실행은 #180 병합 커밋을 포함한 검토 승인 SHA에서 수행한다. SHA 확인 실패 시 즉시 중단하고 이후 코드 블록을 실행하지 않는다.
+
+### 기본: READY까지 (롤백)
 
 ```powershell
 git status --short
@@ -92,101 +107,6 @@ $actualSha = (git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $actualSha -ne $approvedSha -or $env:PAYDAY_LIVE_AI_REPORT_SHA -ne $approvedSha) { throw "Test SHA mismatch" }
 $dirty = @(git status --porcelain)
 if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw "Working tree is not clean" }
-$reportRoot = ".\build\live-ai-reports"
-$before = @(Get-ChildItem $reportRoot -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
-try {
-    .\gradlew.bat test --tests '*ApprovedLiveModelPostgresIntegrationTest' --rerun-tasks --no-daemon
-    if ($LASTEXITCODE -ne 0) { Write-Warning "테스트 실패: 이번 실행 부분 보고서와 JUnit 확인" }
-} finally {
-    Remove-Item Env:PAYDAY_APPROVED_LIVE_AI_TEST,Env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_SHA,Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
-}
-$new = @(Get-ChildItem $reportRoot -Directory -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notin $before -and (Test-Path (Join-Path $_.FullName 'report.html')) })
-if ($new.Count -eq 1) { Invoke-Item (Join-Path $new[0].FullName 'report.html') }
-else { Write-Warning "이번 실행의 유일한 보고서를 확인하지 못했습니다. 이전 보고서를 자동으로 열지 않습니다." }
-```
-
-동시 실행하지 않는다. GPT는 실제 승인된 정확한 OPENAI_MODEL 및 OPENAI_API_KEY와 공급자/프로젝트 전송/원문 보관/후속/커밋 승인값 OPENAI를 사용한다(필요한 옵션만). 등록표 우회 금지. 선택/메모 모드별 독립 실행, 각 실행은 별도 디렉터리. SHA는 실행자가 지정한 메타데이터로 자동 검증된 작업 트리 지문은 아니다. JUnit XML(build/test-results/test)과 HTML 상태를 함께 확인한다. 커밋형 검증 후 결과를 보존하고 새 초기 DB를 따로 준비하기 전 재실행 금지.
-
-## 보관 안전
-
-출력은 Git에서 무시되는 build/live-ai-reports/p01-*/report.html. 합성 DB 검사 후 생성, 일반 CI/운영/공유 DB 금지, 기존 결과 덮어쓰기 금지. HTML은 스크립트/원격 리소스가 없는 오프라인 문서이며 CSP와 escape 적용. 알려진 API 키/DB 비밀번호/JWT/테스트 비밀번호 해시/일회용 실행 확인값은 보관 시 제거한다. 임의 비밀이 모든 경우 탐지된다는 의미가 아니므로 실제 고객 원천 사용 금지, 팀 외 공유 금지. POSIX 개인 디렉터리/파일 권한, Windows는 사용자 관리 ACL 확인 필요. 공유 폴더/동기화 드라이브에서 실행 금지. 보고서를 Git/CI artifact/Notion/팀 채팅으로 자동 업로드하지 않는다. 실행 실패 시 정상 종료까지 수집한 내용을 INCOMPLETE로 작성하며 프로세스 강제 종료 시 보존은 보장하지 않는다. 실행 후 필요한 검토 기간만 로컬 보관하고 승인된 절차로 정리한다. 실제 모델 응답 원문을 일반 Gradle 로그/테스트 assertion 메시지로 출력하지 않는다.
-) { throw "Invalid approved SHA" }
-$actualSha = (git rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $actualSha -ne $approvedSha) { throw "Test SHA mismatch" }
-$dirty = @(git status --porcelain)
-if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw "Working tree is not clean" }
-git merge-base --is-ancestor 014ea0b1cd79e060d6682dc877ca23a832b27a3e HEAD
-if ($LASTEXITCODE -ne 0) { throw "Merged question correction is missing" }
-$scopeSource = git show HEAD:src/test/java/com/won/payday/ai/service/LiveAiReport.java
-if ($LASTEXITCODE -ne 0 -or ($scopeSource -join "`n") -notmatch 'ORIGINAL_EXECUTION' -or ($scopeSource -join "`n") -notmatch 'COMPARE_FIXTURE') {
-    throw "Focused verification harness is missing"
-}
-```
-
-과거 efa1842 결과를 다시 읽는 것은 가능하나 위 절차의 신규 실행은 #180 병합 커밋을 포함한 검토 승인 SHA에서 수행한다. SHA 확인 실패 시 즉시 중단하고 이후 코드 블록을 실행하지 않는다.
-
-### 기본: READY까지 (롤백)
-
-```powershell
-git status --short
-$env:PAYDAY_APPROVED_LIVE_AI_TEST="true"
-$env:PAYDAY_LIVE_AI_PROVIDER="GEMINI"
-$env:PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER="GEMINI"
-$env:PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER="GEMINI"
-$env:PAYDAY_LIVE_AI_REPORT_SHA=(git rev-parse HEAD).Trim()
-$env:GEMINI_MODEL="gemini-3.5-flash-lite"
-$env:DEMO_DATE="2026-11-25"
-$env:PAYDAY_LIVE_AI_ANSWER="AVERAGE"
-$env:PAYDAY_LIVE_AI_MEMO="BASELINE"
-$env:PAYDAY_LIVE_AI_MAX_CALLS="20"
-# 이전 실행 옵션이 남아 있어도 기본 실행은 READY까지만.
-Remove-Item Env:PAYDAY_LIVE_AI_REPORT_SCOPE,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP,Env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
-# GEMINI_API_KEY 및 PAYDAY_JPA_TEST_DB_*는 기존 승인된 비밀 주입 경로 사용
-```
-
-### 선택: 후속 실모델 (롤백)
-
-위 기본 설정 후 별도로 승인받은 경우에만 아래를 실행한다. 정상 최소 20회(최초 7 + 의견 12 + 비교 1)이며, 최초 분석이 질문/CALC 등으로 7~9회라면 후속까지 20~22회가 필요할 수 있다. 추가 질문/CALC/재시도에 따라 더 늘 수 있으므로 **후속 및 커밋형 실행은 승인된 비용 범위에서 25~30회 권장(예시 30회)**. 20회는 후속 모드의 허용 최소값일 뿐 권장 상한이 아니며, 기본 READY 전용 예시의 20회와 구분한다. 실제 승인 한도를 명시하고 기존 최대 40회를 넘기지 않는다. 호출 상한은 실제 호출 횟수를 보장하지 않으며 초과 시 실패로 기록한다.
-
-```powershell
-$env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP="true"
-$env:PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER="GEMINI"
-# 후속/커밋형 권장 25~30회 중 승인된 상한 지정 (예시는 30, 실제 비용 발생)
-$env:PAYDAY_LIVE_AI_MAX_CALLS="30"
-```
-
-### 선택: 집중 범위 (후속 승인 필수, 서로 독립 실행)
-
-기본 설정 및 별도 후속 공급자 승인 설정 후 다음 중 하나만 선택한다. FULL은 scope 환경변수를 지운 기본 후속 실행이다.
-
-```powershell
-# 원안 적용/승인/입금 검증만 (기본 롤백)
-$env:PAYDAY_LIVE_AI_REPORT_SCOPE="ORIGINAL_EXECUTION"
-$env:PAYDAY_LIVE_AI_MAX_CALLS="15"
-```
-
-또는 기존 11/25 초기 로컬 review DB 그대로 합성 변경 비교만 별도 검증한다.
-
-```powershell
-$env:PAYDAY_LIVE_AI_REPORT_SCOPE="COMPARE_FIXTURE"
-$env:PAYDAY_LIVE_AI_MAX_CALLS="2"
-Remove-Item Env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER,Env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM -ErrorAction SilentlyContinue
-```
-
-### 선택: 당일 실제 모의 증권 입금까지 (커밋형)
-
-FULL 또는 ORIGINAL_EXECUTION 후속 설정까지 충족한 뒤(COMPARE_FIXTURE는 금지) **별도 팀 승인, 개인 전용 일회용 초기 DB(payday_seed_review), 실제 날짜 12/06~12/10 KST 06:00 이후**를 확인한 경우만 실행한다. 접속 대상은 localhost/127.0.0.1의 허용된 포트만이며 sentinel 5계정·빈 계획/세션/승인/실행/확인값을 검사한다. 공유 DEV/PRD 또는 기존 개인 데이터가 있는 DB 금지. 아래 날짜 예시는 실제 12/08에만 유효하다.
-
-```powershell
-$env:DEMO_DATE="2026-12-08"
-$env:PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER="GEMINI"
-$env:PAYDAY_LIVE_AI_EXECUTION_DB_CONFIRM="payday_seed_review:DISPOSABLE"
-```
-
-### 공통 실행 및 이번 실행 결과만 열기
-
-```powershell
 $reportRoot = ".\build\live-ai-reports"
 $before = @(Get-ChildItem $reportRoot -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
 try {
