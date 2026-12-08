@@ -185,14 +185,18 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(true,body(request(adminHeaders(get("/api/v1/internal/admin/session")),ADMIN,200)).get("authenticated"));
         var users=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")),ADMIN,200));
         assertEquals(5L,((Number)users.get("registeredUsers")).longValue());
-        assertEquals(2,((List<?>)users.get("users")).size());
-        assertNotNull(users.get("nextCursor"));
-        assertFalse(firstResult(users,"users").containsKey("passwordHash"));
-        assertFalse(firstResult(users,"users").containsKey("email"));
+        assertEquals(1,((List<?>)users.get("users")).size());
+        assertNull(users.get("nextCursor"));
+        var approvedRow=firstResult(users,"users");
+        assertEquals("user_"+owner,approvedRow.get("userId"));
+        assertEquals("JUDGE",approvedRow.get("role"));
+        assertFalse(approvedRow.containsKey("passwordHash"));
+        assertFalse(approvedRow.containsKey("email"));
         var nextPage=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")
-                .param("cursor",(String)users.get("nextCursor"))),ADMIN,200));
-        assertEquals(2,((List<?>)nextPage.get("users")).size());
-        assertNotEquals(firstResult(users,"users").get("userId"),firstResult(nextPage,"users").get("userId"));
+                .param("cursor","user_"+owner)),ADMIN,200));
+        assertEquals(5L,((Number)nextPage.get("registeredUsers")).longValue());
+        assertTrue(((List<?>)nextPage.get("users")).isEmpty());
+        assertNull(nextPage.get("nextCursor"));
         var beforeSetup=adminPreview("ALL",List.of());
         assertEquals(0,((Number)beforeSetup.get("eligibleCount")).intValue());
         assertNull(beforeSetup.get("ticket"));

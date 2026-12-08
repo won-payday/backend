@@ -268,14 +268,21 @@ jobs:
           for day in 2026-12-09 2026-12-10; do
             export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
             export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
-            ./gradlew test --no-daemon --tests '*DemoPreCreditAdminPostgresTest'
+            # 환경변수만 바뀐 두 날짜를 Gradle UP-TO-DATE/캐시가 생략하지 못하게 한다.
+            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*DemoPreCreditAdminPostgresTest'
             python3 - <<'PY'
+          import os
           import xml.etree.ElementTree as ET
           from pathlib import Path
+          day = os.environ['PAYDAY_PRE_CREDIT_BATCH_DATE']
           files = list(Path('build/test-results/test').glob('TEST-*DemoPreCreditAdminPostgresTest.xml'))
           assert len(files) == 1
-          cases = ET.parse(files[0]).getroot().findall('testcase')
-          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          root = ET.parse(files[0]).getroot()
+          cases = root.findall('testcase')
+          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases), day
+          marker = 'PRE_CREDIT_ADMIN_VERIFIED date=' + day
+          assert marker in (root.findtext('system-out') or '').splitlines(), 'missing actual date evidence: ' + day
+          print(marker)
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

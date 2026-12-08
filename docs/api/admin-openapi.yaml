@@ -72,7 +72,7 @@
             }
           },
           "429": {
-            "description": "관리자 제한 또는 Gateway 제한(비JSON 가능)",
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
             "content": {
               "application/json": {
                 "schema": {
@@ -106,7 +106,7 @@
     },
     "/users": {
       "get": {
-        "summary": "등록 고객 전체 페이지 및 관측 상태",
+        "summary": "전체 등록·관측 접속 집계 및 승인 활성 고객 상세 페이지",
         "parameters": [
           {
             "name": "X-Payday-Admin",
@@ -178,7 +178,7 @@
             }
           },
           "429": {
-            "description": "관리자 제한 또는 Gateway 제한(비JSON 가능)",
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
             "content": {
               "application/json": {
                 "schema": {
@@ -207,7 +207,8 @@
               }
             }
           }
-        }
+        },
+        "description": "registeredUsers/onlineUsers는 전체 DB 집계, users/nextCursor는 승인된 활성 owner/login 상세만 포함. 관측 OFF면 onlineUsers=null. 비승인 개인별 정보는 반환하지 않는다."
       }
     },
     "/payroll/preview": {
@@ -285,7 +286,7 @@
             }
           },
           "429": {
-            "description": "관리자 제한 또는 Gateway 제한(비JSON 가능)",
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
             "content": {
               "application/json": {
                 "schema": {
@@ -392,7 +393,7 @@
             }
           },
           "429": {
-            "description": "관리자 제한 또는 Gateway 제한(비JSON 가능)",
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
             "content": {
               "application/json": {
                 "schema": {
@@ -467,8 +468,7 @@
               "JUDGE",
               "PRESENTER",
               "RESERVE",
-              "MEMBER",
-              "UNVERIFIED"
+              "MEMBER"
             ]
           },
           "persona": {
@@ -478,7 +478,8 @@
             ]
           },
           "accountActive": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "승인 owner/login 및 활성 계정 검증을 통과한 행"
           },
           "presence": {
             "type": "string",
@@ -517,7 +518,6 @@
           "payrollStatus": {
             "type": "string",
             "enum": [
-              "NOT_APPROVED",
               "NO_APPROVED_SOURCE",
               "CHECK_REQUIRED",
               "PAID_RECORDED"
@@ -549,21 +549,24 @@
           "amountKrw",
           "notificationStatus"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "승인된 활성 합성 고객 상세만. 비승인 고객 행은 반환하지 않는다."
       },
       "UserPage": {
         "type": "object",
         "properties": {
           "registeredUsers": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "전체 DB 등록 고객 수"
           },
           "onlineUsers": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "전체 DB 고객의 중복 제거된 최근 관측 접속 수, 관측 OFF면 null"
           },
           "presenceEnabled": {
             "type": "boolean"
@@ -576,13 +579,15 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "다음 승인 고객 페이지 커서, 마지막 또는 빈 페이지 null"
           },
           "users": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UserRow"
-            }
+            },
+            "description": "승인된 활성 고객만 포함"
           }
         },
         "required": [

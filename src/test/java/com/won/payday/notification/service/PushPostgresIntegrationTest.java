@@ -83,8 +83,8 @@ class PushPostgresIntegrationTest {
         cutoff=now().minusMinutes(1);
         terms=mock(TermsCatalog.class);
         mydata=mock(MockMydataService.class);
-        first=new PushService(jdbc,transport,terms,mydata,cutoff.toString());
-        second=new PushService(secondJdbc,transport,terms,mydata,cutoff.toString());
+        first=new PushService(jdbc,transport,terms,mydata,cutoff.toString(),true,"");
+        second=new PushService(secondJdbc,transport,terms,mydata,cutoff.toString(),true,"");
     }
 
     @AfterEach void restore() {
