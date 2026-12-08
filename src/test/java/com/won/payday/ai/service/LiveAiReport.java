@@ -18,8 +18,8 @@ final class LiveAiReport implements AutoCloseable {
         boolean followup() { return this!=READY; }
         boolean validLimit(int limit) {
             return switch(this) {
-                case READY,ORIGINAL_EXECUTION -> limit>=7&&limit<=40;
-                case FULL -> limit>=20&&limit<=40;
+                case READY,ORIGINAL_EXECUTION -> limit>=10&&limit<=40;
+                case FULL -> limit>=36&&limit<=40;
                 case COMPARE_FIXTURE -> limit==2;
             };
         }

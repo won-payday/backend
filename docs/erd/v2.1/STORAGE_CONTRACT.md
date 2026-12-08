@@ -196,3 +196,7 @@ analysis_session.session_data의 selection에는 후보 UUID, 별도 revision, �
 기한부 analysis_session JSON에서 기존 model_explanation 및 speeches의 검토 통과 모델 text를 원문 그대로 유지한다. 신규 Speech.source 선택 필드와 Impact.aiExplanation 선택적 객체를 저장한다. 비교 설명이 OFF/실패/차단이면 null이며 원안·검산된 previewId·승인·실행 판단을 변경하지 않는다. 검토 응답 전체나 거절된 원문은 저장하지 않는다. 검토 출처는 Gateway 경계 및 같은 작업권의 원자 저장으로 보장하며 기존 세션에 새 검토 승인을 소급하지 않는다. 구/신 WAS 혼용 금지, 이전 세션 종료/만료 및 #141/#70 게이트 유지. 물리 DB/DDL/영구 저장 변경 없음.
 
 - 생성·교정·별도 의미 검토 호출 직전 유효한 분석/수정 작업권만 갱신한다. 기존 세션 만료·절대 기한·견적 유효기한을 연장하지 않으며, 만료 또는 다른 토큰으로 인계된 경우 갱신·결과 저장 금지. 분석 작업은 반환된 최신 JPA lock_version을 병렬 호출과 체크포인트에서 공유한다. 수정 작업은 기존 data_version·토큰 기반 경계를 유지한다.
+
+
+### #150 공개 표현 계약 전환 (12/08 Draft)
+analysis_session.session_data.input.presentationPolicy = verified-model-authored-v1 표지를 새 임시 세션에 저장한다. 구 버전 표지 없음은 조회 시 재분석 필요, 재개 및 지연 결과 저장 차단. 명시적인 유효 원금과 새 요청 키로 교체하며 확정 계획·승인·실행 이력 및 금융 원천을 변경하지 않는다. 물리 DB/DDL 변경 없음.

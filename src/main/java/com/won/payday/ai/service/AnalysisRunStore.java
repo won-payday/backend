@@ -121,7 +121,7 @@ public class AnalysisRunStore {
         } else {
             state = currentState(owner, session, now);
             var receipt = checkedReceipt(state.createReceipts().get(key), fingerprint, session.getDataVersion());
-            // 구 원금 정책 또는 하한 미달 작업은 재사용하지 않는다. 유효 원금과 새 키로 재분석한다.
+            // 구 원금/공개 표현 정책 또는 하한 미달 작업은 재사용하지 않는다. 유효 원금과 새 키로 재분석한다.
             boolean oldPolicy = !currentPrincipalPolicy(session);
             if (receipt != null && !state.setupInvalidated() && input.equals(state.input()))
                 return new Created(session(session, state), false);

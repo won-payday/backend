@@ -21,11 +21,11 @@ class LiveAiReportTest {
     }
     private LiveAiReport open(Map<String,String> env) throws Exception {
         return LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-11-25",
-                "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",20);
+                "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",36);
     }
     private LiveAiReport openActual(Map<String,String> env) throws Exception {
         return LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-12-08",
-                "ACTUAL_DAY","AVERAGE","BASELINE","synthetic",20);
+                "ACTUAL_DAY","AVERAGE","BASELINE","synthetic",36);
     }
     @Test void disabledDoesNotWriteAndRequiresExplicitApproval() throws Exception {
         try(var report=open(Map.of())) { assertFalse(report.enabled()); report.stage("ignored","ignored"); }
@@ -44,7 +44,7 @@ class LiveAiReportTest {
         assertThrows(IllegalStateException.class,()->open(env));
         env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER","GEMINI");
         assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
-                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",19));
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",35));
         try(var report=open(env)) { assertTrue(report.followup()); assertFalse(report.execute()); }
         assertFalse(LiveAiReport.executionRequested(env));
         env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","GEMINI");
@@ -143,9 +143,10 @@ class LiveAiReportTest {
     }
 
     @Test void modelFallbackIsNotRealAcceptance() {
-        assertTrue(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),2));
-        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","SERVER_MODEL_ERROR"),3));
-        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),1));
+        assertTrue(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_AUTHORED","reply_source","MODEL_AUTHORED"),4));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_AUTHORED","reply_source","SERVER_MODEL_ERROR"),4));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_AUTHORED","reply_source","MODEL_AUTHORED"),3));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),4));
     }
 
     @Test void recordsActualTextEscapedAndRedactedWithoutOverwrite() throws Exception {

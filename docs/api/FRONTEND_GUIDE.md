@@ -1119,3 +1119,7 @@ API-16 `speeches[].message` 및 API-32 요청형 의견에서 실제 모델 작�
 - API-16/18: 후보 advantages/drawbacks/finalReason과 premises는 받은 문구를 사용하고 서버 금융 행/효과와 별도 표시. premises에는 모델 원문과 인용 여부에 관계없이 유지되는 필수 서버 전제가 함께 포함된다(동일 문자열만 중복 제거). READY 이전 또는 FAILED인 OPEN은 성공 대사/후보로 꾸미지 않는다. 기존 재분석·재시도 안내 및 완료 체크포인트 정책 유지.
 - API-16/20: impact.aiExplanation.changes[].lineId로 해당 검산 행 연결, text/benefits/tradeoffs는 별도 AI 설명. 기존 changes.deltaKrw/description, benefits/tradeoffs 서버 안내, previewId/executable과 issues는 기존 규칙. aiExplanation=null/미포함이면 AI 영역 생략(OFF 또는 검토 실패를 가짜 AI 문장으로 채우지 않는다).
 - 신규 검토 거절 코드와 교정 안내는 내부 전용이며 FE에 노출되지 않는다. READY 대기 시간이 늘 수 있어 기존 상태 폴링·실패/재시도 UX와 실제 소요시간을 함께 검증한다. 실제 변경 전달/FE 작업은 팀 합의 후 진행.
+
+
+### 12/08 #150 통합 및 FE 연결 주의 (Draft)
+새 공개 표현 계약의 미확정 세션은 presentationPolicy 표지가 없으면 NEEDS_REANALYSIS. 이전 서버 작성 발언을 새 AI 발언으로 재사용하지 않는다. API-14에서 유효 원금과 새 키로 재진입한다. 확정 배분 계획·실행 이력은 유지. 화면은 source=MODEL_AUTHORED만 캐릭터 말풍선, SERVER_MODEL_OFF/ERROR는 별도 서버 안내, source 누락/알 수 없는 값은 AI 작성으로 표현하지 않는다. impact.aiExplanation은 검증 통과 모델 원문만 별도 표시한다. AI 문장에 HTML/Markdown 실행 금지. 기존 금융 검산 설명·오류 메시지는 서버 안내로 구분한다. 배포/등록표 재승인 전 Draft 유지.

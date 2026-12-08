@@ -247,10 +247,16 @@ public class V5ModelGateway {
                     long reviewStarted=System.nanoTime();
                     AnalysisPublicTextReview.Verdict verdict;
                     try {
-                        verdict=AnalysisPublicTextReview.verify(schema,client,reviewInput,()->{
-                            checkLease.run();
-                            registry.requireActivationAllowed();
-                        });
+                        // 의미 검토도 같은 공급자 동시 호출 상한과 대기 후 작업권 검사를 사용한다.
+                        acquireProviderSlot();
+                        try {
+                            verdict=AnalysisPublicTextReview.verify(schema,client,reviewInput,()->{
+                                checkLease.run();
+                                registry.requireActivationAllowed();
+                            });
+                        } finally {
+                            providerSlots.release();
+                        }
                     } catch(BusinessException failure) {
                         log.warn("AI_PUBLIC_REVIEW_RESULT role={} stage={} generationAttempt={} decision=ERROR code={} elapsedMillis={}",
                                 role,stage,attempt+1,failure.getErrorCode(),java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-reviewStarted));

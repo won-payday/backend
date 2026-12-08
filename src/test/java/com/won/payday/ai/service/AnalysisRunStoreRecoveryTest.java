@@ -96,6 +96,30 @@ class AnalysisRunStoreRecoveryTest {
     }
 
     @Test
+    @DisplayName("이전 공개 표현 정책의 임시 세션은 기존 서버 발언과 작업권을 재사용하지 않는다")
+    void legacyPresentationPolicyFencesSessionAndWorker() {
+        var entity = session(2,true);
+        var json = JSON.readValue(entity.getSessionData(),Map.class);
+        ((Map<?,?>)json.get("input")).remove("presentationPolicy");
+        entity.setSessionData(JSON.writeValueAsString(json));
+        String before = entity.getSessionData();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+        var lease = new AnalysisRunStore.Lease(1,entity.getId(),1,0,entity.getWorkToken());
+        when(sessions.findOwnedById(entity.getId(),1L)).thenReturn(Optional.of(entity));
+        var response=store.get(1,entity.getId());
+        assertEquals("NEEDS_REANALYSIS",response.state());
+        assertTrue(response.speeches().isEmpty());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                () -> store.start(1,entity.getId(),"original",new RunInput(0,1L))).getErrorCode());
+        assertNull(store.work(lease));
+        assertNull(store.checkpoint(lease,null,null));
+        assertFalse(store.stop(lease,new com.won.payday.ai.dto.AnalysisRunDtos.Issue("LATE","late",false),
+                AnalysisSessionStatus.BLOCKED));
+        assertEquals(before,entity.getSessionData());
+        verify(sessions,never()).flush();
+    }
+
+    @Test
     @DisplayName("하한 미달 구 세션은 기존 접수 키와 작업권으로 재개하거나 저장할 수 없다")
     void belowMinimumSessionFencesRetryAndWorker() {
         var entity = session(2,true);

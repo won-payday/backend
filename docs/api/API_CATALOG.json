@@ -269,7 +269,7 @@
       "response": "200 Run (data)",
       "responseModel": "Run",
       "errors": "공통 오류",
-      "description": "유효 세션 진행·질문·공개 발언(최대 15)·opinions·수정 미리보기 조회. 세 후보 동일 버전 VALID 전 회의 금지. 첫 발표 3개 완료 후 READY(#21); 선택/수정 #22 머지 및 선택형 의견 #90 작업 브랜치. GET AI 호출/TTL 연장 없음. OPENING 1~90자, CHALLENGE/REPLY 1~120자(공백·문장부호·줄바꿈 포함), 고정 줄 수 없음. 서버 검증 후 seq/messageId 공개. #21 첫 발표는 자기 검산 카드의 가장 큰 선택 배정 행(없으면 전체 최대 행)의 금액·용도와 역할별 서버 문장을 사용한다. 모델 자유 서술 및 미검증 조건은 공개하지 않는다. 이전 9턴 세션은 NEEDS_REANALYSIS, 기본 분석/수정 오류와 해당 의견 오류는 분리한다. 자료 버전 변경 시 이전 결과 무효화, 만료/삭제/타인 404.\n홈 이동이나 뒤로가기는 분석 취소가 아니다. 유효 세션은 기존 TTL·작업 상태 정책에 따라 유지한다. 알고 있는 유효 runId의 진행 상태는 재조회할 수 있으며 만료된 세션을 복원하지 않는다.\nAPI-20 수정 비교에서 AI 비활성/예상된 모델 응답 실패만 발생한 경우 검산된 READY impact를 반환한다. 비활성은 별도 안내 없음, 실제 호출/응답 실패만 tradeoffs 비차단 안내를 추가한다. 최초 분석의 AI_DISABLED 및 금융/세션/내부 오류 차단은 유지. 수정 중·실패·차단 상태에서도 원본 후보가 유효하면 opinions와 speeches를 유지한다. COMPLETED는 검증 발언 완료이며 실제 모델 성공을 뜻하지 않는다.",
+      "description": "유효 세션 진행·질문·공개 발언(최대 15)·opinions·수정 미리보기 조회. 세 후보 동일 버전 VALID 전 회의 금지. 첫 발표 3개 완료 후 READY(#21); 선택/수정 #22 머지 및 선택형 의견 #90 작업 브랜치. GET은 고객→세션 행 잠금에서 조회한다. 유효한 최초 분석 RUNNING에서 현재 자료/버전의 PLAN 교정 소진 기록과 만료 작업권이 확인된 경우에만 FAILED(AI_CALL_FAILED, retryable=true)를 저장하고 기존 작업권을 해제한다. 조회는 AI 호출·TTL 연장·교정 한도 초기화를 하지 않는다. 기존 실패 응답 필드/상태 및 재시도 규칙 유지. 활성 작업의 체크포인트와 잠금 경합이 가능하므로 같은 runId의 중첩 폴링은 피한다. OPENING 1~90자, CHALLENGE/REPLY 1~120자(공백·문장부호·줄바꿈 포함), 고정 줄 수 없음. 서버 검증 후 seq/messageId 공개. #136 Draft 첫 발표와 선택형 의견은 실제 모델이 검산 근거로 작성한 text를 구조·참조·수치·길이 검사 및 별도 의미 검토 후 그대로 공개한다. 미검증 자유 서술 및 조건은 공개하지 않는다. OFF/예상 의견 실패의 명시적 서버 안내는 실제 AI 성공이 아니다. 이전 9턴 세션은 NEEDS_REANALYSIS, 기본 분석/수정 오류와 해당 의견 오류는 분리한다. #141 공통 입력에 제공한 유효 대출 견적이 실제 DB 시각에서 만료되거나 증빙이 불일치하면 NEEDS_REANALYSIS로 질문/후보/발언/의견/수정 미리보기를 무효화한다. 유효기한 정각부터 만료, 이전 요청은 기존 STALE_VERSION/RUN_NOT_READY/APPLY_CONFLICT 계약으로 차단한다. 새 분석에서 만료 견적을 선택 옵션으로 사용하지 않는다. 자료 버전 변경 시 이전 결과 무효화, 만료/삭제/타인 404.\n홈 이동이나 뒤로가기는 분석 취소가 아니다. 유효 세션은 기존 TTL·작업 상태 정책에 따라 유지한다. 알고 있는 유효 runId의 진행 상태는 재조회할 수 있으며 만료된 세션을 복원하지 않는다.\nAPI-20 수정 비교에서 AI 비활성/예상된 모델 응답 실패만 발생한 경우 검산된 READY impact를 반환한다. 비활성은 별도 안내 없음, 실제 호출/응답 실패만 tradeoffs 비차단 안내를 추가한다. 최초 분석의 AI_DISABLED 및 금융/세션/내부 오류 차단은 유지. 수정 중·실패·차단 상태에서도 원본 후보가 유효하면 opinions와 speeches를 유지한다. COMPLETED는 검증 발언 완료이며 실제 모델 성공을 뜻하지 않는다. 12/08 #150 통합 계약: 공개 OPENING은 검산 후보에 대한 AI 작성 원문을 구조·근거·수치 검사 및 별도 의미 검토 통과 후 보존한다. 검증 실패 문장은 공개하지 않는다. CHALLENGE/REPLY의 AI 원문과 서버 안내는 source로 구분하며, 서버 안내는 캐릭터 대사가 아니다. 이전 공개 표현 계약의 미확정 세션은 NEEDS_REANALYSIS로 조회되며 재개/늦은 저장을 차단한다. 확정 계획·실행 이력은 유지한다.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -305,7 +305,7 @@
       "response": "200 Candidates (data)",
       "responseModel": "Candidates",
       "errors": "RUN_NOT_READY, STALE_VERSION",
-      "description": "동일 최신 자료 버전 세 후보 VALID 및 OPENING 세 개 후 200. 각 후보 선택 원금 전액 독립 배분, 고유 candidateId. 필수금 하한 적용. 자동납입·정기이체 예정액은 별도 KEEP 행, 추가분만 직접 실행. 의견 완료는 후보 조회 선행조건 아님(#21); 선택 #22 머지, 요청 의견 #90 작업 브랜치. 미검증/첫 발표 미완료 409 RUN_NOT_READY. P01 미검증 예시는 화면 전용.",
+      "description": "동일 최신 자료 버전 세 후보 VALID 및 OPENING 세 개 후 200. 각 후보 선택 원금 전액 독립 배분, 고유 candidateId. 필수금 하한 적용. 자동납입·정기이체 예정액은 별도 KEEP 행, 추가분만 직접 실행. 의견 완료는 후보 조회 선행조건 아님(#21); 선택 #22 머지, 요청 의견 #90 작업 브랜치. 미검증/첫 발표 미완료 409 RUN_NOT_READY. P01 미검증 예시는 화면 전용. #150: 후보 장단점·선택 이유는 검토 통과 AI 원문을 보존한다. 필수 서버 전제는 별도로 보존하며 금융 배분·실행 검증을 대체하지 않는다.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -341,7 +341,7 @@
       "response": "202 Run (같은 세션 수정 접수)",
       "responseModel": "Run",
       "errors": "STALE_VERSION, INVALID_EDIT, SELECTION_LOCKED, RUN_NOT_READY, RUN_NOT_AVAILABLE, IDEMPOTENCY_CONFLICT; 공통 400(COMMON_400), 본문 검증 422(INVALID_EDIT)",
-      "description": "202 Run+API-16 폴링. 동일 runId/revision/factPackVersion/planVersion 검증 후 revision만 증가, 공통 자료 버전 유지. items는 선택 원안의 기존 lineId 변경 목록(생략 항목 유지), 원금 합계·필수금·KEEP 기관 일정 보존. 검산 가능한 선택 옵션/견적 및 동일 날짜 증권 입금 감액만 허용; 미검증 조건은 차단. 원안/수정안 임시 보관. 성공 executable=true/previewId, 검산 차단 false/null. 동일 키·정규화 본문 접수 선조회, 다른 본문 충돌 409, 이미 지나간 세대 409, 만료/삭제 404. 적용 API-30은 별도 #91. 수정 화면 닫기와 전체 취소 구분.\n홈 이동·뒤로가기·수정 화면 닫기는 명시적인 전체 분석 취소가 아니며 API-31을 호출하지 않는다. 기존 서버 저장 상태와 만료 정책 유지.\nAPI-20 JSON 본문이 해석된 뒤 필수/추가 필드·lineId·정수 금액/범위·날짜·버전 형식·중복 항목 오류는 422 INVALID_EDIT로 통일한다. JSON 파싱 실패·필수 헤더 누락 등 공통 요청 오류는 400(COMMON_400), 유효 형식의 오래된 버전은 409 STALE_VERSION.\nImpact의 benefits/tradeoffs는 필드 호환을 위해 유지하며 검산된 배정액 증가/감소 및 주의사항일 뿐 금융상 좋고 나쁨을 평가한 결과가 아니다. 화면은 changes[].deltaKrw의 부호로 늘어난 항목/줄어든 항목/실행일 변경을 표시하고, 차단 사유 및 실행 전 확인 안내는 별도로 표시한다.\n수정은 선택 원안 기준으로 매번 재계산한다. 직전 수정안을 화면 기본값으로 표시하더라도 제출 시 원안과 비교하여 변경된 모든 항목을 다시 전송한다. items는 최소 1개이며 빈 배열은 422 INVALID_EDIT이다. 유효한 기존 행의 원안과 동일한 금액·실행일 제출은 허용하므로 실제 변경이 없어도 전체 검산과 최신 세션·작업권 검증에 성공하면 READY/executable=true 및 새 previewId, changes=[]를 반환한다. 이전 수정안을 모두 원안으로 복원하는 경우 기존 원안 행 1개 이상을 원래 금액·실행일 그대로 보내 최신 미리보기를 생성할 수 있다. 다른 원안 동일 행은 생략한다. 차단/실패 상태에서는 실행 가능 미리보기로 표시하지 않는다.\n12/06 승인된 수정 비교 정책: Java 검산 성공 및 최신 세션·자료·작업권 확인이 유효 미리보기 발급의 조건이다. 등록표 activation_allowed=true 및 AI_CHAT_PROVIDER=openai(활성 공급자)일 때만 common.compare를 호출하고 응답 형식·참조를 검증한다. AI OFF(등록표 잠금 및 AI_DISABLED 포함)는 별도 시스템 안내 없이, 공급자 실패·빈/잘못된 모델 응답은 비차단 안내와 함께 서버 검산 결과를 READY/executable=true/previewId로 반환한다. 사전에 OFF로 판단한 경우 모델 호출을 생략한다. 실제 호출/응답 실패에만 기존 tradeoffs에 서버 고정 안내를 추가하고 issues는 비워 두며 모델 원문·오류 상세를 공개하지 않는다. 화면의 증감은 changes에서 렌더링하고 tradeoffs 중 감소 항목의 description과 일치하지 않는 문장은 별도 안내로 표시한다. 검산 실패, 서버 요청 계약 오류, 만료/원천·버전 변경 및 작업권 상실은 성공으로 바꾸지 않는다. 최초 후보 생성은 여전히 승인된 실제 모델을 필요로 하며 자동 Mock 전환 없음. 등록표와 실제 배포 환경은 변경하지 않는다. 원본 후보의 의견이 진행 중이어도 수정 접수 가능; 원본 자료 버전과 쌍별 토큰이 유효하면 교차 완료를 허용한다.",
+      "description": "202 Run+API-16 폴링. 동일 runId/revision/factPackVersion/planVersion 검증 후 revision만 증가, 공통 자료 버전 유지. items는 선택 원안의 기존 lineId 변경 목록(생략 항목 유지), 원금 합계·필수금·KEEP 기관 일정 보존. 검산 가능한 선택 옵션/견적 및 동일 날짜 증권 입금 감액만 허용; 미검증 조건은 차단. 원안/수정안 임시 보관. 성공 executable=true/previewId, 검산 차단 false/null. 동일 키·정규화 본문 접수 선조회, 다른 본문 충돌 409, 이미 지나간 세대 409, 만료/삭제 404. 적용 API-30은 별도 #91. 수정 화면 닫기와 전체 취소 구분.\n홈 이동·뒤로가기·수정 화면 닫기는 명시적인 전체 분석 취소가 아니며 API-31을 호출하지 않는다. 기존 서버 저장 상태와 만료 정책 유지.\nAPI-20 JSON 본문이 해석된 뒤 필수/추가 필드·lineId·정수 금액/범위·날짜·버전 형식·중복 항목 오류는 422 INVALID_EDIT로 통일한다. JSON 파싱 실패·필수 헤더 누락 등 공통 요청 오류는 400(COMMON_400), 유효 형식의 오래된 버전은 409 STALE_VERSION.\nImpact의 benefits/tradeoffs는 필드 호환을 위해 유지하며 검산된 배정액 증가/감소 및 주의사항일 뿐 금융상 좋고 나쁨을 평가한 결과가 아니다. 화면은 changes[].deltaKrw의 부호로 늘어난 항목/줄어든 항목/실행일 변경을 표시하고, 차단 사유 및 실행 전 확인 안내는 별도로 표시한다.\n수정은 선택 원안 기준으로 매번 재계산한다. 직전 수정안을 화면 기본값으로 표시하더라도 제출 시 원안과 비교하여 변경된 모든 항목을 다시 전송한다. items는 최소 1개이며 빈 배열은 422 INVALID_EDIT이다. 유효한 기존 행의 원안과 동일한 금액·실행일 제출은 허용하므로 실제 변경이 없어도 전체 검산과 최신 세션·작업권 검증에 성공하면 READY/executable=true 및 새 previewId, changes=[]를 반환한다. 이전 수정안을 모두 원안으로 복원하는 경우 기존 원안 행 1개 이상을 원래 금액·실행일 그대로 보내 최신 미리보기를 생성할 수 있다. 다른 원안 동일 행은 생략한다. 차단/실패 상태에서는 실행 가능 미리보기로 표시하지 않는다.\n12/06 승인된 수정 비교 정책: Java 검산 성공 및 최신 세션·자료·작업권 확인이 유효 미리보기 발급의 조건이다. 등록표 activation_allowed=true 및 AI_CHAT_PROVIDER=openai(활성 공급자)일 때만 common.compare를 호출하고 응답 형식·참조를 검증한다. AI OFF(등록표 잠금 및 AI_DISABLED 포함)는 별도 시스템 안내 없이, 공급자 실패·빈/잘못된 모델 응답은 비차단 안내와 함께 서버 검산 결과를 READY/executable=true/previewId로 반환한다. 사전에 OFF로 판단한 경우 모델 호출을 생략한다. 실제 호출/응답 실패에만 기존 tradeoffs에 서버 고정 안내를 추가하고 issues는 비워 두며 모델 원문·오류 상세를 공개하지 않는다. 화면의 증감은 changes에서 렌더링하고 tradeoffs 중 감소 항목의 description과 일치하지 않는 문장은 별도 안내로 표시한다. 검산 실패, 서버 요청 계약 오류, 만료/원천·버전 변경 및 작업권 상실은 성공으로 바꾸지 않는다. 최초 후보 생성은 여전히 승인된 실제 모델을 필요로 하며 자동 Mock 전환 없음. 등록표와 실제 배포 환경은 변경하지 않는다. 원본 후보의 의견이 진행 중이어도 수정 접수 가능; 원본 자료 버전과 쌍별 토큰이 유효하면 교차 완료를 허용한다. #150: impact.aiExplanation은 검토 통과 AI 비교 원문(변경 행/장점/감수할 점)이며, OFF/예상 실패/검산 차단 시 null. 기존 검산 증감·서버 안내 및 previewId 정책은 유지한다.",
       "priority": "P0",
       "review": null,
       "contractStatus": "IMPLEMENTED_IN_PR_PENDING_VERIFICATION",
@@ -580,7 +580,7 @@
       "response": "202 Run (신규), 200 Run (기존 조합)",
       "responseModel": "Run",
       "errors": "RUN_NOT_READY, STALE_VERSION, INVALID_CANDIDATE, INVALID_OPPONENT, IDEMPOTENCY_CONFLICT, RUN_NOT_AVAILABLE, OPINION_REQUEST_LIMIT",
-      "description": "세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청(#90 작업 브랜치 구현, CI·DEV 미확인). candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 또는 실패 후 새 키 재시도 202. 현재 버전 동일 키·동일 본문 재전송 200, 다른 본문 409. RUNNING은 유효 작업권 상태이며 실제 실행 중인 워커의 생존을 보장하지 않는다. 실패·작업권 만료는 새 키로 재시도하며 확정된 반박과 ID는 보존. 한 조합 최대 2개 발언, 최대 6쌍/15발언. 의견 작업은 기존 분석·수정 상태를 바꾸지 않고 API-16으로 조회; GET은 AI 호출/TTL 연장 없음. 다른 조합은 독립 작업권으로 접수한다. 전역 seq는 저장 순서이며 재반박은 항상 해당 반박 ID를 참조한다. 의견 미요청·진행·실패는 후보 선택 및 수정 비교 차단 조건 아님. #91 적용 시 기본 분석/수정 작업권·최신 검산 조건만 검사하고 독립 의견 작업은 적용을 차단하지 않는다. 취소·적용·만료/자료 변경 후 이전 응답은 저장 금지. 실제 모델·FE·DEV 검증 및 승인 별도. #90 리뷰 반영: 이미 검산된 세 후보 및 첫 발표가 있을 때 의견은 서버 검산 논점에서 결정한다. 등록표 활성화와 설정 공급자 ON이 모두 충족될 때만 모델이 검증 문장/근거를 선택하며, OFF 또는 예상된 공급자·응답 오류는 동일 계약의 서버 선택으로 대체한다. 금융·세션·내부 요청 계약·작업권 오류는 대체하지 않는다. COMPLETED는 검증된 의견 완료이며 실제 모델 호출 성공의 증거는 아니다. 최초 분석은 여전히 기존 AI 활성 조건을 요구한다. REST 요청·응답 필드 형태는 유지. 세 후보/첫 발표가 유효하면 선택·수정 비교 RUNNING/FAILED/BLOCKED 중에도 원본 후보 의견 접수·완료·재사용 가능. API-16의 최신 REST revision, 원본 factPackVersion(=dataVersion), planVersion을 각각 검증한다. 새 멱등 키로 이미 생성된 동일 원본 조합은 200 재사용; 이전 revision 본문은 409 STALE_VERSION. 수정 비교 작업 토큰과 의견 쌍별 토큰은 독립이며 JPA lock_version 증가만으로 수정 결과를 폐기하지 않는다. 원본 자료 변경/만료 시 이전 의견 무효화. INVALID_CANDIDATE는 API-19와 동일 409, INVALID_OPPONENT는 422. 수정 상태/impact 및 원본 발언을 함께 보존한다. 한 분석 임시 세션의 서로 다른 의견 멱등 키 영수증은 최대 128개(자료 세대 변경 포함). 기존 키의 동일 본문 재전송 및 충돌/STALE 검증은 한도에서도 유지. 한도 이후 신규 키는 429 OPINION_REQUEST_LIMIT(새 저장·모델 호출 없음); 기존 후보·의견 조회와 선택/수정에는 영향 없음. 전체 트래픽 속도 제한과는 별개.",
+      "description": "세 VALID 및 첫 발표 3개 완료 후 현재 안·상대 역할 요청(#90 작업 브랜치 구현, CI·DEV 미확인). candidateId/opponentRole/revision/factPackVersion/planVersion 및 Idempotency-Key 검증; 자기 안 상대 불가. CHALLENGE(상대) 검증→REPLY(대상 안 주인) 검증. 동일 고객/runId/자료 버전/후보/상대 조합 진행·완료는 키가 달라도 200 재사용. 신규 또는 실패 후 새 키 재시도 202. 현재 버전 동일 키·동일 본문 재전송 200, 다른 본문 409. RUNNING은 유효 작업권 상태이며 실제 실행 중인 워커의 생존을 보장하지 않는다. 실패·작업권 만료는 새 키로 재시도하며 확정된 반박과 ID는 보존. 한 조합 최대 2개 발언, 최대 6쌍/15발언. 의견 작업은 기존 분석·수정 상태를 바꾸지 않고 API-16으로 조회; GET은 AI 호출/TTL 연장 없음. 다른 조합은 독립 작업권으로 접수한다. 전역 seq는 저장 순서이며 재반박은 항상 해당 반박 ID를 참조한다. 의견 미요청·진행·실패는 후보 선택 및 수정 비교 차단 조건 아님. #91 적용 시 기본 분석/수정 작업권·최신 검산 조건만 검사하고 독립 의견 작업은 적용을 차단하지 않는다. 취소·적용·만료/자료 변경 후 이전 응답은 저장 금지. 실제 모델·FE·DEV 검증 및 승인 별도. #136 Draft: 검산된 세 후보 및 첫 발표가 있을 때 현재 안·상대의 공개 검산 근거로 AI가 반박과 재반박을 작성한다. 동일 논점과 단계 ID·구조·수치·길이 검사 및 별도 의미 검토을 통과한 text만 공개한다. 등록표와 공급자 ON이 모두 필요하며 OFF/예상 오류는 기존 비차단 서버 안내([서버 안내·AI 의견 미생성])로 표시한다. 금융·세션·내부 요청 계약·작업권 오류는 대체하지 않는다. COMPLETED는 검증된 의견 완료이며 실제 모델 호출 성공의 증거는 아니다. 최초 분석은 여전히 기존 AI 활성 조건을 요구한다. REST 요청·응답 필드 형태는 유지. 세 후보/첫 발표가 유효하면 선택·수정 비교 RUNNING/FAILED/BLOCKED 중에도 원본 후보 의견 접수·완료·재사용 가능. API-16의 최신 REST revision, 원본 factPackVersion(=dataVersion), planVersion을 각각 검증한다. 새 멱등 키로 이미 생성된 동일 원본 조합은 200 재사용; 이전 revision 본문은 409 STALE_VERSION. 수정 비교 작업 토큰과 의견 쌍별 토큰은 독립이며 JPA lock_version 증가만으로 수정 결과를 폐기하지 않는다. 원본 자료 변경/만료 시 이전 의견 무효화. INVALID_CANDIDATE는 API-19와 동일 409, INVALID_OPPONENT는 422. 수정 상태/impact 및 원본 발언을 함께 보존한다. 한 분석 임시 세션의 서로 다른 의견 멱등 키 영수증은 최대 128개(자료 세대 변경 포함). 기존 키의 동일 본문 재전송 및 충돌/STALE 검증은 한도에서도 유지. 한도 이후 신규 키는 429 OPINION_REQUEST_LIMIT(새 저장·모델 호출 없음); 기존 후보·의견 조회와 선택/수정에는 영향 없음. 전체 트래픽 속도 제한과는 별개. #150: AI가 자연어 반박/재반박을 작성하며 공개 검산 근거 및 별도 의미 검토를 통과한 원문만 MODEL_AUTHORED로 공개한다. 실패/OFF는 서버 안내로 구분하고 캐릭터 대사로 표시하지 않는다.",
       "priority": "P0",
       "review": "작업 브랜치 구현·CI/FE/DEV 확인",
       "contractStatus": "EXISTING_ENDPOINT_VERIFY_RUNTIME",
@@ -3049,6 +3049,15 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MODEL_AUTHORED",
+              "SERVER_MODEL_OFF",
+              "SERVER_MODEL_ERROR"
+            ],
+            "description": "MODEL_AUTHORED만 실제 AI 작성·검토 통과 발언. SERVER_MODEL_OFF/ERROR는 캐릭터와 분리한 서버 안내. 이 필드가 없는 과거 예시는 새 AI 발언으로 해석하지 않는다."
           }
         },
         "required": [
@@ -4002,6 +4011,56 @@
               }
             ],
             "description": "검증된 현재 수정 미리보기 ID; Java 검산·현재 세션/작업권 검증 성공 시 발급하며 선택적 모델 비교 비활성/예상된 모델 응답 실패는 발급 차단 조건이 아니다. 검산 차단 시 null."
+          },
+          "aiExplanation": {
+            "description": "선택적 검토 통과 AI 비교 원문. 모델 OFF/예상 실패/검산 차단 또는 구 세션은 null/미포함. 기존 changes, benefits, tradeoffs는 서버의 중립 증감/안내로 유지.",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "lineId": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lineId",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "benefits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "tradeoffs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "changes",
+                  "benefits",
+                  "tradeoffs"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [
