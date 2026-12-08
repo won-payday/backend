@@ -49,6 +49,7 @@ public enum ErrorCode {
     INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_FUNDS", "선택 금액이 현재 배분 가능액을 초과합니다."),
 
     // 임시 분석 (API-14~18)
+    BELOW_MIN_PRINCIPAL(HttpStatus.BAD_REQUEST, "BELOW_MIN_PRINCIPAL", "최소 배분 금액은 200,000원입니다."),
     EXCEEDS_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "EXCEEDS_AVAILABLE", "선택 금액이 현재 배분 가능액을 초과합니다."),
     DUPLICATE_PLAN(HttpStatus.CONFLICT, "DUPLICATE_PLAN", "이미 이 급여에 적용된 배분안이 있습니다."),
     INVALID_ANSWER(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ANSWER", "현재 질문에 허용된 답변을 확인해 주세요."),

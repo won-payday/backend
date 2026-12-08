@@ -608,6 +608,36 @@ class MockMydataPostgresIntegrationTest {
         String initialSync = start(p01, consents, "run-sync");
         write(p01, "/settings/payroll", null, payroll(false), 200, false);
         send(p01, "/onboarding/complete", "run-onboarding", Map.of(), 200);
+        for (long amount : new long[]{500L, 199_999L}) {
+            assertEquals("BELOW_MIN_PRINCIPAL", error(send(p01, "/runs", "below-" + amount,
+                    Map.of("salaryId", salaryId, "principalKrw", amount), 400)));
+        }
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM analysis_session WHERE user_id=?", Long.class, p01.id()));
+        var minimumBody = Map.of("salaryId", salaryId, "principalKrw", 200_000L);
+        var minimum = data(send(p01, "/runs", "minimum-create", minimumBody, 201));
+        assertEquals(200_000L, ((Number) minimum.get("principalKrw")).longValue());
+        assertEquals(minimum, data(send(p01, "/runs", "minimum-create", minimumBody, 200)));
+        UUID minimumId = UUID.fromString((String) minimum.get("runId"));
+        var oldLease = analysisRuns.start(p01.id(), minimumId, "minimum-start", new RunInput(0, 1L)).lease();
+        assertNotNull(oldLease);
+        // 이전 버전이 허용했던 소액 임시 세션을 격리 DB에서만 재현한다.
+        jdbc.update("UPDATE analysis_session SET principal_amount=500 WHERE id=?", minimumId);
+        em.clear();
+        var outdated = data(read(p01, "/runs/" + minimumId, 200));
+        assertEquals("NEEDS_REANALYSIS", outdated.get("state"));
+        assertEquals("BELOW_MIN_PRINCIPAL", ((Map<?,?>)((List<?>)outdated.get("issues")).getFirst()).get("code"));
+        assertEquals("STALE_VERSION", error(send(p01, "/runs/" + minimumId + "/start", "minimum-start",
+                Map.of("planVersion", 0, "revision", 1), 409)));
+        assertNull(analysisRuns.checkpoint(oldLease, null, null));
+        assertEquals("BELOW_MIN_PRINCIPAL", error(send(p01, "/runs", "legacy-small",
+                Map.of("salaryId", salaryId, "principalKrw", 500L), 400)));
+        var restarted = data(send(p01, "/runs", "minimum-reanalysis", minimumBody, 200));
+        assertEquals(minimumId.toString(), restarted.get("runId"));
+        assertEquals(2L, ((Number) restarted.get("revision")).longValue());
+        assertEquals(200_000L, ((Number) restarted.get("principalKrw")).longValue());
+        assertNull(analysisRuns.checkpoint(oldLease, null, null));
+        analysisRuns.cancel(p01.id(), minimumId);
+        em.clear();
         long excess = 3_100_001L;
         assertEquals("EXCEEDS_AVAILABLE", error(send(p01, "/runs", "over", Map.of(
                 "salaryId", salaryId, "principalKrw", excess), 422)));

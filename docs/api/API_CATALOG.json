@@ -232,8 +232,8 @@
       "requestFields": "salaryId:string, principalKrw:integer",
       "response": "201 Session (신규), 200 Session (재사용)",
       "responseModel": "Session",
-      "errors": "EXCEEDS_AVAILABLE, DUPLICATE_PLAN",
-      "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 API-13 동일 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
+      "errors": "BELOW_MIN_PRINCIPAL, EXCEEDS_AVAILABLE, DUPLICATE_PLAN",
+      "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 신규·기존 급여 공통 최소 200,000원부터 API-13 동일 selectableMaxKrw 이하 원금 검증. 양수 하한 미달 400 BELOW_MIN_PRINCIPAL, 상한 초과 422 EXCEEDS_AVAILABLE. 20만원 미만 구 임시 세션은 NEEDS_REANALYSIS, 새 키와 유효 원금으로 API-14 재요청; 기존 확정 계획·실행 이력은 유지. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
       "priority": "P0",
       "review": null,
       "contractStatus": "EXISTING_ENDPOINT_TARGET_DELTA_PENDING",
@@ -5333,8 +5333,9 @@
           },
           "principalKrw": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
+            "minimum": 200000,
+            "maximum": 9007199254740991,
+            "description": "신규·기존 급여 공통 최소 배분 원금 200,000원; API-13 선택 상한 이하"
           }
         },
         "required": [

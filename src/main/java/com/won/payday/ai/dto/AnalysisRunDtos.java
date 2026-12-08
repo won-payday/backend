@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.math.BigDecimal;
@@ -27,6 +28,8 @@ public final class AnalysisRunDtos {
     private AnalysisRunDtos() {}
 
     public record SessionInput(@NotBlank @Size(max = 128) String salaryId,
+                               // 양수 형식 검증과 별개로 서비스에서 하한 미달 전용 오류를 반환한다.
+                               @Schema(minimum = "200000", description = "신규·기존 급여 공통 최소 배분 원금 200,000원; 서버 선택 상한 이하")
                                @NotNull @Positive @Max(MAX_KRW) Long principalKrw) {}
 
     public record RunInput(@NotNull @PositiveOrZero Integer planVersion, @Positive @Max(Integer.MAX_VALUE) Long revision) {}

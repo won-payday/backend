@@ -31,7 +31,7 @@
 | candidateId / previewId | 현재 세션의 선택 후보 / 검증된 수정 미리보기 식별자 |
 | expiresAt | 유효 세션 만료시각. GET은 TTL을 늘리지 않음 |
 
-- API-14(POST /runs)는 고객·본인 SALARY 거래·가용 재원과 세 기관 연결을 검증하여 급여 한 건당 하나의 임시 세션을 생성한다(201), 같은 유효 요청은 재사용(200). 영구 allocation_plan을 생성하지 않는다. 원금 변경은 명시 재분석, 기존 후보 무효화. API-15(POST /runs/{runId}/start)/16/17의 시작·조회·답변은 같은 runId를 유지하고, 최신 revision/data_version을 검증한다.
+- API-14(POST /runs)는 고객·본인 SALARY 거래·가용 재원과 세 기관 연결을 검증하여 급여 한 건당 하나의 임시 세션을 생성한다(201), 같은 유효 요청은 재사용(200). 영구 allocation_plan을 생성하지 않는다. 신규·기존 급여 공통 최소 200,000원 및 API-13 선택 상한 검증(양수 하한 미달 400 `BELOW_MIN_PRINCIPAL`, 상한 초과 422 `EXCEEDS_AVAILABLE`). 하한 미달 구 임시 세션은 `NEEDS_REANALYSIS` 및 기존 작업 결과 반영 차단; 유효 원금과 새 키로 재진입한다. 20만원 이상 구 세션 및 확정 계획·실행 이력은 기존 정책 유지. 원금 변경은 명시 재분석, 기존 후보 무효화. API-15(POST /runs/{runId}/start)/16/17의 시작·조회·답변은 같은 runId를 유지하고, 최신 revision/data_version을 검증한다.
 - 같은 자료 버전의 세 후보가 모두 VALID이면 푸딩→위비→두지 OPENING 3개 공개 후 선택 가능. 고객이 요청한 현재 안·상대 조합에 한해 CHALLENGE→REPLY, 같은 조합 재사용. 기본 7회, 최대 19회(질문·계산·재시도 제외). OPENING 최대 90자, CHALLENGE/REPLY 최대 120자(공백·문장부호·줄바꿈 포함), 줄 수 제한 없음.
 - 질문은 현재 질문 한 개만 공개한다. OPTION은 optionId만, DIRECT_AMOUNT는 amountKrw만, SKIP은 둘 다 생략한다(null 대체 불가). API-17은 최신 revision/factPackVersion·질문 ID를 확인한다. FACT/GLOBAL 변경은 같은 세션 data_version 증가 및 후보·회의 무효화; LOCAL은 해당 성향 입력만 변경.
 - API-19(PUT /runs/{runId}/selection) 선택은 세션만 갱신하고 Session을 반환한다. Select 본문에는 runId를 중복 전송하지 않는다. API-20(POST /runs/{runId}/revisions)은 같은 세션을 사용한다. API-20은 202 RUNNING/impact=null → API-16 폴링으로 비교를 확인하는 제안(프론트 합의 전). 검증된 수정 미리보기는 impact.previewId, 차단이면 executable=false/previewId=null. 최초 선택 원안·미리보기는 세션 안에서만 보존한다.

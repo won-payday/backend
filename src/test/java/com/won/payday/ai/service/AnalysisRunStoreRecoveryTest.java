@@ -36,7 +36,7 @@ class AnalysisRunStoreRecoveryTest {
             Duration.ofMinutes(30),Duration.ofHours(2),Duration.ofMinutes(3));
 
     private AnalysisSession session(int rejects, boolean liveWork) {
-        var entity=AnalysisSession.create(1,1,1000,SOURCE,NOW.plusMinutes(20),NOW.plusHours(1));
+        var entity=AnalysisSession.create(1,1,200_000,SOURCE,NOW.plusMinutes(20),NOW.plusHours(1));
         entity.setWorkToken(UUID.randomUUID());
         entity.setWorkExpiresAt(liveWork?NOW.plusMinutes(1):NOW);
         var draft=new AnalysisWorkflow.Draft("sync",1,SOURCE,List.of(Map.of("candidate",Map.of("agent_type","pudding","plan_id","saved"))),
@@ -93,6 +93,30 @@ class AnalysisRunStoreRecoveryTest {
         assertFalse(store.stop(lease,new com.won.payday.ai.dto.AnalysisRunDtos.Issue("LATE","late",false),
                 AnalysisSessionStatus.BLOCKED));
         assertEquals(before,entity.getSessionData());
+    }
+
+    @Test
+    @DisplayName("하한 미달 구 세션은 기존 접수 키와 작업권으로 재개하거나 저장할 수 없다")
+    void belowMinimumSessionFencesRetryAndWorker() {
+        var entity = session(2,true);
+        entity.setPrincipalAmount(199_999L);
+        org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+        var lease = new AnalysisRunStore.Lease(1,entity.getId(),1,0,entity.getWorkToken());
+        String before = entity.getSessionData();
+        var response = store.get(1,entity.getId());
+        assertEquals("NEEDS_REANALYSIS",response.state());
+        assertEquals(ErrorCode.BELOW_MIN_PRINCIPAL.getCode(),response.issues().getFirst().code());
+        assertFalse(response.issues().getFirst().retryable());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                () -> store.start(1,entity.getId(),"original",new RunInput(0,1L))).getErrorCode());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                () -> store.start(1,entity.getId(),"new-retry",new RunInput(0,1L))).getErrorCode());
+        assertNull(store.work(lease));
+        assertNull(store.checkpoint(lease,null,null));
+        assertFalse(store.stop(lease,new com.won.payday.ai.dto.AnalysisRunDtos.Issue("LATE","late",false),
+                AnalysisSessionStatus.BLOCKED));
+        assertEquals(before,entity.getSessionData());
+        verify(sessions,never()).flush();
     }
 
     @Test

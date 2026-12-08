@@ -35,6 +35,7 @@ public class SalaryPrincipalService implements SalaryLookup {
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final String WOORI_BANK = "0010001";
     public static final String POLICY_VERSION = "salary-remaining-first-debit-v1";
+    public static final long MIN_PRINCIPAL_KRW = 200_000L;
 
     private final BankTransactionRepository transactions;
     private final BankAccountRepository accounts;
@@ -75,6 +76,7 @@ public class SalaryPrincipalService implements SalaryLookup {
     @Transactional(propagation = Propagation.MANDATORY)
     public Principal requirePrincipal(long owner, String salaryId, long selectedKrw) {
         if (!positiveKrw(selectedKrw)) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        if (!hasMinimumPrincipal(selectedKrw)) throw new BusinessException(ErrorCode.BELOW_MIN_PRINCIPAL);
         var available = inspect(owner, salaryId);
         var salary = available.response();
         if (salary.eligibility() == Eligibility.ALREADY_PLANNED)
@@ -135,6 +137,11 @@ public class SalaryPrincipalService implements SalaryLookup {
                 && txn.getTransDate() != null && positiveKrw(txn.getAmount())
                 && (txn.getTransAt() == null || txn.getTransDate().equals(
                         txn.getTransAt().atZoneSameInstant(KST).toLocalDate()));
+    }
+
+    /** 실제 분석 원금의 하한. 급여 추천 카드의 여유자금 기준과 별개다. */
+    public static boolean hasMinimumPrincipal(Long value) {
+        return money(value) && value >= MIN_PRINCIPAL_KRW;
     }
 
     static boolean positiveKrw(Long value) {
