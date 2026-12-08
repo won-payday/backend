@@ -1337,8 +1337,26 @@ class AnalysisWorkflowTest {
                     new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,700L-value,null)));
             var work = new AnalysisRunStore.RevisionWork(original.work(),3,original.candidateId(),input,
                     original.originalChecked(),lines);
-            var result = workflow.revise(fixture.input(),work,() -> false,
-                    ignored -> { throw new AssertionError("외부 모델 호출 금지"); });
+            var result = workflow.revise(fixture.input(),work,() -> value==600L,compare -> {
+                assertEquals("common.compare",compare.key());
+                var edited=V5RequestAssembler.object(compare.payload().get("edited"));
+                var editedLiving=AnalysisCandidateVerifier.rows(edited.get("items")).stream()
+                        .filter(item -> living.equals(item.get("item_ref"))).findFirst().orElseThrow();
+                assertEquals(600L,AnalysisCandidateVerifier.amount(editedLiving.get("new_allocation_krw")));
+                assertTrue(AnalysisCandidateVerifier.strings(editedLiving.get("conditions")).stream()
+                        .anyMatch(condition -> condition.contains("실제 지출액이나 새로 산정한 생활비 필요액이 아닙니다")));
+                var refs=AnalysisCandidateVerifier.strings(editedLiving.get("calculation_refs"));
+                var calculation=AnalysisCandidateVerifier.rows(compare.payload().get("calculation_results")).stream()
+                        .filter(c -> refs.contains(c.get("calculation_id"))).findFirst().orElseThrow();
+                assertEquals("VERIFIED",calculation.get("status"));
+                assertEquals(600L,AnalysisCandidateVerifier.amount(calculation.get("amount_krw")));
+                assertNull(calculation.get("forecast"));
+                assertNull(editedLiving.get("execution_total_krw"));
+                return new WireResult("mock","common","compare",row(
+                        "changes",AnalysisCandidateVerifier.rows(compare.payload().get("changes")).stream()
+                                .map(c -> row("item_ref",c.get("item_ref"),"explanation","배정액 변경","evidence_ids",List.of("e1"))).toList(),
+                        "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of("e1")));
+            });
             assertTrue(result.impact().executable());
             assertNotNull(result.impact().previewId());
             assertEquals(lines,result.impact().original());
