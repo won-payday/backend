@@ -66,6 +66,10 @@ public class PendingPayrollSource {
         return List.copyOf(manifest.deposits());
     }
 
+    public List<Pending> forDay(LocalDate date) {
+        return deposits.stream().filter(p -> p.date().equals(date)).toList();
+    }
+
     public Pending resolve(LocalDate date,String ref) {
         if(date==null||ref!=null&&ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
         var found=deposits.stream().filter(p->date.equals(p.date())

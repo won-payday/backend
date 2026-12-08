@@ -29,7 +29,7 @@ public final class PushScheduler {
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        if (service.enabled()) worker.scheduleWithFixedDelay(this::tick,2,2,TimeUnit.SECONDS);
+        if (service.deliveryEnabled()) worker.scheduleWithFixedDelay(this::tick,2,2,TimeUnit.SECONDS);
     }
 
     void tick() {

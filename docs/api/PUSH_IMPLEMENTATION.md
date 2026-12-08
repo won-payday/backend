@@ -1,5 +1,16 @@
 # #140 PWA 급여 입금 알림 전달 — 검토 후보
 
+## 12/09 · #205 운영 콘솔 및 웹 내부 알림 계약 (검토 후보)
+
+- API-34 GET /push/config: 기존 enabled와 vapidPublicKey는 **OS Web Push** 상태 그대로. 새 boolean inAppEnabled가 true이면 키가 없어도 heartbeat를 시작한다. 앱 heartbeat 준비/기기 식별은 OS PushManager·Notification 권한·서비스 워커 등록과 분리(PC 동일 출처 휴대폰 프레임 포함, 일반/심사위원 REAL에서만). 실제 학생 /demo는 기존 실제 금융 API 차단 유지, 익명 방송은 BE #206 별도 계약.
+- API-37 기존 5초 heartbeat/sequence/ACK 및 15초 active 기준 재사용. 알림 동의 OFF 고객도 접속 신호는 저장하며 notificationsEnabled=false/빈 알림. 기기 권한은 OS Push에만 필요. 급여 입금 및 신규 급여 배너는 수신 동의와 독립. 알림을 표시한 뒤에만 ACK. 공급자 수락은 실제 OS 표시 성공과 구분.
+- 팀 운영자 전용 API는 공개 고객 Swagger와 분리. [ADMIN_CONSOLE_IMPLEMENTATION.md](ADMIN_CONSOLE_IMPLEMENTATION.md), [admin-openapi.yaml](admin-openapi.yaml). 별도 승인 HTTPS/운영자 자격, 프론트 메모리에서만 수동 입력·관리, 고객 JWT/쿠키·학생/QR 경로와 혼용 금지. 관리 API의 실제 UI 연동 및 Gateway 검증 전 공개 운영 경로 금지.
+- GET /api/v1/internal/admin/users?size=30&cursor=user_N: 모든 등록 고객의 페이지별 최소 표시 필드, 계정 승인 역할/페르소나, 마지막 접속 관측/동의/기기 등록/설정 증빙. CHECK_REQUIRED는 지급 가능 확정이 아니며 POST /payroll/preview에서 서버 전체 검산. PAID_RECORDED는 급여 원장/이벤트 기록이 확인된 상태. 폴링으로 notificationStatus 갱신. 조회 실패/미확인은 0 또는 미접속으로 단정하지 않음.
+- POST /api/v1/internal/admin/payroll/preview: scope=ALL, userIds=[] 또는 SELECTED, userIds=[user_N,...]. 반환 candidates·eligibleCount·ticket(없으면 null). ALL은 전체 승인 대상이며 페이지 범위 아님. 확인창은 READY 대상/금액 및 제외 사유를 그대로 표시, 실제 confirm에는 ticket만 전송. POST /payroll/confirm 결과는 고객별 PAID/ALREADY_PAID/BLOCKED/UNKNOWN 및 notificationStatus; 응답 유실 시 상태 조회/미리보기 후 운영자 재확인, 같은 승인 ticket 유효기간에만 안전 재시도. 금액·날짜·계좌를 프론트에서 보내거나 계산하지 않는다.
+- 운영자 UI는 승인된 합성 고객만 실제 지급 가능. 현행 날짜별 고정 P02(12/07~10) 및 P03(12/07) 입금 전 자료만 존재. #194의 SG 계정 및 상시 가입 pack의 별도 승인 입금 전 원천은 미구현이므로 지급 불가. 학생 Mock 전원 방송/초기화는 #206/#67 이후.
+
+아래 과거 설명의 단일 OFF 조건보다 위 최신 #205 분리 계약을 우선한다. APP_PUSH_IN_APP_ENABLED 기본 true, 선택 APP_PUSH_IN_APP_NOT_BEFORE(ISO OffsetDateTime). 미지정은 기존 유효 APP_PUSH_NOT_BEFORE 또는 명시 기준 없는 신규성 검사(기기 생성 이후·최근 5분·현재 동의) 사용. 고정 기준 없는 앱 전용 모드에서 기기별 처리 증빙 없는 과거 PENDING은 자동 요약 변경하지 않는다. 유효 기준 또는 기기별 처리 증빙이 있는 건의 sweep은 앱만 ON이어도 수행. APP_PUSH_ENABLED 및 키·기준시각은 OS 발송에만 필요. 잘못된 앱 전용 기준 입력은 앱 알림만 OFF. 실환경 FE·PWA·부하 검증 별도.
+
 기준: [frontend#82](https://github.com/won-payday/frontend/pull/82), 해당 head e6d10f9의 src/api/push.ts와 PushNotifications.tsx, pushDevice.ts, sw.js. 기존 #54/#130/#132 급여 식별·원장 생성·배너 계약과 분리. 12/08 촬영 이후 별도 검증 대상. 실제 통합 검증과 팀 스키마/외부 통신 승인 전 Draft 유지.
 
 ## API (제안 번호)

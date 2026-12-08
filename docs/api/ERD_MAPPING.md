@@ -82,3 +82,7 @@ API-32의 의견 상태/발언/후보는 기존 analysis_session의 현재 자�
 ## #196 API-44 (검토 후보)
 
 기존 users의 고객 ID 및 현재 비밀번호 해시 확인만 수행하며 신규 고객/금융 쓰기 없음. 초대 자격의 HMAC 지문, 소비/철회 상태, 행사별 시도량은 금융 ERD와 분리된 승인된 영속 장부에 저장. [인증 운영 계약](DEMO_INVITE_IMPLEMENTATION.md). 물리 DB 변경 없음.
+
+### #205 운영자 콘솔 (검토 후보)
+
+물리 스키마/Entity 변경 없음. 사용자·접속·설정 현황은 users, payday_setting, finance_access_request, push_device, push_client 조회. 지급은 기존 #132 금융 원장/조회 증빙/급여 이벤트/알림 트랜잭션을 재사용. 승인 배정·서명 미리보기는 별도 런타임 설정 및 HMAC, 원장/이벤트 고유 참조로 멱등. push_delivery와 payday_notification을 읽어 앱 ACK·OS 공급자 수락·미확인 구분. 관리자 동작의 개별 요청 배치 기록은 운영 로그와 기존 급여 증빙을 사용하며 별도 영구 배치 감사 테이블은 미구현.

@@ -209,3 +209,7 @@ API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `
 | API-44 | POST `/api/v1/auth/demo-invite/exchange` | 승인된 사전 준비 계정의 QR·PC 코드 1회 교환, 기존 Cookie 로그인 응답 |
 
 [상세 계약 및 운영 명령](DEMO_INVITE_IMPLEMENTATION.md). 기존 금융 ERD/DB 스키마 및 로그인·가입 API 유지. 기본 OFF, 실제 FE/DEV 및 운영 승인 별도.
+
+### #205 관리자 운영 계약 (공개 고객 API와 별도)
+
+[ADMIN_CONSOLE_IMPLEMENTATION.md](ADMIN_CONSOLE_IMPLEMENTATION.md) 및 [admin-openapi.yaml](admin-openapi.yaml). 별도 운영자 인증, 사용자 페이지 조회, 미리보기·확인 지급 경로. 운영 활성화 전 OFF. 공개 API-34에 inAppEnabled 추가, API-37의 웹 내부 동작과 외부 키 설정 분리. 기존 고객 공개 API 번호/개수 유지.

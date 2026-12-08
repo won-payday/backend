@@ -1,0 +1,54 @@
+# #205 발표 운영자 콘솔 · 내부 API 구현 후보
+
+## 사용 범위와 남은 선행 작업
+
+팀이 사용하는 PC 운영 콘솔(FE #212)에서 전체 DB 사용자와 최근 접속 상태를 조회하고 승인된 합성 고객만 개별/선택/전체 모의 급여를 입금한다. 실제 송금, 전체 DB 초기화, 학생 익명 방송은 범위 밖(#67/#206). 신규 DB 테이블/컬럼·의존성 없음.
+
+현행 #132 승인 manifest에는 고정 계정 P02의 2026-12-07~10, P03의 12-07 입금 전 원천만 있다. 실제 KST 업무일과 정확한 원천, owner/login/페르소나 배정, 활성 계정, 현재 동의/조회, 최초 설정 완료, 검증된 급여일/회사/잔액/거래 참조, 지급 전 회차 및 선택 상한을 기존 엔진으로 대조한다. 표준 archive나 이미 입금된 rolling pack을 강제로 입금 전으로 바꾸지 않는다. #194의 SG 계정 및 일반 상시 가입 고객의 별도 승인 입금 전 원천과 독립 검산/원천 매핑은 미구현. 해당 계정은 NO_APPROVED_SOURCE 또는 NOT_APPROVED로 표시하며 현재 구현을 전 심사위원 지급 가능으로 간주하지 않는다. 12/09~10에는 승인된 P02 고정 계정 원천만 후보이며 실제 DEV 데이터·최초 설정 상태는 미확인.
+
+## 관리자 인증 · 승인 전 OFF
+
+- 일반 고객 JWT/쿠키, 기관 토큰, QR/PC 코드와 다른 256비트 운영자 Bearer. 운영 PC에서 수동 입력해 메모리에서만 사용, 새로고침/종료 때 제거. 브라우저 저장소/URL/FE 번들/로그/분석 도구/공유 자료에 저장하지 않음. 현재 팀 공용 행사 자격으로 개인별 관리자 인증/감사 주체 구분은 지원하지 않는다.
+- 서버에서 행사 시간/명시 승인/키 형식·중복/정확한 승인 HTTPS Origin/HTTPS 요청/명시 헤더 및 Fetch Metadata/별도 역할을 검사. GET은 Origin 생략 가능, POST는 정확한 Origin 필수. 고객 JWT 또는 쿠키만으로는 접근 불가. Admin role은 네 경로에만 허용, 일반 고객·기관 경로는 접근 불가. 모든 응답 no-store.
+- WAS는 request.isSecure()가 true인 경우만 허용. 실제 TLS 종료 Gateway에서 신뢰할 수 있는 HTTPS 표시/forwarded header 처리 및 직접 WAS 우회 차단을 루비님과 반드시 검증한다. 임의 X-Forwarded-Proto 값을 신뢰하도록 변경하지 않는다. Gateway의 관리자 경로 접근/IP·전체 시도 제한/본문 크기/타임아웃/헤더 중복/로그 필터와 2 WAS 설정 일치 승인 전 OFF. 현재 인증 성공 요청의 단일 WAS 고정 1분창 GET 120/나머지 20회 상한은 추가 보호이며 무인증·전역 제한을 대신하지 않는다.
+- 운영자 자격과 서명키는 각각 별도 CSPRNG 32바이트의 unpadded base64url. 기존 JWT, 기관 키, 초대 키와 중복 금지. 행사 종료 또는 자격 유출 시 OFF/키 교체/확인권 폐기. 실제 DB archive 복원 전에도 OFF 및 행사 키 회전; 이전 확인권 재사용 금지.
+
+| 환경변수 | 의미 |
+| --- | --- |
+| APP_ADMIN_ENABLED | 기본 false |
+| APP_ADMIN_ACCESS_CONTROLS_APPROVED | 기본 false; 실제 승인된 운영 환경 |
+| APP_ADMIN_TOKEN | 운영자 256비트 비공개 자격 |
+| APP_ADMIN_TICKET_KEY | 독립 256비트 미리보기 서명 키 |
+| APP_ADMIN_ORIGIN | 실제 승인 HTTPS origin, 경로/끝 슬래시 없음 |
+| APP_ADMIN_STARTS_AT / ENDS_AT | ISO Instant, 최대 24시간 |
+| APP_ADMIN_TARGETS | 내부 owner:loginId:role:persona 쉼표 구분, 최대 50개; 역할 JUDGE/PRESENTER/RESERVE/MEMBER, P01~P05. 실제 승인된 합성 계정 배정표만 사용 |
+| APP_PAYDAY_DEMO_DEPOSIT_ENABLED | 기존 승인된 입금 전 자료에 대해 별도로 true 필요 |
+| APP_PUSH_IN_APP_ENABLED | 기본 true, 앱 내부 알림/접속 관측 비상 중단 |
+| APP_PUSH_IN_APP_NOT_BEFORE | 선택적 앱 전용 시작 기준, 없으면 기존 유효 OS cutoff 또는 신규성 창 |
+| APP_PUSH_ENABLED 및 기존 키 | OS Web Push에만 필요, 기본 false, 실제 기기 권한·운영 승인 후 활성화 |
+
+실제 키/배정값은 승인된 런타임 주입만 사용. 팀의 실제 운영 배정과 원천 승인, TLS, Gateway, DB 최신 42/666 구조 및 부하 검증이 끝나기 전 설정을 변경하지 않는다. 실제 DB 배정/활성화 미수행.
+
+## API
+
+공통 prefix /api/v1/internal/admin. 기존 공통 envelope {success,data,error}. Authorization: Bearer (운영자 자격), X-Payday-Admin: 1; 쓰기 POST에서 승인 Origin 필수. [별도 OpenAPI](admin-openapi.yaml)는 내부 검토·FE 연동용이며 공개 Swagger에 등록하지 않는다.
+
+| Method/path | 의미 |
+| --- | --- |
+| GET /session | 관리자 인증/행사 만료 epoch seconds |
+| GET /users?size=30&cursor=user_N | 등록 고객 전체 keyset 페이지(1~50), 총수 및 관측 접속수, 다음 cursor |
+| POST /payroll/preview | scope ALL/SELECTED, userIds 배열. ALL은 빈 배열·전체 승인 배정; SELECTED는 1~50 고유 user_N. 고객별 사유/금액, READY만 서명 확인권 |
+| POST /payroll/confirm | ticket만 허용. 서버가 동일 대상·업무일·승인 배정·원천·금액·만료를 재검증하고 고객별 결과 반환 |
+
+GET 사용자 조회는 최소 필드. 승인되지 않은 고객의 이름/로그인/이메일/계좌/거래 상세/해시/키/endpoint를 노출하지 않고 user_N 가명만 표시. 승인 배정은 활성 hash/owner/login 일치 때만 역할·페르소나·승인 loginId 표시. 계정 활성 여부와 최초 설정 완료 증빙은 별개. setupEvidence=NOT_RECORDED/RECORDED_COMPLETE/RECORDED_INCOMPLETE/UNKNOWN: 최신 완료 증빙일 뿐 현재 금융 검산을 대신하지 않는다. CHECK_REQUIRED는 당일 승인 원천 후보이지 지급 가능 확정 아님, PAID_RECORDED는 당일 급여 원장/매칭 증빙 존재. 정확한 READY는 미리보기에서 확인. 앱 heartbeat 기준 presence=ONLINE(활성 탭·15초 이내)/RECENT(60초 이내)/OFFLINE(기록 있음·60초 초과)/UNKNOWN(관측 없음 또는 기능 OFF). 5초 갱신은 FE에서 수행하고 접속수는 고객별 중복 제거; 앱 비활성/강제 종료/네트워크 단절/로그아웃 지연으로 실제 사람 수나 즉시 상태 보장 아님. devicePushRegistered는 저장된 유효기간 내 구독 기록이지 실제 OS 표시 권한 확인이 아님. 목록과 카운트는 짧은 조회의 관측치이며 하나의 불변 스냅샷으로 간주하지 않는다.
+
+미리보기는 기존 입금 엔진과 동일한 사전 조건·고객 잠금으로 확인하되 금융 쓰기 없음. HMAC 서명 확인권에 랜덤 operationId, KST 날짜, 준비된 owner/login/role/persona/원천 참조/금액, 만료(최대 120초)가 포함된다. 확인권은 기밀 암호화가 아닌 변조 방지, 메모리만 사용. 프론트가 금액·계좌·날짜를 지정하지 않는다. 확인 시 선택 범위/원천 재검산; 동시 요청은 기존 고객 잠금·원장/급여 이벤트 고유 참조로 중복 지급 방지. 고객별 독립 트랜잭션으로 성공/실패 분리; 한 고객 실패로 이미 커밋된 타 고객을 취소하지 않는다. 결과 PAID, ALREADY_PAID, BLOCKED, UNKNOWN. 동일 확인권 재시도는 지급 영수증의 동일 참조를 재검증하며 전체 응답 바이트 동일성은 보장하지 않는다. 만료/상태 변경 시 다시 조회하고 재미리보기. UNKNOWN은 커밋 결과가 불명일 수 있으므로 자동 재전송/임의 재입금 금지. 저장된 기존 원장/이벤트 증빙과 운영 로그(operationId, 가명 user, 결과/사유)로 확인. 영속 별도 배치 요청/감사 테이블·개별 운영자 ID는 이번 범위에 없음.
+
+급여 수신 동의는 입금 가능 여부와 독립. 미동의 고객도 정상 모의 입금은 수행, 알림 이벤트는 기존 PayrollEventService 정책을 따른다. notificationStatus=NOT_OPTED_IN/NOT_CREATED/PENDING/APP_ACKNOWLEDGED/OS_PROVIDER_ACCEPTED/FAILED_OR_UNKNOWN/SUPPRESSED/EXPIRED_UNCONFIRMED/UNKNOWN/NOT_APPLICABLE. 앱 ACK는 FE 화면 표시 후 ACK 기준, OS 공급자 수락은 실제 OS 표시 보장 아님. 지급 결과/사용자 조회에서 각 상태를 구분. 일반 공지 및 학생 Mock 신호는 #206 별도.
+
+## 검증
+
+- 단위: 관리자 자격·다른 자격 분리, HTTPS/Origin/헤더, 승인/기간/중복 설정, 서명 변조 및 로컬 요청 상한.
+- 기존 pre-credit PostgreSQL HTTP 회귀에 관리자 인증/페이지/권한/미준비 차단/미리보기 불변·금액 대조/변조 거절/확인 지급 및 재시도 추가. 기존 기관 경로/실패 롤백/독립 검산/다른 고객 불변 유지.
+- JPA PostgreSQL 알림 테스트: OS 키 없어도 앱 heartbeat·수신·ACK, 미동의 고객 접속 관측만, OS claim 없음. 기존 9건에 1건 추가 및 CI skip 방지 카운트 갱신.
+- 실제 로컬 Gradle/CI, 두 WAS 동시 관리자 확인·실환경 HTTPS/부하, 관리 FE/심사위원 모드 알림 및 OS 실기기, 실제 #194 입금 전 원천 검산 및 DEV 실행은 별도 검증. 실제 데이터/환경 설정 변경 없음.
