@@ -119,6 +119,32 @@ class AnalysisCandidateExplanationTest {
     }
 
     @Test
+    void opportunityCostNamesOnlyActualDirectPurposesAndScoreRemainsHypothetical() {
+        var investment=line("INVESTMENT",400000L,"NOW","ESTIMATED",
+                List.of(row("metric","POST_DEPOSIT_SCORE","score",3.125)));
+        var catalog=AnalysisCandidateExplanation.catalog(card(List.of(
+                line("REQUIRED_DEBT",300000L,"KEEP","CONFIRMED",List.of()),
+                line("SAVING",200000L,"KEEP","CONFIRMED",List.of()),investment)));
+        var tradeoff=facts(catalog,"drawbacks").stream().map(AnalysisCandidateExplanationTest::phrase)
+                .filter(x->x.contains("추가 여유금으로 남기지 않는 계획")).findFirst().orElseThrow();
+        assertTrue(tradeoff.contains("직접 증권계좌 입금"));
+        assertFalse(tradeoff.contains("상환"));
+        assertFalse(tradeoff.contains("적금 납입"));
+        var score=facts(catalog,"premises").stream().map(AnalysisCandidateExplanationTest::phrase)
+                .filter(x->x.contains("예상 구성")).findFirst().orElseThrow();
+        assertTrue(score.contains("가정"));
+        assertTrue(score.contains("아직 입금·매수 완료 아님"));
+        var multiple=AnalysisCandidateExplanation.catalog(card(List.of(
+                line("EXTRA_DEBT",10000L,"NOW","ESTIMATED",List.of()),
+                line("SAVING",20000L,"NOW","ESTIMATED",List.of()),investment)));
+        var combined=facts(multiple,"drawbacks").stream().map(AnalysisCandidateExplanationTest::phrase)
+                .filter(x->x.contains("추가 여유금으로 남기지 않는 계획")).findFirst().orElseThrow();
+        assertTrue(combined.contains("직접 추가 대출 상환"));
+        assertTrue(combined.contains("직접 적금 납입"));
+        assertTrue(combined.contains("직접 증권계좌 입금"));
+    }
+
+    @Test
     void rejectsInjectedTextWrongAmountWrongRoleScopeAndWrongKind() {
         var card=card(List.of(line("EXTRA_CASH",250000L,"KEEP","CONFIRMED",List.of()),
                 line("LIVING",1000L,"KEEP","CONFIRMED",List.of())));

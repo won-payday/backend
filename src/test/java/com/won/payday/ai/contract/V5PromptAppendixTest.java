@@ -54,6 +54,9 @@ class V5PromptAppendixTest {
         assertTrue(appendix.contains("{\"fact_ids\":[\"f1\"],\"text\":\"...\"}"));
         assertTrue(appendix.contains("적금 이자와 증권계좌 예수금 입금은 별개"));
         assertTrue(appendix.contains("세전/세후, 추정·조건부 여부"));
+        assertTrue(appendix.contains("실행일 0은 오늘 실행할 수 있다는 계획상 시점"));
+        assertTrue(appendix.contains("실제 구성 변경 완료가 아니다"));
+        assertTrue(appendix.contains("이 부록이 우선한다"));
         var claim=Map.of("fact_ids",List.of("f1"),"text","검산 근거를 설명해.");
         var valid=new HashMap<String,Object>();
         valid.put("plan_ref","synthetic-plan");

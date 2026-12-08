@@ -54,8 +54,13 @@ final class AnalysisCandidateExplanation {
             add(facts,PREMISES,"기관 예정 자동처리와 직접 실행의 구분");
         if(positive.stream().anyMatch(l->"ESTIMATED".equals(l.get("certainty"))))
             add(facts,PREMISES,"예상 금액과 조건의 실제 적용·실행 전 재확인");
-        if(extraDebt>0 || saving>0 || investment>0)
-            add(facts,DRAWBACKS,"직접 상환·납입·입금 몫의 즉시 사용 가능한 여유금 미배정");
+        // 실제 선택한 직접 배정만 설명한다. 없는 상환/납입을 열거하면 모델이 별개 거래로 오해할 수 있다.
+        var directPurposes=new ArrayList<String>();
+        if(extraDebt>0) directPurposes.add("직접 추가 대출 상환");
+        if(saving>0) directPurposes.add("직접 적금 납입");
+        if(investment>0) directPurposes.add("직접 증권계좌 입금");
+        if(!directPurposes.isEmpty())
+            add(facts,DRAWBACKS,String.join("·",directPurposes)+"에 배정한 몫은 추가 여유금으로 남기지 않는 계획");
         if(investment>0 || investmentKeep>0) add(facts,PREMISES,"증권계좌 입금·정기이체와 실제 매수·투자 수익의 구분");
         if(conditional) add(facts,DRAWBACKS,"조건부 소비 절감 미달 시 여유금 부족 가능성");
 
@@ -64,7 +69,7 @@ final class AnalysisCandidateExplanation {
         for(var line:positive) for(var effect:rows(line.get("effects"))) {
             String metric=(String)effect.get("metric");
             if("POST_DEPOSIT_SCORE".equals(metric)) {
-                add(facts,PREMISES,"분류 자산과 예수금 입금만 반영한 예상 구성(다른 거래·매수 미반영)");
+                add(facts,PREMISES,"분류 자산 기준으로 예수금 입금을 가정한 예상 구성(아직 입금·매수 완료 아님, 다른 거래 미반영)");
                 continue;
             }
             if(!(effect.get("amountKrw") instanceof Number n)) continue;
