@@ -216,3 +216,52 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 
 ### #206 DB 사전 준비 (미승인 후보)
 기존 42/666에서 43/670으로 단일 익명 행사 상태 테이블만 추가한다. `APP_PRESENTATION_ENABLED=false`여도 신규 Entity를 validate하는 WAS는 신규 테이블이 필요하다. 따라서 #205 선행 병합 후 #206 병합/자동 배포 전에 실제 대상·백업·격리 복구·보존·기존 정확한 42/666·권한 및 승인 SQL 경로를 확인한다. [격리 전용 SQL](../../changes/20261209_presentation_state_additive_review.sql)은 DEV에 직접 실행하지 않는다. 승인된 운영 DDL/동일 SHA 신규 archive 중 보존 가능한 한 경로를 선택한다. 공유 기존 고객/금융 데이터 삭제 금지. 새 빈 테이블 및 두 WAS 동일 행사 설정·권한 확인 후 애플리케이션 배포, 실제 Gateway 부하 및 FE 검증 후에만 활성화. 롤백 시 방송 OFF, 현재 DB와 구 WAS 호환 확인; 테이블 DROP/전체 복원 자동 실행 금지.
+
+### #206 운영 추가 SQL 후보 — DB 보존 우선 (실제 적용 미승인)
+
+**선택:** 기존 DEV의 사용 이력을 유지하며 신규 빈 테이블 하나만 추가한다. 초기 archive 복원, Seed 재적재, 기존 테이블 DROP, 전체 DB 초기화, 자동 DDL 및 인프라 파일 변경은 하지 않는다. #207 병합 후 develop `6125ebf` 42/666 기준. #209 구현 head `f14ee4b`의 CI는 100기기 통합·42→43 전환·백업/복원까지 PASS. 이 결과는 운영용 추가 SQL 후보와 실제 DEV의 승인·권한·접속 확인을 대체하지 않는다.
+
+| 순서 | 담당/필수 증거 |
+| --- | --- |
+| 1. 배포 보호 | 채원+루비: 기존 WAS 이미지 SHA/digest, 실제 DB명/OID/system_identifier, 앱/DDL 역할, PG17 primary, 현재 스키마 및 권한을 §3 inventory로 독립 확인. Jenkins 자동 배포와 모든 쓰기/스케줄러·외부 DDL 중지/활성 작업 확인. #70에 승인 여부를 비공개 기록. |
+| 2. 보존 | §4 전체 custom dump(owner/ACL 유지), SHA256/TOC, 별도 신규 격리 DB 복원, 원본/복원 fingerprint 일치. 기존 사용 이력을 초기 Seed verify로 검사하지 않는다. |
+| 3. 기준선 검증 | 기존 42/666 모델 SHA(실제 배포 SHA 또는 6125ebf와 정합 확인)에서 승인된 TEMP DDL 권한으로 dev_seed_v21.py --mode dev --action check. 숫자만 일치하는 DB를 승인하지 않는다. 이미 43/670·다른 구조이면 SQL 실행 금지, 실제 모델/권한 대조로 분기. |
+| 4. 격리 적용 | [운영 추가 SQL 후보](../../changes/20261209_presentation_state_dev_candidate.sql)를 복원본에 그 대상의 독립 식별값·승인값으로 적용. 기존 데이터/권한·시퀀스 지문 차이가 없고 새 테이블만 생겼는지 확인. 새 모델 check와 제한 앱 역할의 SELECT/INSERT/UPDATE/DELETE 검증, 테스트 행은 롤백. 최신 CI의 운영 후보 검증도 확인. |
+| 5. 실제 적용 | 위 증거 및 팀 승인 후에만 같은 파일을 실제 DEV 대상에 수동 적용. 두 WAS/외부 쓰기 중지 유지. 적용 전후 지문 대조 및 새 모델 check, 앱 권한 확인. 성공 커밋 후 확인 불가면 재실행 금지. |
+| 6. 배포/재개 | 스키마 43/670·신규 0행·CHECK 및 앱 권한 증거 확보 후 사용자만 #209 머지. 같은 배포 SHA/digest의 WAS, 기본 OFF, health/validate, 기존 고객 로그인/조회 및 DB 정합성 확인 후 재개. FE/Gateway/100명 이상 실환경 부하·승인 후에만 방송 ON. |
+
+#### PowerShell: 승인된 별도 작업 터미널에서만
+
+§3/4/6과 동일한 접속·인증 규칙을 사용한다. 운영 식별값은 현재 연결에서 자동 채우지 말고 독립 확인값으로 입력한다. 예시는 실제 환경 값이 아니다. 모든 비밀 및 증거는 GitHub/메신저가 아닌 승인된 접근 제한 위치에 보관한다. 원격 연결이면 승인 TLS/CA와 GSS 우회 방지 설정을 유지한다. 아래는 **승인 후 수동 적용 절차**이며 아직 실행하지 않았다.
+
+```powershell
+# 먼저 최신 #209 작업 브랜치의 파일 및 SHA 확인. 이 터미널은 독립 승인된 작업 대상만 사용.
+$env:PGHOST = '<approved-host>'
+$env:PGPORT = '<approved-port>'
+$env:PGDATABASE = '<approved-db>'
+$env:PGUSER = '<approved-ddl-role>'
+$DbOid = '<independently-confirmed-db-oid>'
+$SystemId = '<independently-confirmed-system-id>'
+$AppRole = '<approved-runtime-role>'
+$PrivateDir = '<existing-access-restricted-directory>'
+# PGPASSFILE 또는 승인된 인증 준비, PGSERVICE/PGSERVICEFILE/PGHOSTADDR 미설정 확인.
+# §3 읽기 전용 inventory 및 §4 백업·격리 복원·쓰기 중단 증거를 먼저 확보.
+# 승인된 작업 터미널의 조사 전용 PGOPTIONS만 해제; 필요한 다른 옵션은 보존.
+Remove-Item Env:PGOPTIONS -ErrorAction SilentlyContinue
+psql -X -w -v ON_ERROR_STOP=1 -c "SELECT current_database(),current_user,current_setting('transaction_read_only'),pg_is_in_recovery();"
+if ($LASTEXITCODE -ne 0) { throw 'Target check failed' }
+# 실제 값 일치/read_only=off/recovery=false 및 팀 승인 수동 확인 후에만 다음 블록 실행.
+$ArgsForTarget = @('-v',"expected_db=$env:PGDATABASE",'-v',"expected_db_oid=$DbOid",'-v',"expected_system_identifier=$SystemId")
+psql -X -w -qAt -v ON_ERROR_STOP=1 @ArgsForTarget -f docs/erd/v2.1/dev-apply/history-fingerprint.sql -o "$PrivateDir/before-206.txt"
+if ($LASTEXITCODE -ne 0) { throw 'Before fingerprint failed' }
+# 실제 승인 후만, 승인 문자열은 해당 DB 식별값에 한정됨.
+$Approval = "ADD_PRESENTATION_STATE:${env:PGDATABASE}:${DbOid}:${SystemId}"
+psql -X -w -v ON_ERROR_STOP=1 @ArgsForTarget -v "expected_role=$env:PGUSER" -v "app_role=$AppRole" -v "approval=$Approval" -f docs/erd/changes/20261209_presentation_state_dev_candidate.sql
+if ($LASTEXITCODE -ne 0) { throw 'DDL failed or outcome uncertain: stop; inspect before retry' }
+psql -X -w -qAt -v ON_ERROR_STOP=1 @ArgsForTarget -f docs/erd/v2.1/dev-apply/history-fingerprint.sql -o "$PrivateDir/after-206.txt"
+if ($LASTEXITCODE -ne 0) { throw 'After fingerprint failed: stop deployment' }
+```
+
+지문 비교는 같은 #70 스크립트·같은 역할·같은 읽기 조건으로 수행한다. after에서 **public.presentation_state에 해당하는 relation 1, column 4, constraint 2(PK와 결합 CHECK), index 1(PK), rows 1(0행)** 기록만 제외한 나머지 JSON 행이 before와 순서까지 동일해야 한다. 모든 차이를 무시하거나 새 테이블 이외의 변경을 허용하지 않는다. #70에서 정한 별도 DB 권한/객체 비교, 새 #209 모델 check 및 실제 앱 역할 권한 검증도 필요하다. 새 테이블의 owner와 기본 ACL에 예상 외 권한이 있으면 자동으로 다른 역할을 변경하지 말고 담당자와 협의한다.
+
+**장애 대응:** DDL은 단일 트랜잭션이며 이름/OID/시스템 ID/역할/승인/기준선/권한 불일치 및 재실행을 거절한다. 커밋 여부 불명확 시 현재 스키마와 지문을 읽기 전용 확인하기 전 재시도하지 않는다. 방송 OFF 유지. 새 WAS 실패 시 보존된 이전 이미지의 추가 테이블 호환성·기존 기능을 격리 검증 후 승인 경로로 복귀한다. 새 테이블 DROP이나 기존 archive 복원을 자동으로 하지 않는다. DB 전체 복원은 실제 데이터 복구가 필요한 경우에만 별도 승인. 기존 계정 및 거래를 보존한다.
