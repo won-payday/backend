@@ -251,6 +251,61 @@ class V5ModelGatewayTest {
         assertEquals(valid.get("text"),V5RequestAssembler.object(schema.readObject(user.getAllValues().get(3)).get("input")).get("proposed_text"));
     }
 
+    @Test
+    void publicTextCanUseThirdGenerationAndRetainsAllFixedCorrectionHints() {
+        String key="wibee.challenge",id="opinion-v3-topic-1-challenge";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary","추가 여유금 250,000원 유지 계획")));
+        var bad=Map.<String,Object>of("text","25만 원을 이미 투자했어.","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var good=Map.<String,Object>of("text","25만 원을 여유금으로 남기는 건 어때?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var generated=new java.util.concurrent.atomic.AtomicInteger();
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW")) return reviewVerdict(user,user.contains("이미 투자")?"REJECT":"ALLOW");
+            return switch(generated.incrementAndGet()) {
+                case 1 -> new LlmResult("not-json",null,null,null,1);
+                case 2 -> new LlmResult(schema.writeJson(bad),null,null,null,1);
+                default -> new LlmResult(schema.writeJson(good),null,null,null,1);
+            };
+        });
+        assertEquals(good,gateway.invoke(key,"run",1L,payload,Set.of(id)).response());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(5)).generate(system.capture(),user.capture());
+        assertEquals(user.getAllValues().get(0),user.getAllValues().get(1));
+        assertEquals(user.getAllValues().get(0),user.getAllValues().get(3));
+        assertTrue(system.getAllValues().get(3).contains("JSON 문법"));
+        assertTrue(system.getAllValues().get(3).contains("배정 계획과 실제 거래 완료"));
+        assertFalse(system.getAllValues().get(3).contains("이미 투자"));
+    }
+
+    @Test
+    void transientReviewFailureRetriesOnlyReviewAndPreservesOriginalText() {
+        String key="wibee.challenge",id="opinion-v3-topic-1-challenge";
+        when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
+        var payload=V5ReservationProjection.row("referenced_speech",Map.of("speech_id","opening-1"),
+                "public_evidence",java.util.List.of(Map.of("evidence_id",id,"summary","추가 여유금 250,000원 유지 계획")));
+        var good=Map.<String,Object>of("text","25만 원을 여유금으로 남기는 건 어때?","responds_to","opening-1","evidence_ids",java.util.List.of(id));
+        var reviews=new java.util.concurrent.atomic.AtomicInteger();
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0),user=inv.getArgument(1);
+            if(!system.contains("SERVER PUBLIC TEXT REVIEW")) return new LlmResult(schema.writeJson(good),null,null,null,1);
+            if(reviews.incrementAndGet()==1) throw new com.won.payday.ai.client.LlmProviderException(503,false);
+            return reviewVerdict(user,"ALLOW");
+        });
+        assertEquals(good,gateway.invoke(key,"run",1L,payload,Set.of(id)).response());
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        var user=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(3)).generate(system.capture(),user.capture());
+        var first=schema.readObject(user.getAllValues().get(1));
+        var second=schema.readObject(user.getAllValues().get(2));
+        assertNotEquals(first.get("review_id"),second.get("review_id"));
+        assertEquals(first.get("input"),second.get("input"));
+        assertTrue(system.getAllValues().get(1).contains("SERVER PUBLIC TEXT REVIEW"));
+        assertEquals(system.getAllValues().get(1),system.getAllValues().get(2));
+    }
+
     private LlmResult reviewVerdict(String user,String decision) {
         return new LlmResult(schema.writeJson(Map.of("review_id",schema.readObject(user).get("review_id"),
                 "decision",decision,"reason_code","ALLOW".equals(decision)?"NONE":"EXECUTION")),null,null,null,1);

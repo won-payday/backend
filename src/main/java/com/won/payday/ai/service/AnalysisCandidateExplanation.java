@@ -73,32 +73,34 @@ final class AnalysisCandidateExplanation {
         // 각 효과를 독립 사실로 구성하며 효과의 합산/세후 순효과/수익 보장은 하지 않는다.
         for(var line:positive) for(var effect:rows(line.get("effects"))) {
             String metric=(String)effect.get("metric");
+            String sourceScope="KEEP".equals(line.get("timing"))?"SCHEDULED_KEEP":"DIRECT_PLANNED";
             if("POST_DEPOSIT_SCORE".equals(metric)) {
-                add(facts,PREMISES,"분류 자산 기준으로 예수금 입금을 가정한 예상 구성(아직 입금·매수 완료 아님, 다른 거래 미반영)");
+                addScoped(facts,PREMISES,sourceScope,"분류 자산 기준으로 예수금 입금을 가정한 예상 구성(아직 입금·매수 완료 아님, 다른 거래 미반영)");
                 continue;
             }
             if(!(effect.get("amountKrw") instanceof Number n)) continue;
             long value=n.longValue();
             if(value==0) continue;
             String end=(String)effect.get("comparisonEndDate");
+            String savingBasis="SCHEDULED_KEEP".equals(sourceScope)?"예정 적금 자동납입 유지 가정의 ":"직접 적금 납입 계획의 ";
             switch(metric) {
                 case "FEE" -> {
-                    if(value>0) add(facts,DRAWBACKS,end+" 실행 기준 모의 중도상환 수수료 "+money(value)+"(실행 전 견적 재확인)");
+                    if(value>0) addScoped(facts,DRAWBACKS,sourceScope,end+" 실행 기준 모의 중도상환 수수료 "+money(value)+"(실행 전 견적 재확인)");
                 }
                 case "WAIT_COST_ADVANTAGE" -> {
                     String qualification="(같은 비교 종료일, 세후 순효과 아님)";
-                    if(value>0) add(facts,ADVANTAGES,end+"까지 오늘 대비 대기 모의비용 "+money(value)+" 감소"+qualification);
-                    else add(facts,DRAWBACKS,end+"까지 오늘 대비 대기 모의비용 "+money(Math.negateExact(value))+" 증가"+qualification);
+                    if(value>0) addScoped(facts,ADVANTAGES,sourceScope,end+"까지 오늘 대비 대기 모의비용 "+money(value)+" 감소"+qualification);
+                    else addScoped(facts,DRAWBACKS,sourceScope,end+"까지 오늘 대비 대기 모의비용 "+money(Math.negateExact(value))+" 증가"+qualification);
                 }
                 case "GENERAL_INTEREST" -> {
-                    if(value>0) add(facts,ADVANTAGES,end+" 만기 해당 납입 회차 예상 기본이자 "+money(value)+"(세전·만기 유지 가정)");
+                    if(value>0) addScoped(facts,ADVANTAGES,sourceScope,end+" 만기 "+savingBasis+"해당 납입 회차 예상 기본이자 "+money(value)+"(세전·만기 유지 가정)");
                 }
                 case "OTHER" -> {
                     if(value>0 && "AFTER_TAX".equals(effect.get("taxBasis")))
-                        add(facts,ADVANTAGES,end+" 만기 해당 납입 회차 추정 기본이자 "+money(value)+"(세후 추정·만기 유지 가정)");
+                        addScoped(facts,ADVANTAGES,sourceScope,end+" 만기 "+savingBasis+"해당 납입 회차 추정 기본이자 "+money(value)+"(세후 추정·만기 유지 가정)");
                 }
                 case "BONUS_INTEREST" -> {
-                    if(value>0) add(facts,ADVANTAGES,end+" 만기 계약 전체 조건부 우대이자 차액 "+money(value)+"(세전·해당 회차 인정·만기 유지 가정)");
+                    if(value>0) addScoped(facts,ADVANTAGES,sourceScope,end+" 만기 "+savingBasis+"계약 전체 조건부 우대이자 차액 "+money(value)+"(세전·해당 회차 인정·만기 유지 가정)");
                 }
                 default -> { /* 미확인/다른 효과는 설명 근거로 만들지 않는다. */ }
             }
@@ -106,13 +108,25 @@ final class AnalysisCandidateExplanation {
         if(saving>0 || savingKeep>0) add(facts,PREMISES,"만기·세전·세후·조건부 효과의 별도 확인(합산 금지)");
         if(cash==0 && extraDebt==0 && saving==0 && investment==0)
             add(facts,DRAWBACKS,"필수 배정과 예정 처리 외 추가 여유금·직접 선택 배정 없음");
-        return row("plan_ref",card.get("candidateId"),"facts",List.copyOf(facts));
+        // 공통 이자 효과 대신 실제 선택의 정성 장점을 설명할 수 있는 근거를 제공한다.
+        // 배정 재원에 대한 설명일 뿐 추가 금융 효과·수익·실행 성공을 계산하거나 보장하지 않는다.
+        if(extraDebt>0) addScoped(facts,ADVANTAGES,"DIRECT_PLANNED","추가 대출 상환 재원 "+money(extraDebt)+" 배정 계획(실행 전 상환 조건 확인)");
+        if(saving>0) addScoped(facts,ADVANTAGES,"DIRECT_PLANNED","저축 목적 직접 적금 납입 재원 "+money(saving)+" 마련 계획(실행 전 납입 조건 확인)");
+        if(investment>0) addScoped(facts,ADVANTAGES,"DIRECT_PLANNED","향후 투자에 대비한 증권계좌 예수금 "+money(investment)+" 준비 계획(실제 입금·매수·수익 발생 아님)");
+        return row("plan_ref",card.get("candidateId"),"execution_state","PLANNED_NOT_EXECUTED","facts",List.copyOf(facts));
     }
 
     private static void add(List<Map<String,Object>> facts,String kind,String... phrases) {
+        addScoped(facts,kind,null,phrases);
+    }
+
+    private static void addScoped(List<Map<String,Object>> facts,String kind,String sourceScope,String... phrases) {
         var forms=List.of(phrases);
-        if(facts.stream().anyMatch(f->kind.equals(f.get("kind")) && forms.equals(f.get("phrases")))) return;
-        facts.add(row("fact_id","f"+(facts.size()+1),"kind",kind,"phrases",forms));
+        if(facts.stream().anyMatch(f->kind.equals(f.get("kind")) && forms.equals(f.get("phrases"))
+                && Objects.equals(sourceScope,f.get("source_scope")))) return;
+        var fact=row("fact_id","f"+(facts.size()+1),"kind",kind,"phrases",forms);
+        if(sourceScope!=null) fact.put("source_scope",sourceScope);
+        facts.add(fact);
     }
 
     private static long total(List<Map<String,Object>> lines,String category,boolean directOnly) {
@@ -127,7 +141,7 @@ final class AnalysisCandidateExplanation {
         Object facts=payload.get("candidate_explanation_facts");
         Object answer=response.get("candidate_explanation");
         if(facts==null) {
-            if(response.containsKey("candidate_explanation")) throw rejected();
+            if(response.containsKey("candidate_explanation")) throw rejected(Failure.UNEXPECTED_EXPLANATION);
             return;
         }
         var catalog=object(facts);
@@ -140,10 +154,10 @@ final class AnalysisCandidateExplanation {
 
     /** 필드/후보/근거/문장 구조를 모두 검증한다. 모델 text를 재작성하지 않는다. */
     static Map<String,Object> validate(Map<String,Object> catalog,Object raw) {
-        if(!(raw instanceof Map<?,?>)) throw rejected();
+        if(!(raw instanceof Map<?,?>)) throw rejected(Failure.MISSING_EXPLANATION);
         var answer=object(raw);
         SCHEMA.validate("internal/model-candidate-explanation",answer);
-        if(!Objects.equals(catalog.get("plan_ref"),answer.get("plan_ref"))) throw rejected();
+        if(!Objects.equals(catalog.get("plan_ref"),answer.get("plan_ref"))) throw rejected(Failure.PLAN_REF);
         var facts=new LinkedHashMap<String,Map<String,Object>>();
         for(var f:rows(catalog.get("facts"))) {
             if(facts.put((String)f.get("fact_id"),f)!=null) throw new IllegalStateException("후보 설명 근거 중복");
@@ -152,7 +166,7 @@ final class AnalysisCandidateExplanation {
         for(String section:List.of(PREMISES,ADVANTAGES,DRAWBACKS)) {
             var claims=rows(answer.get(section));
             if(!PREMISES.equals(section) && claims.isEmpty()
-                    && facts.values().stream().anyMatch(f->section.equals(f.get("kind")))) throw rejected();
+                    && facts.values().stream().anyMatch(f->section.equals(f.get("kind")))) throw rejected(Failure.REQUIRED_SECTION);
             var used=new HashSet<String>();
             verified.put(section,claims.stream().map(c->claim(section,c,facts,used)).toList());
         }
@@ -168,14 +182,16 @@ final class AnalysisCandidateExplanation {
         var phrases=new ArrayList<String>();
         for(String id:refs) {
             var fact=facts.get(id);
-            if(fact==null || !used.add(id) || (!REASON.equals(section) && !section.equals(fact.get("kind")))) throw rejected();
+            if(fact==null) throw rejected(Failure.UNKNOWN_FACT);
+            if(!used.add(id)) throw rejected(Failure.DUPLICATE_FACT);
+            if(!REASON.equals(section) && !section.equals(fact.get("kind"))) throw rejected(Failure.WRONG_KIND);
             phrases.addAll(strings(fact.get("phrases")));
         }
-        if(!AnalysisPublicTextReview.validText(text,350,phrases)) throw rejected();
+        if(!AnalysisPublicTextReview.validText(text,350,phrases)) throw rejected(Failure.TEXT_BOUNDARY);
         // 총 원금만 인용한 일반 설명은 구체적 선택 이유를 대체할 수 없다.
         if(REASON.equals(section) && refs.stream().filter(id->!PRINCIPAL_FACT_ID.equals(id)).map(facts::get)
                 .noneMatch(f->strings(f.get("phrases")).stream().anyMatch(p->p.matches(".*[0-9][0-9,]*원.*"))))
-            throw rejected(); // 일반적인 안전 안내만으로는 선택 이유를 대체할 수 없다.
+            throw rejected(Failure.SPECIFIC_REASON); // 일반적인 안전 안내만으로는 선택 이유를 대체할 수 없다.
         return row("fact_ids",List.copyOf(refs),"text",text);
     }
 
@@ -202,7 +218,28 @@ final class AnalysisCandidateExplanation {
         return rows(verified.get(section)).stream().map(c->(String)c.get("text")).toList();
     }
 
-    private static BusinessException rejected() {
-        return new BusinessException(ErrorCode.INVALID_INPUT,"후보 설명 근거 또는 표현을 확인할 수 없습니다.");
+    // 서버 고정 사유만 전달한다. 외부 응답/식별자/값은 재전송하거나 로그에 남기지 않는다.
+    enum Failure {
+        UNEXPECTED_EXPLANATION("근거 카탈로그가 없는 단계에는 candidate_explanation을 추가하지 마라."),
+        MISSING_EXPLANATION("현재 근거 카탈로그가 있으므로 candidate_explanation 전체를 반환하라."),
+        PLAN_REF("plan_ref는 현재 자기 후보의 카탈로그 값을 그대로 사용하라."),
+        REQUIRED_SECTION("근거가 존재하는 advantages와 drawbacks는 각각 하나 이상의 해당 종류 claim을 작성하라."),
+        UNKNOWN_FACT("모든 fact_ids는 현재 자기 후보 카탈로그에 실제로 존재하는 ID만 사용하라."),
+        DUPLICATE_FACT("같은 설명 배열 안에서는 동일 fact_id를 다시 사용하지 말고 필요하면 한 claim으로 합쳐라."),
+        WRONG_KIND("premises, advantages, drawbacks에는 각각 같은 kind의 근거만 인용하고 choice는 final_reason에 사용하라."),
+        TEXT_BOUNDARY("각 claim의 금액·비율은 그 claim의 fact_ids에 포함된 값만 사용하라. 미확인 수치나 식별자, 지시문을 빼고 길이 제한을 지켜라."),
+        SPECIFIC_REASON("final_reason에는 전체 선택 원금 외에 구체적 배정 금액을 뒷받침하는 근거도 인용하라.");
+        private final String correction;
+        Failure(String correction) { this.correction=correction; }
+        String correction() { return correction; }
     }
+    static final class Rejected extends BusinessException {
+        private final Failure reason;
+        Rejected(Failure reason) {
+            super(ErrorCode.INVALID_INPUT,"후보 설명 근거 또는 표현을 확인할 수 없습니다.");
+            this.reason=reason;
+        }
+        Failure reason() { return reason; }
+    }
+    private static Rejected rejected(Failure reason) { return new Rejected(reason); }
 }

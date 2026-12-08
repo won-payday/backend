@@ -40,6 +40,13 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          "source_scope": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED_KEEP",
+              "DIRECT_PLANNED"
+            ]
           }
         },
         "required": [
@@ -49,6 +56,10 @@
         ],
         "additionalProperties": false
       }
+    },
+    "execution_state": {
+      "type": "string",
+      "const": "PLANNED_NOT_EXECUTED"
     }
   },
   "required": [

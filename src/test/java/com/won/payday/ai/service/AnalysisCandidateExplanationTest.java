@@ -174,6 +174,30 @@ class AnalysisCandidateExplanationTest {
     }
 
     @Test
+    void directChoiceHasOwnAdvantageAndScheduledInterestHasSeparateScope() {
+        var card=card(List.of(line("SAVING",200000L,"KEEP","ESTIMATED",
+                List.of(effect("BONUS_INTEREST",3904L,"PRE_TAX","2027-01-05"))),
+                line("INVESTMENT",400000L,"NOW","ESTIMATED",List.of())));
+        var catalog=AnalysisCandidateExplanation.catalog(card);
+        assertEquals("PLANNED_NOT_EXECUTED",catalog.get("execution_state"));
+        var direct=facts(catalog,"advantages").stream().filter(x->"DIRECT_PLANNED".equals(x.get("source_scope"))).findFirst().orElseThrow();
+        assertTrue(phrase(direct).contains("400,000원"));
+        assertTrue(phrase(direct).contains("실제 입금·매수·수익 발생 아님"));
+        var scheduled=facts(catalog,"advantages").stream().filter(x->"SCHEDULED_KEEP".equals(x.get("source_scope"))).findFirst().orElseThrow();
+        assertTrue(phrase(scheduled).contains("예정 적금 자동납입 유지"));
+        assertTrue(phrase(scheduled).contains("해당 회차 인정"));
+        var model=synthetic(catalog,"dooji");
+        model.put("advantages",List.of(statement(direct,"","")));
+        assertEquals(model,AnalysisCandidateExplanation.validate(catalog,model));
+        model.put("advantages",List.of(statement(direct,"",""),statement(direct,"","")));
+        assertEquals(AnalysisCandidateExplanation.Failure.DUPLICATE_FACT,
+                assertThrows(AnalysisCandidateExplanation.Rejected.class,()->AnalysisCandidateExplanation.validate(catalog,model)).reason());
+        model.put("advantages",List.of(row("fact_ids",List.of(direct.get("fact_id")),"text","41만 원을 준비할 계획이야.")));
+        assertEquals(AnalysisCandidateExplanation.Failure.TEXT_BOUNDARY,
+                assertThrows(AnalysisCandidateExplanation.Rejected.class,()->AnalysisCandidateExplanation.validate(catalog,model)).reason());
+    }
+
+    @Test
     void rejectsInjectedTextWrongAmountWrongRoleScopeAndWrongKind() {
         var card=card(List.of(line("EXTRA_CASH",250000L,"KEEP","CONFIRMED",List.of()),
                 line("LIVING",1000L,"KEEP","CONFIRMED",List.of())));
