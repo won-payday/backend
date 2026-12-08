@@ -202,7 +202,7 @@ class V5ModelGatewayTest {
     void openExplanationUsesExistingBoundedCorrection() {
         when(registry.loadForInspection("pudding.open")).thenReturn(
                 new V5PromptRegistry.PromptEntry("pudding.open","system","request","response"));
-        var card=V5ReservationProjection.row("candidateId","candidate-1","lines",java.util.List.of(
+        var card=V5ReservationProjection.row("candidateId","candidate-1","totalNewAllocationKrw",1000L,"lines",java.util.List.of(
                 V5ReservationProjection.row("category","LIVING","amountKrw",1000L,"timing","KEEP","certainty","CONFIRMED","effects",java.util.List.of())));
         var payload=V5ReservationProjection.row("speaker","pudding","public_cards",java.util.List.of(
                 V5ReservationProjection.row("role","pudding","plan_ref","candidate-1")),"public_evidence",java.util.List.of(),

@@ -24,7 +24,8 @@ class AnalysisCandidateExplanationTest {
                 "label","UNVERIFIED_PRIVATE_MARKER");
     }
     private static Map<String,Object> card(List<Map<String,Object>> lines) {
-        return row("candidateId","candidate-1","lines",lines);
+        long principal=lines.stream().mapToLong(l->((Number)l.get("amountKrw")).longValue()).reduce(0L,Math::addExact);
+        return row("candidateId","candidate-1","totalNewAllocationKrw",principal,"lines",lines);
     }
     private static List<Map<String,Object>> facts(Map<String,Object> catalog,String kind) {
         return rows(catalog.get("facts")).stream().filter(f->kind.equals(f.get("kind"))).toList();
@@ -116,6 +117,34 @@ class AnalysisCandidateExplanationTest {
         assertTrue(result.finalReason().contains("400,000원"));
         assertTrue(result.finalReason().contains("실제 매수 아님"));
         assertEquals(rows(model.get("advantages")).stream().map(c->c.get("text")).toList(),result.advantages());
+    }
+
+    @Test
+    void verifiedPrincipalCanBeCitedButNotSubstituteForSpecificChoiceOrPermitOtherAmounts() {
+        var card=card(List.of(line("LIVING",500000L,"KEEP","CONFIRMED",List.of()),
+                line("EXTRA_CASH",1300000L,"KEEP","CONFIRMED",List.of())));
+        var catalog=AnalysisCandidateExplanation.catalog(card);
+        var principal=facts(catalog,"premises").getFirst();
+        var living=facts(catalog,"premises").stream()
+                .filter(f->phrase(f).contains("생활비")).findFirst().orElseThrow();
+        assertTrue(phrase(principal).contains("1,800,000원"));
+        var model=synthetic(catalog,"pudding");
+        String text="선택한 월급 180만원 중 생활비 50만원을 배정했어.";
+        var claim=row("fact_ids",List.of(principal.get("fact_id"),living.get("fact_id")),"text",text);
+        model.put("premises",List.of(claim));
+        assertEquals(model,AnalysisCandidateExplanation.validate(catalog,model));
+        assertTrue(AnalysisCandidateExplanation.project(card,model,List.of()).premises().contains(text));
+        var wrong=new LinkedHashMap<>(model);
+        wrong.put("premises",List.of(row("fact_ids",claim.get("fact_ids"),"text",text.replace("180만원","181만원"))));
+        assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,wrong));
+        wrong.put("premises",List.of(row("fact_ids",List.of(living.get("fact_id")),"text",text)));
+        assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,wrong));
+        var noSpecificReason=new LinkedHashMap<>(model);
+        noSpecificReason.put("final_reason",row("fact_ids",List.of(principal.get("fact_id")),"text","180만원을 배분하는 계획이야."));
+        assertThrows(BusinessException.class,()->AnalysisCandidateExplanation.validate(catalog,noSpecificReason));
+        var inconsistent=new LinkedHashMap<>(card);
+        inconsistent.put("totalNewAllocationKrw",1800001L);
+        assertThrows(IllegalStateException.class,()->AnalysisCandidateExplanation.catalog(inconsistent));
     }
 
     @Test

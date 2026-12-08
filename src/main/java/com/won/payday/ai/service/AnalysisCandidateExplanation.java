@@ -24,6 +24,7 @@ final class AnalysisCandidateExplanation {
     private AnalysisCandidateExplanation() {}
 
     private static final V5JsonSchemaValidator SCHEMA = new V5JsonSchemaValidator();
+    private static final String PRINCIPAL_FACT_ID="f1";
     private static final String PREMISES="premises", ADVANTAGES="advantages", DRAWBACKS="drawbacks",
             CHOICE="choice", REASON="final_reason";
     record Summary(List<String> premises,List<String> advantages,List<String> drawbacks,String finalReason) {}
@@ -37,7 +38,11 @@ final class AnalysisCandidateExplanation {
         long saving=total(positive,"SAVING",true), investment=total(positive,"INVESTMENT",true);
         long savingKeep=total(positive,"SAVING",false)-saving, investmentKeep=total(positive,"INVESTMENT",false)-investment;
         boolean conditional=positive.stream().anyMatch(l->"LIVING".equals(l.get("category")) && "CONDITIONAL".equals(l.get("certainty")));
-        add(facts,PREMISES,"선택한 월급 원금의 배분 계획(아직 거래 완료 아님)");
+        long principal=amount(card.get("totalNewAllocationKrw"));
+        // 전체 선택 원금도 이미 검산된 공개 카드의 사실이다. 새로운 원천/금액을 만들지 않는다.
+        if(principal!=positive.stream().mapToLong(l->amount(l.get("amountKrw"))).reduce(0L,Math::addExact))
+            throw new IllegalStateException("공개 후보의 원금과 배정 합계 불일치");
+        add(facts,PREMISES,"선택한 월급 원금 "+money(principal)+"의 배분 계획(아직 거래 완료 아님)");
         if(living>0) add(facts,PREMISES,(conditional?"절감 조건부 생활비 ":"이번 주기 생활비 ")+money(living)+" 배정");
         if(debt>0) add(facts,PREMISES,"약정 상환 "+money(debt)+" 배정");
         if(savingKeep>0) add(facts,PREMISES,"예정 적금 자동납입 "+money(savingKeep)+" 배정");
@@ -167,7 +172,8 @@ final class AnalysisCandidateExplanation {
             phrases.addAll(strings(fact.get("phrases")));
         }
         if(!AnalysisPublicTextReview.validText(text,350,phrases)) throw rejected();
-        if(REASON.equals(section) && refs.stream().map(facts::get)
+        // 총 원금만 인용한 일반 설명은 구체적 선택 이유를 대체할 수 없다.
+        if(REASON.equals(section) && refs.stream().filter(id->!PRINCIPAL_FACT_ID.equals(id)).map(facts::get)
                 .noneMatch(f->strings(f.get("phrases")).stream().anyMatch(p->p.matches(".*[0-9][0-9,]*원.*"))))
             throw rejected(); // 일반적인 안전 안내만으로는 선택 이유를 대체할 수 없다.
         return row("fact_ids",List.copyOf(refs),"text",text);
