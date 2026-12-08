@@ -293,6 +293,10 @@ final class AnalysisRevisionWorkflow {
                 && List.of().equals(source.option().get("existing_funding")));
         var option = new LinkedHashMap<>(source.option());
         String id = "cashflow-revision-" + UUID.randomUUID();
+        // VERIFIED는 배정 검산 성공이지 실제 소비나 생활비 전망을 새로 확인했다는 의미가 아니다.
+        var conditions = new ArrayList<>(strings(source.option().get("conditions")));
+        conditions.add("고객 수정으로 늘린 총 생활비 배정액이며, 실제 지출액이나 새로 산정한 생활비 필요액이 아닙니다.");
+        option.put("conditions", List.copyOf(conditions));
         option.put("new_allocation_krw", value);
         option.put("amount_range", row("min_krw", value, "max_krw", value, "step_krw", 1));
         option.put("calculation_refs", List.of(id));
