@@ -86,3 +86,6 @@ API-32의 의견 상태/발언/후보는 기존 analysis_session의 현재 자�
 ### #205 운영자 콘솔 (검토 후보)
 
 물리 스키마/Entity 변경 없음. 사용자·접속·설정 현황은 users, payday_setting, finance_access_request, push_device, push_client 조회. 지급은 기존 #132 금융 원장/조회 증빙/급여 이벤트/알림 트랜잭션을 재사용. 승인 배정·서명 미리보기는 별도 런타임 설정 및 HMAC, 원장/이벤트 고유 참조로 멱등. push_delivery와 payday_notification을 읽어 앱 ACK·OS 공급자 수락·미확인 구분. 관리자 동작의 개별 요청 배치 기록은 운영 로그와 기존 급여 증빙을 사용하며 별도 영구 배치 감사 테이블은 미구현.
+
+### #206 익명 발표 운영 상태
+`presentation_state` 1테이블 4컬럼, 금융/고객 FK 없음. 공개 익명 heartbeat와 운영자 미리보기/확인/현황의 기한부 단일 행사 상태만 저장. 학생 로컬 금융 상태, JWT, 고객 연결, PWA 외부 구독 정보는 저장하지 않는다. 독립 API 문서 및 ERD 변경 검토를 참조.

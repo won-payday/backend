@@ -113,6 +113,7 @@ public final class AdminAccess {
     }
 
     public long now() { return clock.instant().getEpochSecond(); }
+    public long startsAt() { requireActive(); return config.start(); }
     public long expiresAt() { requireActive(); return config.end(); }
     public String origin() { requireActive(); return config.origin(); }
 

@@ -213,3 +213,6 @@ API-02는 신규 계약 ON에서 현재 문서 해시를 함께 보낸다. 구 `
 ### #205 관리자 운영 계약 (공개 고객 API와 별도)
 
 [ADMIN_CONSOLE_IMPLEMENTATION.md](ADMIN_CONSOLE_IMPLEMENTATION.md) 및 [admin-openapi.yaml](admin-openapi.yaml). 별도 운영자 인증, 사용자 페이지 조회, 미리보기·확인 지급 경로. 운영 활성화 전 OFF. 공개 API-34에 inAppEnabled 추가, API-37의 웹 내부 동작과 외부 키 설정 분리. 기존 고객 공개 API 번호/개수 유지.
+
+### #206 학생용 발표 방송 (공개 고객 API와 별도)
+[운영 및 FE 계약](PRESENTATION_BROADCAST_IMPLEMENTATION.md) · [별도 OpenAPI](presentation-openapi.yaml). 공개 학생 heartbeat 1개, 관리자 현황/미리보기/확인 3개. 실제 고객 API 번호/Swagger 및 AI/금융 API 불변. 기본 OFF, #205 선행, 43/670 검토 스키마 및 실제 Gateway/FE 승인 필요.

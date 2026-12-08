@@ -213,3 +213,6 @@ python scripts/dev_seed_v21.py --mode dev --action verify --demo-date $env:PAYDA
 ### #155 급여 설정 조회 컬럼
 
 #154에 이어 신규 `payday_setting.company_display_name` VARCHAR(100) NULL 추가. 기존 DB를 보존하는 경우 승인된 [SQL](../../changes/20261207_payroll_display_name.sql)을 새 WAS 기동 전 대상 DB명·OID·시스템 식별자 확인 후 적용·검증하거나 예정된 신규 스키마 archive를 사용한다. 기존 Jenkins/Compose/환경변수/DDL 설정은 변경하지 않는다. 기존 42/665 archive에는 이 컬럼이 없다. 이전 #154 업그레이드가 필요한 경우 #153→#154→#155 순서로 준비한다. 최종 동일 SHA archive/이미지 사용 및 기존 #70 운영 절차 유지.
+
+### #206 DB 사전 준비 (미승인 후보)
+기존 42/666에서 43/670으로 단일 익명 행사 상태 테이블만 추가한다. `APP_PRESENTATION_ENABLED=false`여도 신규 Entity를 validate하는 WAS는 신규 테이블이 필요하다. 따라서 #205 선행 병합 후 #206 병합/자동 배포 전에 실제 대상·백업·격리 복구·보존·기존 정확한 42/666·권한 및 승인 SQL 경로를 확인한다. [격리 전용 SQL](../../changes/20261209_presentation_state_additive_review.sql)은 DEV에 직접 실행하지 않는다. 승인된 운영 DDL/동일 SHA 신규 archive 중 보존 가능한 한 경로를 선택한다. 공유 기존 고객/금융 데이터 삭제 금지. 새 빈 테이블 및 두 WAS 동일 행사 설정·권한 확인 후 애플리케이션 배포, 실제 Gateway 부하 및 FE 검증 후에만 활성화. 롤백 시 방송 OFF, 현재 DB와 구 WAS 호환 확인; 테이블 DROP/전체 복원 자동 실행 금지.

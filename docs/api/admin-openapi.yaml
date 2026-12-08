@@ -3,7 +3,7 @@
   "info": {
     "title": "우리WON 페이데이 내부 운영 API (#205)",
     "version": "0.1.0-review",
-    "description": "공개 고객 API 번호/Swagger와 분리된 팀 운영 계약 후보. 실제 DEV 승인 전 OFF. 기존 고정 P02/P03 및 #208 P02 입금 전 전용 D194 독립 계정의 승인 원천만 처리."
+    "description": "공개 고객 API 번호/Swagger와 분리된 팀 운영 계약 후보. 실제 DEV 승인 전 OFF. 기존 고정 P02/P03 및 #208 P02 입금 전 전용 D194 독립 계정의 승인 원천만 처리. 학생 방송은 별도 presentation-openapi.yaml을 참조."
   },
   "servers": [
     {

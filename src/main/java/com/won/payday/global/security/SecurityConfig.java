@@ -2,6 +2,7 @@ package com.won.payday.global.security;
 
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.admin.service.AdminAccess;
+import com.won.payday.presentation.service.PresentationAccess;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.DemoInviteService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,6 +30,7 @@ public class SecurityConfig {
     static final String DEMO_DEPOSIT_PATH = "/api/v1/internal/demo-payroll-deposits";
     static final String DEMO_INVITE_PATH = "/api/v1/auth/demo-invite/exchange";
     static final String ADMIN_PREFIX = "/api/v1/internal/admin";
+    static final String PRESENTATION_HEARTBEAT_PATH = "/api/v1/presentation/heartbeat";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -49,6 +51,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
             PaydayUserRepository users, ObjectProvider<DemoInviteService> demoInvites, ObjectProvider<AdminAccess> admins,
+            ObjectProvider<PresentationAccess> presentations,
             @Value("${app.payday.mock-payroll-token:}") String payrollToken,
             @Value("${app.payday.demo-deposit.token:}") String depositToken) throws Exception {
         SecurityErrorWriter errors = new SecurityErrorWriter();
@@ -57,7 +60,7 @@ public class SecurityConfig {
                 (owner, invite) -> {
                     DemoInviteService service = demoInvites.getIfAvailable();
                     return service != null && service.sessionActive(owner, invite);
-                }, admins.getIfAvailable());
+                }, admins.getIfAvailable(), presentations.getIfAvailable());
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -70,11 +73,15 @@ public class SecurityConfig {
                         .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH).permitAll()
+                        .requestMatchers(HttpMethod.POST, PRESENTATION_HEARTBEAT_PATH).permitAll()
+                        .requestMatchers("/api/v1/presentation/**").denyAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")
                         .requestMatchers(HttpMethod.GET, ADMIN_PREFIX + "/users", ADMIN_PREFIX + "/session").hasRole("PRESENTATION_ADMIN")
                         .requestMatchers(HttpMethod.POST, ADMIN_PREFIX + "/payroll/preview", ADMIN_PREFIX + "/payroll/confirm").hasRole("PRESENTATION_ADMIN")
+                        .requestMatchers(HttpMethod.GET, ADMIN_PREFIX + "/presentation").hasRole("PRESENTATION_ADMIN")
+                        .requestMatchers(HttpMethod.POST, ADMIN_PREFIX + "/presentation/preview", ADMIN_PREFIX + "/presentation/confirm").hasRole("PRESENTATION_ADMIN")
                         .requestMatchers("/api/v1/internal/**").denyAll()
                         .anyRequest().hasRole("CUSTOMER"))
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);

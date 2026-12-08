@@ -62,3 +62,7 @@
 ### #155 급여 설정 재조회
 
 #156 병합으로 #154 기준 42/665에서 42/666으로 변경. `payday_setting.company_display_name` nullable VARCHAR(100) 추가, CHECK/FK 변경 없음. 기존 행과 토큰은 보존하며 회사명을 추정하지 않는다. 실제 DEV 적용은 #70 대상 확인 및 승인 후 별도 SQL 또는 신규 archive를 사용한다.
+
+### #206 발표 운영 상태 (검토 후보)
+
+기존 develop 42/666/231 CHECK → 후보 43개 테이블/670개 컬럼/233 CHECK(통합 CHECK 42개). FK·UNIQUE·인덱스 및 기존 551행 금융 Seed 불변. 신규 `presentation_state` 1테이블/4컬럼, 초기 0행, 단일 행 PK 1 및 JSON 객체 제약. 고객·금융 FK 없음. Entity와 JDBC 전용 쓰기 경계, 참고 모델/DDL/사전/ERD/매핑과 검사 기준을 함께 갱신했다. 운영 승인은 미완료이며 기존 DEV에 자동 DDL/복원하지 않는다. [운영 계약](../../api/PRESENTATION_BROADCAST_IMPLEMENTATION.md), [격리 전용 보완 SQL](../changes/20261209_presentation_state_additive_review.sql).

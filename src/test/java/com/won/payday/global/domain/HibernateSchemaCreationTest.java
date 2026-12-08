@@ -112,12 +112,12 @@ class HibernateSchemaCreationTest {
                 }
             }
         }
-        assertEquals(42, tableNames.size());
-        assertEquals(666, keys.size());
+        assertEquals(43, tableNames.size());
+        assertEquals(670, keys.size());
         assertEquals(keys, actual.keySet());
         assertEquals(7, defaults);
         // PK와 단일 FK 매핑은 실제 생성 결과로도 점검한다.
-        assertEquals(42L, jdbc.queryForObject("""
+        assertEquals(43L, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
             JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='p'
             """, Long.class));
@@ -131,8 +131,8 @@ class HibernateSchemaCreationTest {
 
     private void assertChecksAndUniques(String ddl) {
         var checks = ErdConstraintContract.checks(ddl);
-        assertEquals(231, checks.values().stream().mapToInt(List::size).sum());
-        assertEquals(41, checks.size());
+        assertEquals(233, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(42, checks.size());
 
         // PostgreSQL 자체 파서로 참고 조건을 정규화한다. public 테이블은 변경하지 않는다.
         // 같은 컬럼 타입을 가진 빈 임시 테이블의 CHECK 표현식과 실제 Hibernate CHECK를 대조한다.
@@ -150,7 +150,7 @@ class HibernateSchemaCreationTest {
                 assertNull(namedChecks.put(table, row), table + " duplicate CHECK");
             }
         }
-        assertEquals(checks.keySet(), namedChecks.keySet(), "41개 ERD 통합 CHECK");
+        assertEquals(checks.keySet(), namedChecks.keySet(), "42개 ERD 통합 CHECK");
         for (var entry : checks.entrySet()) {
             String table = entry.getKey();
             assertTrue(table.matches("[a-z_][a-z0-9_]*"));

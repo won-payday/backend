@@ -2,6 +2,7 @@ package com.won.payday.global.security;
 
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.admin.service.AdminAccess;
+import com.won.payday.presentation.service.PresentationAccess;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.member.repository.PaydayUserRepository;
 import jakarta.servlet.FilterChain;
@@ -31,6 +32,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final byte[] depositToken;
     private final BiPredicate<Long, UUID> demoSession;
     private final AdminAccess admin;
+    private final PresentationAccess presentation;
 
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken) {
@@ -51,7 +53,14 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken, String depositToken,
                             BiPredicate<Long, UUID> demoSession, AdminAccess admin) {
+        this(tokens,users,errors,payrollToken,depositToken,demoSession,admin,null);
+    }
+
+    JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
+                            SecurityErrorWriter errors, String payrollToken, String depositToken,
+                            BiPredicate<Long, UUID> demoSession, AdminAccess admin, PresentationAccess presentation) {
         this.tokens = tokens;
+        this.presentation = presentation;
         this.admin = admin;
         this.demoSession = demoSession;
         this.users = users;
@@ -76,6 +85,11 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
+        if (request.getRequestURI().equals(request.getContextPath() + SecurityConfig.PRESENTATION_HEARTBEAT_PATH)
+                && "POST".equals(request.getMethod())) {
+            anonymousPresentation(request,response,chain);
+            return;
+        }
         if (request.getRequestURI().startsWith(request.getContextPath() + SecurityConfig.ADMIN_PREFIX + "/")) {
             authenticateAdmin(request, response, chain);
             return;
@@ -155,6 +169,26 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         authenticate(new CustomerPrincipal(verified.userId()), "ROLE_CUSTOMER");
         chain.doFilter(request, response);
+    }
+
+    private void anonymousPresentation(HttpServletRequest request,HttpServletResponse response,FilterChain chain)
+            throws ServletException, IOException {
+        response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
+        response.setHeader("Referrer-Policy","no-referrer");
+        if(presentation==null||!presentation.active()){errors.write(response,ErrorCode.TEMPORARILY_UNAVAILABLE);return;}
+        var origins=Collections.list(request.getHeaders(HttpHeaders.ORIGIN));
+        var sites=Collections.list(request.getHeaders("Sec-Fetch-Site"));
+        if(!request.isSecure()||!origins.equals(List.of(presentation.origin()))
+                ||!(sites.isEmpty()||sites.equals(List.of("same-origin")))
+                ||!Collections.list(request.getHeaders("X-Payday-Guest")).equals(List.of("1"))
+                ||request.getHeaders(HttpHeaders.AUTHORIZATION).hasMoreElements()
+                ||request.getQueryString()!=null){
+            errors.write(response,ErrorCode.FORBIDDEN);return;
+        }
+        if(request.getContentLengthLong()>4096){errors.write(response,ErrorCode.INVALID_INPUT);return;}
+        if(!presentation.enter()){errors.write(response,ErrorCode.PRESENTATION_RATE_LIMIT);return;}
+        // 절대로 쿠키/JWT를 해석하거나 고객 repository를 조회하지 않는다.
+        try{chain.doFilter(request,response);}finally{presentation.leave();}
     }
 
     private void authenticateAdmin(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

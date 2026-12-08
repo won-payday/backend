@@ -61,6 +61,10 @@ springdoc:
     path: /v3/api-docs
 
 app:
+  presentation:
+    enabled: ${APP_PRESENTATION_ENABLED:false}
+    access-controls-approved: ${APP_PRESENTATION_ACCESS_CONTROLS_APPROVED:false}
+    event-id: ${APP_PRESENTATION_EVENT_ID:}
   admin:
     enabled: ${APP_ADMIN_ENABLED:false}
     access-controls-approved: ${APP_ADMIN_ACCESS_CONTROLS_APPROVED:false}

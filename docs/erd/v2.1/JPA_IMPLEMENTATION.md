@@ -18,3 +18,6 @@
 - #13의 [DB 최초 적용·검증 절차](DB_REVIEW_WORKFLOW.md)에서 참고 DDL 선적재 검증과 별도로 빈 PostgreSQL에 Hibernate가 생성하는 실제 스키마, 제약 보완 및 Seed 적재, 재기동 후 Repository 조회, 실패 롤백과 격리 백업/복원을 검증한다. #24 금융 조회 DTO 구현은 분리한다. 기존 DEV 인프라는 그대로 사용하며 DEV 적용 권한 및 승인 경로를 확인한다.
 
 #16의 초기 추가 제안은 과거 기록이다. 현행 develop e274b9b는 #114의 applied_source_as_of 및 KEEP CHECK를 포함한다. [#70 운영 가이드](dev-apply/README.md) 참조. 실제 DEV 적용은 별도 승인 후 수행한다.
+
+### #206 운영 상태 검토 후보
+`presentation_state`는 `PresentationState` Entity(4컬럼, 단일 BIGINT PK, 2 CHECK)로 스키마를 관리한다. 전용 `PresentationBroadcastService`는 JdbcTemplate + transaction template에서 PK=1의 잠금을 취한 후 상태만 갱신한다. 다른 고객 Entity/Repository, 금융 계산 및 AI에 접근하지 않는다. ORM/참고 DDL 일치 및 신규 스키마의 실제 CI 검증 필요.

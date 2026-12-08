@@ -60,11 +60,12 @@ class ErdJpaMappingTest {
             com.won.payday.product.domain.ProductScoreEvidence.class,
             com.won.payday.allocation.domain.AllocationApproval.class,
             com.won.payday.ai.domain.AnalysisSession.class,
-            com.won.payday.execution.domain.ExecutionCheck.class
+            com.won.payday.execution.domain.ExecutionCheck.class,
+            com.won.payday.presentation.domain.PresentationState.class
     );
 
     @Test
-    @DisplayName("검토 ERD v2.1 42개 테이블과 666개 컬럼의 JPA 매핑이 일치한다")
+    @DisplayName("검토 ERD v2.1 43개 테이블과 670개 컬럼의 JPA 매핑이 일치한다")
     void columnsMatchReferenceDdl() throws Exception {
         String ddl = Files.readString(Path.of("docs/erd/v2.1/schema.sql"));
         Map<String, Class<?>> byTable = new HashMap<>();
@@ -136,17 +137,17 @@ class ErdJpaMappingTest {
             }
             assertTrue(relationships.isEmpty(), table + " unexpected FK");
         }
-        assertEquals(42, tableCount);
-        assertEquals(666, columnCount);
+        assertEquals(43, tableCount);
+        assertEquals(670, columnCount);
         assertEquals(7, defaultCount);
         assertConstraintMappings(ddl, byTable);
     }
-    // CHECK 개수만 세지 않고 AND로 묶인 231개 전체 조건을 비교한다.
+    // CHECK 개수만 세지 않고 AND로 묶인 233개 전체 조건을 비교한다.
     private static void assertConstraintMappings(String ddl, Map<String, Class<?>> byTable) {
         var checks = ErdConstraintContract.checks(ddl);
         var uniques = ErdConstraintContract.uniques(ddl);
-        assertEquals(231, checks.values().stream().mapToInt(List::size).sum());
-        assertEquals(41, checks.size());
+        assertEquals(233, checks.values().stream().mapToInt(List::size).sum());
+        assertEquals(42, checks.size());
         assertEquals(54, uniques.values().stream().mapToInt(Set::size).sum());
         for (var entry : byTable.entrySet()) {
             String table = entry.getKey();

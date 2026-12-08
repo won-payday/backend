@@ -2,10 +2,10 @@
   "schema": "v2.1 review",
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
-    "tables": 42,
-    "columns": 666,
+    "tables": 43,
+    "columns": 670,
     "singleForeignKeys": 114,
-    "checks": 231,
+    "checks": 233,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 2
   },
@@ -1150,6 +1150,17 @@
       "owner": "deviceId → push_device.user_id",
       "audit": "명시적 DB 시각",
       "foreignKeys": 2,
+      "enums": []
+    },
+    {
+      "table": "presentation_state",
+      "class": "com.won.payday.presentation.domain.PresentationState",
+      "repository": null,
+      "writeAccess": "PresentationBroadcastService (JdbcTemplate)",
+      "columns": 4,
+      "owner": null,
+      "audit": "행사 만료·DB 시각 명시",
+      "foreignKeys": 0,
       "enums": []
     }
   ],

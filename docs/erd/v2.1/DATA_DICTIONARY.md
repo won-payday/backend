@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 666개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 43개 테이블, 670개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -50,6 +50,7 @@
 | 사용자·조회 상태 | `push_device` | P2 | PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 해제. 발송 외 금융 업무와 분리. |
 | 사용자·조회 상태 | `push_client` | P2 | 기기 내 탭·실행 인스턴스별 마지막 Heartbeat. 역순 요청은 무시하며 어느 하나가 활성일 때 기기 활성. |
 | 사용자·조회 상태 | `push_delivery` | P2 | 새 급여 알림의 기기별 제시·확인·발송권·결과. 공급자 수락과 실제 OS 표시 성공은 구분. |
+| 발표 운영·익명 접속 | `presentation_state` | P2 | 발표 기간 한정 익명 접속 및 방송 상태. 금융 고객과 연결하지 않으며 단일 행의 만료 및 변경을 DB 잠금으로 직렬화한다. |
 
 ## 사용자·조회 상태
 
@@ -1450,3 +1451,20 @@ PostgreSQL 공유 임시 분석 작업 공간. 같은 급여 거래당 세션 �
 
 **인덱스**
 - `CREATE INDEX ix_execution_check_expiry ON execution_check (expires_at);`
+
+## 발표 운영·익명 접속
+
+### `presentation_state` · P2
+
+발표 기간 한정 익명 접속 및 방송 상태. 금융 고객과 연결하지 않으며 단일 행의 만료 및 변경을 DB 잠금으로 직렬화한다.
+
+| 컬럼 | PostgreSQL 타입 | NULL 허용 | PK/FK | 기본값 | 업무 의미 |
+|---|---|---|---|---|---|
+| `id` | `BIGINT` | N | PK | — | 단일 행사 상태 슬롯(항상 1); 자동 생성하지 않음. |
+| `event_id` | `UUID` | N | — | — | 운영자가 발급한 행사 구분 UUID. 인증 비밀 또는 고객 ID가 아님. |
+| `expires_at` | `TIMESTAMPTZ` | N | — | — | 승인된 행사 종료 시각; 만료 후 응답 차단 및 운영 상태 물리 삭제. |
+| `state_json` | `JSONB` | N | — | — | 버전, 익명 기기 난수의 행사별 SHA-256, 최근 관측, 최대 24개 방송과 대상·ACK, 요청 상한 상태. 고객·금융·IP·인증 정보 없음. |
+
+**제약조건**
+- `CHECK (id = 1)`
+- `CHECK (jsonb_typeof(state_json) = 'object')`

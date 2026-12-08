@@ -71,3 +71,9 @@
 ### 2026-12-07 · #155 (검토)
 
 - `payday_setting.company_display_name` VARCHAR(100) NULL 추가. 기존 42/665 → 42/666. 기존 설정 및 원본 Seed 보존; 표시용 원문은 인증 본인 REST 조회 전용, AI·로그 제외. 별도 승인 SQL 및 검증 필요.
+
+## 2026-12-09 #206 운영 방송 상태 제안 (검토 중·미승인)
+
+- 42/666 → 43/670, CHECK 231 → 233, 기존 FK/UNIQUE/인덱스/551행 금융 Seed 불변. 추가: presentation_state(id, event_id, expires_at, state_json). 기존 테이블 변경/삭제 없음.
+- 고객·AI/금융 도메인과 분리, 단일 행·행사 TTL, DB 잠금으로 두 인스턴스 공통 상태 유지. [ERD/사전/Entity](v2.1/README.md), [검토 SQL](changes/20261209_presentation_state_additive_review.sql).
+- 실제 PostgreSQL 동시 검증/검토 자료 생성, 운영 배포 전 승인 및 기존 대상 백업·격리 복원 필요. 기존 archive 42/666은 43/670 신규 WAS validate에 그대로 사용할 수 없음. 공유 DB 초기화 금지.

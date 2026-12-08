@@ -835,6 +835,14 @@ CREATE TABLE push_delivery (
     finished_at TIMESTAMPTZ
 );
 
+-- 발표 기간 한정 익명 접속 및 방송 상태. 금융 고객과 연결하지 않으며 단일 행의 만료 및 변경을 DB 잠금으로 직렬화한다.
+CREATE TABLE presentation_state (
+    id BIGINT PRIMARY KEY,
+    event_id UUID NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    state_json JSONB NOT NULL
+);
+
 -- Keys and checks first: referenced UNIQUE keys must exist before composite FKs.
 ALTER TABLE users ADD UNIQUE (email);
 ALTER TABLE users ADD UNIQUE (login_id);
@@ -1121,6 +1129,8 @@ ALTER TABLE push_delivery ADD CHECK (state IN ('PENDING','OFFERED','ACKNOWLEDGED
 ALTER TABLE push_delivery ADD CHECK (state NOT IN ('CLAIMED','SENDING','SENT','FAILED','UNKNOWN') OR claimed_at IS NOT NULL);
 ALTER TABLE push_delivery ADD CHECK (((state IN ('ACKNOWLEDGED','SENT','FAILED','UNKNOWN','SUPPRESSED') AND finished_at IS NOT NULL) OR (state IN ('PENDING','OFFERED','CLAIMED','SENDING') AND finished_at IS NULL)));
 ALTER TABLE push_delivery ADD CHECK (state NOT IN ('OFFERED','ACKNOWLEDGED') OR offered_client_ref IS NOT NULL);
+ALTER TABLE presentation_state ADD CHECK (id = 1);
+ALTER TABLE presentation_state ADD CHECK (jsonb_typeof(state_json) = 'object');
 
 -- Foreign keys
 ALTER TABLE bank_account ADD FOREIGN KEY (user_id) REFERENCES users(id);

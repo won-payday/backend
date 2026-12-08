@@ -474,6 +474,20 @@ jobs:
           assert len(cases) == 4 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
           PY
           python3 scripts/dev_seed_v21.py --mode review --action verify
+      - name: Verify isolated presentation broadcast, 100 devices and shared state
+        env:
+          PAYDAY_PRESENTATION_POSTGRES_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*PresentationBroadcastPostgresTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*PresentationBroadcastPostgresTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and all(c.find('failure') is None and c.find('error') is None and c.find('skipped') is None for c in cases)
+          PY
       - name: 격리 백업 및 복원 검증
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -495,7 +509,7 @@ jobs:
             echo '백업 복원 후 원본과 복원본의 데이터 또는 카탈로그가 일치하지 않습니다.'
             exit 1
           fi
-          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 42
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 43
           echo '격리 DB 백업/복구의 전체 행, 컬럼, 제약, 인덱스 및 시퀀스 대조 완료'
       - name: 신규 적재 경로의 시연 계정 활성화 확인
         run: |

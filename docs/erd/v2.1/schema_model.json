@@ -5376,5 +5376,44 @@
     "indexes": [
       "CREATE INDEX idx_push_delivery_device_state ON push_delivery (device_id, state);"
     ]
+  },
+  "presentation_state": {
+    "group": "발표 운영·익명 접속",
+    "priority": "P2",
+    "description": "발표 기간 한정 익명 접속 및 방송 상태. 금융 고객과 연결하지 않으며 단일 행의 만료 및 변경을 DB 잠금으로 직렬화한다.",
+    "columns": [
+      {
+        "name": "id",
+        "sql": "BIGINT PRIMARY KEY",
+        "required": true,
+        "references": null,
+        "meaning": "단일 행사 상태 슬롯(항상 1); 자동 생성하지 않음."
+      },
+      {
+        "name": "event_id",
+        "sql": "UUID NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "운영자가 발급한 행사 구분 UUID. 인증 비밀 또는 고객 ID가 아님."
+      },
+      {
+        "name": "expires_at",
+        "sql": "TIMESTAMPTZ NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "승인된 행사 종료 시각; 만료 후 응답 차단 및 운영 상태 물리 삭제."
+      },
+      {
+        "name": "state_json",
+        "sql": "JSONB NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "버전, 익명 기기 난수의 행사별 SHA-256, 최근 관측, 최대 24개 방송과 대상·ACK, 요청 상한 상태. 고객·금융·IP·인증 정보 없음."
+      }
+    ],
+    "constraints": [
+      "CHECK (id = 1)",
+      "CHECK (jsonb_typeof(state_json) = 'object')"
+    ]
   }
 }
