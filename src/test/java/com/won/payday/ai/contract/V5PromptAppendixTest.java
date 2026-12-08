@@ -49,6 +49,29 @@ class V5PromptAppendixTest {
     }
 
     @Test
+    void openClaimUsesArrayEvenForSingleFactAndKeepsEffectOwnershipGuidance() throws Exception {
+        String appendix=resource("prompts/personas-v5/server-contract/open.txt");
+        assertTrue(appendix.contains("{\"fact_ids\":[\"f1\"],\"text\":\"...\"}"));
+        assertTrue(appendix.contains("적금 이자와 증권계좌 예수금 입금은 별개"));
+        assertTrue(appendix.contains("세전/세후, 추정·조건부 여부"));
+        var claim=Map.of("fact_ids",List.of("f1"),"text","검산 근거를 설명해.");
+        var valid=new HashMap<String,Object>();
+        valid.put("plan_ref","synthetic-plan");
+        valid.put("premises",List.of(claim));
+        valid.put("advantages",List.of());
+        valid.put("drawbacks",List.of());
+        valid.put("final_reason",claim);
+        assertDoesNotThrow(()->schema.validate("internal/model-candidate-explanation",valid));
+        var invalid=new HashMap<>(valid);
+        invalid.put("final_reason",Map.of("fact_id","f1","text","검산 근거를 설명해."));
+        assertThrows(com.won.payday.global.exception.BusinessException.class,
+                ()->schema.validate("internal/model-candidate-explanation",invalid));
+        invalid.put("final_reason",Map.of("fact_ids","f1","text","검산 근거를 설명해."));
+        assertThrows(com.won.payday.global.exception.BusinessException.class,
+                ()->schema.validate("internal/model-candidate-explanation",invalid));
+    }
+
+    @Test
     void publicReviewAppendixIncludesExactReasonCodeSchema() throws Exception {
         String appendix=resource("prompts/personas-v5/server-contract/public-text-review.txt");
         String marker="OUTPUT_SCHEMA_JSON:\n";
