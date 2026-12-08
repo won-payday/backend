@@ -24,11 +24,11 @@ public class AuthProfileController {
         try {
             var user = users.findById(customer.userId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-            return ApiResponse.ok(new Profile(user.getLoginId()));
+            return ApiResponse.ok(new Profile(user.getName()));
         } catch (DataAccessException unavailable) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
     }
 
-    public record Profile(String loginId) {}
+    public record Profile(String name) {}
 }
