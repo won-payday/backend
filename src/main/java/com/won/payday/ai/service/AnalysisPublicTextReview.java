@@ -53,22 +53,29 @@ final class AnalysisPublicTextReview {
     private static final Pattern DECIMAL=Pattern.compile("[+-]?(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]+)?|\\.[0-9]+)");
     private record Percentage(BigDecimal value,boolean points) {}
 
+    // 기존 fail-closed 검사 결과를 안전한 고정 코드로 세분화한다. 원문이나 금액은 반환하지 않는다.
+    enum TextFailure { LENGTH_OR_EMPTY, PRIVATE_OR_CONTROL, AMOUNT, RATE, NUMBER_FORMAT }
+
     static boolean validText(Object raw,int limit,List<String> facts) {
-        if(!(raw instanceof String text) || text.isBlank() || text.codePointCount(0,text.length())>limit) return false;
+        return textFailure(raw,limit,facts)==null;
+    }
+
+    static TextFailure textFailure(Object raw,int limit,List<String> facts) {
+        if(!(raw instanceof String text) || text.isBlank() || text.codePointCount(0,text.length())>limit) return TextFailure.LENGTH_OR_EMPTY;
         // 정규화한 복사본에서만 검사하고 원문은 수정하지 않는다.
         String check=Normalizer.normalize(text,Normalizer.Form.NFKC);
         if(check.codePoints().anyMatch(c->(Character.isISOControl(c) && c!='\n' && c!='\r' && c!='\t')
-                || Character.getType(c)==Character.FORMAT)) return false;
-        if(PRIVATE_OR_CONTROL.matcher(check).find()) return false;
+                || Character.getType(c)==Character.FORMAT)) return TextFailure.PRIVATE_OR_CONTROL;
+        if(PRIVATE_OR_CONTROL.matcher(check).find()) return TextFailure.PRIVATE_OR_CONTROL;
         try {
             Set<BigDecimal> allowed=new HashSet<>();
             for(String fact:facts) allowed.addAll(amounts(fact));
-            if(!allowed.containsAll(amounts(check))) return false;
+            if(!allowed.containsAll(amounts(check))) return TextFailure.AMOUNT;
             var allowedPercent=new HashSet<Percentage>();
             for(String fact:facts) allowedPercent.addAll(percentages(fact));
-            return allowedPercent.containsAll(percentages(check));
+            return allowedPercent.containsAll(percentages(check))?null:TextFailure.RATE;
         } catch(IllegalArgumentException malformed) {
-            return false;
+            return TextFailure.NUMBER_FORMAT;
         }
     }
 
