@@ -271,6 +271,8 @@ class V5ModelGatewayTest {
         verify(client,times(2)).generate(system.capture(),user.capture());
         assertEquals("system",system.getAllValues().getFirst());
         assertEquals("system"+V5ModelGateway.PLAN_CORRECTION,system.getAllValues().getLast());
+        assertTrue(V5ModelGateway.PLAN_CORRECTION.contains("QUESTION"));
+        assertTrue(V5ModelGateway.PLAN_CORRECTION.contains("견적 또는 대출이 존재한다는 사실만으로 질문하지 마라"));
         var original=schema.readObject(user.getAllValues().getFirst());
         var corrected=schema.readObject(user.getAllValues().getLast());
         original.remove("request_id");
