@@ -398,8 +398,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
             fail("질문 재개 상한 도달");
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
-                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s reasoningEffort=%s%n",
+                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode(),provider.reasoningEffortLabel(System.getenv()));
             if (report.enabled()) {
                 boolean allUsage=metrics.size()==Math.min(calls.get(),limit)
                         && metrics.stream().allMatch(m->m.input()!=null&&m.output()!=null&&m.total()!=null);

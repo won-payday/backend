@@ -179,3 +179,7 @@ try {
 ## #174 실제 AI 입출력 HTML 리포트 (로컬 전용)
 
 [실행 상세](LIVE_AI_REPORT.md). 기존 승인된 실모델 P01 하네스에 공급자별 별도 원문 보관 승인과 선택적 후속 절차를 추가한다. FULL의 실제 변경 누락은 실패로 유지하며, 명시적인 ORIGINAL_EXECUTION(실제 READY·원안·승인·선택적 당일 커밋) 및 COMPARE_FIXTURE(기존 1,000원 독립 합성 변경 검산·실제 common.compare 최대 2회, DB 쓰기/커밋 금지)를 분리한다. 각 범위의 PASS는 다른 범위의 미검증을 대체하지 않는다. 기본 테스트와 일반 CI에서는 기록하지 않는다. 과거 응답은 복구하지 않는다. 실제 보고서 생성·금융/보안 검증 및 운영 승인 결과는 별도.
+
+### OpenAI 모델 비교 및 전환 (#120)
+
+[GPT/Gemini 시연 전환](GPT_DEMO_SWITCH.md)을 참고한다. 비기밀 smoke와 실제 P01 하네스 모두 `OPENAI_REASONING_EFFORT`(공란/low/medium/high)를 공유하며 `PUBLIC_LLM_SMOKE` 및 `LIVE_P01`의 지정 수준, 호출별 `LIVE_USAGE`/소요시간·토큰을 비교한다. 공란은 provider-default, Gemini는 not-applicable로 표시한다. 공급자별 승인·등록표 잠금·SDK 60초/0회 재시도·호출 상한 유지. 실제 계정/키/최종 SHA 검증 전 NOT_RUN.

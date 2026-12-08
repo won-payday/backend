@@ -66,6 +66,7 @@ app:
     openai:
       model: ${OPENAI_MODEL:gpt-5-mini}
       api-key: ${OPENAI_API_KEY:}
+      reasoning-effort: ${OPENAI_REASONING_EFFORT:}
     gemini:
       model: ${GEMINI_MODEL:}
       api-key: ${GEMINI_API_KEY:}

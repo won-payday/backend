@@ -11,6 +11,7 @@
 | `AI_CHAT_PROVIDER` | none(기본)/openai/gemini 중 하나 |
 | `SPRING_AI_MODEL_CHAT` | 미설정 또는 정확히 `none`. `openai`/`gemini` 등 다른 값은 OFF에서도 WAS 기동 실패 |
 | `OPENAI_MODEL`, `GEMINI_MODEL` | 선택 공급자의 정확한 승인 모델 |
+| `OPENAI_REASONING_EFFORT` | OpenAI만 공란(공급자 기본값)/low/medium/high; Gemini/OFF 무시. [시연 전환 가이드](GPT_DEMO_SWITCH.md) |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY` | 선택 공급자 키만 안전하게 런타임 주입(또는 승인된 configtree의 app.ai.*.api-key) |
 | `SPRING_AI_OPENAI_MAX_RETRIES`, `SPRING_AI_OPENAI_CHAT_MAX_RETRIES` | 미설정 또는 0 |
 | 공통/채팅별 Spring AI base URL·키·모델·response format 직접 override | 새 명시적 공급자 설정에 사용하지 않음. 잔존 설정 제거 |
