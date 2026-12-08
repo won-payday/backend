@@ -1088,6 +1088,32 @@ class MockMydataPostgresIntegrationTest {
                 if (blocked) {
                     assertEquals(false,impact.get("executable"));
                     assertNull(impact.get("previewId"));
+                    // 총원금이 맞더라도 생활비 증액을 다른 필수 약정 납부액에서 충당할 수 없다.
+                    var debt=(Map<?,?>)((List<?>)card.get("lines")).stream()
+                            .filter(x->"REQUIRED_DEBT".equals(((Map<?,?>)x).get("category")))
+                            .findFirst().orElseThrow();
+                    long debtAmount=((Number)debt.get("amountKrw")).longValue();
+                    assertTrue(debtAmount>1L);
+                    var increasedLiving=new java.util.LinkedHashMap<>(line);
+                    increasedLiving.put("amountKrw",((Number)living.get("amountKrw")).longValue()+1L);
+                    var reducedDebt=new java.util.LinkedHashMap<String,Object>();
+                    reducedDebt.put("lineId",debt.get("lineId"));
+                    reducedDebt.put("amountKrw",debtAmount-1L);
+                    reducedDebt.put("executionDate",debt.get("executionDate"));
+                    var offsetEdit=Map.<String,Object>of("planVersion",0,"revision",2L,"factPackVersion",1L,
+                            "items",List.of(increasedLiving,reducedDebt));
+                    var offsetPending=analysisRuns.revise(p01.id(),id,"apply-edit-required-offset",
+                            com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(offsetEdit));
+                    assertNotNull(offsetPending.lease());
+                    assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishSelectionRevision(
+                            context,analysisRuns,offsetPending.lease()));
+                    var offsetRun=data(read(p01,path,200));
+                    assertEquals("BLOCKED",offsetRun.get("state"));
+                    var offsetImpact=(Map<?,?>)offsetRun.get("impact");
+                    assertEquals(false,offsetImpact.get("executable"));
+                    assertNull(offsetImpact.get("previewId"));
+                    assertEquals("INVALID_EDIT",((Map<?,?>)((List<?>)offsetImpact.get("issues")).getFirst()).get("code"));
+                    input.put("revision",3L);
                 } else assertNull(impact);
                 var rejected=new java.util.LinkedHashMap<>(input);
                 rejected.put("source","PREVIEW"); rejected.put("previewId","invalid-preview");
