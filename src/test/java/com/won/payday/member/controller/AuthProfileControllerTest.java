@@ -11,14 +11,14 @@ import static org.mockito.Mockito.*;
 
 class AuthProfileControllerTest {
     @Test
-    void returnsLoginIdOfAuthenticatedCustomerWithoutNickname() {
+    void returnsNameOfAuthenticatedCustomer() {
         var users = mock(PaydayUserRepository.class);
         var user = mock(PaydayUser.class);
         when(users.findById(42L)).thenReturn(Optional.of(user));
-        when(user.getLoginId()).thenReturn("PAYDAY");
+        when(user.getName()).thenReturn("홍길동");
         var response = new MockHttpServletResponse();
         var result = new AuthProfileController(users).profile(new CustomerPrincipal(42L), response);
-        assertEquals("PAYDAY", result.data().loginId());
+        assertEquals("홍길동", result.data().name());
         assertEquals("no-store", response.getHeader("Cache-Control"));
         verify(users).findById(42L);
     }
