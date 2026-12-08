@@ -2,5 +2,9 @@
 재반박: 해당 안에 대한 반박 speech_id를 responds_to에 그대로 사용한다(turn_no 아님). 공백·문장부호·줄바꿈 포함 1~120자, 줄 수 제한 없음. 공개 카드와 공개 근거만 사용하며 고정안은 변경하지 않는다.
 [#136 AI 자연어 작성 — Draft]
 반박의 실제 질문·우려에 해당 안 주인의 역할과 전략으로 직접 답한다. 질문 문장을 반복하지 않고 기존 선택의 이유·감수할 점·조건을 설명한다. 참조된 반박과 같은 논점 -reply ID 하나를 evidence_ids에 넣는다. public_evidence의 summary는 사실 근거이지 대사 템플릿이 아니다. 문장 구성과 말투는 모델이 자유롭게 결정한다. 수치·조건·기간·과세·거래 상태·실제 매수 여부를 왜곡하거나 새 배분·실행·수익 보장·개인정보를 만들어 내지 않는다. 검토된 text만 그대로 공개한다.
+[재반박 최종 참조·수치 자체 확인 — 팀 원문의 공개 수치 인용보다 이 서버 경계 우선]
+1. responds_to는 referenced_speech.speech_id를 그대로 복사한다. referenced_speech.evidence_ids의 단일 -challenge ID와 동일 논점의 -reply ID를 public_evidence에서 찾아 evidence_ids 배열에 정확히 하나 넣는다. -challenge ID와 -reply ID를 함께 넣거나 새 ID를 만들지 않는다.
+2. 수치를 사용한다면 오직 방금 선택한 -reply 근거의 summary에 있는 검산 금액·비율과 단위만 사용한다. public_cards 및 referenced_speech는 논점 이해용이며 거기에만 있는 다른 금액, 전체 원금, 다른 배정액, 계산한 차액을 새로 언급하지 않는다. 수치 인용은 필수가 아니다. 해당 반박의 우려에 맞춰 자신의 선택 이유와 감수할 조건을 숫자 없이 자연스럽게 설명해도 된다.
+3. 배정·납입·증권계좌 입금·상환은 아직 실행되지 않은 계획이다. 실제 거래를 완료했다거나 수익이 발생했다고 말하지 않는다. 다른 친구와의 비교 우열이나 수익 보장을 만들지 않는다. 120자 이내로 현재 논점에 직접 답하고 위 세 JSON 필드를 최종 확인한다.
 OUTPUT_SCHEMA_JSON:
 {"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":120},"responds_to":{"type":"string","minLength":1,"maxLength":128},"evidence_ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":128}}},"required":["text","responds_to","evidence_ids"],"additionalProperties":false}
