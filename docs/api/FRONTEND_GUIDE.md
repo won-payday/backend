@@ -411,7 +411,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 급여 알림 또는 대시보드에서 급여 확인 | API-13 · `GET /salaries/{salaryId}` | `creditedDate`, `creditedAt`, `amountKrw`, `selectableMaxKrw`, `eligibility`, `existingPlanId` |
 | 이번 월급 중 배분할 금액 확정 | API-14 · `POST /runs` | `runId`, `planVersion`, `principalKrw`, `expiresAt` |
 
-12/08 팀 확정(#183, FE #136): 신규·기존 급여 모두 `principalKrw`는 200,000원 이상이며 `selectableMaxKrw` 이하여야 합니다. 양수 하한 미달은 HTTP 400 `BELOW_MIN_PRINCIPAL`(최소 배분 금액은 200,000원입니다.), 상한 초과는 기존 422 `EXCEEDS_AVAILABLE`입니다. 선택 상한이 20만원 미만이어도 API-13은 실제 한도를 반환하며 FE에서 입력 안내·버튼 비활성화합니다. 20만원 미만 구 세션의 API-16은 `NEEDS_REANALYSIS`/`BELOW_MIN_PRINCIPAL`(retryable=false), API-15 재개는 `STALE_VERSION`입니다. 새 요청 키와 유효 원금으로 API-14부터 재진입하고 이전 후보/작업을 재사용하지 않습니다. 기존 추천 카드 및 확정 계획·실행 이력은 그대로 유지합니다.
+12/08 팀 확정(#183, FE #136): 신규·기존 급여 모두 `principalKrw`는 200,000원 이상이며 `selectableMaxKrw` 이하여야 합니다. 양수 하한 미달은 HTTP 400 `BELOW_MIN_PRINCIPAL`(최소 배분 금액은 200,000원입니다.), 상한 초과는 기존 422 `EXCEEDS_AVAILABLE`입니다. 선택 상한이 20만원 미만이어도 API-13은 실제 한도를 반환하며 FE에서 입력 안내·버튼 비활성화합니다. 20만원 미만 구 세션의 API-16은 `NEEDS_REANALYSIS`/`BELOW_MIN_PRINCIPAL`(retryable=false), API-15 재개는 `STALE_VERSION`입니다. 새 요청 키와 유효 원금으로 API-14부터 재진입하고 이전 후보/작업을 재사용하지 않습니다. 추천 카드 조건은 아래 12/08 변경을 따르며 확정 계획·실행 이력은 그대로 유지합니다.
 
 **#183 배포·롤백 메모:** 하한 미달 구 세션의 `NEEDS_REANALYSIS`는 조회 시 계산된 상태이며 DB 행에 영구 기록하지 않습니다. 구 버전은 소액 세션을 다시 허용할 수 있으므로 롤백 전 작업 유입을 멈추고 기존 소액 임시 세션의 만료 또는 새 키·유효 원금으로 API-14 교체 완료를 확인합니다. 구·신 WAS 혼용을 피하고 복구 후 FE·BE 원금 검증 정책을 다시 확인합니다. 확정 계획·승인·실행 이력은 그대로 보존하며 공유 DB를 초기화하지 않습니다.
 
@@ -1073,21 +1073,21 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 조회 실패는 신규 고객으로 취급하지 말고 재시도 및 저장 차단. `configured=false`는 정상 미설정이며 필드 null. 저장 계좌 참조가 null이거나 현재 목록에서 선택 불가면 재선택 안내(알림 OFF 등 다른 저장값 유지); 기존 CALENDAR_DAY 등은 읽되 새 PUT은 기존 PREVIOUS_BUSINESS_DAY 계약 유지.
 - GET 응답의 `configured`는 저장 행 유무, PUT 응답에는 추가하지 않는다. 고객 확인 이후에만 PUT, 기존 API-11 완료 검증 유지. DEV/FE 연동 확인 별도.
 
-### #157 기존 급여 배분 권장 선계산 (잠정 기준)
+### #157 신규·기존 급여 배분 가능 여부 선계산 (12/08 변경)
 
-기존 급여 배분 카드에만 `GET /api/v1/salaries/{salaryId}?includeRecommendation=true` 호출. 신규 급여 축하 배너, 일반 상세/배분 원금 선택에는 기존 GET을 유지. `selectableMaxKrw`는 변경하지 않는다.
+신규·기존 급여 배분 카드 및 원금 선택 화면에서 `GET /api/v1/salaries/{salaryId}?includeRecommendation=true`를 사용한다. 일반 상세는 opt-in 없이 조회 가능하며 `selectableMaxKrw`는 변경하지 않는다.
 
 - `requiredReserveKrw`: 새로 확보할 생활비 및 필수 금융 배정 합계(미확인/미계산 null).
 - `allocatableSurplusKrw`: max(0, 선택 상한 - 필수 확보액), 미계산 null.
-- `allocationRecommended`: true일 때만 기존 급여 카드 노출. `allocationRecommendationStatus`는 미요청, 미확인, 부족, 기준 미만 등 진단 상태. false/null/실패는 미노출, 신규 입금 배너에는 적용 금지.
-- 20만원은 팀 확정 전 잠정 기준. 확인되지 않은 원천을 0원으로 간주하지 않는다. 조회 미요청 또는 선택 상한 자체가 20만원 미만이면 무거운 선계산 생략.
-- 프론트는 기존 급여 ID가 확정된 경우에만 조회하고 일반 상세 query와 별도 key 사용. React Query 동시 요청 중복 제거, 자동 폴링 금지, 화면 진입/기관 동기화/급여·지출·설정·실행 변경 시 무효화 및 재조회. 권장 결과를 장기 저장하지 않고 실제 배분 전 기존 한도 검증 유지. 서버 공유 캐시는 설정/지출 갱신 시 오권장 위험을 피하기 위해 사용하지 않는다.
+- `allocationRecommended`: 검산된 원금 상한이 20만원 이상이고 필수 배정 예상액 이상이면 true. 추가 여유금 하한은 없다. 신규 입금 축하 자체와 배분 버튼을 구분한다. `allocationRecommendationStatus`는 미요청, 미확인, 부족, 원금 기준 미만 등 진단 상태. 최종 분석 검증을 대체하지 않는다.
+- 20만원은 전체 배분 원금의 하한이다. 확인되지 않은 원천을 0원으로 간주하지 않는다. 조회 미요청 또는 선택 상한 자체가 20만원 미만이면 무거운 선계산 생략.
+- 프론트는 유효한 신규·기존 급여 ID가 확정된 경우에만 조회하고 일반 상세 query와 별도 key 사용. React Query 동시 요청 중복 제거, 자동 폴링 금지, 화면 진입/기관 동기화/급여·지출·설정·실행 변경 시 무효화 및 재조회. 권장 결과를 장기 저장하지 않고 실제 배분 전 기존 한도 검증 유지. 서버 공유 캐시는 설정/지출 갱신 시 오권장 위험을 피하기 위해 사용하지 않는다.
 - 금융 자료 기준은 검증된 sourceAsOf(시연 날짜 포함). 다음 보정 급여일은 제외. 기존 분석과 동일한 계좌별 보수적 계산을 적용하며 미확인 기타 잔액·장래 유입은 차감 근거로 인정하지 않는다. 확인된 기납부/미납 및 정기이체는 기존 검산 경로 재사용. 절감 가정/AI 선택지는 적용하지 않는다.
 - P01 기존 촬영 동작과 별도 합성 잔여 급여 검산. DB·인프라 변경 없음. 실제 DEV 연동과 팀 기준 합의는 별도.
 
 ## #64 최종 FE 연동 확인
 
-#86 공통 auth/client를 재사용하고 별도 Bearer를 생성하지 않는다. 로그인/가입 성공 파서는 Cookie/Bearer 분기, 새로고침 인증 확인, 로그아웃 및 고객별 캐시/폴링 정리. 가입·PWA는 별도 운영 승인 전 OFF. API-38 false/null/오류 보존 및 API-13 기존 급여 전용 권장 조회. #150 자유 표현 후보 미병합. [브라우저 계약](BROWSER_SESSION.md). 실제 최종 FE/DEV 검증 및 팀 일괄 전달은 별도.
+#86 공통 auth/client를 재사용하고 별도 Bearer를 생성하지 않는다. 로그인/가입 성공 파서는 Cookie/Bearer 분기, 새로고침 인증 확인, 로그아웃 및 고객별 캐시/폴링 정리. 가입·PWA는 별도 운영 승인 전 OFF. API-38 false/null/오류 보존 및 API-13 신규·기존 급여 공통 권장 조회. #150 자유 표현 후보 미병합. [브라우저 계약](BROWSER_SESSION.md). 실제 최종 FE/DEV 검증 및 팀 일괄 전달은 별도.
 
 ## #139 약관 API 연동 (신규 계약 활성화 전)
 

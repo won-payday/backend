@@ -243,8 +243,10 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
         assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
         var newRecommendation=read("/salaries/"+ref+"?includeRecommendation=true");
-        assertEquals("INELIGIBLE",newRecommendation.get("allocationRecommendationStatus"));
-        assertEquals(Boolean.FALSE,newRecommendation.get("allocationRecommended"));
+        assertEquals("RECOMMENDED",newRecommendation.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.TRUE,newRecommendation.get("allocationRecommended"));
+        assertEquals(expected.mandatory(),((Number)newRecommendation.get("requiredReserveKrw")).longValue());
+        assertEquals(expected.discretionary(),((Number)newRecommendation.get("allocatableSurplusKrw")).longValue());
         assertEquals(expected.amount(),((Number)newRecommendation.get("selectableMaxKrw")).longValue());
         assertEquals(ref,read("/dashboard").get("currentSalaryId"));
         long txn=scalar("SELECT id FROM bank_transaction WHERE source_row_key=?",ref);
