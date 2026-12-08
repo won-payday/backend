@@ -151,6 +151,46 @@ class DemoPayrollDepositPostgresIntegrationTest {
     private long scalar(String sql,Object... args){return jdbc.queryForObject(sql,Long.class,args);}
     private long balance(long owner){return scalar("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",owner,expected.account());}
 
+    // 실제 격리 PostgreSQL 조회: 같은 관측 시각 이전/이후의 기기 기록을 분리한다.
+    private void assertObservedPresence(long owner,OffsetDateTime observedAt) {
+        var push=org.mockito.Mockito.mock(com.won.payday.notification.service.PushService.class);
+        org.mockito.Mockito.when(push.inAppEnabled()).thenReturn(true);
+        var query=new com.won.payday.admin.service.AdminPayrollService(
+                context.getBean(com.won.payday.admin.service.AdminAccess.class),jdbc,
+                context.getBean(com.won.payday.payday.service.PendingPayrollSource.class),
+                context.getBean(com.won.payday.payday.service.DemoPayrollDepositService.class),push);
+        long device=jdbc.queryForObject("""
+                INSERT INTO push_device(user_id,device_ref,created_at) VALUES (?,?,?) RETURNING id
+                """,Long.class,owner,UUID.randomUUID(),observedAt.minusSeconds(3));
+        UUID earlier=UUID.randomUUID(),later=UUID.randomUUID();
+        try {
+            for(var item:List.of(earlier,later)){
+                OffsetDateTime seen=item.equals(earlier)?observedAt.minusSeconds(2):observedAt.plusSeconds(1);
+                assertEquals(1,jdbc.update("""
+                        INSERT INTO push_client(device_id,client_ref,sequence,active,last_seen_at) VALUES (?,?,1,true,?)
+                        """,device,item,seen));
+            }
+            var page=query.users(null,2);
+            assertTrue(page.presenceEnabled());
+            assertTrue(observedAt.isEqual(page.observedAt()));
+            assertEquals(1L,page.onlineUsers().longValue());
+            var row=page.users().getFirst();
+            assertEquals("user_"+owner,row.userId());
+            assertEquals("ONLINE",row.presence());
+            assertTrue(observedAt.minusSeconds(2).isEqual(row.lastSeenAt()));
+            // 관측 시각 이후의 기록만 남으면 UNKNOWN, 현재 접속 집계에도 넣지 않는다.
+            assertEquals(1,jdbc.update("DELETE FROM push_client WHERE device_id=? AND client_ref=?",device,earlier));
+            var futureOnly=query.users(null,2);
+            assertEquals(0L,futureOnly.onlineUsers().longValue());
+            assertEquals("UNKNOWN",futureOnly.users().getFirst().presence());
+            assertNull(futureOnly.users().getFirst().lastSeenAt());
+        } finally {
+            // 이 테스트에서 만든 기기/클라이언트만 제거한다. 공유 DB 또는 다른 고객은 건드리지 않는다.
+            jdbc.update("DELETE FROM push_client WHERE device_id=? AND client_ref IN (?,?)",device,earlier,later);
+            assertEquals(1,jdbc.update("DELETE FROM push_device WHERE id=? AND user_id=?",device,owner));
+        }
+    }
+
     @Test
     @DisplayName("실제 모의 입금 전 대기, 원장/조회/완료 증빙 원자 갱신 및 중복 거절을 검증한다")
     void committedDepositAndRollback()throws Exception{
@@ -192,6 +232,7 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals("JUDGE",approvedRow.get("role"));
         assertFalse(approvedRow.containsKey("passwordHash"));
         assertFalse(approvedRow.containsKey("email"));
+        assertObservedPresence(owner,completed);
         var nextPage=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")
                 .param("cursor","user_"+owner)),ADMIN,200));
         assertEquals(5L,((Number)nextPage.get("registeredUsers")).longValue());
