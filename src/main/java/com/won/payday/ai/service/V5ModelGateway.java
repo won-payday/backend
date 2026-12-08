@@ -306,6 +306,10 @@ public class V5ModelGateway {
                         log.warn("AI_CANDIDATE_EXPLANATION_REJECTED role={} stage={} reason={} attempt={}",role,stage,rejected.reason(),attempt+1);
                         corrections.add("\n[SERVER EXPLANATION CORRECTION] "+rejected.reason().correction());
                     }
+                    if(e instanceof AnalysisMeetingSpeech.Rejected rejected) {
+                        log.warn("AI_MEETING_SPEECH_REJECTED role={} stage={} reason={} attempt={}",role,stage,rejected.reason(),attempt+1);
+                        corrections.add("\n[SERVER SPEECH CORRECTION] "+rejected.reason().correction());
+                    }
                     if(e instanceof AnalysisPublicTextReview.Rejected rejected)
                         corrections.add("\n[SERVER REVIEW CORRECTION] "+rejected.reason().correction());
                     if (attempt+1>=maxAttempts) {
