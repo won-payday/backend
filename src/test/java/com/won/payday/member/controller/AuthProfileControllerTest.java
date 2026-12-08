@@ -18,6 +18,7 @@ class AuthProfileControllerTest {
         when(user.getName()).thenReturn("홍길동");
         var response = new MockHttpServletResponse();
         var result = new AuthProfileController(users).profile(new CustomerPrincipal(42L), response);
+        assertEquals("user_42", result.data().userId());
         assertEquals("홍길동", result.data().name());
         assertEquals("no-store", response.getHeader("Cache-Control"));
         verify(users).findById(42L);
