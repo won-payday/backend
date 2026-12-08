@@ -28,6 +28,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
     private static final Issue WORK_FAILED = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
             "분석 작업을 처리할 수 없습니다. 다시 시도해 주세요.", true);
 
+    private static final Issue PROVIDER_TEMPORARY = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
+            "AI 연결이 일시적으로 불안정합니다. 분석 다시 시도를 누르면 저장된 검산·발표 단계부터 이어갑니다.", true);
+    private static final Issue OPINION_PROVIDER_TEMPORARY = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
+            "AI 연결이 일시적으로 불안정합니다. 의견을 다시 요청하면 완료한 발언을 보존합니다.", true);
+
     private final AnalysisRunStore store;
     private final V5PromptRegistry prompts;
     private final TaskExecutor executor;
@@ -86,7 +91,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
             // 큐 대기/재시도 중 이전 작업권은 공급자 전송 및 결과 저장 금지.
         } catch (RuntimeException rejected) {
             // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
-            store.failOpinion(lease,WORK_FAILED);
+            store.failOpinion(lease,rejected instanceof com.won.payday.ai.client.LlmProviderException provider
+                    && provider.retryable()?OPINION_PROVIDER_TEMPORARY:WORK_FAILED);
         }
     }
 
@@ -199,7 +205,9 @@ public class AnalysisRunService implements AnalysisRunCommands {
         } catch (BusinessException rejected) {
             switch (rejected.getErrorCode()) {
                 case AI_DISABLED -> store.stop(current.get(), DISABLED, BLOCKED);
-                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(), WORK_FAILED, FAILED);
+                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(),
+                        rejected instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable()
+                                ?PROVIDER_TEMPORARY:WORK_FAILED, FAILED);
                 default -> store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
             }
         } catch (RuntimeException unexpected) {

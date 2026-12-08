@@ -18,8 +18,9 @@ class OpenAiCompatibleEndpointTest {
     @Test
     @DisplayName("동일 어댑터가 OpenAI 및 Gemini 호환 주소의 경로와 모델을 유지한다")
     void sendsToSelectedCompatibilityPath() throws Exception {
-        verify("/v1","gpt-test",false);
-        verify("/v1beta/openai/","gemini-test",true);
+        verify("/v1","gpt-test",false,"");
+        verify("/v1","gpt-6.1-terra",false,"medium");
+        verify("/v1beta/openai/","gemini-test",true,"medium");
     }
 
     @Test
@@ -95,7 +96,7 @@ class OpenAiCompatibleEndpointTest {
         }
     }
 
-    private void verify(String basePath,String modelName,boolean jsonMode) throws Exception {
+    private void verify(String basePath,String modelName,boolean jsonMode,String effort) throws Exception {
         var requestPath=new AtomicReference<String>();
         var requestBody=new AtomicReference<String>();
         var authorized=new AtomicReference<Boolean>();
@@ -118,7 +119,7 @@ class OpenAiCompatibleEndpointTest {
         server.start();
         try {
             var provider = jsonMode ? LlmProvider.GEMINI : LlmProvider.OPENAI;
-            var builder = provider.optionsBuilder(modelName, "synthetic-loopback-only");
+            var builder = provider.optionsBuilder(modelName, "synthetic-loopback-only",effort);
             assertEquals(provider.baseUrl(), builder.build().getBaseUrl());
             assertEquals(0, builder.build().getMaxRetries());
             // 테스트에서만 고정 외부 주소를 loopback으로 대체한다.
@@ -131,6 +132,13 @@ class OpenAiCompatibleEndpointTest {
             assertEquals(Boolean.TRUE,authorized.get());
             var body=JsonMapper.builder().build().readTree(requestBody.get());
             assertEquals(modelName,body.path("model").asText());
+            if (jsonMode || effort.isEmpty()) {
+                assertFalse(body.hasNonNull("reasoning_effort"));
+            } else {
+                assertEquals(effort,body.path("reasoning_effort").asText());
+                assertFalse(body.hasNonNull("temperature"));
+                assertFalse(body.hasNonNull("top_p"));
+            }
             if(jsonMode) {
                 assertEquals("json_object",body.path("response_format").path("type").asText());
                 assertFalse(body.path("response_format").has("json_schema"));

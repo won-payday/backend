@@ -396,6 +396,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         var modelOpenings=new java.util.concurrent.ConcurrentHashMap<String,String>();
         long started=System.nanoTime();
         boolean priorityAnswered=false;
+        int explicitRecoveryCount=0;
         try {
             // 검증 전용 동기 작업 경로. 운영 비동기 실행/lease 경합의 대체 검증이 아니다.
             for(int step=0;step<12;step++) {
@@ -501,13 +502,41 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     }
                     lease.set(store.answer(owner,run,q.questionId(),"live-answer-"+step,answer).lease());
                     assertNotNull(lease.get());
+                } catch(com.won.payday.ai.client.LlmProviderException temporary) {
+                    // 롤백 실호출 하네스에서만 고객의 명시적 재시도 버튼을 한 번 재현한다.
+                    // READY 이후 후속 실패·영구/의미 오류·커밋형 실행을 재시작하지 않는다.
+                    if(!temporary.retryable() || explicitRecoveryCount!=0 || readyMillis.get()>=0 || report.execute())
+                        throw temporary;
+                    var checkpoint=java.util.Objects.requireNonNull(store.work(lease.get())).meeting();
+                    int savedCandidates=checkpoint==null?0:checkpoint.validated().size();
+                    int savedOpenings=checkpoint==null?0:checkpoint.speeches().size();
+                    assertTrue(store.stop(lease.get(),new com.won.payday.ai.dto.AnalysisRunDtos.Issue(
+                            com.won.payday.global.exception.ErrorCode.AI_CALL_FAILED.getCode(),
+                            "실호출 검증: 일시 공급자 장애",true),
+                            com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.FAILED));
+                    var failed=store.get(owner,run);
+                    assertEquals("FAILED",failed.state());
+                    explicitRecoveryCount++;
+                    System.out.printf("LIVE_RECOVERY reason=TRANSIENT_PROVIDER httpStatus=%s savedCandidates=%d savedOpenings=%d attemptsSoFar=%d%n",
+                            temporary.httpStatus(),savedCandidates,savedOpenings,calls.get());
+                    if(report.enabled()) report.stage("공급자 장애 — 동일 분석 명시적 재시도",
+                            "첫 실행은 실패; 저장된 검산 후보 "+savedCandidates+"개, 첫 발표 "+savedOpenings+"개 보존. 전체 호출 상한은 초기화하지 않음.");
+                    var restarted=store.start(owner,run,"live-transient-retry-"+step,
+                            new RunInput(failed.planVersion(),failed.revision()));
+                    lease.set(java.util.Objects.requireNonNull(restarted.lease(),"동일 분석의 새 작업권 필요"));
+                    var recovered=java.util.Objects.requireNonNull(store.work(lease.get())).meeting();
+                    if(checkpoint!=null) {
+                        assertNotNull(recovered);
+                        assertEquals(checkpoint.validated(),recovered.validated());
+                        assertEquals(checkpoint.speeches(),recovered.speeches());
+                    }
                 }
             }
-            fail("질문 재개 상한 도달");
+            fail("질문/명시적 장애 재개 상한 도달");
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
-                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s reasoningEffort=%s explicitRecoveries=%d%n",
+                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode(),provider.reasoningEffortLabel(System.getenv()),explicitRecoveryCount);
             System.out.printf("LIVE_OPEN_SUMMARY generationRoles=%d firstReviewReached=%d firstReviewAllow=%d firstGenerationAllow=%d generationAttempts=%d reviewAttempts=%d reviewErrors=%d readyMillis=%s%n",
                     openGeneration.size(),openReview.size(),firstReviewAllow.get(),firstGenerationAllow.get(),
                     openGeneration.values().stream().mapToInt(AtomicInteger::get).sum(),

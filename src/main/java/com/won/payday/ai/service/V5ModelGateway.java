@@ -192,8 +192,9 @@ public class V5ModelGateway {
                     if (providerFailure instanceof LlmProviderException failure) {
                         log.warn("AI_PROVIDER_ATTEMPT_FAILED role={} stage={} code={} attempt={} httpStatus={} retryable={}",
                                 role,stage,code,attempt+1,failure.httpStatus(),failure.retryable());
-                        if (attempt+1>=maxAttempts || generationTransportRetried || !failure.retryable())
-                            throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                        if (!failure.retryable()) throw new BusinessException(ErrorCode.AI_CALL_FAILED);
+                        // 안전한 내부 분류만 보존: 같은 세션의 명시적 재시도와 일반 의미 실패를 구분한다.
+                        if (attempt+1>=maxAttempts || generationTransportRetried) throw failure;
                         generationTransportRetried=true;
                         // 슬롯을 놓은 뒤 기다린다. 다른 역할은 진행하고 동시 재시도 집중을 완화한다.
                         pauseTransientRetry();

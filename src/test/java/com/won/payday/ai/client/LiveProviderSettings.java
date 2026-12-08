@@ -22,7 +22,17 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
     }
 
     org.springframework.ai.openai.OpenAiChatOptions.Builder optionsBuilder(Map<String,String> env) {
-        return selectedProvider().optionsBuilder(model, requireKey(env));
+        return selectedProvider().optionsBuilder(model, requireKey(env), reasoningEffort(env));
+    }
+
+    public String reasoningEffort(Map<String,String> env) {
+        return selectedProvider().reasoningEffort(env.get("OPENAI_REASONING_EFFORT"));
+    }
+
+    public String reasoningEffortLabel(Map<String,String> env) {
+        if (!"OPENAI".equals(provider)) return "not-applicable";
+        String effort=reasoningEffort(env);
+        return effort.isEmpty() ? "provider-default" : effort;
     }
 
     public static void requireLocal(Map<String,String> env) {
@@ -50,6 +60,10 @@ public record LiveProviderSettings(String provider, String baseUrl, String model
         registry.add("app.ai.provider", selected::id);
         registry.add(selected.propertyPrefix() + ".model", this::model);
         registry.add(selected.propertyPrefix() + ".api-key", ()->secret);
+        if (selected == LlmProvider.OPENAI) {
+            String effort=reasoningEffort(env);
+            registry.add(selected.propertyPrefix() + ".reasoning-effort", ()->effort);
+        }
         // 통합 하네스의 호출 상한에 SDK 자동 재시도를 숨겨 더하지 않는다.
         registry.add("spring.ai.openai.max-retries",()->0);
         registry.add("spring.ai.openai.chat.max-retries",()->0);

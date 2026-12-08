@@ -64,8 +64,11 @@ class V5ModelGatewayTest {
         when(client.generate(anyString(),anyString())).thenThrow(
                 new com.won.payday.ai.client.LlmProviderException(503,false));
         long start=System.nanoTime();
-        assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->
-                gateway.invoke("common.analyze","run",1,Map.of(),Set.of())).getErrorCode());
+        var failure=assertThrows(com.won.payday.ai.client.LlmProviderException.class,()->
+                gateway.invoke("common.analyze","run",1,Map.of(),Set.of()));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+        assertTrue(failure.retryable());
+        assertEquals(503,failure.httpStatus());
         assertTrue(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)>=2_000L);
         var system=org.mockito.ArgumentCaptor.forClass(String.class);
         var user=org.mockito.ArgumentCaptor.forClass(String.class);

@@ -140,3 +140,6 @@ else { Write-Warning "이번 실행의 유일한 보고서를 확인하지 못�
 
 ### 단계 지연과 설명 품질 기록
 FULL의 XML에서 `AI_STAGE_TIMING`, `LIVE_CALL_TIMING`, `LIVE_OPEN_QUALITY`, `LIVE_OPEN_SUMMARY`, `LIVE_P01` 및 실패 코드를 확인한다. 단계 시간은 큐/교정/검토를 포함한 Gateway 처리 시간, 호출 시간은 측정 래퍼 경계이며 실패도 포함한다. maxCheckGapMillis는 실제 DB lease 잔여 시간과 다르며, 최초 P01 동기 경로의 체크포인트 방식은 운영 비동기 갱신 경합 검증을 대체하지 않는다. 품질 인용 카운트는 자동 PASS가 아니므로 담당자가 로컬 HTML의 검산 카탈로그·수락된 실제 OPEN 문장·선택 이유·장단점을 직접 대조하고 공개 가능한 합격/실패 및 사유만 기록한다. 동일 최종 SHA의 SECURITY와 FULL이 모두 필요하다.
+
+### 공급자 일시 장애의 명시적 재시도 재현
+기본 롤백의 READY 전 일시 공급자 장애에 한하여 한 번 동일 run의 FAILED → 새 접수 키 재개를 수행한다. LIVE_RECOVERY와 LIVE_P01 explicitRecoveries를 함께 확인한다. 최초 실패/개별 실패 호출을 집계에서 빼지 않으며 누적 호출 상한은 그대로 유지한다. 일반 운영의 자동 재시도 변경이 아니다. 의미 검토 거절을 반복해서 통과시키는 용도가 아니며, 후속/커밋형·영구 장애는 기존 실패 유지. 모든 모델 문장과 금융 결과가 기존 단언을 통과해야 FULL PASS다.

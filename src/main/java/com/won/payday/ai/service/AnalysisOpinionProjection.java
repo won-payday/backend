@@ -116,7 +116,11 @@ final class AnalysisOpinionProjection {
                 }
                 return new Proposed(frozen,selected.id(),selected.summary(),Source.MODEL_AUTHORED);
             } catch (BusinessException unavailable) {
-                // 공급자/모델 응답 실패만 대체한다. 내부 요청 오류, 검산 오류, 작업권 상실은 숨기지 않는다.
+                // 일시 공급자 장애는 서버 발언으로 완료 처리하지 않는다. 해당 의견만 FAILED로 저장하고
+                // 기존 새 키 재요청에서 검토된 반박을 보존하며 누락된 발언만 재호출한다.
+                if(unavailable instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable())
+                    throw unavailable;
+                // 나머지 예상된 모델 실패의 기존 명시적 서버 안내 및 내부 오류 구분은 유지한다.
                 if (!Set.of(ErrorCode.AI_DISABLED,ErrorCode.AI_CALL_FAILED,ErrorCode.AI_EMPTY_RESPONSE)
                         .contains(unavailable.getErrorCode())) throw unavailable;
                 source = Source.SERVER_MODEL_ERROR;

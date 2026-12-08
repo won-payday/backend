@@ -72,6 +72,7 @@ class LlmConfigurationTest {
         invalid("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test", "GEMINI_API_KEY=synthetic",
                 "spring.ai.openai.chat.max-retries=1");
         invalid("AI_CHAT_PROVIDER=none", "spring.ai.model.chat=openai");
+        invalid("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic", "OPENAI_REASONING_EFFORT=invalid");
         invalid("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test", "GEMINI_API_KEY=synthetic",
                 "spring.ai.chat.client.observations.log-prompt=true");
         invalid("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic",
@@ -80,6 +81,27 @@ class LlmConfigurationTest {
 
     private void invalid(String... properties) {
         context.withPropertyValues(properties).run(ctx -> assertNotNull(ctx.getStartupFailure()));
+    }
+
+    @Test
+    @DisplayName("OpenAI 추론 수준은 허용 값만 적용하고 Gemini와 OFF에는 영향을 주지 않는다")
+    void configuresReasoningOnlyForOpenAi() {
+        for (String effort : new String[]{"", "low", "medium", "high"}) {
+            context.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_MODEL=gpt-6.1-terra",
+                    "OPENAI_API_KEY=synthetic", "OPENAI_REASONING_EFFORT="+effort)
+                    .run(ctx -> assertNull(ctx.getStartupFailure()));
+            var options=LlmProvider.OPENAI.optionsBuilder("gpt-6.1-terra", "synthetic", effort).build();
+            assertEquals(effort.isEmpty()?null:effort, options.getReasoningEffort());
+            assertEquals(0, options.getMaxRetries());
+        }
+        context.withPropertyValues("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test",
+                "GEMINI_API_KEY=synthetic", "OPENAI_REASONING_EFFORT=invalid")
+                .run(ctx -> assertNull(ctx.getStartupFailure()));
+        context.withPropertyValues("AI_CHAT_PROVIDER=none", "OPENAI_REASONING_EFFORT=invalid")
+                .run(ctx -> assertNull(ctx.getStartupFailure()));
+        var gemini=LlmProvider.GEMINI.optionsBuilder("gemini-test", "synthetic", "medium").build();
+        assertNull(gemini.getReasoningEffort());
+        assertEquals("JSON_OBJECT",gemini.getResponseFormat().getType().name());
     }
 
     @Test

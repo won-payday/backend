@@ -187,6 +187,11 @@ class AnalysisWorkflowTest {
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,completed.replySource());
         var providerFailure = workflow.opinion(badWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_CALL_FAILED); });
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,providerFailure.source());
+        var unavailable=new com.won.payday.ai.client.LlmProviderException(503,false);
+        assertSame(unavailable,assertThrows(com.won.payday.ai.client.LlmProviderException.class,
+                ()->workflow.opinion(badWork,()->true,r->{throw unavailable;})));
+        assertSame(unavailable,assertThrows(com.won.payday.ai.client.LlmProviderException.class,
+                ()->workflow.opinion(replyWork,()->true,r->{throw unavailable;})));
         assertThrows(IllegalStateException.class,()->workflow.opinion(badWork,()->true,
                 r -> { throw new IllegalStateException("서버 요청 오류"); }));
         var wrongVersion = new AnalysisRunStore.OpinionWork(lease,savedResult,null,entry);
@@ -619,6 +624,33 @@ class AnalysisWorkflowTest {
         for (var checked : partial.validated()) {
             assertTrue(ids.contains(((Map<?,?>) checked.get("candidate")).get("plan_id")));
         }
+    }
+
+    @Test
+    @DisplayName("위비 OPEN 연속 503 뒤 새 작업은 검산 후보와 푸딩 원문을 보존하고 위비·두지만 생성")
+    void transientOpeningFailureResumesFromVerifiedCheckpoint() throws Exception {
+        var input=prepared();
+        var checkpoint=new AtomicReference<AnalysisWorkflow.Draft>();
+        var unavailable=new com.won.payday.ai.client.LlmProviderException(503,false);
+        assertSame(unavailable,assertThrows(com.won.payday.ai.client.LlmProviderException.class,()->
+                workflow.run(input,"sync",null,r->{
+                    if("wibee.open".equals(r.key())) throw unavailable;
+                    return reply(r,false);
+                },()->{},checkpoint::set)));
+        var json=JsonMapper.builder().build();
+        var saved=json.readValue(json.writeValueAsString(checkpoint.get()),AnalysisWorkflow.Draft.class);
+        assertEquals(3,saved.validated().size());
+        assertEquals(1,saved.speeches().size());
+        var pending=new java.util.ArrayList<String>();
+        var result=workflow.run(input,"sync",saved,r->{
+            pending.add(r.key());
+            return reply(r,false);
+        },()->{},checkpoint::set);
+        assertEquals(List.of("wibee.open","dooji.open"),pending);
+        assertEquals(saved.speeches().getFirst(),result.speeches().getFirst());
+        assertEquals(3,result.candidates().size());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        assertTrue(result.speeches().stream().allMatch(s->"MODEL_AUTHORED".equals(s.get("source"))));
     }
 
     @Test

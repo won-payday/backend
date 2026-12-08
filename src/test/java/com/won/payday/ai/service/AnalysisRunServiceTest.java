@@ -287,6 +287,34 @@ class AnalysisRunServiceTest {
         verify(store, never()).stop(any(), any(), eq(AnalysisSessionStatus.BLOCKED));
     }
 
+    @Test
+    @DisplayName("일시 공급자 장애는 같은 분석의 체크포인트 재시도 안내로 저장")
+    void recordsTemporaryProviderFailureAsResume() {
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(V5PromptRegistry.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var workflow=mock(AnalysisWorkflow.class);
+        var id=UUID.randomUUID();
+        var input=new RunInput(0,1L);
+        var lease=new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,1,1,UUID.randomUUID(),null,null);
+        var prepared=mock(AnalysisWorkflow.Prepared.class);
+        when(store.start(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.work(lease)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any()))
+                .thenThrow(new com.won.payday.ai.client.LlmProviderException(503,false));
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,mock(V5ModelGateway.class))
+                .start(1,id,"key",input);
+        var issue=ArgumentCaptor.forClass(Issue.class);
+        verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
+        assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());
+        assertTrue(issue.getValue().retryable());
+        assertTrue(issue.getValue().message().contains("저장된 검산·발표"));
+        verify(store,never()).publish(any(),any(),any(),any());
+    }
+
     private void assertWorkflowFailure(ErrorCode failure, AnalysisSessionStatus status, String code, boolean retryable) {
         var store = mock(AnalysisRunStore.class);
         var prompts = mock(V5PromptRegistry.class);
