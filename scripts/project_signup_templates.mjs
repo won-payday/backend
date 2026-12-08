@@ -30,9 +30,10 @@ export function compile(sql, seed, approved, prepareRollingMaster=false, operato
   assert(seed.metadata.source==="SYNTHETIC_MOCK"&&seed.profiles.length===5&&personas.every((p,i)=>seed.profiles[i].personaId===p),"invalid synthetic profile set");
   const asOf=seed.metadata.asOf, date=asOf.slice(0,10);
   assert(/^\d{4}-\d{2}-\d{2}T/.test(asOf)&&seed.profiles.every(p=>p.dataAsOf===asOf),"inconsistent source date");
-  const preCreditVersion="2026-12-demo-date-"+date+"-pre-credit-p02";
+  const preCreditPersona=seed.metadata.preCredit?.persona;
+  const preCreditVersion="2026-12-demo-date-"+date+"-pre-credit-"+String(preCreditPersona).toLowerCase();
   const preCredit=operatorPreCredit&&seed.metadata.datasetVersion===preCreditVersion
-    &&seed.metadata.validationStatus==="PRE_CREDIT_STATIC_ONLY"&&seed.metadata.preCredit?.persona==="P02"
+    &&seed.metadata.validationStatus==="PRE_CREDIT_STATIC_ONLY"&&["P01","P02"].includes(preCreditPersona)
     &&seed.metadata.preCredit.date===date&&!approved&&!prepareRollingMaster;
   assert(operatorPreCredit?preCredit:!String(seed.metadata.datasetVersion).includes("pre-credit")&&seed.metadata.datasetVersion,"standard or explicit operator pre-credit template required");
   // Rolling review requires real DB/master verification before public approval.

@@ -259,6 +259,7 @@ jobs:
           set -euo pipefail
           for day in 2026-12-07 2026-12-08 2026-12-09 2026-12-10; do
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/precredit-$day"
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01
           done
       - name: Verify six pre-credit accounts and four independent administrator deposits
         env:
@@ -289,7 +290,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: demo-precredit-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/precredit-2026-12-*/
+          path: |
+            ${{ runner.temp }}/precredit-2026-12-*/
+            ${{ runner.temp }}/student-precredit-2026-12-*/
           if-no-files-found: error
           retention-days: 14
       - name: Upload verified synthetic review pack (not an approval)

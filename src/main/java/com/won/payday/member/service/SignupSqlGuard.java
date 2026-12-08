@@ -154,6 +154,11 @@ final class SignupSqlGuard {
         return syntheticMasters(catalog,"-PRECREDIT-V1-");
     }
 
+    static RollingMasters studentPreCreditMasters(SignupCatalog.Catalog catalog) {
+        require(!catalog.approved() && catalog.version().equals("2026-12-demo-date-" + catalog.date() + "-pre-credit-p01"));
+        return syntheticMasters(catalog,"-PRECREDIT-V1-");
+    }
+
     private static RollingMasters syntheticMasters(SignupCatalog.Catalog catalog,String versionKind) {
         String suffix = versionKind + LocalDate.parse(catalog.date()).toString().replace("-", "");
         Map<String, MasterInsert> inserts = new LinkedHashMap<>();
