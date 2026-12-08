@@ -726,7 +726,9 @@ class MockMydataPostgresIntegrationTest {
         assertEquals("RUN_NOT_READY",error(write(p01,path+"/selection",null,early,409,false)));
         assertEquals("RUN_NOT_AVAILABLE",error(write(p02,path+"/selection",null,early,404,false)));
         var lease=skipDemoCommonQuestion(p01,id,analysisRuns.start(p01.id(),id,"selection-start",new RunInput(0,1L)).lease());
-        com.won.payday.ai.service.FinancialPreparationProbe.publishForSelection(context,analysisRuns,lease);
+        // 실제 PostgreSQL에서 공급자 503 이후 동일 분석을 재개한 다음 기존 선택·수정 회귀를 수행한다.
+        com.won.payday.ai.service.FinancialPreparationProbe.publishAfterTemporaryOpeningFailure(
+                context,analysisRuns,lease,"selection-start");
         var candidates=data(read(p01,path+"/candidates",200));
         var cards=(List<?>)candidates.get("candidates");
         var first=(Map<?,?>)cards.getFirst();
