@@ -176,6 +176,10 @@ class LiveAiReportTest {
             report.secret("synthetic-jwt-token");
             int id=report.beginCall("common.analyze","<script>alert(1)</script>","synthetic-secret-never-export");
             report.endCall(id,new LlmResult("{\"content\":\"synthetic-jwt-token\"}",24,5,29,10));
+            // 큰 실제 요청과 같은 모양의 데이터도 전체 HTML 문자열을 만들지 않고 기록한다.
+            report.stage("대형 합성 입출력","<tag> & ".repeat(50_000)+"late-secret-only-for-test");
+            // 뒤늦게 알려진 비밀도 파일에 기록하기 직전에 모든 이전 항목에서 제거한다.
+            report.secret("late-secret-only-for-test");
             report.stage("READY","VALID"); report.complete();
         }
         String html=Files.readString(file);
@@ -186,6 +190,8 @@ class LiveAiReportTest {
         assertTrue(html.contains("TEST STEPS PASSED"));
         assertTrue(html.contains("total=29"));
         assertTrue(html.contains("VALID"));
+        assertTrue(html.contains("&lt;tag&gt; &amp; ".repeat(50_000)+"[REDACTED]"));
+        assertFalse(html.contains("late-secret-only-for-test"));
         try(var second=open(approved())) {
             assertNotEquals(file,second.file());
             int id=second.beginCall("dooji.prepare","system","user");
