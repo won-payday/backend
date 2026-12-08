@@ -1,14 +1,8 @@
 name: Hibernate 실제 스키마 생성 검증
 
 on:
-  pull_request:
-    branches: [develop]
-    paths:
-      - 'src/main/java/**'
-      - 'src/main/resources/application*.yml'
-      - 'src/test/java/**'
-      - 'docs/erd/v2.1/schema.sql'
-      - '.github/workflows/hibernate-schema-review.yml'
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

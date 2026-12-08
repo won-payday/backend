@@ -40,6 +40,7 @@
 ## 저장소 내 관리 문서
 
 - [최종 산출물 정합화 및 인수 범위](FINAL_DELIVERY.md).
+- [CI 변경 영향별 실행 및 전체 후보 검증](ci/CI_SCOPE.md).
 
 - [팀 공통 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md), [백엔드 AI 작업 지침](../AGENTS.md).
 - [DB 관리 규칙](erd/DB_RULES.md), [ERD 관리](erd/README.md), [계산 계약](erd/v2.1/CALCULATION_CONTRACT.md).

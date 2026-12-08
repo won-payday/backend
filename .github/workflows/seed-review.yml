@@ -1,15 +1,8 @@
 name: Seed v2.1 검증
 
 on:
-  pull_request:
-    branches: [develop]
-    paths:
-      - 'docs/seed/**'
-      - 'docs/erd/v2.1/schema.sql'
-      - 'scripts/project_seed_v21.py'
-      - 'scripts/activate_demo_account.py'
-      - 'scripts/activate_demo_accounts.py'
-      - '.github/workflows/seed-review.yml'
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
