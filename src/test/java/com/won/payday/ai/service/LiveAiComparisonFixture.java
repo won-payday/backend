@@ -76,10 +76,16 @@ final class LiveAiComparisonFixture {
     }
 
     static AnalysisWorkflow.Prepared prepared(V5JsonSchemaValidator schema) throws Exception {
+        return prepared(schema, 1000);
+    }
+
+    /** API 후보 조회의 원금 하한 경계에도 같은 합성 형식을 사용한다. 기존 1,000원 독립 사례는 유지한다. */
+    static AnalysisWorkflow.Prepared prepared(V5JsonSchemaValidator schema, int budget) throws Exception {
         var scope = new V5RequestAssembler.Scope(1, UUID.randomUUID(), 1, OffsetDateTime.parse("2026-12-03T09:00:00+09:00"));
         var fixture = schema.readObject(new ClassPathResource("fixtures/ai/personas-v5/shape/wire-fact-pack-response.json")
                 .getContentAsString(StandardCharsets.UTF_8));
         var facts = V5RequestAssembler.object(fixture.get("payload"));
+        if (budget != 1000) V5RequestAssembler.object(facts.get("facts")).put("allocation_budget_krw", budget);
         var context = row("run_id", scope.runId().toString(), "snapshot_id", "shape-test", "revision", 1,
                 "data_version", 1, "contract_version", "5.0.0-review", "calculation_policy_version", "test",
                 "score_policy_version", "test", "currency", "KRW", "rate_unit", "DECIMAL_RATIO", "tax_basis", "UNKNOWN",
@@ -90,10 +96,10 @@ final class LiveAiComparisonFixture {
                 "existing_funding", List.of(), "conditions", List.of(), "calculation_refs", List.of("calc-1"),
                 "evidence_ids", List.of("e1"));
         var rule = new AnalysisCandidateVerifier.Rule(new V5WireGuard.AllowedOptionRange("o1", null, "LIVING_RESERVE", "account-1", null,
-                null, 1000, 1000, 1, null, evidence), option, true);
+                null, budget, budget, 1, null, evidence), option, true);
         var analyze = new V5RequestAssembler.Request("common.analyze", scope.runId().toString(), 1,
-                row("context", context, "server_fact_pack", facts, "calculation_results", List.of(row("calculation_id", "calc-1", "request_id", "calc-1", "context", context, "status", "VERIFIED", "amount_krw", 1000, "effects", List.of(), "option", null, "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", List.of("e1")))), evidence);
-        return new AnalysisWorkflow.Prepared(scope, analyze, 1000, List.of(rule), null, Map.of(), List.of());
+                row("context", context, "server_fact_pack", facts, "calculation_results", List.of(row("calculation_id", "calc-1", "request_id", "calc-1", "context", context, "status", "VERIFIED", "amount_krw", budget, "effects", List.of(), "option", null, "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", List.of("e1")))), evidence);
+        return new AnalysisWorkflow.Prepared(scope, analyze, budget, List.of(rule), null, Map.of(), List.of());
     }
 
 }

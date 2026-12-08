@@ -2078,7 +2078,7 @@
                 "accountRef": "contract-demo-bank",
                 "payerLabel": "합성 테스트 급여",
                 "postedAt": "2026-12-01T09:00:00+09:00",
-                "amountKrw": 100000,
+                "amountKrw": 200000,
                 "kind": "SALARY"
               }
             }
@@ -2213,8 +2213,8 @@
                         "employerLabel": "합성 테스트 급여",
                         "creditedDate": "2026-12-01",
                         "creditedAt": "2026-12-01T09:00:00+09:00",
-                        "amountKrw": 100000,
-                        "selectableMaxKrw": 100000,
+                        "amountKrw": 200000,
+                        "selectableMaxKrw": 200000,
                         "currency": "KRW",
                         "existingPlanId": null,
                         "eligibility": "ELIGIBLE",
@@ -2586,9 +2586,9 @@
                               "targetAccountRef": "contract-demo-bank",
                               "targetLabel": "합성 계약 테스트용 적금",
                               "targetRef": "contract-demo-saving",
-                              "amountKrw": 100000,
+                              "amountKrw": 200000,
                               "existingFundingKrw": 0,
-                              "executionTotalKrw": 100000,
+                              "executionTotalKrw": 200000,
                               "executionDate": "2026-12-01",
                               "deadline": null,
                               "timing": "NOW",
@@ -2606,9 +2606,9 @@
                               "targetAccountRef": "contract-demo-bank",
                               "targetLabel": "합성 계약 테스트용 적금",
                               "targetRef": "contract-demo-saving",
-                              "amountKrw": 100000,
+                              "amountKrw": 200000,
                               "existingFundingKrw": 0,
-                              "executionTotalKrw": 100000,
+                              "executionTotalKrw": 200000,
                               "executionDate": "2026-12-01",
                               "deadline": null,
                               "timing": "NOW",
@@ -3467,7 +3467,7 @@
                       {
                         "candidateId": "contract-demo-pudding",
                         "role": "PUDDING",
-                        "totalNewAllocationKrw": 100000,
+                        "totalNewAllocationKrw": 200000,
                         "lines": [
                           {
                             "lineId": "draft-pudding-1",
@@ -3476,9 +3476,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -3503,7 +3503,7 @@
                       {
                         "candidateId": "contract-demo-wibi",
                         "role": "WIBEE",
-                        "totalNewAllocationKrw": 100000,
+                        "totalNewAllocationKrw": 200000,
                         "lines": [
                           {
                             "lineId": "draft-wibi-1",
@@ -3512,9 +3512,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -3539,7 +3539,7 @@
                       {
                         "candidateId": "contract-demo-duji",
                         "role": "DOOJI",
-                        "totalNewAllocationKrw": 100000,
+                        "totalNewAllocationKrw": 200000,
                         "lines": [
                           {
                             "lineId": "draft-duji-1",
@@ -3548,9 +3548,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -3744,9 +3744,9 @@
                         "targetAccountRef": "contract-demo-bank",
                         "targetLabel": "합성 계약 테스트용 적금",
                         "targetRef": "contract-demo-saving",
-                        "amountKrw": 100000,
+                        "amountKrw": 200000,
                         "existingFundingKrw": 0,
-                        "executionTotalKrw": 100000,
+                        "executionTotalKrw": 200000,
                         "executionDate": "2026-12-01",
                         "deadline": null,
                         "timing": "NOW",
@@ -3783,9 +3783,9 @@
                         "targetAccountRef": "contract-demo-bank",
                         "targetLabel": "합성 계약 테스트용 적금",
                         "targetRef": "contract-demo-saving",
-                        "amountKrw": 100000,
+                        "amountKrw": 200000,
                         "existingFundingKrw": 0,
-                        "executionTotalKrw": 100000,
+                        "executionTotalKrw": 200000,
                         "executionDate": "2026-12-01",
                         "deadline": null,
                         "timing": "NOW",
@@ -3946,7 +3946,7 @@
                 "approvalId": "contract-demo-approval",
                 "planVersion": 1,
                 "checkRef": "DEMO_NOT_A_REAL_CHECK_TOKEN",
-                "requestedKrw": 100000,
+                "requestedKrw": 200000,
                 "confirmed": true
               }
             }
@@ -3966,9 +3966,9 @@
                     "executionId": "contract-demo-execution",
                     "lineId": "contract-item-1",
                     "status": "PENDING",
-                    "requestedKrw": 100000,
+                    "requestedKrw": 200000,
                     "executedKrw": null,
-                    "remainingKrw": 100000,
+                    "remainingKrw": 200000,
                     "asOf": "2026-12-01T09:01:00+09:00",
                     "reason": null,
                     "investmentFollowupAvailable": false
@@ -3991,9 +3991,9 @@
                     "executionId": "contract-demo-execution",
                     "lineId": "contract-item-1",
                     "status": "PENDING",
-                    "requestedKrw": 100000,
+                    "requestedKrw": 200000,
                     "executedKrw": null,
-                    "remainingKrw": 100000,
+                    "remainingKrw": 200000,
                     "asOf": "2026-12-01T09:01:00+09:00",
                     "reason": null,
                     "investmentFollowupAvailable": false
@@ -4117,9 +4117,9 @@
                         "executionId": "contract-demo-execution",
                         "lineId": "contract-item-1",
                         "status": "PENDING",
-                        "requestedKrw": 100000,
+                        "requestedKrw": 200000,
                         "executedKrw": null,
-                        "remainingKrw": 100000,
+                        "remainingKrw": 200000,
                         "asOf": "2026-12-01T09:01:00+09:00",
                         "reason": null,
                         "investmentFollowupAvailable": false
@@ -4135,8 +4135,8 @@
                         "executionId": "contract-demo-execution",
                         "lineId": "contract-item-1",
                         "status": "SUCCEEDED",
-                        "requestedKrw": 100000,
-                        "executedKrw": 100000,
+                        "requestedKrw": 200000,
+                        "executedKrw": 200000,
                         "remainingKrw": 0,
                         "asOf": "2026-12-01T09:02:00+09:00",
                         "reason": null,
@@ -4501,7 +4501,7 @@
                         "plan": {
                           "planId": "contract-demo-plan",
                           "salaryId": "contract-demo-salary",
-                          "principalKrw": 100000,
+                          "principalKrw": 200000,
                           "unallocatedKrw": 0,
                           "version": 1,
                           "status": "READY_FOR_CONFIRMATION",
@@ -4515,9 +4515,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 계약 테스트용 적금",
                             "targetRef": "contract-demo-saving",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -4542,7 +4542,7 @@
                         "plan": {
                           "planId": "contract-demo-plan",
                           "salaryId": "contract-demo-salary",
-                          "principalKrw": 100000,
+                          "principalKrw": 200000,
                           "unallocatedKrw": 0,
                           "version": 1,
                           "status": "READY_FOR_CONFIRMATION",
@@ -4556,9 +4556,9 @@
                             "targetAccountRef": "contract-demo-bank",
                             "targetLabel": "합성 대출 중도상환",
                             "targetRef": "contract-demo-loan",
-                            "amountKrw": 100000,
+                            "amountKrw": 200000,
                             "existingFundingKrw": 0,
-                            "executionTotalKrw": 100000,
+                            "executionTotalKrw": 200000,
                             "executionDate": "2026-12-01",
                             "deadline": null,
                             "timing": "NOW",
@@ -4575,11 +4575,11 @@
                             "lineId": "contract-item-1",
                             "quote": {
                               "quoteRef": "contract-demo-quote-1",
-                              "principalKrw": 100000,
+                              "principalKrw": 200000,
                               "feeKrw": 0,
                               "settlementInterestKrw": 0,
                               "otherCostKrw": 0,
-                              "totalDebitKrw": 100000,
+                              "totalDebitKrw": 200000,
                               "executionDate": "2026-12-01",
                               "validUntil": "2026-12-01T09:05:00+09:00",
                               "source": "MOCK_BANK",
@@ -4818,7 +4818,7 @@
                   "value": {
                     "approvalId": "contract-demo-approval",
                     "planVersion": 1,
-                    "requestedKrw": 100000
+                    "requestedKrw": 200000
                   }
                 },
                 "blockedP01": {
@@ -4853,10 +4853,10 @@
                         "lineId": "contract-item-1",
                         "approvalId": "contract-demo-approval",
                         "planVersion": 1,
-                        "requestedKrw": 100000,
-                        "remainingKrw": 100000,
-                        "currentlyExecutableKrw": 100000,
-                        "availableKrw": 100000,
+                        "requestedKrw": 200000,
+                        "remainingKrw": 200000,
+                        "currentlyExecutableKrw": 200000,
+                        "availableKrw": 200000,
                         "quote": null,
                         "checkedAt": "2026-12-01T09:00:00+09:00",
                         "expiresAt": "2026-12-01T09:05:00+09:00",
@@ -4937,8 +4937,8 @@
                         "lineId": "contract-item-1",
                         "approvalId": "contract-demo-approval",
                         "planVersion": 1,
-                        "requestedKrw": 100000,
-                        "remainingKrw": 100000,
+                        "requestedKrw": 200000,
+                        "remainingKrw": 200000,
                         "currentlyExecutableKrw": null,
                         "availableKrw": null,
                         "quote": null,
@@ -5058,7 +5058,7 @@
                   "data": {
                     "planId": "contract-demo-plan",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "version": 1,
                     "status": "READY_FOR_CONFIRMATION",
@@ -5165,7 +5165,7 @@
         ],
         "operationId": "createSession",
         "summary": "급여별 임시 분석 세션 생성",
-        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 API-13 동일 selectableMaxKrw 이하 양수 원금 검증. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
+        "description": "세 기관 유효 연결·조회·온보딩, 본인 급여 및 신규·기존 급여 공통 최소 200,000원부터 API-13 동일 selectableMaxKrw 이하 원금 검증. 양수 하한 미달 400 BELOW_MIN_PRINCIPAL, 상한 초과 422 EXCEEDS_AVAILABLE. 20만원 미만 구 임시 세션은 NEEDS_REANALYSIS, 새 키와 유효 원금으로 API-14 재요청; 기존 확정 계획·실행 이력은 유지. 급여별 analysis_session 한 행, 신규 201/동일 유효 요청 200. Session.revision 최초 1, planVersion 최초 0; 영구 계획 없음. unallocatedKrw는 확인된 보유 급여에서 선택 원금을 뺀 금액(이미 사용한 급여 제외), 배분 계산에서 제외. 원금·잔여액 변경 및 구 정책 세션은 명시 재분석 필요. 기적용 급여 신규 분석/재적용 금지.",
         "x-api-id": "API-14",
         "x-feature-id": "F11",
         "x-priority": "P0",
@@ -5177,6 +5177,7 @@
           "finance_connection"
         ],
         "x-business-errors": [
+          "BELOW_MIN_PRINCIPAL",
           "EXCEEDS_AVAILABLE",
           "DUPLICATE_PLAN"
         ],
@@ -5202,7 +5203,7 @@
               },
               "example": {
                 "salaryId": "contract-demo-salary",
-                "principalKrw": 100000
+                "principalKrw": 200000
               }
             }
           }
@@ -5228,7 +5229,7 @@
                   "data": {
                     "runId": "contract-demo-run",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "planVersion": 0,
                     "status": "DRAFT",
@@ -5261,7 +5262,7 @@
                   "data": {
                     "runId": "contract-demo-run",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "planVersion": 0,
                     "status": "DRAFT",
@@ -5275,7 +5276,36 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error400"
+            "description": "입력 형식 오류 또는 최소 배분 원금 미달",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalidInput": {
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "COMMON_400",
+                        "message": "입력 형식 오류"
+                      }
+                    }
+                  },
+                  "belowMinPrincipal": {
+                    "value": {
+                      "success": false,
+                      "data": null,
+                      "error": {
+                        "code": "BELOW_MIN_PRINCIPAL",
+                        "message": "최소 배분 금액은 200,000원입니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Error401"
@@ -5514,7 +5544,7 @@
                   "data": {
                     "runId": "contract-demo-run",
                     "salaryId": "contract-demo-salary",
-                    "principalKrw": 100000,
+                    "principalKrw": 200000,
                     "unallocatedKrw": 0,
                     "planVersion": 0,
                     "status": "SELECTED",
@@ -5660,7 +5690,7 @@
                 "items": [
                   {
                     "lineId": "draft-wibi-1",
-                    "amountKrw": 100000,
+                    "amountKrw": 200000,
                     "executionDate": "2026-12-01"
                   }
                 ]
@@ -11651,8 +11681,9 @@
           },
           "principalKrw": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
+            "minimum": 200000,
+            "maximum": 9007199254740991,
+            "description": "신규·기존 급여 공통 최소 배분 원금 200,000원; API-13 선택 상한 이하"
           }
         },
         "required": [

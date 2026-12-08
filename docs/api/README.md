@@ -64,7 +64,7 @@
 | API-11 | F09 | POST | `/api/v1/onboarding/complete` | 최초 설정 완료 | 200 Entry | P0 |
 | API-12 | F10 | POST | `/api/v1/internal/payroll-events` | 모의 급여 입금 이벤트 수신 | 200 Matched | P0 |
 | API-13 | F10, F11 | GET | `/api/v1/salaries/{salaryId}` | 이번 급여 입금액·선택 가능액 조회 | 200 Salary | P0 |
-| API-14 | F11 | POST | `/api/v1/runs` | 급여별 임시 분석 세션 생성 | 201 Session (신규), 200 Session (재사용) | P0 |
+| API-14 | F11 | POST | `/api/v1/runs` | 급여별 임시 분석 세션 생성 (최소 원금 20만원) | 201 Session (신규), 200 Session (재사용) | P0 |
 | API-15 | F12, F13, F14, F15 | POST | `/api/v1/runs/{runId}/start` | 분석 시작 또는 실패·보류 후 재시도 | 202 Run | P0 |
 | API-16 | F12, F16, F17, F18 | GET | `/api/v1/runs/{runId}` | 분석·질문·회의 진행 조회 | 200 Run | P0 |
 | API-17 | F16, F17 | POST | `/api/v1/runs/{runId}/questions/{questionId}/answers` | 분석 질문 답변·건너뛰기 | 202 Run | P0 |

@@ -73,6 +73,34 @@ class SalaryPrincipalServiceTest {
     }
 
     @Test
+    @DisplayName("신규·기존 급여 공통 최소 원금 20만원과 기존 선택 상한을 검증한다")
+    void enforcesMinimumPrincipalWithoutChangingAvailableCap() {
+        ownedSalary();
+        verifiedSalary();
+        for (long amount : new long[]{500L, 199_999L}) {
+            assertEquals(ErrorCode.BELOW_MIN_PRINCIPAL, assertThrows(BusinessException.class,
+                    () -> service.requirePrincipal(OWNER, REFERENCE, amount)).getErrorCode());
+        }
+        assertEquals(ErrorCode.INVALID_INPUT, assertThrows(BusinessException.class,
+                () -> service.requirePrincipal(OWNER, REFERENCE, 0L)).getErrorCode());
+        assertEquals(200_000L, service.requirePrincipal(OWNER, REFERENCE, 200_000L).selectedKrw());
+        assertEquals(2_900_000L, service.requirePrincipal(OWNER, REFERENCE, 200_000L).unallocatedKrw());
+        assertEquals(3_100_000L, service.requirePrincipal(OWNER, REFERENCE, 3_100_000L).selectedKrw());
+        assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
+                () -> service.requirePrincipal(OWNER, REFERENCE, 3_100_001L)).getErrorCode());
+        var account = accounts.findOwnedById(ACCOUNT, OWNER).orElseThrow();
+        var txn = transactions.findOwnedByReference(OWNER, REFERENCE).getFirst();
+        var setting = settings.findAllOwnedByUserId(OWNER).getFirst();
+        var verified = mydata.findVerifiedSync(OWNER).orElseThrow();
+        when(remainingReview.evaluate(OWNER, account, txn, setting, verified))
+                .thenReturn(new SalaryRemainingCalculator.Result(3_100_000, 199_999));
+        assertEquals(199_999L, service.get(OWNER, REFERENCE).selectableMaxKrw());
+        assertEquals(ErrorCode.INSUFFICIENT_FUNDS, assertThrows(BusinessException.class,
+                () -> service.requirePrincipal(OWNER, REFERENCE, 200_000L)).getErrorCode());
+        org.mockito.Mockito.verifyNoInteractions(recommendations);
+    }
+
+    @Test
     @DisplayName("출금가능액이 0원인 경우와 확인되지 않은 경우를 구분한다")
     void separatesKnownZeroFromUnknownBalance() {
         ownedSalary();

@@ -70,6 +70,16 @@ class AnalysisWorkflowTest {
                         "내 안에서 눈여겨볼 건 생활비 1,000원 배정이야. 이번 주기 지출을 위한 몫이야.",
                         "생활비 1,000원 배정! 이번 주기 지출을 위한 몫이야."),
                 result.speeches().stream().map(s -> s.get("message")).toList());
+    }
+
+    @Test
+    @DisplayName("최소 원금 20만원의 검산 후보만 세 첫 발표 이후 API에 공개한다")
+    void exposesCandidatesForValidPrincipal() throws Exception {
+        // 기존 1,000원 금융 계산·합성 비교 fixture와 API 세션 정책 경계를 분리한다.
+        var input = LiveAiComparisonFixture.prepared(schema, 200_000);
+        var result = workflow.run(input, "sync", null, r -> reply(r, false, 200_000), () -> {}, ignored -> {});
+        assertEquals(3, result.candidates().size());
+        assertTrue(result.candidates().stream().allMatch(c -> Long.valueOf(200_000L).equals(c.get("totalNewAllocationKrw"))));
         assertCandidatesEndpoint(input.scope(), result);
     }
 
@@ -232,7 +242,7 @@ class AnalysisWorkflowTest {
                 1L, "sync", scope.asOf(), Map.of())));
         var store = new AnalysisRunStore(sessions, users, null, null, null, jdbc, mydata,
                 Duration.ofMinutes(30), Duration.ofHours(2), Duration.ofMinutes(3));
-        var entity = AnalysisSession.create(1, 1, 1000, scope.asOf(), scope.asOf().plusMinutes(30), scope.asOf().plusHours(2));
+        var entity = AnalysisSession.create(1, 1, 200_000, scope.asOf(), scope.asOf().plusMinutes(30), scope.asOf().plusHours(2));
         entity.setId(scope.runId());
         when(sessions.findOwnedById(scope.runId(), 1L)).thenReturn(Optional.of(entity));
         when(sessions.findOwnedById(scope.runId(), 2L)).thenReturn(Optional.empty());
@@ -244,6 +254,10 @@ class AnalysisWorkflowTest {
         assertEquals(ErrorCode.RUN_NOT_READY,
                 assertThrows(BusinessException.class, () -> endpoint.candidates(customer, scope.runId())).getErrorCode());
         entity.setStatus(AnalysisSessionStatus.READY);
+        entity.setPrincipalAmount(199_999L);
+        assertEquals(ErrorCode.RUN_NOT_READY,
+                assertThrows(BusinessException.class, () -> endpoint.candidates(customer, scope.runId())).getErrorCode());
+        entity.setPrincipalAmount(200_000L);
         var response = endpoint.candidates(customer, scope.runId()).data();
         assertEquals(3, response.candidates().size());
         assertEquals(1L, response.factPackVersion());
@@ -1363,11 +1377,15 @@ class AnalysisWorkflowTest {
     }
 
     private WireResult reply(V5RequestAssembler.Request r, boolean bad) {
+        return reply(r, bad, 1000);
+    }
+
+    private WireResult reply(V5RequestAssembler.Request r, boolean bad, int budget) {
         String[] key = r.key().split("\\.");
         var response = switch (key[1]) {
             case "analyze" -> row("type", "FACT_PACK", "payload", r.payload().get("server_fact_pack"));
             case "prepare" -> row("type", "PLAN", "payload", row("items", List.of(row("category", "LIVING_RESERVE",
-                    "amount_krw", bad ? 999 : 1000, "account_ref", "account-1", "execution_day", null,
+                    "amount_krw", bad ? budget - 1 : budget, "account_ref", "account-1", "execution_day", null,
                     "evidence_ids", List.of("e1"))), "premises", List.of(), "benefit", "형식",
                     "tradeoff", "형식", "evidence_ids", List.of("e1")));
             default -> row("text", key[1].equals("open") ? "비공개 소개" : AnalysisWorkflow.publicText(key[1]),
