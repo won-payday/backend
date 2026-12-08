@@ -49,6 +49,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         return !path.startsWith("/api/v1/")
                 || ("POST".equals(request.getMethod()) && ("/api/v1/auth/login".equals(path)
                 || "/api/v1/auth/signup".equals(path)
+                || "/api/v1/auth/signup/availability".equals(path)
                 || "/api/v1/auth/logout".equals(path)));
     }
 
