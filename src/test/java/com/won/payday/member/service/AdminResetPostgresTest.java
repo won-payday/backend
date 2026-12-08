@@ -81,7 +81,7 @@ class AdminResetPostgresTest {
     private void change(long owner,String persona){
         assertEquals(1,jdbc.update("UPDATE public.bank_account SET balance=balance-100000,withdrawable_amount=withdrawable_amount-100000 WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-"+persona+"-B001"));
     }
-    @Test void restoresOneAndSelectedWithRollbackAndRejectsUnprovenAll(){
+    @Test void restoresOneAndSelectedWithRollbackAndRejectsUnprovenAll() throws java.io.IOException {
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         clock.set(TIME.toInstant());
         doReturn(TIME).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
@@ -116,7 +116,7 @@ class AdminResetPostgresTest {
         var both=reset.preview(new PreviewInput(Scope.SELECTED,List.of(id(a),id(b))));
         assertNotNull(both.ticket());
         tx.executeWithoutResult(s->assertEquals(1,jdbc.update("""
-                UPDATE payday_reset.baseline SET snapshot=jsonb_set(snapshot,'{bank_account,0,balance}','-99999999999'::jsonb)
+                UPDATE payday_reset.baseline SET snapshot=jsonb_set(snapshot,'{bank_account,0,institution_code}','null'::jsonb)
                 WHERE owner_id=?
                 """,b)));
         assertThrows(BusinessException.class,()->reset.confirm(confirm(both.ticket())));
