@@ -506,7 +506,8 @@ class DemoDatePostgresIntegrationTest {
                 SELECT sum(i.planned_amount) FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id
                 WHERE p.user_id=?
                 """,Long.class,owner));
-        assertEquals(true,getData("/dashboard").get("hasPlan"));
+        var appliedHome=getData("/dashboard");
+        assertEquals(true,appliedHome.get("hasPlan"));
         String planPath="/plans/"+plan.get("planId");
         var detail=getData(planPath);
         assertEquals(0L,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
@@ -528,6 +529,14 @@ class DemoDatePostgresIntegrationTest {
                         "requestedKrw",keep.get("amountKrw")),200);
         assertEquals("BLOCKED",blocked.get("status"));
         assertNull(blocked.get("checkRef"));
+        // #191: AI 호출/리포트 없는 날짜별 실제 적용·승인·KEEP 차단 후 API-24 재조회.
+        // 승인/차단만으로 생활비 및 실제 금융 상태가 달라지면 안 된다.
+        var approvedHome=getData("/dashboard");
+        assertEquals(true,approvedHome.get("hasPlan"));
+        for(String field:List.of("reservedKrw","spentKrw","remainingLivingKrw"))
+            assertEquals(appliedHome.get(field),approvedHome.get(field),field);
+        assertEquals(approvedHome,getData("/dashboard"));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution",Long.class));
         if(directInvestment) {
             var direct=approvedLines.stream().filter(x->"NOW".equals(x.get("timing"))
                     && "SECURITIES_DEPOSIT".equals(x.get("purpose"))).findFirst().orElseThrow();
