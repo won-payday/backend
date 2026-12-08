@@ -48,8 +48,12 @@ public class SignupService {
                 || input.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        if (input.loginId().matches("PAYDAY[0-9]*|P0[1-5]")) {
+        if (reservedLoginId(input.loginId())) {
             throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
         }
+    }
+
+    static boolean reservedLoginId(String loginId) {
+        return loginId.matches("PAYDAY[0-9]*|P0[1-5]") || DemoAccountBatch.isReserved(loginId);
     }
 }

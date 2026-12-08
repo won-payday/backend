@@ -156,6 +156,20 @@ jobs:
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           PY
+      - name: Verify operator-only six-account batch in isolated PostgreSQL
+        env:
+          PAYDAY_DEMO_ACCOUNT_BATCH_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*DemoAccountBatchPostgresTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*DemoAccountBatchPostgresTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          PY
       - name: Verify independently calculated finance and committed synthetic execution
         env:
           PAYDAY_ROLLING_FINANCE_TEST: 'true'

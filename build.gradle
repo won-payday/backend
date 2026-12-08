@@ -92,3 +92,16 @@ tasks.named('test') {
     agent.agentClasspath.from(configurations.mockitoAgent)
     jvmArgumentProviders.add(agent)
 }
+
+// 운영자 전용 일회성 계정 준비. WAS 기동·웹 API·기존 공개 가입 설정과 무관하다.
+springBoot {
+    mainClass = 'com.won.payday.PaydayApplication'
+}
+
+tasks.register('prepareDemoAccounts', JavaExec) {
+    group = 'application'
+    description = 'Prepare six approved synthetic demo accounts (explicit operator confirmation required)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.won.paydayops.DemoAccountCli'
+    systemProperty 'logback.configurationFile', 'logback-demo-accounts.xml'
+}

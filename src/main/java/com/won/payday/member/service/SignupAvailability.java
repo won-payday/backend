@@ -21,7 +21,7 @@ public class SignupAvailability {
         catalog.requirePrepared();
         try (var permit = admission.acquireAvailability()) {
             catalog.requireSelection(provisioner.databaseNow());
-            if (loginId.matches("PAYDAY[0-9]*|P0[1-5]")) return false;
+            if (SignupService.reservedLoginId(loginId)) return false;
             return users.findByLoginId(loginId).isEmpty();
         } catch (DataAccessException unavailable) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
