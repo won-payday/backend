@@ -1151,12 +1151,12 @@ class MockMydataPostgresIntegrationTest {
             String planPath="/plans/"+planId;
             assertEquals(List.of(),detail.get("approvalQuotes"));
             var approvalBody=Map.of("planVersion",plan.get("version"),"confirmed",true,"confirmedQuotes",List.of());
+            long transactions=jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class);
             var approval=data(send(p01,planPath+"/approvals","dashboard-approve",approvalBody,201));
             assertEquals(approval,data(send(p01,planPath+"/approvals","dashboard-approve",approvalBody,200)));
             assertEquals("APPROVED",((Map<?,?>)data(read(p01,planPath,200)).get("plan")).get("status"));
             var keep=((List<?>)approval.get("items")).stream().map(x->(Map<?,?>)x)
                     .filter(x->"KEEP".equals(x.get("timing"))).findFirst().orElseThrow();
-            long transactions=jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class);
             var blockedKeep=data(send(p01,planPath+"/items/"+keep.get("lineId")+"/execution-check",
                     "dashboard-keep",Map.of("approvalId",approval.get("approvalId"),
                             "planVersion",approval.get("planVersion"),"requestedKrw",keep.get("amountKrw")),200));
