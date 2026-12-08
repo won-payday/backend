@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -134,5 +135,47 @@ class DemoInviteLedgerTest {
         var closed = new DemoInviteLedger(config, Clock.fixed(NOW.plusSeconds(7200), ZoneOffset.UTC));
         assertFalse(closed.sessionActive(1, UUID.randomUUID()));
         code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> closed.exchange(Kind.QR, qr, PEER, this::login));
+    }
+
+    @Test
+    void independentJvmLockWaitAndTimeoutDoNotConsumeCredential() throws Exception {
+        var config = config(100, 100, 20);
+        var ledger = new DemoInviteLedger(config, Clock.fixed(NOW, ZoneOffset.UTC));
+        ledger.initialize();
+        String qr = ledger.issue(1, Set.of(Kind.QR), 120, LOGIN, HASH).getFirst().credential();
+        byte[] before = Files.readAllBytes(config.path());
+
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Process peer = startPeer(config.path());
+            try {
+                assertEquals("LOCKED", pool.submit(() -> peer.inputReader().readLine()).get(10, TimeUnit.SECONDS));
+                code(ErrorCode.TEMPORARILY_UNAVAILABLE, () -> ledger.exchange(Kind.QR, qr, PEER, this::login));
+                assertTrue(java.security.MessageDigest.isEqual(before, Files.readAllBytes(config.path())));
+                var entered = new CountDownLatch(1);
+                var pending = pool.submit(() -> {
+                    entered.countDown();
+                    return ledger.exchange(Kind.QR, qr, PEER, this::login);
+                });
+                assertTrue(entered.await(2, TimeUnit.SECONDS));
+                Thread.sleep(100);
+                assertFalse(pending.isDone());
+                peer.getOutputStream().close();
+                assertTrue(peer.waitFor(5, TimeUnit.SECONDS));
+                assertEquals(0, peer.exitValue());
+                assertTrue(ledger.sessionActive(1, session(pending.get(5, TimeUnit.SECONDS))));
+                code(ErrorCode.DEMO_INVITE_INVALID, () -> ledger.exchange(Kind.QR, qr, PEER, this::login));
+            } finally {
+                peer.destroyForcibly();
+                peer.waitFor(5, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    private static Process startPeer(Path path) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String classes = Path.of(DemoInviteLockPeer.class.getProtectionDomain().getCodeSource()
+                .getLocation().toURI()).toString();
+        return new ProcessBuilder(java, "-cp", classes, DemoInviteLockPeer.class.getName(), path.toString())
+                .redirectErrorStream(true).start();
     }
 }

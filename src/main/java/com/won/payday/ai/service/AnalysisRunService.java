@@ -62,6 +62,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
         var started = store.requestOpinion(owner,id,key,input);
         if (started.lease()==null) return new OpinionAccepted(started.response(),false);
         try {
+            model.admitRequest(owner);
+        } catch (BusinessException denied) {
+            store.failOpinion(started.lease(), issue(denied));
+            throw denied;
+        }
+        try {
             executor.execute(() -> generateOpinion(started.lease()));
         } catch (TaskRejectedException rejected) {
             store.failOpinion(started.lease(),WORK_FAILED);
@@ -77,13 +83,15 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 var work = store.opinionWork(lease);
                 if (work==null) return;
                 boolean reply = work.entry().challenge()!=null;
-                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request,()->{
+                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(lease.owner(),request,()->{
                     if (store.opinionWork(lease)==null) throw new LeaseLost();
                 }));
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
         } catch (LeaseLost obsolete) {
             // 큐 대기/재시도 중 이전 작업권은 공급자 전송 및 결과 저장 금지.
+        } catch (BusinessException rejected) {
+            store.failOpinion(lease, accessError(rejected.getErrorCode()) ? issue(rejected) : WORK_FAILED);
         } catch (RuntimeException rejected) {
             // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
             store.failOpinion(lease,WORK_FAILED);
@@ -94,6 +102,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
     public Run revise(long owner, UUID id, String key, EditInput input) {
         var started = store.revise(owner, id, key, input);
         if (started.lease() != null) {
+            try {
+                model.admitRequest(owner);
+            } catch (BusinessException denied) {
+                store.failRevision(started.lease(), issue(denied), BLOCKED);
+                throw denied;
+            }
             try {
                 executor.execute(() -> compare(started.lease()));
             } catch (TaskRejectedException rejected) {
@@ -117,7 +131,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
             var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
                 if (store.revisionWork(lease) == null) throw new LeaseLost();
                 // 큐 대기/재시도 뒤에도 같은 수정 작업권을 재확인한다.
-                return model.invoke(request,()->{
+                return model.invoke(lease.owner(),request,()->{
                     if (store.revisionWork(lease)==null) throw new LeaseLost();
                 });
             });
@@ -126,7 +140,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
             // 이전 작업권 결과 저장 금지.
         } catch (BusinessException rejected) {
             switch (rejected.getErrorCode()) {
-                case AI_DISABLED -> store.failRevision(lease, DISABLED, BLOCKED);
+                case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE ->
+                        store.failRevision(lease, issue(rejected), BLOCKED);
                 case INVALID_EDIT -> store.failRevision(lease,
                         new Issue(ErrorCode.INVALID_EDIT.getCode(), ErrorCode.INVALID_EDIT.getMessage(), false), BLOCKED);
                 case STALE_VERSION, INVALID_INPUT, INVALID_ANSWER ->
@@ -140,6 +155,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
 
     private Run dispatch(long owner, UUID id, AnalysisRunStore.Started started) {
         if (started.lease() != null) {
+            try {
+                model.admitRequest(owner);
+            } catch (BusinessException denied) {
+                store.stop(started.lease(), issue(denied), BLOCKED);
+                throw denied;
+            }
             try {
                 executor.execute(() -> analyze(started.lease()));
             } catch (TaskRejectedException rejected) {
@@ -182,7 +203,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
                     }
                 };
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
-                    request -> model.invoke(request,checkLease),
+                    request -> model.invoke(firstLease.owner(),request,checkLease),
                     checkLease,
                     draft -> {
                         if (!renew(current, saved, draft)) throw new LeaseLost();
@@ -195,7 +216,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
             // 이전 토큰으로는 결과나 오류도 저장할 수 없다.
         } catch (BusinessException rejected) {
             switch (rejected.getErrorCode()) {
-                case AI_DISABLED -> store.stop(current.get(), DISABLED, BLOCKED);
+                case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE ->
+                        store.stop(current.get(), issue(rejected), BLOCKED);
                 case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(), WORK_FAILED, FAILED);
                 default -> store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
             }
@@ -212,6 +234,18 @@ public class AnalysisRunService implements AnalysisRunCommands {
             current.set(next);
             return true;
         }
+    }
+
+    private static boolean accessError(ErrorCode code) {
+        return switch (code) {
+            case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE -> true;
+            default -> false;
+        };
+    }
+
+    private static Issue issue(BusinessException denied) {
+        var code = denied.getErrorCode();
+        return new Issue(code.getCode(), code.getMessage(), false);
     }
 
     private static final class LeaseLost extends RuntimeException {}

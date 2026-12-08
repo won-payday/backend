@@ -86,7 +86,8 @@ class LlmConfigurationTest {
     @DisplayName("등록표 잠금과 모델 불일치는 이미 구성한 어댑터에도 전송 직전 적용된다")
     void checksApprovalEverySend() {
         var delegate = mock(LlmClient.class);
-        var client = new LlmConfiguration.ApprovedClient(registry, LlmProvider.GEMINI, "gemini-test", delegate);
+        var budget = mock(PresentationAiBudget.class);
+        var client = new LlmConfiguration.ApprovedClient(registry, LlmProvider.GEMINI, "gemini-test", delegate, budget);
         assertFalse(client.enabled());
         assertEquals(ErrorCode.AI_DISABLED, assertThrows(BusinessException.class,
                 () -> client.generate("system", "user")).getErrorCode());
@@ -95,9 +96,12 @@ class LlmConfigurationTest {
         var expected = new LlmResult("{}", 1, 1, 2, 3);
         when(delegate.generate("system", "user")).thenReturn(expected);
         assertTrue(client.enabled());
-        assertSame(expected, client.generate("system", "user"));
+        assertEquals(ErrorCode.AI_ACCESS_DENIED, assertThrows(BusinessException.class,
+                () -> client.generate("system", "user")).getErrorCode());
+        assertSame(expected, client.generateForCustomer(1L, "system", "user"));
+        verify(budget).reserve(1L, "system", "user");
         when(registry.permitsProvider("gemini", "gemini-test")).thenReturn(false);
-        assertThrows(BusinessException.class, () -> client.generate("system", "user"));
+        assertThrows(BusinessException.class, () -> client.generateForCustomer(1L, "system", "user"));
         verify(delegate).generate("system", "user");
         verifyNoMoreInteractions(delegate);
     }

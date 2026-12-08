@@ -96,7 +96,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @Autowired V5PromptRegistry registry;
     @Autowired V5JsonSchemaValidator schema;
     @Autowired V5WireGuard guard;
-    @Autowired LlmClient client;
+    private LlmClient client;
+
+    @org.junit.jupiter.api.BeforeEach
+    void prepareIsolatedClient() {
+        client = LiveProviderSettings.isolatedProjectClient(registry, System.getenv());
+    }
     private MockMvc mvc;
     private String token;
     private LiveAiReport report = LiveAiReport.disabled();
@@ -104,8 +109,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @DynamicPropertySource
     static void isolated(DynamicPropertyRegistry r) {
         var env=System.getenv();
-        var provider=LiveProviderSettings.requireApprovedProjectInputs(env);
-        provider.configure(r,env);
+        LiveProviderSettings.requireApprovedProjectInputs(env);
+        // 실제 WAS 경계는 OFF. 명시 승인된 test-only adapter와 measured 호출 한도만 사용한다.
+        r.add("app.ai.provider",()->"none");
+        r.add("app.ai.presentation.mode",()->"off");
         String url=ReviewDatabase.url();
         String user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");

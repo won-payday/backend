@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -25,6 +26,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import com.won.payday.global.security.PasswordVerifier;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
@@ -36,7 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 금융 DB와 별개이며 기존 회원가입·로그인·ERD를 변경하지 않는다.
  */
 public final class DemoInviteLedger {
-    private static final Object JVM_LOCK = new Object();
+    private static final ReentrantLock JVM_LOCK = new ReentrantLock(true);
+    private static final long LOCK_WAIT_MILLIS = 1000;
+    private static final long LOCK_POLL_MILLIS = 25;
     private static final int MAX_BYTES = 256 * 1024;
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -62,24 +67,30 @@ public final class DemoInviteLedger {
 
     /** 운영자만 명시적으로 새 행사 장부를 만든다. 기존 장부·손상 장부 재초기화 금지. */
     public void initialize() {
-        synchronized (JVM_LOCK) {
-            try {
-                requirePrivateDirectory(config.path().getParent());
-                try (var channel = FileChannel.open(config.path(),
-                        Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.READ,
-                                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-                     var lock = channel.tryLock()) {
-                    if (lock == null) throw new IOException("초대 장부 잠금 실패");
-                    write(channel, new State(config.event(), config.startsAt(), config.endsAt(), false, -1, 0,
-                            Map.of(), Map.of(), Map.of()));
-                }
-                try (var directory = FileChannel.open(config.path().getParent(), StandardOpenOption.READ)) {
-                    directory.force(true);
-                }
-            } catch (IOException | SecurityException | UnsupportedOperationException failed) {
-                throw unavailable();
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LOCK_WAIT_MILLIS);
+        boolean acquired = false;
+        try {
+            acquired = JVM_LOCK.tryLock(LOCK_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            if (!acquired) throw new IOException("초대 장부 잠금 대기 초과");
+            requirePrivateDirectory(config.path().getParent());
+            try (var channel = FileChannel.open(config.path(),
+                    Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.READ,
+                            StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                 var lock = acquireFileLock(channel, deadline)) {
+                write(channel, new State(config.event(), config.startsAt(), config.endsAt(), false, -1, 0,
+                        Map.of(), Map.of(), Map.of()));
             }
+            try (var directory = FileChannel.open(config.path().getParent(), StandardOpenOption.READ)) {
+                directory.force(true);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } catch (IOException | SecurityException | UnsupportedOperationException failed) {
+            throw unavailable();
+        } finally {
+            if (acquired) JVM_LOCK.unlock();
         }
     }
 
@@ -200,21 +211,44 @@ public final class DemoInviteLedger {
     private interface Action<T> { T apply(FileChannel channel, State state) throws IOException; }
 
     private <T> T locked(Action<T> action) {
-        synchronized (JVM_LOCK) {
-            try {
-                requirePrivateDirectory(config.path().getParent());
-                if (!Files.isRegularFile(config.path(), LinkOption.NOFOLLOW_LINKS)
-                        || !Files.getPosixFilePermissions(config.path(), LinkOption.NOFOLLOW_LINKS)
-                                .equals(PosixFilePermissions.fromString("rw-------"))) throw new IOException("초대 장부 불일치");
-                try (FileChannel channel = FileChannel.open(config.path(), StandardOpenOption.READ,
-                        StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-                     FileLock lock = channel.tryLock()) {
-                    if (lock == null) throw new IOException("초대 장부 잠금 실패");
-                    return action.apply(channel, read(channel));
-                }
-            } catch (IOException | SecurityException | UnsupportedOperationException failed) {
-                throw unavailable();
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LOCK_WAIT_MILLIS);
+        boolean acquired = false;
+        try {
+            acquired = JVM_LOCK.tryLock(LOCK_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            if (!acquired) throw new IOException("초대 장부 잠금 대기 초과");
+            requirePrivateDirectory(config.path().getParent());
+            if (!Files.isRegularFile(config.path(), LinkOption.NOFOLLOW_LINKS)
+                    || !Files.getPosixFilePermissions(config.path(), LinkOption.NOFOLLOW_LINKS)
+                            .equals(PosixFilePermissions.fromString("rw-------"))) throw new IOException("초대 장부 불일치");
+            try (FileChannel channel = FileChannel.open(config.path(), StandardOpenOption.READ,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                 FileLock lock = acquireFileLock(channel, deadline)) {
+                return action.apply(channel, read(channel));
             }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } catch (IOException | SecurityException | UnsupportedOperationException failed) {
+            throw unavailable();
+        } finally {
+            if (acquired) JVM_LOCK.unlock();
+        }
+    }
+
+    /** 잠금 경합만 짧게 기다린다. 실패한 write/fsync 또는 인증 callback은 절대로 재시도하지 않는다. */
+    private static FileLock acquireFileLock(FileChannel channel, long deadline)
+            throws IOException, InterruptedException {
+        while (true) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) throw new IOException("초대 장부 잠금 대기 초과");
+            try {
+                FileLock lock = channel.tryLock();
+                if (lock != null) return lock;
+            } catch (OverlappingFileLockException busy) {
+                // 같은 JVM의 별도 채널 경합도 동일 대기 한도를 적용.
+            }
+            TimeUnit.NANOSECONDS.sleep(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(LOCK_POLL_MILLIS)));
         }
     }
 
