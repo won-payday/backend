@@ -5,7 +5,7 @@
 ## 버전 구분
 
 - `source_commit`: 최초 성공한 develop 생성 run의 SHA. 기존 COMMIT_SHA, ZIP/dump SHA-256, TOC, pending manifest는 수정하지 않는다.
-- `data_version`: `scripts/verify_demo_archive.py`의 스키마(Entity/domain, ERD SQL/JSON), 금융 Seed/약정, 날짜·원천 생성/검증, mock 리소스, 독립 기대값, 빌드·설정 등의 Git tree 경로/모드/blob SHA를 정렬해 해시한 값. 일반 서비스/인증/문서 변경은 보통 동일하지만 경로 분류만으로 호환성을 보장하지 않는다. 신규 생성 원천 경로가 생기면 두 생성 workflow의 push 경로와 검사 목록을 함께 갱신한다.
+- `data_version`: `scripts/verify_demo_archive.py`의 스키마(Entity/domain, ERD SQL/JSON), 금융 Seed/약정, 날짜·원천 생성/검증, mock 리소스, 독립 기대값, 빌드·설정 등의 Git tree 경로/모드/blob SHA를 정렬해 해시한 값. 일반 서비스/인증/문서 변경은 보통 동일하지만 경로 분류만으로 호환성을 보장하지 않는다. 신규 생성 원천 경로가 생기면 두 생성 workflow의 push 경로와 검사 목록을 함께 갱신한다. 세 목록의 순서·중복·지원 문법은 `verifier-tests`에서 자동 대조한다. GitHub `**/`는 0개 이상의 디렉터리, `*`는 `/`를 넘지 않는 경로 조각으로 해석하며, 현재 사용하지 않는 문법은 명시적으로 거절한다.
 - `target_commit`: 실제 검증 대상 develop SHA. 배포 이미지/FE 호환성과 별도로 기록한다.
 
 | 변경 | 실행 |

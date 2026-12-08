@@ -7,6 +7,8 @@ on:
       - 'scripts/verify_demo_archive.py'
       - 'scripts/test_verify_demo_archive.py'
       - '.github/workflows/archive-compatibility.yml'
+      - '.github/workflows/demo-date-review.yml'
+      - '.github/workflows/pre-credit-review.yml'
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -63,7 +65,6 @@ jobs:
       DEMO_DATE: ${{ inputs.date }}
       ARCHIVE_VARIANT: ${{ inputs.variant }}
       SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-      POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,8 +85,11 @@ jobs:
           test "$GITHUB_REF" = refs/heads/develop
           python3 scripts/verify_demo_archive.py --repository "$GITHUB_REPOSITORY" --source-run "$SOURCE_RUN_ID" --target "$GITHUB_SHA" --date "$DEMO_DATE" --variant "$ARCHIVE_VARIANT" --out "$RUNNER_TEMP/archive-source"
       - name: Restore and verify current code in disposable PostgreSQL 17
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
+          test -n "$POSTGRES_CONTAINER_ID"
           test "$PGDATABASE" = payday_seed_review
           test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
           test "$(psql -X -w -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0

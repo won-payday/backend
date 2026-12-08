@@ -2,7 +2,6 @@
 No database access or production credentials. The isolated CI job performs restore/regression.
 """
 import argparse
-import fnmatch
 import hashlib
 import json
 import re
@@ -49,8 +48,32 @@ def require(condition, message):
     if not condition:
         raise ValueError(message)
 
+def github_path_regex(pattern):
+    # Support only the positive, root-relative literal/*/** subset used by
+    # both workflows. Reject unsupported syntax instead of guessing semantics.
+    parts = pattern.split("/")
+    require(re.fullmatch(r"[A-Za-z0-9_./*-]+", pattern)
+            and all(part not in ("", ".", "..") for part in parts),
+            "Unsupported GitHub path pattern: " + pattern)
+    fragments = []
+    for index, part in enumerate(parts):
+        last = index == len(parts) - 1
+        if part == "**":
+            # **/ includes zero directories (e.g. docs/erd/x.sql).
+            fragments.append(r".*" if last else r"(?:[^/]+/)*")
+        else:
+            require("**" not in part, "Unsupported GitHub path pattern: " + pattern)
+            fragments.append(re.escape(part).replace(r"\*", r"[^/]*"))
+            if not last:
+                fragments.append("/")
+    return re.compile("".join(fragments))
+
+
+SOURCE_PATTERNS = tuple(github_path_regex(glob) for glob in SOURCE_GLOBS)
+
+
 def data_path(path):
-    return any(fnmatch.fnmatchcase(path, glob) for glob in SOURCE_GLOBS)
+    return any(pattern.fullmatch(path) for pattern in SOURCE_PATTERNS)
 
 def data_key(sha):
     tree = subprocess.check_output(["git", "ls-tree", "-r", "-z", sha])

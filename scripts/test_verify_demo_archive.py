@@ -1,8 +1,10 @@
 import io
+import re
 import unittest
 import zipfile
+from pathlib import Path
 
-from verify_demo_archive import data_path, sha256, verify_zip
+from verify_demo_archive import SOURCE_GLOBS, data_path, github_path_regex, sha256, verify_zip
 
 
 class ArchiveSourceTest(unittest.TestCase):
@@ -36,6 +38,48 @@ class ArchiveSourceTest(unittest.TestCase):
                      "src/main/java/com/won/payday/global/security/JwtAuthenticationFilter.java",
                      "scripts/verify_demo_archive.py"):
             self.assertFalse(data_path(path), path)
+
+    def test_recursive_glob_matches_zero_or_multiple_directories(self):
+        for path in ("docs/erd/x.sql", "docs/erd/a/b/x.sql", "docs/erd/schema.json",
+                     "docs/seed/source.sql", "docs/seed/source.json", "docs/seed/source.csv",
+                     "src/main/java/domain/BankAccount.java",
+                     "src/main/java/PayrollCalendar.java",
+                     "src/main/java/a/b/CompanyMatchToken.java",
+                     "src/main/resources/mock/root.json"):
+            with self.subTest(path=path):
+                self.assertTrue(data_path(path))
+
+    def test_single_star_does_not_cross_slash(self):
+        for path in ("src/main/resources/application-local.yml", "build.gradle.kts"):
+            self.assertTrue(data_path(path), path)
+        for path in ("src/main/resources/application/local.yml",
+                     "build.gradle/child", "docs/erd/x.sql.bak", "other/docs/erd/x.sql",
+                     "src/main/java/domainish/BankAccount.java",
+                     "src/main/java/a/PayrollCalendar.java.bak"):
+            self.assertFalse(data_path(path), path)
+
+    def test_unsupported_patterns_fail_closed(self):
+        for glob in ("!docs/**", "docs/[ab].sql", "docs/a?.sql", "docs/ab**cd.sql",
+                     "/docs/**", "docs//**", "docs/../**"):
+            with self.subTest(glob=glob), self.assertRaisesRegex(ValueError, "Unsupported GitHub path"):
+                github_path_regex(glob)
+
+    def test_push_paths_match_source_globs(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(len(SOURCE_GLOBS), len(set(SOURCE_GLOBS)))
+        for workflow in ("demo-date-review.yml", "pre-credit-review.yml"):
+            with self.subTest(workflow=workflow):
+                text = (root / ".github/workflows" / workflow).read_text(encoding="utf-8")
+                # Intentionally require the current positive, quoted block-list
+                # format. Any structural change needs an explicit test update.
+                match = re.search(
+                    r"(?m)^  push:\n    branches: \[develop\]\n    paths:\n"
+                    r"((?:      - '[^'\n]+'\n)+)(?=  workflow_dispatch:)", text)
+                self.assertIsNotNone(match, "Missing or unsupported develop push paths block")
+                paths = re.findall(r"(?m)^      - '([^'\n]+)'$", match.group(1))
+                self.assertEqual(paths, SOURCE_GLOBS)
+                for glob in paths:
+                    github_path_regex(glob)
 
     def test_valid(self):
         entries, name = self.verify(self.archive())
