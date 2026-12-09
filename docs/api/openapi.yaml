@@ -6558,7 +6558,7 @@
         ],
         "operationId": "getBrowserSession",
         "summary": "현재 고객 인증 확인",
-        "description": "현재 인증된 고객의 userId만 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
+        "description": "현재 인증된 고객의 userId 및 검증된 초대 세션 여부(demoInvite)를 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
         "x-api-id": "API-39",
         "x-feature-id": "F01 (문서 ID 제안)",
         "x-priority": "P0",
@@ -12522,10 +12522,15 @@
           "userId": {
             "type": "string",
             "minLength": 1
+          },
+          "demoInvite": {
+            "type": "boolean",
+            "description": "서버가 검증한 일회성 초대 세션 여부"
           }
         },
         "required": [
-          "userId"
+          "userId",
+          "demoInvite"
         ],
         "additionalProperties": false
       },
