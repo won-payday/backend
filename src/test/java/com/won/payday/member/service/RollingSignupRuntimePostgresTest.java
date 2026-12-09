@@ -71,6 +71,7 @@ class RollingSignupRuntimePostgresTest {
     @Autowired SignupProvisioner provisioner;
     @Autowired PasswordVerifier passwords;
     @Autowired JudgeAccessService judges;
+    @Autowired org.springframework.core.env.ConfigurableEnvironment environment;
     @Autowired WebApplicationContext context;
 
     @DynamicPropertySource
@@ -377,6 +378,38 @@ class RollingSignupRuntimePostgresTest {
             visible.add((String)row.get("userId"));
         }
         assertEquals(judgeIds,visible);
+
+        // #217의 기간 미설정 기본값에서도 QR 인증은 유효하지만 관리자 현재 행사 집계는 미확인이다.
+        // 격리 테스트 컨텍스트의 해당 설정만 임시로 덮어쓰며 DB 및 다른 권한을 변경하지 않는다.
+        String overrideName="isolated-judge-open-window";
+        environment.getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(overrideName,
+                Map.of("app.judge.starts-at","1970-01-01T00:00:00Z",
+                       "app.judge.ends-at","9999-12-31T23:59:59Z")));
+        try {
+            assertNull(judges.adminWindow());
+            long maxAge=judges.prepare(null).maxAge();
+            assertTrue(maxAge>0&&maxAge<=14400L);
+            var unbounded=mvc.perform(get("/api/v1/internal/admin/users").secure(true)
+                    .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                    .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                    .param("size","50")).andExpect(status().isOk()).andReturn().getResponse();
+            var unboundedPage=(Map<?,?>)JSON.readValue(unbounded.getContentAsString(StandardCharsets.UTF_8),Map.class).get("data");
+            assertNull(unboundedPage.get("judgeEvent"));
+            var stillListed=new java.util.HashSet<String>();
+            for(Object item:(java.util.List<?>)unboundedPage.get("users")){
+                var row=(Map<?,?>)item;
+                assertNull(row.get("judge"));
+                if(judgeIds.contains(row.get("userId"))){
+                    assertEquals("MEMBER",row.get("role"));
+                    assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));
+                    stillListed.add((String)row.get("userId"));
+                }
+            }
+            assertEquals(judgeIds,stillListed);
+        } finally {
+            environment.getPropertySources().remove(overrideName);
+        }
+        assertNotNull(judges.adminWindow());
         mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
                 .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
                 .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
