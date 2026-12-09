@@ -11,6 +11,7 @@ import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.payday.dto.SalaryDtos;
 import com.won.payday.payday.repository.PaydaySettingRepository;
 import com.won.payday.transaction.repository.BankTransactionRepository;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
@@ -59,24 +60,59 @@ public class DemoPayrollDepositService {
 
     @Transactional
     public Deposit deposit(LocalDate day,String requestedRef) {
-        return attempt(day,requestedRef,null,null,false);
+        return attempt(day,requestedRef,null,null,false,false,null);
     }
 
     /** 실제 지급과 동일한 검산 경계, 쓰기 없이 현재 가능 여부만 확인한다. 고객 잠금은 짧게 유지. */
     @Transactional
     public Deposit adminPreview(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,true);
+        return attempt(day,ref,owner,loginId,true,false,null);
     }
 
     /** 배치의 각 고객은 독립 트랜잭션으로 커밋/롤백한다. 정상 내부 기관 응답은 그대로 유지한다. */
     @Transactional
     public Deposit adminDeposit(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,false);
+        return attempt(day,ref,owner,loginId,false,false,null);
     }
 
-    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview) {
+    /** 미등록 pack에서의 기존 고정 J9 경로. 관리자에서 매핑을 재검증한 경우만 호출한다. */
+    @Transactional
+    public Deposit adminPreviewLegacyJudge(LocalDate day,String ref,long owner,String loginId) {
+        return attempt(day,ref,owner,loginId,true,true,null);
+    }
+
+    @Transactional
+    public Deposit adminDepositLegacyJudge(LocalDate day,String ref,long owner,String loginId) {
+        return attempt(day,ref,owner,loginId,false,true,null);
+    }
+
+    @Transactional
+    public Deposit adminPreviewJudge(LocalDate day,String ref,long owner,String loginId,Instant deadline) {
+        if(deadline==null)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        return attempt(day,ref,owner,loginId,true,false,deadline);
+    }
+
+    @Transactional
+    public Deposit adminDepositJudge(LocalDate day,String ref,long owner,String loginId,Instant deadline) {
+        if(deadline==null)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        return attempt(day,ref,owner,loginId,false,false,deadline);
+    }
+
+    private void requireDeadline(OffsetDateTime at,Instant deadline) {
+        if(deadline!=null&&(at==null||!at.toInstant().isBefore(deadline)))
+            throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
+    }
+
+    private void recheckDeadline(Instant deadline) {
+        if(deadline!=null)requireDeadline(jdbc.queryForObject("SELECT clock_timestamp()",
+                (rs,n)->rs.getObject(1,OffsetDateTime.class)),deadline);
+    }
+
+    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview,boolean legacyJudge,Instant deadline) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        var plan=expectedOwner==null?pending.resolve(day,requestedRef):pending.resolveAdmin(day,requestedRef,expectedOwner,expectedLogin);
+        var plan=expectedOwner==null?pending.resolve(day,requestedRef)
+                :legacyJudge?pending.resolveLegacyJudge(day,requestedRef,expectedOwner,expectedLogin)
+                :pending.resolveAdmin(day,requestedRef,expectedOwner,expectedLogin);
         // 고객 잠금 이전에는 JPA 엔티티를 읽지 않아 이전 잔액이 1차 캐시에 남지 않게 한다.
         var owners=jdbc.query("""
                 SELECT user_id FROM bank_account WHERE institution_code=? AND source_account_key=?
@@ -94,6 +130,8 @@ public class DemoPayrollDepositService {
         OffsetDateTime stamp=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         if(stamp==null||!day.equals(stamp.atZoneSameInstant(SalaryPrincipalService.KST).toLocalDate()))
             throw error(ErrorCode.INVALID_INPUT);
+        // 고객 잠금을 기다리는 동안 행사/관리자/확인권의 유효 기한이 지났으면 쓰지 않는다.
+        requireDeadline(stamp,deadline);
         var evidenceIds=validatedEvidence(proof,plan);
         String ref=plan.depositRef();
         var account=PayrollSettingsService.resolve(accounts.findAllOwnedByUserId(owner),proof,plan.accountRef());
@@ -117,6 +155,7 @@ public class DemoPayrollDepositService {
                     ||!Objects.equals(old.getBalanceAfter(),plan.afterBalanceKrw())
                     ||!SetupReceipts.isNewSalary(old.getTransAt(),receipts.firstCompletedAt(owner)))
                 throw conflict();
+            recheckDeadline(deadline);
             if(preview)return new Deposit(ref,old.getTransAt(),plan.amountKrw(),"ALREADY_PAID");
             var replay=matched(plan,old.getTransAt());
             return expectedOwner==null?replay:new Deposit(ref,old.getTransAt(),plan.amountKrw(),"ALREADY_PAID");
@@ -145,6 +184,8 @@ public class DemoPayrollDepositService {
                 ||!Objects.equals(jdbc.queryForObject("SELECT result_count FROM finance_sync WHERE id=? AND user_id=?",
                         Integer.class,syncId,owner),plan.beforeSourceCount()))
             throw conflict();
+        // 검산 자체가 길어져 종료되는 경우도 첫 금융 쓰기 직전에 다시 확인한다.
+        recheckDeadline(deadline);
         if(preview)return new Deposit(ref,stamp,plan.amountKrw(),"READY");
         one(jdbc.update("""
                 UPDATE bank_account SET balance=?,withdrawable_amount=?

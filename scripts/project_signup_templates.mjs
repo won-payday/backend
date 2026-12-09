@@ -33,7 +33,7 @@ export function compile(sql, seed, approved, prepareRollingMaster=false, operato
   const preCreditPersona=seed.metadata.preCredit?.persona;
   const preCreditVersion="2026-12-demo-date-"+date+"-pre-credit-"+String(preCreditPersona).toLowerCase();
   const preCredit=operatorPreCredit&&seed.metadata.datasetVersion===preCreditVersion
-    &&seed.metadata.validationStatus==="PRE_CREDIT_STATIC_ONLY"&&["P01","P02"].includes(preCreditPersona)
+    &&seed.metadata.validationStatus==="PRE_CREDIT_STATIC_ONLY"&&["P01","P02","P03","P04"].includes(preCreditPersona)
     &&seed.metadata.preCredit.date===date&&!approved&&!prepareRollingMaster;
   assert(operatorPreCredit?preCredit:!String(seed.metadata.datasetVersion).includes("pre-credit")&&seed.metadata.datasetVersion,"standard or explicit operator pre-credit template required");
   // Rolling review requires real DB/master verification before public approval.

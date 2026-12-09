@@ -43,13 +43,22 @@ public class SignupProvisioner {
         if (selection == null || selection.catalog() == null
                 || (selection.rollingMasters() == null && !selection.catalog().approved())) throw unavailable();
         var catalog=selection.catalog();
-        boolean studentPreCredit=catalog.version().endsWith("-pre-credit-p01");
-        if(studentPreCredit&&(!"P01".equals(persona)||!StudentSignupAccess.isStudentLoginId(input.loginId())
+        boolean p01PreCredit=catalog.version().endsWith("-pre-credit-p01");
+        boolean p02PreCredit=catalog.version().endsWith("-pre-credit-p02");
+        boolean p03or04PreCredit=catalog.version().endsWith("-pre-credit-p03")||catalog.version().endsWith("-pre-credit-p04");
+        boolean judge=JudgeAccessService.reserved(input.loginId());
+        boolean judgePreCredit=judge&&(p01PreCredit||p02PreCredit||p03or04PreCredit);
+        if(p01PreCredit&&(!"P01".equals(persona)||(!judge&&!StudentSignupAccess.isStudentLoginId(input.loginId()))
                 ||selection.rollingMasters()==null))throw unavailable();
+        if(p03or04PreCredit&&!judge)throw unavailable();
+        if(judgePreCredit&&(selection.rollingMasters()==null||!List.of("P01","P02","P03","P04").contains(persona)
+                ||!catalog.version().equals("2026-12-demo-date-"+catalog.date()+"-pre-credit-"+persona.toLowerCase(java.util.Locale.ROOT))))
+            throw unavailable();
         var created=createInternal(input, hash, catalog, selection.rollingMasters(), persona, maxAccounts);
-        if(studentPreCredit) {
+        if(p01PreCredit||judgePreCredit) {
             var plans=new com.won.payday.payday.service.PendingPayrollSource().forAdminOwner(
-                    LocalDate.parse(catalog.date()),created.owner(),input.loginId());
+                    LocalDate.parse(catalog.date()),created.owner(),input.loginId()).stream()
+                    .filter(p->p.persona().equals(persona)).toList();
             if(plans.size()!=1)throw unavailable();
             DemoPreCreditCatalog.verifySource(jdbc,created.owner(),plans.getFirst());
         }
