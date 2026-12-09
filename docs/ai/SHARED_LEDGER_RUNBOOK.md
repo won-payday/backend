@@ -18,7 +18,7 @@ COMMIT;
 ```
 
 중복 행사 UUID는 PK 오류로 종료된다. ON CONFLICT UPDATE, TRUNCATE, DELETE 및 자동 초기화 금지.
-6. WAS app.ai.presentation.shared-ledger=true, app.ai.presentation.mode=presentation, app.ai.presentation.directory=승인 파일 절대 경로, app.ai.presentation.output-tokens=승인 상한 설정. 실제 AI 공급자 키는 별도 비밀관리 경로. judge 행사 설정 및 등록표 승인 선행. 환경변수 직접 매핑은 배포 환경에서 검증한다.
+6. WAS app.ai.presentation.shared-ledger=true, app.ai.presentation.mode=presentation, app.ai.presentation.directory=승인 파일 절대 경로, app.ai.presentation.output-tokens=승인 상한 설정. 실제 AI 공급자 키는 별도 비밀관리 경로. judge 행사 설정 및 등록표 승인 선행. 환경 변수는 AI_PRESENTATION_SHARED_LEDGER=true, AI_PRESENTATION_BUDGET_DIR, AI_PRESENTATION_OUTPUT_TOKENS를 사용한다. 두 WAS 모두 동일하게 주입하고 실제 배포에서 확인한다.
 7. 양쪽 WAS에서 동일 정책과 행사로 제한 검증. 초기화 후 기존 장부 헤더 변경 금지. 정책 변경/권한 회수는 운영자 승인 후 실제 호출을 정지하고 새 행사 여부를 결정한다.
 8. DB 장애, 정책 불일치, 미확인 사용량 또는 비동기 replica 승격 시 AI 호출 중지. 사용량이 보존되었다는 근거 없이 장부 재생성 금지.
 
