@@ -18,3 +18,21 @@ springdoc:
 app:
   jwt:
     secret: ${JWT_SECRET}
+
+  # #229 운영 시연 활성화 후보: 접근/AI 비용/정원 승인 및 PR 리뷰 후에만 병합한다.
+  # GitHub main 배포로 비밀이 아닌 설정만 제공한다. 명시적 환경변수(OFF 포함)가 우선한다.
+  signup:
+    enabled: ${APP_SIGNUP_ENABLED:true}
+    rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:true}
+    max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:350}
+    # 이 값은 PR 병합 전 운영 검증·승인을 요구한다. 실제 승인 여부를 자동 감지하지 않는다.
+    access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:true}
+    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:240}
+    # 가입/중복 확인은 별도 창. DB 전역 가입 락과 풀 여유를 고려한 보수적 후보 4건/WAS.
+    # 80명 QR 목표는 #232 배포 및 동일 한도의 혼합 부하 검증으로 확인한다.
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:4}
+    # #234 승인 학생 입금 전 자료가 main에 먼저 병합되어야 한다.
+    # 학생 공개 진입은 별도 운영 승인 전까지 OFF. 명시적 런타임 설정은 우선한다.
+    student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:true}
+    student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:https://wonpayday.site}
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}
