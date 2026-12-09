@@ -18,6 +18,7 @@ public class PendingPayrollSource {
     private static final String RESOURCE="mock/payroll/pending-deposits.json";
     private final List<Pending> deposits;
     private final List<Pending> studentDeposits;
+    private final List<Pending> judgeDeposits;
 
     public record Manifest(int version,List<Pending> deposits) {}
     public record Pending(String depositRef,LocalDate date,boolean defaultForDate,String persona,
@@ -54,6 +55,11 @@ public class PendingPayrollSource {
                 if(studentDeposits.stream().anyMatch(p->!"P01".equals(p.persona())||p.defaultForDate()))
                     throw new IllegalArgumentException("학생 전용 원천 오류");
             }
+            try(var judge=new ClassPathResource("mock/payroll/judge-pending-deposits.json").getInputStream()) {
+                judgeDeposits=validate(JsonMapper.builder().build().readValue(judge,Manifest.class));
+                if(judgeDeposits.stream().anyMatch(p->!List.of("P03","P04").contains(p.persona())||p.defaultForDate()))
+                    throw new IllegalArgumentException("심사위원 전용 원천 오류");
+            }
         } catch(IOException e) {
             throw new IllegalStateException("승인된 합성 급여 원천을 읽을 수 없습니다.",e);
         }
@@ -83,14 +89,25 @@ public class PendingPayrollSource {
         if(owner<=0||loginId==null)throw new BusinessException(ErrorCode.INVALID_INPUT);
         if(loginId.matches("STU[A-Z0-9]{1,7}"))return studentDeposits.stream()
                 .filter(p->p.date().equals(date)).map(p->namespace(p,owner)).toList();
-        // 공통 QR은 승인된 P01/P02 자료만 사용하며 실제 배정과 소유권은 관리자/가입 서비스가 대조한다.
-        if(loginId.matches("J9[A-F0-9]{8}"))return java.util.stream.Stream.concat(
-                studentDeposits.stream().filter(p->p.date().equals(date)),
-                deposits.stream().filter(p->p.date().equals(date)&&p.persona().equals("P02")&&p.defaultForDate()))
-                .map(p->namespace(p,owner)).toList();
+        // 공통 QR은 별도 P01~P04 자료만 사용하며 실제 배정과 소유권은 관리자/가입 서비스가 대조한다.
+        if(loginId.matches("J9[A-F0-9]{8}"))return judgeSources(date).stream().map(p->namespace(p,owner)).toList();
         if(!loginId.matches("D194[A-Z0-9]{5}[1-6]"))return forDay(date);
         return forDay(date).stream().filter(p->p.persona().equals("P02")&&p.defaultForDate())
                 .map(p->namespace(p,owner)).toList();
+    }
+
+    private List<Pending> judgeSources(LocalDate date) {
+        return java.util.stream.Stream.of(studentDeposits.stream(),
+                deposits.stream().filter(p->p.persona().equals("P02")&&p.defaultForDate()),
+                judgeDeposits.stream()).flatMap(java.util.function.Function.identity())
+                .filter(p->p.date().equals(date)).sorted(java.util.Comparator.comparing(Pending::persona)).toList();
+    }
+
+    /** 심사위원 전용 자료. 기존 기관의 resolve 및 날짜 기본 선택에는 합치지 않는다. */
+    public Pending judge(LocalDate date,String persona) {
+        var found=judgeSources(date).stream().filter(p->p.persona().equals(persona)).toList();
+        if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return found.getFirst();
     }
 
     /** 학생용 원천은 기존 공개/기관 resolve 및 기본 날짜 선택과 분리한다. */

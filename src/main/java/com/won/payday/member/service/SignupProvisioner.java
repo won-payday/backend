@@ -45,11 +45,15 @@ public class SignupProvisioner {
         var catalog=selection.catalog();
         boolean p01PreCredit=catalog.version().endsWith("-pre-credit-p01");
         boolean p02PreCredit=catalog.version().endsWith("-pre-credit-p02");
+        boolean p03or04PreCredit=catalog.version().endsWith("-pre-credit-p03")||catalog.version().endsWith("-pre-credit-p04");
         boolean judge=JudgeAccessService.reserved(input.loginId());
-        boolean judgePreCredit=judge&&(p01PreCredit||p02PreCredit);
+        boolean judgePreCredit=judge&&(p01PreCredit||p02PreCredit||p03or04PreCredit);
         if(p01PreCredit&&(!"P01".equals(persona)||(!judge&&!StudentSignupAccess.isStudentLoginId(input.loginId()))
                 ||selection.rollingMasters()==null))throw unavailable();
-        if(judgePreCredit&&(selection.rollingMasters()==null||!persona.equals(p01PreCredit?"P01":"P02")))throw unavailable();
+        if(p03or04PreCredit&&!judge)throw unavailable();
+        if(judgePreCredit&&(selection.rollingMasters()==null||!List.of("P01","P02","P03","P04").contains(persona)
+                ||!catalog.version().equals("2026-12-demo-date-"+catalog.date()+"-pre-credit-"+persona.toLowerCase(java.util.Locale.ROOT))))
+            throw unavailable();
         var created=createInternal(input, hash, catalog, selection.rollingMasters(), persona, maxAccounts);
         if(p01PreCredit||judgePreCredit) {
             var plans=new com.won.payday.payday.service.PendingPayrollSource().forAdminOwner(

@@ -269,6 +269,10 @@ jobs:
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/precredit-$day"
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01
           done
+          for day in 2026-12-09 2026-12-10; do
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p03-precredit-$day" --judge-p03
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p04-precredit-$day" --judge-p04
+          done
       - name: Verify six pre-credit accounts and four independent administrator deposits
         env:
           PAYDAY_DEMO_PRE_CREDIT_TEST: 'true'
@@ -303,6 +307,8 @@ jobs:
             export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
             export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
             export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
+            export PAYDAY_JUDGE_P03_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p03-precredit-$day"
+            export PAYDAY_JUDGE_P04_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p04-precredit-$day"
             ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
             python3 - <<'PY'
           import os
@@ -314,7 +320,7 @@ jobs:
           root = ET.parse(files[0]).getroot()
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
-          for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date='):
+          for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date='):
               marker = prefix + day
               assert marker in (root.findtext('system-out') or '').splitlines(), day
               print(marker)
@@ -327,6 +333,8 @@ jobs:
           path: |
             ${{ runner.temp }}/precredit-2026-12-*/
             ${{ runner.temp }}/student-precredit-2026-12-*/
+            ${{ runner.temp }}/judge-p03-precredit-2026-12-*/
+            ${{ runner.temp }}/judge-p04-precredit-2026-12-*/
           if-no-files-found: error
           retention-days: 14
       - name: Upload verified synthetic review pack (not an approval)

@@ -16,7 +16,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 발표용 불변 자료. 별도 승인된 두 시나리오와 정확한 해시가 있을 때만 사용한다. */
+/** 발표용 불변 자료. 별도 승인된 네 시나리오와 정확한 해시가 있을 때만 사용한다. */
 final class JudgePreCreditCatalog {
     private static final String ROOT="mock/signup/judge-precredit/";
     private static final int LIMIT=2*1024*1024;
@@ -50,7 +50,7 @@ final class JudgePreCreditCatalog {
                     .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
             var m=mapper.readValue(bytes(manifest,16384),Manifest.class);
             if(m.format()!=1||!m.approved()||m.sha256()==null
-                    ||!m.sha256().keySet().equals(java.util.Set.of("P01","P02")))throw unavailable();
+                    ||!m.sha256().keySet().equals(java.util.Set.of("P01","P02","P03","P04")))throw unavailable();
             LocalDate date=LocalDate.parse(m.date());
             var pending=new PendingPayrollSource();
             var loaded=new TreeMap<String,SignupCatalog.Selection>();
@@ -60,12 +60,12 @@ final class JudgePreCreditCatalog {
                 byte[] raw=bytes(resource.apply(persona),LIMIT);
                 if(!MessageDigest.isEqual(HexFormat.of().parseHex(digest),MessageDigest.getInstance("SHA-256").digest(raw)))
                     throw unavailable();
-                var source=persona.equals("P01")?pending.student(date):pending.resolve(date,null);
+                var source=pending.judge(date,persona);
                 var catalog=mapper.readValue(raw,SignupCatalog.Catalog.class);
                 if(!persona.equals(source.persona())||catalog.approved()||!date.toString().equals(catalog.date())
                         ||!("2026-12-demo-date-"+date+"-pre-credit-"+persona.toLowerCase(java.util.Locale.ROOT)).equals(catalog.version())
                         ||!OffsetDateTime.parse(catalog.sourceAsOf()).isEqual(source.sourceAsOf()))throw unavailable();
-                var masters=persona.equals("P01")?SignupSqlGuard.studentPreCreditMasters(catalog):SignupSqlGuard.preCreditMasters(catalog);
+                var masters=SignupSqlGuard.judgePreCreditMasters(catalog,persona);
                 loaded.put(persona,new SignupCatalog.Selection(catalog,masters));
             }
             return new JudgePreCreditCatalog(true,date,loaded);

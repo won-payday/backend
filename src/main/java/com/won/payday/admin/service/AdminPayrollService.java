@@ -171,8 +171,10 @@ public class AdminPayrollService {
                     AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
                     AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$'
                     AND f.scope_key<>concat(substring(b.source_account_key from '(P0[1-5])-B001$'),':MOCK_AGGREGATED'))
-                  AND EXISTS(SELECT 1 FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
-                    WHERE l.user_id=u.id AND t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT')
+                  AND EXISTS(SELECT 1 FROM product_terms t
+                    WHERE t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT'
+                      AND (EXISTS(SELECT 1 FROM loan l WHERE l.user_id=u.id AND l.applied_terms_id=t.id)
+                        OR EXISTS(SELECT 1 FROM savings_contract s WHERE s.user_id=u.id AND s.applied_terms_id=t.id)))
                 """.formatted(slots)+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
                 (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"JUDGE",rs.getString("persona")),args.toArray());
         for(var row:rows){

@@ -82,18 +82,24 @@ class PendingPayrollSourceTest {
         assertThrows(BusinessException.class,()->source.resolve(DAY,source.student(DAY).depositRef()));
         assertEquals("P02",source.resolve(DAY,null).persona());
     }
-    @Test @DisplayName("공통 QR P01/P02 입금 원천은 소유자별로 분리하며 기관 API에서는 조회하지 못한다")
+    @Test @DisplayName("공통 QR P01~P04 입금 원천은 소유자별로 분리하며 기관 API에서는 조회하지 못한다")
     void commonJudgePreCreditSources() {
         var source=new PendingPayrollSource();
         var date=LocalDate.parse("2026-12-10");
         var plans=source.forAdminOwner(date,100,"J9ABCDEF12");
-        assertEquals(List.of("P01","P02"),plans.stream().map(PendingPayrollSource.Pending::persona).toList());
-        assertEquals(List.of(3_200_000L,2_800_000L),plans.stream().map(PendingPayrollSource.Pending::amountKrw).toList());
+        assertEquals(List.of("P01","P02","P03","P04"),plans.stream().map(PendingPayrollSource.Pending::persona).toList());
+        assertEquals(List.of(3_200_000L,2_800_000L,2_600_000L,2_600_000L),plans.stream().map(PendingPayrollSource.Pending::amountKrw).toList());
+        assertEquals(List.of(250_000L,4_700_000L,300_000L,3_700_000L),plans.stream().map(PendingPayrollSource.Pending::beforeBalanceKrw).toList());
+        assertEquals(List.of(36,21,18,21),plans.stream().map(PendingPayrollSource.Pending::beforeSourceCount).toList());
         for(var plan:plans){
             assertEquals(plan,source.resolveAdmin(date,plan.depositRef(),100,"J9ABCDEF12"));
             assertThrows(BusinessException.class,()->source.resolveAdmin(date,plan.depositRef(),101,"J9ABCDEF13"));
             assertThrows(BusinessException.class,()->source.resolve(date,plan.depositRef()));
         }
         assertTrue(source.forAdminOwner(date.plusDays(1),100,"J9ABCDEF12").isEmpty());
+        assertThrows(BusinessException.class,()->source.resolve(date,source.judge(date,"P03").depositRef()));
+        assertThrows(BusinessException.class,()->source.resolve(date,source.judge(date,"P04").depositRef()));
+        assertThrows(BusinessException.class,()->source.judge(date,"P05"));
+        assertEquals(List.of("P01"),source.forAdminOwner(date,100,"STUCLASS1").stream().map(PendingPayrollSource.Pending::persona).toList());
     }
 }

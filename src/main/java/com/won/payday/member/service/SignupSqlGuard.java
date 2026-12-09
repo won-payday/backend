@@ -159,6 +159,12 @@ final class SignupSqlGuard {
         return syntheticMasters(catalog,"-PRECREDIT-V1-");
     }
 
+    static RollingMasters judgePreCreditMasters(SignupCatalog.Catalog catalog,String persona) {
+        require(List.of("P01","P02","P03","P04").contains(persona) && !catalog.approved()
+                && catalog.version().equals("2026-12-demo-date-" + catalog.date() + "-pre-credit-" + persona.toLowerCase(java.util.Locale.ROOT)));
+        return syntheticMasters(catalog,"-PRECREDIT-V1-");
+    }
+
     private static RollingMasters syntheticMasters(SignupCatalog.Catalog catalog,String versionKind) {
         String suffix = versionKind + LocalDate.parse(catalog.date()).toString().replace("-", "");
         Map<String, MasterInsert> inserts = new LinkedHashMap<>();
