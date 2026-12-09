@@ -18,7 +18,9 @@ public class LlmConfiguration {
 
     @Bean
     LlmClient llmClient(Environment env, V5PromptRegistry registry,
-                        ObjectProvider<ObservationRegistry> observations, ObjectProvider<MeterRegistry> meters) {
+                        ObjectProvider<ObservationRegistry> observations, ObjectProvider<MeterRegistry> meters,
+                        com.won.payday.member.service.JudgeAccessService judges,
+                        ObjectProvider<SharedPresentationLedger> sharedLedgers) {
         if (!"none".equals(env.getProperty("spring.ai.model.chat", "none")))
             throw new IllegalStateException("Spring AI 자동 공급자 대신 AI_CHAT_PROVIDER를 사용해야 합니다.");
         String selected = env.getProperty("app.ai.provider", "none");
@@ -43,7 +45,9 @@ public class LlmConfiguration {
         String accessMode = env.getProperty("app.ai.presentation.mode", "off");
         int outputCap = env.getProperty("app.ai.presentation.output-tokens", Integer.class, 0);
         var budget = new PresentationAiBudget(accessMode, env.getProperty("app.ai.presentation.directory", ""),
-                provider.id(), modelName, outputCap);
+                provider.id(), modelName, outputCap, judges,
+                env.getProperty("app.ai.presentation.shared-ledger", Boolean.class, false)
+                        ? sharedLedgers.getObject() : null);
         var options = provider.optionsBuilder(modelName, key);
         if ("presentation".equals(accessMode)) provider.applyOutputCap(options, outputCap);
         var model = OpenAiChatModel.builder()
