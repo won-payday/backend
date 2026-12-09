@@ -96,8 +96,9 @@ public class AdminPayrollService {
     private Map<Long,AdminAccess.Approved> approved(LocalDate date,List<Long> selected,boolean enforceAllCap) {
         var fixed=access.approved();
         var combined=new java.util.LinkedHashMap<Long,AdminAccess.Approved>();
-        // J9는 고정 배정으로 우회할 수 없으며 현재 행사와 자료의 동적 승인만 허용한다.
-        fixed.forEach((owner,target)->{if(!JudgeAccessService.reserved(target.loginId())
+        // 승인 pack 도입 전에는 기존 고정 매핑/기존 비-SG 원천만 보존한다.
+        // pack이 존재하는 순간(미승인/손상 포함) J9는 동적 승인만 허용한다.
+        fixed.forEach((owner,target)->{if(!usesJudgePack(target.loginId())
                 &&(selected==null||selected.contains(owner)))combined.put(owner,target);});
         if(selected!=null&&selected.isEmpty())return Map.copyOf(combined);
         if(studentTargets){
@@ -345,8 +346,18 @@ public class AdminPayrollService {
                 plan.date(),plan.depositRef()));
     }
 
+    private boolean usesJudgePack(String loginId) {
+        return JudgeAccessService.reserved(loginId)&&judges!=null&&judges.payrollPackConfigured();
+    }
+
+    private boolean legacyJudge(String loginId) {
+        return JudgeAccessService.reserved(loginId)&&!usesJudgePack(loginId);
+    }
+
     private PendingPayrollSource.Pending source(AdminAccess.Approved a,LocalDate date) {
-        var found=pending.forAdminOwner(date,a.owner(),a.loginId()).stream().filter(p->p.persona().equals(a.persona())
+        var sources=legacyJudge(a.loginId())?pending.forLegacyJudge(date,a.owner(),a.loginId())
+                :pending.forAdminOwner(date,a.owner(),a.loginId());
+        var found=sources.stream().filter(p->p.persona().equals(a.persona())
                 && Boolean.TRUE.equals(jdbc.queryForObject("""
                         SELECT EXISTS(SELECT 1 FROM bank_account b JOIN users u ON u.id=b.user_id
                         WHERE b.user_id=? AND u.login_id=? AND b.institution_code='0010001' AND b.source_account_key=?
@@ -384,7 +395,9 @@ public class AdminPayrollService {
         try {
             var plan=source(a,date);
             if(plan==null)return excluded(owner,a,"NO_APPROVED_SOURCE","NO_APPROVED_SOURCE",null);
-            var result=deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
+            var result=legacyJudge(a.loginId())
+                    ?deposits.adminPreviewLegacyJudge(date,plan.depositRef(),owner,a.loginId())
+                    :deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
             if(!"READY".equals(result.state()))
                 return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
             return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
@@ -437,7 +450,9 @@ public class AdminPayrollService {
             if(plan==null||!plan.depositRef().equals(target.ref())||plan.amountKrw()!=target.amountKrw())
                 return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
             // 각 호출은 Spring 프록시의 독립 트랜잭션. 같은 급여 참조 재시도는 원장/이벤트 키로 멱등 처리.
-            result=deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
+            result=legacyJudge(target.loginId())
+                    ?deposits.adminDepositLegacyJudge(date,target.ref(),target.owner(),target.loginId())
+                    :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
         } catch(BusinessException rejected) {
             return new Payment(id,"BLOCKED",rejected.getErrorCode().getCode(),null,null,null,"NOT_APPLICABLE");
         } catch(RuntimeException uncertain) {

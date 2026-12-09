@@ -98,7 +98,7 @@ public class JudgeAccessService {
             // 양쪽이 모두 명시된 유한 범위이고 현재 활성 설정일 때만 반환한다.
             if(!c.start().isAfter(OPEN_START)||!c.end().isBefore(OPEN_END))return null;
             return new AdminWindow(c.start().atOffset(java.time.ZoneOffset.UTC),
-                    c.end().atOffset(java.time.ZoneOffset.UTC),c.limit());
+                    c.end().atOffset(java.time.ZoneOffset.UTC),effectiveLimit(c));
         } catch(BusinessException unavailable) {
             return null;
         }
@@ -106,6 +106,13 @@ public class JudgeAccessService {
 
     // CI는 실제 생성한 격리 검토 자료를 동일한 로더로 검증한다.
     JudgePreCreditCatalog payrollCatalog() { return preCredit; }
+
+    /** 파일이 존재하지만 미승인/손상된 경우도 신규 입금 전 모드로 간주하고 우회하지 않는다. */
+    public boolean payrollPackConfigured() { return payrollCatalog().configured(); }
+
+    private int effectiveLimit(Config c) {
+        return payrollPackConfigured()?Math.min(c.limit(),JudgePreCreditCatalog.PERSONAS.size()):c.limit();
+    }
 
     /** 조회/지급은 기존 행사 승인과 정확한 당일 자료가 함께 있는 경우만 가능하다. */
     public List<String> approvedPayrollPersonas(java.time.LocalDate date) {
@@ -179,7 +186,7 @@ public class JudgeAccessService {
                         SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$' AND created_at>=? AND created_at<?
                         """, Long.class, java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
                         java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC));
-                if (count == null || count >= c.limit()) throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
+                if (count == null || count >= effectiveLimit(c)) throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
                 var now=provisioner.databaseNow();
                 var pack=payrollCatalog();
                 SignupCatalog.Selection selection;
@@ -188,6 +195,7 @@ public class JudgeAccessService {
                     if(adminWindow()==null)throw unavailable();
                     catalog.requirePrepared();
                     var choice=pack.choose(now,count);
+                    requireAssignedSlots(c,now,count);
                     selection=choice.selection();persona=choice.persona();
                 } else {
                     selection=catalog.requireSelection(now);
@@ -206,6 +214,48 @@ public class JudgeAccessService {
             return new LoginData(tokens.issueDemo(account.id(), account.hash(), c.event(), access.expires()), "Bearer", remaining,
                     new LoginData.User("user_" + account.id(), account.name()));
         } catch (org.springframework.dao.DataAccessException unavailable) { throw unavailable(); }
+    }
+
+    private record AssignedSlot(String name,String persona) {}
+
+    /** 동일 가입 잠금 안에서 기존 슬롯이 오늘의 입금 전 P01..Pn인지 확인한다.
+     * 표준 랜덤 계정이 섞이거나 중복/누락된 슬롯이 있으면 추가 발급하지 않는다.
+     * 기존 계정의 복구, 원장 및 이미 지급된 계정은 변경하지 않는다.
+     */
+    private void requireAssignedSlots(Config c,java.time.OffsetDateTime now,long count) {
+        if(count==0)return;
+        var day=now.atZoneSameInstant(SignupCatalog.KST).toLocalDate();
+        var start=java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC);
+        var end=java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC);
+        var slots=jdbc.query("""
+                SELECT u.name,substring(b.source_account_key from '(P0[1-4])-B001$') AS persona
+                FROM public.users u JOIN public.bank_account b ON b.user_id=u.id AND b.institution_code='0010001'
+                WHERE u.login_id ~ '^J9[A-F0-9]{8}$' AND u.created_at>=? AND u.created_at<?
+                  AND u.created_at>=? AND u.created_at<?
+                  AND b.source_account_key=concat('SG',u.id,'-',substring(b.source_account_key from '(P0[1-4])-B001$'),'-B001')
+                  AND EXISTS(SELECT 1 FROM public.finance_sync f WHERE f.user_id=u.id
+                    AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                    AND f.scope_key=concat(substring(b.source_account_key from '(P0[1-4])-B001$'),':MOCK_AGGREGATED'))
+                  AND NOT EXISTS(SELECT 1 FROM public.finance_sync f WHERE f.user_id=u.id
+                    AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                    AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$'
+                    AND f.scope_key<>concat(substring(b.source_account_key from '(P0[1-4])-B001$'),':MOCK_AGGREGATED'))
+                  AND EXISTS(SELECT 1 FROM public.product_terms t
+                    WHERE t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT'
+                      AND (EXISTS(SELECT 1 FROM public.loan l WHERE l.user_id=u.id AND l.applied_terms_id=t.id)
+                        OR EXISTS(SELECT 1 FROM public.savings_contract s WHERE s.user_id=u.id AND s.applied_terms_id=t.id)))
+                ORDER BY u.id
+                """,(rs,n)->new AssignedSlot(rs.getString("name"),rs.getString("persona")),
+                start,end,day.atStartOfDay(SignupCatalog.KST).toOffsetDateTime(),
+                day.plusDays(1).atStartOfDay(SignupCatalog.KST).toOffsetDateTime(),
+                "%-PRECREDIT-V1-"+day.toString().replace("-",""));
+        if(slots.size()!=count)throw unavailable();
+        for(int i=0;i<slots.size();i++){
+            var slot=slots.get(i);
+            if(!JudgePreCreditCatalog.PERSONAS.get(i).equals(slot.persona())
+                    ||!String.format(java.util.Locale.ROOT,"심사위원%02d",i+1).equals(slot.name()))
+                throw unavailable();
+        }
     }
 
     /** 기존 JWT에 행사 UUID를 넣어 일반 로그인과 구분한다. JWT/계정 해시는 기존 필터가 검증한다. */

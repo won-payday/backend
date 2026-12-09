@@ -70,7 +70,12 @@ class RollingSignupRuntimePostgresTest {
     @Autowired SignupCatalog catalog;
     @Autowired SignupProvisioner provisioner;
     @Autowired PasswordVerifier passwords;
-    @Autowired JudgeAccessService judges;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean JudgeAccessService judges;
+
+    @org.junit.jupiter.api.BeforeEach
+    void isolateLegacyJudgeCatalog() {
+        org.mockito.Mockito.doReturn(JudgePreCreditCatalog.unconfigured()).when(judges).payrollCatalog();
+    }
     @Autowired org.springframework.core.env.ConfigurableEnvironment environment;
     @Autowired WebApplicationContext context;
 

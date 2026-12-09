@@ -273,6 +273,35 @@ jobs:
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p03-precredit-$day" --judge-p03
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p04-precredit-$day" --judge-p04
           done
+      - name: Verify packaged judge release matches regenerated review bytes (when registered)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+          root = Path("src/main/resources/mock/signup/judge-precredit")
+          if not root.exists():
+              print("JUDGE_RELEASE_NOT_REGISTERED: review-only; do not deploy for payroll demonstration")
+              raise SystemExit(0)
+          assert root.is_dir() and not root.is_symlink()
+          assert {p.name for p in root.iterdir()} == {"manifest.json", "P01.json", "P02.json", "P03.json", "P04.json"}
+          assert all(p.is_file() and not p.is_symlink() for p in root.iterdir())
+          manifest = json.loads((root / "manifest.json").read_bytes())
+          assert set(manifest) == {"format", "date", "approved", "sha256"}
+          assert manifest["format"] == 1 and manifest["approved"] is True
+          date = manifest["date"]
+          assert date in ("2026-12-09", "2026-12-10")
+          cases = {"P01": "student-precredit-", "P02": "precredit-", "P03": "judge-p03-precredit-", "P04": "judge-p04-precredit-"}
+          assert set(manifest["sha256"]) == set(cases)
+          for persona, prefix in cases.items():
+              raw = (root / (persona + ".json")).read_bytes()
+              ref = Path(os.environ["RUNNER_TEMP"]) / (prefix + date)
+              assert raw == (ref / "catalog.json").read_bytes()
+              digest = hashlib.sha256(raw).hexdigest()
+              assert re.fullmatch(r"[a-f0-9]{64}", manifest["sha256"][persona])
+              assert manifest["sha256"][persona] == digest == (ref / "catalog.sha256").read_text().strip()
+          print("JUDGE_RELEASE_BYTES_VERIFIED date=" + date)
+          PY
       - name: Verify six pre-credit accounts and four independent administrator deposits
         env:
           PAYDAY_DEMO_PRE_CREDIT_TEST: 'true'

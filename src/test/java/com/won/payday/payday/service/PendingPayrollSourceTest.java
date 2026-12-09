@@ -102,4 +102,17 @@ class PendingPayrollSourceTest {
         assertThrows(BusinessException.class,()->source.judge(date,"P05"));
         assertEquals(List.of("P01"),source.forAdminOwner(date,100,"STUCLASS1").stream().map(PendingPayrollSource.Pending::persona).toList());
     }
+    @Test @DisplayName("pack 없는 기존 고정 J9는 기존 비-SG 원천만 보존하고 신규 원천으로 우회하지 못한다")
+    void legacyJudgeSourceIsStrictlySeparate() {
+        var source=new PendingPayrollSource();
+        var date=LocalDate.parse("2026-12-10");
+        var original=source.resolve(date,null);
+        assertEquals(source.forDay(date),source.forLegacyJudge(date,100,"J9ABCDEF12"));
+        assertEquals(original,source.resolveLegacyJudge(date,original.depositRef(),100,"J9ABCDEF12"));
+        assertThrows(BusinessException.class,()->source.resolveAdmin(date,original.depositRef(),100,"J9ABCDEF12"));
+        for(var plan:source.forAdminOwner(date,100,"J9ABCDEF12"))
+            assertThrows(BusinessException.class,()->source.resolveLegacyJudge(date,plan.depositRef(),100,"J9ABCDEF12"));
+        assertThrows(BusinessException.class,()->source.resolveLegacyJudge(date,source.judge(date,"P03").depositRef(),100,"J9ABCDEF12"));
+        assertThrows(BusinessException.class,()->source.forLegacyJudge(date,100,"STUCLASS1"));
+    }
 }

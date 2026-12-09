@@ -96,6 +96,20 @@ public class PendingPayrollSource {
                 .map(p->namespace(p,owner)).toList();
     }
 
+    /** pack 미등록 시 기존 고정 J9 매핑의 원천만 보존. SG 또는 신규 심사위원 전용 원천은 절대 허용하지 않는다. */
+    public List<Pending> forLegacyJudge(LocalDate date,long owner,String loginId) {
+        if(owner<=0||loginId==null||!loginId.matches("J9[A-F0-9]{8}"))
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return forDay(date);
+    }
+
+    public Pending resolveLegacyJudge(LocalDate date,String ref,long owner,String loginId) {
+        if(ref==null||ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
+        var found=forLegacyJudge(date,owner,loginId).stream().filter(p->p.depositRef().equals(ref)).toList();
+        if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return found.getFirst();
+    }
+
     private List<Pending> judgeSources(LocalDate date) {
         return java.util.stream.Stream.of(studentDeposits.stream(),
                 deposits.stream().filter(p->p.persona().equals("P02")&&p.defaultForDate()),

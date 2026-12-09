@@ -112,7 +112,8 @@ class StudentPreCreditAdminPostgresTest {
         r.add("app.judge.origin",()->ORIGIN);
         r.add("app.judge.starts-at",()->SOURCE.minusMinutes(1).toInstant().toString());
         r.add("app.judge.ends-at",()->SOURCE.plusHours(12).toInstant().toString());
-        r.add("app.judge.max-accounts",()->4);
+        // 승인된 pack은 운영 정원이 실수로 4보다 커도 네 자리에서 멈춰야 한다.
+        r.add("app.judge.max-accounts",()->6);
     }
     @AfterEach void restore(){auditing.setDateTimeProvider(auditClock);}
 
@@ -189,6 +190,8 @@ class StudentPreCreditAdminPostgresTest {
     }
 
     @Test void studentsIndependentActualSignupAndPayroll()throws Exception {
+        // 실제 릴리스 pack이 같은 커밋에 들어와도 날짜별 격리 테스트를 오염시키지 않는다.
+        doReturn(JudgePreCreditCatalog.unconfigured()).when(judges).payrollCatalog();
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         var originals=jdbc.queryForList("SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account ORDER BY id");
@@ -326,6 +329,9 @@ class StudentPreCreditAdminPostgresTest {
         assertThrows(BusinessException.class,()->pack.choose(SOURCE.minusSeconds(1),0));
         assertTrue(pack.personas(DAY.plusDays(1)).isEmpty());
         assertEquals(List.of("P01","P02","P03","P04"),pack.personas(DAY));
+        for(int i=0;i<4;i++)assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE.plusHours(1),i).persona());
+        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
+                ()->pack.choose(SOURCE.plusHours(1),4)).getErrorCode());
         assertThrows(BusinessException.class,()->JudgePreCreditCatalog.read(
                 new org.springframework.core.io.ByteArrayResource(JSON.writeValueAsBytes(Map.of("format",1,"date",DAY.toString(),
                         "approved",true,"sha256",Map.of("P01",digests.get("P01"),"P02",digests.get("P02"))))),resource));
@@ -334,6 +340,8 @@ class StudentPreCreditAdminPostgresTest {
         doReturn(pack).when(judges).payrollCatalog();
 
         time(SOURCE.plusHours(1).plusMinutes(3));
+        assertNotNull(judges.adminWindow());
+        assertEquals(4,judges.adminWindow().maxAccounts());
         var owners=new ArrayList<Long>();
         var judgeSessionTokens=new ArrayList<String>();
         var cases=List.of("P01","P02","P03","P04");
@@ -354,6 +362,19 @@ class StudentPreCreditAdminPostgresTest {
             // DB INSERT 시각만 격리 시계에 맞춘다. 금융 원천은 건드리지 않는다.
             assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1).plusMinutes(3),owner));
             assertEquals(login.user().id(),judges.enter(credential.cookie()).user().id());
+            if(i==0){
+                // 격리 DB에서만 첫 슬롯의 증빙을 일시 불일치시켜 이후 가입 차단과 기존 복구 보존을 검증한다.
+                assertEquals(1,jdbc.update("UPDATE users SET name=? WHERE id=?","심사위원03",owner));
+                try {
+                    long countBefore=scalar("SELECT count(*) FROM users");
+                    assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,assertThrows(BusinessException.class,
+                            ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
+                    assertEquals(countBefore,scalar("SELECT count(*) FROM users"));
+                    assertEquals(login.user().id(),judges.enter(credential.cookie()).user().id());
+                } finally {
+                    assertEquals(1,jdbc.update("UPDATE users SET name=? WHERE id=?","심사위원01",owner));
+                }
+            }
             assertEquals(before[i],scalar("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",
                     owner,"SG"+owner+"-"+persona+"-B001"));
             assertEquals(3L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.category='SALARY'",owner));
