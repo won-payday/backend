@@ -2,6 +2,7 @@ package com.won.payday.ai.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -133,8 +134,14 @@ class AnalysisRunServiceTest {
                     java.util.Map.of(),java.util.Set.of());
             when(store.revise(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
             when(store.revisionWork(lease)).thenReturn(revision);
+            when(store.renewProviderWork(lease,true)).thenReturn(lease);
             when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases,prepared,"sync"));
             when(model.comparisonEnabled()).thenReturn(enabled);
+            when(model.invoke(eq(1L),eq(request),any(Runnable.class))).thenAnswer(invocation -> {
+                Runnable guard=invocation.getArgument(2);
+                for(int i=0;i<4;i++) guard.run(); // 생성·검토 거절·교정 생성·재검토
+                return null;
+            });
             when(workflow.revise(eq(prepared),eq(revision),any(),any())).thenAnswer(invocation -> {
                 java.util.function.BooleanSupplier available = invocation.getArgument(2);
                 java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke = invocation.getArgument(3);
@@ -146,6 +153,7 @@ class AnalysisRunServiceTest {
             verify(model).admitRequest(1L);
             verify(model).comparisonEnabled();
             verify(model,times(enabled ? 1 : 0)).invoke(eq(1L),eq(request),any(Runnable.class));
+            verify(store,times(enabled ? 5 : 0)).renewProviderWork(lease,true);
             verify(store).finishRevision(lease,2,"sync",result);
             verify(store,never()).failRevision(any(),any(),any());
             verifyNoInteractions(prompts);
@@ -153,7 +161,7 @@ class AnalysisRunServiceTest {
             if (enabled) {
                 // 이미 인계된 작업은 모델 호출조차 하지 않으며 실패/성공도 기록하지 않는다.
                 clearInvocations(model,store);
-                when(store.revisionWork(lease)).thenReturn(revision,(AnalysisRunStore.RevisionWork)null);
+                when(store.renewProviderWork(lease,true)).thenReturn(null);
                 service.revise(1,id,"key",input);
                 verify(model,never()).invoke(anyLong(),any(V5RequestAssembler.Request.class),any(Runnable.class));
                 verify(store,never()).finishRevision(any(),anyLong(),any(),any());
@@ -218,6 +226,39 @@ class AnalysisRunServiceTest {
     }
 
     @Test
+    @DisplayName("분석 공급자 호출 직전 갱신된 작업권 버전만 결과 저장에 사용한다")
+    void analysisProviderRenewalPropagatesLatestVersion() {
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(V5PromptRegistry.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var workflow=mock(AnalysisWorkflow.class);
+        var model=mock(V5ModelGateway.class);
+        var id=UUID.randomUUID();
+        var input=new RunInput(0,1L);
+        var initial=new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var second=new AnalysisRunStore.Lease(1,id,1,2,initial.token());
+        var third=new AnalysisRunStore.Lease(1,id,1,3,initial.token());
+        var work=new AnalysisRunStore.Work(initial,1,1,UUID.randomUUID(),null,null);
+        var prepared=mock(AnalysisWorkflow.Prepared.class);
+        var result=mock(AnalysisWorkflow.Published.class);
+        when(store.start(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,initial));
+        when(store.work(initial)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        when(store.renewProviderWork(initial,false)).thenReturn(second);
+        when(store.renewProviderWork(second,false)).thenReturn(third);
+        when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any())).thenAnswer(invocation -> {
+            Runnable guard=invocation.getArgument(3 + 1);
+            guard.run();
+            guard.run();
+            return result;
+        });
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,mock(StudentAnalysisAccess.class)).start(1,id,"key",input);
+        verify(store).publish(third,"sync",null,result);
+        verify(store,never()).publish(eq(initial),any(),any(),any());
+    }
+
+    @Test
     @DisplayName("CALC 실패는 API-16에 재시도 가능한 AI 작업 실패로 저장한다")
     void recordsRetryableCalculationFailure() {
         assertWorkflowFailure(ErrorCode.AI_CALL_FAILED, AnalysisSessionStatus.FAILED,
@@ -258,6 +299,34 @@ class AnalysisRunServiceTest {
         assertEquals(ErrorCode.AI_CALL_FAILED.getCode(), issue.getValue().code());
         assertEquals(true, issue.getValue().retryable());
         verify(store, never()).stop(any(), any(), eq(AnalysisSessionStatus.BLOCKED));
+    }
+
+    @Test
+    @DisplayName("일시 공급자 장애는 같은 분석의 체크포인트 재시도 안내로 저장")
+    void recordsTemporaryProviderFailureAsResume() {
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(V5PromptRegistry.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var workflow=mock(AnalysisWorkflow.class);
+        var id=UUID.randomUUID();
+        var input=new RunInput(0,1L);
+        var lease=new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,1,1,UUID.randomUUID(),null,null);
+        var prepared=mock(AnalysisWorkflow.Prepared.class);
+        when(store.start(1,id,"key",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.work(lease)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
+        when(prompts.activationAllowed()).thenReturn(true);
+        when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any()))
+                .thenThrow(new com.won.payday.ai.client.LlmProviderException(503,false));
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,mock(V5ModelGateway.class),mock(StudentAnalysisAccess.class))
+                .start(1,id,"key",input);
+        var issue=ArgumentCaptor.forClass(Issue.class);
+        verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
+        assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());
+        assertTrue(issue.getValue().retryable());
+        assertTrue(issue.getValue().message().contains("저장된 검산·발표"));
+        verify(store,never()).publish(any(),any(),any(),any());
     }
 
     private void assertWorkflowFailure(ErrorCode failure, AnalysisSessionStatus status, String code, boolean retryable) {
@@ -358,6 +427,8 @@ class AnalysisRunServiceTest {
         when(students.fixedMode(1L)).thenReturn(true);
         when(store.start(1,id,"student",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
         when(store.work(lease)).thenReturn(work);
+        // #150: 각 호출 직전 작업권은 renewProviderWork로 갱신 확인한다.
+        when(store.renewProviderWork(lease,false)).thenReturn(lease);
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
         when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any())).thenAnswer(call -> {
             java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke=call.getArgument(3);

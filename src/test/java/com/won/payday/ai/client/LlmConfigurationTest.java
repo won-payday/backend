@@ -76,6 +76,7 @@ class LlmConfigurationTest {
         invalid("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test", "GEMINI_API_KEY=synthetic",
                 "spring.ai.openai.chat.max-retries=1");
         invalid("AI_CHAT_PROVIDER=none", "spring.ai.model.chat=openai");
+        invalid("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic", "OPENAI_REASONING_EFFORT=invalid");
         invalid("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test", "GEMINI_API_KEY=synthetic",
                 "spring.ai.chat.client.observations.log-prompt=true");
         invalid("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic",
@@ -84,6 +85,27 @@ class LlmConfigurationTest {
 
     private void invalid(String... properties) {
         context.withPropertyValues(properties).run(ctx -> assertNotNull(ctx.getStartupFailure()));
+    }
+
+    @Test
+    @DisplayName("OpenAI 추론 수준은 허용 값만 적용하고 Gemini와 OFF에는 영향을 주지 않는다")
+    void configuresReasoningOnlyForOpenAi() {
+        for (String effort : new String[]{"", "low", "medium", "high"}) {
+            context.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_MODEL=gpt-6.1-terra",
+                    "OPENAI_API_KEY=synthetic", "OPENAI_REASONING_EFFORT="+effort)
+                    .run(ctx -> assertNull(ctx.getStartupFailure()));
+            var options=LlmProvider.OPENAI.optionsBuilder("gpt-6.1-terra", "synthetic", effort).build();
+            assertEquals(effort.isEmpty()?null:effort, options.getReasoningEffort());
+            assertEquals(0, options.getMaxRetries());
+        }
+        context.withPropertyValues("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-test",
+                "GEMINI_API_KEY=synthetic", "OPENAI_REASONING_EFFORT=invalid")
+                .run(ctx -> assertNull(ctx.getStartupFailure()));
+        context.withPropertyValues("AI_CHAT_PROVIDER=none", "OPENAI_REASONING_EFFORT=invalid")
+                .run(ctx -> assertNull(ctx.getStartupFailure()));
+        var gemini=LlmProvider.GEMINI.optionsBuilder("gemini-test", "synthetic", "medium").build();
+        assertNull(gemini.getReasoningEffort());
+        assertEquals("JSON_OBJECT",gemini.getResponseFormat().getType().name());
     }
 
     @Test
@@ -116,7 +138,7 @@ class LlmConfigurationTest {
     }
 
     @Test
-    @DisplayName("실제 시연 등록표와 WAS 설정을 결합해 OFF 및 정확한 승인 조합만 허용한다")
+    @DisplayName("등록표 승인 모델만 활성화하고 실제 호출 없는 경계를 유지한다")
     void activationCandidateWithRealRegistry() {
         var actualRegistry = new V5PromptRegistry(new PromptLoader(), new V5JsonSchemaValidator());
         var actualContext = new ApplicationContextRunner()
@@ -136,6 +158,9 @@ class LlmConfigurationTest {
                 .run(ctx -> {
                     assertNull(ctx.getStartupFailure());
                     assertEquals(1, ctx.getBeansOfType(LlmClient.class).size());
+                    assertInstanceOf(LlmConfiguration.ApprovedClient.class, ctx.getBean(LlmClient.class));
+                    assertEquals(ErrorCode.AI_ACCESS_DENIED, assertThrows(BusinessException.class,
+                            () -> ctx.getBean(LlmClient.class).generate("synthetic", "synthetic")).getErrorCode());
                     assertTrue(ctx.getBean(LlmClient.class).enabled());
                 });
         actualContext.withPropertyValues("AI_CHAT_PROVIDER=gemini", "GEMINI_MODEL=gemini-other",
@@ -150,8 +175,8 @@ class LlmConfigurationTest {
                     assertNull(ctx.getStartupFailure());
                     assertFalse(ctx.getBean(LlmClient.class).enabled());
                 });
-        actualContext.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_MODEL=gpt-5.4-mini",
-                "OPENAI_API_KEY=synthetic-openai")
+        // The main-branch default remains active and matches the approved registry model.
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic-openai")
                 .run(ctx -> {
                     assertNull(ctx.getStartupFailure());
                     assertTrue(ctx.getBean(LlmClient.class).enabled());

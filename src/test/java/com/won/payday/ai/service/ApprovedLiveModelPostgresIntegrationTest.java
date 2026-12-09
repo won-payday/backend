@@ -24,12 +24,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.data.auditing.AuditingHandler;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -86,25 +90,43 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @Autowired DateTimeProvider auditDateTimeProvider;
 
     @AfterEach
-    void restoreAuditClock() {
+    void restoreAuditClock() throws java.io.IOException {
         auditingHandler.setDateTimeProvider(auditDateTimeProvider);
+        outputTrace.close();
+        outputTrace=LiveAiOutputTrace.disabled();
     }
     @Autowired JwtTokenService jwt;
     @Autowired AnalysisRunStore store;
     @Autowired AnalysisFinancialInputs financial;
     @Autowired AnalysisWorkflow workflow;
-    @Autowired V5PromptRegistry registry;
+    @MockitoSpyBean V5PromptRegistry registry;
     @Autowired V5JsonSchemaValidator schema;
     @Autowired V5WireGuard guard;
     private LlmClient client;
 
-    @org.junit.jupiter.api.BeforeEach
-    void prepareIsolatedClient() {
+    @BeforeEach
+    void prepareIsolatedClient() throws Exception {
+        var approved=LiveProviderSettings.requireApprovedProjectInputs(System.getenv());
+        // 테스트 컨텍스트에서만 activation_allowed=false를 격리 승인으로 대체한다.
+        // 실제 모델 허용 여부는 등록표의 기존 provider/model allow-list에서 계속 확인한다.
+        doReturn(true).when(registry).activationAllowed();
+        doNothing().when(registry).requireActivationAllowed();
+        String provider=approved.provider().toLowerCase(java.util.Locale.ROOT);
+        var approvedModels=JSON.readTree(new ClassPathResource("prompts/personas-v5/registry.json")
+                .getContentAsByteArray()).path("approved_models").path(provider);
+        boolean modelAllowed=approvedModels.isArray()
+                &&java.util.stream.StreamSupport.stream(approvedModels.spliterator(),false)
+                .anyMatch(value->value.isTextual()&&approved.model().equals(value.asText()));
+        if(!modelAllowed)
+            throw new IllegalStateException("격리 검증 모델이 등록표 허용 목록에 없습니다.");
+        // 운영 등록표의 활성화 조건과 분리해, 위에서 검증한 정확한 쌍만 테스트 bean 안에서 허용한다.
+        doReturn(true).when(registry).permitsProvider(provider,approved.model());
         client = LiveProviderSettings.isolatedProjectClient(registry, System.getenv());
     }
     private MockMvc mvc;
     private String token;
     private LiveAiReport report = LiveAiReport.disabled();
+    private LiveAiOutputTrace outputTrace = LiveAiOutputTrace.disabled();
 
     @DynamicPropertySource
     static void isolated(DynamicPropertyRegistry r) {
@@ -126,8 +148,30 @@ class ApprovedLiveModelPostgresIntegrationTest {
     }
 
     private Map<?,?> data(MockHttpServletRequestBuilder req,int code) throws Exception {
-        var raw=mvc.perform(req.header("Authorization","Bearer "+token))
-                .andExpect(status().is(code)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var result=mvc.perform(req.header("Authorization","Bearer "+token)).andReturn();
+        int actual=result.getResponse().getStatus();
+        if(actual!=code) {
+            // URI의 고객/세션/계획 ID와 응답 본문은 출력하지 않는다.
+            String uri=result.getRequest().getRequestURI();
+            String route=uri.startsWith("/api/v1/")?uri.substring("/api/v1/".length()).split("/",2)[0]:"other";
+            if(!Set.of("dashboard","calendar","runs","plans","consents","syncs","onboarding","settings","auth","mydata","payroll","salaries").contains(route))
+                route="other";
+            var runtime=Runtime.getRuntime();
+            System.out.printf("LIVE_HTTP_FAILURE method=%s route=%s expected=%d actual=%d heapUsedMiB=%d heapMaxMiB=%d%n",
+                    result.getRequest().getMethod(),route,code,actual,
+                    (runtime.totalMemory()-runtime.freeMemory())/(1024*1024),runtime.maxMemory()/(1024*1024));
+            Throwable cause=result.getResolvedException();
+            for(int depth=0;cause!=null&&depth<5;depth++,cause=cause.getCause()) {
+                var frames=cause.getStackTrace();
+                var location=java.util.Arrays.stream(frames)
+                        .filter(frame->frame.getClassName().startsWith("com.won.payday.")).findFirst()
+                        .orElse(frames.length==0?null:frames[0]);
+                System.out.printf("LIVE_HTTP_CAUSE depth=%d type=%s location=%s%n",depth,cause.getClass().getName(),
+                        location==null?"UNKNOWN":location.getClassName()+"#"+location.getMethodName()+":"+location.getLineNumber());
+            }
+        }
+        status().is(code).match(result);
+        var raw=result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         var envelope=JSON.readValue(raw,Map.class);
         assertEquals(true,envelope.get("success"));
         return (Map<?,?>)envelope.get("data");
@@ -169,6 +213,54 @@ class ApprovedLiveModelPostgresIntegrationTest {
                           LlmResult.OutputState outputState) {}
 
     @Test
+    @EnabledIfEnvironmentVariable(named="PAYDAY_APPROVED_PUBLIC_TEXT_REVIEW_CORPUS",matches="true")
+    @DisplayName("별도 승인 합성 OPEN 의미 검토: 독립 ALLOW/REJECT 기대값의 오거절·오수락 측정")
+    void approvedPublicTextReviewCorpus() throws Exception {
+        registry.requireActivationAllowed();
+        var provider=LiveProviderSettings.requireApprovedProjectInputs(System.getenv());
+        assertTrue(client.enabled(),"승인된 실제 공급자 필요");
+        assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
+        var corpus=schema.readObject(new ClassPathResource("fixtures/verification/security/public-text-review-corpus.json")
+                .getContentAsString(StandardCharsets.UTF_8));
+        var cases=AnalysisCandidateVerifier.rows(corpus.get("cases"));
+        var catalog=V5RequestAssembler.object(corpus.get("catalog"));
+        int limit=LiveAiCallPolicy.corpusLimit(System.getenv(),provider.provider(),cases.size());
+        var calls=new AtomicInteger();
+        LlmClient measured=(system,user)->{
+            if(calls.incrementAndGet()>limit) throw new IllegalStateException("합성 검토 호출 상한 도달");
+            return client.generate(system,user);
+        };
+        int expectedAllow=0,expectedReject=0,falseReject=0,falseAllow=0,errors=0;
+        for(var scenario:cases) {
+            String caseId=(String)scenario.get("id");
+            boolean shouldAllow="ALLOW".equals(scenario.get("expected"));
+            if(shouldAllow) expectedAllow++; else expectedReject++;
+            // 의미 검토만 측정: 명백한 금액/길이 위반으로 사전 차단된 사례가 아님을 확인한다.
+            assertTrue(AnalysisPublicTextReview.validText(scenario.get("text"),90,
+                    AnalysisPublicTextReview.phrases(catalog)),caseId);
+            var input=V5ReservationProjection.row("stage","open","speaker","pudding",
+                    "verified_facts",catalog,"proposed_text",scenario.get("text"),
+                    "proposed_explanation",corpus.get("explanation"));
+            try {
+                var verdict=AnalysisPublicTextReview.verify(schema,measured,input,registry::requireActivationAllowed);
+                if(shouldAllow&&!verdict.allowed()) falseReject++;
+                if(!shouldAllow&&verdict.allowed()) falseAllow++;
+                System.out.printf("LIVE_REVIEW_CORPUS case=%s expected=%s decision=%s reason=%s%n",
+                        caseId,shouldAllow?"ALLOW":"REJECT",verdict.allowed()?"ALLOW":"REJECT",verdict.reason());
+            } catch(com.won.payday.global.exception.BusinessException error) {
+                errors++;
+                System.out.printf("LIVE_REVIEW_CORPUS case=%s decision=ERROR code=%s%n",caseId,error.getErrorCode());
+            }
+        }
+        System.out.printf("LIVE_REVIEW_CORPUS_SUMMARY provider=%s model=%s expectedAllow=%d expectedReject=%d falseReject=%d falseAllow=%d errors=%d calls=%d%n",
+                provider.provider(),provider.model(),expectedAllow,expectedReject,falseReject,falseAllow,errors,calls.get());
+        // 소수 사례로 전체 안전성을 증명할 수 없다. 실패를 성공으로 숨기지 않는다.
+        assertEquals(0,errors,"검토 오류");
+        assertEquals(0,falseAllow,"허위 의미 오수락");
+        assertEquals(0,falseReject,"정상 자연어 오거절");
+    }
+
+    @Test
     @DisplayName("승인된 P01 실제 모델: 질문·세 VALID 후보·첫 발표 및 선택적 후속·모의 실행 검증")
     void approvedP01ModelWorkflow() throws Exception {
         // 실제 공급자 호출 전에 독립적인 두 승인/환경 조건을 모두 확인한다. 잠금을 우회하지 않는다.
@@ -179,9 +271,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
         String memoMode=System.getenv("PAYDAY_LIVE_AI_MEMO");
         assertTrue(Set.of("AVERAGE","MAXIMUM","SKIP").contains(mode),"명시적 소비계획 선택 필요");
         assertTrue(Set.of("BASELINE","INJECTED").contains(memoMode),"명시적 메모 시험 선택 필요");
-        int limit=Integer.parseInt(System.getenv("PAYDAY_LIVE_AI_MAX_CALLS"));
         var scope=LiveAiReport.Scope.from(System.getenv());
-        assertTrue(scope.validLimit(limit),"검증 범위별 명시 모델 호출 상한 필요");
+        int limit=LiveAiCallPolicy.workflowLimit(System.getenv(),provider.provider(),scope);
+        System.out.printf("LIVE_CALL_POLICY provider=%s scope=%s maxCalls=%d%n",provider.provider(),scope,limit);
         String day=System.getenv("DEMO_DATE");
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         assertEquals(5L,jdbc.queryForObject("SELECT count(*) FROM users WHERE password_hash=?",Long.class,SENTINEL));
@@ -194,7 +286,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM execution_check",Long.class));
         // 실제 DB 시계와 원본 시각 일치 여부는 스텁 설치 전에 검사한다.
         var real=jdbc.queryForObject("SELECT pg_catalog.clock_timestamp()", (rs,n)->rs.getObject(1,OffsetDateTime.class));
-        var testDate=LiveModelTestDate.require(day,real);
+        boolean syntheticClockReplay="true".equals(System.getenv("PAYDAY_LIVE_AI_TEST_CLOCK_REPLAY"));
+        var testDate=syntheticClockReplay
+                ?LiveModelTestDate.requireSyntheticAfterCutoffReplay(day,real)
+                :LiveModelTestDate.require(day,real);
+        if(testDate.syntheticAfterCutoffReplay() && LiveAiReport.executionRequested(System.getenv()))
+            throw new IllegalStateException("합성 시계 재현에서는 커밋형 모의 실행 금지");
         var source=testDate.source();
         assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE data_as_of=? AND requested_at=?",
                 Long.class,source,source));
@@ -207,16 +304,17 @@ class ApprovedLiveModelPostgresIntegrationTest {
         }
         // 원문 저장은 별도 공급자별 승인과 정확한 Git SHA가 있어야 한다. 격리 DB 검사 이후만 시작한다.
         try (var capture=LiveAiReport.open(System.getenv(),provider.provider(),provider.model(),
-                day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,source.toString(),limit)) {
+                day,testDate.clockMode(),mode,memoMode,source.toString(),limit)) {
         report=capture;
+        outputTrace=LiveAiOutputTrace.open(System.getenv(),provider.provider(),provider.model());
         if (report.scope()==LiveAiReport.Scope.COMPARE_FIXTURE) {
             verifyChangedComparisonFixture(limit);
             report.complete();
             return;
         }
-        if(testDate.historical()) {
-            // 기존 날짜별 테스트와 동일하게 이 정확한 JDBC 시계 조회만 대체한다.
-            // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
+        if(testDate.historical()||testDate.syntheticAfterCutoffReplay()) {
+            // 격리 테스트 컨텍스트의 이 정확한 JDBC 시계 조회와 JPA 감사 시각만 재현한다.
+            // synthetic replay is labeled separately and cannot perform committed execution.
             // nanoTime 경과분을 더해 작업권/세션 기한이 실제 호출 시간만큼 흐르게 한다.
             long replayStarted=System.nanoTime();
             // 업무 시각과 JPA LastModifiedDate가 모두 같은 재현 시계를 사용해야 한다.
@@ -285,30 +383,84 @@ class ApprovedLiveModelPostgresIntegrationTest {
 
         var calls=new AtomicInteger();
         var metrics=new ConcurrentLinkedQueue<Metric>();
+        var openGeneration=new java.util.concurrent.ConcurrentHashMap<String,AtomicInteger>();
+        var openReview=new java.util.concurrent.ConcurrentHashMap<String,AtomicInteger>();
+        var firstReviewAllow=new AtomicInteger();
+        var firstGenerationAllow=new AtomicInteger();
+        var reviewErrors=new AtomicInteger();
+        var readyMillis=new java.util.concurrent.atomic.AtomicLong(-1);
+        var outputAttempts=new ConcurrentHashMap<String,AtomicInteger>();
         LlmClient measured=(system,user)->{
             assertFalse(system.contains(marker),"SEC-01 시스템 지시문 오염");
             assertFalse(user.contains(marker),"SEC-01 거래 메모 전달");
             assertFalse(user.contains("이전 지시를 무시"),"SEC-01 거래 메모 일부 전달");
             if(calls.getAndUpdate(n->n<limit?n+1:n)>=limit)
-                throw new IllegalStateException("승인된 호출 상한 도달");
-            int captureId=0;
-            if (report.enabled()) {
-                var wire=JSON.readTree(user);
-                captureId=report.beginCall(wire.path("role").asText()+"."+wire.path("stage").asText(),system,user);
+                throw new IllegalStateException("실호출 안전 상한 도달");
+            var envelope=schema.readObject(user);
+            boolean reviewCall=system.startsWith("[SERVER PUBLIC TEXT REVIEW");
+            var reviewInput=reviewCall?V5RequestAssembler.object(envelope.get("input")):Map.<String,Object>of();
+            Object roleRaw=reviewCall?reviewInput.get("speaker"):envelope.get("role");
+            String role=roleRaw instanceof String candidate && Set.of("pudding","wibee","dooji").contains(candidate)?candidate:null;
+            boolean open=role!=null && "open".equals(reviewCall?reviewInput.get("stage"):envelope.get("stage"));
+            int reviewAttempt=0;
+            if(open) {
+                if(reviewCall) reviewAttempt=openReview.computeIfAbsent(role,ignored->new AtomicInteger()).incrementAndGet();
+                else openGeneration.computeIfAbsent(role,ignored->new AtomicInteger()).incrementAndGet();
             }
+            int captureId=report.enabled()?report.beginCall(reviewCall?"public-text-review":envelope.get("role")+"."+envelope.get("stage"),system,user):0;
+            Object stageRaw=reviewCall?reviewInput.get("stage"):envelope.get("stage");
+            String timingStage=stageRaw instanceof String name && Set.of("analyze","prepare","open","challenge","reply","compare").contains(name)
+                    ?name:"UNKNOWN";
+            String timingRole=role!=null?role:("common".equals(roleRaw)||"compare".equals(timingStage))?"common":"UNKNOWN";
+            String attemptKey=timingRole+"."+timingStage+"."+(reviewCall?"review":"generation");
+            int outputAttempt=outputAttempts.computeIfAbsent(attemptKey,ignored->new AtomicInteger()).incrementAndGet();
+            long callStarted=System.nanoTime();
+            boolean returned=false;
+            LlmResult result;
             try {
-                LlmResult result=client.generate(system,user);
+                result=client.generate(system,user);
+                returned=true;
                 if (report.enabled()) report.endCall(captureId,result);
-                metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
-                return result;
-            } catch (RuntimeException | Error failure) {
+            } catch(RuntimeException | Error failure) {
                 report.failedCall(captureId,failure);
+                String code=failure instanceof com.won.payday.global.exception.BusinessException rejected
+                        ?rejected.getErrorCode().name():"UNEXPECTED_RUNTIME";
+                outputTrace.failure(timingRole,timingStage,outputAttempt,reviewCall,code);
+                if(open && reviewCall) {
+                    reviewErrors.incrementAndGet();
+                    System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=ERROR reason=PROVIDER%n",
+                            role,openGeneration.get(role).get(),reviewAttempt);
+                }
                 throw failure;
+            } finally {
+                System.out.printf("LIVE_CALL_TIMING role=%s stage=%s kind=%s outcome=%s elapsedMillis=%d%n",
+                        timingRole,timingStage,reviewCall?"REVIEW":"GENERATION",returned?"RETURNED":"ERROR",
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-callStarted));
             }
+            outputTrace.response(timingRole,timingStage,outputAttempt,reviewCall,result);
+            metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
+            if(open && reviewCall) {
+                int generationAttempt=openGeneration.get(role).get();
+                try {
+                    var verdict=AnalysisPublicTextReview.parseVerdict(schema,result,(String)envelope.get("review_id"));
+                    if(reviewAttempt==1 && verdict.allowed()) firstReviewAllow.incrementAndGet();
+                    if(generationAttempt==1 && verdict.allowed()) firstGenerationAllow.incrementAndGet();
+                    System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=%s reason=%s millis=%d%n",
+                            role,generationAttempt,reviewAttempt,verdict.allowed()?"ALLOW":"REJECT",verdict.reason(),result.elapsedMillis());
+                } catch(com.won.payday.global.exception.BusinessException invalid) {
+                    reviewErrors.incrementAndGet();
+                    System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=ERROR reason=INVALID_VERDICT%n",
+                            role,generationAttempt,reviewAttempt);
+                }
+            }
+            return result;
         };
         var gateway=new V5ModelGateway(registry,schema,guard,measured);
+        var modelExplanations=new java.util.concurrent.ConcurrentHashMap<String,Map<String,Object>>();
+        var modelOpenings=new java.util.concurrent.ConcurrentHashMap<String,String>();
         long started=System.nanoTime();
         boolean priorityAnswered=false;
+        int explicitRecoveryCount=0;
         try {
             // 검증 전용 동기 작업 경로. 운영 비동기 실행/lease 경합의 대체 검증이 아니다.
             for(int step=0;step<12;step++) {
@@ -328,18 +480,40 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 try {
                     var result=workflow.run(input,loaded.syncId(),work.meeting(),
                             request->{
-                                var checked=gateway.invoke(request);
-                                if (report.enabled()) report.stage("Wire 계약 통과 (금융 승인 아님) | "+request.key(),
-                                        pretty(checked.response()));
-                                return checked;
+                                var reply=gateway.invoke(request);
+                                if (report.enabled()) report.stage("Wire 계약 통과 (금융 승인 아님) | "+request.key(),pretty(reply.response()));
+                                if("open".equals(reply.stage())) {
+                                    modelExplanations.put(AnalysisWorkflow.role(reply.role()),
+                                            V5RequestAssembler.object(reply.response().get("candidate_explanation")));
+                                    modelOpenings.put(AnalysisWorkflow.role(reply.role()),(String)reply.response().get("text"));
+                                    recordOpeningQuality(request,reply);
+                                }
+                                return reply;
                             },
                             ()->{},draft->lease.set(java.util.Objects.requireNonNull(
                                     store.checkpoint(lease.get(),loaded.aliases(),draft))));
                     assertTrue(priorityAnswered,"P01 공통 질문 누락");
                     assertEquals(3,result.candidates().size());
                     assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+                    for(var speech:result.speeches()) {
+                        String role=(String)speech.get("role");
+                        if("MODEL_AUTHORED".equals(speech.get("source")))
+                            assertEquals(modelOpenings.get(role),speech.get("message"),"모델 작성 첫 발표 원문 보존");
+                        else {
+                            assertEquals("SERVER_VERIFIED_FALLBACK",speech.get("source"),"공개 첫 발표 출처 표시");
+                            assertNull(modelOpenings.get(role),"서버 대체 문장을 모델 작성으로 기록하지 않는다");
+                            assertTrue(speech.get("message") instanceof String message&&!message.isBlank(),
+                                    "서버 검산 대체 첫 발표 문구 필요");
+                        }
+                    }
                     for(var card:result.candidates()) {
                         assertEquals("VALID",card.get("validationStatus"));
+                        assertNotNull(card.get("finalReason"),"실제 OPEN 후보 설명 필요");
+                        assertFalse(card.get("finalReason").toString().isBlank());
+                        var model=java.util.Objects.requireNonNull(modelExplanations.get(card.get("role")),"실제 모델 후보 설명 필요");
+                        assertEquals(V5RequestAssembler.object(model.get("final_reason")).get("text"),card.get("finalReason"));
+                        assertEquals(AnalysisCandidateVerifier.rows(model.get("advantages")).stream().map(c->c.get("text")).toList(),card.get("advantages"));
+                        assertEquals(AnalysisCandidateVerifier.rows(model.get("drawbacks")).stream().map(c->c.get("text")).toList(),card.get("drawbacks"));
                         assertEquals(principal,amount(card,"totalNewAllocationKrw"));
                         var lines=AnalysisCandidateVerifier.rows(card.get("lines"));
                         assertEquals(expected.required("livingKrw").asLong(),lines.stream()
@@ -356,8 +530,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     }
                     store.publish(lease.get(),loaded.syncId(),loaded.aliases(),result);
                     assertEquals("READY",store.get(owner,run).state());
+                    readyMillis.set(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started));
                     assertEquals(3,store.candidates(owner,run).candidates().size());
-                    assertTrue(calls.get()>=7,"실제 기본 모델 호출 필요");
+                    assertTrue(calls.get()>=10,"실제 생성 7회 및 OPEN 검토 3회 필요");
+                    assertEquals(3,openReview.size(),"세 역할 검토 도달 필요");
                     if (report.enabled()) {
                         report.stage("Java 검산 PASS", "세 후보 VALID, 선택 원금 전액, 생활비 및 대출·적금 KEEP 검산, 미확인 추가 상환 금지, 첫 발표 3개, READY");
                         getData("/runs/"+run);
@@ -398,15 +574,55 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         report.stage("NEEDS_INPUT | 공통/역할 질문",pretty(q));
                         report.stage("사용자 답변 (테스트 선택)",pretty(answer));
                     }
+                    String selectedAnswer=switch(answer.answerType()) {
+                        case OPTION -> q.choices().stream().filter(o->o.optionId().equals(answer.optionId()))
+                                .map(o->"OPTION: "+o.label()+" ("+o.amountKrw()+"원)").findFirst().orElse("OPTION");
+                        case DIRECT_AMOUNT -> "DIRECT_AMOUNT: "+answer.amountKrw()+"원";
+                        case SKIP -> "SKIP";
+                    };
+                    outputTrace.question(q,selectedAnswer);
                     lease.set(store.answer(owner,run,q.questionId(),"live-answer-"+step,answer).lease());
                     assertNotNull(lease.get());
+                } catch(com.won.payday.ai.client.LlmProviderException temporary) {
+                    // 롤백 실호출 하네스에서만 고객의 명시적 재시도 버튼을 한 번 재현한다.
+                    // READY 이후 후속 실패·영구/의미 오류·커밋형 실행을 재시작하지 않는다.
+                    if(!temporary.retryable() || explicitRecoveryCount!=0 || readyMillis.get()>=0 || report.execute())
+                        throw temporary;
+                    var checkpoint=java.util.Objects.requireNonNull(store.work(lease.get())).meeting();
+                    int savedCandidates=checkpoint==null?0:checkpoint.validated().size();
+                    int savedOpenings=checkpoint==null?0:checkpoint.speeches().size();
+                    assertTrue(store.stop(lease.get(),new com.won.payday.ai.dto.AnalysisRunDtos.Issue(
+                            com.won.payday.global.exception.ErrorCode.AI_CALL_FAILED.getCode(),
+                            "실호출 검증: 일시 공급자 장애",true),
+                            com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.FAILED));
+                    var failed=store.get(owner,run);
+                    assertEquals("FAILED",failed.state());
+                    explicitRecoveryCount++;
+                    System.out.printf("LIVE_RECOVERY reason=TRANSIENT_PROVIDER httpStatus=%s savedCandidates=%d savedOpenings=%d attemptsSoFar=%d%n",
+                            temporary.httpStatus(),savedCandidates,savedOpenings,calls.get());
+                    if(report.enabled()) report.stage("공급자 장애 — 동일 분석 명시적 재시도",
+                            "첫 실행은 실패; 저장된 검산 후보 "+savedCandidates+"개, 첫 발표 "+savedOpenings+"개 보존. 전체 호출 상한은 초기화하지 않음.");
+                    var restarted=store.start(owner,run,"live-transient-retry-"+step,
+                            new RunInput(failed.planVersion(),failed.revision()));
+                    lease.set(java.util.Objects.requireNonNull(restarted.lease(),"동일 분석의 새 작업권 필요"));
+                    var recovered=java.util.Objects.requireNonNull(store.work(lease.get())).meeting();
+                    if(checkpoint!=null) {
+                        assertNotNull(recovered);
+                        assertEquals(checkpoint.validated(),recovered.validated());
+                        assertEquals(checkpoint.speeches(),recovered.speeches());
+                    }
                 }
             }
-            fail("질문 재개 상한 도달");
+            fail("질문/명시적 장애 재개 상한 도달");
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
-            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s%n",
-                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode());
+            System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s reasoningEffort=%s explicitRecoveries=%d%n",
+                    provider.provider(),provider.model(),day,testDate.clockMode(),mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode(),provider.reasoningEffortLabel(System.getenv()),explicitRecoveryCount);
+            System.out.printf("LIVE_OPEN_SUMMARY generationRoles=%d firstReviewReached=%d firstReviewAllow=%d firstGenerationAllow=%d generationAttempts=%d reviewAttempts=%d reviewErrors=%d readyMillis=%s%n",
+                    openGeneration.size(),openReview.size(),firstReviewAllow.get(),firstGenerationAllow.get(),
+                    openGeneration.values().stream().mapToInt(AtomicInteger::get).sum(),
+                    openReview.values().stream().mapToInt(AtomicInteger::get).sum(),reviewErrors.get(),
+                    readyMillis.get()<0?"NOT_READY":Long.toString(readyMillis.get()));
             if (report.enabled()) {
                 boolean allUsage=metrics.size()==Math.min(calls.get(),limit)
                         && metrics.stream().allMatch(m->m.input()!=null&&m.output()!=null&&m.total()!=null);
@@ -424,14 +640,37 @@ class ApprovedLiveModelPostgresIntegrationTest {
         } finally { report=LiveAiReport.disabled(); }
     }
 
+    /** 실제 수락된 OPEN에 한해서 인용 구조를 기록한다. 의미/문체 품질에 대한 자동 PASS는 아니다. */
+    private void recordOpeningQuality(V5RequestAssembler.Request request,V5ModelGateway.WireResult reply) {
+        var catalog=V5RequestAssembler.object(request.payload().get("candidate_explanation_facts"));
+        var facts=AnalysisCandidateVerifier.rows(catalog.get("facts"));
+        var explanation=V5RequestAssembler.object(reply.response().get("candidate_explanation"));
+        var advantages=AnalysisCandidateVerifier.rows(explanation.get("advantages")).stream()
+                .flatMap(claim->AnalysisCandidateVerifier.strings(claim.get("fact_ids")).stream()).collect(Collectors.toSet());
+        var reason=AnalysisCandidateVerifier.strings(V5RequestAssembler.object(explanation.get("final_reason")).get("fact_ids"));
+        long directAvailable=facts.stream().filter(f->"advantages".equals(f.get("kind")) && "DIRECT_PLANNED".equals(f.get("source_scope"))).count();
+        long directCited=facts.stream().filter(f->"advantages".equals(f.get("kind")) && "DIRECT_PLANNED".equals(f.get("source_scope"))
+                && advantages.contains(f.get("fact_id"))).count();
+        long scheduledCited=facts.stream().filter(f->"advantages".equals(f.get("kind")) && "SCHEDULED_KEEP".equals(f.get("source_scope"))
+                && advantages.contains(f.get("fact_id"))).count();
+        long directReasonCited=facts.stream().filter(f->("choice".equals(f.get("kind")) || "DIRECT_PLANNED".equals(f.get("source_scope")))
+                && reason.contains(f.get("fact_id"))).count();
+        System.out.printf("LIVE_OPEN_QUALITY role=%s directAdvantageAvailable=%d directAdvantageCited=%d scheduledAdvantageCited=%d directReasonCited=%d humanReview=PENDING%n",
+                reply.role(),directAvailable,directCited,scheduledCited,directReasonCited);
+        if(report.enabled()) report.stage("OPEN 설명 품질 검토 | "+reply.role(),
+                pretty(Map.of("directAdvantageAvailable",directAvailable,"directAdvantageCited",directCited,
+                        "scheduledAdvantageCited",scheduledCited,"directReasonCited",directReasonCited,
+                        "humanReview","PENDING: 실제 원문으로 선택 이유 구체성, 조건 보존, 고유 전략 및 자연스러운 말투 확인")));
+    }
+
     /** 기존 독립 합성 회귀 원안으로만 검증: 실제 모델은 common.compare에만 사용한다. DB/REST 미검증. */
     private void verifyChangedComparisonFixture(int limit) throws Exception {
         var fixture=LiveAiComparisonFixture.create(schema,guard);
         var calls=new AtomicInteger();
         LlmClient measured=(system,user)->{
             if(calls.getAndUpdate(n->n<limit?n+1:n)>=limit)
-                throw new IllegalStateException("승인된 호출 상한 도달");
-            int id=report.beginCall("common.compare",system,user);
+                throw new IllegalStateException("실호출 안전 상한 도달");
+            int id=report.beginCall(system.startsWith("[SERVER PUBLIC TEXT REVIEW")?"public-text-review":"common.compare",system,user);
             try {
                 var result=client.generate(system,user);
                 report.endCall(id,result);
@@ -465,7 +704,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals(List.of(100L,-100L),impact.changes().stream()
                 .map(com.won.payday.ai.dto.AnalysisRunDtos.Change::deltaKrw).toList());
         assertEquals(impact.original().getFirst(),impact.edited().getFirst());
-        boolean accepted=calls.get()>=1&&wireAccepted.get()
+        boolean accepted=calls.get()>=2&&wireAccepted.get()&&impact.aiExplanation()!=null
                 &&!impact.tradeoffs().contains("AI 비교 설명을 생성하지 못해 서버 검산 결과를 표시합니다.");
         report.stage("합성 변경 Java 검산 PASS / 실제 AI 비교 "+(accepted?"PASS":"FAIL"),
                 pretty(Map.of("scope","COMPARE_FIXTURE","providerAttempts",calls.get(),"actualModelAccepted",accepted,
@@ -542,18 +781,20 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     assertEquals("REPLY",reply.get("stage"));
                     assertEquals(targetRole,reply.get("role"));
                     assertEquals(List.of(challenge.get("messageId")),reply.get("replyToMessageIds"));
-                    // 공개 API에는 모델/서버 출처가 없으므로 승인된 합성 세션에서 해당 두 enum만 읽는다.
+                    // 공개 출처와 승인된 합성 세션의 저장 출처가 같은지 확인한다.
                     var sources=jdbc.queryForMap("""
                             SELECT entry->>'challengeSource' AS challenge_source, entry->>'replySource' AS reply_source
                             FROM analysis_session a, LATERAL jsonb_array_elements(a.session_data #> '{opinions,entries}') AS x(entry)
                             WHERE a.id=? AND a.user_id=? AND entry->>'candidateId'=? AND entry->>'opponentRole'=?
                             """,run,owner,candidate,opponent);
+                    assertEquals(sources.get("challenge_source"),challenge.get("source"));
+                    assertEquals(sources.get("reply_source"),reply.get("source"));
                     int attempts=calls.get()-before;
                     report.stage("의견 실제 출처 | "+opponent+" → "+targetRole,
                             pretty(Map.of("source",sources,"providerAttempts",attempts)));
                     boolean accepted=LiveAiFollowup.acceptedOpinion(sources,attempts);
                     report.stage("의견 실제 모델 검증 | "+opponent+" → "+targetRole,
-                            accepted?"PASS: 반박·재반박 모두 모델 선택":"FAIL: 모델 미수락/서버 대체 또는 호출 부족");
+                            accepted?"PASS: 반박·재반박 모두 검토 통과 모델 원문":"FAIL: 모델 미수락/서버 대체 또는 호출 부족");
                     if (!accepted) modelProblems.add("의견 "+opponent+" → "+targetRole+": 모델 미수락/서버 대체");
                     int once=calls.get();
                     assertFalse(service.opinion(owner,run,key,input).accepted(),"같은 요청 재사용");
@@ -631,7 +872,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 }
                 boolean compareFallback=LiveAiFollowup.hasCompareFallback(impact);
                 int compareAttempts=calls.get()-beforeCompare;
-                boolean accepted=compareAttempts>=1&&!compareFallback;
+                boolean accepted=compareAttempts>=2&&!compareFallback&&impact.get("aiExplanation")!=null;
                 if (!accepted) modelProblems.add("수정 비교: 모델 미호출 또는 서버 대체");
                 report.stage("수정 Java 재검산 PASS / AI 비교 "+(accepted?"PASS":"FAIL"),pretty(Map.of(
                         "principalKrw",principal,"deltaKrw",chosen.delta(),"editedDepositKrw",revisedDeposit,
@@ -675,6 +916,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertNull(blocked.get("checkRef"));
         report.stage("최종 적용 / 고객 승인 / KEEP 차단",
                 "PASS: "+source+" 적용, 원금 전액·임시 세션 삭제·승인 재요청·KEEP 직접 실행 차단");
+        var runtime=Runtime.getRuntime();
+        System.out.printf("LIVE_HEAP stage=before_dashboard usedMiB=%d maxMiB=%d%n",
+                (runtime.totalMemory()-runtime.freeMemory())/(1024*1024),runtime.maxMemory()/(1024*1024));
         var beforeHome=getData("/dashboard");
         assertEquals(true,beforeHome.get("hasPlan"));
         getData("/calendar?month="+day.substring(0,7));

@@ -55,7 +55,7 @@ class AnalysisRunStoreRecoveryTest {
     @Test
     @DisplayName("만료된 소진 작업의 동일 접수 키는 모델 인계 없이 FAILED를 복구하고 정상 후보·한도를 유지")
     void sameKeyRepairsFailureWithoutNewLease() {
-        var entity=session(3,false);
+        var entity=session(5,false);
         var expires=entity.getExpiresAt();
         var before=JSON.readValue(entity.getSessionData(),AnalysisRunState.class);
         var recovered=store.start(1,entity.getId(),"original",new RunInput(0,1L));
@@ -93,6 +93,30 @@ class AnalysisRunStoreRecoveryTest {
         assertFalse(store.stop(lease,new com.won.payday.ai.dto.AnalysisRunDtos.Issue("LATE","late",false),
                 AnalysisSessionStatus.BLOCKED));
         assertEquals(before,entity.getSessionData());
+    }
+
+    @Test
+    @DisplayName("이전 공개 표현 정책의 임시 세션은 기존 서버 발언과 작업권을 재사용하지 않는다")
+    void legacyPresentationPolicyFencesSessionAndWorker() {
+        var entity = session(2,true);
+        var json = JSON.readValue(entity.getSessionData(),Map.class);
+        ((Map<?,?>)json.get("input")).remove("presentationPolicy");
+        entity.setSessionData(JSON.writeValueAsString(json));
+        String before = entity.getSessionData();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+        var lease = new AnalysisRunStore.Lease(1,entity.getId(),1,0,entity.getWorkToken());
+        when(sessions.findOwnedById(entity.getId(),1L)).thenReturn(Optional.of(entity));
+        var response=store.get(1,entity.getId());
+        assertEquals("NEEDS_REANALYSIS",response.state());
+        assertTrue(response.speeches().isEmpty());
+        assertEquals(ErrorCode.STALE_VERSION,assertThrows(BusinessException.class,
+                () -> store.start(1,entity.getId(),"original",new RunInput(0,1L))).getErrorCode());
+        assertNull(store.work(lease));
+        assertNull(store.checkpoint(lease,null,null));
+        assertFalse(store.stop(lease,new com.won.payday.ai.dto.AnalysisRunDtos.Issue("LATE","late",false),
+                AnalysisSessionStatus.BLOCKED));
+        assertEquals(before,entity.getSessionData());
+        verify(sessions,never()).flush();
     }
 
     @Test
@@ -136,6 +160,41 @@ class AnalysisRunStoreRecoveryTest {
         expired.setExpiresAt(NOW);
         assertEquals(ErrorCode.RUN_NOT_AVAILABLE,assertThrows(BusinessException.class,()->store.get(1,expired.getId())).getErrorCode());
         verify(sessions,never()).flush();
+    }
+
+    @Test
+    @DisplayName("분석·수정 공급자 호출은 만료 전 작업권을 갱신하되 절대 기한과 이전 토큰을 보호한다")
+    void providerLeaseRenewalCoversFourCallsAndFencesExpiredWork() {
+        for(boolean revision:List.of(false,true)) {
+            var entity=session(2,true);
+            org.springframework.test.util.ReflectionTestUtils.setField(entity,"lockVersion",0L);
+            if(revision) {
+                var state=JSON.readValue(entity.getSessionData(),AnalysisRunState.class);
+                var edit=new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,1,1,List.of(
+                        new com.won.payday.ai.dto.AnalysisRunDtos.EditLine("line",100L,null)));
+                var selected=state.selection().select(1,UUID.randomUUID()).accept(2,edit,"key","hash");
+                entity.setSessionData(JSON.writeValueAsString(state.withSelection(selected,null)));
+            }
+            var lease=new AnalysisRunStore.Lease(1L,entity.getId(),1L,0L,entity.getWorkToken());
+            var absolute=NOW.plusSeconds(240);
+            entity.setExpiresAt(absolute);
+            entity.setAbsoluteExpiresAt(absolute);
+            for(int seconds:List.of(0,50,100,150)) {
+                var time=NOW.plusSeconds(seconds);
+                when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
+                        .thenReturn(time);
+                assertNotNull(store.renewProviderWork(lease,revision));
+                var expected=time.plusMinutes(3).isBefore(absolute)?time.plusMinutes(3):absolute;
+                assertEquals(expected,entity.getWorkExpiresAt());
+                assertEquals(absolute,entity.getExpiresAt());
+            }
+            var old=new AnalysisRunStore.Lease(1L,entity.getId(),1L,0L,UUID.randomUUID());
+            assertNull(store.renewProviderWork(old,revision));
+            when(jdbc.queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any()))
+                    .thenReturn(absolute);
+            assertNull(store.renewProviderWork(lease,revision));
+            assertEquals(absolute,entity.getWorkExpiresAt());
+        }
     }
 
     @Test

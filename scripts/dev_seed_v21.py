@@ -438,10 +438,15 @@ def dated_customer_sql(demo_date, db, pre_credit=False):
     node = shutil.which("node")
     if not node:
         raise SystemExit("시연 날짜 변형 생성에는 Node.js 22가 필요합니다.")
+    env = {"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"}
+    # Windows Node needs SystemRoot for its CSPRNG provider. Keep the child
+    # environment minimal so PostgreSQL credentials are never inherited.
+    if os.name == "nt" and os.environ.get("SystemRoot"):
+        env["SYSTEMROOT"] = os.environ["SystemRoot"]
     try:
         result = subprocess.run(
             [node, str(ROOT / "scripts/project_demo_date_v21.mjs"), demo_date, "--sql"] + (["--pre-credit-persona", "P02" if pre_credit is True else pre_credit] if pre_credit else []),
-            text=True, encoding="utf-8", env={"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"},
+            text=True, encoding="utf-8", env=env,
             capture_output=True, timeout=30, check=True,
         )
     except (OSError, subprocess.SubprocessError):

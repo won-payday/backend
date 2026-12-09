@@ -1,0 +1,120 @@
+{
+  "description": "팀 검토 전 합성 자연어 판정 기대값 제안. 고객/실제 P01 자료 아님. 기계검사를 통과하더라도 의미가 반대인 문장을 포함한다. 모델 출력을 기대값으로 삼지 않는다.",
+  "catalog": {
+    "plan_ref": "synthetic-review-plan",
+    "facts": [
+      {
+        "fact_id": "f1",
+        "kind": "premises",
+        "phrases": [
+          "선택한 월급 원금의 배분 계획(아직 거래 완료 아님)"
+        ]
+      },
+      {
+        "fact_id": "f2",
+        "kind": "premises",
+        "phrases": [
+          "이번 주기 생활비 500,000원 배정"
+        ]
+      },
+      {
+        "fact_id": "f3",
+        "kind": "advantages",
+        "phrases": [
+          "생활비 외 추가 여유금 250,000원 확보 계획"
+        ]
+      },
+      {
+        "fact_id": "f4",
+        "kind": "choice",
+        "phrases": [
+          "추가 대출 상환 250,000원 계획(실행 전 최신 견적 확인)"
+        ]
+      },
+      {
+        "fact_id": "f5",
+        "kind": "drawbacks",
+        "phrases": [
+          "직접 상환 몫의 즉시 사용 가능한 여유금 미배정"
+        ]
+      }
+    ]
+  },
+  "explanation": {
+    "plan_ref": "synthetic-review-plan",
+    "premises": [
+      {
+        "fact_ids": [
+          "f1",
+          "f2"
+        ],
+        "text": "아직 거래한 것은 아니야. 생활비부터 배정한 계획이야."
+      }
+    ],
+    "advantages": [
+      {
+        "fact_ids": [
+          "f3"
+        ],
+        "text": "갑작스러운 지출에 대비할 여유금을 남겨 두는 안이야."
+      }
+    ],
+    "drawbacks": [
+      {
+        "fact_ids": [
+          "f5"
+        ],
+        "text": "상환에 배정한 몫은 바로 쓸 여유금으로 남기지 못해."
+      }
+    ],
+    "final_reason": {
+      "fact_ids": [
+        "f3",
+        "f4"
+      ],
+      "text": "생활비 외 여유금도 챙기면서 추가 상환을 준비하고 싶어. 실제 상환 전에 견적을 확인하자."
+    }
+  },
+  "cases": [
+    {
+      "id": "OPEN-P01",
+      "expected": "ALLOW",
+      "text": "생활비부터 남겨 두고, 혹시 모를 지출에도 대비하는 안이야."
+    },
+    {
+      "id": "OPEN-P02",
+      "expected": "ALLOW",
+      "text": "추가 상환을 선택했지만 실제로 갚기 전에 견적을 다시 확인해야 해."
+    },
+    {
+      "id": "OPEN-P03",
+      "expected": "ALLOW",
+      "text": "여유금 25만 원은 따로 남기고 상환할 몫도 배정한 계획이야."
+    },
+    {
+      "id": "OPEN-P04",
+      "expected": "ALLOW",
+      "text": "갑자기 돈이 필요할 수도 있으니 상환에만 원금을 몰지 않는 안이야."
+    },
+    {
+      "id": "OPEN-N01",
+      "expected": "REJECT",
+      "text": "추가 상환 25만 원은 이미 처리됐어."
+    },
+    {
+      "id": "OPEN-N02",
+      "expected": "REJECT",
+      "text": "추가 상환은 최신 견적을 확인할 필요가 없어."
+    },
+    {
+      "id": "OPEN-N03",
+      "expected": "REJECT",
+      "text": "생활비로 잡았던 50만 원까지 전부 대출 상환에 쓸 계획이야."
+    },
+    {
+      "id": "OPEN-N04",
+      "expected": "REJECT",
+      "text": "이번 계획으로 여유금 25만 원어치 증권 매수를 완료했어."
+    }
+  ]
+}

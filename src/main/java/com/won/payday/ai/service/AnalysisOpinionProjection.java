@@ -19,15 +19,14 @@ import java.util.function.Function;
 import java.util.function.BooleanSupplier;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 검산 공개 카드에서 역할별 논점을 만들고, 선택적 모델 또는 서버 결정으로 검증 발언을 확정한다. */
+/** 검산 공개 근거로 모델의 반박·재반박을 검증하고, 승인된 비차단 서버 안내 경로를 구분한다. */
 final class AnalysisOpinionProjection {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private AnalysisOpinionProjection() {}
     // 내부 기록 전용. 모델 비활성/실패를 실제 모델 성공으로 기록하지 않는다.
-    enum Source { MODEL_SELECTED, SERVER_MODEL_OFF, SERVER_MODEL_ERROR }
+    enum Source { MODEL_SELECTED, MODEL_AUTHORED, SERVER_MODEL_OFF, SERVER_MODEL_ERROR }
     record Proposed(Map<String,Object> speech,String topicId,String summary,Source source) {}
-    record Topic(String id,String summary,String challenge,String reply) {}
-    private record Angle(String concern,String answer) {}
+    record Topic(String id,String summary) {}
 
     static Proposed generate(V5RequestAssembler assembler,V5MeetingProjection meeting,
             AnalysisRunStore.OpinionWork work,BooleanSupplier modelEnabled,
@@ -47,6 +46,12 @@ final class AnalysisOpinionProjection {
         // 저장된 공개 카드는 같은 검산 객체에서 다시 투영한 카드와 일치해야 한다.
         if (!JSON.readTree(JSON.writeValueAsString(rebuilt)).equals(JSON.readTree(JSON.writeValueAsString(result.candidates()))))
             throw new IllegalStateException("공개 카드 검산 결과 불일치");
+        for(var opening:result.speeches()) {
+            var own=rebuilt.stream().filter(c->Objects.equals(c.get("candidateId"),opening.get("candidateId")))
+                    .findFirst().orElseThrow();
+            if(!AnalysisMeetingSpeech.validOpening(AnalysisCandidateExplanation.catalog(own),opening.get("message")))
+                throw new IllegalStateException("공개 첫 발표 검산 결과 불일치");
+        }
         var target = result.candidates().stream().filter(c -> entry.candidateId().equals(c.get("candidateId")))
                 .findFirst().orElseThrow();
         String targetRole = (String)target.get("role"), opponent = entry.opponentRole();
@@ -55,15 +60,14 @@ final class AnalysisOpinionProjection {
         var topics = topics(target,targetRole,opponent);
         if (reply) {
             // 구버전·다른 논점 또는 변조된 저장 반박을 새 문장에 임의 연결하지 않는다.
-            topics = topics.stream().filter(t -> t.id().equals(entry.topicId())
-                    && Objects.equals(t.challenge(),entry.challenge().get("message"))).toList();
+            topics = topics.stream().filter(t -> t.id().equals(entry.topicId()) && validStoredChallenge(t,entry)).toList();
         }
         if (topics.isEmpty()) throw new IllegalStateException("의견 논점 누락 또는 불일치");
-        // 반박 근거 ID의 의미를 재반박에서도 바꾸지 않는다. 두 단계의 검증 문장은 별도 ID다.
+        // 동일 논점의 사실 명사구를 두 단계에서 동일하게 유지한다. 완성 발언을 모델에 제공하지 않는다.
         List<Map<String,Object>> evidence = new ArrayList<>();
         for (var topic : topics) {
-            evidence.add(row("evidence_id",topic.id()+"-challenge","summary",topic.challenge()));
-            if (reply) evidence.add(row("evidence_id",topic.id()+"-reply","summary",topic.reply()));
+            evidence.add(row("evidence_id",topic.id()+"-challenge","summary",topic.summary()));
+            if (reply) evidence.add(row("evidence_id",topic.id()+"-reply","summary",topic.summary()));
         }
         var ids = evidence.stream().map(e -> (String)e.get("evidence_id")).toList();
         var cards = result.candidates().stream().map(card -> row("plan_ref",card.get("candidateId"),"version",result.version(),
@@ -99,59 +103,89 @@ final class AnalysisOpinionProjection {
                 if (response == null || response.response() == null
                         || !request.key().equals(response.role()+"."+response.stage()))
                     throw new BusinessException(ErrorCode.AI_CALL_FAILED);
-                var selected = topics.stream().filter(t -> List.of(t.id()+"-"+stage).equals(response.response().get("evidence_ids"))
-                        && Objects.equals(reply?t.reply():t.challenge(),response.response().get("text"))).findFirst()
-                        .orElseThrow(() -> new BusinessException(ErrorCode.AI_CALL_FAILED,"공개 의견의 근거와 문장을 검증할 수 없습니다."));
+                var selected = topics.stream().filter(t -> List.of(t.id()+"-"+stage).equals(response.response().get("evidence_ids"))).findFirst()
+                        .orElseThrow(() -> new BusinessException(ErrorCode.AI_CALL_FAILED,"공개 의견의 근거를 검증할 수 없습니다."));
                 Map<String,Object> frozen;
-                try { frozen = meeting.freeze(request,response,true); }
+                try {
+                    AnalysisMeetingSpeech.validateForRequest(stage,request.payload(),response.response());
+                    frozen = meeting.freeze(request,response,true);
+                }
                 catch (BusinessException invalidResponse) {
                     if (invalidResponse.getErrorCode()!=ErrorCode.INVALID_INPUT) throw invalidResponse;
                     throw new BusinessException(ErrorCode.AI_CALL_FAILED);
                 }
-                return new Proposed(frozen,selected.id(),selected.summary(),Source.MODEL_SELECTED);
+                return new Proposed(frozen,selected.id(),selected.summary(),Source.MODEL_AUTHORED);
             } catch (BusinessException unavailable) {
-                // 공급자/모델 응답 실패만 대체한다. 내부 요청 오류, 검산 오류, 작업권 상실은 숨기지 않는다.
+                // 일시 공급자 장애는 서버 발언으로 완료 처리하지 않는다. 해당 의견만 FAILED로 저장하고
+                // 기존 새 키 재요청에서 검토된 반박을 보존하며 누락된 발언만 재호출한다.
+                if(unavailable instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable())
+                    throw unavailable;
+                // 나머지 예상된 모델 실패의 기존 명시적 서버 안내 및 내부 오류 구분은 유지한다.
                 if (!Set.of(ErrorCode.AI_DISABLED,ErrorCode.AI_CALL_FAILED,ErrorCode.AI_EMPTY_RESPONSE)
                         .contains(unavailable.getErrorCode())) throw unavailable;
                 source = Source.SERVER_MODEL_ERROR;
             }
         }
         var selected = topics.getFirst();
-        var response = row("text",reply?selected.reply():selected.challenge(),
+        var response = row("text",serverNotice(selected,reply),
                 "responds_to",reference.get("speech_id"),"evidence_ids",List.of(selected.id()+"-"+stage));
         var frozen = meeting.freezeServerOpinion(request,response);
         return new Proposed(frozen,selected.id(),selected.summary(),source);
     }
 
-    // 공통 필수액은 논점으로 삼지 않는다. 조건부 생활비만 별도로 비교한다.
+    // 고객이 선택한 고정안의 선택 배정과 검산 효과만 논점으로 사용한다.
     static List<Topic> topics(Map<String,Object> card,String owner,String opponent) {
+        if(owner.equals(opponent)) throw new IllegalStateException("자기 상대 의견 오류");
         var lines = rows(card.get("lines")).stream().filter(AnalysisOpinionProjection::optionalLine)
                 .sorted(Comparator.comparingInt((Map<String,Object> l) -> rank(opponent,(String)l.get("category")))
                         .thenComparing(Comparator.comparingLong((Map<String,Object> l) -> amount(l.get("amountKrw"))).reversed())
                         .thenComparing(l -> Objects.toString(l.get("category"),""))
                         .thenComparing(l -> Objects.toString(l.get("lineId"),""))).toList();
         var topics = new ArrayList<Topic>();
-        for (var line : lines) {
-            String category = (String)line.get("category");
-            String focus = label(line)+" "+money(amount(line.get("amountKrw")));
-            var angle = angle(opponent,category);
-            topics.add(topic("opinion-v2-topic-"+(topics.size()+1),focus,owner,opponent,angle));
-        }
-        if (topics.isEmpty()) {
-            // 차이가 없는 검산안에 반박을 꾸며내지 않는다. 선택 배정 없음이라는 공개 사실만 설명한다.
-            String focus = "배정 합계 "+money(amount(card.get("totalNewAllocationKrw")))+"(별도 선택 배정 없음)";
-            var neutral = switch(opponent) {
-                case "PUDDING" -> new Angle("추가 여유금 선택은 없네. 실제 지출 변동을 확인해야 해.",
-                        "별도 여유금 배정 없이 필수·예정 몫을 보존한 안이야. 지출 변동은 실제 상황에 따라 확인해야 해.");
-                case "WIBEE" -> new Angle("별도 추가 상환 선택은 없네. 약정이 있다면 일정과 조건이 중요해.",
-                        "별도 추가 상환을 늘리지 않는 안이야. 약정이 있는 항목은 기존 일정과 조건대로 따로 확인해야 해.");
-                case "DOOJI" -> new Angle("새로 모으는 선택 배정은 없네. 억지로 늘릴 수는 없지.",
-                        "추가 저축·투자 배정을 넣지 않은 안이야. 예정 납입과 별개로 새로운 몫은 만들지 않아.");
-                default -> throw new IllegalStateException("의견 화자 오류");
+        for(var line:lines) {
+            String focus=label(line)+" "+money(amount(line.get("amountKrw")));
+            String condition=switch((String)line.get("category")) {
+                case "EXTRA_CASH" -> " 유지 계획(추가 상환·저축·투자에 미배정)";
+                case "EXTRA_DEBT" -> " 배정(현금 여유·상환 조건 확인 필요)";
+                case "SAVING" -> " 배정(현금 여유·납입 조건 확인 필요)";
+                case "INVESTMENT" -> " 배정(현금 여유 확인·실제 매수 아님)";
+                case "LIVING" -> " 배정(절감 미달 시 여유금 부족 가능)";
+                default -> throw new IllegalStateException("선택 의견 항목 오류");
             };
-            topics.add(topic("opinion-v2-no-choice",focus,owner,opponent,neutral));
+            topics.add(new Topic(AnalysisMeetingSpeech.TOPIC_PREFIX+"topic-"+(topics.size()+1),focus+condition));
+        }
+        if(topics.isEmpty()) topics.add(new Topic(AnalysisMeetingSpeech.TOPIC_PREFIX+"no-choice",
+                "배정 합계 "+money(amount(card.get("totalNewAllocationKrw")))+"(별도 선택 배정 없음)"));
+        // #135의 동일 카탈로그를 사용한다. 날짜·금액·조건이 함께 검산된 금융 효과만 별도 논점으로 둔다.
+        // 필수 배정액 자체를 장단점으로 꾸미지 않고, 다른 비교 기간/과세 기준을 합산하지 않는다.
+        for(var fact:rows(AnalysisCandidateExplanation.catalog(card).get("facts"))) {
+            if(!Set.of("advantages","drawbacks").contains(fact.get("kind"))) continue;
+            for(String phrase:AnalysisCandidateVerifier.strings(fact.get("phrases"))) {
+                if(!phrase.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}.*[0-9][0-9,]*원.*")
+                        || phrase.codePointCount(0,phrase.length())>90
+                        || topics.stream().anyMatch(t->t.summary().equals(phrase))) continue;
+                topics.add(new Topic(AnalysisMeetingSpeech.TOPIC_PREFIX+"effect-"+fact.get("fact_id"),phrase));
+                break;
+            }
         }
         return List.copyOf(topics);
+    }
+
+    private static boolean validStoredChallenge(Topic topic,AnalysisOpinionState.Entry entry) {
+        var source=entry.challengeSource();
+        Object text=entry.challenge().get("message");
+        if(source==Source.MODEL_AUTHORED) return AnalysisMeetingSpeech.matches("challenge",text,topic.summary());
+        if(source==Source.SERVER_MODEL_OFF || source==Source.SERVER_MODEL_ERROR)
+            return Objects.equals(serverNotice(topic,false),text);
+        return false; // 예전 v2 논점과 모델 선택 문장을 새 계약에 임의 연결하지 않는다.
+    }
+
+    /** 승인된 OFF/예상 오류의 비차단 경로. 캐릭터가 실제 발언한 것으로 위장하지 않는다. */
+    private static String serverNotice(Topic topic,boolean reply) {
+        String text="[서버 안내·AI 의견 미생성] "+topic.summary()+(reply?" 관련 조건을 재확인하세요.":" 관련 조건을 확인하세요.");
+        if(text.codePointCount(0,text.length())>120)
+            text="[서버 안내·AI 의견 미생성] 해당 검산 근거와 조건을 확인하세요.";
+        return text;
     }
 
     private static boolean optionalLine(Map<String,Object> line) {
@@ -173,72 +207,6 @@ final class AnalysisOpinionProjection {
         };
     }
 
-    // 반박자 관점 × 실제 선택 항목으로 한 쟁점과 그에 직접 대응하는 답변을 함께 정의한다.
-    // 답변은 계획의 선택·대가를 설명할 뿐 실행·수익·잔액을 보장하지 않는다.
-    private static Angle angle(String opponent,String category) {
-        return switch(opponent) {
-            case "PUDDING" -> switch(category) {
-                case "EXTRA_CASH" -> new Angle("여유금을 남겨도 이번 주기 지출 변동을 감당할지는 따져야 해.",
-                        "생활비와 별도로 남긴 몫이야. 다른 배정을 줄이는 대신 유동성을 남긴 선택이지. 실제 지출은 달라질 수 있어.");
-                case "EXTRA_DEBT" -> new Angle("추가로 갚으면 이 원금에서 남길 생활비 여유가 줄 수 있잖아.",
-                        "추가 상환에 몫을 둔 만큼 여유금으로 돌릴 몫은 줄어. 상환 조건과 비용은 실행 전에 다시 확인해야 해.");
-                case "SAVING" -> new Angle("납입할 몫만큼 당장 쓸 수 있는 여유를 잃을 수 있잖아.",
-                        "납입에 배정한 몫은 이번 원금의 현금 여유와 맞바꾼 선택이야. 납입 조건과 생활비 여유를 함께 확인해야 해.");
-                case "INVESTMENT" -> new Angle("이 돈을 증권계좌에 넣으면 생활비로 남길 몫이 줄잖아.",
-                        "이 원금에서 현금으로 남길 몫 대신 증권계좌 입금에 배정한 거야. 실제 매수·수익은 확정된 게 아니야.");
-                case "LIVING" -> new Angle("소비를 줄인다는 전제가 지켜지지 않으면 생활비가 모자랄 수 있잖아.",
-                        "생활비 절감이 지켜져야 성립하는 안이야. 지출이 달라지면 그대로 실행하지 말고 재검산해야 해.");
-                default -> throw new IllegalStateException("선택 의견 항목 오류");
-            };
-            case "WIBEE" -> switch(category) {
-                case "EXTRA_CASH" -> new Angle("그만큼 추가 상환 등에 쓰지 않는 선택이야. 비용과 조건은 비교했어?",
-                        "현금으로 남기는 선택이라 이 몫을 추가 상환에 쓰지 않아. 상환 가능 여부와 비용은 별도 확인해야 해.");
-                case "EXTRA_DEBT" -> new Angle("추가 상환일과 수수료 조건까지 따져야지. 절감액을 단정하면 안 돼.",
-                        "상환에 배정한 금액일 뿐 절감액 보장은 아니야. 예정일의 잔액·수수료 등 조건을 다시 확인해야 해.");
-                case "SAVING" -> new Angle("납입 예정일과 한도·약정 조건까지 맞는지 따져야지.",
-                        "납입에 몫을 둔 계획이야. 실제 실행 전에 납입 한도·예정일·약정 조건을 다시 확인해야 해.");
-                case "INVESTMENT" -> new Angle("계좌 입금 예정일과 이체 조건을 따졌어? 매수 비용까지 확정된 건 아니잖아.",
-                        "증권계좌 입금에 배정한 몫이야. 이체 조건은 실행 전에 확인하고 매수·비용은 확정하지 않아.");
-                case "LIVING" -> new Angle("절감 전제가 깨지면 예정 지출을 감당할 수 있는지 다시 따져야지.",
-                        "절감이 지켜져야 이 배정이 성립해. 전제가 달라지면 약정·예정 지출을 줄이지 말고 재검산해야 해.");
-                default -> throw new IllegalStateException("선택 의견 항목 오류");
-            };
-            case "DOOJI" -> switch(category) {
-                case "EXTRA_CASH" -> new Angle("그만큼 새로 모을 몫으로는 못 쓰잖아. 저축·투자 배정도 보자!",
-                        "이 몫은 모으는 대신 현금으로 남긴 선택이야. 추가 저축·투자에 돌릴 몫을 줄이는 대가는 있어.");
-                case "EXTRA_DEBT" -> new Angle("추가로 갚을 몫만큼 모으는 데 쓸 돈도 줄어. 그 선택의 대가는 봐야지!",
-                        "추가 상환을 우선한 몫이라 모으는 데 쓸 몫은 줄어. 실제 상환 조건과 비용은 별도로 확인해야 해.");
-                case "SAVING" -> new Angle("모을 몫은 좋지! 다만 이 납입에 쓰면 다른 저축·투자에 돌릴 몫은 줄어.",
-                        "이 원금에서 적금 납입을 우선한 선택이야. 다른 투자 배정과 맞바꾸는 몫이고 수익을 보장하진 않아.");
-                case "INVESTMENT" -> new Angle("모을 몫을 잡았네! 계좌에 넣는 것과 실제 자산을 사는 건 구분해야지.",
-                        "증권계좌에 입금할 몫을 정한 안이야. 매수나 수익은 확정하지 않았고 다른 배정에 쓸 몫은 줄어.");
-                case "LIVING" -> new Angle("줄인 생활비로 모을 몫을 늘릴 여지가 있지. 하지만 절감이 실제로 돼야 해.",
-                        "절감 전제가 있어야 가능한 배정이야. 지출이 달라지면 새로 모을 몫도 다시 계산해야 해.");
-                default -> throw new IllegalStateException("선택 의견 항목 오류");
-            };
-            default -> throw new IllegalStateException("의견 화자 오류");
-        };
-    }
-
-    private static Topic topic(String id,String focus,String owner,String opponent,Angle angle) {
-        String challenge = switch(opponent) {
-            case "PUDDING" -> address(owner)+", 음... "+focus+". "+angle.concern();
-            case "WIBEE" -> address(owner)+", "+focus+". "+angle.concern();
-            case "DOOJI" -> address(owner)+", "+focus+"! "+angle.concern();
-            default -> throw new IllegalStateException("의견 화자 오류");
-        };
-        String reply = switch(owner) {
-            case "PUDDING" -> "음... "+angle.answer();
-            case "WIBEE" -> "내 안의 기준은 이거야. "+angle.answer();
-            case "DOOJI" -> "내 선택은 분명해! "+angle.answer();
-            default -> throw new IllegalStateException("의견 화자 오류");
-        };
-        if (challenge.isBlank() || reply.isBlank() || challenge.codePointCount(0,challenge.length())>120
-                || reply.codePointCount(0,reply.length())>120)
-            throw new IllegalStateException("검증 의견 길이 오류");
-        return new Topic(id,focus,challenge,reply);
-    }
-
     private static String money(long value) { return String.format(Locale.KOREA,"%,d원",value); }
 
     private static String label(Map<String,Object> line) {
@@ -255,12 +223,4 @@ final class AnalysisOpinionProjection {
     }
 
     private static String wire(String role) { return role.toLowerCase(Locale.ROOT); }
-    private static String address(String role) {
-        return switch(role) {
-            case "PUDDING" -> "푸딩아";
-            case "WIBEE" -> "위비야";
-            case "DOOJI" -> "두지야";
-            default -> throw new IllegalStateException("의견 역할 오류");
-        };
-    }
 }
