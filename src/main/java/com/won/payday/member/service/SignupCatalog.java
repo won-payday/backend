@@ -71,10 +71,16 @@ public class SignupCatalog {
         this(enabled,maxAccounts,loadProduction(),rolling);
     }
 
-    private static StudentPreCreditCatalog loadStudent(boolean enabled,String file,String digest,String date) {
+    static StudentPreCreditCatalog loadStudent(boolean enabled,String file,String digest,String date) {
         if(!enabled)return null;
-        try { return StudentPreCreditCatalog.read(java.nio.file.Path.of(file),digest,LocalDate.parse(date)); }
-        catch(RuntimeException invalid) { log.warn("STUDENT_PRE_CREDIT_CATALOG_INVALID"); return null; }
+        try {
+            // 세 외부 설정이 모두 비어 있을 때만 학생 전용 내장 manifest를 사용한다.
+            // 하나라도 명시되면 기존 외부 파일 계약을 완전하게 충족해야 한다.
+            if(file.isEmpty()&&digest.isEmpty()&&date.isEmpty())return StudentPreCreditCatalog.readBundled();
+            if(file.isBlank()||digest.isBlank()||date.isBlank())
+                throw new IllegalArgumentException("학생 외부 자료 설정 불완전");
+            return StudentPreCreditCatalog.read(java.nio.file.Path.of(file),digest,LocalDate.parse(date));
+        } catch(RuntimeException invalid) { log.warn("STUDENT_PRE_CREDIT_CATALOG_INVALID"); return null; }
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Catalog catalog) {

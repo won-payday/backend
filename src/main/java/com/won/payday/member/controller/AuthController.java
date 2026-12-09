@@ -40,10 +40,10 @@ public class AuthController {
     public ApiResponse<SessionStatus> session(@AuthenticationPrincipal CustomerPrincipal customer,
             HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        return ApiResponse.ok(new SessionStatus("user_" + customer.userId(), customer.demoInvite()));
+        return ApiResponse.ok(new SessionStatus("user_" + customer.userId(), customer.demoInvite(), customer.student()));
     }
 
-    public record SessionStatus(String userId, boolean demoInvite) {}
+    public record SessionStatus(String userId, boolean demoInvite, boolean student) {}
 
     @PostMapping("/auth/logout")
     public ApiResponse<Void> logout(HttpServletRequest request, HttpServletResponse response) {

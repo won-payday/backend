@@ -338,9 +338,11 @@ jobs:
             export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
             export PAYDAY_JUDGE_P03_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p03-precredit-$day"
             export PAYDAY_JUDGE_P04_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p04-precredit-$day"
-            gradle_status=0
-            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest' || gradle_status=$?
-            python3 - "$gradle_status" <<'PY'
+            set +e
+            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
+            result=$?
+            set -e
+            python3 - "$result" <<'PY'
           import os
           import re
           import sys
@@ -350,24 +352,32 @@ jobs:
           files = list(Path('build/test-results/test').glob('TEST-*StudentPreCreditAdminPostgresTest.xml'))
           assert len(files) == 1
           root = ET.parse(files[0]).getroot()
-          # 실패 시에도 민감값 없는 HTTP 상태와 실측 marker만 출력한다.
+          burst = [line for line in (root.findtext('system-out') or '').splitlines()
+                   if line.startswith('STUDENT_ENTRY_BURST date=' + day + ' ')]
+          for line in burst:
+              print(line)
           diagnostic = re.compile(r'STUDENT_ADMIN_HTTP date=\d{4}-\d{2}-\d{2} method=[A-Z]+ handler=[A-Za-z0-9_.$]+ expected=\d{3} actual=\d{3}')
-          metric = re.compile(r'ADMIN_PAYROLL_BATCH_VERIFIED date=\d{4}-\d{2}-\d{2} clients=80 previewMs=\d+ confirmMs=\d+')
-          for line in (root.findtext('system-out') or '').splitlines():
-              if diagnostic.fullmatch(line) or metric.fullmatch(line):
+          metric80 = re.compile(r'ADMIN_PAYROLL_BATCH_VERIFIED date=' + day + r' clients=80 previewMs=\d+ confirmMs=\d+')
+          metric100 = re.compile(r'ADMIN_PAYROLL_SELECTED_100_VERIFIED date=' + day + r' clients=100 previewMs=\d+ confirmMs=\d+')
+          lines = (root.findtext('system-out') or '').splitlines()
+          batch80 = [line for line in lines if metric80.fullmatch(line)]
+          batch100 = [line for line in lines if metric100.fullmatch(line)]
+          for line in lines:
+              if diagnostic.fullmatch(line) or metric80.fullmatch(line) or metric100.fullmatch(line):
                   print(line)
-          assert int(sys.argv[1]) == 0, 'student/admin integration test failed'
+          assert int(sys.argv[1]) == 0, 'student capacity/financial regression failed'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date='):
               marker = prefix + day
               assert marker in (root.findtext('system-out') or '').splitlines(), day
               print(marker)
+          assert len(burst) == 1, day
+          expected = 80 if day == '2026-12-10' else 30
+          assert f'clients={expected} ' in burst[0] and f'http200={expected} ' in burst[0], day
+          assert 'maxInFlight=4 ' in burst[0] and 'perMinute=240 ' in burst[0], day
           if day == '2026-12-10':
-              batch = [line for line in (root.findtext('system-out') or '').splitlines()
-                       if line.startswith('ADMIN_PAYROLL_BATCH_VERIFIED date=' + day + ' clients=80 ')]
-              assert len(batch) == 1, 'missing actual 80-customer payroll evidence'
-              # 위 metric 출력과 별도로 누락/중복은 계속 실패 처리한다.
+              assert len(batch80) == 1 and len(batch100) == 1, 'missing actual payroll batch evidence'
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

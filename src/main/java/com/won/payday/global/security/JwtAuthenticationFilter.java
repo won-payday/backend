@@ -83,7 +83,9 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         if ("POST".equals(request.getMethod()) && request.getRequestURI().equals(
                 request.getContextPath() + SecurityConfig.DEMO_INVITE_PATH) || "POST".equals(request.getMethod())
                 && (request.getRequestURI().equals(request.getContextPath() + SecurityConfig.JUDGE_PREPARE_PATH)
-                || request.getRequestURI().equals(request.getContextPath() + SecurityConfig.JUDGE_ENTER_PATH))) {
+                || request.getRequestURI().equals(request.getContextPath() + SecurityConfig.JUDGE_ENTER_PATH)
+                || request.getRequestURI().equals(request.getContextPath() + SecurityConfig.STUDENT_PREPARE_PATH)
+                || request.getRequestURI().equals(request.getContextPath() + SecurityConfig.STUDENT_ENTER_PATH))) {
             // 공개 교환의 인증·기존 세션 충돌은 전용 controller에서 검사한다.
             // DTO 파싱 실패 응답에도 캐시·Referer 방지 헤더를 남긴다.
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
@@ -136,6 +138,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         var verified = claims.orElseThrow();
+        boolean student = false;
         try {
             if (verified.demoInviteId() != null && (!headers.isEmpty()
                     || !demoSession.test(verified.userId(), verified.demoInviteId()))) {
@@ -148,6 +151,9 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
                 errors.write(response, ErrorCode.UNAUTHORIZED);
                 return;
             }
+            // 서버가 인증한 로그인 ID의 학생 예약 영역 표시만 제공한다. 권한 부여가 아니다.
+            student = verified.demoInviteId() == null && user.getLoginId() != null
+                    && user.getLoginId().matches("STU[A-Z0-9]{1,7}");
         } catch (BusinessException unavailable) {
             errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
             return;
@@ -155,7 +161,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
             return;
         }
-        authenticate(new CustomerPrincipal(verified.userId(), verified.demoInviteId() != null), "ROLE_CUSTOMER");
+        authenticate(new CustomerPrincipal(verified.userId(), verified.demoInviteId() != null, student), "ROLE_CUSTOMER");
         chain.doFilter(request, response);
     }
 

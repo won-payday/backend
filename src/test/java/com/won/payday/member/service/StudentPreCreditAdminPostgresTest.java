@@ -59,7 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.signup.enabled=true","app.signup.student-enabled=true","app.signup.rolling-enabled=true",
         "app.signup.student-origin=https://admin.example.invalid","app.signup.student-pre-credit-enabled=true",
         "app.signup.access-controls-approved=true","app.signup.max-accounts=350",
-        "app.signup.max-attempts-per-minute=100","app.signup.max-in-flight=4",
+        "app.signup.max-attempts-per-minute=240","app.signup.max-in-flight=4", // 최신 #231 prod 기본 후보와 동일
         "app.admin.student-targets-enabled=true","app.push.enabled=false",
         "app.push.in-app-enabled=false","app.payday.demo-deposit.enabled=true",
         "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
@@ -76,6 +76,7 @@ class StudentPreCreditAdminPostgresTest {
     private static final LocalDate DAY=LocalDate.parse(System.getenv().getOrDefault("PAYDAY_PRE_CREDIT_BATCH_DATE","2026-12-09"));
     private static final OffsetDateTime SOURCE=DAY.atTime(6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
     @Autowired JdbcTemplate jdbc;
+    @MockitoSpyBean PasswordVerifier passwords;
     @Autowired JwtTokenService tokens;
     @Autowired WebApplicationContext context;
     @Autowired SignupProvisioner provisioner;
@@ -127,9 +128,17 @@ class StudentPreCreditAdminPostgresTest {
         r.add("app.admin.token",()->ADMIN);r.add("app.admin.ticket-key",()->SIGN);r.add("app.admin.origin",()->ORIGIN);
         r.add("app.admin.starts-at",()->SOURCE.minusMinutes(1).toInstant().toString());
         r.add("app.admin.ends-at",()->SOURCE.plusHours(12).toInstant().toString());r.add("app.admin.targets",()->"");
-        r.add("app.signup.student-pre-credit-file",()->file.toString());
-        r.add("app.signup.student-pre-credit-digest",()->digest);
-        r.add("app.signup.student-pre-credit-date",DAY::toString);
+        // 12/10 실제 배포 리소스 경로, 12/09 기존 외부 승인 파일 경로를 각각 통합 검증한다.
+        boolean bundled=DAY.equals(LocalDate.of(2026,12,10));
+        if(bundled){
+            try(var in=new org.springframework.core.io.ClassPathResource(StudentPreCreditCatalog.ROOT+"P01.json").getInputStream()){
+                assertArrayEquals(Files.readAllBytes(file),in.readAllBytes());
+            }
+            assertNotNull(StudentPreCreditCatalog.readBundled().require(SOURCE));
+        }
+        r.add("app.signup.student-pre-credit-file",()->bundled?"":file.toString());
+        r.add("app.signup.student-pre-credit-digest",()->bundled?"":digest);
+        r.add("app.signup.student-pre-credit-date",()->bundled?"":DAY.toString());
         String event=UUID.randomUUID().toString(),key=random();
         r.add("app.judge.enabled",()->true);
         r.add("app.judge.access-controls-approved",()->true);
@@ -525,6 +534,228 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
         System.out.println("JUDGE_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
         System.out.println("JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date="+DAY);
+        // 학생 자동 진입의 모든 BCrypt 호출에서 실제 트랜잭션이 없음을 검증한다.
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return invocation.callRealMethod();
+        }).when(passwords).encodeForSignup(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return invocation.callRealMethod();
+        }).when(passwords).matches(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.nullable(String.class));
+        var automaticOwners=verifyAutomaticStudentEntry();
+        var burstOwners=verifyStudentEntryBurst();
+        if(DAY.equals(LocalDate.of(2026,12,10))){
+            // 기존 80명 ALL 실제 지급과 별개인 미지급 100명을 실제 SELECTED/confirm으로 검증.
+            var selectedOwners=new ArrayList<Long>(batchOwners.subList(82,100));
+            selectedOwners.addAll(automaticOwners);
+            selectedOwners.addAll(burstOwners);
+            // 자동 가입 INSERT의 PostgreSQL wall clock도 기존 signup/judge fixture와
+            // 동일하게 격리 행사 시각에 맞춘다. 실제 발급 ID·계좌·금융 원장은 변경하지 않는다.
+            for(long owner:selectedOwners.subList(18,100))
+                assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1).plusMinutes(5),owner));
+            verify100SelectedPayments(selectedOwners);
+        }
         System.out.println("STUDENT_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
+    }
+
+    private MockHttpServletRequestBuilder studentEntry(String step) {
+        return post("/api/v1/auth/student/"+step).secure(true).header("Origin",ORIGIN)
+                .header("X-Payday-Browser","1").header("X-Payday-Student","1")
+                .header("Sec-Fetch-Site","same-origin");
+    }
+
+    private jakarta.servlet.http.Cookie browserCookie(org.springframework.mock.web.MockHttpServletResponse response,String name) {
+        String header=response.getHeader("Set-Cookie");
+        assertNotNull(header);
+        assertTrue(header.startsWith(name+"="));
+        assertTrue(header.contains("HttpOnly")&&header.contains("Secure")&&header.contains("SameSite=Strict"));
+        return new jakarta.servlet.http.Cookie(name,header.substring(name.length()+1,header.indexOf(';')));
+    }
+
+    private List<Long> verifyAutomaticStudentEntry() throws Exception {
+        long before=scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'");
+        mvc.perform(post("/api/v1/auth/student/prepare").secure(true).header("Origin",ORIGIN)
+                .header("X-Payday-Browser","1")).andExpect(status().isForbidden());
+        mvc.perform(studentEntry("prepare").header("Origin","https://other.example.invalid"))
+                .andExpect(status().isForbidden());
+        mvc.perform(studentEntry("enter")).andExpect(status().isBadRequest());
+        var prepared=mvc.perform(studentEntry("prepare")).andExpect(status().isOk()).andReturn().getResponse();
+        var recovery=browserCookie(prepared,"__Host-payday-student-recovery");
+        assertEquals(before,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        var first=mvc.perform(studentEntry("enter").cookie(recovery))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var session=browserCookie(first,"__Host-payday-session");
+        var firstData=(Map<?,?>)JSON.readValue(first.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        assertEquals("Cookie",firstData.get("tokenType"));assertNull(firstData.get("accessToken"));
+        String id=(String)((Map<?,?>)firstData.get("user")).get("id");
+        long owner=Long.parseLong(id.substring(5));
+        assertEquals(250_000L,balance(owner));
+        assertEquals(1L,scalar("SELECT count(*) FROM users WHERE id=? AND login_id ~ '^STU[A-Z0-9]{7}
+",owner));
+        var statusResponse=mvc.perform(get("/api/v1/auth/session").cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var statusData=(Map<?,?>)JSON.readValue(statusResponse.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        assertEquals(id,statusData.get("userId"));assertEquals(true,statusData.get("student"));assertEquals(false,statusData.get("demoInvite"));
+        mvc.perform(studentEntry("enter").cookie(recovery,session)).andExpect(status().isForbidden());
+        var restored=mvc.perform(studentEntry("prepare").cookie(recovery)).andExpect(status().isOk()).andReturn().getResponse();
+        var restoredCookie=browserCookie(restored,"__Host-payday-student-recovery");
+        assertEquals(recovery.getValue(),restoredCookie.getValue());
+        var repeat=mvc.perform(studentEntry("enter").cookie(restoredCookie)).andExpect(status().isOk()).andReturn().getResponse();
+        var repeatData=(Map<?,?>)JSON.readValue(repeat.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        assertEquals(id,((Map<?,?>)repeatData.get("user")).get("id"));
+        assertEquals(before+1,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        var other=browserCookie(mvc.perform(studentEntry("prepare")).andExpect(status().isOk()).andReturn().getResponse(),
+                "__Host-payday-student-recovery");
+        var second=mvc.perform(studentEntry("enter").cookie(other)).andExpect(status().isOk()).andReturn().getResponse();
+        var secondData=(Map<?,?>)JSON.readValue(second.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        String secondId=(String)((Map<?,?>)secondData.get("user")).get("id");
+        assertNotEquals(id,secondId);assertEquals(250_000L,balance(Long.parseLong(secondId.substring(5))));
+        assertEquals(before+2,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        return List.of(owner,Long.parseLong(secondId.substring(5)));
+    }
+
+    private record BurstResult(int status,long nanos,String userId,int attempts,int http429,int http503,int firstEnterStatus) {}
+
+    private static final int BURST_ATTEMPTS=24;
+    private static final long BURST_BUDGET_NANOS=java.util.concurrent.TimeUnit.SECONDS.toNanos(90);
+
+    private boolean retryable(org.springframework.mock.web.MockHttpServletResponse response,boolean entry) throws Exception {
+        if(response.getStatus()==503)return entry;
+        if(response.getStatus()!=429)return false;
+        var data=JSON.readValue(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class);
+        return data.get("error") instanceof Map<?,?> e && "SIGNUP_RATE_LIMIT".equals(e.get("code"));
+    }
+
+    private boolean pauseBurst(int attempt,long begin) throws InterruptedException {
+        long wait=1000+java.util.concurrent.ThreadLocalRandom.current().nextLong(Math.min(4000,1000L*(attempt+1)));
+        if(attempt+1>=BURST_ATTEMPTS || System.nanoTime()-begin+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(wait)>=BURST_BUDGET_NANOS)return false;
+        Thread.sleep(wait);
+        return true;
+    }
+
+    /** 각각 독립적인 가상 학생의 prepare → 같은 복구 쿠키 enter 재시도 → 인증 확인을 수행한다. */
+    private BurstResult burstStudent() throws Exception {
+        long begin=System.nanoTime();
+        int requests=0, limited=0, unavailable=0, firstEnter=0;
+        jakarta.servlet.http.Cookie recovery=null;
+        for(int attempt=0;attempt<BURST_ATTEMPTS;attempt++){
+            var res=mvc.perform(studentEntry("prepare")).andReturn().getResponse();
+            requests++;
+            int status=res.getStatus();
+            if(status==200){recovery=browserCookie(res,"__Host-payday-student-recovery");break;}
+            if(status==429)limited++;if(status==503)unavailable++;
+            if(!retryable(res,false)||!pauseBurst(attempt,begin))
+                return new BurstResult(status,System.nanoTime()-begin,null,requests,limited,unavailable,0);
+        }
+        if(recovery==null)throw new AssertionError("missing prepared student credential");
+        for(int attempt=0;attempt<BURST_ATTEMPTS;attempt++){
+            var res=mvc.perform(studentEntry("enter").cookie(recovery)).andReturn().getResponse();
+            requests++;
+            int status=res.getStatus();
+            if(attempt==0)firstEnter=status;
+            if(status==200){
+                var data=(Map<?,?>)JSON.readValue(res.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+                String userId=(String)((Map<?,?>)data.get("user")).get("id");
+                var session=browserCookie(res,"__Host-payday-session");
+                var confirmed=mvc.perform(get("/api/v1/auth/session").cookie(session)).andReturn().getResponse();
+                assertEquals(200,confirmed.getStatus());
+                var sessionData=(Map<?,?>)JSON.readValue(confirmed.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+                assertEquals(userId,sessionData.get("userId"));
+                assertEquals(true,sessionData.get("student"));assertEquals(false,sessionData.get("demoInvite"));
+                return new BurstResult(200,System.nanoTime()-begin,userId,requests,limited,unavailable,firstEnter);
+            }
+            if(status==429)limited++;if(status==503)unavailable++;
+            if(!retryable(res,true)||!pauseBurst(attempt,begin))
+                return new BurstResult(status,System.nanoTime()-begin,null,requests,limited,unavailable,firstEnter);
+        }
+        throw new AssertionError("student retry loop exhausted");
+    }
+
+    /** 격리 단일 WAS 실제 MockMvc+PostgreSQL. 12/09 30명, 12/10 80명 동시 시작. */
+    private List<Long> verifyStudentEntryBurst() throws Exception {
+        final int count=DAY.equals(LocalDate.of(2026,12,10))?80:30;
+        long before=scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'");
+        var ready=new java.util.concurrent.CountDownLatch(count);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(count);
+        var futures=new ArrayList<java.util.concurrent.Future<BurstResult>>();
+        var results=new ArrayList<BurstResult>();
+        try {
+            for(int i=0;i<count;i++)futures.add(pool.submit(()->{
+                ready.countDown();
+                if(!start.await(30,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("burst start timeout");
+                return burstStudent();
+            }));
+            assertTrue(ready.await(30,java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            for(var future:futures)results.add(future.get(150,java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(30,java.util.concurrent.TimeUnit.SECONDS));
+        }
+        long ok=results.stream().filter(r->r.status()==200).count();
+        long throttled=results.stream().filter(r->r.status()==429).count();
+        long unavailable=results.stream().filter(r->r.status()==503).count();
+        long first429=results.stream().filter(r->r.firstEnterStatus()==429).count();
+        long first503=results.stream().filter(r->r.firstEnterStatus()==503).count();
+        int totalRequests=results.stream().mapToInt(BurstResult::attempts).sum();
+        int total429=results.stream().mapToInt(BurstResult::http429).sum();
+        int total503=results.stream().mapToInt(BurstResult::http503).sum();
+        var sorted=results.stream().mapToLong(BurstResult::nanos).sorted().toArray();
+        var successes=results.stream().filter(r->r.status()==200).mapToLong(BurstResult::nanos).sorted().toArray();
+        long p95ms=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(sorted[(int)Math.ceil(count*0.95)-1]);
+        long successP95ms=ok==0?-1:java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(successes[(int)Math.ceil(ok*0.95)-1]);
+        System.out.printf(java.util.Locale.ROOT,
+                "STUDENT_ENTRY_BURST date=%s clients=%d maxInFlight=4 perMinute=240 http200=%d final429=%d final503=%d other=%d firstEnter429=%d firstEnter503=%d totalRequests=%d total429=%d total503=%d p95ms=%d successP95ms=%d finalRate503=%.2f%% requestRate503=%.2f%%%n",
+                DAY,count,ok,throttled,unavailable,count-ok-throttled-unavailable,first429,first503,totalRequests,total429,total503,p95ms,successP95ms,unavailable*100.0/count,total503*100.0/totalRequests);
+        var owners=new java.util.HashSet<String>();
+        for(var result:results)if(result.status()==200){
+            assertNotNull(result.userId());assertTrue(owners.add(result.userId()));
+            assertEquals(250_000L,balance(Long.parseLong(result.userId().substring(5))));
+        }
+        assertEquals(before+ok,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        assertEquals(count,ok,"all concurrent students must finish with a unique valid session within bounded retries");
+        return owners.stream().map(id->Long.parseLong(id.substring(5))).sorted().toList();
+    }
+
+    private void verify100SelectedPayments(List<Long> owners) throws Exception {
+        assertEquals(100,owners.size());
+        assertEquals(100,new java.util.HashSet<>(owners).size());
+        for(long owner:owners){
+            assertEquals(250_000L,balance(owner));
+            setup(owner,false);
+        }
+        time(SOURCE.plusHours(1).plusMinutes(6));
+        var ids=owners.stream().map(owner->"user_"+owner).toList();
+        long previewStart=System.nanoTime();
+        var preview=postData("/internal/admin/payroll/preview","unused",
+                Map.of("scope","SELECTED","userIds",ids),ADMIN,200,true);
+        long previewMs=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-previewStart);
+        assertEquals(100,((List<?>)preview.get("candidates")).size());
+        assertEquals(100,((Number)preview.get("eligibleCount")).intValue());
+        String ticket100=(String)preview.get("ticket");
+        assertNotNull(ticket100);
+        long confirmStart=System.nanoTime();
+        var paid=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",ticket100),ADMIN,200,true);
+        long confirmMs=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-confirmStart);
+        var paidIds=new java.util.HashSet<String>();
+        var results=(List<?>)paid.get("results");
+        assertEquals(100,results.size());
+        for(var item:results){
+            var payment=(Map<?,?>)item;
+            assertEquals("PAID",payment.get("state"));
+            assertTrue(paidIds.add((String)payment.get("userId")));
+        }
+        assertEquals(new java.util.HashSet<>(ids),paidIds);
+        var replay=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",ticket100),ADMIN,200,true);
+        assertEquals(100,((List<?>)replay.get("results")).size());
+        for(var item:(List<?>)replay.get("results"))assertEquals("ALREADY_PAID",((Map<?,?>)item).get("state"));
+        for(long owner:owners){
+            assertEquals(3_450_000L,balance(owner));
+            assertEquals(1L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account ba ON ba.id=t.account_id WHERE ba.user_id=? AND t.source_row_key=?",owner,ref(owner)));
+        }
+        System.out.printf("ADMIN_PAYROLL_SELECTED_100_VERIFIED date=%s clients=100 previewMs=%d confirmMs=%d%n",DAY,previewMs,confirmMs);
     }
 }

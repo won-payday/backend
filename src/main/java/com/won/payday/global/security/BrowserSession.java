@@ -70,7 +70,7 @@ public final class BrowserSession {
         return new LoginData(null, "Cookie", data.expiresIn(), data.user());
     }
 
-    /** 시연 초대에 한해 앱 재실행을 지원한다. 일반 로그인은 기존 세션 쿠키 유지. */
+    /** 자동 시연 계정의 앱 재실행을 지원한다. 일반 수동 로그인은 기존 세션 쿠키 유지. */
     public static LoginData loginDemo(LoginData data, HttpServletRequest request, HttpServletResponse response) {
         requireIntent(request);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
