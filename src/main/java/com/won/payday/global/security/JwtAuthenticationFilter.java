@@ -153,7 +153,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response, ErrorCode.TEMPORARILY_UNAVAILABLE);
             return;
         }
-        authenticate(new CustomerPrincipal(verified.userId()), "ROLE_CUSTOMER");
+        authenticate(new CustomerPrincipal(verified.userId(), verified.demoInviteId() != null), "ROLE_CUSTOMER");
         chain.doFilter(request, response);
     }
 
