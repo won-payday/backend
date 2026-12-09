@@ -55,8 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
         "app.signup.enabled=true","app.signup.student-enabled=true","app.signup.rolling-enabled=false",
         "app.signup.student-origin=https://admin.example.invalid","app.signup.student-pre-credit-enabled=true",
-        "app.signup.access-controls-approved=true","app.signup.max-accounts=200",
-        "app.signup.max-attempts-per-minute=100","app.signup.max-in-flight=30", // 격리 부하 검증 전용; 운영값은 변경하지 않는다.
+        "app.signup.access-controls-approved=true","app.signup.max-accounts=350",
+        "app.signup.max-attempts-per-minute=240","app.signup.max-in-flight=8", // #231 운영 후보와 동일한 격리 설정
         "app.admin.student-targets-enabled=true","app.push.enabled=false",
         "app.push.in-app-enabled=false","app.payday.demo-deposit.enabled=true",
         "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
@@ -363,38 +363,81 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals(before+2,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
     }
 
-    private record BurstResult(int status,long nanos,String userId) {}
+    private record BurstResult(int status,long nanos,String userId,int attempts,int http429,int http503,int firstEnterStatus) {}
 
-    /** 격리 단일 WAS의 실제 MockMvc+PostgreSQL 경로. Gateway/네트워크/PWA 부하는 포함하지 않는다. */
+    private static final int BURST_ATTEMPTS=24;
+    private static final long BURST_BUDGET_NANOS=java.util.concurrent.TimeUnit.SECONDS.toNanos(90);
+
+    private boolean retryable(org.springframework.mock.web.MockHttpServletResponse response,boolean entry) throws Exception {
+        if(response.getStatus()==503)return entry;
+        if(response.getStatus()!=429)return false;
+        var data=JSON.readValue(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class);
+        return data.get("error") instanceof Map<?,?> e && "SIGNUP_RATE_LIMIT".equals(e.get("code"));
+    }
+
+    private boolean pauseBurst(int attempt,long begin) throws InterruptedException {
+        long wait=1000+java.util.concurrent.ThreadLocalRandom.current().nextLong(Math.min(4000,1000L*(attempt+1)));
+        if(attempt+1>=BURST_ATTEMPTS || System.nanoTime()-begin+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(wait)>=BURST_BUDGET_NANOS)return false;
+        Thread.sleep(wait);
+        return true;
+    }
+
+    /** 각각 독립적인 가상 학생의 prepare → 같은 복구 쿠키 enter 재시도 → 인증 확인을 수행한다. */
+    private BurstResult burstStudent() throws Exception {
+        long begin=System.nanoTime();
+        int requests=0, limited=0, unavailable=0, firstEnter=0;
+        jakarta.servlet.http.Cookie recovery=null;
+        for(int attempt=0;attempt<BURST_ATTEMPTS;attempt++){
+            var res=mvc.perform(studentEntry("prepare")).andReturn().getResponse();
+            requests++;
+            int status=res.getStatus();
+            if(status==200){recovery=browserCookie(res,"__Host-payday-student-recovery");break;}
+            if(status==429)limited++;if(status==503)unavailable++;
+            if(!retryable(res,false)||!pauseBurst(attempt,begin))
+                return new BurstResult(status,System.nanoTime()-begin,null,requests,limited,unavailable,0);
+        }
+        if(recovery==null)throw new AssertionError("missing prepared student credential");
+        for(int attempt=0;attempt<BURST_ATTEMPTS;attempt++){
+            var res=mvc.perform(studentEntry("enter").cookie(recovery)).andReturn().getResponse();
+            requests++;
+            int status=res.getStatus();
+            if(attempt==0)firstEnter=status;
+            if(status==200){
+                var data=(Map<?,?>)JSON.readValue(res.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+                String userId=(String)((Map<?,?>)data.get("user")).get("id");
+                var session=browserCookie(res,"__Host-payday-session");
+                var confirmed=mvc.perform(get("/api/v1/auth/session").cookie(session)).andReturn().getResponse();
+                assertEquals(200,confirmed.getStatus());
+                var sessionData=(Map<?,?>)JSON.readValue(confirmed.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+                assertEquals(userId,sessionData.get("userId"));
+                assertEquals(true,sessionData.get("student"));assertEquals(false,sessionData.get("demoInvite"));
+                return new BurstResult(200,System.nanoTime()-begin,userId,requests,limited,unavailable,firstEnter);
+            }
+            if(status==429)limited++;if(status==503)unavailable++;
+            if(!retryable(res,true)||!pauseBurst(attempt,begin))
+                return new BurstResult(status,System.nanoTime()-begin,null,requests,limited,unavailable,firstEnter);
+        }
+        throw new AssertionError("student retry loop exhausted");
+    }
+
+    /** 격리 단일 WAS 실제 MockMvc+PostgreSQL. 12/09 30명, 12/10 80명 동시 시작. */
     private void verifyStudentEntryBurst() throws Exception {
-        final int count=30;
+        final int count=DAY.equals(LocalDate.of(2026,12,10))?80:30;
         long before=scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'");
-        var cookies=new ArrayList<jakarta.servlet.http.Cookie>();
-        for(int i=0;i<count;i++)cookies.add(browserCookie(
-                mvc.perform(studentEntry("prepare")).andExpect(status().isOk()).andReturn().getResponse(),
-                "__Host-payday-student-recovery"));
         var ready=new java.util.concurrent.CountDownLatch(count);
         var start=new java.util.concurrent.CountDownLatch(1);
         var pool=java.util.concurrent.Executors.newFixedThreadPool(count);
         var futures=new ArrayList<java.util.concurrent.Future<BurstResult>>();
         var results=new ArrayList<BurstResult>();
         try {
-            for(var cookie:cookies)futures.add(pool.submit(()->{
+            for(int i=0;i<count;i++)futures.add(pool.submit(()->{
                 ready.countDown();
                 if(!start.await(30,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("burst start timeout");
-                long begin=System.nanoTime();
-                var response=mvc.perform(studentEntry("enter").cookie(cookie)).andReturn().getResponse();
-                long elapsed=System.nanoTime()-begin;
-                String userId=null;
-                if(response.getStatus()==200){
-                    var data=(Map<?,?>)JSON.readValue(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
-                    userId=(String)((Map<?,?>)data.get("user")).get("id");
-                }
-                return new BurstResult(response.getStatus(),elapsed,userId);
+                return burstStudent();
             }));
             assertTrue(ready.await(30,java.util.concurrent.TimeUnit.SECONDS));
             start.countDown();
-            for(var future:futures)results.add(future.get(90,java.util.concurrent.TimeUnit.SECONDS));
+            for(var future:futures)results.add(future.get(150,java.util.concurrent.TimeUnit.SECONDS));
         } finally {
             start.countDown();
             pool.shutdownNow();
@@ -403,21 +446,24 @@ class StudentPreCreditAdminPostgresTest {
         long ok=results.stream().filter(r->r.status()==200).count();
         long throttled=results.stream().filter(r->r.status()==429).count();
         long unavailable=results.stream().filter(r->r.status()==503).count();
+        long first429=results.stream().filter(r->r.firstEnterStatus()==429).count();
+        long first503=results.stream().filter(r->r.firstEnterStatus()==503).count();
+        int totalRequests=results.stream().mapToInt(BurstResult::attempts).sum();
+        int total429=results.stream().mapToInt(BurstResult::http429).sum();
+        int total503=results.stream().mapToInt(BurstResult::http503).sum();
         var sorted=results.stream().mapToLong(BurstResult::nanos).sorted().toArray();
         var successes=results.stream().filter(r->r.status()==200).mapToLong(BurstResult::nanos).sorted().toArray();
         long p95ms=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(sorted[(int)Math.ceil(count*0.95)-1]);
         long successP95ms=ok==0?-1:java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(successes[(int)Math.ceil(ok*0.95)-1]);
         System.out.printf(java.util.Locale.ROOT,
-                "STUDENT_ENTRY_BURST date=%s requests=%d maxInFlight=30 http200=%d http429=%d http503=%d other=%d p95ms=%d successP95ms=%d rate503=%.2f%%%n",
-                DAY,count,ok,throttled,unavailable,count-ok-throttled-unavailable,p95ms,successP95ms,unavailable*100.0/count);
-        // 성능 목표는 실제 승인 환경에서 결정. CI에서는 예상 외 오류/중복/원천 불일치를 차단한다.
-        assertEquals(count,ok+throttled+unavailable);
-        assertTrue(ok>0,"no successful student entry");
+                "STUDENT_ENTRY_BURST date=%s clients=%d maxInFlight=8 perMinute=240 http200=%d final429=%d final503=%d other=%d firstEnter429=%d firstEnter503=%d totalRequests=%d total429=%d total503=%d p95ms=%d successP95ms=%d finalRate503=%.2f%% requestRate503=%.2f%%%n",
+                DAY,count,ok,throttled,unavailable,count-ok-throttled-unavailable,first429,first503,totalRequests,total429,total503,p95ms,successP95ms,unavailable*100.0/count,total503*100.0/totalRequests);
         var owners=new java.util.HashSet<String>();
         for(var result:results)if(result.status()==200){
             assertNotNull(result.userId());assertTrue(owners.add(result.userId()));
             assertEquals(250_000L,balance(Long.parseLong(result.userId().substring(5))));
         }
         assertEquals(before+ok,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        assertEquals(count,ok,"all concurrent students must finish with a unique valid session within bounded retries");
     }
 }
