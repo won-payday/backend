@@ -8,15 +8,14 @@ import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
 import com.won.payday.mydata.dto.MydataDtos.PayrollRecommendation;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
 import com.won.payday.mydata.service.MockSourceReplay.Proof;
-import com.won.payday.payday.service.PayrollCalendar;
 import com.won.payday.payday.service.CompanyMatchToken;
+import com.won.payday.transaction.classify.PatternRules;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.transaction.repository.TransactionMatchRepository;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -80,22 +79,10 @@ public class PayrollRecommendationReader {
         var dates=observations.stream().map(Observation::date).sorted().toList();
         if(dates.stream().distinct().count()!=dates.size()||dates.getLast().isBefore(today.minusMonths(2))) return null;
         // 월별 입금일을 단순 최빈값으로 결정하지 않는다. 모든 관측치에 대응하는 명목 급여 회차를 비교한다.
-        List<Integer> candidates=new ArrayList<>();
-        for(int day=1;day<=31;day++) {
-            final int candidate=day;
-            List<YearMonth> cycles=new ArrayList<>();
-            for(LocalDate date:dates) {
-                var month=YearMonth.from(date);
-                var matching=List.of(month,month.plusMonths(1)).stream()
-                        .filter(m->PayrollCalendar.expectedPayday(m,candidate).filter(date::equals).isPresent()).toList();
-                if(matching.size()!=1) break;
-                cycles.add(matching.getFirst());
-            }
-            if(cycles.size()==dates.size()&&consecutive(cycles)) candidates.add(day);
-        }
+        var candidates=PatternRules.paydayCandidates(dates);
         var observedMonths=dates.stream().map(YearMonth::from).distinct().toList();
         // 회차 추론도 연속된 실제 관측월도 확인되지 않으면 반복 급여라는 추천 자체를 보류한다.
-        if(candidates.isEmpty()&&(observedMonths.size()!=dates.size()||!consecutive(observedMonths))) return null;
+        if(candidates.isEmpty()&&(observedMonths.size()!=dates.size()||!PatternRules.consecutive(observedMonths))) return null;
         Integer payday=candidates.size()==1?candidates.getFirst():null;
         String label=verifiedEmployer(observations.getFirst());
         String employer=label!=null&&observations.stream()
@@ -111,10 +98,5 @@ public class PayrollRecommendationReader {
         String label=memo.substring("급여: ".length()).strip();
         if(label.isEmpty()||label.length()>100||!label.matches("[가-힣a-zA-Z0-9][가-힣a-zA-Z0-9 .()&-]*")) return null;
         return CompanyMatchToken.of(label).equals(o.counterpartyToken())?label:null;
-    }
-
-    private static boolean consecutive(List<YearMonth> cycles) {
-        for(int i=1;i<cycles.size();i++) if(!cycles.get(i-1).plusMonths(1).equals(cycles.get(i))) return false;
-        return true;
     }
 }

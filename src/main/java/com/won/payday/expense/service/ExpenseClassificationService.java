@@ -19,6 +19,7 @@ import com.won.payday.member.service.SetupMutationService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.transaction.domain.BankTransaction;
+import com.won.payday.transaction.classify.PatternRules;
 import com.won.payday.transaction.domain.TransactionMatch;
 import com.won.payday.transaction.repository.BankTransactionRepository;
 import com.won.payday.transaction.repository.TransactionMatchRepository;
@@ -88,21 +89,16 @@ public class ExpenseClassificationService implements TransactionClassification {
      * 가장 자주 나온 날짜를 반복일로 쓰고, 횟수가 같으면 최근 날짜를 쓴다. 판단 근거가 없으면 null.
      */
     static Integer recurringDay(BankTransaction target,List<BankTransaction> all) {
-        String key=recurrenceKey(target);
+        String key=PatternRules.recurrenceKey(target.getCounterpartyToken(),target.getMemoMasked());
         if(key==null || target.getAmount()==null) return null;
         var same=all.stream().filter(t->t.getDirection()==TransactionDirection.OUT && t.getDedupStatus()==DedupStatus.CONFIRMED
             && t.getReversalOfId()==null && t.getTransDate()!=null && Objects.equals(t.getAccountId(),target.getAccountId())
-            && Objects.equals(t.getAmount(),target.getAmount()) && key.equals(recurrenceKey(t))).toList();
+            && Objects.equals(t.getAmount(),target.getAmount()) && key.equals(PatternRules.recurrenceKey(t.getCounterpartyToken(),t.getMemoMasked()))).toList();
         if(same.stream().map(t->YearMonth.from(t.getTransDate())).distinct().count()<2) return null;
         Map<Integer,Long> counts=new HashMap<>();
         same.forEach(t->counts.merge(t.getTransDate().getDayOfMonth(),1L,Long::sum));
         return same.stream().max(Comparator.<BankTransaction>comparingLong(t->counts.get(t.getTransDate().getDayOfMonth()))
             .thenComparing(BankTransaction::getTransDate)).map(t->t.getTransDate().getDayOfMonth()).orElse(null);
-    }
-    private static String recurrenceKey(BankTransaction t) {
-        if(t.getCounterpartyToken()!=null && !t.getCounterpartyToken().isBlank()) return "token:"+t.getCounterpartyToken();
-        if(t.getMemoMasked()!=null && !t.getMemoMasked().isBlank()) return "memo:"+t.getMemoMasked().strip();
-        return null;
     }
     private static String accountRef(List<BankAccount> owned,Long id) {
         return owned.stream().filter(a->Objects.equals(a.getId(),id)).map(BankAccount::getSourceAccountKey).findFirst().orElse(null);
