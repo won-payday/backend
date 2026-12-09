@@ -100,10 +100,11 @@ if args.capture_reset_baseline:
 DO $reset_baseline$
 DECLARE customer record; captured integer := 0;
 BEGIN
-  PERFORM payday_reset.lock_graph();
   FOR customer IN SELECT u.id FROM public.users u JOIN pg_temp.demo_credentials c ON c.login=u.login_id
                   WHERE u.email=lower(c.persona)||'@example.invalid' AND u.password_hash=c.password_hash ORDER BY u.id
   LOOP
+    -- 기존 초기 Seed 검증 후, 등록하는 고객의 동일 온라인 fence만 추가 확인한다.
+    PERFORM payday_reset.lock_owner(customer.id);
     PERFORM payday_reset.capture_initial(customer.id, """ + literal(reset_date) + """::date,
         """ + literal("verified-seed-" + reset_date + "-" + reset_variant) + """);
     captured := captured + 1;
