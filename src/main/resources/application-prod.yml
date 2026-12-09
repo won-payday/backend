@@ -27,5 +27,6 @@ app:
     max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:350}
     # 이 값은 PR 병합 전 운영 검증·승인을 요구한다. 실제 승인 여부를 자동 감지하지 않는다.
     access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:true}
-    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:120}
-    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:2}
+    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:240}
+    # 80명 동시 접속 목표: 실제 가입/BCrypt는 WAS별 8건으로 제한, 학생 FE는 제한 응답 재시도(#232/FE #318).
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:8}

@@ -30,8 +30,8 @@ class SignupProdConfigurationTest {
         assertEquals(true, env.getRequiredProperty("app.signup.rolling-enabled", Boolean.class));
         assertEquals(true, env.getRequiredProperty("app.signup.access-controls-approved", Boolean.class));
         assertEquals(350, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
-        assertEquals(120, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
-        assertEquals(2, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
+        assertEquals(240, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
+        assertEquals(8, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
         assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
         assertEquals(false, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
         assertEquals("off", env.getRequiredProperty("app.ai.presentation.mode"));
