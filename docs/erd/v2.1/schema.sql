@@ -835,6 +835,12 @@ CREATE TABLE push_delivery (
     finished_at TIMESTAMPTZ
 );
 
+-- 발표 행사별 공유 AI 비용 장부. 금융 데이터와 독립된 운영 기록이며 원시 모델 응답 및 인증정보 미저장.
+CREATE TABLE presentation_ai_ledger (
+    event_id UUID PRIMARY KEY,
+    records TEXT NOT NULL
+);
+
 -- Keys and checks first: referenced UNIQUE keys must exist before composite FKs.
 ALTER TABLE users ADD UNIQUE (email);
 ALTER TABLE users ADD UNIQUE (login_id);
