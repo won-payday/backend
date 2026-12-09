@@ -48,9 +48,27 @@ public final class PayrollCalendar {
         if (month == null || !valid(registered)) return Optional.empty();
         LocalDate day = nominal(month, registered);
         while (covered(day)) {
-            if (day.getDayOfWeek() != DayOfWeek.SATURDAY && day.getDayOfWeek() != DayOfWeek.SUNDAY
-                    && !HOLIDAYS.contains(day)) return Optional.of(day);
+            if (isBusinessDay(day)) return Optional.of(day);
             day = day.minusDays(1);
+        }
+        return Optional.empty();
+    }
+
+    /** 주말·등록 공휴일이 아닌 날. 검증 범위(2026~2027) 밖은 영업일로 추정하지 않아 false다. */
+    public static boolean isBusinessDay(LocalDate date) {
+        return date != null && covered(date)
+                && date.getDayOfWeek() != DayOfWeek.SATURDAY && date.getDayOfWeek() != DayOfWeek.SUNDAY
+                && !HOLIDAYS.contains(date);
+    }
+
+    /** date 이전(step<0) 또는 이후(step>0)의 가장 가까운 영업일. 검증 범위를 벗어나면 비어 있다. */
+    public static Optional<LocalDate> adjacentBusinessDay(LocalDate date, int step) {
+        if (date == null || step == 0) return Optional.empty();
+        int dir = step > 0 ? 1 : -1;
+        LocalDate day = date.plusDays(dir);
+        while (covered(day)) {
+            if (isBusinessDay(day)) return Optional.of(day);
+            day = day.plusDays(dir);
         }
         return Optional.empty();
     }

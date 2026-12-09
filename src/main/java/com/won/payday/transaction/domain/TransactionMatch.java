@@ -8,6 +8,7 @@ import com.won.payday.account.domain.SecuritiesTransaction;
 import com.won.payday.expense.domain.PlannedCashflow;
 import com.won.payday.global.domain.FinanceEnums.TransactionMatchStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionMatchType;
+import com.won.payday.transaction.classify.MatchProposal;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import lombok.AccessLevel;
@@ -30,6 +31,27 @@ import org.hibernate.type.SqlTypes;
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TransactionMatch {
+    /** 제안을 저장용 행으로 바꾼다. match_type에 맞는 상대 원천 FK 하나만 채운다. */
+    public static TransactionMatch proposed(MatchProposal p, OffsetDateTime at) {
+        if (p.targetId() == null) throw new IllegalArgumentException("연결 대상 ID가 없습니다.");
+        var m = new TransactionMatch();
+        m.bankTransactionId = p.bankTransactionId();
+        m.matchType = p.type();
+        m.matchedAmount = p.amount();
+        m.matchStatus = p.status();
+        m.matchedAt = at;
+        switch (p.type()) {
+            case INTERNAL_TRANSFER -> m.otherBankTransactionId = p.targetId();
+            case CARD_SETTLEMENT -> m.cardBillId = p.targetId();
+            case DEBIT_CARD -> m.cardUsageId = p.targetId();
+            case LOAN_PAYMENT -> m.loanRepaymentId = p.targetId();
+            case SAVING_PAYMENT -> m.savingsDepositId = p.targetId();
+            case SECURITIES_TRANSFER -> m.securitiesTransactionId = p.targetId();
+            case SCHEDULE_PAYMENT -> m.plannedCashflowId = p.targetId();
+        }
+        return m;
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Setter(AccessLevel.NONE)

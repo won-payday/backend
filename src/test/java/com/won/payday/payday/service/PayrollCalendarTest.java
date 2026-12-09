@@ -60,4 +60,16 @@ class PayrollCalendarTest {
         assertTrue(PayrollCalendar.nextPayday(date("2027-12-24"),date("2027-12-24"),25,PayrollCalendar.RULE.name()).isEmpty());
         assertTrue(PayrollCalendar.nextPayday(date("2026-11-25"),date("2026-11-25"),25,"UNKNOWN").isEmpty());
     }
+
+    @Test
+    @DisplayName("영업일 판단과 앞뒤 영업일은 주말·공휴일을 건너뛰고 검증 범위 밖은 추정하지 않는다")
+    void businessDayHelpers() {
+        assertTrue(PayrollCalendar.isBusinessDay(date("2026-06-15")));
+        assertFalse(PayrollCalendar.isBusinessDay(date("2026-06-13")));
+        assertFalse(PayrollCalendar.isBusinessDay(date("2026-06-03")));
+        assertFalse(PayrollCalendar.isBusinessDay(date("2028-06-15")));
+        assertEquals(date("2026-06-15"), PayrollCalendar.adjacentBusinessDay(date("2026-06-13"), 1).orElseThrow());
+        assertEquals(date("2026-06-12"), PayrollCalendar.adjacentBusinessDay(date("2026-06-13"), -1).orElseThrow());
+        assertTrue(PayrollCalendar.adjacentBusinessDay(date("2027-12-31"), 1).isEmpty());
+    }
 }
