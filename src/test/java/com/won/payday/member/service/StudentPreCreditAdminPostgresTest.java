@@ -56,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.signup.enabled=true","app.signup.student-enabled=true","app.signup.rolling-enabled=false",
         "app.signup.student-origin=https://admin.example.invalid","app.signup.student-pre-credit-enabled=true",
         "app.signup.access-controls-approved=true","app.signup.max-accounts=200",
-        "app.signup.max-attempts-per-minute=100","app.signup.max-in-flight=4",
+        "app.signup.max-attempts-per-minute=100","app.signup.max-in-flight=30", // 격리 부하 검증 전용; 운영값은 변경하지 않는다.
         "app.admin.student-targets-enabled=true","app.push.enabled=false",
         "app.push.in-app-enabled=false","app.payday.demo-deposit.enabled=true",
         "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=demo-v1",
@@ -73,6 +73,7 @@ class StudentPreCreditAdminPostgresTest {
     private static final LocalDate DAY=LocalDate.parse(System.getenv().getOrDefault("PAYDAY_PRE_CREDIT_BATCH_DATE","2026-12-09"));
     private static final OffsetDateTime SOURCE=DAY.atTime(6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
     @MockitoSpyBean JdbcTemplate jdbc;
+    @MockitoSpyBean PasswordVerifier passwords;
     @Autowired JwtTokenService tokens;
     @Autowired WebApplicationContext context;
     @Autowired SignupProvisioner provisioner;
@@ -294,7 +295,17 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals("PAID",((Map<?,?>)((List<?>)singlePaid.get("results")).getFirst()).get("state"));
         assertEquals(3_450_000L,balance(extra));
         assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
+        // 학생 자동 진입의 모든 BCrypt 호출에서 실제 트랜잭션이 없음을 검증한다.
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return invocation.callRealMethod();
+        }).when(passwords).encodeForSignup(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return invocation.callRealMethod();
+        }).when(passwords).matches(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.nullable(String.class));
         verifyAutomaticStudentEntry();
+        verifyStudentEntryBurst();
         System.out.println("STUDENT_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
     }
 
@@ -350,5 +361,63 @@ class StudentPreCreditAdminPostgresTest {
         String secondId=(String)((Map<?,?>)secondData.get("user")).get("id");
         assertNotEquals(id,secondId);assertEquals(250_000L,balance(Long.parseLong(secondId.substring(5))));
         assertEquals(before+2,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+    }
+
+    private record BurstResult(int status,long nanos,String userId) {}
+
+    /** 격리 단일 WAS의 실제 MockMvc+PostgreSQL 경로. Gateway/네트워크/PWA 부하는 포함하지 않는다. */
+    private void verifyStudentEntryBurst() throws Exception {
+        final int count=30;
+        long before=scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'");
+        var cookies=new ArrayList<jakarta.servlet.http.Cookie>();
+        for(int i=0;i<count;i++)cookies.add(browserCookie(
+                mvc.perform(studentEntry("prepare")).andExpect(status().isOk()).andReturn().getResponse(),
+                "__Host-payday-student-recovery"));
+        var ready=new java.util.concurrent.CountDownLatch(count);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(count);
+        var futures=new ArrayList<java.util.concurrent.Future<BurstResult>>();
+        var results=new ArrayList<BurstResult>();
+        try {
+            for(var cookie:cookies)futures.add(pool.submit(()->{
+                ready.countDown();
+                if(!start.await(30,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("burst start timeout");
+                long begin=System.nanoTime();
+                var response=mvc.perform(studentEntry("enter").cookie(cookie)).andReturn().getResponse();
+                long elapsed=System.nanoTime()-begin;
+                String userId=null;
+                if(response.getStatus()==200){
+                    var data=(Map<?,?>)JSON.readValue(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+                    userId=(String)((Map<?,?>)data.get("user")).get("id");
+                }
+                return new BurstResult(response.getStatus(),elapsed,userId);
+            }));
+            assertTrue(ready.await(30,java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            for(var future:futures)results.add(future.get(90,java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(30,java.util.concurrent.TimeUnit.SECONDS));
+        }
+        long ok=results.stream().filter(r->r.status()==200).count();
+        long throttled=results.stream().filter(r->r.status()==429).count();
+        long unavailable=results.stream().filter(r->r.status()==503).count();
+        var sorted=results.stream().mapToLong(BurstResult::nanos).sorted().toArray();
+        var successes=results.stream().filter(r->r.status()==200).mapToLong(BurstResult::nanos).sorted().toArray();
+        long p95ms=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(sorted[(int)Math.ceil(count*0.95)-1]);
+        long successP95ms=ok==0?-1:java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(successes[(int)Math.ceil(ok*0.95)-1]);
+        System.out.printf(java.util.Locale.ROOT,
+                "STUDENT_ENTRY_BURST date=%s requests=%d maxInFlight=30 http200=%d http429=%d http503=%d other=%d p95ms=%d successP95ms=%d rate503=%.2f%%%n",
+                DAY,count,ok,throttled,unavailable,count-ok-throttled-unavailable,p95ms,successP95ms,unavailable*100.0/count);
+        // 성능 목표는 실제 승인 환경에서 결정. CI에서는 예상 외 오류/중복/원천 불일치를 차단한다.
+        assertEquals(count,ok+throttled+unavailable);
+        assertTrue(ok>0,"no successful student entry");
+        var owners=new java.util.HashSet<String>();
+        for(var result:results)if(result.status()==200){
+            assertNotNull(result.userId());assertTrue(owners.add(result.userId()));
+            assertEquals(250_000L,balance(Long.parseLong(result.userId().substring(5))));
+        }
+        assertEquals(before+ok,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
     }
 }

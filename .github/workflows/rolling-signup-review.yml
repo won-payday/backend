@@ -316,6 +316,10 @@ jobs:
           marker = 'STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=' + day
           assert marker in (root.findtext('system-out') or '').splitlines(), day
           print(marker)
+          burst = [line for line in (root.findtext('system-out') or '').splitlines()
+                   if line.startswith('STUDENT_ENTRY_BURST date=' + day + ' ')]
+          assert len(burst) == 1, day
+          print(burst[0])
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

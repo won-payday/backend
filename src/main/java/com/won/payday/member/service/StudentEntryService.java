@@ -106,41 +106,67 @@ public class StudentEntryService {
         }
     }
 
+    private Account findAccount(String loginId) {
+        var rows = jdbc.query("""
+                SELECT u.id,u.name,u.password_hash,EXISTS(
+                    SELECT 1 FROM public.bank_account b WHERE b.user_id=u.id
+                    AND b.source_account_key=concat('SG',u.id,'-P01-B001')
+                ) FROM public.users u WHERE u.login_id=?
+                """, (rs,n) -> new Account(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBoolean(4)),
+                loginId);
+        if (rows.size() > 1) throw unavailable();
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    private record Entry(Account account, boolean created) {}
+
+    /** BCrypt는 전역 가입 락 및 DB 트랜잭션 밖에서만 실행한다. */
+    private Account recover(Credential access, Account found) {
+        if (!found.ownedP01() || !passwords.matches(access.password(), found.hash()))
+            throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
+        // 검증 중 해시 회전/계정 교체/소유 원천 삭제가 발생했다면 이전 스냅샷으로 발급하지 않는다.
+        Account current = findAccount(access.loginId());
+        if (current == null || current.id() != found.id() || !current.ownedP01()
+                || !java.util.Objects.equals(current.hash(), found.hash()))
+            throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
+        return current;
+    }
+
     public LoginData enter(String raw) {
         tokens.requireConfigured();
         catalog.requireStudentPrepared();
         Credential access = credential(raw);
         if (access == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
         try (var permit = admission.acquire()) {
-            Account account = transaction.execute(status -> {
-                jdbc.execute("SET LOCAL lock_timeout = '5s'");
-                jdbc.execute("SET LOCAL statement_timeout = '30s'");
-                // 모든 신규 가입과 같은 DB 잠금: 다중 WAS에서도 동일 복구 자격과 정원을 직렬화한다.
-                jdbc.execute("SELECT pg_advisory_xact_lock(149, 1)");
-                if (!clock.instant().isBefore(access.expires())) throw unavailable();
-                var existing = jdbc.query("""
-                        SELECT u.id,u.name,u.password_hash,EXISTS(
-                            SELECT 1 FROM public.bank_account b WHERE b.user_id=u.id
-                            AND b.source_account_key=concat('SG',u.id,'-P01-B001')
-                        ) FROM public.users u WHERE u.login_id=?
-                        """, (rs,n) -> new Account(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBoolean(4)),
-                        access.loginId());
-                if (!existing.isEmpty()) {
-                    Account found = existing.getFirst();
-                    // ID 충돌·수동 가입·초기화로 자격이 달라지면 다른 고객을 복구하지 않는다.
-                    if (!found.ownedP01() || !passwords.matches(access.password(), found.hash()))
-                        throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
-                    return found;
-                }
+            Account existing = findAccount(access.loginId());
+            Account account;
+            if (existing != null) {
+                // 이미 생성된 계정은 신규 가입 전역 락이나 프로비저닝 없이 복구한다.
+                account = recover(access, existing);
+            } else {
                 var selection = catalog.requireStudentSelection(provisioner.databaseNow());
                 String hash = passwords.encodeForSignup(access.password());
-                var input = new SignupInput(access.loginId(), access.password(), "학생" + access.loginId().substring(3));
-                var created = provisioner.createSelected(input, hash, selection, "P01", catalog.maxAccounts());
                 if (!clock.instant().isBefore(access.expires())) throw unavailable();
-                return new Account(created.owner(), created.name(), hash, true);
-            });
-            if (account == null || !clock.instant().isBefore(access.expires())) throw unavailable();
-            // 학생은 일반 고객 JWT만 발급한다. 심사위원/초대 세션 또는 실모델 자격을 만들지 않는다.
+                Entry result = transaction.execute(status -> {
+                    jdbc.execute("SET LOCAL lock_timeout = '5s'");
+                    jdbc.execute("SET LOCAL statement_timeout = '30s'");
+                    // 다중 WAS의 정원·중복·금융 원천 원자성 유지. BCrypt는 여기서 실행하지 않는다.
+                    jdbc.execute("SELECT pg_advisory_xact_lock(149, 1)");
+                    if (!clock.instant().isBefore(access.expires())) throw unavailable();
+                    // 락 대기 중 동일 자격의 요청이 먼저 커밋했을 수 있다.
+                    Account raced = findAccount(access.loginId());
+                    if (raced != null) return new Entry(raced, false);
+                    var input = new SignupInput(access.loginId(), access.password(), "학생" + access.loginId().substring(3));
+                    var created = provisioner.createSelected(input, hash, selection, "P01", catalog.maxAccounts());
+                    if (!clock.instant().isBefore(access.expires())) throw unavailable();
+                    return new Entry(new Account(created.owner(), created.name(), hash, true), true);
+                });
+                if (result == null) throw unavailable();
+                // 동일 자격 경쟁/ID 충돌도 락 해제 후 BCrypt를 수행한다.
+                account = result.created() ? result.account() : recover(access, result.account());
+            }
+            if (!clock.instant().isBefore(access.expires())) throw unavailable();
+            // 기존 계정 해시에 묶인 일반 고객 JWT만 발급한다. 보호 요청에서 현재 해시를 다시 검사한다.
             return new LoginData(tokens.issue(account.id(), account.hash()), "Bearer", JwtTokenService.EXPIRES_IN_SECONDS,
                     new LoginData.User("user_" + account.id(), account.name()));
         } catch (DataAccessException unavailable) { throw unavailable(); }
