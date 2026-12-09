@@ -25,9 +25,11 @@ class JudgeAccessServiceTest {
             .withProperty("app.judge.max-accounts", "10");
 
     private JudgeAccessService at(Instant time) {
-        return new JudgeAccessService(env, mock(JdbcTemplate.class), mock(SignupCatalog.class),
+        var service=spy(new JudgeAccessService(env, mock(JdbcTemplate.class), mock(SignupCatalog.class),
                 mock(SignupProvisioner.class), mock(SignupAdmission.class), mock(PasswordVerifier.class),
-                mock(JwtTokenService.class), Clock.fixed(time, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
+                mock(JwtTokenService.class), Clock.fixed(time, ZoneOffset.UTC), mock(PlatformTransactionManager.class)));
+        doReturn(JudgePreCreditCatalog.unconfigured()).when(service).payrollCatalog();
+        return service;
     }
 
     @Test
@@ -86,5 +88,20 @@ class JudgeAccessServiceTest {
         env.setProperty("app.judge.enabled", "false");
         assertThrows(com.won.payday.global.exception.BusinessException.class, () -> at(NOW).prepare(null));
         assertNull(at(NOW).adminWindow());
+    }
+    @Test
+    void packagedJudgeReleaseIfPresentMustBeValidAndComplete() throws Exception {
+        var manifest=new org.springframework.core.io.ClassPathResource("mock/signup/judge-precredit/manifest.json");
+        var pack=JudgePreCreditCatalog.load();
+        if(!manifest.exists()){
+            assertFalse(pack.configured(),"partial release files must not be packaged without manifest");
+            return;
+        }
+        try(var in=manifest.getInputStream()){
+            var doc=tools.jackson.databind.json.JsonMapper.builder().build().readTree(in);
+            var date=java.time.LocalDate.parse(doc.path("date").asText());
+            assertTrue(pack.configured());
+            assertEquals(java.util.List.of("P01","P02","P03","P04"),pack.personas(date));
+        }
     }
 }

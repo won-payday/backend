@@ -69,7 +69,7 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
   const feeFor=(principal,start,end,today)=>round(BigInt(principal)*73n*BigInt(day(end)-day(today)),10000n*BigInt(day(end)-day(start)));
   assert(feeFor(1000000,"2025-12-01","2028-12-01",original)===4909,"historic fee derivation must reproduce independent L02");
   const fee=feeFor(1000000,originDate,feeEnd,target), waitingInterest=round(1000000n*45n*BigInt(reset-now),1000n*365n);
-  assert(!preCreditMasters||(["P01","P02"].includes(preCredit?.persona)&&rollingNominal===null),"operator pre-credit master mode");
+  assert(!preCreditMasters||(["P01","P02","P03","P04"].includes(preCredit?.persona)&&rollingNominal===null),"operator pre-credit master mode");
   const out=clone(base);
   const tables=out.tables;
   // Translate only typed synthetic source dates. Never move actual public evidence/disclosure dates.

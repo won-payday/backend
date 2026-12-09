@@ -96,33 +96,92 @@ public class AdminPayrollService {
     private Map<Long,AdminAccess.Approved> approved(LocalDate date,List<Long> selected,boolean enforceAllCap) {
         var fixed=access.approved();
         var combined=new java.util.LinkedHashMap<Long,AdminAccess.Approved>();
-        fixed.forEach((owner,target)->{if(selected==null||selected.contains(owner))combined.put(owner,target);});
-        if(!studentTargets||selected!=null&&selected.isEmpty())return Map.copyOf(combined);
-        String selectedClause=selected==null?"":" AND u.id IN ("+
-                String.join(",",java.util.Collections.nCopies(selected.size(),"?"))+")";
-        var from=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.startsAt()),KST);
-        var until=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.expiresAt()),KST);
-        String suffix="%-PRECREDIT-V1-"+date.toString().replace("-","");
-        var args=new ArrayList<Object>();
-        args.add(from);args.add(until);args.add(suffix);
-        if(selected!=null)args.addAll(selected);
-        var students=jdbc.query("""
-                SELECT u.id,u.login_id FROM users u
-                WHERE u.login_id ~ '^STU[A-Z0-9]{1,7}$'
-                  AND u.created_at>=? AND u.created_at<?
-                  AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
-                  AND EXISTS(SELECT 1 FROM bank_account b WHERE b.user_id=u.id AND b.institution_code='0010001'
-                    AND b.source_account_key=concat('SG',u.id,'-P01-B001'))
-                  AND EXISTS(SELECT 1 FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
-                    WHERE l.user_id=u.id AND t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT')
-                """+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
-                (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),args.toArray());
-        for(var student:students) {
-            var existing=combined.putIfAbsent(student.owner(),student);
-            if(existing!=null&&!existing.equals(student))throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        // 승인 pack 도입 전에는 기존 고정 매핑/기존 비-SG 원천만 보존한다.
+        // pack이 존재하는 순간(미승인/손상 포함) J9는 동적 승인만 허용한다.
+        fixed.forEach((owner,target)->{if(!usesJudgePack(target.loginId())
+                &&(selected==null||selected.contains(owner)))combined.put(owner,target);});
+        if(selected!=null&&selected.isEmpty())return Map.copyOf(combined);
+        if(studentTargets){
+            String selectedClause=selected==null?"":" AND u.id IN ("+
+                    String.join(",",java.util.Collections.nCopies(selected.size(),"?"))+")";
+            var from=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.startsAt()),KST);
+            var until=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.expiresAt()),KST);
+            String suffix="%-PRECREDIT-V1-"+date.toString().replace("-","");
+            var args=new ArrayList<Object>();
+            args.add(from);args.add(until);args.add(suffix);
+            if(selected!=null)args.addAll(selected);
+            var students=jdbc.query("""
+                    SELECT u.id,u.login_id FROM users u
+                    WHERE u.login_id ~ '^STU[A-Z0-9]{1,7}$'
+                      AND u.created_at>=? AND u.created_at<?
+                      AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
+                      AND EXISTS(SELECT 1 FROM bank_account b WHERE b.user_id=u.id AND b.institution_code='0010001'
+                        AND b.source_account_key=concat('SG',u.id,'-P01-B001'))
+                      AND EXISTS(SELECT 1 FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
+                        WHERE l.user_id=u.id AND t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT')
+                    """+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
+                    (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),args.toArray());
+            for(var student:students) {
+                var existing=combined.putIfAbsent(student.owner(),student);
+                if(existing!=null&&!existing.equals(student))throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+            }
         }
+        addJudgeTargets(date,selected,enforceAllCap,combined);
         if(enforceAllCap&&combined.size()>50)throw new BusinessException(ErrorCode.ADMIN_BATCH_LIMIT);
         return Map.copyOf(combined);
+    }
+
+    private void addJudgeTargets(LocalDate date,List<Long> selected,boolean enforceAllCap,
+                                 Map<Long,AdminAccess.Approved> combined) {
+        if(judges==null)return;
+        var window=judges.adminWindow();
+        var personas=judges.approvedPayrollPersonas(date);
+        if(window==null||personas.isEmpty())return;
+        var from=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.startsAt()),KST);
+        var until=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.expiresAt()),KST);
+        if(window.startsAt().isAfter(from))from=window.startsAt();
+        if(window.endsAt().isBefore(until))until=window.endsAt();
+        var dayStart=date.atStartOfDay(KST).toOffsetDateTime();
+        var dayEnd=date.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
+        if(dayStart.isAfter(from))from=dayStart;
+        if(dayEnd.isBefore(until))until=dayEnd;
+        if(!until.isAfter(from))return;
+        String slots=String.join(",",java.util.Collections.nCopies(personas.size(),"?"));
+        String selectedClause=selected==null?"":" AND u.id IN ("+
+                String.join(",",java.util.Collections.nCopies(selected.size(),"?"))+")";
+        var args=new ArrayList<Object>();
+        args.addAll(personas);args.add(from);args.add(until);
+        args.add("%-PRECREDIT-V1-"+date.toString().replace("-",""));
+        if(selected!=null)args.addAll(selected);
+        var rows=jdbc.query("""
+                SELECT u.id,u.login_id,substring(b.source_account_key from '(P0[1-5])-B001$') AS persona
+                FROM users u JOIN bank_account b ON b.user_id=u.id AND b.institution_code='0010001'
+                WHERE substring(b.source_account_key from '(P0[1-5])-B001$') IN (%s)
+                  AND b.source_account_key=concat('SG',u.id,'-',substring(b.source_account_key from '(P0[1-5])-B001$'),'-B001')
+                  AND NOT EXISTS(SELECT 1 FROM bank_account other WHERE other.user_id=u.id
+                    AND other.institution_code='0010001'
+                    AND other.source_account_key ~ ('^SG'||u.id||'-P0[1-5]-B001$')
+                    AND other.source_account_key<>b.source_account_key)
+                  AND u.login_id ~ '^J9[A-F0-9]{8}$' AND u.name ~ '^심사위원[0-9]{2}$'
+                  AND u.created_at>=? AND u.created_at<?
+                  AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
+                  AND EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
+                    AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                    AND f.scope_key=concat(substring(b.source_account_key from '(P0[1-5])-B001$'),':MOCK_AGGREGATED'))
+                  AND NOT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
+                    AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                    AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$'
+                    AND f.scope_key<>concat(substring(b.source_account_key from '(P0[1-5])-B001$'),':MOCK_AGGREGATED'))
+                  AND EXISTS(SELECT 1 FROM product_terms t
+                    WHERE t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT'
+                      AND (EXISTS(SELECT 1 FROM loan l WHERE l.user_id=u.id AND l.applied_terms_id=t.id)
+                        OR EXISTS(SELECT 1 FROM savings_contract s WHERE s.user_id=u.id AND s.applied_terms_id=t.id)))
+                """.formatted(slots)+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
+                (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"JUDGE",rs.getString("persona")),args.toArray());
+        for(var row:rows){
+            var existing=combined.putIfAbsent(row.owner(),row);
+            if(existing!=null&&!existing.equals(row))throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        }
     }
 
     public UserPage users(String cursor, int size) {
@@ -287,8 +346,25 @@ public class AdminPayrollService {
                 plan.date(),plan.depositRef()));
     }
 
+    private boolean usesJudgePack(String loginId) {
+        return JudgeAccessService.reserved(loginId)&&judges!=null&&judges.payrollPackConfigured();
+    }
+
+    private java.time.Instant judgeDeadline(long ticketExpiry) {
+        var window=judges.adminWindow();
+        if(window==null)throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        var deadline=java.time.Instant.ofEpochSecond(Math.min(access.expiresAt(),ticketExpiry));
+        return window.endsAt().toInstant().isBefore(deadline)?window.endsAt().toInstant():deadline;
+    }
+
+    private boolean legacyJudge(String loginId) {
+        return JudgeAccessService.reserved(loginId)&&!usesJudgePack(loginId);
+    }
+
     private PendingPayrollSource.Pending source(AdminAccess.Approved a,LocalDate date) {
-        var found=pending.forAdminOwner(date,a.owner(),a.loginId()).stream().filter(p->p.persona().equals(a.persona())
+        var sources=legacyJudge(a.loginId())?pending.forLegacyJudge(date,a.owner(),a.loginId())
+                :pending.forAdminOwner(date,a.owner(),a.loginId());
+        var found=sources.stream().filter(p->p.persona().equals(a.persona())
                 && Boolean.TRUE.equals(jdbc.queryForObject("""
                         SELECT EXISTS(SELECT 1 FROM bank_account b JOIN users u ON u.id=b.user_id
                         WHERE b.user_id=? AND u.login_id=? AND b.institution_code='0010001' AND b.source_account_key=?
@@ -326,7 +402,11 @@ public class AdminPayrollService {
         try {
             var plan=source(a,date);
             if(plan==null)return excluded(owner,a,"NO_APPROVED_SOURCE","NO_APPROVED_SOURCE",null);
-            var result=deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
+            var result=legacyJudge(a.loginId())
+                    ?deposits.adminPreviewLegacyJudge(date,plan.depositRef(),owner,a.loginId())
+                    :usesJudgePack(a.loginId())
+                        ?deposits.adminPreviewJudge(date,plan.depositRef(),owner,a.loginId(),judgeDeadline(access.expiresAt()))
+                        :deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
             if(!"READY".equals(result.state()))
                 return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
             return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
@@ -379,7 +459,11 @@ public class AdminPayrollService {
             if(plan==null||!plan.depositRef().equals(target.ref())||plan.amountKrw()!=target.amountKrw())
                 return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
             // 각 호출은 Spring 프록시의 독립 트랜잭션. 같은 급여 참조 재시도는 원장/이벤트 키로 멱등 처리.
-            result=deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
+            result=legacyJudge(target.loginId())
+                    ?deposits.adminDepositLegacyJudge(date,target.ref(),target.owner(),target.loginId())
+                    :usesJudgePack(target.loginId())
+                        ?deposits.adminDepositJudge(date,target.ref(),target.owner(),target.loginId(),judgeDeadline(ticket.expiresAt()))
+                        :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
         } catch(BusinessException rejected) {
             return new Payment(id,"BLOCKED",rejected.getErrorCode().getCode(),null,null,null,"NOT_APPLICABLE");
         } catch(RuntimeException uncertain) {
