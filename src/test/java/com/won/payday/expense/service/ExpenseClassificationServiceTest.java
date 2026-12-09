@@ -3,10 +3,26 @@ package com.won.payday.expense.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.won.payday.account.domain.CardUsage;
+import com.won.payday.account.repository.BankAccountRepository;
+import com.won.payday.account.repository.CardUsageRepository;
+import com.won.payday.expense.dto.ExpenseDtos.Category;
+import com.won.payday.member.service.SetupMutationService;
+import com.won.payday.mydata.service.MockMydataService;
+import com.won.payday.mydata.service.VerifiedTransactionReader;
+import com.won.payday.transaction.repository.BankTransactionRepository;
+import com.won.payday.transaction.repository.TransactionMatchRepository;
+import com.won.payday.transaction.service.TransactionClassificationPolicy;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
+import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
+import java.time.OffsetDateTime;
+import java.util.Map;
 import com.won.payday.global.domain.FinanceEnums.ClassificationSource;
 import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
@@ -74,14 +90,78 @@ class ExpenseClassificationServiceTest {
         assertNull(ExpenseClassificationService.recurringDay(nov, List.of(oct, nov)));
     }
 
+    private static final long OWNER = 7L;
+    private static final OffsetDateTime AS_OF = OffsetDateTime.parse("2026-12-01T00:00:00+09:00");
+
+    /** 실제 엔티티(보호된 생성자)를 만들어 setter가 실제로 상태를 바꾸는지 검증할 수 있게 한다. */
+    private static BankTransaction realBank(ClassificationStatus status, TransactionCategory category, Boolean consumption) throws Exception {
+        var ctor = BankTransaction.class.getDeclaredConstructor();
+        ctor.setAccessible(true);
+        BankTransaction t = ctor.newInstance();
+        var id = BankTransaction.class.getDeclaredField("id");
+        id.setAccessible(true);
+        id.set(t, 5L);
+        t.setAccountId(1L);
+        t.setSourceRowKey("row-1");
+        t.setTransDate(LocalDate.parse("2026-11-20"));
+        t.setAmount(30_000L);
+        t.setDirection(TransactionDirection.OUT);
+        t.setDedupStatus(DedupStatus.CONFIRMED);
+        t.setCategory(category);
+        t.setClassificationStatus(status);
+        t.setConsumptionIncluded(consumption);
+        return t;
+    }
+
+    private record Fixture(ExpenseClassificationService service, BankTransactionRepository bank, SetupMutationService mutation, String ref) {}
+
+    private static Fixture fixture(BankTransaction t, ClassificationStatus decisionStatus) {
+        var verified = mock(VerifiedTransactionReader.class);
+        var mydata = mock(MockMydataService.class);
+        var bank = mock(BankTransactionRepository.class);
+        var card = mock(CardUsageRepository.class);
+        var matches = mock(TransactionMatchRepository.class);
+        var mutation = mock(SetupMutationService.class);
+        var ref = new Ref(Source.BANK, 5L);
+        var decision = new TransactionClassificationPolicy.Decision(ref, 1L, t.getTransDate(), t.getCategory(), decisionStatus,
+            t.getConsumptionIncluded(), null, null, null, false, false);
+        when(verified.read(OWNER)).thenReturn(new VerifiedTransactionReader.Batch(OWNER, "sync-1", AS_OF, List.of(decision)));
+        when(mydata.requireVerifiedSync(OWNER)).thenReturn(new MockMydataService.VerifiedSync(OWNER, "sync-1", AS_OF, Map.of()));
+        when(matches.findAllOwnedByUserId(OWNER)).thenReturn(List.of());
+        when(bank.findAllOwnedByUserId(OWNER)).thenReturn(List.of(t));
+        when(card.findAllOwnedByUserId(OWNER)).thenReturn(List.of());
+        var service = new ExpenseClassificationService(verified, mydata, bank, mock(BankAccountRepository.class), card, matches,
+            new TransactionClassificationPolicy(), mutation);
+        return new Fixture(service, bank, mutation, SetupReferences.ref(OWNER, "bank-txn", 5L));
+    }
+
     @Test
-    @DisplayName("고객 답변으로 은행 거래 분류가 바뀌면 분류 출처를 CUSTOMER로 기록한다")
-    void classifySetsCustomerSource() {
-        BankTransaction t = mock(BankTransaction.class);
-        ExpenseClassificationService.applyCustomerAnswer(t, TransactionCategory.FIXED_LIVING, ClassificationStatus.CONFIRMED, true);
-        verify(t).setCategory(TransactionCategory.FIXED_LIVING);
-        verify(t).setClassificationStatus(ClassificationStatus.CONFIRMED);
-        verify(t).setClassificationSource(ClassificationSource.CUSTOMER);
+    @DisplayName("고객 답변으로 은행 거래 분류가 바뀌면 classify가 저장한 행의 분류 출처를 CUSTOMER로 기록한다")
+    void classifySetsCustomerSource() throws Exception {
+        BankTransaction t = realBank(ClassificationStatus.NEEDS_CONFIRMATION, TransactionCategory.NEEDS_CONFIRMATION, null);
+        assertEquals(ClassificationSource.SOURCE, t.getClassificationSource());
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+
+        f.service().classify(OWNER, f.ref(), Category.VARIABLE_INCLUDED);
+
+        assertEquals(TransactionCategory.VARIABLE_INCLUDED, t.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+        assertEquals(ClassificationSource.CUSTOMER, t.getClassificationSource());
+        verify(f.bank()).saveAndFlush(t);
+        verify(f.mutation()).invalidateAnalysis(OWNER);
+    }
+
+    @Test
+    @DisplayName("이미 같은 값으로 확정된 거래에 같은 답을 하면 저장하지 않고 분류 출처도 바꾸지 않는다")
+    void classifyKeepsSourceWhenAnswerUnchanged() throws Exception {
+        BankTransaction t = realBank(ClassificationStatus.CONFIRMED, TransactionCategory.VARIABLE_INCLUDED, true);
+        var f = fixture(t, ClassificationStatus.CONFIRMED);
+
+        f.service().classify(OWNER, f.ref(), Category.VARIABLE_INCLUDED);
+
+        assertEquals(ClassificationSource.SOURCE, t.getClassificationSource());
+        verify(f.bank(), never()).saveAndFlush(any());
+        verify(f.mutation(), never()).invalidateAnalysis(anyLong());
     }
 
     @Test
