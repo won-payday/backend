@@ -258,19 +258,63 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals(1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",a));
         assertEquals(0L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",b));
         assertEquals(originals,jdbc.queryForList("SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
-        // 동일 격리 검토본의 실제 P01 복제 경로로 승인 후보 51명을 만든다.
-        // 해시 생성 비용만 재사용하며 금융 원천, 소유자 ID, 계좌와 급여 참조는 별개다.
+        // 기존 2명 + 실제 P01 복제 98명: ALL/SELECTED 100명 경계와 101명 거절.
         var selection=catalog.requireStudentSelection(SOURCE.plusHours(1).plusMinutes(1));
         String hash=jdbc.queryForObject("SELECT password_hash FROM users WHERE id=?",String.class,a);
-        long extra=0;
-        for(int i=0;i<49;i++){
+        var batchOwners=new ArrayList<Long>();
+        batchOwners.add(a);batchOwners.add(b);
+        for(int i=0;i<98;i++){
             String login="STU"+DAY.toString().substring(8)+"L%03d".formatted(i);
             var created=provisioner.createSelected(new com.won.payday.member.dto.SignupInput(login,
                     "synthetic-test-only","격리 상한 검증"),hash,selection,"P01",1000);
             assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1),created.owner()));
-            extra=created.owner();
+            batchOwners.add(created.owner());
         }
-        assertEquals(51L,scalar("""
+        var ids100=batchOwners.stream().map(owner->"user_"+owner).toList();
+        var selected100=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",ids100),ADMIN,200,true);
+        assertEquals(100,((List<?>)selected100.get("candidates")).size());
+        // 발표 당일 격리 회귀에서 80명 실제 설정 및 전체 지급을 검증한다.
+        var readyOwners=DAY.equals(LocalDate.of(2026,12,10))?batchOwners.subList(2,82):List.<Long>of();
+        for(long owner:readyOwners){
+            setup(owner,false);
+            org.mockito.Mockito.clearInvocations(jdbc);
+        }
+        time(SOURCE.plusHours(1).plusMinutes(2));
+        long previewStart=System.nanoTime();
+        var all100=postData("/internal/admin/payroll/preview","unused",Map.of("scope","ALL","userIds",List.of()),ADMIN,200,true);
+        long previewMs=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-previewStart);
+        assertEquals(100,((List<?>)all100.get("candidates")).size());
+        assertEquals(readyOwners.size(),((Number)all100.get("eligibleCount")).intValue());
+        if(!readyOwners.isEmpty()){
+            String bulkTicket=(String)all100.get("ticket");assertNotNull(bulkTicket);
+            long confirmStart=System.nanoTime();
+            var bulk=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",bulkTicket),ADMIN,200,true);
+            long confirmMs=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-confirmStart);
+            var payments=(List<?>)bulk.get("results");
+            assertEquals(80,payments.size());
+            for(var payment:payments)assertEquals("PAID",((Map<?,?>)payment).get("state"));
+            for(long owner:readyOwners){
+                assertEquals(3_450_000L,balance(owner));
+                assertEquals(1L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account ba ON ba.id=t.account_id WHERE ba.user_id=? AND t.source_row_key=?",owner,ref(owner)));
+            }
+            var again=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",bulkTicket),ADMIN,200,true);
+            assertEquals(80,((List<?>)again.get("results")).size());
+            for(var payment:(List<?>)again.get("results"))assertEquals("ALREADY_PAID",((Map<?,?>)payment).get("state"));
+            System.out.printf("ADMIN_PAYROLL_BATCH_VERIFIED date=%s clients=80 previewMs=%d confirmMs=%d%n",DAY,previewMs,confirmMs);
+        }
+        String extraLogin="STU"+DAY.toString().substring(8)+"L098";
+        var created=provisioner.createSelected(new com.won.payday.member.dto.SignupInput(extraLogin,
+                "synthetic-test-only","격리 상한 검증"),hash,selection,"P01",1000);
+        long extra=created.owner();
+        assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1),extra));
+        var ids101=new ArrayList<>(ids100);ids101.add("user_"+extra);
+        mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin",ORIGIN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("scope","SELECTED","userIds",ids101))))
+                .andExpect(status().isBadRequest());
+        assertEquals(101L,scalar("""
                 SELECT count(*) FROM users WHERE (login_id LIKE ? OR login_id LIKE ?) AND created_at>=? AND created_at<?
                 ""","STU"+DAY.toString().substring(8)+"L%","STUPC"+DAY.toString().substring(8)+"%",SOURCE.minusMinutes(1),SOURCE.plusHours(12)));
         var over=mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
@@ -296,13 +340,13 @@ class StudentPreCreditAdminPostgresTest {
                   AND payload_json->>'event' IS NULL
                 """,(rs,n)->rs.getObject(1,OffsetDateTime.class),extra);
         assertNotNull(firstCompleted);
-        assertTrue(firstCompleted.isEqual(SOURCE.plusHours(1).plusMinutes(1)));
+        assertTrue(firstCompleted.isEqual(SOURCE.plusHours(1).plusMinutes(2)));
         var sameInstant=postData("/internal/admin/payroll/preview","unused",
                 Map.of("scope","SELECTED","userIds",List.of("user_"+extra)),ADMIN,200,true);
         assertEquals(0,((Number)sameInstant.get("eligibleCount")).intValue());
         assertNull(sameInstant.get("ticket"));
         assertEquals(250_000L,balance(extra));
-        time(SOURCE.plusHours(1).plusMinutes(2));
+        time(SOURCE.plusHours(1).plusMinutes(3));
         var single=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+extra)),ADMIN,200,true);
         var candidates=(List<?>)single.get("candidates");
         assertEquals(1,candidates.size());
@@ -340,7 +384,7 @@ class StudentPreCreditAdminPostgresTest {
                 persona->new org.springframework.core.io.FileSystemResource(p01.resolve("catalog.json"))));
         doReturn(pack).when(judges).payrollCatalog();
 
-        time(SOURCE.plusHours(1).plusMinutes(3));
+        time(SOURCE.plusHours(1).plusMinutes(4));
         assertNotNull(judges.adminWindow());
         assertEquals(4,judges.adminWindow().maxAccounts());
         var owners=new ArrayList<Long>();
@@ -361,7 +405,7 @@ class StudentPreCreditAdminPostgresTest {
             assertFalse(owners.contains(owner));
             owners.add(owner);
             // DB INSERT 시각만 격리 시계에 맞춘다. 금융 원천은 건드리지 않는다.
-            assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1).plusMinutes(3),owner));
+            assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1).plusMinutes(4),owner));
             assertEquals(login.user().id(),judges.enter(credential.cookie()).user().id());
             if(i==0){
                 // 격리 DB에서만 첫 슬롯의 증빙을 일시 불일치시켜 이후 가입 차단과 기존 복구 보존을 검증한다.
@@ -399,7 +443,7 @@ class StudentPreCreditAdminPostgresTest {
         }
         assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
                 ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
-        time(SOURCE.plusHours(1).plusMinutes(4));
+        time(SOURCE.plusHours(1).plusMinutes(5));
         var ids=owners.stream().map(owner->"user_"+owner).toList();
         var judgesPreview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",ids),ADMIN,200,true);
         assertEquals(4,((Number)judgesPreview.get("eligibleCount")).intValue(),()->String.valueOf(judgesPreview.get("candidates")));
@@ -415,7 +459,7 @@ class StudentPreCreditAdminPostgresTest {
         long firstJudge=owners.getFirst();
         String firstLogin=jdbc.queryForObject("SELECT login_id FROM users WHERE id=?",String.class,firstJudge);
         String firstRef="SG"+firstJudge+"-demo-payroll-P01-"+DAY;
-        var expired=SOURCE.plusHours(1).plusMinutes(4).toInstant(); // 잠금 뒤 DB 시각과 동일한 종료 경계
+        var expired=SOURCE.plusHours(1).plusMinutes(5).toInstant(); // 잠금 뒤 DB 시각과 동일한 종료 경계
         assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,assertThrows(BusinessException.class,
                 ()->deposits.adminDepositJudge(DAY,firstRef,firstJudge,firstLogin,expired)).getErrorCode());
         assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,assertThrows(BusinessException.class,

@@ -1,6 +1,7 @@
 package com.won.payday.admin.service;
 
 import com.won.payday.admin.dto.AdminDtos.*;
+import static com.won.payday.admin.dto.AdminDtos.MAX_PAYROLL_TARGETS;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.JudgeAccessService;
@@ -91,7 +92,7 @@ public class AdminPayrollService {
 
     /**
      * selected가 null이면 전체 승인 후보, 그 외에는 요청된 소유자만 조회한다.
-     * 조회 총수와 SELECTED/확인권의 최대 50명, ALL 후보 상한을 분리한다.
+     * 조회 총수와 SELECTED/확인권의 최대 100명, ALL 후보 상한을 분리한다.
      */
     private Map<Long,AdminAccess.Approved> approved(LocalDate date,List<Long> selected,boolean enforceAllCap) {
         var fixed=access.approved();
@@ -119,7 +120,7 @@ public class AdminPayrollService {
                         AND b.source_account_key=concat('SG',u.id,'-P01-B001'))
                       AND EXISTS(SELECT 1 FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
                         WHERE l.user_id=u.id AND t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT')
-                    """+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
+                    """+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT "+(MAX_PAYROLL_TARGETS+1):""),
                     (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),args.toArray());
             for(var student:students) {
                 var existing=combined.putIfAbsent(student.owner(),student);
@@ -127,7 +128,7 @@ public class AdminPayrollService {
             }
         }
         addJudgeTargets(date,selected,enforceAllCap,combined);
-        if(enforceAllCap&&combined.size()>50)throw new BusinessException(ErrorCode.ADMIN_BATCH_LIMIT);
+        if(enforceAllCap&&combined.size()>MAX_PAYROLL_TARGETS)throw new BusinessException(ErrorCode.ADMIN_BATCH_LIMIT);
         return Map.copyOf(combined);
     }
 
@@ -176,7 +177,7 @@ public class AdminPayrollService {
                     WHERE t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT'
                       AND (EXISTS(SELECT 1 FROM loan l WHERE l.user_id=u.id AND l.applied_terms_id=t.id)
                         OR EXISTS(SELECT 1 FROM savings_contract s WHERE s.user_id=u.id AND s.applied_terms_id=t.id)))
-                """.formatted(slots)+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
+                """.formatted(slots)+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT "+(MAX_PAYROLL_TARGETS+1):""),
                 (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"JUDGE",rs.getString("persona")),args.toArray());
         for(var row:rows){
             var existing=combined.putIfAbsent(row.owner(),row);
@@ -375,7 +376,7 @@ public class AdminPayrollService {
 
     public Preview preview(PreviewInput request) {
         access.requireActive();
-        if(request==null||request.scope()==null||request.userIds()==null||request.userIds().size()>50)throw invalid();
+        if(request==null||request.scope()==null||request.userIds()==null||request.userIds().size()>MAX_PAYROLL_TARGETS)throw invalid();
         LocalDate date=day(stamp());
         List<Long> selected=request.userIds().stream().map(AdminPayrollService::ownerId).toList();
         if(new HashSet<>(selected).size()!=selected.size()
@@ -429,7 +430,7 @@ public class AdminPayrollService {
         try { ticket=JSON.readValue(access.open(signed),Ticket.class); }
         catch(RuntimeException invalid) { throw invalid(); }
         if(ticket==null||ticket.operationId()==null||ticket.targets()==null||ticket.targets().isEmpty()
-                ||ticket.targets().size()>50||ticket.expiresAt()<=access.now()||ticket.expiresAt()>access.expiresAt()
+                ||ticket.targets().size()>MAX_PAYROLL_TARGETS||ticket.expiresAt()<=access.now()||ticket.expiresAt()>access.expiresAt()
                 ||!day(stamp()).toString().equals(ticket.date())
                 ||ticket.targets().stream().anyMatch(java.util.Objects::isNull)
                 ||ticket.targets().stream().map(Target::owner).distinct().count()!=ticket.targets().size())
