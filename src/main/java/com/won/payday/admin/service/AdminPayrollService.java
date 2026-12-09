@@ -60,7 +60,7 @@ public class AdminPayrollService {
         @Override public String toString() { return "AdminTicket[REDACTED]"; }
     }
     private record Customer(long owner, String loginId, boolean active, OffsetDateTime seen, boolean online,
-                            String setup, Boolean consent, boolean subscribed) {}
+                            String setup, Boolean consent, boolean subscribed, String mockPersona) {}
     private record Checked(Candidate candidate, Target target) {}
 
     public Session session() {
@@ -82,6 +82,11 @@ public class AdminPayrollService {
 
     /** 행사 내 활성 학생의 소유 P01 입금 전 약정 증빙을 확인한다. */
     private Map<Long,AdminAccess.Approved> approved(LocalDate date) {
+        return approved(date,true);
+    }
+
+    // 상세 조회는 지급 배치 상한과 별개다. 지급 경로는 기존 50명 제한을 유지한다.
+    private Map<Long,AdminAccess.Approved> approved(LocalDate date, boolean enforcePaymentCap) {
         var fixed=access.approved();
         if(!studentTargets)return fixed;
         var combined=new java.util.LinkedHashMap<Long,AdminAccess.Approved>(fixed);
@@ -97,13 +102,13 @@ public class AdminPayrollService {
                     AND b.source_account_key=concat('SG',u.id,'-P01-B001'))
                   AND EXISTS(SELECT 1 FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
                     WHERE l.user_id=u.id AND t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT')
-                ORDER BY u.id LIMIT 51
-                """,(rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),from,until,suffix);
+                ORDER BY u.id
+                """+(enforcePaymentCap?" LIMIT 51":""),(rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),from,until,suffix);
         for(var student:students) {
             var existing=combined.putIfAbsent(student.owner(),student);
             if(existing!=null&&!existing.equals(student))throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
-        if(combined.size()>50)throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        if(enforcePaymentCap&&combined.size()>50)throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         return Map.copyOf(combined);
     }
 
@@ -118,11 +123,11 @@ public class AdminPayrollService {
                 SELECT count(DISTINCT d.user_id) FROM push_device d JOIN push_client c ON c.device_id=d.id
                 WHERE c.active AND c.last_seen_at>=? - interval '15 seconds' AND c.last_seen_at<=?
                 """,Long.class,now,now) : null;
-        // 전체 고객은 위 두 집계에만 포함한다. 상세 조회는 승인된 활성 owner/login 조합만 SQL에서 제한한다.
-        // 승인되지 않은 고객의 id/접속/동의/설정/구독을 조회 페이지에 전달하지 않는다.
-        var mappings=approved(day(now));
-        if(mappings.isEmpty()) return new UserPage(registered,online,presence,now,null,List.of());
-        String pairs=String.join(",",java.util.Collections.nCopies(mappings.size(),"(?,?)"));
+        // 조회 대상과 지급 승인 대상은 분리한다. 활성 합성 가입 고객도 목록에 포함하되,
+        // 서버 발급 소유 원천 키와 모의 조회 증빙이 없는 미승인 고객은 상세 노출하지 않는다.
+        var mappings=approved(day(now),false);
+        String pairs=mappings.isEmpty()?"FALSE":"(u.id,u.login_id) IN ("+
+                String.join(",",java.util.Collections.nCopies(mappings.size(),"(?,?)"))+")";
         var args=new ArrayList<Object>();
         args.add(now);args.add(now);args.add(now);args.add(after);
         for(var approved:mappings.values()){
@@ -137,10 +142,21 @@ public class AdminPayrollService {
                             WHEN j.payload_json->'completed'='true'::jsonb THEN 'RECORDED_COMPLETE'
                             WHEN j.payload_json->'completed'='false'::jsonb THEN 'RECORDED_INCOMPLETE'
                             ELSE 'UNKNOWN' END AS setup,
-                       s.salary_notification_enabled,
+                       s.salary_notification_enabled,mock.persona AS mock_persona,
                        EXISTS(SELECT 1 FROM push_device p WHERE p.user_id=u.id AND p.sealed_subscription IS NOT NULL
                              AND p.subscribed_at IS NOT NULL AND (p.expires_at IS NULL OR p.expires_at>?)) AS subscribed
                 FROM users u
+                LEFT JOIN LATERAL (
+                  SELECT min(substring(b.source_account_key from '(P0[1-5])-B001$')) AS persona
+                  FROM bank_account b
+                  WHERE b.user_id=u.id AND b.institution_code='0010001'
+                    AND (b.source_account_key ~ concat('^SG',u.id,'-P0[1-5]-B001$')
+                      OR b.source_account_key=CASE u.login_id
+                        WHEN 'PAYDAY' THEN 'P01-B001' WHEN 'PAYDAY02' THEN 'P02-B001'
+                        WHEN 'PAYDAY03' THEN 'P03-B001' WHEN 'PAYDAY04' THEN 'P04-B001'
+                        WHEN 'PAYDAY05' THEN 'P05-B001' END)
+                  HAVING count(*)=1
+                ) mock ON true
                 LEFT JOIN payday_setting s ON s.user_id=u.id
                 LEFT JOIN LATERAL (
                   SELECT id,payload_json FROM finance_access_request WHERE user_id=u.id AND operation='ONBOARDING'
@@ -152,22 +168,33 @@ public class AdminPayrollService {
                   FROM push_device d JOIN push_client c ON c.device_id=d.id WHERE d.user_id=u.id
                 ) h ON true
                 WHERE u.id>? AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
-                  AND (u.id,u.login_id) IN (%s)
+                  AND ((%s) OR (mock.persona IS NOT NULL
+                    AND EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
+                      AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                      AND f.scope_key=concat(mock.persona,':MOCK_AGGREGATED'))
+                    AND NOT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
+                      AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                      AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$'
+                      AND f.scope_key<>concat(mock.persona,':MOCK_AGGREGATED'))))
                 ORDER BY u.id LIMIT ?
                 """.formatted(pairs),(rs,n)->new Customer(rs.getLong("id"),rs.getString("login_id"),rs.getBoolean("active"),
                         rs.getObject("last_seen",OffsetDateTime.class),rs.getBoolean("online"),rs.getString("setup"),
-                        rs.getObject("salary_notification_enabled",Boolean.class),rs.getBoolean("subscribed")),
+                        rs.getObject("salary_notification_enabled",Boolean.class),rs.getBoolean("subscribed"),
+                        rs.getString("mock_persona")),
                 args.toArray());
         LocalDate businessDay=day(now);
         var result=new ArrayList<UserRow>();
         for(Customer row:rows.stream().limit(size).toList()) {
             var approved=mappings.get(row.owner());
-            // DB가 예상 승인 조합 외의 결과를 반환하면 전체 조회를 fail closed한다.
-            if(approved==null || !row.active() || !approved.loginId().equals(row.loginId()))
+            // 오래된 승인 배정이 다른 로그인에 권한을 부여하지 않도록 한다.
+            if(approved!=null&&!approved.loginId().equals(row.loginId())) approved=null;
+            if(!row.active() || (approved==null&&row.mockPersona()==null))
                 throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
-            String role=approved.role();
-            String persona=approved.persona();
-            var plan=source(approved,businessDay);
+            String persona=approved==null?row.mockPersona():approved.persona();
+            // 학생 표시는 조회용 분류이며 현재 행사 참여/지급/실AI 권한의 증거가 아니다.
+            String role=approved!=null?approved.role():
+                    ("P01".equals(persona)&&row.loginId().matches("STU[A-Z0-9]{1,7}$")?"STUDENT":"MEMBER");
+            var plan=approved==null?null:source(approved,businessDay);
             String state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
             Long amount=null;
             String notification="NOT_APPLICABLE";
@@ -180,7 +207,7 @@ public class AdminPayrollService {
             }
             String status=!presence||row.seen()==null||row.seen().isAfter(now)?"UNKNOWN":row.online()?"ONLINE":
                     row.seen().isAfter(now.minusSeconds(60))?"RECENT":"OFFLINE";
-            result.add(new UserRow(userId(row.owner()), approved.loginId(),
+            result.add(new UserRow(userId(row.owner()), row.loginId(),
                     role,persona,row.active(),status,presence?row.seen():null,row.setup(),row.consent(),row.subscribed(),state,amount,notification));
         }
         return new UserPage(registered,online,presence,now,rows.size()>size?result.getLast().userId():null,List.copyOf(result));
