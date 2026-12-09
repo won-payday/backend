@@ -143,7 +143,8 @@ class DemoInvitePostgresIntegrationTest {
             long owner = owners.get(i);
             for (Cookie c : List.of(qrCookies.get(i), pcCookies.get(i))) {
                 mvc.perform(get("/api/v1/auth/session").cookie(c)).andExpect(status().isOk())
-                        .andExpect(jsonPath("$.data.userId").value("user_" + owner));
+                        .andExpect(jsonPath("$.data.userId").value("user_" + owner))
+                        .andExpect(jsonPath("$.data.demoInvite").value(true));
             }
         }
         ledger.revoke(owners.getFirst(), Set.of(Kind.QR));

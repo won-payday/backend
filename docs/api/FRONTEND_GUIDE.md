@@ -1132,3 +1132,8 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 
 - 기본 OFF에서 앱 heartbeat/접속 관측은 중지되며 OS도 OFF이면 PushScheduler 작업을 등록하지 않는다. 발표용 앱 알림을 쓰려면 두 WAS에서 APP_PUSH_IN_APP_ENABLED=true를 명시 승인한다. 기존 OS Web Push를 ON으로 사용하는 환경에서도 기존 앱 활성/ACK 동작을 보존하려면 앱 스위치를 별도로 true로 설정·검증해야 한다. 고객 수신 동의는 이 서버 운영 스위치와 별개이고 기존 급여 입금·배너는 변경하지 않는다.
 - 관리자 HTTP 429 `ADMIN_RATE_LIMIT`(인증된 단일 WAS 제한)과 Gateway 429(비JSON 가능)는 별도 처리. 관리자 401/403/503을 고객 JWT 만료로 처리하지 않는다. 폴링 중단/제한 안내 및 운영자 확인 후 재개, 지급 confirm 응답 유실/UNKNOWN은 상태 대조 전 자동 재전송 금지. 비승인 고객 집계는 표에 가상 가명 행으로 만들어 표시하지 않는다.
+
+
+### #196 심사위원 PWA 재진입
+
+API-39 `GET /api/v1/auth/session`의 `data.demoInvite`는 서명·계정·초대 장부 검증을 통과한 초대 세션이면 true, 일반 로그인/가입 세션이면 false이다. FE는 심사위원 화면을 복원할 때 true만 인정하며 기존 일반 고객 쿠키를 임의로 교환하지 않는다. 기존 userId 계약은 유지한다. 이 값은 UI 분기용이며 금융/AI 접근 권한은 기존 서버 정책이 별도로 강제한다.
