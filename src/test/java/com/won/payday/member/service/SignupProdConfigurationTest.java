@@ -32,11 +32,19 @@ class SignupProdConfigurationTest {
         assertEquals(350, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
         assertEquals(240, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
         assertEquals(4, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
-        assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
+        assertEquals(true, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
         assertEquals(true, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
         assertEquals("https://wonpayday.site", env.getRequiredProperty("app.signup.student-origin"));
         for (String key : new String[]{"file","digest","date"})
             assertEquals("", env.getRequiredProperty("app.signup.student-pre-credit-"+key));
+        assertTrue(env.getRequiredProperty("app.judge.enabled", Boolean.class));
+        assertTrue(env.getRequiredProperty("app.judge.access-controls-approved", Boolean.class));
+        assertEquals("2026-12-09T18:00:00Z", env.getRequiredProperty("app.judge.starts-at"));
+        assertEquals("2026-12-10T15:00:00Z", env.getRequiredProperty("app.judge.ends-at"));
+        assertEquals("https://wonpayday.site", env.getRequiredProperty("app.judge.origin"));
+        assertEquals(4, env.getRequiredProperty("app.judge.max-accounts", Integer.class));
+        assertNotNull(java.util.UUID.fromString(env.getRequiredProperty("app.judge.event")));
+        assertEquals("", env.getRequiredProperty("app.judge.key"));
         assertEquals("off", env.getRequiredProperty("app.ai.presentation.mode"));
     }
 
@@ -53,6 +61,7 @@ class SignupProdConfigurationTest {
         assertEquals(false, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
         assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
         assertEquals("", env.getRequiredProperty("app.signup.student-origin"));
+        assertFalse(env.getProperty("app.judge.enabled", Boolean.class, false));
     }
 
     @Test
@@ -100,5 +109,27 @@ class SignupProdConfigurationTest {
         assertEquals("/review/catalog.json",env.getRequiredProperty("app.signup.student-pre-credit-file"));
         assertEquals("test-only-digest",env.getRequiredProperty("app.signup.student-pre-credit-digest"));
         assertEquals("2026-12-10",env.getRequiredProperty("app.signup.student-pre-credit-date"));
+    }
+
+    @Test
+    @DisplayName("심사위원의 명시 OFF와 기존 행사 설정이 우선한다")
+    void explicitJudgeOverrides() {
+        var env = load("prod", Map.of(
+                "APP_JUDGE_ENABLED","false",
+                "APP_JUDGE_ACCESS_CONTROLS_APPROVED","false",
+                "APP_JUDGE_EVENT","11111111-1111-4111-8111-111111111111",
+                "APP_JUDGE_ORIGIN","https://example.invalid",
+                "APP_JUDGE_STARTS_AT","2026-12-09T21:00:00Z",
+                "APP_JUDGE_ENDS_AT","2026-12-10T12:00:00Z",
+                "APP_JUDGE_MAX_ACCOUNTS","2",
+                "APP_JUDGE_KEY","test-only-value"));
+        assertFalse(env.getRequiredProperty("app.judge.enabled",Boolean.class));
+        assertFalse(env.getRequiredProperty("app.judge.access-controls-approved",Boolean.class));
+        assertEquals("11111111-1111-4111-8111-111111111111",env.getRequiredProperty("app.judge.event"));
+        assertEquals("https://example.invalid",env.getRequiredProperty("app.judge.origin"));
+        assertEquals("2026-12-09T21:00:00Z",env.getRequiredProperty("app.judge.starts-at"));
+        assertEquals("2026-12-10T12:00:00Z",env.getRequiredProperty("app.judge.ends-at"));
+        assertEquals(2,env.getRequiredProperty("app.judge.max-accounts",Integer.class));
+        assertEquals("test-only-value",env.getRequiredProperty("app.judge.key"));
     }
 }

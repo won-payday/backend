@@ -9,7 +9,7 @@ const SHAS=["b60496199469a50f6c543e535239acb8462bbab4","349346f93a7aef962b64c278
 const ALLOWED=["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"];
 // PayrollCalendar covers 2026–2027; the next payroll must also be covered.
 export const ROLLING_FIRST="2026-12-08", ROLLING_LAST="2027-11-30";
-export function project(base, sql, expected, proposed, target, holidayList, preCredit, rollingNominal=null, preCreditMasters=false) {
+export function project(base, sql, expected, proposed, target, holidayList, preCredit, rollingNominal=null, preCreditMasters=false, qrEarly=false) {
   const assert=(c,msg)=>{if(!c)throw new Error(target+": "+msg)};
   const day=s=>Math.floor(Date.parse(s.slice(0,10)+"T00:00:00Z")/86400000);
   const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
@@ -60,7 +60,8 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
   const relocate=n=>n<oldBound[0]?n+boundaries[0]-oldBound[0]:n>orig?n+shift:map.get(n);
   const dateMap=s=>{let n=relocate(day(s));assert(Number.isFinite(n),"unmapped date "+s);return iso(n)};
   // Midnight is an explicit synthetic snapshot, not the actual request instant.
-  const asOf=target+(rollingNominal===null?"T06:00:00+09:00":"T00:00:00+09:00");
+  assert(!qrEarly||(target==="2026-12-10"&&preCreditMasters&&rollingNominal===null&&preCredit&&["P01","P02","P03","P04"].includes(preCredit.persona)),"early QR scope");
+  const asOf=target+(qrEarly?"T03:00:00+09:00":rollingNominal===null?"T06:00:00+09:00":"T00:00:00+09:00");
   const validUntil=rollingNominal===null?target+"T23:59:59+09:00":iso(now+1)+"T00:00:00+09:00";
   if(rollingNominal!==null)assert(credited<now&&next>now,"rolling payday must precede snapshot");
   const reset=following(now+6), resetDate=iso(reset), originDate=(rollingNominal===null?"2025":String(Number(resetDate.slice(0,4))-1))+resetDate.slice(4), feeEnd=(rollingNominal===null?"2028":String(Number(resetDate.slice(0,4))+2))+resetDate.slice(4);
@@ -80,7 +81,14 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
     else if(v.slice(0,10)===original){
       if(v.slice(11)==="12:00:00+09:00")row[field]=asOf;
       else if(v.slice(11)==="23:59:59+09:00")row[field]=validUntil;
-      else {const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");row[field]=(table==="bank_transaction"?iso(credited):rollingNominal===null?target:iso(now-1))+"T"+String(hh-6).padStart(2,"0")+v.slice(13)}
+      else {
+        const hh=Number(v.slice(11,13));assert(hh>=6&&hh<=12,"unexpected anchor timestamp");
+        // The complete catalog contains unused persona plans too. For the approved early QR
+        // projection only, keep the synthetic same-day bank events in order before 03:00.
+        const earlyBank=qrEarly&&table==="bank_transaction"&&iso(credited)===target;
+        if(earlyBank)assert(hh>=9&&hh<=11,"early QR same-day bank event outside reviewed window");
+        row[field]=(table==="bank_transaction"?iso(credited):rollingNominal===null?target:iso(now-1))+"T"+String(hh-6-(earlyBank?3:0)).padStart(2,"0")+v.slice(13);
+      }
     }else row[field]=dateMap(v)+v.slice(10);
   }
   for(const s of tables.payday_setting){s.payday_day_of_month=nominal;s.payday_shift_rule="PREVIOUS_BUSINESS_DAY"}

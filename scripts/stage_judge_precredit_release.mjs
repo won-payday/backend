@@ -28,7 +28,7 @@ try {
       ||report.catalogSha256!==approved)throw Error("Approved review digest mismatch");
     const generated=path.join(tmp,persona);
     execFileSync(process.execPath,[path.join(root,"scripts/prepare_demo_precredit_catalog.mjs"),date,generated,
-      ...args],{cwd:root,stdio:"inherit"});
+      ...args,...(date==="2026-12-10"?["--qr-early"]:[])],{cwd:root,stdio:"inherit"});
     if(!raw.equals(fs.readFileSync(path.join(generated,"catalog.json"))))throw Error("Current source differs from approved review");
     output.set(persona,raw);
   }

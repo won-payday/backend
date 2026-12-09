@@ -20,8 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StudentBundledPreCreditCatalogTest {
     private static final LocalDate DAY=LocalDate.parse("2026-12-10");
-    private static final OffsetDateTime SOURCE=OffsetDateTime.parse("2026-12-10T06:00:00+09:00");
-    private static final String EXPECTED="951b99f4775b63fad2853fa0d178339d34fdb3ec2cc6d0b4babc41ef25300791";
+    private static final OffsetDateTime SOURCE=OffsetDateTime.parse("2026-12-10T03:00:00+09:00");
+    private static final String EXPECTED="385afc7616ba8a239a2a89fe7836ebfa3abbdaa03ff06d4737276f9040241831";
     private static final JsonMapper JSON=JsonMapper.builder().build();
 
     @TempDir Path temp;
@@ -44,7 +44,7 @@ class StudentBundledPreCreditCatalogTest {
     void packagedBytesAndApproval()throws Exception {
         byte[] bytes=raw();
         assertEquals(EXPECTED,HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
-        // #227에서 실제 Node 재생성/격리 PostgreSQL 지급 검산을 통과한 동일 P01.
+        // #227 원천의 12/10 03시 QR 전용 재투영; 양쪽 P01 자료는 동일 바이트.
         // 학생 파일은 별도 경로에 있어 심사위원 pack 제거 이후에도 독립적으로 유지된다.
         var judge=new ClassPathResource("mock/signup/judge-precredit/P01.json");
         if(judge.exists())try(var in=judge.getInputStream()){assertArrayEquals(in.readAllBytes(),bytes);}
@@ -101,5 +101,21 @@ class StudentBundledPreCreditCatalogTest {
         assertNull(SignupCatalog.loadStudent(true," ","",""));
         assertNull(SignupCatalog.loadStudent(true,file.toString(),"0".repeat(64),DAY.toString()));
         assertNull(SignupCatalog.loadStudent(true,temp.resolve("missing.json").toString(),EXPECTED,DAY.toString()));
+    }
+
+    @Test @DisplayName("실제 내장 심사위원 네 시나리오는 03시부터 순차 선택하고 전일/익일 및 5번째는 차단")
+    void judgePackBoundary() {
+        var pack=JudgePreCreditCatalog.load();
+        assertTrue(pack.configured());
+        assertEquals(java.util.List.of("P01","P02","P03","P04"),pack.personas(DAY));
+        for(int i=0;i<4;i++) {
+            final int index=i;
+            rejected(()->pack.choose(SOURCE.minusNanos(1),index));
+            assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE,i).persona());
+            assertEquals(SOURCE,OffsetDateTime.parse(pack.choose(SOURCE,i).selection().catalog().sourceAsOf()));
+            rejected(()->pack.choose(SOURCE.plusDays(1),index));
+        }
+        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,
+                assertThrows(BusinessException.class,()->pack.choose(SOURCE,4)).getErrorCode());
     }
 }

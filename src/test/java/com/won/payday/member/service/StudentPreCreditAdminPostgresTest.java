@@ -74,7 +74,7 @@ class StudentPreCreditAdminPostgresTest {
     private static final String ADMIN=random(),SIGN=random(),JWT=random();
     private static final String ORIGIN="https://admin.example.invalid";
     private static final LocalDate DAY=LocalDate.parse(System.getenv().getOrDefault("PAYDAY_PRE_CREDIT_BATCH_DATE","2026-12-09"));
-    private static final OffsetDateTime SOURCE=DAY.atTime(6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
+    private static final OffsetDateTime SOURCE=DAY.atTime(DAY.equals(LocalDate.of(2026,12,10))?3:6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
     @Autowired JdbcTemplate jdbc;
     @MockitoSpyBean PasswordVerifier passwords;
     @Autowired JwtTokenService tokens;
@@ -241,9 +241,17 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         var originals=jdbc.queryForList("SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account ORDER BY id");
-        time(SOURCE.plusHours(1));
+        time(SOURCE); // 12/10은 정확히 KST 03:00부터 신규 학생 가입을 검증
+        // Earlier tests keep their committed synthetic accounts for cross-owner regressions.
+        // Their legacy event window must not overlap this independent dated event.
+        assertEquals(0L,scalar("""
+                SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$'
+                    AND created_at>=? AND created_at<?
+                """,SOURCE.minusMinutes(1),SOURCE.plusHours(12)),
+                "previous QR fixtures must not occupy the current judge event");
         long a=signup("STUPC"+DAY.toString().substring(8)+"A"),b=signup("STUPC"+DAY.toString().substring(8)+"B");
         assertNotEquals(a,b);
+        time(SOURCE.plusHours(1));
         for(long owner:List.of(a,b)) {
             assertEquals(250_000L,balance(owner));
             assertEquals(3L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id WHERE a.user_id=? AND t.category='SALARY'",owner));
@@ -252,6 +260,9 @@ class StudentPreCreditAdminPostgresTest {
         String jwtA=setup(a,true),jwtB=setup(b,false);
         time(SOURCE.plusHours(1).plusMinutes(1));
         var page=request(get("/api/v1/internal/admin/users"),ADMIN,200,true);
+        assertNotNull(page.get("judgeEvent"));
+        assertEquals(0L,((Number)((Map<?,?>)page.get("judgeEvent")).get("registeredAccounts")).longValue(),
+                "no prior event account may occupy the new event");
         var rows=(List<?>)page.get("users");
         var expectedStudents=java.util.Set.of("user_"+a,"user_"+b);
         var found=new java.util.HashSet<String>();
@@ -268,7 +279,8 @@ class StudentPreCreditAdminPostgresTest {
                     assertEquals("STUDENT",row.get("role"));assertEquals("P01",row.get("persona"));
                     assertEquals("CHECK_REQUIRED",row.get("payrollStatus"));
                 }else{
-                    assertTrue(List.of("MEMBER","STUDENT").contains(row.get("role")));
+                    assertTrue(List.of("MEMBER","STUDENT").contains(row.get("role")),
+                            ()->"prior fixture must not be classified as current judge: role="+row.get("role"));
                     assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));assertNull(row.get("amountKrw"));
                 }
             }
@@ -418,7 +430,7 @@ class StudentPreCreditAdminPostgresTest {
         assertThrows(BusinessException.class,()->pack.choose(SOURCE.minusSeconds(1),0));
         assertTrue(pack.personas(DAY.plusDays(1)).isEmpty());
         assertEquals(List.of("P01","P02","P03","P04"),pack.personas(DAY));
-        for(int i=0;i<4;i++)assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE.plusHours(1),i).persona());
+        for(int i=0;i<4;i++)assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE,i).persona());
         assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
                 ()->pack.choose(SOURCE.plusHours(1),4)).getErrorCode());
         assertThrows(BusinessException.class,()->JudgePreCreditCatalog.read(

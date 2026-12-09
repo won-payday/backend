@@ -19,6 +19,8 @@ public class PendingPayrollSource {
     private final List<Pending> deposits;
     private final List<Pending> studentDeposits;
     private final List<Pending> judgeDeposits;
+    private static final LocalDate QR_EARLY_DATE=LocalDate.of(2026,12,10);
+    private static final OffsetDateTime QR_EARLY_SOURCE=OffsetDateTime.parse("2026-12-10T03:00:00+09:00");
 
     public record Manifest(int version,List<Pending> deposits) {}
     public record Pending(String depositRef,LocalDate date,boolean defaultForDate,String persona,
@@ -88,7 +90,7 @@ public class PendingPayrollSource {
     public List<Pending> forAdminOwner(LocalDate date,long owner,String loginId) {
         if(owner<=0||loginId==null)throw new BusinessException(ErrorCode.INVALID_INPUT);
         if(loginId.matches("STU[A-Z0-9]{1,7}"))return studentDeposits.stream()
-                .filter(p->p.date().equals(date)).map(p->namespace(p,owner)).toList();
+                .filter(p->p.date().equals(date)).map(PendingPayrollSource::qrSource).map(p->namespace(p,owner)).toList();
         // 공통 QR은 별도 P01~P04 자료만 사용하며 실제 배정과 소유권은 관리자/가입 서비스가 대조한다.
         if(loginId.matches("J9[A-F0-9]{8}"))return judgeSources(date).stream().map(p->namespace(p,owner)).toList();
         if(!loginId.matches("D194[A-Z0-9]{5}[1-6]"))return forDay(date);
@@ -114,7 +116,8 @@ public class PendingPayrollSource {
         return java.util.stream.Stream.of(studentDeposits.stream(),
                 deposits.stream().filter(p->p.persona().equals("P02")&&p.defaultForDate()),
                 judgeDeposits.stream()).flatMap(java.util.function.Function.identity())
-                .filter(p->p.date().equals(date)).sorted(java.util.Comparator.comparing(Pending::persona)).toList();
+                .filter(p->p.date().equals(date)).map(PendingPayrollSource::qrSource)
+                .sorted(java.util.Comparator.comparing(Pending::persona)).toList();
     }
 
     /** 심사위원 전용 자료. 기존 기관의 resolve 및 날짜 기본 선택에는 합치지 않는다. */
@@ -128,7 +131,19 @@ public class PendingPayrollSource {
     public Pending student(LocalDate date) {
         var found=studentDeposits.stream().filter(p->p.date().equals(date)).toList();
         if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
-        return found.getFirst();
+        return qrSource(found.getFirst());
+    }
+
+    /** 12/10 QR 합성 스냅샷만 03시로 재투영한다. 기존 기관/고정 D194 P02 원천은 06시 유지.
+     * 원천 금액, 소유자 참조, 날짜와 기존 거래는 변경하지 않는다.
+     */
+    private static Pending qrSource(Pending p) {
+        if(!QR_EARLY_DATE.equals(p.date()))return p;
+        if(!p.sourceAsOf().isEqual(QR_EARLY_SOURCE.plusHours(3)))
+            throw new IllegalArgumentException("12/10 QR 기준 원천 시각 불일치");
+        return new Pending(p.depositRef(),p.date(),p.defaultForDate(),p.persona(),p.accountRef(),p.company(),
+                p.companyToken(),p.withheldRef(),p.sourceScope(),QR_EARLY_SOURCE,p.amountKrw(),
+                p.beforeBalanceKrw(),p.beforeWithdrawableKrw(),p.beforeSourceCount(),p.priorSalaryRefs());
     }
 
     private static Pending namespace(Pending p,long owner) {

@@ -267,11 +267,19 @@ jobs:
           set -euo pipefail
           for day in 2026-12-07 2026-12-08 2026-12-09 2026-12-10; do
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/precredit-$day"
-            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01
+            if [ "$day" = "2026-12-10" ]; then
+              node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01 --qr-early
+              node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p02-precredit-$day" --qr-early
+            else
+              node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01
+              node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p02-precredit-$day"
+            fi
           done
           for day in 2026-12-09 2026-12-10; do
-            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p03-precredit-$day" --judge-p03
-            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p04-precredit-$day" --judge-p04
+            extra=()
+            if [ "$day" = "2026-12-10" ]; then extra+=(--qr-early); fi
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p03-precredit-$day" --judge-p03 "${extra[@]}"
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p04-precredit-$day" --judge-p04 "${extra[@]}"
           done
       - name: Verify packaged judge release matches regenerated review bytes (when registered)
         run: |
@@ -291,7 +299,7 @@ jobs:
           assert manifest["format"] == 1 and manifest["approved"] is True
           date = manifest["date"]
           assert date in ("2026-12-09", "2026-12-10")
-          cases = {"P01": "student-precredit-", "P02": "precredit-", "P03": "judge-p03-precredit-", "P04": "judge-p04-precredit-"}
+          cases = {"P01": "student-precredit-", "P02": "judge-p02-precredit-", "P03": "judge-p03-precredit-", "P04": "judge-p04-precredit-"}
           assert set(manifest["sha256"]) == set(cases)
           for persona, prefix in cases.items():
               raw = (root / (persona + ".json")).read_bytes()
@@ -335,7 +343,7 @@ jobs:
           for day in 2026-12-09 2026-12-10; do
             export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
             export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
-            export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
+            export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p02-precredit-$day"
             export PAYDAY_JUDGE_P03_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p03-precredit-$day"
             export PAYDAY_JUDGE_P04_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p04-precredit-$day"
             set +e
@@ -387,6 +395,7 @@ jobs:
           path: |
             ${{ runner.temp }}/precredit-2026-12-*/
             ${{ runner.temp }}/student-precredit-2026-12-*/
+            ${{ runner.temp }}/judge-p02-precredit-2026-12-*/
             ${{ runner.temp }}/judge-p03-precredit-2026-12-*/
             ${{ runner.temp }}/judge-p04-precredit-2026-12-*/
           if-no-files-found: error

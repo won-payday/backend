@@ -32,7 +32,19 @@ app:
     # 80명 QR 목표는 #232 배포 및 동일 한도의 혼합 부하 검증으로 확인한다.
     max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:4}
     # #234 승인 학생 입금 전 자료가 main에 먼저 병합되어야 한다.
-    # 학생 공개 진입은 별도 운영 승인 전까지 OFF. 명시적 런타임 설정은 우선한다.
+    # 12/10 학생 QR 공개 진입 후보. 운영 승인 및 CI 확인 후 배포한다. 명시 런타임 설정 우선.
     student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:true}
     student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:https://wonpayday.site}
-    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:true}
+
+  # 12/10 단일 발표 행사 후보. 기존 운영 event/key 및 명시 env가 우선한다.
+  # HMAC 키는 기존 승인된 APP_JUDGE_KEY만 사용하며 비밀 기본값이나 JWT 키 대체 없음.
+  judge:
+    enabled: ${APP_JUDGE_ENABLED:true}
+    access-controls-approved: ${APP_JUDGE_ACCESS_CONTROLS_APPROVED:true}
+    event: ${APP_JUDGE_EVENT:9b0650f6-4e86-4e8f-8f94-dc5f47121003}
+    origin: ${APP_JUDGE_ORIGIN:https://wonpayday.site}
+    starts-at: ${APP_JUDGE_STARTS_AT:2026-12-09T18:00:00Z}
+    ends-at: ${APP_JUDGE_ENDS_AT:2026-12-10T15:00:00Z}
+    max-accounts: ${APP_JUDGE_MAX_ACCOUNTS:4}
+    key: ${APP_JUDGE_KEY:}
