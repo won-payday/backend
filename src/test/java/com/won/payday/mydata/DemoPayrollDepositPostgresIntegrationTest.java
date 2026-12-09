@@ -7,9 +7,12 @@ import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.support.ReviewDatabase;
+import com.won.payday.support.DemoReviewClock;
+import org.springframework.context.annotation.Import;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
@@ -30,6 +33,7 @@ import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -56,11 +60,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mydata.mock.terms-version=demo-v1","app.mydata.mock.consent-validity-seconds=86400",
         "app.payday.demo-deposit.enabled=true"
 })
+@Import(DemoReviewClock.Config.class)
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_PRE_CREDIT_HTTP_TEST",matches="true")
 class DemoPayrollDepositPostgresIntegrationTest {
     private static final JsonMapper JSON=JsonMapper.builder().build();
-    private static final String OPERATOR=randomToken(), BANK=randomToken(), SENTINEL="!MOCK_FIXTURE_LOGIN_DISABLED!";
+    private static final String OPERATOR=randomToken(), BANK=randomToken(), ADMIN=randomToken(), TICKET=randomToken(), SENTINEL="!MOCK_FIXTURE_LOGIN_DISABLED!";
+    private static final String ADMIN_ORIGIN="https://admin.example.invalid";
     private static final Set<String> DAYS=Set.of("2026-12-07","2026-12-08","2026-12-09","2026-12-10");
     // 독립 selected-principal-expected.json과 원본 합성 원장의 수치; 운영 manifest에서 기대값을 복사하지 않는다.
     private record Expected(String persona,String login,String account,String company,long before,long amount,long after,
@@ -77,6 +83,7 @@ class DemoPayrollDepositPostgresIntegrationTest {
     @Autowired AuditingHandler auditing;
     @Autowired DateTimeProvider auditClock;
     @Autowired AnalysisRunStore runs;
+    @Autowired DemoReviewClock reviewClock;
     private MockMvc mvc;
     private String jwt;
     @AfterEach void restoreAuditClock(){auditing.setDateTimeProvider(auditClock);}
@@ -89,8 +96,20 @@ class DemoPayrollDepositPostgresIntegrationTest {
         String secret=Base64.getEncoder().encodeToString(key);
         r.add("spring.datasource.url",()->url);r.add("spring.datasource.username",()->user);r.add("spring.datasource.password",()->password);
         r.add("app.jwt.secret",()->secret);r.add("app.payday.mock-payroll-token",()->BANK);r.add("app.payday.demo-deposit.token",()->OPERATOR);
+        String persona=System.getenv().getOrDefault("PRE_CREDIT_PERSONA","P02");
+        String login="PAYDAY"+persona.substring(1);
+        var read=new JdbcTemplate(new DriverManagerDataSource(url,user,password));
+        long owner=read.queryForObject("SELECT id FROM users WHERE login_id=?",Long.class,persona);
+        Instant now=LocalDate.parse(System.getenv("DEMO_DATE")).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant();
+        r.add("app.admin.enabled",()->true);r.add("app.admin.access-controls-approved",()->true);
+        r.add("app.admin.token",()->ADMIN);r.add("app.admin.ticket-key",()->TICKET);
+        r.add("app.admin.origin",()->ADMIN_ORIGIN);
+        r.add("app.admin.starts-at",()->now.toString());
+        r.add("app.admin.ends-at",()->now.plusSeconds(86399).toString());
+        r.add("app.admin.targets",()->owner+":"+login+":JUDGE:"+persona);
     }
     private void setTime(OffsetDateTime time){
+        reviewClock.set(time.toInstant());
         auditing.setDateTimeProvider(()->Optional.of(time.withOffsetSameInstant(ZoneOffset.UTC)));
         doReturn(time).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
     }
@@ -112,6 +131,19 @@ class DemoPayrollDepositPostgresIntegrationTest {
         Map<String,Object> payload=new HashMap<>();payload.put("demoDate",date);
         if(ref!=null)payload.put("depositRef",ref);
         return request(postBody("/internal/demo-payroll-deposits","ignored",payload),auth,code);
+    }
+    private MockHttpServletRequestBuilder adminHeaders(MockHttpServletRequestBuilder request){
+        return request.secure(true).header("X-Payday-Admin","1").header("Sec-Fetch-Site","same-origin").header("Origin",ADMIN_ORIGIN);
+    }
+    private Map<?,?> adminPreview(String scope,List<String> ids)throws Exception{
+        return body(request(adminHeaders(postBody("/internal/admin/payroll/preview","unused",Map.of("scope",scope,"userIds",ids))),ADMIN,200));
+    }
+    private Map<?,?> adminConfirm(String ticket,int status)throws Exception{
+        var result=request(adminHeaders(postBody("/internal/admin/payroll/confirm","unused",Map.of("ticket",ticket))),ADMIN,status);
+        return status==200?body(result):result;
+    }
+    private static Map<?,?> firstResult(Map<?,?> data,String key){
+        return (Map<?,?>)((List<?>)data.get(key)).getFirst();
     }
     private String consent(String institution,List<String> scopes)throws Exception{
         return (String)send("/consents","pre-credit-"+institution,Map.of("institution",institution,"scopes",scopes,"accepted",true,"termsVersion","demo-v1"),201).get("consentId");
@@ -144,6 +176,32 @@ class DemoPayrollDepositPostgresIntegrationTest {
                 expected.login(),new BCryptPasswordEncoder(12).encode(password),owner,SENTINEL));
         jwt=(String)body(request(postBody("/auth/login","pre-credit-login",Map.of("loginId",expected.login(),"password",password)),null,200)).get("accessToken");
         assertNotNull(jwt);
+        request(adminHeaders(get("/api/v1/internal/admin/session")),null,401);
+        request(adminHeaders(get("/api/v1/internal/admin/session")),jwt,401);
+        request(adminHeaders(get("/api/v1/internal/admin/session")),BANK,401);
+        request(get("/api/v1/internal/admin/session").secure(true),ADMIN,403);
+        request(get("/api/v1/internal/admin/session").secure(true).header("X-Payday-Admin","1")
+                .header("Origin","https://other.example.invalid"),ADMIN,403);
+        assertEquals(true,body(request(adminHeaders(get("/api/v1/internal/admin/session")),ADMIN,200)).get("authenticated"));
+        var users=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")),ADMIN,200));
+        assertEquals(5L,((Number)users.get("registeredUsers")).longValue());
+        assertEquals(1,((List<?>)users.get("users")).size());
+        assertNull(users.get("nextCursor"));
+        var approvedRow=firstResult(users,"users");
+        assertEquals("user_"+owner,approvedRow.get("userId"));
+        assertEquals("JUDGE",approvedRow.get("role"));
+        assertFalse(approvedRow.containsKey("passwordHash"));
+        assertFalse(approvedRow.containsKey("email"));
+        var nextPage=body(request(adminHeaders(get("/api/v1/internal/admin/users").param("size","2")
+                .param("cursor","user_"+owner)),ADMIN,200));
+        assertEquals(5L,((Number)nextPage.get("registeredUsers")).longValue());
+        assertTrue(((List<?>)nextPage.get("users")).isEmpty());
+        assertNull(nextPage.get("nextCursor"));
+        var beforeSetup=adminPreview("ALL",List.of());
+        assertEquals(0,((Number)beforeSetup.get("eligibleCount")).intValue());
+        assertNull(beforeSetup.get("ticket"));
+        var notApproved=adminPreview("SELECTED",List.of("user_9223372036854775807"));
+        assertEquals("NOT_APPROVED",firstResult(notApproved,"candidates").get("status"));
         deposit(date,null,401);deposit(date,BANK,401);deposit(date,jwt,403);
         deposit("2026-12-06",OPERATOR,400);
         deposit(date,"not-approved-source",OPERATOR,400);
@@ -210,6 +268,30 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals(oldVersion,scalar("SELECT data_version FROM analysis_session WHERE id=?",oldRun));
         assertEquals(0L,scalar("SELECT count(*) FROM payroll_event_receipt"));
         assertNull(read("/dashboard").get("currentSalaryId"));
+        // 미리보기는 승인 고객/원천을 재검증하지만 금융 원장에는 쓰지 않는다.
+        var preview=adminPreview("SELECTED",List.of("user_"+owner));
+        assertEquals(1,((Number)preview.get("eligibleCount")).intValue());
+        assertEquals("READY",firstResult(preview,"candidates").get("status"));
+        assertEquals(expected.amount(),((Number)firstResult(preview,"candidates").get("amountKrw")).longValue());
+        assertEquals(expected.before(),balance(owner));
+        assertEquals(105L,scalar("SELECT count(*) FROM bank_transaction"));
+        assertEquals(journal,scalar("SELECT count(*) FROM finance_access_request WHERE user_id=?",owner));
+        String ticket=(String)preview.get("ticket");
+        assertNotNull(ticket);
+        String tampered=(ticket.charAt(0)=='A'?"B":"A")+ticket.substring(1);
+        adminConfirm(tampered,400);
+        assertEquals(expected.before(),balance(owner));
+        var batch=adminConfirm(ticket,200);
+        var payment=firstResult(batch,"results");
+        assertEquals("PAID",payment.get("state"));
+        assertEquals(ref,payment.get("salaryId"));
+        assertEquals("PENDING",payment.get("notificationStatus"));
+        assertEquals(preview.get("operationId"),batch.get("operationId"));
+        var replay=adminConfirm(ticket,200);
+        assertEquals("ALREADY_PAID",firstResult(replay,"results").get("state"));
+        var afterPreview=adminPreview("ALL",List.of());
+        assertEquals(0,((Number)afterPreview.get("eligibleCount")).intValue());
+        assertEquals("ALREADY_PAID",firstResult(afterPreview,"candidates").get("status"));
         var received=body(deposit(date,OPERATOR,200));
         assertEquals(ref,received.get("salaryId"));assertEquals("MATCHED",received.get("state"));
         assertEquals(expected.amount(),((Number)received.get("amountKrw")).longValue());
@@ -243,8 +325,10 @@ class DemoPayrollDepositPostgresIntegrationTest {
         assertEquals("NOT_REQUESTED", salary.get("allocationRecommendationStatus"));
         assertEquals(Boolean.FALSE, salary.get("allocationRecommended"));
         var newRecommendation=read("/salaries/"+ref+"?includeRecommendation=true");
-        assertEquals("INELIGIBLE",newRecommendation.get("allocationRecommendationStatus"));
-        assertEquals(Boolean.FALSE,newRecommendation.get("allocationRecommended"));
+        assertEquals("RECOMMENDED",newRecommendation.get("allocationRecommendationStatus"));
+        assertEquals(Boolean.TRUE,newRecommendation.get("allocationRecommended"));
+        assertEquals(expected.mandatory(),((Number)newRecommendation.get("requiredReserveKrw")).longValue());
+        assertEquals(expected.discretionary(),((Number)newRecommendation.get("allocatableSurplusKrw")).longValue());
         assertEquals(expected.amount(),((Number)newRecommendation.get("selectableMaxKrw")).longValue());
         assertEquals(ref,read("/dashboard").get("currentSalaryId"));
         long txn=scalar("SELECT id FROM bank_transaction WHERE source_row_key=?",ref);

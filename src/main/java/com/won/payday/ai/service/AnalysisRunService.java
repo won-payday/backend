@@ -39,16 +39,19 @@ public class AnalysisRunService implements AnalysisRunCommands {
     private final AnalysisFinancialInputs financial;
     private final AnalysisWorkflow workflow;
     private final V5ModelGateway model;
+    private final StudentAnalysisAccess students;
 
     public AnalysisRunService(AnalysisRunStore store, V5PromptRegistry prompts,
                               @Qualifier("applicationTaskExecutor") TaskExecutor executor,
-                              AnalysisFinancialInputs financial, AnalysisWorkflow workflow, V5ModelGateway model) {
+                              AnalysisFinancialInputs financial, AnalysisWorkflow workflow, V5ModelGateway model,
+                              StudentAnalysisAccess students) {
         this.store = store;
         this.prompts = prompts;
         this.executor = executor;
         this.financial = financial;
         this.workflow = workflow;
         this.model = model;
+        this.students = students;
     }
 
     @Override
@@ -67,6 +70,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
         var started = store.requestOpinion(owner,id,key,input);
         if (started.lease()==null) return new OpinionAccepted(started.response(),false);
         try {
+            if (!students.fixedMode(owner)) model.admitRequest(owner);
+        } catch (BusinessException denied) {
+            store.failOpinion(started.lease(), issue(denied));
+            throw denied;
+        }
+        try {
             executor.execute(() -> generateOpinion(started.lease()));
         } catch (TaskRejectedException rejected) {
             store.failOpinion(started.lease(),WORK_FAILED);
@@ -77,22 +86,30 @@ public class AnalysisRunService implements AnalysisRunCommands {
 
     private void generateOpinion(AnalysisRunStore.OpinionLease lease) {
         try {
+            boolean fixed = students.fixedMode(lease.owner());
             // 완료한 반박은 저장되어 재시도할 때 재반박만 호출한다.
             for (int i=0;i<2;i++) {
                 var work = store.opinionWork(lease);
                 if (work==null) return;
                 boolean reply = work.entry().challenge()!=null;
-                var proposed = workflow.opinion(work,model::opinionEnabled,request -> model.invoke(request,()->{
-                            if (store.opinionWork(lease)==null) throw new LeaseLost();
-                        }));
+                var proposed = workflow.opinion(work,()->!fixed && model.opinionEnabled(),request -> {
+                    if (fixed) throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
+                    return model.invoke(lease.owner(),request,()->{
+                        if (store.opinionWork(lease)==null) throw new LeaseLost();
+                    });
+                });
                 if (!store.publishOpinion(lease,proposed) || reply) return;
             }
         } catch (LeaseLost obsolete) {
             // 큐 대기/재시도 중 이전 작업권은 공급자 전송 및 결과 저장 금지.
+        } catch (BusinessException rejected) {
+            // 공급자 일시 오류(LlmProviderException)도 BusinessException이므로 여기서 재시도 안내를 구분한다.
+            store.failOpinion(lease, accessError(rejected.getErrorCode()) ? issue(rejected)
+                    : rejected instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable()
+                    ? OPINION_PROVIDER_TEMPORARY : WORK_FAILED);
         } catch (RuntimeException rejected) {
             // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
-            store.failOpinion(lease,rejected instanceof com.won.payday.ai.client.LlmProviderException provider
-                    && provider.retryable()?OPINION_PROVIDER_TEMPORARY:WORK_FAILED);
+            store.failOpinion(lease,WORK_FAILED);
         }
     }
 
@@ -100,6 +117,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
     public Run revise(long owner, UUID id, String key, EditInput input) {
         var started = store.revise(owner, id, key, input);
         if (started.lease() != null) {
+            try {
+                if (!students.fixedMode(owner)) model.admitRequest(owner);
+            } catch (BusinessException denied) {
+                store.failRevision(started.lease(), issue(denied), BLOCKED);
+                throw denied;
+            }
             try {
                 executor.execute(() -> compare(started.lease()));
             } catch (TaskRejectedException rejected) {
@@ -120,20 +143,23 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 store.failRevision(lease, INPUTS_UNVERIFIED, BLOCKED);
                 return;
             }
-            var result = workflow.revise(loaded.prepared(), work, model::comparisonEnabled, request -> {
+            boolean fixed = students.fixedMode(lease.owner());
+            var result = workflow.revise(loaded.prepared(), work, ()->!fixed && model.comparisonEnabled(), request -> {
+                if (fixed) throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
                 // 각 생성/교정/의미 검토 호출 직전, 이미 만료되거나 인계된 수정 토큰은 갱신하지 않는다.
                 Runnable checkLease = () -> {
                     if (store.renewProviderWork(lease,true)==null) throw new LeaseLost();
                 };
                 checkLease.run();
-                return model.invoke(request,checkLease);
+                return model.invoke(lease.owner(),request,checkLease);
             });
             store.finishRevision(lease, work.revision(), loaded.syncId(), result);
         } catch (LeaseLost obsolete) {
             // 이전 작업권 결과 저장 금지.
         } catch (BusinessException rejected) {
             switch (rejected.getErrorCode()) {
-                case AI_DISABLED -> store.failRevision(lease, DISABLED, BLOCKED);
+                case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE ->
+                        store.failRevision(lease, issue(rejected), BLOCKED);
                 case INVALID_EDIT -> store.failRevision(lease,
                         new Issue(ErrorCode.INVALID_EDIT.getCode(), ErrorCode.INVALID_EDIT.getMessage(), false), BLOCKED);
                 case STALE_VERSION, INVALID_INPUT, INVALID_ANSWER ->
@@ -147,6 +173,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
 
     private Run dispatch(long owner, UUID id, AnalysisRunStore.Started started) {
         if (started.lease() != null) {
+            try {
+                if (!students.fixedMode(owner)) model.admitRequest(owner);
+            } catch (BusinessException denied) {
+                store.stop(started.lease(), issue(denied), BLOCKED);
+                throw denied;
+            }
             try {
                 executor.execute(() -> analyze(started.lease()));
             } catch (TaskRejectedException rejected) {
@@ -173,7 +205,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 store.stopShortfall(current.get(), loaded.syncId(), saved, loaded.shortfall());
                 return;
             }
-            if (!prompts.activationAllowed()) {
+            boolean fixed = students.fixedMode(firstLease.owner());
+            if (!fixed && !prompts.activationAllowed()) {
                 store.stop(current.get(), DISABLED, BLOCKED);
                 return;
             }
@@ -191,7 +224,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
                     }
                 };
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
-                    request -> model.invoke(request,checkLease),
+                    request -> {
+                        if (!fixed) return model.invoke(firstLease.owner(),request,checkLease);
+                        checkLease.run();
+                        return StudentFixedAnalysis.respond(loaded.prepared(),request);
+                    },
                     checkLease,
                     draft -> {
                         if (!renew(current, saved, draft)) throw new LeaseLost();
@@ -204,7 +241,8 @@ public class AnalysisRunService implements AnalysisRunCommands {
             // 이전 토큰으로는 결과나 오류도 저장할 수 없다.
         } catch (BusinessException rejected) {
             switch (rejected.getErrorCode()) {
-                case AI_DISABLED -> store.stop(current.get(), DISABLED, BLOCKED);
+                case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE ->
+                        store.stop(current.get(), issue(rejected), BLOCKED);
                 case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(),
                         rejected instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable()
                                 ?PROVIDER_TEMPORARY:WORK_FAILED, FAILED);
@@ -223,6 +261,18 @@ public class AnalysisRunService implements AnalysisRunCommands {
             current.set(next);
             return true;
         }
+    }
+
+    private static boolean accessError(ErrorCode code) {
+        return switch (code) {
+            case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE -> true;
+            default -> false;
+        };
+    }
+
+    private static Issue issue(BusinessException denied) {
+        var code = denied.getErrorCode();
+        return new Issue(code.getCode(), code.getMessage(), false);
     }
 
     private static final class LeaseLost extends RuntimeException {}

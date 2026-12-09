@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class LiveProviderSettingsTest {
     @Test
@@ -70,7 +71,7 @@ class LiveProviderSettingsTest {
     }
 
     @Test
-    @DisplayName("실제 하네스는 운영 공급자 설정을 사용하고 선택된 키만 주입한다")
+    @DisplayName("WAS 공급자 설정 계약은 선택된 키만 바인딩한다")
     void bindsOnlySelectedProvider() {
         var env=Map.of("PAYDAY_LIVE_AI_PROVIDER","GEMINI","GEMINI_MODEL","gemini-test",
                 "GEMINI_API_KEY","test-placeholder","OPENAI_REASONING_EFFORT","medium");
@@ -107,5 +108,31 @@ class LiveProviderSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> openai.reasoningEffort(
                 Map.of("OPENAI_REASONING_EFFORT","invalid")));
         assertEquals("provider-default", openai.reasoningEffortLabel(Map.of()));
+    }
+
+    @Test
+    @DisplayName("격리 실모델 어댑터는 별도 승인과 정확한 등록표를 매 전송에 강제한다")
+    void isolatedClientDoesNotBypassApproval() {
+        var registry = mock(com.won.payday.ai.prompt.V5PromptRegistry.class);
+        var env = new HashMap<>(Map.of("PAYDAY_LIVE_AI_PROVIDER","GEMINI", "GEMINI_MODEL","gemini-test",
+                "GEMINI_API_KEY","synthetic-no-network",
+                "PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER","GEMINI"));
+        assertThrows(IllegalStateException.class, () -> LiveProviderSettings.isolatedProjectClient(registry, env));
+        env.put("PAYDAY_APPROVED_LIVE_AI_TEST","true");
+        assertThrows(com.won.payday.global.exception.BusinessException.class,
+                () -> LiveProviderSettings.isolatedProjectClient(registry, env));
+        when(registry.permitsProvider("gemini","gemini-test")).thenReturn(true);
+        env.put("CI","true");
+        assertThrows(IllegalStateException.class, () -> LiveProviderSettings.isolatedProjectClient(registry, env));
+        env.remove("CI");
+        env.put("PAYDAY_LIVE_AI_OUTPUT_TOKENS","0");
+        assertThrows(IllegalArgumentException.class, () -> LiveProviderSettings.isolatedProjectClient(registry, env));
+        env.put("PAYDAY_LIVE_AI_OUTPUT_TOKENS","123");
+        var client = LiveProviderSettings.isolatedProjectClient(registry, env);
+        when(registry.permitsProvider("gemini","gemini-test")).thenReturn(false);
+        assertFalse(client.enabled());
+        assertEquals(com.won.payday.global.exception.ErrorCode.AI_DISABLED,
+                assertThrows(com.won.payday.global.exception.BusinessException.class,
+                        () -> client.generate("synthetic", "{}")).getErrorCode());
     }
 }

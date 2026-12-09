@@ -16,12 +16,17 @@ public class SignupAvailability {
     private final PaydayUserRepository users;
 
     public boolean available(String loginId) {
+        return available(loginId, false);
+    }
+
+    public boolean available(String loginId, boolean student) {
         if (loginId == null || !loginId.matches("[A-Z0-9]{1,10}"))
             throw new BusinessException(ErrorCode.INVALID_INPUT);
-        catalog.requirePrepared();
+        if(student)catalog.requireStudentPrepared();else catalog.requirePrepared();
         try (var permit = admission.acquireAvailability()) {
-            catalog.requireSelection(provisioner.databaseNow());
-            if (loginId.matches("PAYDAY[0-9]*|P0[1-5]")) return false;
+            var now=provisioner.databaseNow();
+            if(student)catalog.requireStudentSelection(now);else catalog.requireSelection(now);
+            if (student ? !StudentSignupAccess.isStudentLoginId(loginId) : SignupService.reservedLoginId(loginId)) return false;
             return users.findByLoginId(loginId).isEmpty();
         } catch (DataAccessException unavailable) {
             throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);

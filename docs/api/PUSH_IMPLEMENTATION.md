@@ -1,12 +1,25 @@
 # #140 PWA 급여 입금 알림 전달 — 검토 후보
 
+## 12/09 · #205 운영 콘솔 및 웹 내부 알림 계약 (검토 후보)
+
+- API-34 GET /push/config: 기존 enabled와 vapidPublicKey는 **OS Web Push** 상태 그대로. 새 boolean inAppEnabled가 true이면 키가 없어도 heartbeat를 시작한다. 앱 heartbeat 준비/기기 식별은 OS PushManager·Notification 권한·서비스 워커 등록과 분리(PC 동일 출처 휴대폰 프레임 포함, 일반/심사위원 REAL에서만). 실제 학생 /demo는 기존 실제 금융 API 차단 유지, 익명 방송은 BE #206 별도 계약.
+- API-37 기존 5초 heartbeat/sequence/ACK 및 15초 active 기준 재사용. 알림 동의 OFF 고객도 접속 신호는 저장하며 notificationsEnabled=false/빈 알림. 기기 권한은 OS Push에만 필요. 급여 입금 및 신규 급여 배너는 수신 동의와 독립. 알림을 표시한 뒤에만 ACK. 공급자 수락은 실제 OS 표시 성공과 구분.
+- 팀 운영자 전용 API는 공개 고객 Swagger와 분리. [ADMIN_CONSOLE_IMPLEMENTATION.md](ADMIN_CONSOLE_IMPLEMENTATION.md), [admin-openapi.yaml](admin-openapi.yaml). 별도 승인 HTTPS/운영자 자격, 프론트 메모리에서만 수동 입력·관리, 고객 JWT/쿠키·학생/QR 경로와 혼용 금지. 관리 API의 실제 UI 연동 및 Gateway 검증 전 공개 운영 경로 금지.
+- GET /api/v1/internal/admin/users?size=30&cursor=user_N: registeredUsers/onlineUsers는 전체 DB 고객의 집계(관측 OFF이면 onlineUsers=null), users/nextCursor는 승인 owner/login이 일치하고 활성인 합성 계정의 상세만 제공. 비승인 고객은 개인별 ID/가명·접속/동의/기기 등록/설정/금액을 반환하지 않는다. CHECK_REQUIRED는 지급 가능 확정이 아니며 POST /payroll/preview에서 서버 전체 검산. PAID_RECORDED는 급여 원장/이벤트 기록이 확인된 상태. 폴링으로 notificationStatus 갱신. 조회 실패/미확인은 0 또는 미접속으로 단정하지 않음.
+- POST /api/v1/internal/admin/payroll/preview: scope=ALL, userIds=[] 또는 SELECTED, userIds=[user_N,...]. 반환 candidates·eligibleCount·ticket(없으면 null). ALL은 전체 승인 대상이며 페이지 범위 아님. 확인창은 READY 대상/금액 및 제외 사유를 그대로 표시, 실제 confirm에는 ticket만 전송. POST /payroll/confirm 결과는 고객별 PAID/ALREADY_PAID/BLOCKED/UNKNOWN 및 notificationStatus; 응답 유실 시 상태 조회/미리보기 후 운영자 재확인, 같은 승인 ticket 유효기간에만 안전 재시도. 금액·날짜·계좌를 프론트에서 보내거나 계산하지 않는다.
+- 운영자 UI는 승인된 합성 고객만 실제 지급 가능. 기존 고정 P02(12/07~10) 및 P03(12/07) 승인 원천 유지. #208의 [PRE_CREDIT 준비 모드](../seed/v2.1/demo-date/DEMO_ACCOUNT_BATCH.md) 및 D194 owner별 SG 원천 연결 구현 후보가 존재한다. 실제 검토 자료 digest 승인·운영용 자료 생성/계정 배정/지급 실행은 미수행이며 날짜별 CI 검증은 별도 확인한다. 기존 표준 rolling/상시 가입 pack과 미준비·미승인 계정은 지급 제외 또는 검산 차단. 학생 Mock 전원 방송/초기화는 #206/#67 이후.
+
+아래 과거 설명의 단일 OFF 조건보다 위 최신 #205 분리 계약을 우선한다. APP_PUSH_IN_APP_ENABLED 기본 false(운영 승인 후 별도 true), 선택 APP_PUSH_IN_APP_NOT_BEFORE(ISO OffsetDateTime). 미지정은 기존 유효 APP_PUSH_NOT_BEFORE 또는 명시 기준 없는 신규성 검사(기기 생성 이후·최근 5분·현재 동의) 사용. 고정 기준 없는 앱 전용 모드에서 기기별 처리 증빙 없는 과거 PENDING은 자동 요약 변경하지 않는다. 유효 기준 또는 기기별 처리 증빙이 있는 건의 sweep은 앱만 ON이어도 수행. APP_PUSH_ENABLED 및 키·기준시각은 OS 발송에만 필요. 잘못된 앱 전용 기준 입력은 앱 알림만 OFF. 실환경 FE·PWA·부하 검증 별도.
+
+기본 OFF에서 앱 heartbeat/접속 관측은 중지되며 OS도 OFF이면 PushScheduler 작업을 등록하지 않는다. 발표용 앱 알림을 쓰려면 두 WAS에서 APP_PUSH_IN_APP_ENABLED=true를 명시 승인한다. 기존 OS Web Push를 ON으로 사용하는 환경에서도 기존 앱 활성/ACK 동작을 보존하려면 앱 스위치를 별도로 true로 설정·검증해야 한다. 고객 수신 동의는 이 서버 운영 스위치와 별개이고 기존 급여 입금·배너는 변경하지 않는다.
+
 기준: [frontend#82](https://github.com/won-payday/frontend/pull/82), 해당 head e6d10f9의 src/api/push.ts와 PushNotifications.tsx, pushDevice.ts, sw.js. 기존 #54/#130/#132 급여 식별·원장 생성·배너 계약과 분리. 12/08 촬영 이후 별도 검증 대상. 실제 통합 검증과 팀 스키마/외부 통신 승인 전 Draft 유지.
 
 ## API (제안 번호)
 
 | Method / Path (공통 /api/v1) | Request | data |
 |---|---|---|
-| GET /push/config | 없음 | enabled, vapidPublicKey(null 가능) |
+| GET /push/config | 없음 | enabled, vapidPublicKey(null 가능), inAppEnabled |
 | PUT /push/subscriptions | deviceId, endpoint, expirationTime(nullable ms), keys.p256dh/auth | success |
 | DELETE /push/subscriptions/{deviceId} | path UUID | success |
 | POST /notifications/heartbeat | deviceId, clientId, sequence, active, acknowledgedNotificationIds | notificationsEnabled, subscribed, notifications[] |
@@ -92,7 +105,7 @@ ON/OFF는 키 파일과 분리한다. 새 파일에는 `APP_PUSH_ENABLED`를 넣
 - VAPID 개인키 분실 시 먼저 OFF하고 승인된 동일 키쌍 백업을 복원한다. 복원이 불가능하면 새 키쌍 발급 및 기존 브라우저 구독 재등록이 필요하다. 저장 암호화 키 분실 시 기존 암호문 복호화가 불가능하므로 동일 키 백업을 먼저 복원하며, 불가 시 별도 승인된 구독 정리·재등록 계획을 수립한다. 공유 DB 초기화/기존 이력 삭제/자동 키 회전은 수행하지 않는다.
 - OFF 전환은 두 WAS에서 확인한다. 이미 외부 푸시 서비스가 수락한 요청은 회수할 수 없다. 재활성화 시 동일 키·새 승인 기준시각을 두 WAS에 일치시키고 신규 알림, 과거 미발송, 재구독 및 기존 금융 기능을 검증한다. 실제 백업 위치·권한·복원 증거는 Infra 협의 및 검증 전 미확정이다.
 
-최신 DB 스키마·HTTPS/egress·FE 준비 및 기존 승인 게이트 확인 후 기존 배포 경로로 WAS를 재생성한다. JWT로 GET /api/v1/push/config에서 enabled=true 및 공개키 응답만 확인하고 실제 PWA 수신을 검증한다. 기본 OFF 및 모든 설정 검증 규칙은 그대로이며 미설정 상태에서 기존 금융 기능과 DB 정책을 바꾸지 않는다. 이 변경은 앱 내부 알림과 시스템 푸시의 활성화 정책을 분리하지 않는다.
+최신 DB 스키마·HTTPS/egress·FE 준비 및 기존 승인 게이트 확인 후 기존 배포 경로로 WAS를 재생성한다. JWT로 GET /api/v1/push/config에서 enabled=true 및 공개키 응답만 확인하고 실제 PWA 수신을 검증한다. 기본 OFF 및 모든 설정 검증 규칙은 그대로이며 미설정 상태에서 기존 금융 기능과 DB 정책을 바꾸지 않는다. 이 과거 키 생성 절차 자체는 앱 내부 알림을 켜지 않는다. 최신 #205에서는 앱과 OS를 분리하여 둘 다 기본 OFF로 둔다.
 
 ## #170 신규 약관과 전달 권한 (12/08 검토안)
 

@@ -37,14 +37,14 @@ class V5PromptRegistryTest {
     }
 
     @Test
-    @DisplayName("변경된 OPEN 계약은 재승인 전 이전 Gemini 조합도 허용하지 않는다")
+    @DisplayName("변경된 OPEN 계약은 재승인 전 기존 Gemini·OpenAI 시연 모델도 허용하지 않는다")
     void changedContractRequiresNewApproval() {
         assertFalse(registry.activationAllowed());
         assertThrows(IllegalStateException.class, registry::requireActivationAllowed);
         assertFalse(registry.permitsProvider("gemini", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("openai", "gpt-5.4-mini"));
         assertFalse(registry.permitsProvider("gemini", "gemini-other"));
         assertFalse(registry.permitsProvider("openai", "gpt-5-mini"));
-        assertFalse(registry.permitsProvider("openai", "gemini-3.5-flash-lite"));
         assertFalse(registry.permitsProvider("other", "gemini-3.5-flash-lite"));
         assertFalse(registry.permitsProvider("gemini", null));
     }

@@ -140,7 +140,8 @@ class AuthPostgresIntegrationTest {
         String cookieValue = setCookie.substring(setCookie.indexOf('=') + 1, setCookie.indexOf(';'));
         var cookie = new jakarta.servlet.http.Cookie("__Host-payday-session", cookieValue);
         mvc.perform(get("/api/v1/auth/session").cookie(cookie))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.userId").value("user_" + p01));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.userId").value("user_" + p01))
+                .andExpect(jsonPath("$.data.demoInvite").value(false));
         mvc.perform(get("/api/v1/auth/session")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/session").cookie(cookie,
                         new jakarta.servlet.http.Cookie("__Host-payday-session", cookieValue)))

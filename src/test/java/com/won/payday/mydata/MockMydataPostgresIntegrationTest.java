@@ -1020,6 +1020,8 @@ class MockMydataPostgresIntegrationTest {
 
     private void verifyApply(String mode,long principal,long unallocated) throws Exception {
         boolean preview="PREVIEW".equals(mode);
+        // 독립 P01 총 생활비 125만원에 여유금 1만원을 재배분한다. 부분 원금 사례는 종전 검산 그대로 유지한다.
+        long livingIncrease=preview && unallocated==0 ? 10_000L : 0L;
         boolean blocked="BLOCKED".equals(mode);
         boolean failed="FAILED".equals(mode);
         Customer p01=customer("P01"), p02=customer("P02");
@@ -1053,9 +1055,20 @@ class MockMydataPostgresIntegrationTest {
             var living=(Map<?,?>)((List<?>)card.get("lines")).stream()
                     .filter(x->"LIVING".equals(((Map<?,?>)x).get("category"))).findFirst().orElseThrow();
             var line=new java.util.LinkedHashMap<String,Object>();
-            line.put("lineId",living.get("lineId")); line.put("amountKrw",blocked ? 0L : living.get("amountKrw"));
+            line.put("lineId",living.get("lineId")); line.put("amountKrw",blocked ? 0L : ((Number)living.get("amountKrw")).longValue()+livingIncrease);
             line.put("executionDate",living.get("executionDate"));
-            var edit=Map.<String,Object>of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",List.of(line));
+            var edits=new java.util.ArrayList<Map<String,Object>>();
+            edits.add(line);
+            if (livingIncrease>0) {
+                var cash=(Map<?,?>)((List<?>)card.get("lines")).stream()
+                        .filter(x->"EXTRA_CASH".equals(((Map<?,?>)x).get("category"))).findFirst().orElseThrow();
+                var cashEdit=new java.util.LinkedHashMap<String,Object>();
+                cashEdit.put("lineId",cash.get("lineId"));
+                cashEdit.put("amountKrw",((Number)cash.get("amountKrw")).longValue()-livingIncrease);
+                cashEdit.put("executionDate",null);
+                edits.add(cashEdit);
+            }
+            var edit=Map.<String,Object>of("planVersion",0,"revision",1L,"factPackVersion",1L,"items",edits);
             var pending=analysisRuns.revise(p01.id(),id,"apply-edit",
                     com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(edit));
             assertNotNull(pending.lease());
@@ -1077,6 +1090,32 @@ class MockMydataPostgresIntegrationTest {
                 if (blocked) {
                     assertEquals(false,impact.get("executable"));
                     assertNull(impact.get("previewId"));
+                    // 총원금이 맞더라도 생활비 증액을 다른 필수 약정 납부액에서 충당할 수 없다.
+                    var debt=(Map<?,?>)((List<?>)card.get("lines")).stream()
+                            .filter(x->"REQUIRED_DEBT".equals(((Map<?,?>)x).get("category")))
+                            .findFirst().orElseThrow();
+                    long debtAmount=((Number)debt.get("amountKrw")).longValue();
+                    assertTrue(debtAmount>1L);
+                    var increasedLiving=new java.util.LinkedHashMap<>(line);
+                    increasedLiving.put("amountKrw",((Number)living.get("amountKrw")).longValue()+1L);
+                    var reducedDebt=new java.util.LinkedHashMap<String,Object>();
+                    reducedDebt.put("lineId",debt.get("lineId"));
+                    reducedDebt.put("amountKrw",debtAmount-1L);
+                    reducedDebt.put("executionDate",debt.get("executionDate"));
+                    var offsetEdit=Map.<String,Object>of("planVersion",0,"revision",2L,"factPackVersion",1L,
+                            "items",List.of(increasedLiving,reducedDebt));
+                    var offsetPending=analysisRuns.revise(p01.id(),id,"apply-edit-required-offset",
+                            com.won.payday.ai.dto.AnalysisRunDtos.EditInput.fromJson(offsetEdit));
+                    assertNotNull(offsetPending.lease());
+                    assertTrue(com.won.payday.ai.service.FinancialPreparationProbe.finishSelectionRevision(
+                            context,analysisRuns,offsetPending.lease()));
+                    var offsetRun=data(read(p01,path,200));
+                    assertEquals("BLOCKED",offsetRun.get("state"));
+                    var offsetImpact=(Map<?,?>)offsetRun.get("impact");
+                    assertEquals(false,offsetImpact.get("executable"));
+                    assertNull(offsetImpact.get("previewId"));
+                    assertEquals("INVALID_EDIT",((Map<?,?>)((List<?>)offsetImpact.get("issues")).getFirst()).get("code"));
+                    input.put("revision",3L);
                 } else assertNull(impact);
                 var rejected=new java.util.LinkedHashMap<>(input);
                 rejected.put("source","PREVIEW"); rejected.put("previewId","invalid-preview");
@@ -1137,7 +1176,9 @@ class MockMydataPostgresIntegrationTest {
         // 기존 독립 총 생활비 125만원은 보존; 기존 검증 전망 20만원만 자유 잔여로 분리.
         assertEquals(independent.required("living").asLong()-200000L,((Number)home.get("reservedKrw")).longValue());
         assertEquals(0L,((Number)home.get("spentKrw")).longValue());
-        assertEquals(200000L,((Number)home.get("remainingLivingKrw")).longValue());
+        assertEquals(200000L+livingIncrease,((Number)home.get("remainingLivingKrw")).longValue());
+        assertEquals(independent.required("living").asLong()+livingIncrease,jdbc.queryForObject(
+                "SELECT i.planned_amount FROM allocation_item i JOIN allocation_plan p ON p.id=i.plan_id WHERE p.applied_session_id=? AND i.purpose='LIVING_RESERVE'",Long.class,id));
         assertEquals(home,data(read(p01,"/dashboard",200)));
         var detail=data(read(p01,"/plans/"+planId,200));
         assertEquals(unallocated,((Number)((Map<?,?>)detail.get("plan")).get("unallocatedKrw")).longValue());
@@ -1146,6 +1187,34 @@ class MockMydataPostgresIntegrationTest {
                 .allMatch(line->"KEEP".equals(line.get("timing"))));
         assertEquals("COMMON_404",error(read(p02,"/plans/"+planId,404)));
         assertEquals("DUPLICATE_PLAN",error(send(p01,"/runs","new-analysis",body,409)));
+
+        if ("ORIGINAL".equals(mode) || livingIncrease>0) {
+            // #191/#203: 역사 P01의 실제 원안 적용→승인→KEEP 차단→대시보드 재조회.
+            // 외부 AI/HTML 보고서와 독립, 기존 검산된 원천 및 실제 REST 경계를 사용한다.
+            String planPath="/plans/"+planId;
+            assertEquals(List.of(),detail.get("approvalQuotes"));
+            var approvalBody=Map.of("planVersion",plan.get("version"),"confirmed",true,"confirmedQuotes",List.of());
+            long transactions=jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class);
+            var approval=data(send(p01,planPath+"/approvals","dashboard-approve",approvalBody,201));
+            assertEquals(approval,data(send(p01,planPath+"/approvals","dashboard-approve",approvalBody,200)));
+            assertEquals("APPROVED",((Map<?,?>)data(read(p01,planPath,200)).get("plan")).get("status"));
+            var keep=((List<?>)approval.get("items")).stream().map(x->(Map<?,?>)x)
+                    .filter(x->"KEEP".equals(x.get("timing"))).findFirst().orElseThrow();
+            var blockedKeep=data(send(p01,planPath+"/items/"+keep.get("lineId")+"/execution-check",
+                    "dashboard-keep",Map.of("approvalId",approval.get("approvalId"),
+                            "planVersion",approval.get("planVersion"),"requestedKrw",keep.get("amountKrw")),200));
+            assertEquals("BLOCKED",blockedKeep.get("status"));
+            assertNull(blockedKeep.get("checkRef"));
+            var approvedHome=data(read(p01,"/dashboard",200));
+            assertEquals(true,approvedHome.get("hasPlan"));
+            for(String field:List.of("reservedKrw","spentKrw","remainingLivingKrw","pending"))
+                assertEquals(home.get(field),approvedHome.get(field),field);
+            assertEquals(approvedHome,data(read(p01,"/dashboard",200)));
+            data(read(p01,"/calendar?month=2026-11",200));
+            assertEquals(transactions,jdbc.queryForObject("SELECT count(*) FROM bank_transaction",Long.class));
+            assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM allocation_execution WHERE plan_id IN (SELECT id FROM allocation_plan WHERE applied_session_id=?)",Long.class,id));
+        }
+
     }
 
     @Test

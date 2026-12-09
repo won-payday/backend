@@ -39,6 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class AnalysisRunStore {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private static final int INITIAL_PLAN_VERSION = 0;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Issue SETUP_CHANGED = new Issue("SETUP_INCOMPLETE", "최신 금융정보와 설정을 확인하고 새 분석을 시작해 주세요.", true);
@@ -108,6 +111,7 @@ public class AnalysisRunStore {
         checkCreateKeyScope(owner, key, session, now);
         if (session != null && !session.getExpiresAt().isAfter(now)) {
             sessions.delete(session);
+            com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
             sessions.flush();
             session = null;
         }
@@ -131,6 +135,7 @@ public class AnalysisRunStore {
                 session.setPrincipalAmount(principal.selectedKrw());
                 session.setDataVersion(Math.incrementExact(state.revision(session.getDataVersion())));
                 session.setStatus(AnalysisSessionStatus.RUNNING);
+                com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
                 clearLease(session);
                 state = AnalysisRunState.draft(input, state);
                 touch(session, now);
@@ -138,6 +143,7 @@ public class AnalysisRunStore {
         }
         state.createReceipts().put(key, new Receipt(fingerprint, session.getDataVersion()));
         session.setSessionData(JSON.writeValueAsString(state));
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         return new Created(session(sessions.saveAndFlush(session), state), created);
     }
 
@@ -183,6 +189,7 @@ public class AnalysisRunStore {
         state = state.withIssue(null);
         UUID token = UUID.randomUUID();
         session.setStatus(AnalysisSessionStatus.RUNNING);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         touch(session, now);
         session.setWorkToken(token);
         session.setWorkExpiresAt(earlier(now.plus(workTtl), session.getExpiresAt()));
@@ -227,6 +234,7 @@ public class AnalysisRunStore {
                 new Receipt(fingerprint, session.getDataVersion()), changed);
         state = state.withQuestions(next, changed);
         session.setStatus(AnalysisSessionStatus.RUNNING);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         touch(session, time);
         UUID token = UUID.randomUUID();
         session.setWorkToken(token);
@@ -263,6 +271,7 @@ public class AnalysisRunStore {
         state = state.withMeeting(aliases, state.meeting()).withQuestions(state.questions().withPending(question), false);
         session.setSessionData(JSON.writeValueAsString(state));
         session.setStatus(AnalysisSessionStatus.NEEDS_INPUT);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, time);
         sessions.flush();
@@ -435,6 +444,7 @@ public class AnalysisRunStore {
         var recovered = state.withIssue(EXHAUSTED_PLAN);
         session.setSessionData(JSON.writeValueAsString(recovered));
         session.setStatus(AnalysisSessionStatus.FAILED);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         // 조회가 중단 상태를 확정해도 idle/absolute TTL을 연장하지 않는다.
         session.setUpdatedAt(time);
@@ -486,6 +496,7 @@ public class AnalysisRunStore {
         requireFreshQuotes(session, state.aliases(), time);
         state = state.withSelection(state.selection().select(revision, candidateId), null);
         session.setStatus(AnalysisSessionStatus.READY);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, time);
         session.setSessionData(JSON.writeValueAsString(state));
@@ -530,6 +541,7 @@ public class AnalysisRunStore {
         requireFreshQuotes(session, state.aliases(), time);
         UUID token = UUID.randomUUID();
         session.setStatus(AnalysisSessionStatus.RUNNING);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         touch(session, time);
         session.setWorkToken(token);
         session.setWorkExpiresAt(earlier(time.plus(workTtl), session.getExpiresAt()));
@@ -578,6 +590,7 @@ public class AnalysisRunStore {
         state = state.withSelection(state.selection().complete(result.impact(), result.checked()), null);
         session.setSessionData(JSON.writeValueAsString(state));
         session.setStatus(result.impact().executable() ? AnalysisSessionStatus.READY : AnalysisSessionStatus.BLOCKED);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, time);
         sessions.flush();
@@ -594,6 +607,7 @@ public class AnalysisRunStore {
         if (state.selection().pending() == null) return false;
         session.setSessionData(JSON.writeValueAsString(state.withSelection(state.selection().failed(), issue)));
         session.setStatus(status);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, time);
         sessions.flush();
@@ -725,6 +739,7 @@ public class AnalysisRunStore {
         requireLive(session, time);
         requireFreshQuotes(session, read(session).aliases(), time);
         sessions.delete(session);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         sessions.flush();
     }
 
@@ -735,6 +750,7 @@ public class AnalysisRunStore {
         requireLive(session, now());
         // 유효한 미적용 세션만 삭제한다. 진행 중인 분석·수정·의견 토큰도 함께 사라지며 늦은 결과는 폐기된다.
         sessions.delete(session);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         sessions.flush();
         return new CancelResult(id, true);
     }
@@ -806,6 +822,7 @@ public class AnalysisRunStore {
         if (pastExecution(result, time)) throw error(ErrorCode.STALE_VERSION);
         session.setSessionData(JSON.writeValueAsString(state.withResult(aliases, result)));
         session.setStatus(AnalysisSessionStatus.READY);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, time);
     }
@@ -833,6 +850,7 @@ public class AnalysisRunStore {
                 "필수 배정액이 선택한 월급 원금보다 큽니다.", false, shortfall.amountKrw());
         session.setSessionData(JSON.writeValueAsString(state.withMeeting(aliases, null).withIssue(issue)));
         session.setStatus(AnalysisSessionStatus.BLOCKED);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, time);
         sessions.flush();
@@ -847,6 +865,7 @@ public class AnalysisRunStore {
         var state = read(session);
         session.setSessionData(JSON.writeValueAsString(state.withIssue(issue)));
         session.setStatus(status);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         clearLease(session);
         touch(session, now);
         sessions.flush();

@@ -36,6 +36,7 @@ public class JwtTokenService {
     private static final String HEADER = B64.encodeToString(
             "{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
     private static final Set<String> CLAIMS = Set.of("iss", "aud", "sub", "iat", "exp", "jti", "cv");
+    private static final Set<String> DEMO_CLAIMS = Set.of("iss", "aud", "sub", "iat", "exp", "jti", "cv", "di");
     private final JsonMapper mapper = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -57,6 +58,21 @@ public class JwtTokenService {
     }
 
     public String issue(long userId, String currentHash) {
+        return issueInternal(userId, currentHash, null, null);
+    }
+
+    /** 초대 교환으로만 발급하는 서명된 세션. 보호 요청에서 별도 장부를 반드시 확인한다. */
+    public String issueDemo(long userId, String currentHash, UUID inviteId) {
+        return issueInternal(userId, currentHash, java.util.Objects.requireNonNull(inviteId), null);
+    }
+
+    /** 심사위원 복구 자격의 고정 만료 시각을 넘는 JWT는 발급하지 않는다. */
+    public String issueDemo(long userId, String currentHash, UUID inviteId, java.time.Instant expiresAt) {
+        return issueInternal(userId, currentHash, java.util.Objects.requireNonNull(inviteId),
+                java.util.Objects.requireNonNull(expiresAt));
+    }
+
+    private String issueInternal(long userId, String currentHash, UUID inviteId, java.time.Instant expiresAt) {
         requireConfigured();
         if (userId <= 0 || !PasswordVerifier.isActiveHash(currentHash)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
@@ -67,9 +83,13 @@ public class JwtTokenService {
         claims.put("aud", AUDIENCE);
         claims.put("sub", Long.toString(userId));
         claims.put("iat", now);
-        claims.put("exp", Math.addExact(now, EXPIRES_IN_SECONDS));
+        long expiry = Math.addExact(now, EXPIRES_IN_SECONDS);
+        if (expiresAt != null) expiry = Math.min(expiry, expiresAt.getEpochSecond());
+        if (expiry <= now) throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        claims.put("exp", expiry);
         claims.put("jti", UUID.randomUUID().toString());
         claims.put("cv", credentialTag(userId, currentHash));
+        if (inviteId != null) claims.put("di", inviteId.toString());
         String payload = B64.encodeToString(mapper.writeValueAsBytes(claims));
         String signed = HEADER + "." + payload;
         return signed + "." + B64.encodeToString(hmac(signed));
@@ -87,7 +107,7 @@ public class JwtTokenService {
                 return Optional.empty();
             }
             Map<?, ?> data = mapper.readValue(decodeCanonical(parts[1]), Map.class);
-            if (data == null || !data.keySet().equals(CLAIMS)
+            if (data == null || !(data.keySet().equals(CLAIMS) || data.keySet().equals(DEMO_CLAIMS))
                     || !ISSUER.equals(data.get("iss")) || !AUDIENCE.equals(data.get("aud"))
                     || !(data.get("sub") instanceof String sub)
                     || !(data.get("jti") instanceof String jti)
@@ -102,9 +122,16 @@ public class JwtTokenService {
             long exp = integer(data.get("exp"));
             long now = clock.instant().getEpochSecond();
             if (iat < 0 || iat > Math.addExact(now, IAT_CLOCK_SKEW_SECONDS)
-                    || exp != Math.addExact(iat, EXPIRES_IN_SECONDS)
+                    || exp <= iat || exp > Math.addExact(iat, EXPIRES_IN_SECONDS)
+                    || (!data.containsKey("di") && exp != Math.addExact(iat, EXPIRES_IN_SECONDS))
                     || now >= exp) return Optional.empty();
-            return Optional.of(new Claims(userId, tag));
+            UUID inviteId = null;
+            if (data.containsKey("di")) {
+                if (!(data.get("di") instanceof String id)) return Optional.empty();
+                inviteId = UUID.fromString(id);
+                if (!inviteId.toString().equals(id)) return Optional.empty();
+            }
+            return Optional.of(new Claims(userId, tag, inviteId));
         } catch (RuntimeException invalidToken) {
             // 파싱·서명·클레임 오류의 원문/토큰을 로그에 남기지 않는다.
             return Optional.empty();
@@ -145,7 +172,8 @@ public class JwtTokenService {
         throw new IllegalArgumentException("JWT 시간 형식 오류");
     }
 
-    public record Claims(long userId, String credentialTag) {
+    public record Claims(long userId, String credentialTag, UUID demoInviteId) {
+        public Claims(long userId, String credentialTag) { this(userId, credentialTag, null); }
         @Override public String toString() { return "Claims[userId=" + userId + ", credentialTag=REDACTED]"; }
     }
 }

@@ -1118,15 +1118,15 @@ class AnalysisWorkflowTest {
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
         when(prompts.activationAllowed()).thenReturn(true);
         var questioned=new ConcurrentLinkedQueue<String>();
-        when(model.invoke(any(V5RequestAssembler.Request.class),any(Runnable.class))).thenAnswer(invocation->{
-            var request=invocation.<V5RequestAssembler.Request>getArgument(0);
+        when(model.invoke(eq(lease.owner()),any(V5RequestAssembler.Request.class),any(Runnable.class))).thenAnswer(invocation->{
+            var request=invocation.<V5RequestAssembler.Request>getArgument(1);
             if ("wibee.prepare".equals(request.key())) {
                 questioned.add(request.key());
                 return repeatedCashQuestion("wibee","prepare","local_preference");
             }
             return reply(request,false);
         });
-        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(lease.owner(),lease.id(),"key",start);
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,mock(StudentAnalysisAccess.class)).start(lease.owner(),lease.id(),"key",start);
         assertEquals(List.of("wibee.prepare","wibee.prepare","wibee.prepare"),List.copyOf(questioned));
         var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
         verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
@@ -1393,6 +1393,76 @@ class AnalysisWorkflowTest {
         assertNull(blocked.checked());
         assertEquals(lines,blocked.impact().original());
         assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
+    }
+
+    @Test
+    @DisplayName("고객 수정 생활비는 하한 이상만 허용하고 원안과 필수 옵션을 유지한다")
+    void revisionAllowsLivingIncreaseOnlyAboveVerifiedFloor() throws Exception {
+        var fixture = LiveAiComparisonFixture.create(schema, guard);
+        var original = fixture.revision();
+        var lines = original.originalLines();
+        String living = (String) lines.getFirst().get("lineId");
+        String cash = (String) lines.get(1).get("lineId");
+        // 독립 합성 원안 500 + 200 + 300 = 1000. 100원을 여유금에서 생활비로 이동.
+        for (long value : List.of(500L, 600L, 700L)) {
+            var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,List.of(
+                    new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,value,null),
+                    new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,700L-value,null)));
+            var work = new AnalysisRunStore.RevisionWork(original.work(),3,original.candidateId(),input,
+                    original.originalChecked(),lines);
+            var result = workflow.revise(fixture.input(),work,() -> value==600L,compare -> {
+                assertEquals("common.compare",compare.key());
+                var edited=V5RequestAssembler.object(compare.payload().get("edited"));
+                var editedLiving=AnalysisCandidateVerifier.rows(edited.get("items")).stream()
+                        .filter(item -> living.equals(item.get("item_ref"))).findFirst().orElseThrow();
+                assertEquals(600L,AnalysisCandidateVerifier.amount(editedLiving.get("new_allocation_krw")));
+                assertTrue(AnalysisCandidateVerifier.strings(editedLiving.get("conditions")).stream()
+                        .anyMatch(condition -> condition.contains("실제 지출액이나 새로 산정한 생활비 필요액이 아닙니다")));
+                var refs=AnalysisCandidateVerifier.strings(editedLiving.get("calculation_refs"));
+                var calculation=AnalysisCandidateVerifier.rows(compare.payload().get("calculation_results")).stream()
+                        .filter(c -> refs.contains(c.get("calculation_id"))).findFirst().orElseThrow();
+                assertEquals("VERIFIED",calculation.get("status"));
+                assertEquals(600L,AnalysisCandidateVerifier.amount(calculation.get("amount_krw")));
+                assertNull(calculation.get("forecast"));
+                assertNull(editedLiving.get("execution_total_krw"));
+                return new WireResult("mock","common","compare",row(
+                        "changes",AnalysisCandidateVerifier.rows(compare.payload().get("changes")).stream()
+                                .map(c -> row("item_ref",c.get("item_ref"),"explanation","배정액 변경","evidence_ids",List.of("e1"))).toList(),
+                        "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of("e1")));
+            });
+            assertTrue(result.impact().executable());
+            assertNotNull(result.impact().previewId());
+            assertEquals(lines,result.impact().original());
+            assertEquals(value,AnalysisCandidateVerifier.amount(result.impact().edited().getFirst().get("amountKrw")));
+            assertEquals(1000L,result.impact().edited().stream()
+                    .mapToLong(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).sum());
+            assertEquals("KEEP",result.impact().edited().getFirst().get("timing"));
+            assertNull(result.impact().edited().getFirst().get("executionDate"));
+            assertEquals(500L,AnalysisCandidateVerifier.amount(lines.getFirst().get("amountKrw")));
+            assertEquals(500L,fixture.input().rules().getFirst().limits().maxKrw());
+            // 동일 요청으로 다시 검산해도 공개 수정안이 일치해야 API-30 적용이 가능하다.
+            var recheck = workflow.revise(fixture.input(),work,() -> false,
+                    ignored -> { throw new AssertionError("외부 모델 호출 금지"); });
+            assertEquals(result.impact().edited(),recheck.impact().edited());
+        }
+        var invalidEdits = List.of(
+                List.of(new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,499L,null),
+                        new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,201L,null)),
+                List.of(new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,600L,null)),
+                List.of(new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(living,600L,fixture.day()),
+                        new com.won.payday.ai.dto.AnalysisRunDtos.EditLine(cash,100L,null)));
+        for (var edits : invalidEdits) {
+            var input = new com.won.payday.ai.dto.AnalysisRunDtos.EditInput(0,2,1,edits);
+            var work = new AnalysisRunStore.RevisionWork(original.work(),3,original.candidateId(),input,
+                    original.originalChecked(),lines);
+            var blocked = workflow.revise(fixture.input(),work,
+                    () -> { throw new AssertionError("미검증 수정안은 모델에 전달하지 않는다"); },
+                    ignored -> { throw new AssertionError("외부 모델 호출 금지"); });
+            assertFalse(blocked.impact().executable());
+            assertNull(blocked.impact().previewId());
+            assertEquals("INVALID_EDIT",blocked.impact().issues().getFirst().code());
+            assertEquals(lines,blocked.impact().original());
+        }
     }
 
     private static void assertValidFallback(com.won.payday.ai.dto.AnalysisRunDtos.Impact expected,

@@ -38,6 +38,13 @@ public final class BrowserSession {
         if (request.getHeader(INTENT) != null) requireIntent(request);
     }
 
+    /** 초대 교환에서 기존 브라우저 계정을 암묵적으로 덮어쓰지 않는다. */
+    public static boolean hasSessionCookie(HttpServletRequest request) {
+        if (request.getCookies() == null) return false;
+        for (Cookie cookie : request.getCookies()) if (COOKIE.equals(cookie.getName())) return true;
+        return false;
+    }
+
     static String token(HttpServletRequest request) {
         String value = null;
         boolean seen = false;
@@ -60,6 +67,16 @@ public final class BrowserSession {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         if (!browserIntent(request)) return data;
         response.addHeader(HttpHeaders.SET_COOKIE, cookie(data.accessToken()).build().toString());
+        return new LoginData(null, "Cookie", data.expiresIn(), data.user());
+    }
+
+    /** 시연 초대에 한해 앱 재실행을 지원한다. 일반 로그인은 기존 세션 쿠키 유지. */
+    public static LoginData loginDemo(LoginData data, HttpServletRequest request, HttpServletResponse response) {
+        requireIntent(request);
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        // 만료·행사 종료·철회는 보호 요청마다 서버가 별도로 확인한다.
+        response.addHeader(HttpHeaders.SET_COOKIE,
+                cookie(data.accessToken()).maxAge(data.expiresIn()).build().toString());
         return new LoginData(null, "Cookie", data.expiresIn(), data.user());
     }
 

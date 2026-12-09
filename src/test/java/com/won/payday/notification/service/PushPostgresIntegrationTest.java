@@ -83,8 +83,8 @@ class PushPostgresIntegrationTest {
         cutoff=now().minusMinutes(1);
         terms=mock(TermsCatalog.class);
         mydata=mock(MockMydataService.class);
-        first=new PushService(jdbc,transport,terms,mydata,cutoff.toString());
-        second=new PushService(secondJdbc,transport,terms,mydata,cutoff.toString());
+        first=new PushService(jdbc,transport,terms,mydata,cutoff.toString(),true,"");
+        second=new PushService(secondJdbc,transport,terms,mydata,cutoff.toString(),true,"");
     }
 
     @AfterEach void restore() {
@@ -340,7 +340,7 @@ class PushPostgresIntegrationTest {
 
     @Test @DisplayName("설정 미승인과 새 알림 시작시각 누락 시 선택 기능만 OFF")
     void disabledConfiguration() {
-        var disabled=new PushService(jdbc,transport,terms,mydata,"");
+        var disabled=new PushService(jdbc,transport,terms,mydata,"",false,"");
         UUID d=device();
         assertFalse(disabled.config().enabled());
         assertNull(disabled.config().vapidPublicKey());
@@ -348,5 +348,27 @@ class PushPostgresIntegrationTest {
         assertFalse(one(()->disabled.heartbeat(owner,beat(d,UUID.randomUUID(),1,true))).notificationsEnabled());
         assertNull(one(()->disabled.claimNext().claim()));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM push_device",Long.class));
+    }
+
+    @Test @DisplayName("OS 키 없이 접속 및 앱 알림을 유지하고 미동의 고객도 관측하되 알림은 전달하지 않는다")
+    void appOnlyWithoutVapid() {
+        var off=new PushTransport(false,"","","","");
+        var app=new PushService(jdbc,off,terms,mydata,"",true,"");
+        assertFalse(app.config().enabled());
+        assertTrue(app.config().inAppEnabled());
+        UUID d=device(),c=UUID.randomUUID();
+        assertTrue(one(()->app.heartbeat(owner,beat(d,c,1,true))).notificationsEnabled());
+        long n=fresh();
+        var notice=one(()->app.heartbeat(owner,beat(d,c,2,true))).notifications().getFirst();
+        assertEquals("SALARY_DEPOSIT",notice.type());
+        assertNull(one(()->app.claimNext().claim()));
+        one(()->app.heartbeat(owner,beat(d,c,3,true,notice.notificationId())));
+        assertEquals("ACKNOWLEDGED",state(d,n));
+        setConsent(other,false);
+        UUID otherDevice=device(),otherClient=UUID.randomUUID();
+        var denied=one(()->app.heartbeat(other,beat(otherDevice,otherClient,1,true)));
+        assertFalse(denied.notificationsEnabled());
+        assertTrue(denied.notifications().isEmpty());
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM push_client WHERE client_ref=? AND active",Long.class,otherClient));
     }
 }

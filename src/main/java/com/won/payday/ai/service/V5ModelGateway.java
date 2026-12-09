@@ -104,16 +104,26 @@ public class V5ModelGateway {
     }
 
     WireResult invoke(V5RequestAssembler.Request request, Runnable checkLease) {
-        return invoke(request.key(),request.runId(),request.dataVersion(),request.payload(),
+        return invoke(0, request.key(),request.runId(),request.dataVersion(),request.payload(),
+                request.evidenceIds(),request.planCorrection(),checkLease);
+    }
+
+    void admitRequest(long owner) {
+        client.admitRequest(owner);
+    }
+
+    WireResult invoke(long owner, V5RequestAssembler.Request request, Runnable checkLease) {
+        if (owner <= 0) throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
+        return invoke(owner, request.key(),request.runId(),request.dataVersion(),request.payload(),
                 request.evidenceIds(),request.planCorrection(),checkLease);
     }
 
     public WireResult invoke(String key, String runId, long dataVersion,
                              Map<String,Object> serverPayload, Set<String> serverEvidenceIds) {
-        return invoke(key,runId,dataVersion,serverPayload,serverEvidenceIds,false,()->{});
+        return invoke(0,key,runId,dataVersion,serverPayload,serverEvidenceIds,false,()->{});
     }
 
-    private WireResult invoke(String key, String runId, long dataVersion,
+    private WireResult invoke(long owner, String key, String runId, long dataVersion,
                               Map<String,Object> serverPayload, Set<String> serverEvidenceIds, boolean planCorrection,
                               Runnable checkLease) {
         if (planCorrection && !Set.of("pudding.prepare","wibee.prepare","dooji.prepare").contains(key))
@@ -176,7 +186,7 @@ public class V5ModelGateway {
                     String prompt = systemPrompt+String.join("",corrections);
                     try {
                         timing.generationAttempts++;
-                        result = client.generate(prompt, userJson);
+                        result = owner == 0 ? client.generate(prompt, userJson) : client.generateForCustomer(owner, prompt, userJson);
                     } catch (BusinessException e) {
                         providerFailure=e;
                     }
@@ -262,7 +272,8 @@ public class V5ModelGateway {
                                 try {
                                     verdict=AnalysisPublicTextReview.verify(schema,(system,user)->{
                                         timing.reviewAttempts++;
-                                        return client.generate(system,user);
+                                        // 공개 문구 의미 검토도 같은 고객의 발표 호출 예산으로 집계한다.
+                                        return owner == 0 ? client.generate(system,user) : client.generateForCustomer(owner,system,user);
                                     },reviewInput,()->{
                                         timing.check(checkLease);
                                         registry.requireActivationAllowed();

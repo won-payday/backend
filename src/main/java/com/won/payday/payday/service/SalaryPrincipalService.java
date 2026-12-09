@@ -139,7 +139,7 @@ public class SalaryPrincipalService implements SalaryLookup {
                         txn.getTransAt().atZoneSameInstant(KST).toLocalDate()));
     }
 
-    /** 실제 분석 원금의 하한. 급여 추천 카드의 여유자금 기준과 별개다. */
+    /** 실제 분석 원금 및 급여 추천의 공통 원금 하한. */
     public static boolean hasMinimumPrincipal(Long value) {
         return money(value) && value >= MIN_PRINCIPAL_KRW;
     }

@@ -3,7 +3,7 @@
   "source_status": "TEAM_SOURCE_1204_VERIFIED_CONTRACT_REVIEW",
   "activation_allowed": false,
   "approved_models": {
-    "openai": [],
+    "openai": ["gpt-5.4-mini"],
     "gemini": ["gemini-3.5-flash-lite"]
   },
   "entries": {

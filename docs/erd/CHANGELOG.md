@@ -71,3 +71,7 @@
 ### 2026-12-07 · #155 (검토)
 
 - `payday_setting.company_display_name` VARCHAR(100) NULL 추가. 기존 42/665 → 42/666. 기존 설정 및 원본 Seed 보존; 표시용 원문은 인증 본인 REST 조회 전용, AI·로그 제외. 별도 승인 SQL 및 검증 필요.
+
+## 2026-12-09 · #197 발표 AI 공유 장부 (검토)
+
+- 42/666 → 43/668. `presentation_ai_ledger(event_id UUID PK, records TEXT NOT NULL)` 추가. 기존 금융 데이터·FK·인덱스·Seed 변경 없음. 실제 운영 적용 및 통합 검증 전 승인 필요.

@@ -96,7 +96,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @Autowired V5PromptRegistry registry;
     @Autowired V5JsonSchemaValidator schema;
     @Autowired V5WireGuard guard;
-    @Autowired LlmClient client;
+    private LlmClient client;
+
+    @org.junit.jupiter.api.BeforeEach
+    void prepareIsolatedClient() {
+        client = LiveProviderSettings.isolatedProjectClient(registry, System.getenv());
+    }
     private MockMvc mvc;
     private String token;
     private LiveAiReport report = LiveAiReport.disabled();
@@ -104,8 +109,10 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @DynamicPropertySource
     static void isolated(DynamicPropertyRegistry r) {
         var env=System.getenv();
-        var provider=LiveProviderSettings.requireApprovedProjectInputs(env);
-        provider.configure(r,env);
+        LiveProviderSettings.requireApprovedProjectInputs(env);
+        // 실제 WAS 경계는 OFF. 명시 승인된 test-only adapter와 measured 호출 한도만 사용한다.
+        r.add("app.ai.provider",()->"none");
+        r.add("app.ai.presentation.mode",()->"off");
         String url=ReviewDatabase.url();
         String user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME");
         String password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
@@ -678,7 +685,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals("READY",ready.get("state"));
         assertEquals(List.of(),ready.get("opinions"));
         var cards=LiveAiFollowup.rows(getData(path+"/candidates").get("candidates"));
-        var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway);
+        var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway,context.getBean(StudentAnalysisAccess.class));
         var modelProblems=new ArrayList<String>();
         var coverageProblems=new ArrayList<String>();
         boolean full=report.scope()==LiveAiReport.Scope.FULL;

@@ -18,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SignupProvisioner {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private final JdbcTemplate jdbc;
     private final MockSourceReplay replay;
     private final MockMydataPolicy policy;
@@ -39,7 +42,18 @@ public class SignupProvisioner {
                                   String persona, int maxAccounts) {
         if (selection == null || selection.catalog() == null
                 || (selection.rollingMasters() == null && !selection.catalog().approved())) throw unavailable();
-        return createInternal(input, hash, selection.catalog(), selection.rollingMasters(), persona, maxAccounts);
+        var catalog=selection.catalog();
+        boolean studentPreCredit=catalog.version().endsWith("-pre-credit-p01");
+        if(studentPreCredit&&(!"P01".equals(persona)||!StudentSignupAccess.isStudentLoginId(input.loginId())
+                ||selection.rollingMasters()==null))throw unavailable();
+        var created=createInternal(input, hash, catalog, selection.rollingMasters(), persona, maxAccounts);
+        if(studentPreCredit) {
+            var plans=new com.won.payday.payday.service.PendingPayrollSource().forAdminOwner(
+                    LocalDate.parse(catalog.date()),created.owner(),input.loginId());
+            if(plans.size()!=1)throw unavailable();
+            DemoPreCreditCatalog.verifySource(jdbc,created.owner(),plans.getFirst());
+        }
+        return created;
     }
 
     private Created createInternal(SignupInput input, String hash, SignupCatalog.Catalog catalog,
@@ -112,6 +126,7 @@ public class SignupProvisioner {
         }
         if (rolling != null && !LocalDate.parse(catalog.date())
                 .equals(databaseNow().atZoneSameInstant(SignupCatalog.KST).toLocalDate())) throw unavailable();
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         return new Created(owner, input.name().strip());
     }
 

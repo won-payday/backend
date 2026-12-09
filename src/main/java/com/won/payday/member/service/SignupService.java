@@ -23,14 +23,20 @@ public class SignupService {
     private final SignupAdmission admission;
 
     public LoginData signup(SignupInput input) {
-        validate(input);
+        return signup(input, false);
+    }
+
+    /** 학생 선택은 승인된 서버 진입점에서만 전달한다. 요청 본문의 persona는 받지 않는다. */
+    public LoginData signup(SignupInput input, boolean student) {
+        validate(input, student);
         tokens.requireConfigured();
-        catalog.requirePrepared();
+        if(student)catalog.requireStudentPrepared();else catalog.requirePrepared();
         // 유효 입력도 승인된 접근 경계·WAS별 호출량/동시 처리 제한을 통과해야 DB/BCrypt에 접근한다.
         try (var permit = admission.acquire()) {
-            var approved = catalog.requireSelection(provisioner.databaseNow());
+            var now=provisioner.databaseNow();
+            var approved = student?catalog.requireStudentSelection(now):catalog.requireSelection(now);
             String hash = passwords.encodeForSignup(input.password());
-            String persona = SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));
+            String persona = student ? "P01" : SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));
             var created = provisioner.createSelected(input, hash, approved, persona, catalog.maxAccounts());
             // create()는 별도 Spring 트랜잭션 프록시에서 정상 커밋된 뒤 반환된다.
             return new LoginData(tokens.issue(created.owner(), hash), "Bearer", JwtTokenService.EXPIRES_IN_SECONDS,
@@ -41,6 +47,10 @@ public class SignupService {
     }
 
     static void validate(SignupInput input) {
+        validate(input, false);
+    }
+
+    static void validate(SignupInput input, boolean student) {
         if (input == null || input.loginId() == null || !input.loginId().matches("^[A-Z0-9]{1,10}$")
                 || input.name() == null || input.name().isBlank() || input.name().length() > 100
                 || input.name().codePoints().anyMatch(Character::isISOControl)
@@ -48,8 +58,13 @@ public class SignupService {
                 || input.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        if (input.loginId().matches("PAYDAY[0-9]*|P0[1-5]")) {
+        if (student ? !StudentSignupAccess.isStudentLoginId(input.loginId()) : reservedLoginId(input.loginId())) {
             throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
         }
+    }
+
+    static boolean reservedLoginId(String loginId) {
+        return loginId.matches("PAYDAY[0-9]*|P0[1-5]") || DemoAccountBatch.isReserved(loginId)
+                || JudgeAccessService.reserved(loginId) || loginId.startsWith("STU");
     }
 }

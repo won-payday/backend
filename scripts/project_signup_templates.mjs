@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 
 // prepareRollingMaster is used only by the pinned-source review entrypoint,
 // never by the generic file-based CLI or the production signup API.
-export function compile(sql, seed, approved, prepareRollingMaster=false) {
+export function compile(sql, seed, approved, prepareRollingMaster=false, operatorPreCredit=false) {
   const personas=["P01","P02","P03","P04","P05"], marker="__SIGNUP_OWNER__";
   const commonTables=new Set(["product_terms","savings_benefit","product_score_evidence"]);
   const customerTables=new Set(["finance_sync","bank_account","payday_setting","expense_schedule","card","savings_contract","savings_benefit_progress","auto_transfer","loan","loan_schedule","securities_account","securities_holding","securities_transaction","bank_transaction","transaction_match","loan_repayment","savings_deposit","card_bill","card_usage","card_bill_line","planned_cashflow","loan_repayment_quote"]);
@@ -30,11 +30,19 @@ export function compile(sql, seed, approved, prepareRollingMaster=false) {
   assert(seed.metadata.source==="SYNTHETIC_MOCK"&&seed.profiles.length===5&&personas.every((p,i)=>seed.profiles[i].personaId===p),"invalid synthetic profile set");
   const asOf=seed.metadata.asOf, date=asOf.slice(0,10);
   assert(/^\d{4}-\d{2}-\d{2}T/.test(asOf)&&seed.profiles.every(p=>p.dataAsOf===asOf),"inconsistent source date");
-  assert(!String(seed.metadata.datasetVersion).includes("pre-credit")&&seed.metadata.datasetVersion,"standard template required");
+  const preCreditPersona=seed.metadata.preCredit?.persona;
+  const preCreditVersion="2026-12-demo-date-"+date+"-pre-credit-"+String(preCreditPersona).toLowerCase();
+  const preCredit=operatorPreCredit&&seed.metadata.datasetVersion===preCreditVersion
+    &&seed.metadata.validationStatus==="PRE_CREDIT_STATIC_ONLY"&&["P01","P02"].includes(preCreditPersona)
+    &&seed.metadata.preCredit.date===date&&!approved&&!prepareRollingMaster;
+  assert(operatorPreCredit?preCredit:!String(seed.metadata.datasetVersion).includes("pre-credit")&&seed.metadata.datasetVersion,"standard or explicit operator pre-credit template required");
   // Rolling review requires real DB/master verification before public approval.
   assert(!approved||(!String(seed.metadata.datasetVersion).startsWith("rolling-signup-review-")&&seed.metadata.validationStatus!=="ROLLING_STATIC_REVIEW_ONLY"),"rolling catalog is review-only; approval requires separate implementation and verification");
   const rolling=String(seed.metadata.datasetVersion).startsWith("rolling-signup-review-")
     &&seed.metadata.validationStatus==="ROLLING_STATIC_REVIEW_ONLY";
+  const dailyMaster=rolling||preCredit;
+  const termSuffix=preCredit?"-PRECREDIT-V1-":"-ROLLING-V1-";
+  const termPattern=new RegExp("^MOCK-CONTRACT-[A-Z0-9-]+"+termSuffix+"[0-9]{8}$");
   assert(!prepareRollingMaster||(rolling&&!approved),"rolling master preparation is review-only");
   assert(!sql.includes(marker),"reserved owner marker in source");
   for(const line of sql.split(/\r?\n/)){
@@ -98,11 +106,11 @@ export function compile(sql, seed, approved, prepareRollingMaster=false) {
     for(const ref of refs(r.vals.join(",")))assert(available.has(ref),"unresolved common dependency "+ref);
     // 가입 런타임은 여전히 정확 일치 조회만 수행한다. 별도 검토 SQL만
     // 날짜별 불변 합성 약정과 우대 행을 추가할 수 있다.
-    if(rolling&&r.table==="product_terms"){
+    if(dailyMaster&&r.table==="product_terms"){
       const val=c=>r.vals[r.cols.indexOf(c)];
       const term=seed.tables.product_terms.find(t=>t._key===r.key);
       const version=unquote(val("terms_version"));
-      assert(term&&term.terms_version===version&&/^MOCK-CONTRACT-[A-Z0-9-]+-ROLLING-V1-[0-9]{8}$/.test(version)
+      assert(term&&term.terms_version===version&&termPattern.test(version)
         &&version.endsWith(date.replaceAll("-",""))&&version.length<=64
         &&val("verification_status")==="'UNKNOWN'"&&val("verified_at")==="NULL"
         &&JSON.parse(unquote(val("rules_json").slice(0,-7))).source==="MOCK_CONTRACT"
@@ -111,7 +119,7 @@ export function compile(sql, seed, approved, prepareRollingMaster=false) {
       r.cols.push("source_url");r.vals.push("NULL");
       rollingTerms.add(r.key);benefitCounts.set(r.key,0);
     }
-    if(rolling&&r.table==="savings_benefit"){
+    if(dailyMaster&&r.table==="savings_benefit"){
       const linked=refs(r.vals[r.cols.indexOf("terms_id")]);
       assert(linked.length===1&&rollingTerms.has(linked[0])
         &&r.vals[r.cols.indexOf("verification_status")]==="'UNKNOWN'","unapproved rolling benefit");
@@ -155,7 +163,7 @@ export function compile(sql, seed, approved, prepareRollingMaster=false) {
     }
   }
   const catalog={version:seed.metadata.datasetVersion,date,sourceAsOf:asOf,approved,master,plans};
-  if(rolling)assert(rollingTerms.size===4&&[...benefitCounts.values()].reduce((a,b)=>a+b,0)===4,"rolling master cardinality");
+  if(dailyMaster)assert(rollingTerms.size===4&&[...benefitCounts.values()].reduce((a,b)=>a+b,0)===4,"rolling master cardinality");
   if(!prepareRollingMaster)return catalog;
   // One transaction, one existing review DB, no updates/deletes and no customer writes.
   // Exact reselect after ON CONFLICT rejects a same-version value mismatch.

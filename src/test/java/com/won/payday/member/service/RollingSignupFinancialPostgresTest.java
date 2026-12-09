@@ -82,6 +82,7 @@ class RollingSignupFinancialPostgresTest {
     @Autowired SignupProvisioner provisioner;
     @Autowired PasswordVerifier passwords;
     @Autowired AnalysisRunStore runs;
+    @Autowired com.won.payday.ai.service.StudentAnalysisAccess students;
     @Autowired MockMydataPolicy policy;
     private MockMvc mvc;
     private String token;
@@ -98,6 +99,7 @@ class RollingSignupFinancialPostgresTest {
         registry.add("spring.datasource.password", () -> System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD"));
         String secret=UUID.randomUUID().toString()+UUID.randomUUID();
         registry.add("app.jwt.secret", () -> secret);
+        registry.add("app.ai.student-fixed-enabled", () -> "true");
     }
 
     // Independently pinned calendar cases: 7th, month-end adjustment, Lunar New Year
@@ -305,14 +307,16 @@ class RollingSignupFinancialPostgresTest {
     }
 
     @Test @Order(2)
-    @DisplayName("신규 P01 실제 금융 후보·조건부 이자·적용·승인·모의 실행 및 재로그인")
+    @DisplayName("학생 P01 고정 후보의 실제 금융 검산·조건부 이자·적용·승인·모의 실행 및 재로그인")
     void newP01AppliesAndExecutesWithIndependentLedgerCheck() throws Exception {
         isolatedDb();
         Day day=DAYS.getFirst();
         var original=originalBank(); var terms=originalTerms();
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        String raw="synthetic-"+UUID.randomUUID(),login="RGEXEC";
+        String raw="synthetic-"+UUID.randomUUID(),login="STUROLL";
         long owner=provision(day,"P01",login,raw,passwords.encodeForSignup(raw));
+        assertTrue(students.fixedMode(owner));
+        assertThrows(com.won.payday.global.exception.BusinessException.class, () -> students.requirePaidAllowed(owner));
         String salaryId=setup(day,"P01",owner,login,raw);
         long bonus=conditionalBonus(owner);
         long deposit=salaryTxn(owner,salaryId);
@@ -329,7 +333,7 @@ class RollingSignupFinancialPostgresTest {
         var resumed=runs.answer(owner,id,question.questionId(),"rolling-exec-skip",
                 AnalysisRunDtos.AnswerInput.fromJson(answer)).lease();
         assertNotNull(resumed);
-        FinancialPreparationProbe.publishForSelectionWithDirectInvestment(context,runs,resumed);
+        FinancialPreparationProbe.publishStudentFixedForSelection(context,runs,resumed);
         assertEquals("READY",getData(path).get("state"));
         var cards=(List<?>)getData(path+"/candidates").get("candidates");
         assertEquals(3,cards.size());

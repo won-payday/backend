@@ -61,8 +61,29 @@ springdoc:
     path: /v3/api-docs
 
 app:
+  admin:
+    enabled: ${APP_ADMIN_ENABLED:false}
+    access-controls-approved: ${APP_ADMIN_ACCESS_CONTROLS_APPROVED:false}
+    token: ${APP_ADMIN_TOKEN:}
+    ticket-key: ${APP_ADMIN_TICKET_KEY:}
+    origin: ${APP_ADMIN_ORIGIN:}
+    starts-at: ${APP_ADMIN_STARTS_AT:}
+    ends-at: ${APP_ADMIN_ENDS_AT:}
+    targets: ${APP_ADMIN_TARGETS:}
+    student-targets-enabled: ${APP_ADMIN_STUDENT_TARGETS_ENABLED:false}
+    sse:
+      enabled: ${APP_ADMIN_SSE_ENABLED:false}
+      approved: ${APP_ADMIN_SSE_APPROVED:false}
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
+    # 학생 전용 고정 분석. 실제 공급자 전송 승인과 독립적이며 기본 OFF.
+    student-fixed-enabled: ${APP_AI_STUDENT_FIXED_ENABLED:false}
+    # #197: 별도 운영 장부와 승인 없이는 실모델 전송 금지.
+    presentation:
+      mode: ${AI_ACCESS_MODE:off}
+      directory: ${AI_PRESENTATION_BUDGET_DIR:}
+      output-tokens: ${AI_PRESENTATION_OUTPUT_TOKENS:0}
+      shared-ledger: ${AI_PRESENTATION_SHARED_LEDGER:false}
     openai:
       model: ${OPENAI_MODEL:gpt-5-mini}
       api-key: ${OPENAI_API_KEY:}
@@ -79,6 +100,13 @@ app:
       consent-validity-seconds: ${APP_MYDATA_MOCK_CONSENT_VALIDITY_SECONDS:0}
   # #149 최종 승인된 당일 합성 템플릿과 운영 허용량 확인 전 기본 OFF.
   signup:
+    # 학생용 P01 DB 가입 후보. 고정 AI/관리자 연동 및 공개 접근 검증 후 별도 승인.
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}
+    student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:}
+    student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:false}
+    student-pre-credit-file: ${APP_SIGNUP_STUDENT_PRE_CREDIT_FILE:}
+    student-pre-credit-digest: ${APP_SIGNUP_STUDENT_PRE_CREDIT_DIGEST:}
+    student-pre-credit-date: ${APP_SIGNUP_STUDENT_PRE_CREDIT_DATE:}
     enabled: ${APP_SIGNUP_ENABLED:false}
     # #167: 승인된 배포 pack이 별도로 있어야 하며 기본 OFF.
     rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:false}
@@ -97,9 +125,26 @@ app:
 
   # 선택 기능. 운영 승인·두 WAS 동일 키·새 알림 시작시각이 없으면 OFF.
   push:
+    in-app-enabled: ${APP_PUSH_IN_APP_ENABLED:false}
+    in-app-not-before: ${APP_PUSH_IN_APP_NOT_BEFORE:}
     enabled: ${APP_PUSH_ENABLED:false}
     vapid-public-key: ${APP_PUSH_VAPID_PUBLIC_KEY:}
     vapid-private-key: ${APP_PUSH_VAPID_PRIVATE_KEY:}
     subject: ${APP_PUSH_VAPID_SUBJECT:}
     storage-key: ${APP_PUSH_STORAGE_KEY:}
     not-before: ${APP_PUSH_NOT_BEFORE:}
+
+  # #196: 승인된 HTTPS/접근 제한·동일 영속 장부 확인 전 OFF.
+  demo-invite:
+    enabled: ${APP_DEMO_INVITE_ENABLED:false}
+    access-controls-approved: ${APP_DEMO_INVITE_ACCESS_CONTROLS_APPROVED:false}
+    path: ${APP_DEMO_INVITE_PATH:}
+    event: ${APP_DEMO_INVITE_EVENT:}
+    key: ${APP_DEMO_INVITE_KEY:}
+    origin: ${APP_DEMO_INVITE_ORIGIN:}
+    starts-at: ${APP_DEMO_INVITE_STARTS_AT:}
+    ends-at: ${APP_DEMO_INVITE_ENDS_AT:}
+    global-limit: ${APP_DEMO_INVITE_GLOBAL_LIMIT:0}
+    peer-limit: ${APP_DEMO_INVITE_PEER_LIMIT:0}
+    owner-limit: ${APP_DEMO_INVITE_OWNER_LIMIT:0}
+    allowed-owners: ${APP_DEMO_INVITE_ALLOWED_OWNERS:}

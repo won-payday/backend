@@ -143,3 +143,7 @@ FULL의 XML에서 `AI_STAGE_TIMING`, `LIVE_CALL_TIMING`, `LIVE_OPEN_QUALITY`, `L
 
 ### 공급자 일시 장애의 명시적 재시도 재현
 기본 롤백의 READY 전 일시 공급자 장애에 한하여 한 번 동일 run의 FAILED → 새 접수 키 재개를 수행한다. LIVE_RECOVERY와 LIVE_P01 explicitRecoveries를 함께 확인한다. 최초 실패/개별 실패 호출을 집계에서 빼지 않으며 누적 호출 상한은 그대로 유지한다. 일반 운영의 자동 재시도 변경이 아니다. 의미 검토 거절을 반복해서 통과시키는 용도가 아니며, 후속/커밋형·영구 장애는 기존 실패 유지. 모든 모델 문장과 금융 결과가 기존 단언을 통과해야 FULL PASS다.
+
+## #197 발표 권한과 격리 하네스 (Draft 후보)
+
+운영 WAS의 LlmClient는 인증 고객이 없는 generate 호출을 차단한다. 기존 동기 격리 하네스는 Spring app.ai.provider=none 및 presentation OFF로 고정하고 test 소스의 isolatedProjectClient로 기존 승인된 모델을 호출한다. 별도 PAYDAY_APPROVED_LIVE_AI_TEST=true, 공급자별 프로젝트 입력 승인, 등록표의 정확한 조합 및 CI 금지, 기존 DB/범위/호출 상한을 유지한다. 운영 권한을 완화하는 테스트 모드나 HTTP 우회는 없다. 선택적 PAYDAY_LIVE_AI_OUTPUT_TOKENS는 승인된 후보 출력 한도 실측에만 사용하며 공급자별 SDK 전송 상한을 적용한다. 운영 presentation 장부/다중 WAS/비동기 경합과 #120/#150 통합 실제 모델 검증은 별도이고 본 변경에서 실호출하지 않았다.

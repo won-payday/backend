@@ -112,12 +112,12 @@ class HibernateSchemaCreationTest {
                 }
             }
         }
-        assertEquals(42, tableNames.size());
-        assertEquals(666, keys.size());
+        assertEquals(43, tableNames.size());
+        assertEquals(668, keys.size());
         assertEquals(keys, actual.keySet());
         assertEquals(7, defaults);
         // PK와 단일 FK 매핑은 실제 생성 결과로도 점검한다.
-        assertEquals(42L, jdbc.queryForObject("""
+        assertEquals(43L, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
             JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='p'
             """, Long.class));

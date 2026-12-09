@@ -3,6 +3,7 @@ package com.won.payday.payday.service;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.security.PasswordVerifier;
 import com.won.payday.member.service.OnboardingService;
 import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
@@ -25,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 /** 승인된 합성 예정 급여만 반영한다. 특정 고객/금액/날짜 및 실제 은행 입금 기능을 포함하지 않는다. */
 @Service
 public class DemoPayrollDepositService {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private final PendingPayrollSource pending;
     private final boolean enabled;
     private final JdbcTemplate jdbc;
@@ -55,16 +59,38 @@ public class DemoPayrollDepositService {
 
     @Transactional
     public Deposit deposit(LocalDate day,String requestedRef) {
+        return attempt(day,requestedRef,null,null,false);
+    }
+
+    /** 실제 지급과 동일한 검산 경계, 쓰기 없이 현재 가능 여부만 확인한다. 고객 잠금은 짧게 유지. */
+    @Transactional
+    public Deposit adminPreview(LocalDate day,String ref,long owner,String loginId) {
+        return attempt(day,ref,owner,loginId,true);
+    }
+
+    /** 배치의 각 고객은 독립 트랜잭션으로 커밋/롤백한다. 정상 내부 기관 응답은 그대로 유지한다. */
+    @Transactional
+    public Deposit adminDeposit(LocalDate day,String ref,long owner,String loginId) {
+        return attempt(day,ref,owner,loginId,false);
+    }
+
+    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        var plan=pending.resolve(day,requestedRef);
+        var plan=expectedOwner==null?pending.resolve(day,requestedRef):pending.resolveAdmin(day,requestedRef,expectedOwner,expectedLogin);
         // 고객 잠금 이전에는 JPA 엔티티를 읽지 않아 이전 잔액이 1차 캐시에 남지 않게 한다.
         var owners=jdbc.query("""
                 SELECT user_id FROM bank_account WHERE institution_code=? AND source_account_key=?
                 """,(rs,n)->rs.getLong(1),SalaryPrincipalService.WOORI_BANK,plan.accountRef());
         if(owners.size()!=1)throw conflict();
         long owner=owners.getFirst();
+        if(expectedOwner!=null && owner!=expectedOwner)throw error(ErrorCode.FORBIDDEN);
         // 검증 조회가 고객 행 잠금을 획득하고 트랜잭션 끝까지 유지한다.
         var proof=mydata.requireVerifiedSync(owner);
+        if(expectedOwner!=null) {
+            var approved=jdbc.query("SELECT password_hash FROM users WHERE id=? AND login_id=? FOR UPDATE",
+                    (rs,n)->rs.getString(1),owner,expectedLogin);
+            if(approved.size()!=1||!PasswordVerifier.isActiveHash(approved.getFirst()))throw error(ErrorCode.FORBIDDEN);
+        }
         OffsetDateTime stamp=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         if(stamp==null||!day.equals(stamp.atZoneSameInstant(SalaryPrincipalService.KST).toLocalDate()))
             throw error(ErrorCode.INVALID_INPUT);
@@ -91,7 +117,9 @@ public class DemoPayrollDepositService {
                     ||!Objects.equals(old.getBalanceAfter(),plan.afterBalanceKrw())
                     ||!SetupReceipts.isNewSalary(old.getTransAt(),receipts.firstCompletedAt(owner)))
                 throw conflict();
-            return matched(plan,old.getTransAt());
+            if(preview)return new Deposit(ref,old.getTransAt(),plan.amountKrw(),"ALREADY_PAID");
+            var replay=matched(plan,old.getTransAt());
+            return expectedOwner==null?replay:new Deposit(ref,old.getTransAt(),plan.amountKrw(),"ALREADY_PAID");
         }
         if(!onboarding.entry(owner).completed())throw error(ErrorCode.SETUP_INCOMPLETE);
         var configured=settings.findAllOwnedByUserId(owner);
@@ -117,6 +145,7 @@ public class DemoPayrollDepositService {
                 ||!Objects.equals(jdbc.queryForObject("SELECT result_count FROM finance_sync WHERE id=? AND user_id=?",
                         Integer.class,syncId,owner),plan.beforeSourceCount()))
             throw conflict();
+        if(preview)return new Deposit(ref,stamp,plan.amountKrw(),"READY");
         one(jdbc.update("""
                 UPDATE bank_account SET balance=?,withdrawable_amount=?
                 WHERE id=? AND user_id=? AND balance=? AND withdrawable_amount=? AND balance_as_of=?
@@ -133,10 +162,12 @@ public class DemoPayrollDepositService {
         refreshObservations(proof,stamp,day,plan,evidenceIds);
         var fresh=mydata.refreshAfterMockPayroll(proof,stamp,syncId,ref);
         onboarding.preserveAfterMockPayroll(owner,fresh,ref);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         var salary=salaries.get(owner,ref);
         if(salary.eligibility()!=SalaryDtos.Eligibility.ELIGIBLE||!Objects.equals(salary.selectableMaxKrw(),plan.amountKrw()))
             throw conflict();
-        return matched(plan,stamp);
+        var result=matched(plan,stamp);
+        return expectedOwner==null?result:new Deposit(ref,stamp,plan.amountKrw(),"PAID");
     }
 
     private List<Long> validatedEvidence(MockMydataService.VerifiedSync proof,PendingPayrollSource.Pending plan) {

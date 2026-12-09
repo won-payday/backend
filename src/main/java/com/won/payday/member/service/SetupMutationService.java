@@ -11,6 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class SetupMutationService {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private final JdbcTemplate jdbc;
     private final SetupReceipts receipts;
 
@@ -37,7 +40,7 @@ public class SetupMutationService {
     public void invalidateSessionsAt(long owner,OffsetDateTime observedAt) {
         // #22의 CAS와 동일한 업무 버전/잠금 버전 증가. 이전 작업 토큰과 후보를 폐기한다.
         // 유효기간은 연장하지 않는다. 이미 만료된 세션은 청소 경로의 책임이다.
-        jdbc.update("""
+        int changed=jdbc.update("""
                 WITH stamp AS (SELECT COALESCE(CAST(? AS timestamptz),clock_timestamp()) AS now)
                 UPDATE analysis_session a
                 SET data_version=a.data_version+1, lock_version=a.lock_version+1,
@@ -50,5 +53,6 @@ public class SetupMutationService {
                 FROM stamp
                 WHERE a.user_id=? AND a.created_at<=stamp.now AND a.expires_at>stamp.now
                 """,observedAt,owner);
+        if (changed>0) com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
     }
 }

@@ -80,4 +80,26 @@ class JwtTokenServiceTest {
                 assertThrows(BusinessException.class, () -> service.issue(1L, HASH)).getErrorCode());
         assertTrue(service.verify("a.b.c").isEmpty());
     }
+
+    @Test
+    void judgeJwtNeverOutlivesRecoveryCredential() {
+        String key = randomSecret();
+        var event = java.util.UUID.randomUUID();
+        String token = at(key, NOW).issueDemo(1L, HASH, event, NOW.plusSeconds(90));
+        assertEquals(event, at(key, NOW.plusSeconds(89)).verify(token).orElseThrow().demoInviteId());
+        assertTrue(at(key, NOW.plusSeconds(90)).verify(token).isEmpty());
+        assertThrows(BusinessException.class, () -> at(key, NOW).issueDemo(1L, HASH, event, NOW));
+        String ordinaryDemo = at(key, NOW).issueDemo(1L, HASH, event);
+        assertTrue(at(key, NOW.plusSeconds(3599)).verify(ordinaryDemo).isPresent());
+    }
+
+    @Test
+    void demoClaimIsSignedAndOrdinaryClaimContractRemains() {
+        var service = at(randomSecret(), NOW);
+        assertNull(service.verify(service.issue(1L, HASH)).orElseThrow().demoInviteId());
+        var invite = java.util.UUID.randomUUID();
+        var claims = service.verify(service.issueDemo(1L, HASH, invite)).orElseThrow();
+        assertEquals(invite, claims.demoInviteId());
+        assertTrue(service.matchesCurrentCredential(claims, HASH));
+    }
 }

@@ -12,8 +12,9 @@ class V5PromptAppendixTest {
     @Test
     void allRegisteredStagesIncludeExactOutputSchema() throws Exception {
         var registry = schema.readObject(resource("prompts/personas-v5/registry.json"));
+        // #135 계약 재승인 전 잠금. develop의 시연 후보 모델 목록(gpt-5.4-mini)은 이력/향후 승인 대상으로 보존한다.
         assertEquals(Boolean.FALSE,registry.get("activation_allowed"));
-        assertEquals(Map.of("openai", List.of(), "gemini", List.of("gemini-3.5-flash-lite")),
+        assertEquals(Map.of("openai", List.of("gpt-5.4-mini"), "gemini", List.of("gemini-3.5-flash-lite")),
                 object(registry.get("approved_models")));
         var entries = object(registry.get("entries"));
         assertEquals(14,entries.size());

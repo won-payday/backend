@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 실제 Spring AI SDK의 호환 경로 확인. 외부 연결 없이 loopback HTTP 서버만 사용한다. */
 class OpenAiCompatibleEndpointTest {
     @Test
-    @DisplayName("동일 어댑터가 OpenAI 및 Gemini 호환 주소의 경로와 모델을 유지한다")
+    @DisplayName("동일 SDK가 공급자별 주소·모델·출력 토큰 제한을 실제 JSON에 전송한다")
     void sendsToSelectedCompatibilityPath() throws Exception {
         verify("/v1","gpt-test",false,"");
         verify("/v1","gpt-6.1-terra",false,"medium");
@@ -122,6 +122,7 @@ class OpenAiCompatibleEndpointTest {
             var builder = provider.optionsBuilder(modelName, "synthetic-loopback-only",effort);
             assertEquals(provider.baseUrl(), builder.build().getBaseUrl());
             assertEquals(0, builder.build().getMaxRetries());
+            provider.applyOutputCap(builder, 123);
             // 테스트에서만 고정 외부 주소를 loopback으로 대체한다.
             builder.baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+basePath)
                     .timeout(Duration.ofSeconds(10));
@@ -140,9 +141,13 @@ class OpenAiCompatibleEndpointTest {
                 assertFalse(body.hasNonNull("top_p"));
             }
             if(jsonMode) {
+                assertEquals(123, body.path("max_tokens").asInt());
+                assertFalse(body.hasNonNull("max_completion_tokens"));
                 assertEquals("json_object",body.path("response_format").path("type").asText());
                 assertFalse(body.path("response_format").has("json_schema"));
             } else {
+                assertEquals(123, body.path("max_completion_tokens").asInt());
+                assertFalse(body.hasNonNull("max_tokens"));
                 assertNotEquals("json_object",body.path("response_format").path("type").asText());
             }
             assertEquals("Public synthetic {system}",body.path("messages").get(0).path("content").asText());

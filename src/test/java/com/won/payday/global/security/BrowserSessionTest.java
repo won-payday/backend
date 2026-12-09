@@ -28,6 +28,22 @@ class BrowserSessionTest {
     }
 
     @Test
+    void demoCookiePersistsOnlyForRemainingSessionLifetime() {
+        var req = new MockHttpServletRequest("POST", "/api/v1/auth/demo-invite/exchange");
+        req.addHeader("X-Payday-Browser", "1");
+        req.addHeader("Sec-Fetch-Site", "same-origin");
+        var res = new MockHttpServletResponse();
+        var result = BrowserSession.loginDemo(
+                new LoginData("test-token", "Bearer", 120, new LoginData.User("user_1", "test")), req, res);
+        assertNull(result.accessToken());
+        assertEquals("Cookie", result.tokenType());
+        String header = res.getHeader("Set-Cookie");
+        assertNotNull(header);
+        assertTrue(header.contains("Max-Age=120"));
+        assertTrue(header.contains("HttpOnly") && header.contains("Secure") && header.contains("SameSite=Strict"));
+    }
+
+    @Test
     void rejectsCrossSiteAndMissingIntent() {
         var req = new MockHttpServletRequest("POST", "/api/v1/auth/logout");
         assertFalse(BrowserSession.browserIntent(req));

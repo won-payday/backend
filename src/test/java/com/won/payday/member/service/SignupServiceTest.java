@@ -119,7 +119,7 @@ class SignupServiceTest {
     @Test
     @DisplayName("예약 ID와 잘못된 비밀번호 및 닉네임을 거절한다")
     void rejectsInvalidSignup() {
-        for (String id : java.util.List.of("PAYDAY", "PAYDAY02", "P01", "P05")) {
+        for (String id : java.util.List.of("PAYDAY", "PAYDAY02", "P01", "P05", "D194ABCDE1", "D194ABCDE6", "STUABC1", "J9ABCDEF12")) {
             assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE, assertThrows(BusinessException.class,
                     () -> SignupService.validate(new SignupInput(id, "synthetic-test", "체험"))).getErrorCode());
         }
@@ -142,5 +142,42 @@ class SignupServiceTest {
         assertTrue(PasswordVerifier.isActiveHash(hash));
         assertTrue(verifier.matches(raw, hash));
         assertThrows(BusinessException.class, () -> verifier.encodeForSignup("가".repeat(25)));
+    }
+    @Test
+    @DisplayName("학생 가입은 예약된 학생 ID만 허용하고 일반 가입은 학생 ID를 만들 수 없다")
+    void studentNamespaceIsSeparate() {
+        var input=new SignupInput("STUCLASS1","synthetic-test","체험");
+        assertDoesNotThrow(()->SignupService.validate(input,true));
+        assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE,assertThrows(BusinessException.class,
+                ()->SignupService.validate(input)).getErrorCode());
+        for(String id:java.util.List.of("USER1","STU","PAYDAY","D194ABCDE1","J9ABCDEF12"))
+            assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE,assertThrows(BusinessException.class,
+                    ()->SignupService.validate(new SignupInput(id,"synthetic-test","체험"),true)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("학생 가입은 승인된 금융 복제의 P01만 선택하고 일반 가입 경계를 재사용한다")
+    void studentSignupSelectsP01() {
+        var catalog=mock(SignupCatalog.class);
+        var provisioner=mock(SignupProvisioner.class);
+        var passwords=mock(PasswordVerifier.class);
+        var tokens=mock(com.won.payday.global.security.JwtTokenService.class);
+        var admission=new SignupAdmission(true,10,2,System::nanoTime);
+        var selection=mock(SignupCatalog.Selection.class);
+        var now=OffsetDateTime.parse("2026-12-09T00:00:00+09:00");
+        var input=new SignupInput("STUCLASS1","synthetic-test","체험");
+        when(provisioner.databaseNow()).thenReturn(now);
+        when(catalog.requireStudentSelection(now)).thenReturn(selection);
+        when(catalog.maxAccounts()).thenReturn(10);
+        when(passwords.encodeForSignup(input.password())).thenReturn("synthetic-hash");
+        when(provisioner.createSelected(input,"synthetic-hash",selection,"P01",10))
+                .thenReturn(new SignupProvisioner.Created(101L,"체험"));
+        when(tokens.issue(101L,"synthetic-hash")).thenReturn("synthetic-token");
+        var service=new SignupService(catalog,provisioner,passwords,tokens,admission);
+        assertEquals("user_101",service.signup(input,true).user().id());
+        verify(provisioner).createSelected(input,"synthetic-hash",selection,"P01",10);
+        assertThrows(BusinessException.class,()->service.signup(input));
+        verify(provisioner).databaseNow();
+        verifyNoMoreInteractions(provisioner);
     }
 }

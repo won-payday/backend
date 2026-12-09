@@ -4,12 +4,12 @@ import com.won.payday.expense.repository.PlannedCashflowRepository;
 import com.won.payday.expense.service.ScheduledSecuritiesTransfers;
 import com.won.payday.global.domain.WonAmount;
 import com.won.payday.member.service.OnboardingService;
-import com.won.payday.member.service.SetupReceipts;
 import com.won.payday.mydata.service.MockMydataService;
 import com.won.payday.mydata.service.VerifiedTransactionReader;
 import com.won.payday.payday.dto.SalaryDtos.Recommendation;
 import com.won.payday.payday.dto.SalaryDtos.RecommendationStatus;
 import com.won.payday.payday.service.SalaryRecommendation;
+import com.won.payday.payday.service.SalaryPrincipalService;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Objects;
@@ -24,14 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
 import static com.won.payday.ai.service.AnalysisCandidateVerifier.amount;
 
-/** 기존 급여 카드 전용, 분석 실행/세션/LLM 및 쓰기 없는 보수적 진단. */
+/** 신규·기존 급여 공통, 분석 실행/세션/LLM 및 쓰기 없는 보수적 진단. */
 @Service
 @RequiredArgsConstructor
 public class ExistingSalaryRecommendation implements SalaryRecommendation {
-    // 팀 승인 전 잠정 기준. 선택 원금 한도 및 실행 권한에 적용하지 않는다.
-    static final long PROVISIONAL_THRESHOLD_KRW = 200_000L;
     private final OnboardingService onboarding;
-    private final SetupReceipts receipts;
     private final MockMydataService mydata;
     private final VerifiedTransactionReader verified;
     private final FinancialDataQueryService query;
@@ -45,13 +42,9 @@ public class ExistingSalaryRecommendation implements SalaryRecommendation {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Recommendation evaluate(long owner, long depositId, long cap, OffsetDateTime creditedAt) {
-        if (cap < PROVISIONAL_THRESHOLD_KRW)
+        if (!WonAmount.isValid(cap)) return unknown();
+        if (!SalaryPrincipalService.hasMinimumPrincipal(cap))
             return Recommendation.unavailable(RecommendationStatus.BELOW_THRESHOLD);
-        var first = receipts.firstCompletedAt(owner);
-        // 입금 시각이나 최초 완료 시각이 미확인되면 기존 급여 여부를 추정하지 않는다.
-        if (first == null || creditedAt == null) return unknown();
-        if (SetupReceipts.isNewSalary(creditedAt, first))
-            return Recommendation.unavailable(RecommendationStatus.INELIGIBLE);
         if (!onboarding.entry(owner).completed()) return unknown();
         var proof = mydata.findVerifiedSync(owner).orElse(null);
         if (proof == null || proof.owner() != owner || proof.sourceAsOf() == null) return unknown();
@@ -101,8 +94,8 @@ public class ExistingSalaryRecommendation implements SalaryRecommendation {
     static Recommendation classify(long cap, Long mandatory) {
         if (!WonAmount.isValid(cap) || !WonAmount.isValid(mandatory)) return unknown();
         long surplus = Math.max(0L, cap - mandatory);
-        var status = mandatory > cap ? RecommendationStatus.INSUFFICIENT
-                : surplus >= PROVISIONAL_THRESHOLD_KRW ? RecommendationStatus.RECOMMENDED : RecommendationStatus.BELOW_THRESHOLD;
+        var status = !SalaryPrincipalService.hasMinimumPrincipal(cap) ? RecommendationStatus.BELOW_THRESHOLD
+                : mandatory > cap ? RecommendationStatus.INSUFFICIENT : RecommendationStatus.RECOMMENDED;
         return new Recommendation(mandatory, surplus, status);
     }
 

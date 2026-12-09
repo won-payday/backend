@@ -411,7 +411,7 @@ API-12는 **모의 은행 서버가 급여 입금을 알리는 전용 API**입�
 | 급여 알림 또는 대시보드에서 급여 확인 | API-13 · `GET /salaries/{salaryId}` | `creditedDate`, `creditedAt`, `amountKrw`, `selectableMaxKrw`, `eligibility`, `existingPlanId` |
 | 이번 월급 중 배분할 금액 확정 | API-14 · `POST /runs` | `runId`, `planVersion`, `principalKrw`, `expiresAt` |
 
-12/08 팀 확정(#183, FE #136): 신규·기존 급여 모두 `principalKrw`는 200,000원 이상이며 `selectableMaxKrw` 이하여야 합니다. 양수 하한 미달은 HTTP 400 `BELOW_MIN_PRINCIPAL`(최소 배분 금액은 200,000원입니다.), 상한 초과는 기존 422 `EXCEEDS_AVAILABLE`입니다. 선택 상한이 20만원 미만이어도 API-13은 실제 한도를 반환하며 FE에서 입력 안내·버튼 비활성화합니다. 20만원 미만 구 세션의 API-16은 `NEEDS_REANALYSIS`/`BELOW_MIN_PRINCIPAL`(retryable=false), API-15 재개는 `STALE_VERSION`입니다. 새 요청 키와 유효 원금으로 API-14부터 재진입하고 이전 후보/작업을 재사용하지 않습니다. 기존 추천 카드 및 확정 계획·실행 이력은 그대로 유지합니다.
+12/08 팀 확정(#183, FE #136): 신규·기존 급여 모두 `principalKrw`는 200,000원 이상이며 `selectableMaxKrw` 이하여야 합니다. 양수 하한 미달은 HTTP 400 `BELOW_MIN_PRINCIPAL`(최소 배분 금액은 200,000원입니다.), 상한 초과는 기존 422 `EXCEEDS_AVAILABLE`입니다. 선택 상한이 20만원 미만이어도 API-13은 실제 한도를 반환하며 FE에서 입력 안내·버튼 비활성화합니다. 20만원 미만 구 세션의 API-16은 `NEEDS_REANALYSIS`/`BELOW_MIN_PRINCIPAL`(retryable=false), API-15 재개는 `STALE_VERSION`입니다. 새 요청 키와 유효 원금으로 API-14부터 재진입하고 이전 후보/작업을 재사용하지 않습니다. 추천 카드 조건은 아래 12/08 변경을 따르며 확정 계획·실행 이력은 그대로 유지합니다.
 
 **#183 배포·롤백 메모:** 하한 미달 구 세션의 `NEEDS_REANALYSIS`는 조회 시 계산된 상태이며 DB 행에 영구 기록하지 않습니다. 구 버전은 소액 세션을 다시 허용할 수 있으므로 롤백 전 작업 유입을 멈추고 기존 소액 임시 세션의 만료 또는 새 키·유효 원금으로 API-14 교체 완료를 확인합니다. 구·신 WAS 혼용을 피하고 복구 후 FE·BE 원금 검증 정책을 다시 확인합니다. 확정 계획·승인·실행 이력은 그대로 보존하며 공유 DB를 초기화하지 않습니다.
 
@@ -992,7 +992,7 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ### #22 선택·수정 비교 구현 (PR 검증 전)
 
 - API-19: 현재 후보 목록의 candidateId/revision/factPackVersion 및 planVersion=0 전송. 첫 선택·동일 선택은 revision 유지, 다른 후보 재선택은 revision 증가와 이전 미리보기 폐기. 수정 작업 진행 중 다른 후보 선택은 409 SELECTION_LOCKED. API-18에서 원안 카드들을 다시 조회할 수 있습니다.
-- API-20: 기존 선택 원안에 대한 변경 항목을 items[]에 포함합니다(최소 1개, 아래 원안 복원 예외 참고). 각 항목은 lineId, amountKrw(정수 원), executionDate(날짜 또는 null)입니다. 생략 항목은 **원안** 유지이며 이전 수정안에 누적하지 않습니다. 동일 lineId 중복, 다른 후보 lineId, 임의 신규 항목은 거절합니다. 합계는 선택 원금과 같고 필수 배정액과 기관 KEEP 일정은 그대로 유지해야 합니다.
+- API-20: 기존 선택 원안에 대한 변경 항목을 items[]에 포함합니다(최소 1개, 아래 원안 복원 예외 참고). 각 항목은 lineId, amountKrw(정수 원), executionDate(날짜 또는 null)입니다. 생략 항목은 **원안** 유지이며 이전 수정안에 누적하지 않습니다. 동일 lineId 중복, 다른 후보 lineId, 임의 신규 항목은 거절합니다. 합계는 선택 원금과 같아야 합니다. 기존 생활비(LIVING/LIVING_RESERVE) 행은 원안의 서버 검산 하한 이상으로 수정 가능하며 executionDate=null 및 KEEP을 유지합니다. 하한 미달·합계 불일치는 차단합니다. 다른 필수 금융 배정액과 기관 KEEP 일정, 기존 선택 옵션/견적 및 역할 선호 검증은 그대로 유지합니다. 최초 AI 후보의 생활비 산정은 변경하지 않습니다.
 - 202 접수 후 API-16 폴링: 새 revision, 동일 factPackVersion, USER_EDIT/RUNNING/impact=null. READY에서 executable=true 및 previewId가 있는 경우만 수정안 유효. BLOCKED의 impact가 있는 경우 원안/미검증 요청/차단 사유를 표시하고 수정안 적용 금지. 유효한 원안은 최신 조건 재검산 후 CANDIDATE로 적용할 수 있습니다. FAILED 또는 금융·세션 검증 문제 등 impact=null이면 비교 실패로 안내하고 원안은 유지합니다. AI 비교 OFF/예상된 모델 실패만 발생하고 검산이 성공한 경우에는 READY와 유효 previewId가 유지됩니다. 기존 API-18 후보의 VALID는 수정안의 유효성을 뜻하지 않습니다.
 - 동일 수정 요청 재전송은 동일 키·본문을 사용합니다. 다시 수정할 때는 최신 revision/factPackVersion과 새 키를 사용합니다. 이전 세대 키는 409 STALE_VERSION, 같은 키 다른 내용은 409 IDEMPOTENCY_CONFLICT. 만료·타 고객 세션은 404. 이전 previewId를 재사용하지 마세요.
 - 현재 구현은 재검산 가능한 기존 금융 옵션/정확한 견적과 같은 날짜의 검증된 증권 입금 감액 범위만 지원합니다. 새로운 상품·미확인 금액/날짜는 허용하지 않습니다. 모델 자유 서술 대신 서버 검증 변경 금액·용도 및 차단 안내를 표시합니다. 승인/실행 및 API-30은 #91 이후이며 이번 PR에서는 영구 저장하지 않습니다. 실제 모델 활성화 금지 유지, FE/DEV 실연동 미검증.
@@ -1074,21 +1074,21 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 - 조회 실패는 신규 고객으로 취급하지 말고 재시도 및 저장 차단. `configured=false`는 정상 미설정이며 필드 null. 저장 계좌 참조가 null이거나 현재 목록에서 선택 불가면 재선택 안내(알림 OFF 등 다른 저장값 유지); 기존 CALENDAR_DAY 등은 읽되 새 PUT은 기존 PREVIOUS_BUSINESS_DAY 계약 유지.
 - GET 응답의 `configured`는 저장 행 유무, PUT 응답에는 추가하지 않는다. 고객 확인 이후에만 PUT, 기존 API-11 완료 검증 유지. DEV/FE 연동 확인 별도.
 
-### #157 기존 급여 배분 권장 선계산 (잠정 기준)
+### #157 신규·기존 급여 배분 가능 여부 선계산 (12/08 변경)
 
-기존 급여 배분 카드에만 `GET /api/v1/salaries/{salaryId}?includeRecommendation=true` 호출. 신규 급여 축하 배너, 일반 상세/배분 원금 선택에는 기존 GET을 유지. `selectableMaxKrw`는 변경하지 않는다.
+신규·기존 급여 배분 카드 및 원금 선택 화면에서 `GET /api/v1/salaries/{salaryId}?includeRecommendation=true`를 사용한다. 일반 상세는 opt-in 없이 조회 가능하며 `selectableMaxKrw`는 변경하지 않는다.
 
 - `requiredReserveKrw`: 새로 확보할 생활비 및 필수 금융 배정 합계(미확인/미계산 null).
 - `allocatableSurplusKrw`: max(0, 선택 상한 - 필수 확보액), 미계산 null.
-- `allocationRecommended`: true일 때만 기존 급여 카드 노출. `allocationRecommendationStatus`는 미요청, 미확인, 부족, 기준 미만 등 진단 상태. false/null/실패는 미노출, 신규 입금 배너에는 적용 금지.
-- 20만원은 팀 확정 전 잠정 기준. 확인되지 않은 원천을 0원으로 간주하지 않는다. 조회 미요청 또는 선택 상한 자체가 20만원 미만이면 무거운 선계산 생략.
-- 프론트는 기존 급여 ID가 확정된 경우에만 조회하고 일반 상세 query와 별도 key 사용. React Query 동시 요청 중복 제거, 자동 폴링 금지, 화면 진입/기관 동기화/급여·지출·설정·실행 변경 시 무효화 및 재조회. 권장 결과를 장기 저장하지 않고 실제 배분 전 기존 한도 검증 유지. 서버 공유 캐시는 설정/지출 갱신 시 오권장 위험을 피하기 위해 사용하지 않는다.
+- `allocationRecommended`: 검산된 원금 상한이 20만원 이상이고 필수 배정 예상액 이상이면 true. 추가 여유금 하한은 없다. 신규 입금 축하 자체와 배분 버튼을 구분한다. `allocationRecommendationStatus`는 미요청, 미확인, 부족, 원금 기준 미만 등 진단 상태. 최종 분석 검증을 대체하지 않는다.
+- 20만원은 전체 배분 원금의 하한이다. 확인되지 않은 원천을 0원으로 간주하지 않는다. 조회 미요청 또는 선택 상한 자체가 20만원 미만이면 무거운 선계산 생략.
+- 프론트는 유효한 신규·기존 급여 ID가 확정된 경우에만 조회하고 일반 상세 query와 별도 key 사용. React Query 동시 요청 중복 제거, 자동 폴링 금지, 화면 진입/기관 동기화/급여·지출·설정·실행 변경 시 무효화 및 재조회. 권장 결과를 장기 저장하지 않고 실제 배분 전 기존 한도 검증 유지. 서버 공유 캐시는 설정/지출 갱신 시 오권장 위험을 피하기 위해 사용하지 않는다.
 - 금융 자료 기준은 검증된 sourceAsOf(시연 날짜 포함). 다음 보정 급여일은 제외. 기존 분석과 동일한 계좌별 보수적 계산을 적용하며 미확인 기타 잔액·장래 유입은 차감 근거로 인정하지 않는다. 확인된 기납부/미납 및 정기이체는 기존 검산 경로 재사용. 절감 가정/AI 선택지는 적용하지 않는다.
 - P01 기존 촬영 동작과 별도 합성 잔여 급여 검산. DB·인프라 변경 없음. 실제 DEV 연동과 팀 기준 합의는 별도.
 
 ## #64 최종 FE 연동 확인
 
-#86 공통 auth/client를 재사용하고 별도 Bearer를 생성하지 않는다. 로그인/가입 성공 파서는 Cookie/Bearer 분기, 새로고침 인증 확인, 로그아웃 및 고객별 캐시/폴링 정리. 가입·PWA는 별도 운영 승인 전 OFF. API-38 false/null/오류 보존 및 API-13 기존 급여 전용 권장 조회. #150 자유 표현 후보 미병합. [브라우저 계약](BROWSER_SESSION.md). 실제 최종 FE/DEV 검증 및 팀 일괄 전달은 별도.
+#86 공통 auth/client를 재사용하고 별도 Bearer를 생성하지 않는다. 로그인/가입 성공 파서는 Cookie/Bearer 분기, 새로고침 인증 확인, 로그아웃 및 고객별 캐시/폴링 정리. 가입·PWA는 별도 운영 승인 전 OFF. API-38 false/null/오류 보존 및 API-13 신규·기존 급여 공통 권장 조회. #150 자유 표현 후보 미병합. [브라우저 계약](BROWSER_SESSION.md). 실제 최종 FE/DEV 검증 및 팀 일괄 전달은 별도.
 
 ## #139 약관 API 연동 (신규 계약 활성화 전)
 
@@ -1123,3 +1123,61 @@ API-16 `speeches[].message` 및 API-32 요청형 의견에서 실제 모델 작�
 
 ### 12/08 #150 통합 및 FE 연결 주의 (Draft)
 새 공개 표현 계약의 미확정 세션은 presentationPolicy 표지가 없으면 NEEDS_REANALYSIS. 이전 서버 작성 발언을 새 AI 발언으로 재사용하지 않는다. API-14에서 유효 원금과 새 키로 재진입한다. 확정 배분 계획·실행 이력은 유지. 화면은 source=MODEL_AUTHORED만 캐릭터 말풍선, SERVER_MODEL_OFF/ERROR는 별도 서버 안내, source 누락/알 수 없는 값은 AI 작성으로 표현하지 않는다. impact.aiExplanation은 검증 통과 모델 원문만 별도 표시한다. AI 문장에 HTML/Markdown 실행 금지. 기존 금융 검산 설명·오류 메시지는 서버 안내로 구분한다. 배포/등록표 재승인 전 Draft 유지.
+
+## #197 발표 실제 AI 접근 및 예산 (Draft 후보)
+
+- 학생 Mock은 FE에서만 동작한다. 실제 AI 권한은 화면 모드/URL/헤더가 아니라 인증된 내부 고객 ID로 판정한다. 일반 로그인/가입, 조회, 기존 금융 검산·적용 API는 변경하지 않는다.
+- POST start/answers/opinions/revisions의 새 작업권 접수: 403 `AI_ACCESS_DENIED`(비승인), 429 `AI_BUDGET_EXHAUSTED`(요청·전송·토큰/비용 예약·동시성 한도), 503 `AI_DISABLED`(중단/만료) 또는 `AI_BUDGET_UNAVAILABLE`(장부 오류). 기존 공통 실패 응답 유지. 비인가 사용자에게 계정 목록이나 잔여 한도를 노출하지 않는다.
+- 이미 202를 받은 뒤 위 사유로 중단되면 폴링의 Run 또는 의견 issue에 동일 코드와 retryable=false를 제공한다. 자동 재시도/새 세션 생성으로 우회하지 않는다. 기존 저장 후보·계획·실행 및 Java 검산 경계는 유지한다. 운영자가 권한/장부 상태를 확인한 뒤 수동 재접수한다.
+- 동일 고객의 QR/PC/재로그인/새 run은 같은 장부를 사용한다. #196 초대 인증 및 세션 폐기는 별도. [운영 후보안](../ai/PRESENTATION_AI_BUDGET.md)의 배포 게이트를 충족하기 전 활성화하지 않는다.
+
+- #197 리뷰 후속: 신규 접수 이후 원금/자료 부족이나 실행기 거절은 요청 횟수에 포함될 수 있지만 실제 공급자 전송이 없으면 토큰·비용 차감은 없다. 공급자/등록표가 처음부터 OFF이면 기존 Java-only 흐름 유지. 429/503에서 무조건 자동 재시도하거나 새 세션을 만들지 말고 운영자 확인 안내를 제공한다. 이 내용은 연동 계약 후보이며 실제 FE 적용/팀 전달/DEV 검증은 별도다.
+
+## #196 발표용 간편 인증 (FE #150 · API-44 번호 제안)
+
+- 학생용 /demo는 실제 서버/API를 호출하지 않는다. /judge만 아래 인증 경로 사용. 일반 로그인/회원가입은 기존대로 유지.
+- QR: /judge#invite=<opaque token>에서 fragment를 메모리로 읽고 즉시 URL에서 제거. 브라우저 저장소/로그/분석 도구/SW 캐시에 저장하지 않음. PC: 12자리 코드 입력(4-4-4, ASCII 공백/하이픈/대소문자 정규화). I/L/O/U 및 Unicode 유사 문자 치환 금지.
+- POST /api/v1/auth/demo-invite/exchange, Content-Type: application/json, X-Payday-Browser: 1, 브라우저가 전송하는 승인 HTTPS Origin 및 제공된 Sec-Fetch-Site=same-origin, credentials: include. Authorization 헤더는 보내지 않는다. 본문은 kind=QR 또는 PC_CODE, credential 두 필드만. GET/미리보기/새로고침은 교환하지 않는다.
+- 성공: 기존 LoginData (tokenType=Cookie, accessToken=null, user, expiresIn). 새 토큰 저장 금지. 기존 세션 복원 및 API-01 next 유지. 약관/기관 연결·설정·승인 자동 완료 금지.
+- 기존 세션 쿠키 존재(만료 포함) 409 DEMO_INVITE_SESSION_CONFLICT: GET /auth/session 확인, 기존 계정 유지 또는 명시적인 전환 확인 후 POST /auth/logout, 이전 상태/캐시/비동기 요청 정리 후 교환. 새로고침은 GET /auth/session으로 복원. 다른 계정에 암묵적으로 전환 금지.
+- 401 DEMO_INVITE_INVALID: 만료·사용·잘못된 값 공통 안내 및 진행팀 재발급. 일반 API의 전역 401 로그인 이동을 이 교환 응답에 그대로 적용하지 않는다. 400 형식, 403 출처/헤더, 429 DEMO_INVITE_RATE_LIMIT(또는 Gateway 비JSON 429), 503 TEMPORARILY_UNAVAILABLE(OFF/장부·잠금·DB 장애) 구분. 자동 재전송 금지. 요청 응답 유실 시 세션 조회로 성공 여부를 확인한 뒤 필요하면 운영자 재발급.
+- QR와 PC 코드는 같은 고객을 가리키지만 각각 독립 일회용. 두 기기의 금융 상태는 공유, 동시 거래 안전은 기존 검산/멱등성 유지. 한 종류 재발급/폐기 시 해당 종류로 발급한 기존 JWT도 무효. 행사 종료/전체 폐기/비활성 시 모두 차단. 브라우저 로그아웃은 기존처럼 쿠키 삭제이며 다시 접속하려면 운영자 재발급이 필요하다.
+- 실제 AI 권한은 #197 별도. [운영 및 보안 계약](DEMO_INVITE_IMPLEMENTATION.md). 실제 DEV/FE 연동 및 Gateway/동일 영속 장부 확인 전 기본 OFF.
+
+- #196 후속: 보호 API의 일시적 503은 로그인 만료(401)와 다르다. 기존 세션을 임의 삭제하거나 초대 교환을 자동 재시도하지 않고 운영자 확인/세션 재조회 안내. 동시 폴링 및 교환 부하의 실환경 확인 전 활성화하지 않는다.
+
+## 12/09 · #205 운영 콘솔 및 웹 내부 알림 계약 (검토 후보)
+
+- API-34 GET /push/config: 기존 enabled와 vapidPublicKey는 **OS Web Push** 상태 그대로. 새 boolean inAppEnabled가 true이면 키가 없어도 heartbeat를 시작한다. 앱 heartbeat 준비/기기 식별은 OS PushManager·Notification 권한·서비스 워커 등록과 분리(PC 동일 출처 휴대폰 프레임 포함, 일반/심사위원 REAL에서만). 실제 학생 /demo는 기존 실제 금융 API 차단 유지, 익명 방송은 BE #206 별도 계약.
+- API-37 기존 5초 heartbeat/sequence/ACK 및 15초 active 기준 재사용. 알림 동의 OFF 고객도 접속 신호는 저장하며 notificationsEnabled=false/빈 알림. 기기 권한은 OS Push에만 필요. 급여 입금 및 신규 급여 배너는 수신 동의와 독립. 알림을 표시한 뒤에만 ACK. 공급자 수락은 실제 OS 표시 성공과 구분.
+- 팀 운영자 전용 API는 공개 고객 Swagger와 분리. [ADMIN_CONSOLE_IMPLEMENTATION.md](ADMIN_CONSOLE_IMPLEMENTATION.md), [admin-openapi.yaml](admin-openapi.yaml). 별도 승인 HTTPS/운영자 자격, 프론트 메모리에서만 수동 입력·관리, 고객 JWT/쿠키·학생/QR 경로와 혼용 금지. 관리 API의 실제 UI 연동 및 Gateway 검증 전 공개 운영 경로 금지.
+- GET /api/v1/internal/admin/users?size=30&cursor=user_N: registeredUsers/onlineUsers는 전체 DB 고객의 집계(관측 OFF이면 onlineUsers=null), users/nextCursor는 승인 owner/login이 일치하고 활성인 합성 계정의 상세만 제공. 비승인 고객은 개인별 ID/가명·접속/동의/기기 등록/설정/금액을 반환하지 않는다. CHECK_REQUIRED는 지급 가능 확정이 아니며 POST /payroll/preview에서 서버 전체 검산. PAID_RECORDED는 급여 원장/이벤트 기록이 확인된 상태. 폴링으로 notificationStatus 갱신. 조회 실패/미확인은 0 또는 미접속으로 단정하지 않음.
+- POST /api/v1/internal/admin/payroll/preview: scope=ALL, userIds=[] 또는 SELECTED, userIds=[user_N,...]. 반환 candidates·eligibleCount·ticket(없으면 null). ALL은 전체 승인 대상이며 페이지 범위 아님. 확인창은 READY 대상/금액 및 제외 사유를 그대로 표시, 실제 confirm에는 ticket만 전송. POST /payroll/confirm 결과는 고객별 PAID/ALREADY_PAID/BLOCKED/UNKNOWN 및 notificationStatus; 응답 유실 시 상태 조회/미리보기 후 운영자 재확인, 같은 승인 ticket 유효기간에만 안전 재시도. 금액·날짜·계좌를 프론트에서 보내거나 계산하지 않는다.
+- 운영자 UI는 승인된 합성 고객만 실제 지급 가능. #208의 P02 전용 PRE_CREDIT 모드로 새로 준비한 D194 독립 계정(12/07~10 승인 원천)은 owner별 급여 참조를 서버가 생성하여 #205 계약 그대로 지급한다. 기존 고정 P02/P03 원천 유지, 일반/기존 rolling 및 미준비 계정은 제외 또는 검산 차단. 새 배치와 실제 자료 승인/검증 전 모든 심사위원 지급 가능으로 표시 금지. 학생 Mock 전원 방송/초기화는 #206/#67 이후.
+
+
+- 기본 OFF에서 앱 heartbeat/접속 관측은 중지되며 OS도 OFF이면 PushScheduler 작업을 등록하지 않는다. 발표용 앱 알림을 쓰려면 두 WAS에서 APP_PUSH_IN_APP_ENABLED=true를 명시 승인한다. 기존 OS Web Push를 ON으로 사용하는 환경에서도 기존 앱 활성/ACK 동작을 보존하려면 앱 스위치를 별도로 true로 설정·검증해야 한다. 고객 수신 동의는 이 서버 운영 스위치와 별개이고 기존 급여 입금·배너는 변경하지 않는다.
+- 관리자 HTTP 429 `ADMIN_RATE_LIMIT`(인증된 단일 WAS 제한)과 Gateway 429(비JSON 가능)는 별도 처리. 관리자 401/403/503을 고객 JWT 만료로 처리하지 않는다. 폴링 중단/제한 안내 및 운영자 확인 후 재개, 지급 confirm 응답 유실/UNKNOWN은 상태 대조 전 자동 재전송 금지. 비승인 고객 집계는 표에 가상 가명 행으로 만들어 표시하지 않는다.
+
+## 학생 DB 가입 후보 (#149 · 12/09 변경)
+- 기존 /auth/signup 및 /auth/signup/availability를 사용하고 학생용 QR 진입에서는 X-Payday-Student: 1, X-Payday-Browser: 1을 전송한다. 같은 Origin의 HTTPS, Authorization/기존 세션 쿠키 없음. 별도 가입 화면의 전체 로그인 ID는 STU+영문 대문자·숫자 1~7자(최대 10자). 이름/비밀번호와 기존 중복 확인·LoginData/쿠키 형식 유지. 서버가 P01 고정 배정, 고객마다 독립 금융 원천. 일반 가입은 기존 랜덤이며 STU 예약. 기존 계정의 로그인은 그대로 유지. 403은 접속 경계/이미 로그인 상태 확인, 503은 미승인/미활성. 실패 시 일반 가입 또는 로컬 Mock으로 자동 우회하지 않는다.
+- 실제 학생 가입은 기본 OFF. 고정 AI/후보의 서버 검산·저장·실모델 차단, 행사 승인된 학생 식별 및 관리자 조회/지급, QR/FE·부하 검증 전 공개하지 않는다. 기존 STU 이름이 있는지 별도 사전 점검, 접두사만으로 권한이나 관리자 상세 조회 승인 금지. 고정 AI 응답은 별도 서버 스위치가 ON인 학생 계정에서만 제공하는 후보가 추가되었다. 기존 분석·질문·후보·선택·적용·승인/모의 실행 API를 그대로 사용하고 프론트에서 금융값을 하드코딩하거나 모델 호출로 우회하지 않는다. 학생 화면에서는 시연용 고정 결과임을 표시한다. 상세 조건 및 미완료 검증은 [가입 구현 가이드](SIGNUP_IMPLEMENTATION.md) 참조.
+
+
+## 학생 P01 월급 입금 전 시연 후보 (12/09)
+
+- 별도 날짜별 P01 원천은 12/07~10 KST 06:00 기준. 기존 표준 P01과 달리 당일 급여 320만원, 급여 이후 성과급 10만원, 제외 지출 10만원을 아직 발생하지 않은 거래로 보류한다. 입금 전 잔액/출금 가능액 25만원, 이전 급여 3건, BANK-004 36건. 지급 후 잔액 345만원, 원천 37건, 선택 가능 원금 320만원(표준 기입금 P01의 310만원과 구분). 기존 고객과 기존 원천을 수정하지 않는다.
+- `node scripts/prepare_demo_precredit_catalog.mjs 2026-12-09 NEW_DIRECTORY --student-p01`로 검토 catalog 및 digest 생성. 자동 승인 금지. 격리 검증·팀 승인된 정확한 파일/해시만 읽는다. APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED=false 기본 OFF; ON 시 APP_SIGNUP_STUDENT_PRE_CREDIT_FILE/DIGEST/DATE가 동일 당일 승인 자료여야 한다. 잘못되거나 누락되면 학생 가입 503, 표준 P01/rolling으로 우회하지 않는다. 일반 가입 설정/랜덤은 보존. 기존 가입 접근/정원/동시성 제한 필수.
+- 학생별 원천 복제 트랜잭션 안에서 입금 전 잔액·이전 급여·당일 거래 없음·원천 증빙·초기 설정을 재검증, 불일치 롤백. 기존 기관 지급 API에 학생 원천을 노출하지 않는다.
+- APP_ADMIN_STUDENT_TARGETS_ENABLED=false 기본 OFF. 승인된 행사 시간에 생성된 활성 STU, 소유 P01 원천 및 해당 날짜의 입금 전 합성 약정 증빙만 관리자 지급 승인 후보에 추가(읽기 상세와 별개). 고정 승인 계정과 함께 ALL 승인 후보 50명 초과 시 409 ADMIN_BATCH_LIMIT(부분 확인권 없음). SELECTED/confirm은 요청 대상별 승인 및 최대 50명 검증. 행사별 영구 등록 식별·더 큰 배치 정책은 별도. 활성 소유 모의 원천/BANK-001이 검증된 일반/학생 고객도 읽기 전용 상세 표시, 미검증 고객은 집계만 유지.
+- 기존 고객별 검산·설정 완료·정확한 급여일/회사/계좌·동의 및 원장 멱등 지급 경로 유지. 학생은 최초 설정에서 P01 급여일을 해당 시연일로 지정해야 한다. 실제 CI/DEV, FE, 동시 지급·부하, 가입/자료/운영 승인 및 공개 QR 검증 전 ON 금지.
+
+### #196 심사위원 PWA 재진입
+
+API-39 `GET /api/v1/auth/session`의 `data.demoInvite`는 서명·계정·초대 장부 검증을 통과한 초대 세션이면 true, 일반 로그인/가입 세션이면 false이다. FE는 심사위원 화면을 복원할 때 true만 인정하며 기존 일반 고객 쿠키를 임의로 교환하지 않는다. 기존 userId 계약은 유지한다. 이 값은 UI 분기용이며 금융/AI 접근 권한은 기존 서버 정책이 별도로 강제한다.
+
+초대 교환 응답의 HttpOnly/Secure/SameSite=Strict 쿠키에만 `Max-Age=expiresIn`을 부여한다(최대 3600초 및 행사 잔여 시간). 브라우저/PWA 저장소가 분리되는 실제 기기는 재발급 절차를 검증한다. 일반 로그인/가입은 기존 세션 쿠키 그대로 유지한다.
+
+- #210 /users: 첫 페이지의 judgeEvent와 각 행 judge는 선택/nullable 필드. 현재 활성 행사 및 서버 발급 증빙이 확인된 계정만 심사위원 전용 집계(#285)로 분류. 고정 승인 JUDGE는 judge=null, 기존 서버 미지원/행사 OFF는 미확인. #283의 전체 목록 순회 및 STUDENT/MEMBER role 유지. #249 학생 헤더/쿠키 계약 유지. 전체 지급 409 ADMIN_BATCH_LIMIT 시 부분 확인권 없이 선택 50명 이하로 안내(재인증 대상 아님). 정적 계약 대조 완료, 실제 FE/DEV·4기기·300명 부하 검증 및 팀 승인 별도.
+
+- #217 기기별 자격 4시간/선택 행사 기간: 관리자 judgeEvent·judge는 양쪽 유한 시작·종료가 설정된 현재 승인 행사에 한정. 기간 미설정/1970~9999 열린 경계/기간 외/비활성은 null(현황 미확인)이며 QR 접속 자체 및 고정 승인 역할과 별개. #285 기존 optional/nullable 파서 및 미확인 표시 계약 유지. 발표 운영 시 실제 행사 시작·종료를 명시 설정해야 현황 집계가 가능하다.

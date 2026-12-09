@@ -199,4 +199,23 @@ class SalaryRemainingCalculatorTest {
             OffsetDateTime asOf, LocalDate next, List<BankTransaction> rows) {
         return SalaryRemainingCalculator.calculate(account,salary,asOf,SYNC,next,rows,decisions(rows));
     }
+
+    @Test
+    @DisplayName("급여 입금 15일 뒤 기납부 월세·적금·생활비와 타 계좌 납부를 구분한다")
+    void lateEntryRetainsOnlyUnspentSalary() {
+        // TODO: 기대값 팀 확인 필요 — 노션 정책 예시이며 기존 승인 독립 fixture에는 없는 합성 경계.
+        // 12/08 확정 정책의 합성 검산. 다른 계좌 지출과 기타 입금은 급여 귀속에서 제외.
+        var salary = row(1, SALARY, IN, 3_200_000L, AS_OF.minusDays(15));
+        var rent = row(2, FIXED_LIVING, OUT, 650_000L, AS_OF.minusDays(12));
+        var variable = row(3, VARIABLE_INCLUDED, OUT, 250_000L, AS_OF.minusDays(8));
+        var saving = row(4, FIXED_SAVING, OUT, 300_000L, AS_OF.minusDays(5));
+        var otherIncome = row(5, OTHER_INCOME, IN, 100_000L, AS_OF.minusDays(4));
+        var otherAccount = row(6, FIXED_DEBT, OUT, 50_000L, AS_OF.minusDays(2));
+        when(otherAccount.getAccountId()).thenReturn(99L);
+        var rows = List.of(salary, rent, variable, saving, otherIncome, otherAccount);
+        assertEquals(new SalaryRemainingCalculator.Result(2_000_000L, 2_000_000L),
+                calc(account(2_350_000L, 2_350_000L, AS_OF), salary, AS_OF, NEXT, rows));
+        assertEquals(new SalaryRemainingCalculator.Result(2_000_000L, 1_800_000L),
+                calc(account(2_350_000L, 1_800_000L, AS_OF), salary, AS_OF, NEXT, rows));
+    }
 }

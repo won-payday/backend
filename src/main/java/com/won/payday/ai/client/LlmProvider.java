@@ -62,6 +62,12 @@ enum LlmProvider {
         };
     }
 
+    void applyOutputCap(OpenAiChatOptions.Builder builder, int cap) {
+        if (cap <= 0) throw new IllegalArgumentException("AI 출력 상한 설정 오류");
+        if (this == GEMINI) builder.maxTokens(cap);
+        else builder.maxCompletionTokens(cap);
+    }
+
     OpenAiChatOptions.Builder optionsBuilder(String model, String key) {
         return optionsBuilder(model, key, "");
     }
