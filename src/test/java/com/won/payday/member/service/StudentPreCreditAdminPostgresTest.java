@@ -267,9 +267,29 @@ class StudentPreCreditAdminPostgresTest {
         var replay=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",ticket),ADMIN,200,true);
         assertEquals("ALREADY_PAID",((Map<?,?>)((List<?>)replay.get("results")).getFirst()).get("state"));
         setup(extra,false);
+        // 최초 설정 직후 동일한 고정 시각은 신규 급여가 아니다. 운영의 엄격한
+        // creditedAt > firstCompletedAt 검증을 유지하고, 격리 테스트의 시각만 진행한다.
+        var firstCompleted=jdbc.queryForObject("""
+                SELECT min(created_at) FROM finance_access_request
+                WHERE user_id=? AND operation='ONBOARDING'
+                  AND payload_json->'completed'='true'::jsonb
+                  AND payload_json->>'event' IS NULL
+                """,(rs,n)->rs.getObject(1,OffsetDateTime.class),extra);
+        assertNotNull(firstCompleted);
+        assertTrue(firstCompleted.isEqual(SOURCE.plusHours(1).plusMinutes(1)));
+        var sameInstant=postData("/internal/admin/payroll/preview","unused",
+                Map.of("scope","SELECTED","userIds",List.of("user_"+extra)),ADMIN,200,true);
+        assertEquals(0,((Number)sameInstant.get("eligibleCount")).intValue());
+        assertNull(sameInstant.get("ticket"));
+        assertEquals(250_000L,balance(extra));
+        time(SOURCE.plusHours(1).plusMinutes(2));
         var single=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+extra)),ADMIN,200,true);
+        var candidates=(List<?>)single.get("candidates");
+        assertEquals(1,candidates.size());
+        var candidate=(Map<?,?>)candidates.getFirst();
+        assertEquals("READY",candidate.get("status"),()->"isolated single preview reason="+candidate.get("reason"));
         assertEquals(1,((Number)single.get("eligibleCount")).intValue());
-        assertEquals(1,((List<?>)single.get("candidates")).size());
+        assertNotNull(single.get("ticket"));
         var singlePaid=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",single.get("ticket")),ADMIN,200,true);
         assertEquals("PAID",((Map<?,?>)((List<?>)singlePaid.get("results")).getFirst()).get("state"));
         assertEquals(3_450_000L,balance(extra));
