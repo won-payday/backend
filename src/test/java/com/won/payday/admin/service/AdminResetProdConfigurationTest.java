@@ -29,11 +29,11 @@ class AdminResetProdConfigurationTest {
         return env.getRequiredProperty("app.admin."+suffix,Boolean.class);
     }
 
-    @Test void prodRequestsResetWithoutImplicitlyEnablingRegistryOrGrantingApproval() {
+    @Test void prodActivationCandidateRequiresSeparateDeploymentApproval() {
         var env=load("prod",Map.of());
         assertTrue(flag(env,"reset-enabled"));
-        assertFalse(flag(env,"reset-registry-active"));
-        assertFalse(flag(env,"reset-online-approved"));
+        assertTrue(flag(env,"reset-registry-active"));
+        assertTrue(flag(env,"reset-online-approved"));
         assertFalse(flag(env,"reset-maintenance"));
         assertFalse(flag(env,"enabled"));
         assertFalse(flag(env,"access-controls-approved"));
@@ -47,13 +47,21 @@ class AdminResetProdConfigurationTest {
         assertFalse(flag(env,"reset-maintenance"));
     }
 
-    @Test void explicitOffAndSeparatelyApprovedRegistrySettingsTakePrecedence() {
+    @Test void explicitOffTakesPrecedenceForEveryResetGate() {
         var env=load("prod",Map.of("APP_ADMIN_RESET_ENABLED","false",
-                "APP_ADMIN_RESET_REGISTRY_ACTIVE","true","APP_ADMIN_RESET_ONLINE_APPROVED","true"));
+                "APP_ADMIN_RESET_REGISTRY_ACTIVE","false","APP_ADMIN_RESET_ONLINE_APPROVED","false"));
+        assertFalse(flag(env,"reset-enabled"));
+        assertFalse(flag(env,"reset-registry-active"));
+        assertFalse(flag(env,"reset-online-approved"));
+        assertFalse(flag(env,"reset-maintenance"));
+    }
+
+    @Test void stoppingNewResetsPreservesActiveRegistry() {
+        var env=load("prod",Map.of("APP_ADMIN_RESET_ENABLED","false",
+                "APP_ADMIN_RESET_ONLINE_APPROVED","false"));
         assertFalse(flag(env,"reset-enabled"));
         assertTrue(flag(env,"reset-registry-active"));
-        assertTrue(flag(env,"reset-online-approved"));
-        assertFalse(flag(env,"reset-maintenance"));
+        assertFalse(flag(env,"reset-online-approved"));
     }
 
     @Test void resetRequestFlagCannotBypassEitherIndependentGate() {
