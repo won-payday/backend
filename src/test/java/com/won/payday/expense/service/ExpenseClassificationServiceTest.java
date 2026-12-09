@@ -292,4 +292,22 @@ class ExpenseClassificationServiceTest {
         var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION, List.of(link(TransactionMatchStatus.CANDIDATE)));
         assertEquals(0, f.service().unclear(OWNER).size());
     }
+
+    @Test
+    @DisplayName("기타 수입 후보 입금은 질문 목록에 나오지 않는다")
+    void otherIncomeCandidateIsNotAQuestion() throws Exception {
+        var f = fixture(incomeCandidate(TransactionCategory.OTHER_INCOME), ClassificationStatus.NEEDS_CONFIRMATION);
+        assertEquals(0, f.service().unclear(OWNER).size());
+    }
+
+    @Test
+    @DisplayName("기타 수입 후보 입금도 PUT으로 월급으로 답하면 확정된다")
+    void otherIncomeCandidateStillAnswerableAsSalary() throws Exception {
+        BankTransaction t = incomeCandidate(TransactionCategory.OTHER_INCOME);
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+        f.service().classify(OWNER, f.ref(), Category.SALARY);
+        assertEquals(TransactionCategory.SALARY, t.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+        assertEquals(ClassificationSource.CUSTOMER, t.getClassificationSource());
+    }
 }

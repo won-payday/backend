@@ -62,7 +62,9 @@ public class ExpenseClassificationService implements TransactionClassification {
         var owned=accounts.findAllOwnedByUserId(owner);
         for(var t:bankRows) {
             Row row=bankRow(t);
-            if(candidates.contains(row.ref()) && confirmable(row,links) && t.getExpenseScheduleId()==null) {
+            // 월급 외 입금(기타 수입)은 예산에 쓰이지 않으므로 질문으로 막지 않는다. PUT으로는 여전히 답할 수 있다.
+            boolean otherIncome=row.direction()==TransactionDirection.IN && row.category()!=TransactionCategory.SALARY;
+            if(candidates.contains(row.ref()) && !otherIncome && confirmable(row,links) && t.getExpenseScheduleId()==null) {
                 boolean income=row.direction()==TransactionDirection.IN;
                 Integer day=income?null:recurringDay(t,bankRows);
                 rows.add(new Unclear(ref(owner,row.ref()),t.getTransDate(),t.getMemoMasked()==null||t.getMemoMasked().isBlank()?"용도 확인 필요":t.getMemoMasked(),

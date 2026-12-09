@@ -270,4 +270,11 @@ class TransactionClassificationPolicyTest {
         assertEquals(ErrorCode.CLASSIFICATION_CONFLICT, assertThrows(BusinessException.class,
             () -> policy.confirm(row, TransactionCategory.OTHER_INCOME)).getErrorCode());
     }
+
+    @Test @DisplayName("입금은 중복·이체로 분류할 수 없다")
+    void inflowCannotBeTransferDuplicate() {
+        var row = bank(1, 1, "I3", 3_000_000, TransactionDirection.IN, TransactionCategory.SALARY, ClassificationStatus.CANDIDATE);
+        assertEquals(ErrorCode.INVALID_INPUT, assertThrows(BusinessException.class,
+            () -> policy.confirm(row, TransactionCategory.TRANSFER_DUPLICATE)).getErrorCode());
+    }
 }

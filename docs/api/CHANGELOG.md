@@ -2,7 +2,7 @@
 
 ## 2026-12-09 · 거래 자동 분류: 월급 등 입금 확인 지원
 
-- **API 변경.** API-08 `Unclear`: `suggested`(서버 추정 분류, 없으면 null) 추가. 입금 후보 거래도 목록에 나오며 `candidateCategories`는 `["SALARY","OTHER_INCOME"]`이다. 모호한 연결(AMBIGUOUS)만 있는 미확인 거래도 이제 목록에 나온다.
+- **API 변경.** API-08 `Unclear`: `suggested`(서버 추정 분류, 없으면 null) 추가. 월급(SALARY) 후보 입금 거래가 목록에 나오며(기타 수입 후보는 질문으로 나오지 않고 PUT으로만 답할 수 있음) `candidateCategories`는 `["SALARY","OTHER_INCOME"]`이다. 모호한 연결(AMBIGUOUS)만 있는 미확인 거래도 이제 목록에 나온다.
 - **API 변경.** API-10 `category` 및 응답, `Unclear.candidateCategories` enum에 `SALARY`·`OTHER_INCOME` 추가. 입금 거래에는 `SALARY`·`OTHER_INCOME`·`UNKNOWN`만, 출금 거래에는 `SALARY`·`OTHER_INCOME` 불가(400 COMMON_400). 후보 거래는 추정과 다른 답으로도 확정할 수 있고, 확정된 월급·기타 수입의 다른 답은 409 CLASSIFICATION_CONFLICT.
 - 경로·DB·의존성 변경 없음.
 
