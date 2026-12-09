@@ -55,7 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
         "app.signup.enabled=true","app.signup.student-enabled=true","app.signup.rolling-enabled=true",
         "app.signup.student-origin=https://admin.example.invalid","app.signup.student-pre-credit-enabled=true",
-        "app.signup.access-controls-approved=true","app.signup.max-accounts=200",
+        "app.signup.access-controls-approved=true","app.signup.max-accounts=350",
         "app.signup.max-attempts-per-minute=100","app.signup.max-in-flight=4",
         "app.admin.student-targets-enabled=true","app.push.enabled=false",
         "app.push.in-app-enabled=false","app.payday.demo-deposit.enabled=true",

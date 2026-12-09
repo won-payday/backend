@@ -21,7 +21,7 @@ jobs:
 
   rolling-postgres:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -353,6 +353,11 @@ jobs:
               marker = prefix + day
               assert marker in (root.findtext('system-out') or '').splitlines(), day
               print(marker)
+          if day == '2026-12-10':
+              batch = [line for line in (root.findtext('system-out') or '').splitlines()
+                       if line.startswith('ADMIN_PAYROLL_BATCH_VERIFIED date=' + day + ' clients=80 ')]
+              assert len(batch) == 1, 'missing actual 80-customer payroll evidence'
+              print(batch[0])
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)
