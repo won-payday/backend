@@ -1062,7 +1062,7 @@ class AnalysisWorkflowTest {
             }
             return reply(request,false);
         });
-        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(lease.owner(),lease.id(),"key",start);
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,mock(StudentAnalysisAccess.class)).start(lease.owner(),lease.id(),"key",start);
         assertEquals(List.of("wibee.prepare","wibee.prepare","wibee.prepare"),List.copyOf(questioned));
         var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
         verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));

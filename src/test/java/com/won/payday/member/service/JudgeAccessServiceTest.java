@@ -44,8 +44,47 @@ class JudgeAccessServiceTest {
     }
 
     @Test
+    void openRecoveryWindowDoesNotBecomeAnAdminEvent() {
+        assertNull(at(NOW).adminWindow());
+        assertEquals(14400,at(NOW).prepare(null).maxAge());
+        env.setProperty("app.judge.starts-at",NOW.minusSeconds(3600).toString());
+        assertNull(at(NOW).adminWindow());
+        assertEquals(14400,at(NOW).prepare(null).maxAge());
+        env.setProperty("app.judge.starts-at","1970-01-01T00:00:00Z");
+        env.setProperty("app.judge.ends-at",NOW.plusSeconds(3600).toString());
+        assertNull(at(NOW).adminWindow());
+        assertEquals(14400,at(NOW).prepare(null).maxAge());
+        env.setProperty("app.judge.starts-at",NOW.minusSeconds(3600).toString());
+        env.setProperty("app.judge.ends-at","9999-12-31T23:59:59Z");
+        assertNull(at(NOW).adminWindow());
+    }
+
+    @Test
+    void boundedActiveEventCanExceedFourHoursWithoutExtendingDeviceCredentials() {
+        Instant start=NOW.minusSeconds(3600),end=NOW.plusSeconds(18000);
+        env.setProperty("app.judge.starts-at",start.toString());
+        env.setProperty("app.judge.ends-at",end.toString());
+        var active=at(NOW);
+        var window=active.adminWindow();
+        assertNotNull(window);
+        assertEquals(start,window.startsAt().toInstant());
+        assertEquals(end,window.endsAt().toInstant());
+        assertEquals(10,window.maxAccounts());
+        assertEquals(14400,active.prepare(null).maxAge());
+        assertNull(at(start.minusSeconds(1)).adminWindow());
+        assertNotNull(at(start).adminWindow());
+        assertNull(at(end).adminWindow());
+        env.setProperty("app.judge.access-controls-approved","false");
+        assertNull(at(NOW).adminWindow());
+        env.setProperty("app.judge.access-controls-approved","true");
+        env.setProperty("app.judge.ends-at","invalid");
+        assertNull(at(NOW).adminWindow());
+    }
+
+    @Test
     void operatorCanStillDisableAccess() {
         env.setProperty("app.judge.enabled", "false");
         assertThrows(com.won.payday.global.exception.BusinessException.class, () -> at(NOW).prepare(null));
+        assertNull(at(NOW).adminWindow());
     }
 }

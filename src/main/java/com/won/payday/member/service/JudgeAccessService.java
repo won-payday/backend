@@ -29,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JudgeAccessService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final long TTL = 14_400;
+    private static final Instant OPEN_START = Instant.parse("1970-01-01T00:00:00Z");
+    private static final Instant OPEN_END = Instant.parse("9999-12-31T23:59:59Z");
     private final Environment env;
     private final JdbcTemplate jdbc;
     private final SignupCatalog catalog;
@@ -70,8 +72,8 @@ public class JudgeAccessService {
             if (!env.getProperty("app.judge.enabled", Boolean.class, false)
                     || !env.getProperty("app.judge.access-controls-approved", Boolean.class, false)) throw unavailable();
             UUID event = UUID.fromString(env.getRequiredProperty("app.judge.event"));
-            Instant start = Instant.parse(env.getProperty("app.judge.starts-at", "1970-01-01T00:00:00Z"));
-            Instant end = Instant.parse(env.getProperty("app.judge.ends-at", "9999-12-31T23:59:59Z"));
+            Instant start = Instant.parse(env.getProperty("app.judge.starts-at", OPEN_START.toString()));
+            Instant end = Instant.parse(env.getProperty("app.judge.ends-at", OPEN_END.toString()));
             String origin = env.getRequiredProperty("app.judge.origin");
             byte[] key = Base64.getUrlDecoder().decode(env.getRequiredProperty("app.judge.key"));
             int limit = env.getRequiredProperty("app.judge.max-accounts", Integer.class);
@@ -83,6 +85,22 @@ public class JudgeAccessService {
                     || clock.instant().isBefore(start) || !clock.instant().isBefore(end)) throw unavailable();
             return new Config(event, start, end, origin, key, limit);
         } catch (RuntimeException invalid) { throw unavailable(); }
+    }
+
+    /** 운영자 현황은 명시적으로 한정된 현재 행사만 조회한다. 기기 자격 4시간과 별개다. */
+    public record AdminWindow(java.time.OffsetDateTime startsAt, java.time.OffsetDateTime endsAt, int maxAccounts) {}
+
+    public AdminWindow adminWindow() {
+        try {
+            Config c=config();
+            // #217의 열린 인증 범위를 현재 행사 증빙으로 사용하지 않는다.
+            // 양쪽이 모두 명시된 유한 범위이고 현재 활성 설정일 때만 반환한다.
+            if(!c.start().isAfter(OPEN_START)||!c.end().isBefore(OPEN_END))return null;
+            return new AdminWindow(c.start().atOffset(java.time.ZoneOffset.UTC),
+                    c.end().atOffset(java.time.ZoneOffset.UTC),c.limit());
+        } catch(BusinessException unavailable) {
+            return null;
+        }
     }
 
     public void requireOrigin(List<String> origins) {

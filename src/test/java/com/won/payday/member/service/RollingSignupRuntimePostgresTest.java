@@ -49,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.ai.model.chat=none", "app.signup.enabled=false",
         "app.signup.access-controls-approved=true", "app.signup.max-attempts-per-minute=20",
         "app.signup.max-in-flight=2", "app.signup.rolling-enabled=false",
+        "app.signup.student-enabled=true", "app.signup.student-origin=https://student.example.invalid",
         "app.mydata.mock.enabled=true", "app.mydata.mock.terms-version=rolling-review",
         "app.mydata.mock.consent-validity-seconds=86400"
 })
@@ -57,12 +58,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "PAYDAY_ROLLING_SIGNUP_RUNTIME_TEST", matches = "true")
 class RollingSignupRuntimePostgresTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String ADMIN = adminKey(), ADMIN_SIGN = adminKey();
+    private static String adminKey() {
+        byte[] bytes=new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
     private static final AtomicReference<OffsetDateTime> CLOCK = new AtomicReference<>();
     private static final String FIRST = "2026-12-09", SECOND = "2027-02-10", FAIL = "2026-12-11";
     @Autowired JdbcTemplate jdbc;
     @Autowired SignupCatalog catalog;
     @Autowired SignupProvisioner provisioner;
     @Autowired PasswordVerifier passwords;
+    @Autowired JudgeAccessService judges;
+    @Autowired org.springframework.core.env.ConfigurableEnvironment environment;
     @Autowired WebApplicationContext context;
 
     @DynamicPropertySource
@@ -72,6 +81,25 @@ class RollingSignupRuntimePostgresTest {
         registry.add("spring.datasource.password", () -> System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD"));
         String secret = UUID.randomUUID().toString() + UUID.randomUUID();
         registry.add("app.jwt.secret", () -> secret);
+        var now=java.time.Instant.now();
+        registry.add("app.admin.enabled",()->true);
+        registry.add("app.admin.access-controls-approved",()->true);
+        registry.add("app.admin.token",()->ADMIN);
+        registry.add("app.admin.ticket-key",()->ADMIN_SIGN);
+        registry.add("app.admin.origin",()->"https://admin.example.invalid");
+        registry.add("app.admin.starts-at",()->now.minusSeconds(60).toString());
+        registry.add("app.admin.ends-at",()->now.plusSeconds(3600).toString());
+        registry.add("app.admin.targets",()->"");
+        registry.add("app.admin.student-targets-enabled",()->false);
+        String event=UUID.randomUUID().toString(), judgeKey=adminKey();
+        registry.add("app.judge.enabled",()->true);
+        registry.add("app.judge.access-controls-approved",()->true);
+        registry.add("app.judge.event",()->event);
+        registry.add("app.judge.key",()->judgeKey);
+        registry.add("app.judge.origin",()->"https://judge.example.invalid");
+        registry.add("app.judge.starts-at",()->now.minusSeconds(60).toString());
+        registry.add("app.judge.ends-at",()->now.plusSeconds(3600).toString());
+        registry.add("app.judge.max-accounts",()->4);
     }
 
     private static Path packDir() {
@@ -167,16 +195,33 @@ class RollingSignupRuntimePostgresTest {
         assertEquals(0L, terms(SECOND));
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String raw = "synthetic-" + UUID.randomUUID();
+        time(FIRST);
+        mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(request("STUCLASS1",raw)))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/auth/signup").secure(true).header("X-Payday-Student","1")
+                        .header("X-Payday-Browser","1").header("Origin","https://wrong.example.invalid")
+                        .contentType(MediaType.APPLICATION_JSON).content(request("STUCLASS1",raw)))
+                .andExpect(status().isForbidden());
+        assertEquals(5L,count("SELECT count(*) FROM users"));
         int number = 1;
+        var students=new ArrayList<Long>();
         for (String date : java.util.List.of(FIRST, FIRST, SECOND)) {
             time(date);
-            String login = "RGAPI" + number++;
-            var response = mvc.perform(post("/api/v1/auth/signup")
-                            .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
-                            .contentType(MediaType.APPLICATION_JSON).content(request(login, raw)))
+            boolean student=number<3;
+            String login = (student ? "STUCLASS" : "RGAPI") + number++;
+            var req=post("/api/v1/auth/signup")
+                    .header("X-Payday-Browser", "1").header("Sec-Fetch-Site", "same-origin")
+                    .contentType(MediaType.APPLICATION_JSON).content(request(login, raw));
+            if(student)req.secure(true).header("X-Payday-Student","1").header("Origin","https://student.example.invalid");
+            var response = mvc.perform(req)
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.tokenType").value("Cookie"))
                     .andExpect(jsonPath("$.data.accessToken").doesNotExist()).andReturn().getResponse();
             long owner = count("SELECT id FROM users WHERE login_id=?", login);
+            if(student) {
+                students.add(owner);
+                assertEquals(1L,count("SELECT count(*) FROM bank_account WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-P01-B001"));
+            }
             String header = response.getHeader("Set-Cookie");
             assertNotNull(header);
             assertTrue(header.startsWith("__Host-payday-session=") && header.contains("HttpOnly")
@@ -199,6 +244,68 @@ class RollingSignupRuntimePostgresTest {
                     """, owner, "%-ROLLING-V1-" + date.replace("-", "")));
         }
         assertEquals(8L, count("SELECT count(*) FROM users"));
+        assertEquals(2,students.size());
+        // 승인 지급 배정이 없어도 실제 일반/학생 가입 원천은 keyset 목록에 포함된다.
+        // 이름/예약 접두사만 가진 미검증 활성 계정은 상세 노출하지 않는다.
+        long normal=count("SELECT id FROM users WHERE login_id='RGAPI3'");
+        long fake=count("""
+                INSERT INTO users(login_id,password_hash,name,created_at)
+                VALUES ('STUFAKE',?,'격리 검증',clock_timestamp()) RETURNING id
+                """,passwords.encodeForSignup(raw));
+        try {
+            var first=mvc.perform(get("/api/v1/internal/admin/users").secure(true)
+                    .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                    .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                    .param("size","2"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.registeredUsers").value(9))
+                    .andExpect(jsonPath("$.data.users.length()").value(2))
+                    .andExpect(jsonPath("$.data.users[0].role").value("STUDENT"))
+                    .andExpect(jsonPath("$.data.users[1].role").value("STUDENT"))
+                    .andExpect(jsonPath("$.data.users[0].payrollStatus").value("NO_APPROVED_SOURCE"))
+                    .andExpect(jsonPath("$.data.nextCursor").value("user_"+students.getLast()))
+                    .andReturn().getResponse();
+            var envelope=JSON.readValue(first.getContentAsString(StandardCharsets.UTF_8),Map.class);
+            String cursor=(String)((Map<?,?>)envelope.get("data")).get("nextCursor");
+            mvc.perform(get("/api/v1/internal/admin/users").secure(true)
+                    .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                    .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                    .param("size","2").param("cursor",cursor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.users.length()").value(1))
+                    .andExpect(jsonPath("$.data.users[0].userId").value("user_"+normal))
+                    .andExpect(jsonPath("$.data.users[0].role").value("MEMBER"))
+                    .andExpect(jsonPath("$.data.users[0].payrollStatus").value("NO_APPROVED_SOURCE"))
+                    .andExpect(jsonPath("$.data.users[0].amountKrw").isEmpty())
+                    .andExpect(jsonPath("$.data.nextCursor").isEmpty());
+            mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
+                    .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                    .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(JSON.writeValueAsString(Map.of("scope","SELECTED","userIds",
+                            java.util.List.of("user_"+normal,"user_"+students.getFirst())))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.eligibleCount").value(0))
+                    .andExpect(jsonPath("$.data.candidates[0].status").value("NOT_APPROVED"))
+                    .andExpect(jsonPath("$.data.candidates[1].status").value("NOT_APPROVED"))
+                    .andExpect(jsonPath("$.data.ticket").isEmpty());
+        } finally {
+            assertEquals(1,jdbc.update("DELETE FROM users WHERE id=? AND login_id='STUFAKE'",fake));
+        }
+        assertNotEquals(students.get(0),students.get(1));
+        long firstStudent=students.getFirst(), secondStudent=students.getLast();
+        long originalSecond=jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",Long.class,secondStudent,"SG"+secondStudent+"-P01-B001");
+        assertEquals(originalSecond,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",Long.class,firstStudent,"SG"+firstStudent+"-P01-B001"));
+        // 격리 복원본의 합성 고객만 수정하여 동일 초기 P01이라도 서로 격리되는지 검증한다.
+        assertEquals(1,jdbc.update("UPDATE bank_account SET balance=balance-1 WHERE user_id=? AND source_account_key=?",firstStudent,"SG"+firstStudent+"-P01-B001"));
+        try {
+            assertEquals(originalSecond,jdbc.queryForObject("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",Long.class,secondStudent,"SG"+secondStudent+"-P01-B001"));
+        } finally {
+            assertEquals(1,jdbc.update("UPDATE bank_account SET balance=balance+1 WHERE user_id=? AND source_account_key=?",firstStudent,"SG"+firstStudent+"-P01-B001"));
+        }
+        time(FIRST);
+        mvc.perform(post("/api/v1/auth/signup").secure(true).header("X-Payday-Student","1")
+                        .header("X-Payday-Browser","1").header("Origin","https://student.example.invalid")
+                        .contentType(MediaType.APPLICATION_JSON).content(request("STUCLASS1",raw)))
+                .andExpect(status().isConflict());
+        assertEquals(8L,count("SELECT count(*) FROM users"));
         assertEquals(originalTerms, jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id"));
         assertEquals(originalBalances, jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id"));
 
@@ -236,5 +343,79 @@ class RollingSignupRuntimePostgresTest {
         assertEquals(8L, count("SELECT count(*) FROM users"));
         assertEquals(originalTerms, jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id"));
         assertEquals(originalBalances, jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id"));
+
+        // 공통 QR과 동일한 prepare/enter 서비스로 독립 브라우저 4개를 발급하고 복구/한도/조회 경계를 검증한다.
+        time(FIRST);
+        var judgeIds=new java.util.LinkedHashSet<String>();
+        for(int i=1;i<=4;i++){
+            var prepared=judges.prepare(null);
+            var login=judges.enter(prepared.cookie());
+            assertTrue(judgeIds.add(login.user().id()));
+            assertEquals("심사위원%02d".formatted(i),login.user().name());
+            assertEquals(login.user().id(),judges.enter(prepared.cookie()).user().id());
+            long owner=Long.parseLong(login.user().id().substring(5));
+            assertEquals(1L,count("SELECT count(*) FROM bank_account WHERE user_id=? AND source_account_key ~ '^SG[0-9]+-P0[1-5]-B001$'",owner));
+        }
+        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
+                ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
+        assertEquals(12L,count("SELECT count(*) FROM users"));
+        var judgeResponse=mvc.perform(get("/api/v1/internal/admin/users").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                .param("size","50"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.judgeEvent.registeredAccounts").value(4))
+                .andExpect(jsonPath("$.data.judgeEvent.maxAccounts").value(4)).andReturn().getResponse();
+        var result=(Map<?,?>)JSON.readValue(judgeResponse.getContentAsString(StandardCharsets.UTF_8),Map.class).get("data");
+        var visible=new java.util.LinkedHashSet<String>();
+        for(Object item:(java.util.List<?>)result.get("users")){
+            var row=(Map<?,?>)item;
+            if(row.get("judge")==null)continue;
+            assertEquals("JUDGE",row.get("role"));
+            assertTrue(((String)row.get("displayName")).matches("심사위원[0-9]{2}"));
+            assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));
+            assertEquals("NOT_RECORDED",((Map<?,?>)row.get("judge")).get("analysisStatus"));
+            assertEquals(false,((Map<?,?>)row.get("judge")).get("confirmedPlan"));
+            visible.add((String)row.get("userId"));
+        }
+        assertEquals(judgeIds,visible);
+
+        // #217의 기간 미설정 기본값에서도 QR 인증은 유효하지만 관리자 현재 행사 집계는 미확인이다.
+        // 격리 테스트 컨텍스트의 해당 설정만 임시로 덮어쓰며 DB 및 다른 권한을 변경하지 않는다.
+        String overrideName="isolated-judge-open-window";
+        environment.getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(overrideName,
+                Map.of("app.judge.starts-at","1970-01-01T00:00:00Z",
+                       "app.judge.ends-at","9999-12-31T23:59:59Z")));
+        try {
+            assertNull(judges.adminWindow());
+            long maxAge=judges.prepare(null).maxAge();
+            assertTrue(maxAge>0&&maxAge<=14400L);
+            var unbounded=mvc.perform(get("/api/v1/internal/admin/users").secure(true)
+                    .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                    .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                    .param("size","50")).andExpect(status().isOk()).andReturn().getResponse();
+            var unboundedPage=(Map<?,?>)JSON.readValue(unbounded.getContentAsString(StandardCharsets.UTF_8),Map.class).get("data");
+            assertNull(unboundedPage.get("judgeEvent"));
+            var stillListed=new java.util.HashSet<String>();
+            for(Object item:(java.util.List<?>)unboundedPage.get("users")){
+                var row=(Map<?,?>)item;
+                assertNull(row.get("judge"));
+                if(judgeIds.contains(row.get("userId"))){
+                    assertEquals("MEMBER",row.get("role"));
+                    assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));
+                    stillListed.add((String)row.get("userId"));
+                }
+            }
+            assertEquals(judgeIds,stillListed);
+        } finally {
+            environment.getPropertySources().remove(overrideName);
+        }
+        assertNotNull(judges.adminWindow());
+        mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("scope","SELECTED","userIds",judgeIds.stream().toList()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.eligibleCount").value(0))
+                .andExpect(jsonPath("$.data.ticket").isEmpty());
     }
 }

@@ -1,10 +1,12 @@
 package com.won.payday.ai.client;
 
 import com.won.payday.ai.prompt.V5PromptRegistry;
+import com.won.payday.ai.service.StudentAnalysisAccess;
 import com.won.payday.ai.prompt.PromptLoader;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.service.JudgeAccessService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -19,9 +21,9 @@ class LlmConfigurationTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(LlmConfiguration.class)
-                .withBean(com.won.payday.member.service.JudgeAccessService.class,
-                        () -> mock(com.won.payday.member.service.JudgeAccessService.class))
-            .withBean(V5PromptRegistry.class, () -> registry);
+            .withBean(V5PromptRegistry.class, () -> registry)
+            .withBean(JudgeAccessService.class, () -> mock(JudgeAccessService.class))
+            .withBean(StudentAnalysisAccess.class, () -> mock(StudentAnalysisAccess.class));
 
     @Test
     @DisplayName("OFF는 키·모델·등록표 승인과 무관하게 실제 호출을 차단한다")
@@ -89,7 +91,8 @@ class LlmConfigurationTest {
     void checksApprovalEverySend() {
         var delegate = mock(LlmClient.class);
         var budget = mock(PresentationAiBudget.class);
-        var client = new LlmConfiguration.ApprovedClient(registry, LlmProvider.GEMINI, "gemini-test", delegate, budget);
+        var students = mock(StudentAnalysisAccess.class);
+        var client = new LlmConfiguration.ApprovedClient(registry, LlmProvider.GEMINI, "gemini-test", delegate, budget, students);
         assertFalse(client.enabled());
         assertEquals(ErrorCode.AI_DISABLED, assertThrows(BusinessException.class,
                 () -> client.generate("system", "user")).getErrorCode());
@@ -100,6 +103,10 @@ class LlmConfigurationTest {
         assertTrue(client.enabled());
         assertEquals(ErrorCode.AI_ACCESS_DENIED, assertThrows(BusinessException.class,
                 () -> client.generate("system", "user")).getErrorCode());
+        doThrow(new BusinessException(ErrorCode.AI_ACCESS_DENIED)).when(students).requirePaidAllowed(2L);
+        assertThrows(BusinessException.class, () -> client.admitRequest(2L));
+        assertThrows(BusinessException.class, () -> client.generateForCustomer(2L, "system", "user"));
+        verifyNoInteractions(budget, delegate);
         assertSame(expected, client.generateForCustomer(1L, "system", "user"));
         verify(budget).reserve(1L, "system", "user");
         when(registry.permitsProvider("gemini", "gemini-test")).thenReturn(false);
@@ -115,9 +122,9 @@ class LlmConfigurationTest {
         var actualContext = new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withUserConfiguration(LlmConfiguration.class)
-                .withBean(com.won.payday.member.service.JudgeAccessService.class,
-                        () -> mock(com.won.payday.member.service.JudgeAccessService.class))
-                .withBean(V5PromptRegistry.class, () -> actualRegistry);
+                .withBean(V5PromptRegistry.class, () -> actualRegistry)
+                .withBean(JudgeAccessService.class, () -> mock(JudgeAccessService.class))
+                .withBean(StudentAnalysisAccess.class, () -> mock(StudentAnalysisAccess.class));
         actualContext.withPropertyValues("AI_CHAT_PROVIDER=none", "OPENAI_API_KEY=", "GEMINI_API_KEY=")
                 .run(ctx -> {
                     assertNull(ctx.getStartupFailure());

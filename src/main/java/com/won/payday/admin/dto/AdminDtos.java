@@ -17,9 +17,24 @@ public final class AdminDtos {
     public record UserRow(String userId, String displayName, String role, String persona,
                           boolean accountActive, String presence, OffsetDateTime lastSeenAt, String setupEvidence,
                           Boolean salaryNotifications, boolean devicePushRegistered,
-                          String payrollStatus, Long amountKrw, String notificationStatus) {}
+                          String payrollStatus, Long amountKrw, String notificationStatus, JudgeDetail judge) {
+        public UserRow(String userId, String displayName, String role, String persona,
+                       boolean accountActive, String presence, OffsetDateTime lastSeenAt, String setupEvidence,
+                       Boolean salaryNotifications, boolean devicePushRegistered,
+                       String payrollStatus, Long amountKrw, String notificationStatus) {
+            this(userId,displayName,role,persona,accountActive,presence,lastSeenAt,setupEvidence,
+                    salaryNotifications,devicePushRegistered,payrollStatus,amountKrw,notificationStatus,null);
+        }
+    }
+    public record JudgeDetail(OffsetDateTime registeredAt, String analysisStatus, boolean confirmedPlan) {}
+    public record JudgeEvent(long registeredAccounts, int maxAccounts, OffsetDateTime startsAt, OffsetDateTime endsAt) {}
     public record UserPage(long registeredUsers, Long onlineUsers, boolean presenceEnabled,
-                           OffsetDateTime observedAt, String nextCursor, List<UserRow> users) {}
+                           OffsetDateTime observedAt, String nextCursor, List<UserRow> users, JudgeEvent judgeEvent) {
+        public UserPage(long registeredUsers, Long onlineUsers, boolean presenceEnabled,
+                        OffsetDateTime observedAt, String nextCursor, List<UserRow> users) {
+            this(registeredUsers,onlineUsers,presenceEnabled,observedAt,nextCursor,users,null);
+        }
+    }
     public record Candidate(String userId, String role, String persona, String status,
                             String reason, Long amountKrw) {}
     public record Preview(UUID operationId, String demoDate, long expiresAtEpochSeconds,

@@ -17,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class PendingPayrollSource {
     private static final String RESOURCE="mock/payroll/pending-deposits.json";
     private final List<Pending> deposits;
+    private final List<Pending> studentDeposits;
 
     public record Manifest(int version,List<Pending> deposits) {}
     public record Pending(String depositRef,LocalDate date,boolean defaultForDate,String persona,
@@ -48,6 +49,11 @@ public class PendingPayrollSource {
     public PendingPayrollSource() {
         try(var stream=new ClassPathResource(RESOURCE).getInputStream()) {
             deposits=validate(JsonMapper.builder().build().readValue(stream,Manifest.class));
+            try(var student=new ClassPathResource("mock/payroll/student-pending-deposits.json").getInputStream()) {
+                studentDeposits=validate(JsonMapper.builder().build().readValue(student,Manifest.class));
+                if(studentDeposits.stream().anyMatch(p->!"P01".equals(p.persona())||p.defaultForDate()))
+                    throw new IllegalArgumentException("학생 전용 원천 오류");
+            }
         } catch(IOException e) {
             throw new IllegalStateException("승인된 합성 급여 원천을 읽을 수 없습니다.",e);
         }
@@ -75,9 +81,18 @@ public class PendingPayrollSource {
      */
     public List<Pending> forAdminOwner(LocalDate date,long owner,String loginId) {
         if(owner<=0||loginId==null)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        if(loginId.matches("STU[A-Z0-9]{1,7}"))return studentDeposits.stream()
+                .filter(p->p.date().equals(date)).map(p->namespace(p,owner)).toList();
         if(!loginId.matches("D194[A-Z0-9]{5}[1-6]"))return forDay(date);
         return forDay(date).stream().filter(p->p.persona().equals("P02")&&p.defaultForDate())
                 .map(p->namespace(p,owner)).toList();
+    }
+
+    /** 학생용 원천은 기존 공개/기관 resolve 및 기본 날짜 선택과 분리한다. */
+    public Pending student(LocalDate date) {
+        var found=studentDeposits.stream().filter(p->p.date().equals(date)).toList();
+        if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return found.getFirst();
     }
 
     private static Pending namespace(Pending p,long owner) {

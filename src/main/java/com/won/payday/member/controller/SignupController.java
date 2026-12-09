@@ -4,6 +4,7 @@ import com.won.payday.global.response.ApiResponse;
 import com.won.payday.member.dto.LoginData;
 import com.won.payday.member.dto.SignupInput;
 import com.won.payday.member.service.SignupService;
+import com.won.payday.member.service.StudentSignupAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import com.won.payday.global.security.BrowserSession;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,12 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SignupController {
     private final SignupService signup;
+    private final StudentSignupAccess students;
 
     @Operation(summary = "합성 금융 체험 회원가입 (승인된 시연 환경 전용)")
     @PostMapping("/signup")
     public ApiResponse<LoginData> signup(@Valid @RequestBody SignupInput input,
             HttpServletRequest request, HttpServletResponse response) {
         BrowserSession.requireIntentIfRequested(request);
-        return ApiResponse.ok(BrowserSession.login(signup.signup(input), request, response));
+        boolean student = students.requireIfRequested(request, response);
+        return ApiResponse.ok(BrowserSession.login(student ? signup.signup(input, true) : signup.signup(input), request, response));
     }
 }
