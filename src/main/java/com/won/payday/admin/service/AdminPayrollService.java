@@ -350,6 +350,13 @@ public class AdminPayrollService {
         return JudgeAccessService.reserved(loginId)&&judges!=null&&judges.payrollPackConfigured();
     }
 
+    private java.time.Instant judgeDeadline(long ticketExpiry) {
+        var window=judges.adminWindow();
+        if(window==null)throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        var deadline=java.time.Instant.ofEpochSecond(Math.min(access.expiresAt(),ticketExpiry));
+        return window.endsAt().toInstant().isBefore(deadline)?window.endsAt().toInstant():deadline;
+    }
+
     private boolean legacyJudge(String loginId) {
         return JudgeAccessService.reserved(loginId)&&!usesJudgePack(loginId);
     }
@@ -397,7 +404,9 @@ public class AdminPayrollService {
             if(plan==null)return excluded(owner,a,"NO_APPROVED_SOURCE","NO_APPROVED_SOURCE",null);
             var result=legacyJudge(a.loginId())
                     ?deposits.adminPreviewLegacyJudge(date,plan.depositRef(),owner,a.loginId())
-                    :deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
+                    :usesJudgePack(a.loginId())
+                        ?deposits.adminPreviewJudge(date,plan.depositRef(),owner,a.loginId(),judgeDeadline(access.expiresAt()))
+                        :deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
             if(!"READY".equals(result.state()))
                 return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
             return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
@@ -452,7 +461,9 @@ public class AdminPayrollService {
             // 각 호출은 Spring 프록시의 독립 트랜잭션. 같은 급여 참조 재시도는 원장/이벤트 키로 멱등 처리.
             result=legacyJudge(target.loginId())
                     ?deposits.adminDepositLegacyJudge(date,target.ref(),target.owner(),target.loginId())
-                    :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
+                    :usesJudgePack(target.loginId())
+                        ?deposits.adminDepositJudge(date,target.ref(),target.owner(),target.loginId(),judgeDeadline(ticket.expiresAt()))
+                        :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
         } catch(BusinessException rejected) {
             return new Payment(id,"BLOCKED",rejected.getErrorCode().getCode(),null,null,null,"NOT_APPLICABLE");
         } catch(RuntimeException uncertain) {

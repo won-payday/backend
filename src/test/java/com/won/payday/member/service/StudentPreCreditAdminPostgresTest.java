@@ -78,6 +78,7 @@ class StudentPreCreditAdminPostgresTest {
     @Autowired SignupProvisioner provisioner;
     @Autowired SignupCatalog catalog;
     @MockitoSpyBean JudgeAccessService judges;
+    @Autowired com.won.payday.payday.service.DemoPayrollDepositService deposits;
     @Autowired AuditingHandler auditing;
     @Autowired DateTimeProvider auditClock;
     @Autowired DemoReviewClock clock;
@@ -374,6 +375,18 @@ class StudentPreCreditAdminPostgresTest {
                 } finally {
                     assertEquals(1,jdbc.update("UPDATE users SET name=? WHERE id=?","심사위원01",owner));
                 }
+                // 기존 P01의 보조계좌 키만 격리 DB에서 일시적으로 바꿔 P05 급여 계좌 혼재를 재현한다.
+                String other="SG"+owner+"-P01-B002", mixed="SG"+owner+"-P05-B001";
+                assertEquals(1,jdbc.update("UPDATE bank_account SET source_account_key=? WHERE user_id=? AND source_account_key=?",mixed,owner,other));
+                try {
+                    long countBefore=scalar("SELECT count(*) FROM users");
+                    assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,assertThrows(BusinessException.class,
+                            ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
+                    assertEquals(countBefore,scalar("SELECT count(*) FROM users"));
+                    assertEquals(login.user().id(),judges.enter(credential.cookie()).user().id());
+                } finally {
+                    assertEquals(1,jdbc.update("UPDATE bank_account SET source_account_key=? WHERE user_id=? AND source_account_key=?",other,owner,mixed));
+                }
             }
             assertEquals(before[i],scalar("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",
                     owner,"SG"+owner+"-"+persona+"-B001"));
@@ -399,6 +412,16 @@ class StudentPreCreditAdminPostgresTest {
             assertEquals(amounts[i],((Number)judgeCandidate.get("amountKrw")).longValue());
         }
         String judgeTicket=(String)judgesPreview.get("ticket");assertNotNull(judgeTicket);
+        long firstJudge=owners.getFirst();
+        String firstLogin=jdbc.queryForObject("SELECT login_id FROM users WHERE id=?",String.class,firstJudge);
+        String firstRef="SG"+firstJudge+"-demo-payroll-P01-"+DAY;
+        var expired=SOURCE.plusHours(1).plusMinutes(4).toInstant(); // 잠금 뒤 DB 시각과 동일한 종료 경계
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,assertThrows(BusinessException.class,
+                ()->deposits.adminDepositJudge(DAY,firstRef,firstJudge,firstLogin,expired)).getErrorCode());
+        assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE,assertThrows(BusinessException.class,
+                ()->deposits.adminPreviewJudge(DAY,firstRef,firstJudge,firstLogin,expired)).getErrorCode());
+        assertEquals(before[0],balance(firstJudge));
+        assertEquals(0L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.source_row_key=?",firstJudge,firstRef));
         for(String expected:List.of("PAID","ALREADY_PAID")){
             var batch=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",judgeTicket),ADMIN,200,true);
             var payments=(List<?>)batch.get("results");

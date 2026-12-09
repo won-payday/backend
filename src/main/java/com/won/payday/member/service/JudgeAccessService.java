@@ -233,6 +233,10 @@ public class JudgeAccessService {
                 WHERE u.login_id ~ '^J9[A-F0-9]{8}$' AND u.created_at>=? AND u.created_at<?
                   AND u.created_at>=? AND u.created_at<?
                   AND b.source_account_key=concat('SG',u.id,'-',substring(b.source_account_key from '(P0[1-4])-B001$'),'-B001')
+                  AND NOT EXISTS(SELECT 1 FROM public.bank_account other WHERE other.user_id=u.id
+                    AND other.institution_code='0010001'
+                    AND other.source_account_key ~ ('^SG'||u.id||'-P0[1-5]-B001$')
+                    AND other.source_account_key<>b.source_account_key)
                   AND EXISTS(SELECT 1 FROM public.finance_sync f WHERE f.user_id=u.id
                     AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
                     AND f.scope_key=concat(substring(b.source_account_key from '(P0[1-4])-B001$'),':MOCK_AGGREGATED'))
