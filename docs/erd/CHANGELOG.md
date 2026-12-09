@@ -19,6 +19,8 @@
 
 12/09 거래 자동 분류: bank_transaction·card_usage에 classification_source(VARCHAR(32) NOT NULL DEFAULT 'SOURCE', CHECK SOURCE/RULE/PATTERN/CUSTOMER) 추가(42/666 → 42/668, CHECK 231 → 233조건). 기존 행은 SOURCE, mydata 동기화 digest 제외. 변경 SQL `changes/20261209_classification_source.sql`(재실행 안전, 승인·백업 후 수동 실행).
 
+12/09 거래 자동 분류 문서 보완(스키마 변경 없음): 데이터 사전에 classification_status·classification_source 값의 의미(CANDIDATE는 고객 확인 전이라 계산 미반영 등)를, 계산 계약에 자동 분류 단계(CONFIRMED만 계산 반영, 급여 후보는 고객 확인 필요, 기타 수입 후보는 질문하지 않음)를 추가. 격리 DB에서 seed 분류와 자동 분류 결과를 비교하는 검증 테스트 추가.
+
 ## 변경 기록 양식
 
 새 기준선 승인 또는 스키마 변경 시 아래 항목을 작성합니다.
