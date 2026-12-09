@@ -9,6 +9,63 @@ spring:
       hibernate:
         format_sql: false
 
+# ALB에서 TLS 종료 후 Gateway를 경유하는 PRD 요청만 원래 HTTPS로 복원한다.
+# 운영자가 확인한 WAS 직전 peer 주소를 지정한다. 미설정/빈 값은 어떤 실제 peer도 신뢰하지 않는다.
+# 모든 사설망 또는 모든 주소를 신뢰하지 않는다. WEB/WAS 직접 접근 제한은 인프라에서 검증한다.
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '^(?:${APP_TRUSTED_GATEWAY_IP_REGEX:(?!)})
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+
+  # #229 운영 시연 활성화 후보: 접근/AI 비용/정원 승인 및 PR 리뷰 후에만 병합한다.
+  # GitHub main 배포로 비밀이 아닌 설정만 제공한다. 명시적 환경변수(OFF 포함)가 우선한다.
+  signup:
+    enabled: ${APP_SIGNUP_ENABLED:true}
+    rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:true}
+    max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:350}
+    # 이 값은 PR 병합 전 운영 검증·승인을 요구한다. 실제 승인 여부를 자동 감지하지 않는다.
+    access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:true}
+    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:240}
+    # 가입/중복 확인은 별도 창. DB 전역 가입 락과 풀 여유를 고려한 보수적 후보 4건/WAS.
+    # 80명 QR 목표는 #232 배포 및 동일 한도의 혼합 부하 검증으로 확인한다.
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:4}
+    # #234 승인 학생 입금 전 자료가 main에 먼저 병합되어야 한다.
+    # 12/10 학생 QR 공개 진입 후보. 운영 승인 및 CI 확인 후 배포한다. 명시 런타임 설정 우선.
+    student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:true}
+    student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:https://wonpayday.site}
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:true}
+
+  # 12/10 단일 발표 행사 후보. 기존 운영 event/key 및 명시 env가 우선한다.
+  # HMAC 키는 기존 승인된 APP_JUDGE_KEY만 사용하며 비밀 기본값이나 JWT 키 대체 없음.
+  judge:
+    enabled: ${APP_JUDGE_ENABLED:true}
+    access-controls-approved: ${APP_JUDGE_ACCESS_CONTROLS_APPROVED:true}
+    event: ${APP_JUDGE_EVENT:9b0650f6-4e86-4e8f-8f94-dc5f47121003}
+    origin: ${APP_JUDGE_ORIGIN:https://wonpayday.site}
+    starts-at: ${APP_JUDGE_STARTS_AT:2026-12-09T18:00:00Z}
+    ends-at: ${APP_JUDGE_ENDS_AT:2026-12-10T15:00:00Z}
+    max-accounts: ${APP_JUDGE_MAX_ACCOUNTS:4}
+    key: ${APP_JUDGE_KEY:}
+
+  # #67 사용자 요청: prod 초기화 3개 스위치 ON 후보. 명시 env는 우선한다.
+  # DRAFT ONLY: payday_reset DDL/권한/기준선/백업 및 양 WAS·모든 writer 동일 버전,
+  # 실제 온라인 운영 승인 확인 전 병합 금지. 이 기본값 자체는 승인/DB 준비 증거가 아니다.
+  # registry 사용 이후 OFF/구버전 롤백 금지. 신규 초기화 중단은 enabled/online-approved OFF.
+  admin:
+    reset-enabled: ${APP_ADMIN_RESET_ENABLED:true}
+    reset-registry-active: ${APP_ADMIN_RESET_REGISTRY_ACTIVE:true}
+    reset-online-approved: ${APP_ADMIN_RESET_ONLINE_APPROVED:true}
+
+
 springdoc:
   swagger-ui:
     enabled: false
