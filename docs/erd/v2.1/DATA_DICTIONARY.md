@@ -370,8 +370,8 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 | `balance_after` | `BIGINT` | Y | — | — | 거래 후 잔액 |
 | `memo_masked` | `TEXT` | Y | — | — | PII 제거 적요; 원문 AI 금지 |
 | `category` | `VARCHAR(32)` | N | — | — | 7가지 분류 및 SALARY OTHER_INCOME UNKNOWN |
-| `classification_status` | `VARCHAR(32)` | N | — | — | CONFIRMED(확정, 계산 반영) CANDIDATE(서버 추정 후보, 고객 확인 전이라 계산 미반영) NEEDS_CONFIRMATION(추정 불가, 고객에게 질문) UNKNOWN(미분류) |
-| `classification_source` | `VARCHAR(32)` | N | — | `'SOURCE'` | 분류 출처 SOURCE(원천·시드, 기본) RULE(확정 연결·고객 등록 규칙으로 자동 확정) PATTERN(반복 패턴 추정) CUSTOMER(고객 답, 자동 분류가 덮어쓰지 않음); mydata digest 제외 |
+| `classification_status` | `VARCHAR(32)` | N | — | — | CONFIRMED(확정, 계산 반영) CANDIDATE(서버 추정 후보, 고객 확인 전이라 계산 미반영; 입금은 SALARY 후보만 질문하고 OTHER_INCOME 후보는 묻지 않으나 PUT으로 답할 수 있음) NEEDS_CONFIRMATION(출금 중 추정 불가, 고객에게 질문) UNKNOWN(미분류) |
+| `classification_source` | `VARCHAR(32)` | N | — | `'SOURCE'` | 분류 출처 SOURCE(원천·시드, 기본) RULE(확정 연결·고객 등록 규칙으로 자동 확정, 급여 이벤트 승격분 포함) PATTERN(반복 패턴 추정) CUSTOMER(고객 답, 자동 분류가 덮어쓰지 않음); mydata digest 제외 |
 | `consumption_included` | `BOOLEAN` | Y | — | — | 소비 분석 포함 여부; 미확인 null |
 | `cashflow_included` | `BOOLEAN` | Y | — | — | 계좌 현금흐름 포함 여부 |
 | `reversal_of_id` | `BIGINT` | Y | FK → bank_transaction.id | — | 검증된 취소/정정 원거래 |
@@ -979,8 +979,8 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 | `status` | `VARCHAR(32)` | N | — | — | APPROVED CANCELLED CORRECTED UNKNOWN |
 | `installment_count` | `INTEGER` | Y | — | — | 전체 할부회차; 원본 미제공 시 null |
 | `category` | `VARCHAR(32)` | N | — | — | 백엔드 분류 |
-| `classification_status` | `VARCHAR(32)` | N | — | — | CONFIRMED(확정, 계산 반영) CANDIDATE(서버 추정 후보, 고객 확인 전이라 계산 미반영) NEEDS_CONFIRMATION(추정 불가, 고객에게 질문) UNKNOWN(미분류) |
-| `classification_source` | `VARCHAR(32)` | N | — | `'SOURCE'` | 분류 출처 SOURCE(원천·시드, 기본) RULE(확정 연결·고객 등록 규칙으로 자동 확정) PATTERN(반복 패턴 추정) CUSTOMER(고객 답, 자동 분류가 덮어쓰지 않음); mydata digest 제외 |
+| `classification_status` | `VARCHAR(32)` | N | — | — | CONFIRMED(확정, 계산 반영) CANDIDATE(서버 추정 후보, 고객 확인 전이라 계산 미반영; 입금은 SALARY 후보만 질문하고 OTHER_INCOME 후보는 묻지 않으나 PUT으로 답할 수 있음) NEEDS_CONFIRMATION(출금 중 추정 불가, 고객에게 질문) UNKNOWN(미분류) |
+| `classification_source` | `VARCHAR(32)` | N | — | `'SOURCE'` | 분류 출처 SOURCE(원천·시드, 기본) RULE(확정 연결·고객 등록 규칙으로 자동 확정, 급여 이벤트 승격분 포함) PATTERN(반복 패턴 추정) CUSTOMER(고객 답, 자동 분류가 덮어쓰지 않음); mydata digest 제외 |
 | `consumption_included` | `BOOLEAN` | Y | — | — | 소비 분석 포함 여부 |
 | `reversal_of_id` | `BIGINT` | Y | FK → card_usage.id | — | 확인된 취소 원거래 |
 | `merchant_token` | `VARCHAR(128)` | Y | — | — | 반복 거래 식별용 가명 가맹점 키 |

@@ -154,7 +154,9 @@ class SeedClassificationComparisonPostgresTest {
             em.clear();
             var auto = snapshot(persona, owner);
             for (var entry : seed.entrySet()) {
-                pairs.add(new Pair(entry.getValue(), auto.get(entry.getKey())));
+                Row after = auto.get(entry.getKey());
+                assertNotNull(after, persona + " 자동 분류 뒤 거래 " + entry.getKey() + "가 사라졌다");
+                pairs.add(new Pair(entry.getValue(), after));
             }
         }
         return pairs;
@@ -177,6 +179,7 @@ class SeedClassificationComparisonPostgresTest {
     }
 
     /** 보호 규칙(CUSTOMER, SOURCE+CONFIRMED)을 피하도록 분류를 UNKNOWN/UNKNOWN/SOURCE로 되돌리고 seed 연결을 비운다. */
+    // consumption_included도 NULL로 비우는 이유: 자동 분류가 확정 시에만 값을 채우므로 seed 값이 남아 결과를 가리지 않게 한다.
     private void reset(long owner) {
         jdbc.update("""
                 DELETE FROM transaction_match WHERE bank_transaction_id IN

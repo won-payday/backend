@@ -42,8 +42,9 @@
 ## 거래 자동 분류 단계 (12/09)
 - 마이데이터 신규 조회(sync) 직후 같은 트랜잭션에서 거래를 자동 연결·분류한다. 새 연결만 추가하고 기존 연결은 고치지 않으며, 고객 답(CUSTOMER)과 원천 확정(SOURCE+CONFIRMED) 행은 바꾸지 않는다.
 - 계산에는 `classification_status = CONFIRMED`인 분류만 반영한다. CANDIDATE·NEEDS_CONFIRMATION·UNKNOWN은 소비·고정지출·급여 판정에 쓰지 않는다.
-- 급여(SALARY) 후보는 고객이 확인해 CONFIRMED가 되어야 급여 거래로 인정한다. 기타 수입(OTHER_INCOME) 후보는 고객에게 묻지 않으며 배분 재원에 넣지 않는다.
-- 분류가 바뀌면 진행 중인 분석 세션은 무효화한다. 분류 근거와 판정 순서는 자동 분류 설계 문서의 규칙을 따른다.
+- 고객에게 묻는 거래는 NEEDS_CONFIRMATION인 출금 행과 SALARY CANDIDATE인 입금 행이다. 잔여 입금(OTHER_INCOME CANDIDATE)은 묻지 않으며 배분 재원에 넣지 않지만 PUT으로 답할 수 있다.
+- 급여(SALARY) 후보는 고객이 확인해 CONFIRMED가 되어야 급여 거래로 인정한다. 예외: 종류 미확인 실시간 급여 입금이 급여 설정(계좌·회사 토큰·급여일)과 일치하고 직전 원천·고객 확정 급여의 ±10% 이내이면 `PayrollEventService.promote`가 SALARY/CONFIRMED/RULE(소비 제외)로 승격한다. 규칙 승격 급여는 이 비교 기준에서 제외한다.
+- 분류가 바뀌면 진행 중인 분석 세션은 무효화한다. 분류 근거와 판정 순서는 `ClassificationRules` Javadoc을 따른다.
 
 ## 12/04 급여일·만기금 목표
 
