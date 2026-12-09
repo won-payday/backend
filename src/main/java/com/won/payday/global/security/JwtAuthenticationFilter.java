@@ -187,6 +187,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         authenticate("presentation-operator", "ROLE_PRESENTATION_ADMIN");
+        // 승인된 SSE 원 요청의 async redispatch에만 사용. 다른 요청의 자격을 캐싱하지 않는다.
         if ("GET".equals(request.getMethod()) && request.getRequestURI().equals(
                 request.getContextPath()+SecurityConfig.ADMIN_PREFIX+"/events")) {
             new org.springframework.security.web.context.RequestAttributeSecurityContextRepository()

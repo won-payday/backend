@@ -72,6 +72,44 @@ class AdminRealtimePostgresTest {
     }
 
     @Test
+    void streamCapacityIsDistinctAndReleasedWhenWindowCloses()throws Exception{
+        String url=ReviewDatabase.url(),user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME"),
+                password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
+        var access=active();
+        var service=new AdminRealtimeService(access,true,false,()->DriverManager.getConnection(url,user,password));
+        var mvc=MockMvcBuilders.standaloneSetup(new AdminRealtimeController(service)).build();
+        var streams=new java.util.ArrayList<MvcResult>();
+        try{
+            service.start();await(service::healthy);
+            for(int i=0;i<4;i++){
+                var stream=mvc.perform(get("/api/v1/internal/admin/events"))
+                        .andExpect(status().isOk()).andExpect(request().asyncStarted()).andReturn();
+                streams.add(stream);
+                await(()->body(stream).contains("event:ready"));
+            }
+            await(()->service.activeStreams()==4);
+            mvc.perform(get("/api/v1/internal/admin/events"))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.error.code").value("ADMIN_SSE_STREAM_LIMIT"))
+                    .andExpect(header().string("Cache-Control","no-store"));
+            await(()->body(streams.getFirst()).contains("event:keepalive"));
+            when(access.active()).thenReturn(false);
+            for(var stream:streams)mvc.perform(asyncDispatch(stream)).andExpect(status().isOk());
+            await(()->service.activeStreams()==0&&!service.healthy());
+            when(access.active()).thenReturn(true);
+            await(service::healthy);
+            var again=mvc.perform(get("/api/v1/internal/admin/events"))
+                    .andExpect(status().isOk()).andExpect(request().asyncStarted()).andReturn();
+            await(()->body(again).contains("event:ready"));
+            when(access.active()).thenReturn(false);
+            mvc.perform(asyncDispatch(again)).andExpect(status().isOk());
+            await(()->service.activeStreams()==0);
+            System.out.println("ADMIN_REALTIME_STREAM_CAPACITY_VERIFIED");
+        }finally{service.stop();}
+    }
+
+    @Test
     void presenceChangesWithoutPerHeartbeatInvalidation()throws Exception{
         String url=ReviewDatabase.url(),user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME"),
                 password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");

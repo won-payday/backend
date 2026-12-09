@@ -103,6 +103,32 @@ class AdminAuthenticationFilterTest {
             assertEquals("ROLE_PRESENTATION_ADMIN",SecurityContextHolder.getContext()
                     .getAuthentication().getAuthorities().iterator().next().getAuthority());
         });
+        clear();
+        var repository=new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
+        var ordinary=request("GET",PATH,key);
+        filter(valid()).doFilter(ordinary,new MockHttpServletResponse(),(a,b)->{
+            assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+            assertFalse(repository.containsContext(ordinary));
+            assertNull(ordinary.getSession(false));
+        });
+        clear();
+        var independent=request("GET",path,null);
+        assertFalse(repository.containsContext(independent));
+        reject(valid(),independent,401);
+        verifyNoInteractions(tokens,users);
+    }
+
+    @Test
+    void commonReadLimitRemainsDistinctFromStreamCapacity() throws Exception{
+        var access=valid();
+        for(int i=0;i<120;i++)assertTrue(access.admit(false));
+        var response=new MockHttpServletResponse();
+        filter(access).doFilter(request("GET","/api/v1/internal/admin/events",key),response,
+                (a,b)->fail("공통 GET 제한 초과 요청이 스트림에 진입함"));
+        assertEquals(429,response.getStatus());
+        assertTrue(response.getContentAsString().contains("ADMIN_RATE_LIMIT"));
+        assertFalse(response.getContentAsString().contains("ADMIN_SSE_STREAM_LIMIT"));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
         verifyNoInteractions(tokens,users);
     }
 

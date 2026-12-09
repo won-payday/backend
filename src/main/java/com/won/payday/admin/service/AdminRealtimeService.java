@@ -33,6 +33,8 @@ public final class AdminRealtimeService {
     private static final String FRAME="{\"v\":1}";
     private static final int MAX_STREAMS=4;
     private static final long LEASE_SECONDS=300;
+    // 실제 TCP 종료 감지는 보장하지 않되 다음 송신 확인을 앞당긴다.
+    private static final long KEEPALIVE_SECONDS=5;
     private final AdminAccess access;
     private final boolean enabled;
     private final boolean observePresence;
@@ -59,6 +61,8 @@ public final class AdminRealtimeService {
             @Value("${spring.datasource.password}") String password) {
         this(access,enabled&&approved,observePresence,()->{
             // 업무 Hikari pool에서 LISTEN 연결을 빌려 두지 않는다.
+            // URL의 JDBC 옵션은 유지하지만 Hikari 전용 data-source-properties는 상속하지 않는다.
+            // 별도 연결의 SSL/primary/timeout/연결 여유는 Infra #33의 활성화 전 확인 대상이다.
             Properties properties=new Properties();
             properties.setProperty("user",username);
             properties.setProperty("password",password);
@@ -205,7 +209,10 @@ public final class AdminRealtimeService {
         emitter.onError(error->closed.set(true));
         try{
             writers.execute(()->sendLoop(emitter,closed,connectionEpoch,initialGeneration,deadline));
-        }catch(RejectedExecutionException full){throw new BusinessException(ErrorCode.ADMIN_RATE_LIMIT);}
+        }catch(RejectedExecutionException full){
+            // 공통 GET 예산은 인증 필터에서 별도 검사한다. 이 코드는 stream 슬롯 부족만 의미한다.
+            throw new BusinessException(ErrorCode.ADMIN_SSE_STREAM_LIMIT);
+        }
         return emitter;
     }
 
@@ -213,12 +220,14 @@ public final class AdminRealtimeService {
         try{
             if(!canSend(closed,connectionEpoch,deadline)){emitter.complete();return;}
             send(emitter,"ready");
-            long nextKeepalive=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+            long nextKeepalive=System.nanoTime()+TimeUnit.SECONDS.toNanos(KEEPALIVE_SECONDS);
             while(canSend(closed,connectionEpoch,deadline)){
                 long current=generation.get();
-                if(current!=seen){send(emitter,"invalidate");seen=current;}
-                else if(System.nanoTime()>=nextKeepalive){
-                    send(emitter,"keepalive");nextKeepalive=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                if(current!=seen){
+                    send(emitter,"invalidate");seen=current;
+                    nextKeepalive=System.nanoTime()+TimeUnit.SECONDS.toNanos(KEEPALIVE_SECONDS);
+                }else if(System.nanoTime()>=nextKeepalive){
+                    send(emitter,"keepalive");nextKeepalive=System.nanoTime()+TimeUnit.SECONDS.toNanos(KEEPALIVE_SECONDS);
                 }
                 if(!sleep(250))break;
             }
@@ -244,4 +253,5 @@ public final class AdminRealtimeService {
     boolean healthy(){return healthy;}
     long generation(){return generation.get();}
     boolean pending(){return pending.get();}
+    int activeStreams(){return writers.getActiveCount();}
 }

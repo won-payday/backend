@@ -71,8 +71,12 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // SSE async redispatch에 원 요청의 자격만 보존(세션/쿠키 저장 없음).
-                .securityContext(context -> context.securityContextRepository(
+                // 전역 필터 체인의 저장소를 요청 attribute 전용으로 명시한다.
+                // SSE의 동일 서블릿 요청 ASYNC redispatch에서 최초 인증을 복원하기 위한 것이다.
+                // STATELESS + explicit save 유지: JwtAuthenticationFilter는 인증된 GET /events에만
+                // 저장한다. 일반 고객/기관/관리자 요청의 인증은 매 새 요청에서 다시 수행하며,
+                // HTTP 세션/쿠키/다른 요청에 SecurityContext를 저장하거나 공유하지 않는다.
+                .securityContext(context -> context.requireExplicitSave(true).securityContextRepository(
                         new org.springframework.security.web.context.RequestAttributeSecurityContextRepository()))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))

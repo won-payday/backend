@@ -159,9 +159,10 @@ jobs:
           assert len(files) == 1
           root = ET.parse(files[0]).getroot()
           cases = root.findall('testcase')
-          assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          assert len(cases) == 3 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           assert 'ADMIN_REALTIME_POSTGRES_VERIFIED' in (root.findtext('system-out') or '').splitlines()
           assert 'ADMIN_REALTIME_PRESENCE_VERIFIED' in (root.findtext('system-out') or '').splitlines()
+          assert 'ADMIN_REALTIME_STREAM_CAPACITY_VERIFIED' in (root.findtext('system-out') or '').splitlines()
           PY
       - name: Verify operator-only six-account batch in isolated PostgreSQL
         env:
