@@ -6561,6 +6561,154 @@
         "x-implementation-status": "CONTROLLER_PRESENT_DISABLED_PENDING_INTEGRATION"
       }
     },
+    "/auth/student/prepare": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "prepareStudentEntry",
+        "summary": "학생 QR 복구 자격 준비",
+        "description": "승인된 HTTPS 학생 가입·Origin·기존 세션 없음 및 호출량 제한을 확인하고 4시간 복구 쿠키를 발급한다. 계정은 생성하지 않는다.",
+        "x-contract-status": "NEW_ENDPOINT_REVIEW",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Payday-Student",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "HttpOnly Secure SameSite=Strict",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserLogoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/student/enter": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "enterStudentEntry",
+        "summary": "학생 QR 자동 계정 생성·복구",
+        "description": "서명 복구 쿠키를 검증하고 기존 학생 P01 소유 원천 및 자격이 일치하면 재로그인한다. 신규는 기존 승인 P01 가입 트랜잭션과 공동 정원 사용. 심사위원 초대나 실AI 권한 미부여. Cookie 응답만 반환.",
+        "x-contract-status": "NEW_ENDPOINT_REVIEW",
+        "x-implementation-status": "CONTROLLER_PRESENT_DEV_UNVERIFIED",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Payday-Browser",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Payday-Student",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Set-Cookie": {
+                "description": "HttpOnly Secure SameSite=Strict",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDataResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/session": {
       "get": {
         "tags": [
@@ -6568,7 +6716,7 @@
         ],
         "operationId": "getBrowserSession",
         "summary": "현재 고객 인증 확인",
-        "description": "현재 인증된 고객의 userId 및 검증된 초대 세션 여부(demoInvite)를 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
+        "description": "현재 인증된 고객의 userId, 검증된 초대 세션 여부(demoInvite) 및 학생 예약 ID 표시(student, 권한 증거 아님)를 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
         "x-api-id": "API-39",
         "x-feature-id": "F01 (문서 ID 제안)",
         "x-priority": "P0",
@@ -12536,11 +12684,16 @@
           "demoInvite": {
             "type": "boolean",
             "description": "서버가 검증한 일회성 초대 세션 여부"
+          },
+          "student": {
+            "type": "boolean",
+            "description": "인증된 STU 예약 로그인 ID 표시. 금융 원천·관리자·실AI 권한 증거 아님"
           }
         },
         "required": [
           "userId",
-          "demoInvite"
+          "demoInvite",
+          "student"
         ],
         "additionalProperties": false
       },
