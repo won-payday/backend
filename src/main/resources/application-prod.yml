@@ -9,6 +9,15 @@ spring:
       hibernate:
         format_sql: false
 
+# ALB에서 TLS 종료 후 Gateway를 경유하는 PRD 요청만 원래 HTTPS로 복원한다.
+# 운영자가 확인한 WAS 직전 peer 주소를 지정한다. 미설정/빈 값은 어떤 실제 peer도 신뢰하지 않는다.
+# 모든 사설망 또는 모든 주소를 신뢰하지 않는다. WEB/WAS 직접 접근 제한은 인프라에서 검증한다.
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '^(?:${APP_TRUSTED_GATEWAY_IP_REGEX:(?!)})$'
+
 springdoc:
   swagger-ui:
     enabled: false
