@@ -21,6 +21,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 public class SetupReceipts {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private final FinanceAccessRequestRepository journal;
     private final JdbcTemplate jdbc;
@@ -115,6 +118,7 @@ public class SetupReceipts {
         OffsetDateTime now=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         journal.saveAndFlush(FinanceAccessRequest.create(owner,operation,null,keyHash(key),fingerprint,
                 UUID.randomUUID(),JSON.writeValueAsString(payload),now));
+        if ("ONBOARDING".equals(operation)) com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
     }
 
     /** 설정 변경은 새 불변 이벤트로 기록한다. 이전 값으로 돌아와도 완료 지문을 재사용할 수 없다. */
