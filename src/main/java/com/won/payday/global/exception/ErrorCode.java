@@ -27,6 +27,8 @@ public enum ErrorCode {
     DEMO_INVITE_SESSION_CONFLICT(HttpStatus.CONFLICT, "DEMO_INVITE_SESSION_CONFLICT", "기존 로그인 상태를 확인해 주세요."),
     DEMO_INVITE_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "DEMO_INVITE_RATE_LIMIT", "접속 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
     ADMIN_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "ADMIN_RATE_LIMIT", "운영 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
+    ADMIN_SSE_UNAVAILABLE(HttpStatus.CONFLICT, "ADMIN_SSE_UNAVAILABLE", "실시간 갱신 연결을 사용할 수 없습니다."),
+    ADMIN_SSE_STREAM_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "ADMIN_SSE_STREAM_LIMIT", "실시간 갱신 연결이 가득 찼습니다."),
     ADMIN_BATCH_LIMIT(HttpStatus.CONFLICT, "ADMIN_BATCH_LIMIT", "전체 승인 대상이 50명을 초과했습니다. 50명 이하씩 선택해 월급을 지급해 주세요."),
 
     // PWA 선택 알림 (#140)

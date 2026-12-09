@@ -26,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 /** 선택 기능 전용 DB 경계. 외부 전송은 이 트랜잭션 밖에서만 실행한다. */
 @Service
 public class PushService {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private static final Logger LOG = LoggerFactory.getLogger(PushService.class);
     private static final int MAX_DEVICES = 20;
     private static final int MAX_CLIENTS = 256;
@@ -226,6 +229,7 @@ public class PushService {
             // 다른 고객/기기에 등록된 endpoint를 자동 인수하지 않는다.
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         return new Mutation(true);
     }
 
@@ -236,6 +240,7 @@ public class PushService {
         if (device != null) {
             clearSubscription(device);
             jdbc.update("UPDATE push_client SET active=false WHERE device_id=?",device.id());
+            com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
             // 기기 OS 푸시만 해제한다. 급여 알림 동의 및 앱 내부 알림은 유지한다.
         }
         return new Mutation(true);
@@ -264,11 +269,12 @@ public class PushService {
                 device.id(),input.clientId(),device.id(),stamp,MAX_CLIENTS);
         // ACK는 이미 제시한 동일 고객·기기의 ID만 단조롭게 확정한다. 역순 상태 변경은 금지.
         for (UUID ack : input.acknowledgedNotificationIds().stream().distinct().toList()) {
-            jdbc.update("""
+            int changed=jdbc.update("""
                     UPDATE push_delivery SET state='ACKNOWLEDGED',finished_at=?
                     WHERE device_id=? AND public_id=? AND offered_client_ref IS NOT NULL
                         AND state IN ('OFFERED','CLAIMED')
                     """,stamp,device.id(),ack);
+            if(changed>0) com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         }
         suppressObsolete(device,stamp,consentSince);
         if (!allowed) {
@@ -422,6 +428,7 @@ public class PushService {
                 """,state,stamp,claim.deliveryId(),current.id(),claim.at());
         if (changed == 1 && outcome == PushTransport.Outcome.EXPIRED
                 && Objects.equals(current.sealed(),claim.device().sealed())) clearSubscription(current);
+        if(changed>0) com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
     }
 
     /** 오래된 발송권은 불명 처리한다. 이미 네트워크에 제출됐을 수 있어 재시도하지 않는다. */

@@ -71,6 +71,9 @@ app:
     ends-at: ${APP_ADMIN_ENDS_AT:}
     targets: ${APP_ADMIN_TARGETS:}
     student-targets-enabled: ${APP_ADMIN_STUDENT_TARGETS_ENABLED:false}
+    sse:
+      enabled: ${APP_ADMIN_SSE_ENABLED:false}
+      approved: ${APP_ADMIN_SSE_APPROVED:false}
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
     # 학생 전용 고정 분석. 실제 공급자 전송 승인과 독립적이며 기본 OFF.
