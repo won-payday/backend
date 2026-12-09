@@ -1,5 +1,8 @@
 package com.won.payday.payday.service;
 
+import com.won.payday.admin.service.AdminRealtimeService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.domain.FinanceEnums.PaydayShiftRule;
@@ -18,22 +21,34 @@ import com.won.payday.payday.repository.PaydaySettingRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** #18: 인증 고객·현재 유효 조회의 우리은행 입출금 계좌만 사용한다. */
 @Service
-@RequiredArgsConstructor
 public class PayrollSettingsService implements PayrollSettings {
-    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
+    // 직접 생성 테스트/슬라이스에서는 선택 기능을 생략할 수 있다.
+    private final ObjectProvider<AdminRealtimeService> adminRealtime;
     private final MockMydataService mydata;
     private final BankAccountRepository bank;
     private final PaydaySettingRepository settings;
     private final PaydayUserRepository users;
     private final SetupMutationService mutation;
+
+    public PayrollSettingsService(MockMydataService mydata, BankAccountRepository bank, PaydaySettingRepository settings, PaydayUserRepository users, SetupMutationService mutation) {
+        this(mydata, bank, settings, users, mutation, null);
+    }
+
+    @Autowired
+    public PayrollSettingsService(MockMydataService mydata, BankAccountRepository bank, PaydaySettingRepository settings, PaydayUserRepository users, SetupMutationService mutation,
+            ObjectProvider<AdminRealtimeService> adminRealtime) {
+        this.adminRealtime = adminRealtime;
+        this.mydata = mydata;
+        this.bank = bank;
+        this.settings = settings;
+        this.users = users;
+        this.mutation = mutation;
+    }
 
     /** 재연결 전에도 본인 설정만 읽는다. 금융 원천/설정 완료 검증은 PUT에서 유지한다. */
     @Transactional(readOnly = true)
@@ -94,7 +109,7 @@ public class PayrollSettingsService implements PayrollSettings {
             setting.setSalaryNotificationEnabled(input.notifications());
             setting.setPaydayShiftRule(shift);
             settings.saveAndFlush(setting);
-            com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
+            AdminRealtimeService.changedFrom(adminRealtime);
             if(changed) mutation.invalidateAnalysis(owner);
         }
         if(!verified.equals(mydata.requireVerifiedSync(owner))) throw new BusinessException(ErrorCode.SYNC_CONFLICT);

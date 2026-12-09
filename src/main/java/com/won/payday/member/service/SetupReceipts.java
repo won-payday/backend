@@ -1,5 +1,8 @@
 package com.won.payday.member.service;
 
+import com.won.payday.admin.service.AdminRealtimeService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.won.payday.global.validation.IdempotencyKey;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -12,21 +15,30 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 동의와 같은 고객 잠금 트랜잭션에서 최초 설정/정기지출 요청 지문만 저장한다. */
 @Component
-@RequiredArgsConstructor
 public class SetupReceipts {
-    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
+    // 직접 생성 테스트/슬라이스에서는 선택 기능을 생략할 수 있다.
+    private final ObjectProvider<AdminRealtimeService> adminRealtime;
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private final FinanceAccessRequestRepository journal;
     private final JdbcTemplate jdbc;
+
+    public SetupReceipts(FinanceAccessRequestRepository journal, JdbcTemplate jdbc) {
+        this(journal, jdbc, null);
+    }
+
+    @Autowired
+    public SetupReceipts(FinanceAccessRequestRepository journal, JdbcTemplate jdbc,
+            ObjectProvider<AdminRealtimeService> adminRealtime) {
+        this.adminRealtime = adminRealtime;
+        this.journal = journal;
+        this.jdbc = jdbc;
+    }
 
     public static String hash(Object input) { return MockSourceReplay.sha256(JSON.writeValueAsString(input)); }
 
@@ -118,7 +130,7 @@ public class SetupReceipts {
         OffsetDateTime now=jdbc.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getObject(1,OffsetDateTime.class));
         journal.saveAndFlush(FinanceAccessRequest.create(owner,operation,null,keyHash(key),fingerprint,
                 UUID.randomUUID(),JSON.writeValueAsString(payload),now));
-        if ("ONBOARDING".equals(operation)) com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
+        if ("ONBOARDING".equals(operation)) AdminRealtimeService.changedFrom(adminRealtime);
     }
 
     /** 설정 변경은 새 불변 이벤트로 기록한다. 이전 값으로 돌아와도 완료 지문을 재사용할 수 없다. */

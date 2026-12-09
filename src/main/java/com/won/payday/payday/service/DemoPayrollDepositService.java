@@ -1,5 +1,8 @@
 package com.won.payday.payday.service;
 
+import com.won.payday.admin.service.AdminRealtimeService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
@@ -26,9 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** 승인된 합성 예정 급여만 반영한다. 특정 고객/금액/날짜 및 실제 은행 입금 기능을 포함하지 않는다. */
 @Service
 public class DemoPayrollDepositService {
-    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
+    // 직접 생성 테스트/슬라이스에서는 선택 기능을 생략할 수 있다.
+    private final ObjectProvider<AdminRealtimeService> adminRealtime;
     private final PendingPayrollSource pending;
     private final boolean enabled;
     private final JdbcTemplate jdbc;
@@ -41,10 +43,20 @@ public class DemoPayrollDepositService {
     private final PayrollEvents events;
     private final SalaryLookup salaries;
 
-    public DemoPayrollDepositService(@Value("${app.payday.demo-deposit.enabled:false}") boolean enabled,
+    public DemoPayrollDepositService(boolean enabled,
             JdbcTemplate jdbc,BankAccountRepository accounts,BankTransactionRepository transactions,
             PaydaySettingRepository settings,MockMydataService mydata,OnboardingService onboarding,
             SetupReceipts receipts,PayrollEvents events,SalaryLookup salaries,PendingPayrollSource pending) {
+        this(enabled, jdbc, accounts, transactions, settings, mydata, onboarding, receipts, events, salaries, pending, null);
+    }
+
+    @Autowired
+    public DemoPayrollDepositService(@Value("${app.payday.demo-deposit.enabled:false}") boolean enabled,
+            JdbcTemplate jdbc,BankAccountRepository accounts,BankTransactionRepository transactions,
+            PaydaySettingRepository settings,MockMydataService mydata,OnboardingService onboarding,
+            SetupReceipts receipts,PayrollEvents events,SalaryLookup salaries,PendingPayrollSource pending,
+            ObjectProvider<AdminRealtimeService> adminRealtime) {
+        this.adminRealtime = adminRealtime;
         this.enabled=enabled;this.jdbc=jdbc;this.accounts=accounts;this.transactions=transactions;
         this.settings=settings;this.mydata=mydata;this.onboarding=onboarding;this.receipts=receipts;
         this.events=events;this.salaries=salaries;this.pending=pending;
@@ -162,7 +174,7 @@ public class DemoPayrollDepositService {
         refreshObservations(proof,stamp,day,plan,evidenceIds);
         var fresh=mydata.refreshAfterMockPayroll(proof,stamp,syncId,ref);
         onboarding.preserveAfterMockPayroll(owner,fresh,ref);
-        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
+        AdminRealtimeService.changedFrom(adminRealtime);
         var salary=salaries.get(owner,ref);
         if(salary.eligibility()!=SalaryDtos.Eligibility.ELIGIBLE||!Objects.equals(salary.selectableMaxKrw(),plan.amountKrw()))
             throw conflict();

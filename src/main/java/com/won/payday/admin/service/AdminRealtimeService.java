@@ -2,6 +2,9 @@ package com.won.payday.admin.service;
 
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.notification.service.PushService;
+import java.util.function.BooleanSupplier;
+import org.springframework.beans.factory.ObjectProvider;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
@@ -37,7 +40,7 @@ public final class AdminRealtimeService {
     private static final long KEEPALIVE_SECONDS=5;
     private final AdminAccess access;
     private final boolean enabled;
-    private final boolean observePresence;
+    private final BooleanSupplier observePresence;
     private final ConnectionFactory connections;
     private final AtomicBoolean pending=new AtomicBoolean();
     private final AtomicLong generation=new AtomicLong();
@@ -55,11 +58,11 @@ public final class AdminRealtimeService {
     public AdminRealtimeService(AdminAccess access,
             @Value("${app.admin.sse.enabled:false}") boolean enabled,
             @Value("${app.admin.sse.approved:false}") boolean approved,
-            @Value("${app.push.in-app-enabled:false}") boolean observePresence,
+            ObjectProvider<PushService> push,
             @Value("${spring.datasource.url}") String url,
             @Value("${spring.datasource.username}") String username,
             @Value("${spring.datasource.password}") String password) {
-        this(access,enabled&&approved,observePresence,()->{
+        this(access,enabled&&approved,()->presenceEnabled(push),()->{
             // 업무 Hikari pool에서 LISTEN 연결을 빌려 두지 않는다.
             // URL의 JDBC 옵션은 유지하지만 Hikari 전용 data-source-properties는 상속하지 않는다.
             // 별도 연결의 SSL/primary/timeout/연결 여유는 Infra #33의 활성화 전 확인 대상이다.
@@ -73,7 +76,24 @@ public final class AdminRealtimeService {
     }
 
     AdminRealtimeService(AdminAccess access,boolean enabled,boolean observePresence,ConnectionFactory connections) {
+        this(access,enabled,()->observePresence,connections);
+    }
+
+    AdminRealtimeService(AdminAccess access,boolean enabled,BooleanSupplier observePresence,ConnectionFactory connections) {
         this.access=access;this.enabled=enabled;this.observePresence=observePresence;this.connections=connections;
+    }
+
+    static boolean presenceEnabled(ObjectProvider<PushService> push) {
+        var service=push.getIfAvailable();
+        return service!=null&&service.inAppEnabled();
+    }
+
+    // 선택적 의존성을 업무 트랜잭션 밖의 실패로 전파하지 않는다.
+    public static void changedFrom(ObjectProvider<AdminRealtimeService> provider) {
+        if(provider==null||!TransactionSynchronizationManager.isActualTransactionActive()
+                ||!TransactionSynchronizationManager.isSynchronizationActive())return;
+        try {changed(provider.getIfAvailable());}
+        catch(RuntimeException ignored) { /* 기존 주기 조회에서 복구 */ }
     }
 
     @PostConstruct
@@ -118,13 +138,29 @@ public final class AdminRealtimeService {
         healthy=false;epoch.incrementAndGet();
     }
 
+    // LISTEN 직후 반복 장애는 실패 간격을 계속 늘리고, 30초 안정 연결 후에만 초기화한다.
+    static final class ReconnectBackoff {
+        private static final long STABLE_NANOS=TimeUnit.SECONDS.toNanos(30);
+        private long delay=500;
+        long afterDisconnect(long connectedNanos) {
+            if(connectedNanos>=STABLE_NANOS)reset();
+            long wait=delay;
+            delay=Math.min(10_000,delay*2);
+            return wait;
+        }
+        void reset(){delay=500;}
+    }
+
     private void listen() {
-        long delay=500;
+        var backoff=new ReconnectBackoff();
         while(running) {
             if(!access.active()){
+                backoff.reset();
                 if(!sleep(500))break;
                 continue;
             }
+            boolean established=false;
+            long connectedAt=0;
             try(Connection connection=connections.open()) {
                 connection.setAutoCommit(true);
                 try(var statement=connection.createStatement()){
@@ -136,8 +172,9 @@ public final class AdminRealtimeService {
                     if(!running)return;
                     healthy=true;
                 }
-                delay=500;
-                long nextPublish=System.nanoTime(),nextPresence=nextPublish;
+                connectedAt=System.nanoTime();
+                established=true;
+                long nextPublish=connectedAt,nextPresence=nextPublish;
                 String previousPresence=null;
                 while(running&&access.active()){
                     long now=System.nanoTime();
@@ -157,18 +194,20 @@ public final class AdminRealtimeService {
                     }
                     // heartbeat마다 업무 목록을 재조회하지 않는다. 활성 stream에서만
                     // 공유 DB의 고객별 ONLINE/RECENT/OFFLINE 전환을 최대 2초마다 비교한다.
-                    if(observePresence&&writers.getActiveCount()>0&&System.nanoTime()>=nextPresence){
-                        String fingerprint=presenceFingerprint(connection);
-                        if(!fingerprint.equals(previousPresence))generation.incrementAndGet();
-                        previousPresence=fingerprint;
+                    if(writers.getActiveCount()==0)previousPresence=null;
+                    else if(System.nanoTime()>=nextPresence){
+                        if(observePresence.getAsBoolean()){
+                            String fingerprint=presenceFingerprint(connection);
+                            if(!fingerprint.equals(previousPresence))generation.incrementAndGet();
+                            previousPresence=fingerprint;
+                        }else previousPresence=null;
                         nextPresence=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
-                    }else if(writers.getActiveCount()==0)previousPresence=null;
+                    }
                 }
             } catch(SQLException|RuntimeException unavailable) {
                 // 자격/DB URL/SQL 예외 원문을 기록하지 않는다. stream 종료 후 FE polling 복귀.
             } finally {loseConnection();}
-            if(!running||!sleep(delay))break;
-            delay=Math.min(10_000,delay*2);
+            if(!running||!sleep(backoff.afterDisconnect(established?System.nanoTime()-connectedAt:0)))break;
         }
     }
 

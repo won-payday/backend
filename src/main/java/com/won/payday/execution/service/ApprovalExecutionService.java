@@ -1,5 +1,8 @@
 package com.won.payday.execution.service;
 
+import com.won.payday.admin.service.AdminRealtimeService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.allocation.domain.*;
@@ -24,7 +27,6 @@ import java.security.SecureRandom;
 import java.time.*;
 import java.util.*;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 승인/확인값의 영구 증빙. 실제 금융 실행은 #92에서 별도 수행한다. */
 @Service
-@RequiredArgsConstructor
 public class ApprovalExecutionService {
-    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
+    // 직접 생성 테스트/슬라이스에서는 선택 기능을 생략할 수 있다.
+    private final ObjectProvider<AdminRealtimeService> adminRealtime;
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final SecureRandom RANDOM=new SecureRandom();
@@ -51,6 +51,27 @@ public class ApprovalExecutionService {
     private final MockMydataService mydata;
     private final ExecutionConditionVerifier conditions;
     private final JdbcTemplate jdbc;
+
+    public ApprovalExecutionService(PaydayUserRepository users, BankAccountRepository accounts, AllocationPlanRepository plans, AllocationItemRepository items, AllocationApprovalRepository approvals, ExecutionCheckRepository checks, BankTransactionRepository transactions, AppliedPlanReadService reads, MockMydataService mydata, ExecutionConditionVerifier conditions, JdbcTemplate jdbc) {
+        this(users, accounts, plans, items, approvals, checks, transactions, reads, mydata, conditions, jdbc, null);
+    }
+
+    @Autowired
+    public ApprovalExecutionService(PaydayUserRepository users, BankAccountRepository accounts, AllocationPlanRepository plans, AllocationItemRepository items, AllocationApprovalRepository approvals, ExecutionCheckRepository checks, BankTransactionRepository transactions, AppliedPlanReadService reads, MockMydataService mydata, ExecutionConditionVerifier conditions, JdbcTemplate jdbc,
+            ObjectProvider<AdminRealtimeService> adminRealtime) {
+        this.adminRealtime = adminRealtime;
+        this.users = users;
+        this.accounts = accounts;
+        this.plans = plans;
+        this.items = items;
+        this.approvals = approvals;
+        this.checks = checks;
+        this.transactions = transactions;
+        this.reads = reads;
+        this.mydata = mydata;
+        this.conditions = conditions;
+        this.jdbc = jdbc;
+    }
 
     // 승인 응답과 고객이 확인한 조건/요청 지문을 기존 불변 JSONB에 저장한다. #92가 재검증에 사용한다.
     public record ApprovedItem(long itemId,long remainingKrw,String conditionFingerprint,QuoteView quote) {}
@@ -127,7 +148,7 @@ public class ApprovalExecutionService {
         var snapshot=new ApprovedSnapshot("approval-v1",keyHash,requestHash,response,List.copyOf(checked));
         approvals.saveAndFlush(AllocationApproval.approve(plan,response.approvalId(),commitTime,JSON.writeValueAsString(snapshot)));
         if(plan.getConfirmedAt()==null)plan.setConfirmedAt(commitTime);
-        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
+        AdminRealtimeService.changedFrom(adminRealtime);
         if(plan.getStatus()==PlanStatus.READY_FOR_CONFIRMATION)plan.setStatus(PlanStatus.CONFIRMED);
         return new ApprovalResult(response,false);
     }

@@ -1,5 +1,8 @@
 package com.won.payday.member.service;
 
+import com.won.payday.admin.service.AdminRealtimeService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.global.security.PasswordVerifier;
@@ -9,21 +12,31 @@ import com.won.payday.mydata.service.MockSourceReplay;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 승인된 불변 템플릿으로 신규 고객을 생성한다. rolling 경로만 별도 모의 약정 버전을 추가한다. */
 @Service
-@RequiredArgsConstructor
 public class SignupProvisioner {
-    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
+    // 직접 생성 테스트/슬라이스에서는 선택 기능을 생략할 수 있다.
+    private final ObjectProvider<AdminRealtimeService> adminRealtime;
     private final JdbcTemplate jdbc;
     private final MockSourceReplay replay;
     private final MockMydataPolicy policy;
+
+    public SignupProvisioner(JdbcTemplate jdbc, MockSourceReplay replay, MockMydataPolicy policy) {
+        this(jdbc, replay, policy, null);
+    }
+
+    @Autowired
+    public SignupProvisioner(JdbcTemplate jdbc, MockSourceReplay replay, MockMydataPolicy policy,
+            ObjectProvider<AdminRealtimeService> adminRealtime) {
+        this.adminRealtime = adminRealtime;
+        this.jdbc = jdbc;
+        this.replay = replay;
+        this.policy = policy;
+    }
 
     record Created(long owner, String name) {}
 
@@ -126,7 +139,7 @@ public class SignupProvisioner {
         }
         if (rolling != null && !LocalDate.parse(catalog.date())
                 .equals(databaseNow().atZoneSameInstant(SignupCatalog.KST).toLocalDate())) throw unavailable();
-        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
+        AdminRealtimeService.changedFrom(adminRealtime);
         return new Created(owner, input.name().strip());
     }
 

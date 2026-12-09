@@ -75,3 +75,11 @@ SSE flag OFF/이전 이미지로 복귀하면 기존 polling. 기존 고객·DB�
 - 공통 AdminAccess.admit(false)는 WAS당 분당 120 GET(구독도 포함) 유지. 인증/공통 GET 제한 뒤 writer 4개 초과만 HTTP 429 ADMIN_SSE_STREAM_LIMIT로 구별. FE #295는 이 정확한 코드에만 조용한 polling 복구 및 15초 이상 재연결 대기, ADMIN_RATE_LIMIT/미확인 429 및 GET /users 429는 기존 중지·수동 확인 유지. 500ms 신호 자체를 전체 roster GET과 1:1로 연결하지 않으며 FE 페이지당 1.5초 하한, SSE 빌드의 fallback도 같은 하한 적용. 300명=6페이지, 9초 하한, 두 관리자 지속 순회 약 80 GET/min 후보; 최초 조회·정합성·재연결·수동 갱신/탭 등의 추가 요청과 고정 분 버스트 때문에 120 미만 보장 아님. 실측 및 Gateway 전역 한도 확인 필수.
 - 유휴 keepalive 10→5초, invalidate 송신 시 유휴 타이머 재설정. 오류/완료 callback 및 writer 종료 확인은 기존대로. 실제 TCP/프록시/OS 연결 종료는 다음 송신에서도 감지되지 않을 수 있어 5초 내 슬롯 반환 보장 아님. 슬롯 한도 429와 행사 종료 후 반환/재구독·keepalive의 격리 PostgreSQL 회귀 추가. MockMvc는 실제 네트워크 강제 종료 검증을 대신하지 않는다.
 - DriverManager는 공유 datasource URL의 JDBC 옵션과 username/password를 사용하지만 Hikari 전용 data-source-properties/SSL/기타 설정은 상속하지 않는다. Infra #33에서 DEV의 실제 최종 JDBC SSL/인증·primary·timeout·별도 연결 1개/WAS와 pool/DB max_connections 여유를 승인된 비밀 미출력 방식으로 확인하기 전 활성화하지 않는다. SSL 다운그레이드/운영 DB 접근 없음.
+
+
+## 9. #225 안정성 후속 (이전 구현 설명보다 우선)
+
+- #221 변경 서비스의 선택 필드 주입은 실제 8개 클래스에서 확인했다. 생성자 ObjectProvider 주입으로 전환하며 기존 직접 생성/슬라이스용 생성자는 no-op을 보존한다. 업무 트랜잭션에서만 provider를 안전하게 해석하고 실패 시 주기 조회로 수렴한다. afterCommit/rollback 경계와 금융 산식·저장 계약 불변.
+- 접속 fingerprint 관측은 raw in-app flag가 아니라 PushService.inAppEnabled()의 유효 설정 판정을 따르며 활성 stream에서 최대 2초 간격으로만 확인한다. 비활성/잘못된 설정에서는 fingerprint 조회·신호를 하지 않는다. 선택적 provider로 순환 주입을 피한다.
+- LISTEN 성공 즉시 backoff 초기화하지 않고 연결이 30초 이상 유지된 경우만 초기화한다. 실패 사이 0.5/1/2/4/8/10초(최대 10초), 행사 비활성 구간은 기존 0.5초 대기. 이 수치는 설계 선택이며 실제 장애 복구/부하 실측은 Infra #32에서 확인한다. 기존 전용 연결·writer·keepalive·fallback 유지.
+- 단위 backoff/유효 Push 설정/선택 provider no-op 및 예외 격리, 격리 PG 기존 presence 검증에 OFF 시 신호 없음/ON 복구 검증 추가. 신규 CI 결과는 PR에서 별도 기록. 실제 DEV/PRD 설정·배포·활성화·300명 부하 미수행. 코드 기본 OFF/승인 게이트 및 이미 검증한 #224 main Hotfix는 그대로 유지한다.
