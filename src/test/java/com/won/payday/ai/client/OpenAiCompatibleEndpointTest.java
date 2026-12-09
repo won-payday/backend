@@ -18,8 +18,9 @@ class OpenAiCompatibleEndpointTest {
     @Test
     @DisplayName("동일 SDK가 공급자별 주소·모델·출력 토큰 제한을 실제 JSON에 전송한다")
     void sendsToSelectedCompatibilityPath() throws Exception {
-        verify("/v1","gpt-test",false);
-        verify("/v1beta/openai/","gemini-test",true);
+        verify("/v1","gpt-test",false,"");
+        verify("/v1","gpt-6.1-terra",false,"medium");
+        verify("/v1beta/openai/","gemini-test",true,"medium");
     }
 
     @Test
@@ -95,7 +96,7 @@ class OpenAiCompatibleEndpointTest {
         }
     }
 
-    private void verify(String basePath,String modelName,boolean jsonMode) throws Exception {
+    private void verify(String basePath,String modelName,boolean jsonMode,String effort) throws Exception {
         var requestPath=new AtomicReference<String>();
         var requestBody=new AtomicReference<String>();
         var authorized=new AtomicReference<Boolean>();
@@ -118,7 +119,7 @@ class OpenAiCompatibleEndpointTest {
         server.start();
         try {
             var provider = jsonMode ? LlmProvider.GEMINI : LlmProvider.OPENAI;
-            var builder = provider.optionsBuilder(modelName, "synthetic-loopback-only");
+            var builder = provider.optionsBuilder(modelName, "synthetic-loopback-only",effort);
             assertEquals(provider.baseUrl(), builder.build().getBaseUrl());
             assertEquals(0, builder.build().getMaxRetries());
             provider.applyOutputCap(builder, 123);
@@ -132,6 +133,13 @@ class OpenAiCompatibleEndpointTest {
             assertEquals(Boolean.TRUE,authorized.get());
             var body=JsonMapper.builder().build().readTree(requestBody.get());
             assertEquals(modelName,body.path("model").asText());
+            if (jsonMode || effort.isEmpty()) {
+                assertFalse(body.hasNonNull("reasoning_effort"));
+            } else {
+                assertEquals(effort,body.path("reasoning_effort").asText());
+                assertFalse(body.hasNonNull("temperature"));
+                assertFalse(body.hasNonNull("top_p"));
+            }
             if(jsonMode) {
                 assertEquals(123, body.path("max_tokens").asInt());
                 assertFalse(body.hasNonNull("max_completion_tokens"));

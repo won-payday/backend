@@ -77,6 +77,15 @@ public class V5WireGuard {
             require(publicIds.containsAll((List<?>) card.get("public_evidence_ids")), "공개 카드 근거 불일치");
         }
         require(cardRoles.equals(Set.of("pudding","wibee","dooji")), "공개 카드 역할 누락");
+        if(payload.containsKey("candidate_explanation_facts")) {
+            require("open".equals(stage) && payload.get("candidate_explanation_facts")!=null,"후보 설명 요청 단계 오류");
+            var explanation=object(payload.get("candidate_explanation_facts"));
+            require(((List<?>)payload.get("public_cards")).stream().map(V5WireGuard::object)
+                    .anyMatch(c->speaker.equals(c.get("role")) && Objects.equals(c.get("plan_ref"),explanation.get("plan_ref"))),
+                    "후보 설명 요청 소유자 불일치");
+            var factIds=new HashSet<>();
+            for(Object raw:(List<?>)explanation.get("facts")) require(factIds.add(object(raw).get("fact_id")),"후보 설명 근거 중복");
+        }
         var history = (List<?>)payload.get("public_history");
         long turn = number(payload.get("turn_no"));
         require(turn >= 1 && turn <= 15 && history.size() == turn - 1, "공개 이력 누락");

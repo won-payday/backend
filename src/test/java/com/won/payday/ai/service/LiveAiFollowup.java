@@ -53,8 +53,8 @@ final class LiveAiFollowup {
     }
 
     static boolean acceptedOpinion(Map<?,?> sources,int attempts) {
-        return attempts>=2&&"MODEL_SELECTED".equals(sources.get("challenge_source"))
-                &&"MODEL_SELECTED".equals(sources.get("reply_source"));
+        return attempts>=4&&"MODEL_AUTHORED".equals(sources.get("challenge_source"))
+                &&"MODEL_AUTHORED".equals(sources.get("reply_source"));
     }
 
     static boolean hasCompareFallback(Map<?,?> impact) {

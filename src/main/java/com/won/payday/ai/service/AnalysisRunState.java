@@ -32,12 +32,14 @@ record AnalysisRunState(Input input, UUID snapshotId, Map<String, Receipt> creat
                 aliases,published,meeting,questions,selection,next);
     }
 
-    record Input(String salaryId, long unallocatedKrw, String principalPolicy) {
+    record Input(String salaryId, long unallocatedKrw, String principalPolicy, String presentationPolicy) {
+        static final String PRESENTATION_POLICY = "verified-model-authored-v1";
         Input(String salaryId, long unallocatedKrw) {
-            this(salaryId, unallocatedKrw, com.won.payday.payday.service.SalaryPrincipalService.POLICY_VERSION);
+            this(salaryId, unallocatedKrw, com.won.payday.payday.service.SalaryPrincipalService.POLICY_VERSION, PRESENTATION_POLICY);
         }
         boolean currentPolicy() {
-            return com.won.payday.payday.service.SalaryPrincipalService.POLICY_VERSION.equals(principalPolicy);
+            return com.won.payday.payday.service.SalaryPrincipalService.POLICY_VERSION.equals(principalPolicy)
+                    && PRESENTATION_POLICY.equals(presentationPolicy);
         }
     }
     record Receipt(String fingerprint, long revision) {}

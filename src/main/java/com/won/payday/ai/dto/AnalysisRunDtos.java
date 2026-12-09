@@ -183,11 +183,26 @@ public final class AnalysisRunDtos {
 
     public record Change(String lineId, long deltaKrw, String description) {}
 
+    public record AiComparisonChange(String lineId,String text) {
+        @Override public String toString() { return "AiComparisonChange[redacted]"; }
+    }
+    public record AiComparisonExplanation(List<AiComparisonChange> changes,List<String> benefits,List<String> tradeoffs) {
+        @Override public String toString() { return "AiComparisonExplanation[redacted]"; }
+    }
+
     public record Impact(int planVersion, String previewId, List<Map<String,Object>> original,
                          List<Map<String,Object>> edited, List<Change> changes, boolean executable,
                          List<String> benefits, List<String> tradeoffs, List<Issue> issues,
                          java.math.BigDecimal originalPostDepositScore, java.math.BigDecimal editedPostDepositScore,
-                         OffsetDateTime comparisonAsOf) {
+                         OffsetDateTime comparisonAsOf, AiComparisonExplanation aiExplanation) {
+        // 이전 호출/저장과 OFF/실패 경로는 기존 필드 그대로, AI 설명만 null.
+        public Impact(int planVersion,String previewId,List<Map<String,Object>> original,List<Map<String,Object>> edited,
+                      List<Change> changes,boolean executable,List<String> benefits,List<String> tradeoffs,List<Issue> issues,
+                      java.math.BigDecimal originalPostDepositScore,java.math.BigDecimal editedPostDepositScore,
+                      OffsetDateTime comparisonAsOf) {
+            this(planVersion,previewId,original,edited,changes,executable,benefits,tradeoffs,issues,
+                    originalPostDepositScore,editedPostDepositScore,comparisonAsOf,null);
+        }
         @Override public String toString() { return "Impact[redacted]"; }
     }
 
