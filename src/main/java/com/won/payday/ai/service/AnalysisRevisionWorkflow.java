@@ -238,8 +238,10 @@ final class AnalysisRevisionWorkflow {
                     && fits(r, value, execution)).toList();
             Rule chosen;
             if (matches.size() == 1) chosen = matches.getFirst();
-            else if (allowEdit && matches.isEmpty() && "SECURITIES_DEPOSIT".equals(old.get("purpose"))
-                    && !source.required() && Objects.equals(execution, oldDay)) {
+            // 원안 재검산(allowEdit=false)도 두지 분할안처럼 검산 범위 안의 일부 증권 입금을 같은 규칙으로 다시 계산한다.
+            else if (matches.isEmpty() && "SECURITIES_DEPOSIT".equals(old.get("purpose"))
+                    && !source.required() && Objects.equals(execution, oldDay)
+                    && (allowEdit || edit == null && value == oldAmount)) {
                 chosen = recalculateSecurities(input, source, value, execution, caps, baseCalculations, calculations);
             } else throw new InvalidEdit();
             requireEdit(chosen != null);
@@ -299,42 +301,11 @@ final class AnalysisRevisionWorkflow {
     private Rule recalculateSecurities(AnalysisWorkflow.Prepared input, Rule source, long value, Long execution,
                                        Map<String,Long> caps, List<Map<String,Object>> base,
                                        List<Map<String,Object>> calculations) {
-        var refs = strings(source.option().get("calculation_refs"));
-        if (refs.size() != 1) return null;
-        var matches = base.stream().filter(c -> refs.getFirst().equals(c.get("calculation_id"))
-                && c.get("option") instanceof Map<?,?>).toList();
-        if (matches.size() != 1) return null;
-        var originalCalc = matches.getFirst();
-        var raw = object(originalCalc.get("option"));
-        var range = object(raw.get("amount_range"));
-        long min = amount(range.get("min_krw")), max = amount(range.get("max_krw")), step = amount(range.get("step_krw"));
-        if (!"SECURITIES_DEPOSIT".equals(raw.get("purpose")) || !identity(raw, source.option())
-                || !Objects.equals(raw.get("option_id"), source.option().get("option_id"))
-                || execution == null || amount(raw.get("execution_day")) != execution
-                || step <= 0 || value < min || value > max || value > amount(source.option().get("new_allocation_krw"))
-                || (value - min) % step != 0
-                || !"CONDITIONAL".equals(originalCalc.get("status")) || !List.of().equals(originalCalc.get("blockers"))
-                || raw.get("obligation_ref") != null || !List.of().equals(raw.get("existing_funding"))) return null;
-        String id = "calc-" + UUID.randomUUID();
-        var option = new LinkedHashMap<>(source.option());
-        option.put("new_allocation_krw", value);
-        option.put("execution_total_krw", value);
-        option.put("calculation_refs", List.of(id));
-        option.put("amount_range", row("min_krw", value, "max_krw", value, "step_krw", 1));
-        // 내부 계산 옵션의 원래 구조를 보존한다.
-        var calculated = new LinkedHashMap<>(raw);
-        for (String key : List.of("new_allocation_krw","execution_total_krw","calculation_refs","amount_range"))
-            calculated.put(key, option.get(key));
-        var context = object(input.analyze().payload().get("context"));
-        var calculation = row("request_id", "req-" + UUID.randomUUID(), "calculation_id", id, "context", context,
-                "status", "CONDITIONAL", "amount_krw", value, "effects", List.of(), "option", calculated,
-                "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", calculated.get("evidence_refs"));
-        schema.validate("internal/calculation-result", calculation);
-        var admitted = AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context, caps,
-                input.budget(), Math.toIntExact(amount(context.get("next_payday"))));
-        if (admitted == null) return null;
-        calculations.add(calculation);
-        return AnalysisFinancialInputs.rule(admitted);
+        var result = SecuritiesDepositSplit.recalculate(schema, object(input.analyze().payload().get("context")),
+                source, value, execution, caps, input.budget(), base);
+        if (result == null) return null;
+        calculations.add(result.calculation());
+        return result.rule();
     }
 
     private static boolean identity(Map<String,Object> option, Map<String,Object> old) {

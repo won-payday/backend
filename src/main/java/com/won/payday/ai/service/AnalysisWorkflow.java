@@ -5,6 +5,7 @@ import static com.won.payday.ai.service.V5RequestAssembler.object;
 import static com.won.payday.ai.service.V5RequestAssembler.require;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
 
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.contract.V5WireGuard.PlanRejected;
 import com.won.payday.ai.service.V5ModelGateway.WireResult;
@@ -38,6 +39,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 class AnalysisWorkflow {
     static final List<String> SEATS = List.of("pudding", "wibee", "dooji");
+    private static final String DOOJI = "dooji";
+    private static final V5JsonSchemaValidator SCHEMA = new V5JsonSchemaValidator();
     static final int OPENING_COUNT = SEATS.size();
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
@@ -347,7 +350,10 @@ class AnalysisWorkflow {
             var responses = new ExecutorCompletionService<WireResult>(workers);
             var pending = new LinkedHashMap<Future<WireResult>,Request>();
             for (String role : missing) {
-                var request = assembler.prepare(scope, role, context, facts, input.answers(),
+                // 두지는 당일 직접 증권 입금의 검산 범위 안에서 일부만 입금하고 나머지를 추가 여유금으로 남길 수 있다.
+                var roleFacts = DOOJI.equals(role)
+                        ? SecuritiesDepositSplit.exposeRanges(facts, input.rules(), calculations) : facts;
+                var request = assembler.prepare(scope, role, context, roleFacts, input.answers(),
                         DoojiReductionQuestion.calculations(input,role,calculations),
                         DoojiReductionQuestion.localContext(input,role,context), common.evidenceIds());
                 checkLease.run();
@@ -359,6 +365,7 @@ class AnalysisWorkflow {
                 var request = Objects.requireNonNull(pending.remove(finished),"역할 요청 누락");
                 String role = request.key().substring(0,request.key().indexOf('.'));
                 Map<String,Object> candidate;
+                List<Rule> effectRules = null;
                 try {
                     WireResult proposal = finished.get();
                     boolean question="QUESTION".equals(proposal.response().get("type"));
@@ -368,10 +375,15 @@ class AnalysisWorkflow {
                             questions.put(role, acceptModelQuestion(input, request, proposal, draft.syncId()));
                             continue;
                         }
+                        var roleRules = local==null?input.rules():local.options().rules();
+                        var roleCaps = local==null?input.optionalAccountCaps():local.options().caps();
+                        if (DOOJI.equals(role)) roleRules = SecuritiesDepositSplit.rulesForPlan(SCHEMA, context,
+                                proposal.response(), roleRules, roleCaps, input.budget(),
+                                DoojiReductionQuestion.calculations(input,role,calculations));
                         candidate = verifier.verify(scope, role, context, proposal.response(), input.budget(),
-                                local==null?input.rules():local.options().rules(), common.evidenceIds(),
-                                local==null?input.existingFunds():local.options().funds(),
-                                local==null?input.optionalAccountCaps():local.options().caps());
+                                roleRules, common.evidenceIds(),
+                                local==null?input.existingFunds():local.options().funds(), roleCaps);
+                        effectRules = roleRules;
                     } catch (PlanRejected | RejectedModelQuestion rejected) {
                         // 명시적인 모델 PLAN/QUESTION 의미 거절만 같은 PREPARE 교정 한도에 포함한다.
                         // 원천/서버 오류·고객 API-17 답변·공통 ANALYZE는 이 경계 밖이다.
@@ -390,7 +402,7 @@ class AnalysisWorkflow {
                     AnalysisQuestionPolicy.verifyPreference(role, candidate, input.answers());
                     if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
                     var effectPort=local==null?input.calculationPort():local.port();
-                    if(effectPort!=null) effectPort.attachEffects(candidate,local==null?input.rules():local.options().rules());
+                    if(effectPort!=null) effectPort.attachEffects(candidate,effectRules);
                 } catch (ExecutionException e) {
                     failures.put(role,e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e));
