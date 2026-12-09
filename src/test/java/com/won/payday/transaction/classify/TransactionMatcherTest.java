@@ -187,4 +187,80 @@ class TransactionMatcherTest {
         assertThat(t.getOtherBankTransactionId()).isEqualTo(11L);
         assertThat(t.getLoanRepaymentId()).isNull();
     }
+
+    @Test
+    @DisplayName("같은 날 같은 금액 출금 둘이 입금 하나를 두고 경합하면 둘 다 AMBIGUOUS로 둔다")
+    void twoOutflowsCompeteForOneInflowBecomeAmbiguous() {
+        var b = new Builder();
+        b.bank.add(out(10, 1, DAY, 300_000));
+        b.bank.add(out(12, 3, DAY, 300_000));
+        b.bank.add(in(11, 2, DAY, 300_000));
+        var in = new ClassifyInput(7, b.bank, List.of(), List.of(account(1), account(2), account(3)), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        assertThat(TransactionMatcher.match(in)).containsExactly(
+                new MatchProposal(10, TransactionMatchType.INTERNAL_TRANSFER, 11L, 300_000, TransactionMatchStatus.AMBIGUOUS),
+                new MatchProposal(12, TransactionMatchType.INTERNAL_TRANSFER, 11L, 300_000, TransactionMatchStatus.AMBIGUOUS));
+    }
+
+    @Test
+    @DisplayName("납기 전날과 납기일 출금 둘이 같은 금액 청구 하나를 두고 경합하면 둘 다 AMBIGUOUS로 둔다")
+    void twoOutflowsCompeteForOneBillBecomeAmbiguous() {
+        LocalDate due = LocalDate.of(2026, 6, 10);
+        var b = new Builder();
+        b.bank.add(out(10, 1, due.minusDays(1), 530_000));
+        b.bank.add(out(11, 1, due, 530_000));
+        b.bills.add(bill(3, 1, due, 530_000));
+        assertThat(TransactionMatcher.match(b.build())).containsExactly(
+                new MatchProposal(10, TransactionMatchType.CARD_SETTLEMENT, 3L, 530_000, TransactionMatchStatus.AMBIGUOUS),
+                new MatchProposal(11, TransactionMatchType.CARD_SETTLEMENT, 3L, 530_000, TransactionMatchStatus.AMBIGUOUS));
+    }
+
+    @Test
+    @DisplayName("원천 FK로 이어진 출금은 내 계좌 이체 후보가 있어도 FK로 확정한다")
+    void fkLinkedRowIgnoresInternalTransferCandidate() {
+        var b = new Builder();
+        b.bank.add(out(10, 1, DAY, 412_300));
+        b.bank.add(in(11, 2, DAY, 412_300));
+        b.repayments.add(repayment(55, 10L, DAY, 412_300));
+        assertThat(TransactionMatcher.match(b.build())).containsExactly(
+                new MatchProposal(10, TransactionMatchType.LOAN_PAYMENT, 55L, 412_300, TransactionMatchStatus.CONFIRMED));
+    }
+
+    private static ClassifyInput contested(List<ExistingMatch> existing, boolean reverse) {
+        var b = new Builder();
+        b.bank.add(out(10, 1, DAY, 300_000));
+        b.bank.add(out(12, 3, DAY, 300_000));
+        b.bank.add(in(11, 2, DAY, 300_000));
+        b.bank.add(out(20, 1, DAY, 200_000));
+        b.bank.add(out(21, 1, DAY.minusDays(1), 530_000));
+        b.bank.add(out(22, 1, DAY, 530_000));
+        b.bills.add(bill(3, 1, DAY, 530_000));
+        b.deposits.add(deposit(4, DAY, 200_000));
+        b.repayments.add(repayment(55, 30L, DAY, 412_300));
+        b.bank.add(out(30, 1, DAY, 412_300));
+        b.existing.addAll(existing);
+        var accounts = new ArrayList<>(List.of(account(1), account(2), account(3)));
+        var bank = new ArrayList<>(b.bank);
+        var deposits = new ArrayList<>(b.deposits);
+        if (reverse) { java.util.Collections.reverse(bank); java.util.Collections.reverse(accounts); }
+        return new ClassifyInput(7, bank, List.of(), accounts, List.of(new LoanInfo(1, 1L)), List.of(), b.repayments,
+                List.of(new SavingsInfo(1, 1L, null, null)), deposits, List.of(), b.bills, List.of(), List.of(),
+                List.of(), b.existing);
+    }
+
+    @Test
+    @DisplayName("자기 결과를 existing으로 넣고 다시 돌려도 새 제안이 없다")
+    void rerunWithOwnOutputAsExistingYieldsNothingNew() {
+        var first = TransactionMatcher.match(contested(List.of(), false));
+        assertThat(first).hasSize(6);
+        var existing = first.stream().map(p -> new ExistingMatch(p.bankTransactionId(), p.type(), p.targetId(), p.status())).toList();
+        assertThat(TransactionMatcher.match(contested(existing, false))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("입력 목록의 순서를 바꿔도 결과가 같다")
+    void inputOrderDoesNotChangeResult() {
+        assertThat(TransactionMatcher.match(contested(List.of(), true)))
+                .isEqualTo(TransactionMatcher.match(contested(List.of(), false)));
+    }
 }

@@ -34,19 +34,14 @@ public final class TransactionMatcher {
         Map<Long, Long> savingsAccount = new HashMap<>();
         in.savings().forEach(s -> savingsAccount.put(s.id(), s.paymentAccountId()));
 
-        // 원천이 이미 어떤 은행 거래를 가리키면 금액 비교 대상에서 뺀다(FK 우선).
-        Set<String> fkOwned = new HashSet<>();
-        in.repayments().stream().filter(r -> r.bankTransactionId() != null).forEach(r -> fkOwned.add(key(TransactionMatchType.LOAN_PAYMENT, r.id())));
-        in.deposits().stream().filter(d -> d.bankTransactionId() != null).forEach(d -> fkOwned.add(key(TransactionMatchType.SAVING_PAYMENT, d.id())));
-        in.securities().stream().filter(s -> s.bankTransactionId() != null).forEach(s -> fkOwned.add(key(TransactionMatchType.SECURITIES_TRANSFER, s.id())));
-        in.cashflows().stream().filter(c -> c.matchedTransactionId() != null).forEach(c -> fkOwned.add(key(TransactionMatchType.SCHEDULE_PAYMENT, c.id())));
-
         List<BankTxn> outs = in.bank().stream()
                 .filter(b -> b.direction() == TransactionDirection.OUT && b.dedupStatus() == DedupStatus.CONFIRMED
                         && b.reversalOfId() == null && !skipBank.contains(b.id()))
                 .sorted(Comparator.comparingLong(BankTxn::id)).toList();
 
-        List<MatchProposal> result = new ArrayList<>();
+        // 1단계: 출금마다 후보를 모은다. 후보를 확정하지 않으므로 처리 순서가 결과에 영향을 주지 않는다.
+        Map<Long, List<Candidate>> candidates = new LinkedHashMap<>();
+        Set<Long> fkLinked = new HashSet<>();
         for (BankTxn b : outs) {
             List<Candidate> fk = new ArrayList<>();
             for (Repayment r : in.repayments()) {
@@ -95,33 +90,40 @@ public final class TransactionMatcher {
                 }
                 for (PlannedCashflowInfo c : in.cashflows()) {
                     if (c.matchedTransactionId() == null && validCashflow(c) && free(usedTargets, TransactionMatchType.SCHEDULE_PAYMENT, c.id())
-                            && c.loanScheduleId() == null && c.cardBillId() == null && c.savingsContractId() == null
                             && Objects.equals(c.paymentAccountId(), b.accountId())
                             && c.scheduledDate() != null && c.scheduledDate().equals(b.date()) && c.amount() == b.amount())
                         found.add(new Candidate(TransactionMatchType.SCHEDULE_PAYMENT, c.id(), c.amount()));
                 }
-            }
-            if (ownAccounts.contains(b.accountId())) {
-                for (BankTxn other : in.bank()) {
-                    if (other.direction() == TransactionDirection.IN && other.dedupStatus() == DedupStatus.CONFIRMED
-                            && other.reversalOfId() == null && other.accountId() != b.accountId()
-                            && ownAccounts.contains(other.accountId())
-                            && other.date().equals(b.date()) && other.amount() == b.amount()
-                            && !skipBank.contains(other.id()) && free(usedTargets, TransactionMatchType.INTERNAL_TRANSFER, other.id()))
-                        found.add(new Candidate(TransactionMatchType.INTERNAL_TRANSFER, other.id(), b.amount()));
+                if (ownAccounts.contains(b.accountId())) {
+                    for (BankTxn other : in.bank()) {
+                        if (other.direction() == TransactionDirection.IN && other.dedupStatus() == DedupStatus.CONFIRMED
+                                && other.reversalOfId() == null && other.accountId() != b.accountId()
+                                && ownAccounts.contains(other.accountId())
+                                && other.date().equals(b.date()) && other.amount() == b.amount()
+                                && !skipBank.contains(other.id()) && free(usedTargets, TransactionMatchType.INTERNAL_TRANSFER, other.id()))
+                            found.add(new Candidate(TransactionMatchType.INTERNAL_TRANSFER, other.id(), b.amount()));
+                    }
                 }
             }
-
             if (found.isEmpty()) continue;
             found.sort(ORDER);
-            Candidate first = found.getFirst();
-            var status = found.size() == 1 ? TransactionMatchStatus.CONFIRMED : TransactionMatchStatus.AMBIGUOUS;
-            result.add(new MatchProposal(b.id(), first.type(), first.targetId(), first.amount(), status));
-            if (status == TransactionMatchStatus.CONFIRMED) {
-                // 같은 원천이 다른 출금에 다시 쓰이지 않게 한다. 입금 쪽 은행 거래도 함께 막는다.
-                usedTargets.add(key(first.type(), first.targetId()));
-            }
+            candidates.put(b.id(), found);
+            if (!fk.isEmpty()) fkLinked.add(b.id());
         }
+
+        // 2단계: 같은 원천을 노리는 출금이 둘 이상이면 관련된 모든 출금을 모호로 둔다.
+        Map<String, Set<Long>> claimants = new HashMap<>();
+        candidates.forEach((bankId, list) -> list.forEach(c ->
+                claimants.computeIfAbsent(key(c.type(), c.targetId()), k -> new HashSet<>()).add(bankId)));
+
+        List<MatchProposal> result = new ArrayList<>();
+        candidates.forEach((bankId, list) -> {
+            boolean contested = !fkLinked.contains(bankId)
+                    && list.stream().anyMatch(c -> claimants.get(key(c.type(), c.targetId())).size() > 1);
+            Candidate first = list.getFirst();
+            var status = list.size() == 1 && !contested ? TransactionMatchStatus.CONFIRMED : TransactionMatchStatus.AMBIGUOUS;
+            result.add(new MatchProposal(bankId, first.type(), first.targetId(), first.amount(), status));
+        });
         return List.copyOf(result);
     }
 
@@ -145,6 +147,7 @@ public final class TransactionMatcher {
 
     private static boolean validCashflow(PlannedCashflowInfo c) {
         return c.direction() == PlannedCashflowDirection.OUT
+                && c.loanScheduleId() == null && c.cardBillId() == null && c.savingsContractId() == null
                 && c.status() != PlannedCashflowStatus.CANCELLED && c.status() != PlannedCashflowStatus.FAILED;
     }
 
