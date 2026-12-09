@@ -127,7 +127,9 @@ BEGIN
     IF p_owner<=0 OR NOT EXISTS(SELECT 1 FROM public.users WHERE id=p_owner)
        OR NOT EXISTS(SELECT 1 FROM public.bank_account WHERE user_id=p_owner)
        OR NOT EXISTS(SELECT 1 FROM public.finance_sync WHERE user_id=p_owner)
-       OR EXISTS(SELECT 1 FROM public.finance_sync WHERE user_id=p_owner AND source_system IS DISTINCT FROM 'MOCK_MYDATA')
+       OR EXISTS(SELECT 1 FROM public.finance_sync WHERE user_id=p_owner AND
+          (source_system IS NULL OR NOT (source_system='MOCK_MYDATA'
+           OR (source_system='MOCK_WOORI_CARD' AND institution_code='MOCK:WOORI_CARD' AND endpoint_code='WOORICARD'))))
        OR EXISTS(SELECT 1 FROM public.bank_account WHERE user_id=p_owner AND
           (source_account_key IS NULL OR NOT(source_account_key ~ '^P0[1-5]-' OR source_account_key ~ ('^SG'||p_owner||'-P0[1-5]-'))))
        THEN RAISE EXCEPTION 'reset synthetic source not verified'; END IF;
