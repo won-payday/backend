@@ -147,7 +147,7 @@ jobs:
           if [ -e "$release_dir" ] || [ -L "$release_dir" ]; then
             node scripts/verify_rolling_signup_pack.mjs "$release_dir" --release "$PAYDAY_ROLLING_REVIEW_PACK"
           fi
-          ./gradlew test --no-daemon --tests '*RollingSignupRuntimePostgresTest'
+          ./gradlew test --no-daemon --tests '*RollingSignupRuntimePostgresTest' --tests '*AdminRealtimePostgresTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -155,6 +155,13 @@ jobs:
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          files = list(Path('build/test-results/test').glob('TEST-*AdminRealtimePostgresTest.xml'))
+          assert len(files) == 1
+          root = ET.parse(files[0]).getroot()
+          cases = root.findall('testcase')
+          assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          assert 'ADMIN_REALTIME_POSTGRES_VERIFIED' in (root.findtext('system-out') or '').splitlines()
+          assert 'ADMIN_REALTIME_PRESENCE_VERIFIED' in (root.findtext('system-out') or '').splitlines()
           PY
       - name: Verify operator-only six-account batch in isolated PostgreSQL
         env:

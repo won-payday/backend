@@ -428,6 +428,7 @@ public class PushService {
                 """,state,stamp,claim.deliveryId(),current.id(),claim.at());
         if (changed == 1 && outcome == PushTransport.Outcome.EXPIRED
                 && Objects.equals(current.sealed(),claim.device().sealed())) clearSubscription(current);
+        if(changed>0) com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
     }
 
     /** 오래된 발송권은 불명 처리한다. 이미 네트워크에 제출됐을 수 있어 재시도하지 않는다. */

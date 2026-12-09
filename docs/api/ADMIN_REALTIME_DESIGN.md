@@ -59,3 +59,11 @@ data: {"v":1}
 ## 6. 롤백과 미결정 사항
 
 SSE flag OFF/이전 이미지로 복귀하면 기존 polling. 기존 고객·DB·금융 이력을 수정/삭제하지 않는다. listener/stream 자원 해제 및 GET 재조회 확인. 결정 필요: 동일 driver compile scope, 전용 연결/권한, async 수명/한도·주기·SLO, 정확한 heartbeat 전환 감지, 혼합 버전 오류 분류, Gateway 설정, 운영 활성화 시점. 실제 운영 서버, 최신 내부 기획 원본, DB 실부하 미확인. 이 문서만으로 API 구현·실시간 작동·배포 완료를 선언하지 않는다.
+
+## 7. #221 최초 구현 후보 (이 섹션이 이전 제안과 다르면 우선)
+
+- /events 인증 GET 한 경로, request attribute에만 async security context 유지. SSE OFF/승인 누락 404, listener 미확인 409 ADMIN_SSE_UNAVAILABLE, 기존 auth/429 유지. WAS당 writer 4개(SynchronousQueue로 대기열 없음), 5분/행사 만료 상한, 10초 keepalive, 250ms 상태 확인. DB 장애/종료 시 stream 종료. 실제 Gateway async 보안/종료 실측 필요.
+- 기존 PostgreSQL runtimeOnly를 동일 관리 버전 implementation으로 전환(새 아티팩트/버전 없음, 팀 compile scope 승인 필요). 별도 DriverManager 연결 1개/WAS, auto-commit LISTEN 및 pg_notify, 500ms 신호 합치기, 연결 실패 0.5~10초 backoff. 기존 datasource URL/credentials 재사용; 운영 연결 설정·primary/권한/timeout 확인 전 OFF. 업무 pool 장기 점유 없음. 세션 종료/배포 시 자원 검증 별도.
+- SignupProvisioner, SetupReceipts/SetupMutationService, PayrollSettingsService, DemoPayrollDepositService, AnalysisRunStore의 생성/상태/삭제, ApprovalExecutionService, PushService 구독 및 실제 ACK/발송 결과에서 동일 거래당 afterCommit 1개, 비동기 pending 플래그. rollback은 신호 없음, 금융 결과/DB 변경 없음. 등록 이외 SQL 직접 수정·push sweep 상태/분석 TTL·초기화(#211) 등 미연결은 주기적 GET에서 수렴. 아직 모든 업무 변이 출처를 exhaustive 보장하지 않는다.
+- 접속은 활성 SSE writer가 있고 in-app flag ON일 때만 전용 연결에서 최대 2초마다 공유 DB의 고객별 상태(ONLINE 15초, RECENT 60초, OFFLINE/UNKNOWN)를 해시 비교, 다른 WAS의 heartbeat 및 시간 경계 감지. lastSeenAt 변화마다 신호를 보내지 않으며 주기적 GET으로 시간 표시 갱신. 서버가 상태를 직접 제공하지 않고 GET만 정답. 쿼리 비용/전체 계정 범위 실측 필수. 2초 간격은 실측 전 후보.
+- 격리 CI에 독립 실제 PostgreSQL 두 listener/commit·rollback/스트림 frame 및 고객별 접속 전환 검증, OFF no-op 및 실제 기존 auth 경계 회귀 추가. 최신 CI/실제 두 WAS+Gateway, 300명 부하, 팀 승인 미완료. APP_ADMIN_SSE_ENABLED=false, APP_ADMIN_SSE_APPROVED=false 기본. 운영 환경/스키마/실제 데이터 변경 없음.

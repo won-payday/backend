@@ -133,7 +133,7 @@ public final class AdminRealtimeService {
                     healthy=true;
                 }
                 delay=500;
-                long nextPublish=0,nextPresence=0;
+                long nextPublish=System.nanoTime(),nextPresence=nextPublish;
                 String previousPresence=null;
                 while(running&&access.active()){
                     long now=System.nanoTime();
@@ -155,7 +155,7 @@ public final class AdminRealtimeService {
                     // 공유 DB의 고객별 ONLINE/RECENT/OFFLINE 전환을 최대 2초마다 비교한다.
                     if(observePresence&&writers.getActiveCount()>0&&System.nanoTime()>=nextPresence){
                         String fingerprint=presenceFingerprint(connection);
-                        if(previousPresence!=null&&!previousPresence.equals(fingerprint))generation.incrementAndGet();
+                        if(!fingerprint.equals(previousPresence))generation.incrementAndGet();
                         previousPresence=fingerprint;
                         nextPresence=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
                     }else if(writers.getActiveCount()==0)previousPresence=null;
@@ -230,7 +230,7 @@ public final class AdminRealtimeService {
 
     private boolean canSend(AtomicBoolean closed,long connectionEpoch,long deadline){
         return !closed.get()&&running&&healthy&&epoch.get()==connectionEpoch
-                &&access.active()&&System.nanoTime()<deadline;
+                &&access.active()&&deadline-System.nanoTime()>0;
     }
 
     private static void send(SseEmitter emitter,String event)throws IOException{

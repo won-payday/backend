@@ -435,6 +435,95 @@
           }
         }
       }
+    },
+    "/events": {
+      "get": {
+        "summary": "관리자 읽기 전용 SSE 변경 신호 (#220 후보)",
+        "description": "별도 APP_ADMIN_SSE_ENABLED 및 APPROVED 승인, 기존 관리자 HTTPS·Bearer·X-Payday-Admin·행사 검증 필요. ready/invalidate/keepalive, 고정 data {\"v\":1}. 목록/권한은 기존 GET/preview/confirm이 정답. 최대 WAS당 4연결·5분 및 행사 만료 상한. 재연결·주기 조회로 유실 복구.",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UTF-8 SSE, no-store, X-Accel-Buffering: no",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SSE OFF/미지원",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ADMIN_SSE_UNAVAILABLE: listener 연결 미확인",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT: 요청 또는 연결 제한",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

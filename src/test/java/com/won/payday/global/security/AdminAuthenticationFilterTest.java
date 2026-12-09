@@ -89,6 +89,24 @@ class AdminAuthenticationFilterTest {
     }
 
     @Test
+    void streamUsesExistingAdminBoundaryAndRequestOnlyAsyncContext() throws Exception {
+        String path="/api/v1/internal/admin/events";
+        reject(valid(),request("GET",path,bank),401);
+        var insecure=request("GET",path,key);insecure.setSecure(false);reject(valid(),insecure,403);
+        var cross=request("GET",path,key);cross.removeHeader("Sec-Fetch-Site");
+        cross.addHeader("Sec-Fetch-Site","cross-site");reject(valid(),cross,403);
+        var validRequest=request("GET",path,key);
+        filter(valid()).doFilter(validRequest,new MockHttpServletResponse(),(a,b)->{
+            assertTrue(new org.springframework.security.web.context.RequestAttributeSecurityContextRepository()
+                    .containsContext(validRequest));
+            assertNull(validRequest.getSession(false));
+            assertEquals("ROLE_PRESENTATION_ADMIN",SecurityContextHolder.getContext()
+                    .getAuthentication().getAuthorities().iterator().next().getAuthority());
+        });
+        verifyNoInteractions(tokens,users);
+    }
+
+    @Test
     void signedPreviewAndBoundedRequests(){
         var a=valid();
         byte[] data=UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
