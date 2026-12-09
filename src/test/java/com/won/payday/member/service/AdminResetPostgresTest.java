@@ -81,7 +81,7 @@ class AdminResetPostgresTest {
     private void change(long owner,String persona){
         assertEquals(1,jdbc.update("UPDATE public.bank_account SET balance=balance-100000,withdrawable_amount=withdrawable_amount-100000 WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-"+persona+"-B001"));
     }
-    @Test void restoresOneAndSelectedWithRollbackAndRejectsUnprovenAll() throws java.io.IOException {
+    @Test void restoresOneAndSelectedWithRollbackAndRejectsUnprovenAll() throws java.io.IOException, InterruptedException {
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         clock.set(TIME.toInstant());
         doReturn(TIME).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
@@ -90,6 +90,18 @@ class AdminResetPostgresTest {
         var original=jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account ORDER BY id");
         assertEquals(5L,scalar("SELECT count(*) FROM public.users"));
         assertEquals(List.of("P01","P02","P03","P04","P05"),jdbc.queryForList("SELECT login_id FROM public.users ORDER BY login_id",String.class));
+        // 실운영 비밀번호가 아니라 매 실행 새로 생성한 격리 합성 해시만 사용한다.
+        var activate=new ProcessBuilder("python3","scripts/activate_demo_accounts.py","--review","--capture-reset-baseline");
+        activate.environment().put("PAYDAY_DEMO_DB_CONFIRM","payday_seed_review");
+        activate.environment().put("PAYDAY_DEMO_RESET_BASELINE_CONFIRM","2026-11-25:standard");
+        for(int i=1;i<=5;i++)activate.environment().put("PAYDAY_DEMO_PASSWORD_HASH_P0"+i,
+                passwords.encodeForSignup("synthetic-"+UUID.randomUUID()));
+        var process=activate.redirectErrorStream(true).start();
+        assertTrue(process.waitFor(180,java.util.concurrent.TimeUnit.SECONDS),"isolated activation timeout");
+        assertEquals(0,process.exitValue(),"isolated verified seed activation failed");
+        assertEquals(5L,scalar("SELECT count(*) FROM payday_reset.baseline WHERE generation=0 AND catalog_version='verified-seed-2026-11-25-standard'"));
+        assertEquals(List.of("PAYDAY","PAYDAY02","PAYDAY03","PAYDAY04","PAYDAY05"),
+                jdbc.queryForList("SELECT login_id FROM public.users ORDER BY login_id",String.class));
         long a=provisioner.create(new SignupInput("RSOWNERA",raw,"체험"),hash,catalog,"P01",1000).owner();
         long b=provisioner.create(new SignupInput("RSOWNERB",raw,"체험"),hash,catalog,"P02",1000).owner();
         assertEquals(3450000L,balance(a,"P01"));assertEquals(7500000L,balance(b,"P02"));
@@ -109,9 +121,16 @@ class AdminResetPostgresTest {
         assertFalse(tokens.matchesCurrentCredential(tokens.verify(jwt).orElseThrow(),hash));
         assertTrue(tokens.matchesCurrentCredential(tokens.verify(tokens.issue(a,hash)).orElseThrow(),hash));
         assertThrows(BusinessException.class,()->reset.confirm(confirm(p.ticket())));
-        // 대상을 전체 등록 기준으로 확인한다. 최초 기준선이 없는 기존 Seed를 몰래 제외하지 않는다.
-        var all=reset.preview(new PreviewInput(Scope.ALL,List.of()));
-        assertNull(all.ticket());assertTrue(all.candidates().stream().anyMatch(r->"NO_BASELINE".equals(r.status())));
+        // 최초 기준선이 누락된 경우를 격리 트랜잭션에서만 재현. 등록 고객을 ALL에서 몰래 제외하지 않는다.
+        tx.executeWithoutResult(s->{
+            long fixed=scalar("SELECT id FROM public.users WHERE login_id='PAYDAY'");
+            assertEquals(1,jdbc.update("DELETE FROM payday_reset.baseline WHERE owner_id=?",fixed));
+            var all=reset.preview(new PreviewInput(Scope.ALL,List.of()));
+            assertEquals(7,all.candidates().size());
+            assertNull(all.ticket());
+            assertTrue(all.candidates().stream().anyMatch(r->id(fixed).equals(r.userId())&&"NO_BASELINE".equals(r.status())));
+            s.setRollbackOnly();
+        });
         // 두 고객 중 두 번째 복원 실패를 유도하여 첫 번째 변경/저널도 rollback되는지 검증한다.
         tx.executeWithoutResult(s->change(a,"P01"));
         String changedA=state(a),changedB=state(b);
@@ -131,15 +150,8 @@ class AdminResetPostgresTest {
         assertEquals(original,jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
         System.out.println("ADMIN_CUSTOMER_RESET_VERIFIED");
 
-        // 최초 합성 Seed 5명만 존재하는 독립 CI DB. 기존 기준선 등록·전체 초기화 경로를 추가 검증.
-        // 실제 DB/계정 활성화 SQL이 아니며, 아래 시나리오는 테스트 트랜잭션에서만 사용 후 되돌린다.
+        // 기존 승인 Seed 활성화에서 등록한 기준선까지 모두 같은 ALL 경로로 복원.
         tx.executeWithoutResult(s->{
-            var fixed=jdbc.queryForList("SELECT id FROM public.users WHERE login_id IN ('P01','P02','P03','P04','P05') ORDER BY id",Long.class);
-            assertEquals(5,fixed.size());
-            for(long owner:fixed){
-                assertEquals(1,jdbc.update("UPDATE public.users SET password_hash=? WHERE id=? AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'",hash,owner));
-                jdbc.query("SELECT payday_reset.capture_initial(?,?,?)",(rs,n)->Boolean.TRUE,owner,DAY,"ci-original-verified-seed");
-            }
             var accounts=jdbc.queryForList("SELECT id FROM public.users ORDER BY id",Long.class);
             assertEquals(7,accounts.size());
             var initial=new java.util.LinkedHashMap<Long,String>();
@@ -163,7 +175,7 @@ class AdminResetPostgresTest {
             s.setRollbackOnly();
         });
         assertEquals(original,jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
-        assertEquals(5L,scalar("SELECT count(*) FROM public.users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'"));
+        assertEquals(5L,scalar("SELECT count(*) FROM payday_reset.baseline WHERE generation=0 AND catalog_version='verified-seed-2026-11-25-standard'"));
         System.out.println("ADMIN_CUSTOMER_RESET_ALL_VERIFIED");
     }
 }
