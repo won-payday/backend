@@ -101,9 +101,14 @@ public record ClassifyInput(
                                       LocalDate scheduledDate, long amount, PlannedCashflowDirection direction,
                                       PlannedCashflowStatus status, Long matchedTransactionId) {}
 
+    /**
+     * 자동이체. destinationLoanId·destinationSavingsContractId는 수취 계좌가 이 고객의 대출·적금 계약으로
+     * 확인된 경우의 계약 id다(확인하지 못하면 null). 고정생활비 후보에서 대출·적금 이체를 빼는 데 쓴다.
+     */
     public record AutoTransferInfo(long id, Long sourceAccountId, Long destinationBankAccountId, long amount,
                                    String cycleCode, String cycleDetailCode, AutoTransferStatus status,
-                                   AutoTransferRuleStatus ruleStatus, String memoMasked) {}
+                                   AutoTransferRuleStatus ruleStatus, String memoMasked,
+                                   Long destinationLoanId, Long destinationSavingsContractId) {}
 
     /** 이미 만들어진 연결. targetId는 type이 가리키는 상대 원천 id(INTERNAL_TRANSFER는 입금 은행 거래 id). */
     public record ExistingMatch(long bankTransactionId, TransactionMatchType type, long targetId,
