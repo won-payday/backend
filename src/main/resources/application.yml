@@ -70,6 +70,11 @@ app:
     starts-at: ${APP_ADMIN_STARTS_AT:}
     ends-at: ${APP_ADMIN_ENDS_AT:}
     targets: ${APP_ADMIN_TARGETS:}
+    # #67 검토 후보. 운영 스키마/격리 회귀/백업/모든 WAS drain 승인 전 OFF.
+    reset-registry-active: ${APP_ADMIN_RESET_REGISTRY_ACTIVE:false}
+    reset-enabled: ${APP_ADMIN_RESET_ENABLED:false}
+    reset-maintenance: ${APP_ADMIN_RESET_MAINTENANCE:false}
+    reset-drained-and-backup-approved: ${APP_ADMIN_RESET_DRAINED_AND_BACKUP_APPROVED:false}
   ai:
     provider: ${AI_CHAT_PROVIDER:none}
     # #197: 별도 운영 장부와 승인 없이는 실모델 전송 금지.

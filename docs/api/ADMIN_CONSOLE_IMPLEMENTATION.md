@@ -58,3 +58,10 @@ GET 사용자 조회는 전체 고객을 registeredUsers/onlineUsers 집계로�
 - 기본 OFF에서 앱 heartbeat/접속 관측은 중지되며 OS도 OFF이면 PushScheduler 작업을 등록하지 않는다. 발표용 앱 알림을 쓰려면 두 WAS에서 APP_PUSH_IN_APP_ENABLED=true를 명시 승인한다. 기존 OS Web Push를 ON으로 사용하는 환경에서도 기존 앱 활성/ACK 동작을 보존하려면 앱 스위치를 별도로 true로 설정·검증해야 한다. 고객 수신 동의는 이 서버 운영 스위치와 별개이고 기존 급여 입금·배너는 변경하지 않는다.
 - enabled=true/승인 누락은 `PAYDAY_ADMIN_APPROVAL_REQUIRED_DISABLED`, 파싱/중복/형식 오류는 `PAYDAY_ADMIN_CONFIG_INVALID_DISABLED` 고정 WARN만 출력하고 관리자 OFF. 정상 OFF 경고 없음. 다른 인증의 기동을 차단하지 않으며 값/예외 원문 미기록.
 - rolling-postgres의 12/09·10 각 날짜를 강제 재실행하고 해당 날짜 성공 marker와 XML의 skip/failure/error 없음 모두 확인. 합성 CI 검증과 운영 승인·자료 실행은 구분.
+
+## 12/09 사용자 결정 — 일반 공지 제외, 모든 등록 모의 고객 초기화 (#67)
+
+- 일반 공지/익명 학생 제어 #209 경로는 사용하지 않는다. 월급 입금 알림은 유지. 기존 급여 지급 승인 및 API는 변경하지 않는다.
+- 초기화 전용 세 API: GET /reset/users (별도 승인 유지보수에서 전체 등록 고객과 초기화 가능 여부), POST /reset/preview (기존 scope/userIds; 개인 SELECTED 1명, 선택 1~50명, 전체 ALL 빈 배열 최대 100명), POST /reset/confirm (ticket, confirmation=초기화). 상세 [OpenAPI](admin-openapi.yaml). 전체에 차단 고객이 하나라도 있으면 확인권 없음, 부분 성공 금지. 서버 승인된 복원 원본이 없는 고객은 NO_BASELINE. 현재 DB를 무조건 최초 상태로 취급하지 않는다.
+- 모든 WAS/작업/기관 호출 drain, 독립 전체 백업·복구 확인 후 maintenance WAS에서만 사용. reset-registry-active=true는 사용 이후 모든 WAS에 계속 유지, reset-enabled/reset-maintenance/reset-drained-and-backup-approved는 승인 작업 중만 true. 평시 기본 OFF, 유지보수에서는 기존 지급/고객 경로 차단. 동일 비밀번호로 재로그인, 세대 변경 JWT 무효화. [별도 운영 스키마 검토안](../erd/v2.1/ADMIN_RESET_REVIEW.md), 실제 DB 변경 승인 전 배포 활성화 금지.
+- 기존 가입자는 검증된 최초 archive/가입 원천을 동일 ID로 대조·등록한 경우만 복원. 신규 가입은 registry 활성 상태에서 승인된 복제 트랜잭션 직후 최초 그래프 캡처. 초기화 직전 이력의 저널은 비공개 보존, 고객 계정과 공유 상품은 삭제하지 않는다. 소유권 불명확한 무소유 급여 이벤트 영수증은 삭제하지 않는다. 실제 운영 적용/권한/백업/FE·기기 검증 전 완료 아님.

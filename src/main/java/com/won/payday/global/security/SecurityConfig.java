@@ -29,6 +29,8 @@ public class SecurityConfig {
     static final String DEMO_DEPOSIT_PATH = "/api/v1/internal/demo-payroll-deposits";
     static final String DEMO_INVITE_PATH = "/api/v1/auth/demo-invite/exchange";
     static final String ADMIN_PREFIX = "/api/v1/internal/admin";
+    @Value("${app.admin.reset-maintenance:false}")
+    private boolean resetMaintenance;
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -68,15 +70,22 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH).permitAll()
-                        .requestMatchers(PUBLIC_PATHS).permitAll()
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(PUBLIC_PATHS).permitAll()
+                        .requestMatchers(HttpMethod.GET, ADMIN_PREFIX + "/users", ADMIN_PREFIX + "/session",
+                                ADMIN_PREFIX + "/reset/users").hasRole("PRESENTATION_ADMIN")
+                        .requestMatchers(HttpMethod.POST, ADMIN_PREFIX + "/reset/preview",
+                                ADMIN_PREFIX + "/reset/confirm").hasRole("PRESENTATION_ADMIN");
+                    // 초기화 유지보수에서는 일반 가입/로그인/금융/기관/관리자 월급 지급을 전부 차단.
+                    if(resetMaintenance)auth.anyRequest().denyAll();
+                    else auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup",
+                                "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")
-                        .requestMatchers(HttpMethod.GET, ADMIN_PREFIX + "/users", ADMIN_PREFIX + "/session").hasRole("PRESENTATION_ADMIN")
                         .requestMatchers(HttpMethod.POST, ADMIN_PREFIX + "/payroll/preview", ADMIN_PREFIX + "/payroll/confirm").hasRole("PRESENTATION_ADMIN")
                         .requestMatchers("/api/v1/internal/**").denyAll()
-                        .anyRequest().hasRole("CUSTOMER"))
+                        .anyRequest().hasRole("CUSTOMER");
+                })
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

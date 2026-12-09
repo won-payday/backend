@@ -424,6 +424,329 @@
           }
         }
       }
+    },
+    "/reset/users": {
+      "get": {
+        "summary": "모의 DB 전체 등록 고객의 초기화 가능 여부 (유지보수 전용)",
+        "description": "급여 지급 승인의 범위와 별개. 최초 기준선/날짜/활성 계정/미확정 작업이 일치해야 READY. OFF/미승인 시 503.",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^user_[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetRosterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reset/preview": {
+      "post": {
+        "summary": "개인·선택·전체 초기화 검산",
+        "description": "SELECTED 1~50명, ALL은 빈 배열·등록 고객 최대 100명. 한 명이라도 차단이면 ticket=null. 확인권 120초 이하, 작업 종류/날짜/고객 세대/대상 묶음 서명.",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "브라우저의 승인 HTTPS Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reset/confirm": {
+      "post": {
+        "summary": "초기화 확인권과 명시 문구로 고객별 원본 복원",
+        "description": "배치 전체 단일 DB 트랜잭션, 초기화 전 그래프를 별도 저널에 보존. 로그인 계정/공유 상품 유지, 고객 세대 증가. 타 고객·만료·변경·중복·작업 중 차단. 응답 유실 시 원장 확인 전 재시도 금지.",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "브라우저의 승인 HTTPS Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetConfirmInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -943,6 +1266,268 @@
           },
           "data": {
             "$ref": "#/components/schemas/BatchResult"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ResetRow": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^user_[1-9][0-9]{0,18}$"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "NO_ACCOUNT",
+              "NO_BASELINE",
+              "IDENTITY_CHANGED",
+              "INACTIVE_ACCOUNT",
+              "BASELINE_DATE_MISMATCH",
+              "SCHEMA_CHANGED",
+              "WORK_UNRESOLVED"
+            ]
+          },
+          "baselineDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "generation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "userId",
+          "displayName",
+          "status",
+          "baselineDate",
+          "generation"
+        ],
+        "additionalProperties": false
+      },
+      "ResetRoster": {
+        "type": "object",
+        "properties": {
+          "registeredUsers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^user_[1-9][0-9]{0,18}$"
+          },
+          "users": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ResetRow"
+            }
+          }
+        },
+        "required": [
+          "registeredUsers",
+          "businessDate",
+          "nextCursor",
+          "users"
+        ],
+        "additionalProperties": false
+      },
+      "ResetPreview": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresAtEpochSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "candidates": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ResetRow"
+            }
+          },
+          "eligibleCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 24000
+          }
+        },
+        "required": [
+          "operationId",
+          "businessDate",
+          "expiresAtEpochSeconds",
+          "candidates",
+          "eligibleCount",
+          "ticket"
+        ],
+        "additionalProperties": false
+      },
+      "ResetConfirmInput": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24000
+          },
+          "confirmation": {
+            "type": "string",
+            "const": "초기화"
+          }
+        },
+        "required": [
+          "ticket",
+          "confirmation"
+        ],
+        "additionalProperties": false
+      },
+      "ResetRestored": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^user_[1-9][0-9]{0,18}$"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "const": "RESET"
+          }
+        },
+        "required": [
+          "userId",
+          "generation",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "ResetResult": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "results": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ResetRestored"
+            }
+          }
+        },
+        "required": [
+          "operationId",
+          "businessDate",
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "ResetRosterResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResetRoster"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ResetPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResetPreview"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ResetResultResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResetResult"
           },
           "error": {
             "type": "null"

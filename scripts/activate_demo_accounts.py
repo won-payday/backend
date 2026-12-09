@@ -16,6 +16,8 @@ parser.add_argument("--demo-date", choices=("2026-12-06", "2026-12-07", "2026-12
                     help="날짜별 복원 직후 비활성 합성 원천을 명시적으로 검증")
 parser.add_argument("--pre-credit-p02", action="store_true", help="전용 P02 입금 전 초기 자료")
 parser.add_argument("--pre-credit-persona", help="승인된 별도 입금 전 자료 고객 키")
+parser.add_argument("--capture-reset-baseline", action="store_true",
+                    help="승인된 초기 Seed의 5개 활성 계정 기준선을 같은 트랜잭션에서 등록 (#67)")
 args = parser.parse_args()
 if args.pre_credit_p02 and args.pre_credit_persona:
     parser.error("choose one pre-credit variant")
@@ -25,6 +27,13 @@ if pre_credit and not args.demo_date:
 if pre_credit and args.dev and os.environ.get("PAYDAY_DEMO_PRE_CREDIT_CONFIRM") != pre_credit + ":" + args.demo_date:
     raise SystemExit("별도 입금 전 자료 적용 확인값 필요")
 mode = "dev" if args.dev else "review"
+if args.capture_reset_baseline:
+    if mode == "dev" and not args.demo_date:
+        parser.error("DEV reset baseline capture requires --demo-date")
+    reset_date = args.demo_date or "2026-11-25"
+    reset_variant = "pre-credit-" + pre_credit.lower() if pre_credit else "standard"
+    if os.environ.get("PAYDAY_DEMO_RESET_BASELINE_CONFIRM") != reset_date + ":" + reset_variant:
+        raise SystemExit("검증된 최초 Seed 날짜 및 variant의 초기화 기준선 등록 확인값이 필요합니다.")
 if args.demo_date and mode == "dev" and os.environ.get("PAYDAY_DEMO_SEED_DATE_CONFIRM") != args.demo_date:
     raise SystemExit("시연 날짜를 독립 확인하고 PAYDAY_DEMO_SEED_DATE_CONFIRM을 설정하세요.")
 from dev_seed_v21 import target, begin, lock_all, schema_checks, verify_seed, demo_date_checks, literal, run_psql
@@ -82,10 +91,32 @@ if (sql.count("BEGIN;\n") != 1 or sql.count("\nCOMMIT;\n") != 1
 body = sql.removeprefix("BEGIN;\n").removesuffix("COMMIT;\n")
 body = body.replace("current_database() <> 'payday_seed_review'",
                     "current_database() <> " + literal(DB), 1)
+baseline = ""
+if args.capture_reset_baseline:
+    # 이미 #70 대상 식별/검증/잠금과 초기 Seed 검증이 같은 트랜잭션에 포함된다.
+    # 로그인 ID 변경 이후 기준선을 등록하므로 실제 활성화된 계정과 식별자가 일치한다.
+    # 별도 운영 스키마/권한 미적용, 중복/소유권 불일치 시 활성화까지 롤백.
+    baseline = """
+DO $reset_baseline$
+DECLARE customer record; captured integer := 0;
+BEGIN
+  PERFORM payday_reset.lock_graph();
+  FOR customer IN SELECT u.id FROM public.users u JOIN pg_temp.demo_credentials c ON c.login=u.login_id
+                  WHERE u.email=lower(c.persona)||'@example.invalid' AND u.password_hash=c.password_hash ORDER BY u.id
+  LOOP
+    PERFORM payday_reset.capture_initial(customer.id, """ + literal(reset_date) + """::date,
+        """ + literal("verified-seed-" + reset_date + "-" + reset_variant) + """);
+    captured := captured + 1;
+  END LOOP;
+  IF captured <> 5 THEN RAISE EXCEPTION 'Expected five initial reset baselines'; END IF;
+END $reset_baseline$;
+"""
 payload = (begin(connection, "activate", mode=mode) + lock_all()
            + (schema_checks(full=True) if full_schema else "")
            + verify_seed(connection, pre_credit)
            + (demo_date_checks(args.demo_date, pre_credit) if args.demo_date else "")
-           + body + "\nCOMMIT;\n")
+           + body + baseline + "\nCOMMIT;\n")
 run_psql(connection, payload)
 print("시연 계정 5개 활성화 완료 (동일 내부 ID 유지).")
+if args.capture_reset_baseline:
+    print("검증된 최초 초기화 기준선 5개 등록 완료.")
