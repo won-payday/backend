@@ -48,3 +48,12 @@ app:
     ends-at: ${APP_JUDGE_ENDS_AT:2026-12-10T15:00:00Z}
     max-accounts: ${APP_JUDGE_MAX_ACCOUNTS:4}
     key: ${APP_JUDGE_KEY:}
+
+  # #67 사용자 요청: prod 초기화 3개 스위치 ON 후보. 명시 env는 우선한다.
+  # DRAFT ONLY: payday_reset DDL/권한/기준선/백업 및 양 WAS·모든 writer 동일 버전,
+  # 실제 온라인 운영 승인 확인 전 병합 금지. 이 기본값 자체는 승인/DB 준비 증거가 아니다.
+  # registry 사용 이후 OFF/구버전 롤백 금지. 신규 초기화 중단은 enabled/online-approved OFF.
+  admin:
+    reset-enabled: ${APP_ADMIN_RESET_ENABLED:true}
+    reset-registry-active: ${APP_ADMIN_RESET_REGISTRY_ACTIVE:true}
+    reset-online-approved: ${APP_ADMIN_RESET_ONLINE_APPROVED:true}
