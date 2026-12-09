@@ -183,11 +183,12 @@ class AnalysisWorkflow {
         var progress = new Progress(draft,checkpoint);
         if (draft.commonAccepted() && draft.calculations().containsKey(input.analyze().key()))
             AnalysisCalcCheckpoint.restore(input.analyze(),draft.calculations().get(input.analyze().key()));
-        var validated = draft.validated().size() == SEATS.size() ? draft.validated()
+        var validatedInput = draft.validated().size() == SEATS.size() ? draft.validated()
                 : validateCandidates(input, progress, invoke, checkLease);
-        meeting.validateCandidates(scope, validated);
+        meeting.validateCandidates(scope, validatedInput);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
-        var cards = validated.stream().map(c -> publicCard(c, day)).toList();
+        var validated = new ArrayList<>(validatedInput);
+        var cards = new ArrayList<>(validated.stream().map(c -> publicCard(c, day)).toList());
         var history = new ArrayList<>(draft.history());
         var speeches = new ArrayList<>(draft.speeches());
         require(validOpeningPrefix(cards, speeches) && history.size() == speeches.size(), "첫 발표 체크포인트 오류");
@@ -207,19 +208,37 @@ class AnalysisWorkflow {
             var proposed = call(request, invoke, checkLease);
             guard.validateResponse(proposed.stage(), proposed.response(), null, request.evidenceIds());
             String speaker = role(proposed.role());
-            var card = cards.stream().filter(c -> speaker.equals(c.get("role"))).findFirst().orElseThrow();
+            int index = -1;
+            for (int i = 0; i < cards.size(); i++) if (speaker.equals(cards.get(i).get("role"))) { index = i; break; }
+            require(index >= 0, "첫 발표 후보 누락");
+            var card = cards.get(index);
+            String text = openingText(card);
+            // 학생 고정 분석 표지면 Mock 시나리오 톤의 서버 문장을 쓴다. 금액은 같은 검산 카드에서만 가져온다.
+            if (StudentFixedAnalysis.marker(proposed.role()).equals(proposed.response().get("text"))) {
+                var script = StudentFixedAnalysis.script(card);
+                var candidate = new LinkedHashMap<>(object(validated.get(index).get("candidate")));
+                candidate.put("conditions", script.premises());
+                candidate.put("advantages", script.advantages());
+                candidate.put("downsides", script.drawbacks());
+                var scripted = new LinkedHashMap<>(validated.get(index));
+                scripted.put("candidate", candidate);
+                validated.set(index, scripted);
+                card = publicCard(scripted, day);
+                cards.set(index, card);
+                text = script.opening();
+            }
             // 모델 자유 서술 대신 해당 역할의 검산된 공개 배분 항목과 서버 고정 문장만 사용한다.
-            var safe = row("text", openingText(card), "responds_to", null, "evidence_ids", List.of());
+            var safe = row("text", text, "responds_to", null, "evidence_ids", List.of());
             var frozen = meeting.freeze(request, new WireResult(proposed.requestId(), proposed.role(), proposed.stage(), safe), true);
             history.add(frozen);
             speeches.add(row("messageId", frozen.get("speech_id"), "seq", frozen.get("turn_no"), "role", speaker,
                     "stage", "OPENING", "message", frozen.get("text"),
                     "replyToMessageIds", List.of(), "candidateId", card.get("candidateId"), "evidenceSummaries", List.of()));
-            progress.update(d -> d.withMeeting(validated, List.copyOf(history), List.copyOf(speeches)));
+            progress.update(d -> d.withMeeting(List.copyOf(validated), List.copyOf(history), List.copyOf(speeches)));
         }
         checkLease.run();
         require(openingsComplete(cards, speeches), "첫 발표 미완료");
-        return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
+        return new Published(syncId, scope.dataVersion(), scope.asOf(), List.copyOf(cards), List.copyOf(speeches));
     }
 
     AnalysisOpinionProjection.Proposed opinion(AnalysisRunStore.OpinionWork work,

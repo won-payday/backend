@@ -337,6 +337,17 @@ class RollingSignupFinancialPostgresTest {
         assertEquals("READY",getData(path).get("state"));
         var cards=(List<?>)getData(path+"/candidates").get("candidates");
         assertEquals(3,cards.size());
+        // 학생 Mock 톤: 표지 문장이 아닌 검산 카드 기반 첫 발표와 카드 설명이 공개된다.
+        var openings=((List<?>)getData(path).get("speeches")).stream().map(x->(Map<?,?>)x)
+                .filter(x->"OPENING".equals(x.get("stage"))).toList();
+        assertEquals(3,openings.size());
+        var markers=List.of("필수 생활비와 안전한 여유 자금을 먼저 확보해요.",
+                "약정된 상환액을 먼저 확보하고 남는 원금을 비교해요.","검산된 선택 범위 안에서 저축과 투자 가능성을 비교해요.");
+        for(var opening:openings) assertFalse(markers.contains(opening.get("message")));
+        for(Object candidate:cards) {
+            assertEquals(1,((List<?>)((Map<?,?>)candidate).get("advantages")).size());
+            assertEquals(1,((List<?>)((Map<?,?>)candidate).get("drawbacks")).size());
+        }
         for(Object candidate:cards) {
             var lines=((List<?>)((Map<?,?>)candidate).get("lines")).stream().map(x->(Map<?,?>)x).toList();
             assertEquals(3_100_000L,lines.stream().mapToLong(x->amount(x,"amountKrw")).sum());
