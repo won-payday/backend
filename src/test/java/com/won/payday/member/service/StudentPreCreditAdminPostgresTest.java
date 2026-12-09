@@ -591,8 +591,7 @@ class StudentPreCreditAdminPostgresTest {
         String id=(String)((Map<?,?>)firstData.get("user")).get("id");
         long owner=Long.parseLong(id.substring(5));
         assertEquals(250_000L,balance(owner));
-        assertEquals(1L,scalar("SELECT count(*) FROM users WHERE id=? AND login_id ~ '^STU[A-Z0-9]{7}
-",owner));
+        assertEquals(1L,scalar("SELECT count(*) FROM users WHERE id=? AND login_id ~ '^STU[A-Z0-9]{7}$'",owner));
         var statusResponse=mvc.perform(get("/api/v1/auth/session").cookie(session))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var statusData=(Map<?,?>)JSON.readValue(statusResponse.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
