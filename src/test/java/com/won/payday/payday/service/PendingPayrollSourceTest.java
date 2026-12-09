@@ -127,9 +127,12 @@ class PendingPayrollSourceTest {
             assertEquals(early,source.judge(day,persona).sourceAsOf());
         assertEquals(early,source.forAdminOwner(day,100,"STUCLASS1").getFirst().sourceAsOf());
         assertTrue(source.forAdminOwner(day,100,"J9ABCDEF12").stream().allMatch(p->p.sourceAsOf().isEqual(early)));
-        assertEquals(legacy,source.resolve(day,null).sourceAsOf());
-        assertEquals(legacy,source.forAdminOwner(day,100,"D194ABCDE1").getFirst().sourceAsOf());
-        assertEquals(OffsetDateTime.parse("2026-12-09T06:00:00+09:00"),source.student(day.minusDays(1)).sourceAsOf());
+        // Jackson can normalize manifest offsets to UTC. Compare the instant, not
+        // OffsetDateTime's offset-sensitive equality. The expected KST times stay unchanged.
+        assertEquals(legacy.toInstant(),source.resolve(day,null).sourceAsOf().toInstant());
+        assertEquals(legacy.toInstant(),source.forAdminOwner(day,100,"D194ABCDE1").getFirst().sourceAsOf().toInstant());
+        assertEquals(OffsetDateTime.parse("2026-12-09T06:00:00+09:00").toInstant(),
+                source.student(day.minusDays(1)).sourceAsOf().toInstant());
         assertEquals(250000L,source.student(day).beforeBalanceKrw());
         assertEquals(3200000L,source.student(day).amountKrw());
     }
