@@ -242,6 +242,13 @@ class StudentPreCreditAdminPostgresTest {
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         var originals=jdbc.queryForList("SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account ORDER BY id");
         time(SOURCE); // 12/10은 정확히 KST 03:00부터 신규 학생 가입을 검증
+        // Earlier tests keep their committed synthetic accounts for cross-owner regressions.
+        // Their legacy event window must not overlap this independent dated event.
+        assertEquals(0L,scalar("""
+                SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$'
+                    AND created_at>=? AND created_at<?
+                """,SOURCE.minusMinutes(1),SOURCE.plusHours(12)),
+                "previous QR fixtures must not occupy the current judge event");
         long a=signup("STUPC"+DAY.toString().substring(8)+"A"),b=signup("STUPC"+DAY.toString().substring(8)+"B");
         assertNotEquals(a,b);
         time(SOURCE.plusHours(1));
@@ -253,6 +260,9 @@ class StudentPreCreditAdminPostgresTest {
         String jwtA=setup(a,true),jwtB=setup(b,false);
         time(SOURCE.plusHours(1).plusMinutes(1));
         var page=request(get("/api/v1/internal/admin/users"),ADMIN,200,true);
+        assertNotNull(page.get("judgeEvent"));
+        assertEquals(0L,((Number)((Map<?,?>)page.get("judgeEvent")).get("registeredAccounts")).longValue(),
+                "no prior event account may occupy the new event");
         var rows=(List<?>)page.get("users");
         var expectedStudents=java.util.Set.of("user_"+a,"user_"+b);
         var found=new java.util.HashSet<String>();
@@ -269,7 +279,8 @@ class StudentPreCreditAdminPostgresTest {
                     assertEquals("STUDENT",row.get("role"));assertEquals("P01",row.get("persona"));
                     assertEquals("CHECK_REQUIRED",row.get("payrollStatus"));
                 }else{
-                    assertTrue(List.of("MEMBER","STUDENT").contains(row.get("role")));
+                    assertTrue(List.of("MEMBER","STUDENT").contains(row.get("role")),
+                            ()->"prior fixture must not be classified as current judge: role="+row.get("role"));
                     assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));assertNull(row.get("amountKrw"));
                 }
             }

@@ -66,6 +66,9 @@ class RollingSignupRuntimePostgresTest {
     }
     private static final AtomicReference<OffsetDateTime> CLOCK = new AtomicReference<>();
     private static final String FIRST = "2026-12-09", SECOND = "2027-02-10", FAIL = "2026-12-11";
+    // The legacy rolling QR test shares its review DB with the subsequent 12/09 and
+    // 12/10 pre-credit tests. Give it a distinct synthetic event window, not runner wall time.
+    private static final OffsetDateTime LEGACY_EVENT_TIME=OffsetDateTime.parse("2026-12-09T00:10:00+09:00");
     @Autowired JdbcTemplate jdbc;
     @Autowired SignupCatalog catalog;
     @Autowired SignupProvisioner provisioner;
@@ -86,7 +89,7 @@ class RollingSignupRuntimePostgresTest {
         registry.add("spring.datasource.password", () -> System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD"));
         String secret = UUID.randomUUID().toString() + UUID.randomUUID();
         registry.add("app.jwt.secret", () -> secret);
-        var now=java.time.Instant.now();
+        var now=LEGACY_EVENT_TIME.toInstant();
         registry.add("app.admin.enabled",()->true);
         registry.add("app.admin.access-controls-approved",()->true);
         registry.add("app.admin.token",()->ADMIN);
@@ -126,6 +129,10 @@ class RollingSignupRuntimePostgresTest {
 
     @TestConfiguration
     static class IsolatedConfig {
+        @Bean @Primary
+        java.time.Clock legacyEventClock() {
+            return java.time.Clock.fixed(LEGACY_EVENT_TIME.toInstant(),java.time.ZoneOffset.UTC);
+        }
         @Bean @Primary
         SignupCatalog approvedTestCatalog() throws Exception {
             var fixed = SignupCatalog.read("mock/signup/review-catalog.json");
@@ -366,13 +373,25 @@ class RollingSignupRuntimePostgresTest {
             var login=judges.enter(prepared.cookie());
             assertTrue(judgeIds.add(login.user().id()));
             assertEquals("심사위원%02d".formatted(i),login.user().name());
-            assertEquals(login.user().id(),judges.enter(prepared.cookie()).user().id());
             long owner=Long.parseLong(login.user().id().substring(5));
+            // Like the later dated test, only align the isolated fixture's creation time:
+            // the production INSERT uses PostgreSQL clock_timestamp(), not the test Clock.
+            assertEquals(1,jdbc.update("UPDATE public.users SET created_at=? WHERE id=? AND login_id ~ '^J9[A-F0-9]{8}$'",
+                    LEGACY_EVENT_TIME,owner));
+            assertEquals(login.user().id(),judges.enter(prepared.cookie()).user().id());
             assertEquals(1L,count("SELECT count(*) FROM bank_account WHERE user_id=? AND source_account_key ~ '^SG[0-9]+-P0[1-5]-B001$'",owner));
         }
         assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
                 ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
         assertEquals(12L,count("SELECT count(*) FROM users"));
+        assertEquals(4L,count("""
+                SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$'
+                  AND created_at>=? AND created_at<?
+                """,LEGACY_EVENT_TIME.minusMinutes(1),LEGACY_EVENT_TIME.plusHours(1)));
+        assertEquals(0L,count("""
+                SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$' AND created_at>=?
+                """,OffsetDateTime.parse("2026-12-09T05:59:00+09:00")),
+                "legacy QR fixtures must not occupy later pre-credit event slots");
         var judgeResponse=mvc.perform(get("/api/v1/internal/admin/users").secure(true)
                 .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
                 .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
