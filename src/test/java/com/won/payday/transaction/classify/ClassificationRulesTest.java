@@ -7,7 +7,9 @@ import com.won.payday.transaction.classify.ClassificationRules.Proposal;
 import com.won.payday.transaction.classify.ClassifyInput.*;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Ref;
 import com.won.payday.transaction.service.TransactionClassificationPolicy.Source;
+import com.won.payday.payday.service.PayrollCalendar;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -98,6 +100,18 @@ class ClassificationRulesTest {
                 TransactionMatchStatus.CONFIRMED)), TODAY);
 
         assertThat(result).containsExactly(Map.entry(bank(11), rule(TransactionCategory.TRANSFER_DUPLICATE)));
+    }
+
+    @Test
+    @DisplayName("확정된 체크카드 연결의 은행 출금은 카드 이용과 중복이므로 TRANSFER_DUPLICATE 규칙 확정이다")
+    void confirmedDebitCardMatchIsTransferDuplicate() {
+        var b = new Builder();
+        b.bank.add(out(16, 1, LocalDate.of(2026, 11, 3), 12_000, "M1"));
+
+        var result = classify(b, List.of(new MatchProposal(16, TransactionMatchType.DEBIT_CARD, 30L, 12_000,
+                TransactionMatchStatus.CONFIRMED)), TODAY);
+
+        assertThat(result).containsExactly(Map.entry(bank(16), rule(TransactionCategory.TRANSFER_DUPLICATE)));
     }
 
     @Test
@@ -212,6 +226,56 @@ class ClassificationRulesTest {
         assertThat(result).containsOnly(
                 Map.entry(bank(40), SALARY), Map.entry(bank(41), SALARY), Map.entry(bank(42), SALARY),
                 Map.entry(bank(43), OTHER_INCOME), Map.entry(bank(44), OTHER_INCOME));
+    }
+
+    @Test
+    @DisplayName("1일 급여가 휴일 때문에 전달 말일로 당겨져도 같은 급여 주기로 보아 네 건 모두 월급 후보다")
+    void earlyMonthPaydayShiftedIntoPreviousMonthIsSalary() {
+        var b = new Builder();
+        b.bank.add(in(40, 1, LocalDate.of(2026, 9, 1), 3_200_000, "CO"));
+        b.bank.add(in(41, 1, LocalDate.of(2026, 10, 1), 3_200_000, "CO"));
+        b.bank.add(in(42, 1, LocalDate.of(2026, 10, 30), 3_200_000, "CO")); // 11/1 일요일 → 10/30(금)
+        b.bank.add(in(43, 1, LocalDate.of(2026, 12, 1), 3_200_000, "CO"));
+
+        var result = classify(b, List.of(), TODAY);
+
+        assertThat(result).containsOnly(Map.entry(bank(40), SALARY), Map.entry(bank(41), SALARY),
+                Map.entry(bank(42), SALARY), Map.entry(bank(43), SALARY));
+    }
+
+    /** 10일 급여를 from부터 count개월 동안 급여일 규칙(휴일이면 앞당김)대로 넣는다. id는 200부터. */
+    private static void monthlySalary(Builder b, YearMonth from, int count) {
+        for (int i = 0; i < count; i++) {
+            var month = from.plusMonths(i);
+            b.bank.add(in(200 + month.getYear() * 12L + month.getMonthValue(), 1,
+                    PayrollCalendar.expectedPayday(month, 10).orElseThrow(), 3_000_000 + (i % 3) * 20_000L, "CO"));
+        }
+    }
+
+    @Test
+    @DisplayName("패턴이 확인된 급여 키의 4개월보다 오래된 입금도 급여 주기·금액이 맞으면 월급 후보다")
+    void olderRowsOfEstablishedSalaryKeyAreSalary() {
+        var b = new Builder();
+        monthlySalary(b, YearMonth.of(2026, 1), 12);
+
+        var result = classify(b, List.of(), LocalDate.of(2026, 12, 28));
+
+        assertThat(result).hasSize(12).allSatisfy((ref, proposal) -> assertThat(proposal).isEqualTo(SALARY));
+    }
+
+    @Test
+    @DisplayName("시간이 지나 다시 분류해도 예전 급여 입금은 월급 후보로 남는다")
+    void rerunAfterTimePassesKeepsSalary() {
+        var before = new Builder();
+        monthlySalary(before, YearMonth.of(2026, 1), 12);
+        var after = new Builder();
+        monthlySalary(after, YearMonth.of(2026, 1), 14);
+
+        var first = classify(before, List.of(), LocalDate.of(2026, 12, 28));
+        var second = classify(after, List.of(), LocalDate.of(2027, 2, 28));
+
+        assertThat(second).hasSize(14).containsAllEntriesOf(first)
+                .allSatisfy((ref, proposal) -> assertThat(proposal).isEqualTo(SALARY));
     }
 
     @Test

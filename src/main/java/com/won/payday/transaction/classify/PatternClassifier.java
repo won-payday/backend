@@ -70,28 +70,76 @@ final class PatternClassifier {
     }
 
     /**
-     * 월급: 우리은행 원화·사용 중·마이너스 아닌 입출금 계좌, 같은 계좌·반복 키 입금을 today 기준 최근 4개월로 묶는다.
-     * 같은 달 2건 이상인 달은 통째로 빼고(상여 의심), 남은 회차의 중앙값 ±10% 밖 회차도 뺀 뒤
-     * 3회 이상·연속 월·급여일 규칙으로 모든 날짜가 설명될 때만 후보로 둔다.
+     * 월급: 우리은행 원화·사용 중·마이너스 아닌 입출금 계좌의 같은 계좌·반복 키 입금(today 이전)을 묶는다.
+     * 달력 월이 아니라 급여 주기로 판단한다. 명목 급여일 d(1~31)마다 각 입금을 급여 주기(직전 예정 급여일 초과 ~
+     * 이번 예정 급여일 이하)에 넣고, 2건 이상 든 주기는 통째로 빼며(상여 의심), 예정 급여일에 들어온 단독 입금만 회차로 본다.
+     * today 기준 최근 4개월 회차가 중앙값 ±10% 안에서 3회 이상·연속 주기일 때 패턴이 성립하고, 성립하는 d가 하나일 때만 쓴다.
+     * 패턴이 성립하면 4개월보다 오래된 입금도 같은 기준(단독·예정 급여일·중앙값 ±10%)에 맞으면 월급 후보다.
      */
     private void salary(List<Account> accounts, LocalDate today) {
         var eligible = accounts.stream().filter(PatternClassifier::salaryAccount).map(Account::id).collect(Collectors.toSet());
         Map<String, List<BankTxn>> groups = new TreeMap<>();
         for (BankTxn row : evidence(TransactionCategory.SALARY, TransactionDirection.IN)) {
             String key = PatternRules.recurrenceKey(row.counterpartyToken(), row.memoMasked());
-            if (key == null || !eligible.contains(row.accountId())
-                    || row.date().isBefore(today.minusMonths(4)) || row.date().isAfter(today)) continue;
+            if (key == null || !eligible.contains(row.accountId()) || row.date().isAfter(today)) continue;
             groups.computeIfAbsent(row.accountId() + "|" + key, k -> new ArrayList<>()).add(row);
         }
+        LocalDate windowStart = today.minusMonths(4);
         for (var group : groups.values()) {
-            var byMonth = group.stream().collect(Collectors.groupingBy(r -> YearMonth.from(r.date())));
-            var single = group.stream().filter(r -> byMonth.get(YearMonth.from(r.date())).size() == 1).toList();
-            if (single.size() < 3) continue;
-            long median = PatternRules.median(single.stream().map(BankTxn::amount).toList());
-            var included = single.stream().filter(r -> PatternRules.withinRatio(r.amount(), median, 0.10)).toList();
-            if (included.size() < 3 || !PatternRules.consecutive(List.copyOf(months(included)))
-                    || PatternRules.inferPayday(included.stream().map(BankTxn::date).toList()).isEmpty()) continue;
-            included.forEach(r -> assign(r, TransactionCategory.SALARY));
+            SalaryPattern found = null;
+            int count = 0;
+            for (int day = 1; day <= 31; day++) {
+                var pattern = SalaryPattern.establish(group, day, windowStart);
+                if (pattern != null) { found = pattern; count++; }
+            }
+            if (count != 1) continue;
+            for (BankTxn row : group) if (found.fits(row)) assign(row, TransactionCategory.SALARY);
+        }
+    }
+
+    /** 명목 급여일 day로 본 한 반복 키의 급여 주기 배치와 회차 중앙값. */
+    private record SalaryPattern(int day, Map<Long, YearMonth> cycleOf, Map<YearMonth, Long> cycleSize, long median) {
+        static SalaryPattern establish(List<BankTxn> group, int day, LocalDate windowStart) {
+            Map<Long, YearMonth> cycleOf = new HashMap<>();
+            Map<YearMonth, Long> cycleSize = new HashMap<>();
+            for (BankTxn row : group) {
+                YearMonth cycle = cycle(row.date(), day);
+                if (cycle == null) continue;
+                cycleOf.put(row.id(), cycle);
+                cycleSize.merge(cycle, 1L, Long::sum);
+            }
+            var partial = new SalaryPattern(day, cycleOf, cycleSize, 0);
+            var base = group.stream().filter(r -> !r.date().isBefore(windowStart) && partial.onPayday(r)).toList();
+            if (base.size() < 3) return null;
+            var pattern = new SalaryPattern(day, cycleOf, cycleSize,
+                    PatternRules.median(base.stream().map(BankTxn::amount).toList()));
+            var included = base.stream().filter(pattern::fits).toList();
+            if (included.size() < 3 || !PatternRules.consecutive(included.stream().map(r -> cycleOf.get(r.id())).toList())) {
+                return null;
+            }
+            return pattern;
+        }
+
+        /** 주기 안 단독 입금이고 그 주기의 예정 급여일에 들어왔는지. */
+        boolean onPayday(BankTxn row) {
+            YearMonth cycle = cycleOf.get(row.id());
+            return cycle != null && cycleSize.get(cycle) == 1
+                    && PayrollCalendar.expectedPayday(cycle, day).filter(row.date()::equals).isPresent();
+        }
+
+        boolean fits(BankTxn row) {
+            return onPayday(row) && PatternRules.withinRatio(row.amount(), median, 0.10);
+        }
+
+        /** date가 속한 급여 주기: 예정 급여일이 date 이후(같은 날 포함)인 가장 이른 달. 달력 범위 밖이면 null. */
+        private static YearMonth cycle(LocalDate date, int day) {
+            for (int i = 0; i <= 2; i++) {
+                var month = YearMonth.from(date).plusMonths(i);
+                var payday = PayrollCalendar.expectedPayday(month, day);
+                if (payday.isEmpty()) return null;
+                if (!payday.get().isBefore(date)) return month;
+            }
+            return null;
         }
     }
 
@@ -132,13 +180,13 @@ final class PatternClassifier {
 
     /** 적금: 납입 계좌 출금이 월 약정액(required) 또는 계획액(planned)과 같고 2개월 이상 반복. */
     private void savings(List<SavingsInfo> savings) {
+        var evidence = evidence(TransactionCategory.FIXED_SAVING, TransactionDirection.OUT); // 같은 분류만 더해지므로 한 번만 구한다
         for (SavingsInfo s : savings.stream().sorted(Comparator.comparingLong(SavingsInfo::id)).toList()) {
             if (s.paymentAccountId() == null) continue;
             Set<Long> amounts = new TreeSet<>();
             if (s.requiredMonthlyAmount() != null && s.requiredMonthlyAmount() > 0) amounts.add(s.requiredMonthlyAmount());
             if (s.plannedMonthlyAmount() != null && s.plannedMonthlyAmount() > 0) amounts.add(s.plannedMonthlyAmount());
-            var base = evidence(TransactionCategory.FIXED_SAVING, TransactionDirection.OUT).stream()
-                    .filter(r -> Objects.equals(r.accountId(), s.paymentAccountId())).toList();
+            var base = evidence.stream().filter(r -> Objects.equals(r.accountId(), s.paymentAccountId())).toList();
             for (long amount : amounts) {
                 var hits = base.stream().filter(r -> r.amount() == amount).toList();
                 if (months(hits).size() >= 2) hits.forEach(r -> assign(r, TransactionCategory.FIXED_SAVING));
@@ -167,13 +215,14 @@ final class PatternClassifier {
         Set<Long> productTransfers = in.cashflows().stream()
                 .filter(f -> f.autoTransferId() != null && (f.loanScheduleId() != null || f.savingsContractId() != null))
                 .map(ClassifyInput.PlannedCashflowInfo::autoTransferId).collect(Collectors.toSet());
+        var evidence = evidence(TransactionCategory.FIXED_LIVING, TransactionDirection.OUT); // 같은 분류만 더해지므로 한 번만 구한다
         for (AutoTransferInfo t : in.autoTransfers().stream().sorted(Comparator.comparingLong(AutoTransferInfo::id)).toList()) {
             Integer day = monthlyDay(t);
             if (t.status() != AutoTransferStatus.ACTIVE || t.sourceAccountId() == null || day == null
                     || t.destinationBankAccountId() != null && ownAccounts.contains(t.destinationBankAccountId())
                     || t.destinationLoanId() != null || t.destinationSavingsContractId() != null
                     || productTransfers.contains(t.id())) continue;
-            for (BankTxn row : evidence(TransactionCategory.FIXED_LIVING, TransactionDirection.OUT)) {
+            for (BankTxn row : evidence) {
                 if (Objects.equals(row.accountId(), t.sourceAccountId()) && row.amount() == t.amount()
                         && transferDate(row.date(), day)) assign(row, TransactionCategory.FIXED_LIVING);
             }

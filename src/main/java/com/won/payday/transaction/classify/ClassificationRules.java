@@ -158,8 +158,9 @@ public final class ClassificationRules {
             var category = switch (type) {
                 case LOAN_PAYMENT -> TransactionCategory.FIXED_DEBT;
                 case SAVING_PAYMENT, SECURITIES_TRANSFER -> TransactionCategory.FIXED_SAVING;
-                case CARD_SETTLEMENT, INTERNAL_TRANSFER -> TransactionCategory.TRANSFER_DUPLICATE;
-                case DEBIT_CARD, SCHEDULE_PAYMENT -> null; // 일정 연결은 정기지출 목적으로만 판단(②)
+                // 체크카드 출금은 카드 이용(VARIABLE_INCLUDED)과 같은 돈이라 은행 쪽은 중복으로 본다
+                case CARD_SETTLEMENT, INTERNAL_TRANSFER, DEBIT_CARD -> TransactionCategory.TRANSFER_DUPLICATE;
+                case SCHEDULE_PAYMENT -> null; // 일정 연결은 정기지출 목적으로만 판단(②)
             };
             if (category != null) categories.computeIfAbsent(bankId, k -> EnumSet.noneOf(TransactionCategory.class)).add(category);
             if (type == TransactionMatchType.INTERNAL_TRANSFER && targetId != null) {
