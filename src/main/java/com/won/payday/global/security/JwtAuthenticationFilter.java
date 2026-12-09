@@ -81,7 +81,9 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         if ("POST".equals(request.getMethod()) && request.getRequestURI().equals(
-                request.getContextPath() + SecurityConfig.DEMO_INVITE_PATH)) {
+                request.getContextPath() + SecurityConfig.DEMO_INVITE_PATH) || "POST".equals(request.getMethod())
+                && (request.getRequestURI().equals(request.getContextPath() + SecurityConfig.JUDGE_PREPARE_PATH)
+                || request.getRequestURI().equals(request.getContextPath() + SecurityConfig.JUDGE_ENTER_PATH))) {
             // 공개 교환의 인증·기존 세션 충돌은 전용 controller에서 검사한다.
             // DTO 파싱 실패 응답에도 캐시·Referer 방지 헤더를 남긴다.
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");

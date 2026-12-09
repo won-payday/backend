@@ -4,6 +4,7 @@ import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.admin.service.AdminAccess;
 import com.won.payday.member.repository.PaydayUserRepository;
 import com.won.payday.member.service.DemoInviteService;
+import com.won.payday.member.service.JudgeAccessService;
 import org.springframework.beans.factory.ObjectProvider;
 import java.time.Clock;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -28,6 +29,8 @@ public class SecurityConfig {
     static final String PAYROLL_EVENT_PATH = "/api/v1/internal/payroll-events";
     static final String DEMO_DEPOSIT_PATH = "/api/v1/internal/demo-payroll-deposits";
     static final String DEMO_INVITE_PATH = "/api/v1/auth/demo-invite/exchange";
+    static final String JUDGE_PREPARE_PATH = "/api/v1/auth/judge/prepare";
+    static final String JUDGE_ENTER_PATH = "/api/v1/auth/judge/enter";
     static final String ADMIN_PREFIX = "/api/v1/internal/admin";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
@@ -49,12 +52,15 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService tokens,
             PaydayUserRepository users, ObjectProvider<DemoInviteService> demoInvites, ObjectProvider<AdminAccess> admins,
+            ObjectProvider<JudgeAccessService> judges,
             @Value("${app.payday.mock-payroll-token:}") String payrollToken,
             @Value("${app.payday.demo-deposit.token:}") String depositToken) throws Exception {
         SecurityErrorWriter errors = new SecurityErrorWriter();
         // 서블릿 필터로 중복 등록되지 않도록 SecurityFilterChain 안에서만 생성한다.
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(tokens, users, errors, payrollToken, depositToken,
                 (owner, invite) -> {
+                    JudgeAccessService judge = judges.getIfAvailable();
+                    if (judge != null && judge.ownsEvent(invite)) return judge.sessionActive(owner, invite);
                     DemoInviteService service = demoInvites.getIfAvailable();
                     return service != null && service.sessionActive(owner, invite);
                 }, admins.getIfAvailable());
@@ -69,7 +75,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH, JUDGE_PREPARE_PATH, JUDGE_ENTER_PATH).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")
