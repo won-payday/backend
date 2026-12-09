@@ -43,6 +43,9 @@ public class PayrollSettingsService implements PayrollSettings {
         if (rows.isEmpty()) return SavedSettings.absent();
         if (rows.size() != 1) throw new IllegalStateException("고객 급여 설정 중복");
         var s = rows.getFirst();
+        var fixed = fixedPayroll(owner, users.findById(owner).map(u -> u.getLoginId()).orElse(null));
+        if (fixed != null) return new SavedSettings(true, fixed.accountRef(), fixed.accountRef(),
+                fixed.company(), fixed.date().getDayOfMonth(), s.getSalaryNotificationEnabled(), PayrollCalendar.RULE);
         return new SavedSettings(true, savedAccountRef(owner, s.getSalaryAccountId()),
                 savedAccountRef(owner, s.getLivingAccountId()), s.getCompanyDisplayName(),
                 s.getPaydayDayOfMonth(), s.getSalaryNotificationEnabled(), s.getPaydayShiftRule());
@@ -66,9 +69,15 @@ public class PayrollSettingsService implements PayrollSettings {
                 || input.payday()==null || input.payday()<1 || input.payday()>31 || input.notifications()==null)
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         var accounts=bank.findAllOwnedByUserId(owner);
+        var customer=users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
+        var fixed=FixedQrPayroll.find(owner,customer.getLoginId(),accounts);
+        if(fixed!=null && (!fixed.accountRef().equals(input.salaryAccountRef())
+                || !fixed.accountRef().equals(input.livingAccountRef())
+                || !fixed.company().equals(input.employer().strip())
+                || !Objects.equals(fixed.date().getDayOfMonth(),input.payday())))
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
         BankAccount salary=resolve(accounts,verified,input.salaryAccountRef());
         BankAccount living=resolve(accounts,verified,input.livingAccountRef());
-        users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
         String displayName=input.employer().strip();
         String token=CompanyMatchToken.of(displayName);
         var shift=input.paydayShiftRule()==null?PayrollCalendar.RULE:input.paydayShiftRule();
@@ -113,8 +122,21 @@ public class PayrollSettingsService implements PayrollSettings {
             || s.getSalaryNotificationEnabled()==null
             || (s.getPaydayShiftRule()!=PayrollCalendar.RULE && s.getPaydayShiftRule()!=PaydayShiftRule.CALENDAR_DAY)) return false;
         var accounts=bank.findAllOwnedByUserId(owner);
+        var fixed=FixedQrPayroll.find(owner,users.findById(owner).map(u -> u.getLoginId()).orElse(null),accounts);
+        if(fixed!=null && (!fixed.company().equals(s.getCompanyDisplayName())
+                || !fixed.companyToken().equals(s.getCompanyMatchToken())
+                || !Objects.equals(fixed.date().getDayOfMonth(),s.getPaydayDayOfMonth())
+                || s.getPaydayShiftRule()!=PayrollCalendar.RULE
+                || !Objects.equals(s.getSalaryAccountId(),s.getLivingAccountId())
+                || accounts.stream().noneMatch(a->fixed.accountRef().equals(a.getSourceAccountKey())
+                        && Objects.equals(a.getId(),s.getSalaryAccountId())))) return false;
         return accounts.stream().anyMatch(a->Objects.equals(a.getId(),s.getSalaryAccountId())&&eligible(a,verified))
             && accounts.stream().anyMatch(a->Objects.equals(a.getId(),s.getLivingAccountId())&&eligible(a,verified));
+    }
+
+    private PendingPayrollSource.Pending fixedPayroll(long owner,String loginId) {
+        if(!FixedQrPayroll.qrLogin(loginId)) return null;
+        return FixedQrPayroll.find(owner,loginId,bank.findAllOwnedByUserId(owner));
     }
 
     public static BankAccount resolve(List<BankAccount> accounts, VerifiedSync verified, String ref) {

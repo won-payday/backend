@@ -99,4 +99,51 @@ class PayrollSettingsReadTest {
         when(settings.findAllOwnedByUserId(1L)).thenReturn(List.of(s,s));
         assertThrows(IllegalStateException.class,() -> service.get(1L));
     }
+
+    @Test
+    @DisplayName("QR 학생과 심사위원은 소유 계좌의 승인 원천을 표시하고 알림 선택은 보존한다")
+    void fixedQrRead() {
+        for(String login : List.of("STUTEST","J9ABCDEF12")) {
+            var setting=saved();
+            setting.setCompanyDisplayName("변경된 회사");
+            setting.setLivingAccountId(null);
+            setting.setSalaryNotificationEnabled(null);
+            var customer=mock(com.won.payday.member.domain.PaydayUser.class);
+            when(customer.getLoginId()).thenReturn(login);
+            when(users.findById(1L)).thenReturn(Optional.of(customer));
+            var account=mock(BankAccount.class);
+            when(account.getUserId()).thenReturn(1L);
+            when(account.getInstitutionCode()).thenReturn("0010001");
+            String persona=login.startsWith("STU")?"P01":"P02";
+            when(account.getSourceAccountKey()).thenReturn("SG1-"+persona+"-B001");
+            when(bank.findAllOwnedByUserId(1L)).thenReturn(List.of(account));
+            var result=service.get(1L);
+            assertEquals("모의회사 "+persona,result.employer());
+            assertEquals(10,result.payday());
+            assertEquals(result.salaryAccountRef(),result.livingAccountRef());
+            assertEquals("SG1-"+persona+"-B001",result.salaryAccountRef());
+            assertNull(result.notifications());
+            assertEquals("변경된 회사",setting.getCompanyDisplayName());
+        }
+    }
+
+    @Test
+    @DisplayName("QR 급여 정보 변경 요청은 설정 저장 전 거절한다")
+    void fixedQrRejectsChange() {
+        var customer=mock(com.won.payday.member.domain.PaydayUser.class);
+        when(customer.getLoginId()).thenReturn("STUTEST");
+        when(users.lockAuthenticatedCustomer(1L)).thenReturn(Optional.of(customer));
+        var proof=mock(MockMydataService.VerifiedSync.class);
+        when(mydata.requireVerifiedSync(1L)).thenReturn(proof);
+        var account=mock(BankAccount.class);
+        when(account.getUserId()).thenReturn(1L);
+        when(account.getInstitutionCode()).thenReturn("0010001");
+        when(account.getSourceAccountKey()).thenReturn("SG1-P01-B001");
+        when(bank.findAllOwnedByUserId(1L)).thenReturn(List.of(account));
+        var input=new com.won.payday.payday.dto.PayrollDtos.SettingsInput(
+                "SG1-P01-B001","SG1-P01-B001","다른 회사",10,true,PayrollCalendar.RULE);
+        var rejected=assertThrows(com.won.payday.global.exception.BusinessException.class,()->service.save(1L,input));
+        assertEquals(com.won.payday.global.exception.ErrorCode.INVALID_INPUT,rejected.getErrorCode());
+        verifyNoInteractions(settings,mutation);
+    }
 }
