@@ -182,8 +182,8 @@ final class PatternClassifier {
     private static Set<LocalDate> loanWindow(LocalDate due) {
         Set<LocalDate> window = new HashSet<>();
         window.add(due);
-        PayrollCalendar.adjacentBusinessDay(due, -1).ifPresent(window::add);
-        PayrollCalendar.adjacentBusinessDay(due, 1).ifPresent(window::add);
+        BusinessDays.adjacentBusinessDay(due, -1).ifPresent(window::add);
+        BusinessDays.adjacentBusinessDay(due, 1).ifPresent(window::add);
         return window;
     }
 
@@ -249,8 +249,8 @@ final class PatternClassifier {
         for (var month : List.of(YearMonth.from(date), YearMonth.from(date).minusMonths(1))) {
             LocalDate nominal = month.atDay(Math.min(day, month.lengthOfMonth()));
             if (date.equals(nominal)) return true;
-            if (!PayrollCalendar.isBusinessDay(nominal)
-                    && PayrollCalendar.adjacentBusinessDay(nominal, 1).filter(date::equals).isPresent()) return true;
+            if (!BusinessDays.isBusinessDay(nominal)
+                    && BusinessDays.adjacentBusinessDay(nominal, 1).filter(date::equals).isPresent()) return true;
         }
         return false;
     }

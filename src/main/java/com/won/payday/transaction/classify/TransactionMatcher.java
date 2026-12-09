@@ -1,7 +1,6 @@
 package com.won.payday.transaction.classify;
 
 import com.won.payday.global.domain.FinanceEnums.*;
-import com.won.payday.payday.service.PayrollCalendar;
 import com.won.payday.transaction.classify.ClassifyInput.*;
 import java.time.LocalDate;
 import java.util.*;
@@ -154,7 +153,7 @@ public final class TransactionMatcher {
     /** 납기일 당일 또는 앞뒤 영업일 1일. 검증 달력 밖이면 당일만 인정한다. */
     private static boolean nearDueDate(LocalDate due, LocalDate day) {
         if (day.equals(due)) return true;
-        return PayrollCalendar.adjacentBusinessDay(due, -1).filter(day::equals).isPresent()
-                || PayrollCalendar.adjacentBusinessDay(due, 1).filter(day::equals).isPresent();
+        return BusinessDays.adjacentBusinessDay(due, -1).filter(day::equals).isPresent()
+                || BusinessDays.adjacentBusinessDay(due, 1).filter(day::equals).isPresent();
     }
 }

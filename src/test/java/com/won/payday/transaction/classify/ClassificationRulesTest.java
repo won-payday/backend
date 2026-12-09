@@ -263,8 +263,8 @@ class ClassificationRulesTest {
     @DisplayName("말일 급여의 과거 31일 회차도 급여일 31로만 설명되면 함께 월급 후보다")
     void monthEndPaydayWithOlderThirtyFirstIsSalary() {
         // 7/31(금)·8/31(월)은 영업일이고 급여일 31만 그날을 예정한다(급여일 30은 7/30, 8/28)
-        assertThat(PayrollCalendar.isBusinessDay(LocalDate.of(2026, 7, 31))).isTrue();
-        assertThat(PayrollCalendar.isBusinessDay(LocalDate.of(2026, 8, 31))).isTrue();
+        assertThat(BusinessDays.isBusinessDay(LocalDate.of(2026, 7, 31))).isTrue();
+        assertThat(BusinessDays.isBusinessDay(LocalDate.of(2026, 8, 31))).isTrue();
         assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 7), 31)).contains(LocalDate.of(2026, 7, 31));
         assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 8), 31)).contains(LocalDate.of(2026, 8, 31));
         assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 7), 30)).contains(LocalDate.of(2026, 7, 30));
