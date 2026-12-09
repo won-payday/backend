@@ -92,3 +92,11 @@
 ## 12/09 배포 전 STU 예약 범위 충돌 확인
 
 #210은 학생 기능 OFF에서도 기존 일반 STU 예약 ID의 분석 접근 판정에 영향을 줄 수 있다. develop 머지/자동 배포 전에 승인된 읽기 전용 환경 점검으로 기존 STU 계정 및 모의 원천/일반·학생 구분을 팀과 확인하고 충돌 해소 결정을 남긴다. 미확인 시 배포 보류. 실제 운영 DB 조회·수정·계정 삭제는 이 PR에서 수행하지 않는다. 분류 장애 시 유료 모델 fail closed는 유지하고 장애 복구·재시도 및 예산 장부 영향은 별도 검토한다.
+
+## 12/10 공통 QR 심사위원 입금 전 가입 후보 (#205/#208)
+
+- 운영자 승인 후 P01/P02 각각의 검토 catalog를 Git classpath `src/main/resources/mock/signup/judge-precredit/`에 `P01.json`, `P02.json`, `manifest.json`으로 등록한다. manifest는 format=1, date(YYYY-MM-DD), approved=true, sha256(P01/P02 정확한 소문자 SHA-256)을 가진다. 승인 자료 등록 자체가 별도 배포 승인 및 행사 접근·정원·비용 승인을 대체하지 않는다. 검토용 catalog의 approved=false는 그대로 유지한다.
+- 기존 승인된 날짜별 원천으로 `node scripts/prepare_demo_precredit_catalog.mjs 2026-12-10 NEW_P01_DIR --student-p01` 및 `node scripts/prepare_demo_precredit_catalog.mjs 2026-12-10 NEW_P02_DIR`를 실행하고 독립 금융 회귀·해시 및 팀 승인 확인 후 `node scripts/stage_judge_precredit_release.mjs 2026-12-10 NEW_P01_DIR NEW_P02_DIR APPROVED_P01_SHA256 APPROVED_P02_SHA256`을 별도 작업 브랜치에서 실행한다. 자동 승인 금지. 두 자료와 manifest를 동일 리뷰 PR에서 확인한다.
+- 승인 pack이 없으면 기존 공통 QR 표준 랜덤 가입은 유지하고 지급 승인은 부여하지 않는다. manifest가 존재하지만 미승인/손상/날짜 불일치 또는 행사 시작/종료가 유한하지 않으면 신규 QR 가입 503, 다른 자료로 우회하지 않는다. 복구 가능한 기존 계정은 데이터 변경 없이 복구한다. 등록 후 기존 이미지 빌드·배포로 양 WAS 동일 자료 사용, 별도 파일 마운트/신규 환경변수 없음. 행사 종료 후 승인 pack을 제거하는 후속 릴리스 필요.
+- 실제 신규 QR 가입은 승인된 두 시나리오를 DB 직렬화 잠금 안에서 행사 가입 건수에 따라 P01→P02 순환 배정한다. 네 명 신규 가입 기준 2명씩, 한 시나리오 고정 아님. 12/10 P03~P05 입금 전 독립 자료는 아직 없으므로 임의 수치나 무검산 배정 금지. 네 가지 서로 다른 입금 전 시나리오는 후속 독립 자료 승인 작업이다. 기존 일반 랜덤 가입 및 학생 P01 고정 분석은 변경하지 않는다.
+- 실제 가입 직후 급여통장/잔액/이전 급여 세 건/BANK-004/입금 전 최초 설정을 기존 verifySource로 재검증하며 불일치 시 전체 가입 롤백. 학생과 심사위원 각각 고유 소유 원천, 기존 고객 보존. CI에서 기존 학생/P02 검토 자료를 동일 로더로 검증하고 실제 공통 QR 4명/복구/5번째 차단 및 관리자 지급·재시도 검증을 수행한다. PRD 승인 파일 및 실제 실행은 아직 별도.

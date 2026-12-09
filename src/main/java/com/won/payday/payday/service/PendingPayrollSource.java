@@ -83,6 +83,11 @@ public class PendingPayrollSource {
         if(owner<=0||loginId==null)throw new BusinessException(ErrorCode.INVALID_INPUT);
         if(loginId.matches("STU[A-Z0-9]{1,7}"))return studentDeposits.stream()
                 .filter(p->p.date().equals(date)).map(p->namespace(p,owner)).toList();
+        // 공통 QR은 승인된 P01/P02 자료만 사용하며 실제 배정과 소유권은 관리자/가입 서비스가 대조한다.
+        if(loginId.matches("J9[A-F0-9]{8}"))return java.util.stream.Stream.concat(
+                studentDeposits.stream().filter(p->p.date().equals(date)),
+                deposits.stream().filter(p->p.date().equals(date)&&p.persona().equals("P02")&&p.defaultForDate()))
+                .map(p->namespace(p,owner)).toList();
         if(!loginId.matches("D194[A-Z0-9]{5}[1-6]"))return forDay(date);
         return forDay(date).stream().filter(p->p.persona().equals("P02")&&p.defaultForDate())
                 .map(p->namespace(p,owner)).toList();

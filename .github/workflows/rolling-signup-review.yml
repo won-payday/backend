@@ -302,6 +302,7 @@ jobs:
           for day in 2026-12-09 2026-12-10; do
             export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
             export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
+            export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
             ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
             python3 - <<'PY'
           import os
@@ -313,9 +314,10 @@ jobs:
           root = ET.parse(files[0]).getroot()
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
-          marker = 'STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=' + day
-          assert marker in (root.findtext('system-out') or '').splitlines(), day
-          print(marker)
+          for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date='):
+              marker = prefix + day
+              assert marker in (root.findtext('system-out') or '').splitlines(), day
+              print(marker)
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

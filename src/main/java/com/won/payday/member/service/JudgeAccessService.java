@@ -40,6 +40,7 @@ public class JudgeAccessService {
     private final JwtTokenService tokens;
     private final Clock clock;
     private final TransactionTemplate transaction;
+    private final JudgePreCreditCatalog preCredit=JudgePreCreditCatalog.load();
 
     public JudgeAccessService(Environment env, JdbcTemplate jdbc, SignupCatalog catalog,
             SignupProvisioner provisioner, SignupAdmission admission, PasswordVerifier passwords,
@@ -101,6 +102,14 @@ public class JudgeAccessService {
         } catch(BusinessException unavailable) {
             return null;
         }
+    }
+
+    // CI는 실제 생성한 격리 검토 자료를 동일한 로더로 검증한다.
+    JudgePreCreditCatalog payrollCatalog() { return preCredit; }
+
+    /** 조회/지급은 기존 행사 승인과 정확한 당일 자료가 함께 있는 경우만 가능하다. */
+    public List<String> approvedPayrollPersonas(java.time.LocalDate date) {
+        return adminWindow()==null?List.of():payrollCatalog().personas(date);
     }
 
     public void requireOrigin(List<String> origins) {
@@ -171,11 +180,23 @@ public class JudgeAccessService {
                         """, Long.class, java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
                         java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC));
                 if (count == null || count >= c.limit()) throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
-                var selection = catalog.requireSelection(provisioner.databaseNow());
+                var now=provisioner.databaseNow();
+                var pack=payrollCatalog();
+                SignupCatalog.Selection selection;
+                String persona;
+                if(pack.configured()) {
+                    if(adminWindow()==null)throw unavailable();
+                    catalog.requirePrepared();
+                    var choice=pack.choose(now,count);
+                    selection=choice.selection();persona=choice.persona();
+                } else {
+                    selection=catalog.requireSelection(now);
+                    persona=SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));
+                }
                 String hash = passwords.encodeForSignup(access.password());
                 String name = String.format(java.util.Locale.ROOT, "심사위원%02d", count + 1);
                 var created = provisioner.createSelected(new SignupInput(access.loginId(), access.password(), name),
-                        hash, selection, SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size())), catalog.maxAccounts());
+                        hash, selection, persona, catalog.maxAccounts());
                 if (!clock.instant().isBefore(access.expires())) throw unavailable();
                 return new Account(created.owner(), created.name(), hash);
             });

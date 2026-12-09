@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** CI 격리 DB 학생 가입 및 기존 관리자 지급 HTTP 실제 경로. */
 @SpringBootTest(properties={
         "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
-        "app.signup.enabled=true","app.signup.student-enabled=true","app.signup.rolling-enabled=false",
+        "app.signup.enabled=true","app.signup.student-enabled=true","app.signup.rolling-enabled=true",
         "app.signup.student-origin=https://admin.example.invalid","app.signup.student-pre-credit-enabled=true",
         "app.signup.access-controls-approved=true","app.signup.max-accounts=200",
         "app.signup.max-attempts-per-minute=100","app.signup.max-in-flight=4",
@@ -77,10 +77,12 @@ class StudentPreCreditAdminPostgresTest {
     @Autowired WebApplicationContext context;
     @Autowired SignupProvisioner provisioner;
     @Autowired SignupCatalog catalog;
+    @MockitoSpyBean JudgeAccessService judges;
     @Autowired AuditingHandler auditing;
     @Autowired DateTimeProvider auditClock;
     @Autowired DemoReviewClock clock;
     private MockMvc mvc;
+    private final java.util.Set<String> judgeTokens=new java.util.HashSet<>();
 
     private static String random(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
 
@@ -103,6 +105,14 @@ class StudentPreCreditAdminPostgresTest {
         r.add("app.signup.student-pre-credit-file",()->file.toString());
         r.add("app.signup.student-pre-credit-digest",()->digest);
         r.add("app.signup.student-pre-credit-date",DAY::toString);
+        String event=UUID.randomUUID().toString(),key=random();
+        r.add("app.judge.enabled",()->true);
+        r.add("app.judge.access-controls-approved",()->true);
+        r.add("app.judge.event",()->event);r.add("app.judge.key",()->key);
+        r.add("app.judge.origin",()->ORIGIN);
+        r.add("app.judge.starts-at",()->SOURCE.minusMinutes(1).toInstant().toString());
+        r.add("app.judge.ends-at",()->SOURCE.plusHours(12).toInstant().toString());
+        r.add("app.judge.max-accounts",()->4);
     }
     @AfterEach void restore(){auditing.setDateTimeProvider(auditClock);}
 
@@ -117,7 +127,10 @@ class StudentPreCreditAdminPostgresTest {
     private String ref(long owner){return "SG"+owner+"-demo-payroll-P01-"+DAY;}
 
     private Map<?,?> request(MockHttpServletRequestBuilder b,String token,int expected,boolean admin)throws Exception{
-        b.header("Authorization","Bearer "+token);
+        if(judgeTokens.contains(token))
+            b.secure(true).cookie(new jakarta.servlet.http.Cookie("__Host-payday-session",token))
+                    .header("X-Payday-Browser","1").header("Sec-Fetch-Site","same-origin");
+        else b.header("Authorization","Bearer "+token);
         if(admin)b.secure(true).header("X-Payday-Admin","1").header("Sec-Fetch-Site","same-origin").header("Origin",ORIGIN);
         String raw=mvc.perform(b).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         var envelope=JSON.readValue(raw,Map.class);
@@ -134,7 +147,10 @@ class StudentPreCreditAdminPostgresTest {
     }
     private Map<?,?> read(String path,String token)throws Exception{return request(get("/api/v1"+path),token,200,false);}
     private String setup(long owner,boolean notify)throws Exception{
-        String token=loginToken(owner);
+        return setup(owner,notify,"P01",loginToken(owner));
+    }
+    private String setup(long owner,boolean notify,String persona,String token)throws Exception{
+        String account="SG"+owner+"-"+persona+"-B001";
         var ids=new ArrayList<String>();
         var scopes=Map.of("BANK",List.of("ACCOUNT","TRANSACTION","LOAN"),"CARD",List.of("ACCOUNT","BILL","TRANSACTION"),
                 "SECURITIES",List.of("ACCOUNT","TRANSACTION","HOLDING"));
@@ -146,10 +162,10 @@ class StudentPreCreditAdminPostgresTest {
         String sync=(String)postData("/syncs","pc-sync",Map.of("consentIds",ids),token,202,false).get("syncId");
         assertEquals("COMPLETED",read("/syncs/"+sync,token).get("state"));
         var recommend=(Map<?,?>)read("/assets",token).get("payrollRecommendation");
-        assertNotNull(recommend);assertEquals(account(owner),recommend.get("salaryAccountRef"));
+        assertNotNull(recommend);assertEquals(account,recommend.get("salaryAccountRef"));
         assertEquals(3,((Number)recommend.get("sampleCount")).intValue());
         request(put("/api/v1/settings/payroll").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(
-                Map.of("salaryAccountRef",account(owner),"livingAccountRef",account(owner),"employer","모의회사 P01",
+                Map.of("salaryAccountRef",account,"livingAccountRef",account,"employer","모의회사 "+persona,
                         "payday",DAY.getDayOfMonth(),"notifications",notify,"paydayShiftRule","PREVIOUS_BUSINESS_DAY"))),token,200,false);
         postData("/onboarding/complete","pc-complete",Map.of(),token,200,false);
         assertNull(read("/dashboard",token).get("currentSalaryId"));
@@ -294,6 +310,71 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals("PAID",((Map<?,?>)((List<?>)singlePaid.get("results")).getFirst()).get("state"));
         assertEquals(3_450_000L,balance(extra));
         assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
+        // 같은 격리 자료로 실제 공통 QR prepare/enter와 자동 지급 승인까지 연결한다.
+        Path p01=Path.of(System.getenv("PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR"));
+        Path p02=Path.of(System.getenv("PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR"));
+        String d01=Files.readString(p01.resolve("catalog.sha256")).strip();
+        String d02=Files.readString(p02.resolve("catalog.sha256")).strip();
+        var manifest=new org.springframework.core.io.ByteArrayResource(JSON.writeValueAsBytes(
+                Map.of("format",1,"date",DAY.toString(),"approved",true,"sha256",Map.of("P01",d01,"P02",d02))));
+        java.util.function.Function<String,org.springframework.core.io.Resource> resource=persona->
+                new org.springframework.core.io.FileSystemResource((persona.equals("P01")?p01:p02).resolve("catalog.json"));
+        var pack=JudgePreCreditCatalog.read(manifest,resource);
+        assertThrows(BusinessException.class,()->pack.choose(SOURCE.minusSeconds(1),0));
+        assertTrue(pack.personas(DAY.plusDays(1)).isEmpty());
+        assertThrows(BusinessException.class,()->JudgePreCreditCatalog.read(manifest,
+                persona->new org.springframework.core.io.FileSystemResource(p01.resolve("catalog.json"))));
+        doReturn(pack).when(judges).payrollCatalog();
+
+        time(SOURCE.plusHours(1).plusMinutes(3));
+        var owners=new ArrayList<Long>();
+        var cases=new ArrayList<String>();
+        for(int i=0;i<4;i++){
+            String persona=i%2==0?"P01":"P02";
+            var credential=judges.prepare(null);
+            var login=judges.enter(credential.cookie());
+            long owner=Long.parseLong(login.user().id().substring(5));
+            assertFalse(owners.contains(owner));
+            owners.add(owner);cases.add(persona);
+            // DB INSERT 시각만 격리 시계에 맞춘다. 금융 원천은 건드리지 않는다.
+            assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1).plusMinutes(3),owner));
+            assertEquals(login.user().id(),judges.enter(credential.cookie()).user().id());
+            assertEquals(persona.equals("P01")?250_000L:4_700_000L,scalar(
+                    "SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-"+persona+"-B001"));
+            // 행사 토큰은 Bearer 전송이 금지되며 실제 브라우저 Cookie 계약을 사용한다.
+            judgeTokens.add(login.accessToken());
+            setup(owner,i!=3,persona,login.accessToken());
+        }
+        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
+                ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
+        time(SOURCE.plusHours(1).plusMinutes(4));
+        var ids=owners.stream().map(owner->"user_"+owner).toList();
+        var judgesPreview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",ids),ADMIN,200,true);
+        assertEquals(4,((Number)judgesPreview.get("eligibleCount")).intValue(),()->String.valueOf(judgesPreview.get("candidates")));
+        var judgeCandidates=(List<?>)judgesPreview.get("candidates");
+        for(int i=0;i<4;i++){
+            var candidate=(Map<?,?>)judgeCandidates.get(i);
+            assertEquals("JUDGE",candidate.get("role"));
+            assertEquals(cases.get(i),candidate.get("persona"));
+            assertEquals("READY",candidate.get("status"));
+        }
+        String judgeTicket=(String)judgesPreview.get("ticket");assertNotNull(judgeTicket);
+        for(String expected:List.of("PAID","ALREADY_PAID")){
+            var batch=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",judgeTicket),ADMIN,200,true);
+            var payments=(List<?>)batch.get("results");
+            assertEquals(4,payments.size());
+            for(var payment:payments)assertEquals(expected,((Map<?,?>)payment).get("state"));
+        }
+        for(int i=0;i<4;i++){
+            long owner=owners.get(i);String persona=cases.get(i);
+            assertEquals(persona.equals("P01")?3_450_000L:7_500_000L,scalar(
+                    "SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-"+persona+"-B001"));
+            assertEquals(1L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.source_row_key=?",
+                    owner,"SG"+owner+"-demo-payroll-"+persona+"-"+DAY));
+            assertEquals(i==3?0L:1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",owner));
+        }
+        assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
+        System.out.println("JUDGE_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
         System.out.println("STUDENT_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
     }
 }
