@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "deposits": [
+    {
+      "depositRef": "demo-payroll-P03-2026-12-09",
+      "date": "2026-12-09",
+      "defaultForDate": false,
+      "persona": "P03",
+      "accountRef": "P03-B001",
+      "company": "모의회사 P03",
+      "companyToken": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606",
+      "withheldRef": "P03-SAL-20261125",
+      "sourceScope": "P03:MOCK_AGGREGATED",
+      "sourceAsOf": "2026-12-09T06:00:00+09:00",
+      "amountKrw": 2600000,
+      "beforeBalanceKrw": 300000,
+      "beforeWithdrawableKrw": 300000,
+      "beforeSourceCount": 18,
+      "priorSalaryRefs": [
+        "P03-SAL-20260825",
+        "P03-SAL-20260923",
+        "P03-SAL-20261023"
+      ]
+    },
+    {
+      "depositRef": "demo-payroll-P04-2026-12-09",
+      "date": "2026-12-09",
+      "defaultForDate": false,
+      "persona": "P04",
+      "accountRef": "P04-B001",
+      "company": "모의회사 P04",
+      "companyToken": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3",
+      "withheldRef": "P04-SAL-20261125",
+      "sourceScope": "P04:MOCK_AGGREGATED",
+      "sourceAsOf": "2026-12-09T06:00:00+09:00",
+      "amountKrw": 2600000,
+      "beforeBalanceKrw": 3700000,
+      "beforeWithdrawableKrw": 3700000,
+      "beforeSourceCount": 21,
+      "priorSalaryRefs": [
+        "P04-SAL-20260825",
+        "P04-SAL-20260923",
+        "P04-SAL-20261023"
+      ]
+    },
+    {
+      "depositRef": "demo-payroll-P03-2026-12-10",
+      "date": "2026-12-10",
+      "defaultForDate": false,
+      "persona": "P03",
+      "accountRef": "P03-B001",
+      "company": "모의회사 P03",
+      "companyToken": "company_v1_f05f0e0190e3da08652fbd8625fe269c0df64f7639ef9ffb7d03011a3579f606",
+      "withheldRef": "P03-SAL-20261125",
+      "sourceScope": "P03:MOCK_AGGREGATED",
+      "sourceAsOf": "2026-12-10T06:00:00+09:00",
+      "amountKrw": 2600000,
+      "beforeBalanceKrw": 300000,
+      "beforeWithdrawableKrw": 300000,
+      "beforeSourceCount": 18,
+      "priorSalaryRefs": [
+        "P03-SAL-20260825",
+        "P03-SAL-20260923",
+        "P03-SAL-20261023"
+      ]
+    },
+    {
+      "depositRef": "demo-payroll-P04-2026-12-10",
+      "date": "2026-12-10",
+      "defaultForDate": false,
+      "persona": "P04",
+      "accountRef": "P04-B001",
+      "company": "모의회사 P04",
+      "companyToken": "company_v1_dbeb461faf107c72b5816fc787f02fa5f9ff784c951c8648e6b3b23ebc0c42a3",
+      "withheldRef": "P04-SAL-20261125",
+      "sourceScope": "P04:MOCK_AGGREGATED",
+      "sourceAsOf": "2026-12-10T06:00:00+09:00",
+      "amountKrw": 2600000,
+      "beforeBalanceKrw": 3700000,
+      "beforeWithdrawableKrw": 3700000,
+      "beforeSourceCount": 21,
+      "priorSalaryRefs": [
+        "P04-SAL-20260825",
+        "P04-SAL-20260923",
+        "P04-SAL-20261023"
+      ]
+    }
+  ]
+}

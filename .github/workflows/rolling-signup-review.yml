@@ -269,6 +269,39 @@ jobs:
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/precredit-$day"
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01
           done
+          for day in 2026-12-09 2026-12-10; do
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p03-precredit-$day" --judge-p03
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/judge-p04-precredit-$day" --judge-p04
+          done
+      - name: Verify packaged judge release matches regenerated review bytes (when registered)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+          root = Path("src/main/resources/mock/signup/judge-precredit")
+          if not root.exists():
+              print("JUDGE_RELEASE_NOT_REGISTERED: review-only; do not deploy for payroll demonstration")
+              raise SystemExit(0)
+          assert root.is_dir() and not root.is_symlink()
+          assert {p.name for p in root.iterdir()} == {"manifest.json", "P01.json", "P02.json", "P03.json", "P04.json"}
+          assert all(p.is_file() and not p.is_symlink() for p in root.iterdir())
+          manifest = json.loads((root / "manifest.json").read_bytes())
+          assert set(manifest) == {"format", "date", "approved", "sha256"}
+          assert manifest["format"] == 1 and manifest["approved"] is True
+          date = manifest["date"]
+          assert date in ("2026-12-09", "2026-12-10")
+          cases = {"P01": "student-precredit-", "P02": "precredit-", "P03": "judge-p03-precredit-", "P04": "judge-p04-precredit-"}
+          assert set(manifest["sha256"]) == set(cases)
+          for persona, prefix in cases.items():
+              raw = (root / (persona + ".json")).read_bytes()
+              ref = Path(os.environ["RUNNER_TEMP"]) / (prefix + date)
+              assert raw == (ref / "catalog.json").read_bytes()
+              digest = hashlib.sha256(raw).hexdigest()
+              assert re.fullmatch(r"[a-f0-9]{64}", manifest["sha256"][persona])
+              assert manifest["sha256"][persona] == digest == (ref / "catalog.sha256").read_text().strip()
+          print("JUDGE_RELEASE_BYTES_VERIFIED date=" + date)
+          PY
       - name: Verify six pre-credit accounts and four independent administrator deposits
         env:
           PAYDAY_DEMO_PRE_CREDIT_TEST: 'true'
@@ -302,6 +335,9 @@ jobs:
           for day in 2026-12-09 2026-12-10; do
             export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
             export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
+            export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
+            export PAYDAY_JUDGE_P03_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p03-precredit-$day"
+            export PAYDAY_JUDGE_P04_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p04-precredit-$day"
             set +e
             ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
             result=$?
@@ -322,12 +358,14 @@ jobs:
           assert int(sys.argv[1]) == 0, 'student capacity/financial regression failed'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
-          marker = 'STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=' + day
-          assert marker in (root.findtext('system-out') or '').splitlines(), day
-          print(marker)
+          for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date='):
+              marker = prefix + day
+              assert marker in (root.findtext('system-out') or '').splitlines(), day
+              print(marker)
           assert len(burst) == 1, day
           expected = 80 if day == '2026-12-10' else 30
           assert f'clients={expected} ' in burst[0] and f'http200={expected} ' in burst[0], day
+          assert 'maxInFlight=4 ' in burst[0] and 'perMinute=240 ' in burst[0], day
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)
@@ -337,6 +375,8 @@ jobs:
           path: |
             ${{ runner.temp }}/precredit-2026-12-*/
             ${{ runner.temp }}/student-precredit-2026-12-*/
+            ${{ runner.temp }}/judge-p03-precredit-2026-12-*/
+            ${{ runner.temp }}/judge-p04-precredit-2026-12-*/
           if-no-files-found: error
           retention-days: 14
       - name: Upload verified synthetic review pack (not an approval)
