@@ -57,14 +57,12 @@ class StudentBundledPreCreditCatalogTest {
         assertEquals(DAY.toString(),configured.date());
         assertEquals(EXPECTED,configured.sha256());
         assertNull(SignupCatalog.loadStudent(false,"","",""));
-        if(configured.approved()){
-            var loaded=SignupCatalog.loadStudent(true,"","","");
-            assertNotNull(loaded);
-            assertEquals("2026-12-demo-date-2026-12-10-pre-credit-p01",loaded.require(SOURCE).catalog().version());
-        }else{
-            rejected(StudentPreCreditCatalog::readBundled);
-            assertNull(SignupCatalog.loadStudent(true,"","",""));
-        }
+        assertTrue(configured.approved(),"12/10 학생 릴리스는 명시 승인된 manifest가 필요하다");
+        var loaded=SignupCatalog.loadStudent(true,"","","");
+        assertNotNull(loaded);
+        assertEquals("2026-12-demo-date-2026-12-10-pre-credit-p01",loaded.require(SOURCE).catalog().version());
+        rejected(()->loaded.require(SOURCE.minusNanos(1)));
+        rejected(()->loaded.require(SOURCE.plusDays(1)));
         // 격리 테스트에서만 승인 fixture를 만들며 실제 등록 manifest를 변경하지 않는다.
         var catalog=StudentPreCreditCatalog.readPackaged(manifest(true,"P01",DAY,EXPECTED),new ByteArrayResource(bytes));
         var selection=catalog.require(SOURCE);
