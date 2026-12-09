@@ -10,14 +10,14 @@ DO $guard$
 BEGIN
   IF current_database() NOT IN ('payday_seed_review', 'payday_seed_recovery_review')
      OR current_setting('server_version_num')::integer NOT BETWEEN 170000 AND 179999
-     OR (SELECT count(*) FROM pg_tables WHERE schemaname='public') <> 42
+     OR (SELECT count(*) FROM pg_tables WHERE schemaname='public') <> 43
      OR (SELECT count(*) FROM public.users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!') <> 5 THEN
     RAISE EXCEPTION '격리 합성 백업 검증 DB만 허용';
   END IF;
 END $guard$;
 
 -- 고객 행 자체는 출력하지 않고 PK 순서의 전체 행 비교용 해시만 반환한다.
-SELECT format('SELECT %L, count(*), md5(COALESCE(string_agg(to_jsonb(t)::text, ''|'' ORDER BY t.id), '''')) FROM public.%I t;',
+SELECT format('SELECT %L, count(*), md5(COALESCE(string_agg(to_jsonb(t)::text, ''|'' ORDER BY to_jsonb(t)::text COLLATE "C"), '''')) FROM public.%I t;',
               'DATA:' || tablename, tablename)
 FROM pg_tables WHERE schemaname='public' ORDER BY tablename COLLATE "C"
 \gexec

@@ -80,6 +80,7 @@ app:
       mode: ${AI_ACCESS_MODE:off}
       directory: ${AI_PRESENTATION_BUDGET_DIR:}
       output-tokens: ${AI_PRESENTATION_OUTPUT_TOKENS:0}
+      shared-ledger: ${AI_PRESENTATION_SHARED_LEDGER:false}
     openai:
       model: ${OPENAI_MODEL:gpt-5-mini}
       api-key: ${OPENAI_API_KEY:}
