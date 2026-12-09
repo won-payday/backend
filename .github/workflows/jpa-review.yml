@@ -152,11 +152,11 @@ jobs:
           set -euo pipefail
           test "$PGHOST" = 127.0.0.1
           test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
-          test "$(psql -X -w -Atc 'SELECT (SELECT count(*) FROM push_device)+(SELECT count(*) FROM push_client)+(SELECT count(*) FROM push_delivery)+(SELECT count(*) FROM allocation_plan)')" = 0
+          test "$(psql -X -w -Atc 'SELECT (SELECT count(*) FROM push_device)+(SELECT count(*) FROM push_client)+(SELECT count(*) FROM push_delivery)+ (SELECT count(*) FROM presentation_ai_ledger)+(SELECT count(*) FROM allocation_plan)')" = 0
           # CI에서만 #155의 신규 컬럼을 제거하여 과거 #153 스키마를 정확히 재현한다.
           psql -X -w -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.payday_setting DROP COLUMN company_display_name'
           # CI에서만 새 알림 테이블을 제거하여 #153 직후 39/642 스키마를 재현한다. CASCADE 금지.
-          psql -X -w -v ON_ERROR_STOP=1 -c 'DROP TABLE public.push_delivery, public.push_client, public.push_device'
+          psql -X -w -v ON_ERROR_STOP=1 -c 'DROP TABLE public.push_delivery, public.push_client, public.push_device, public.presentation_ai_ledger'
           test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public'")" = 642
           db_oid="$(psql -X -w -Atc 'SELECT oid::text FROM pg_database WHERE datname=current_database()')"
           sys_id="$(psql -X -w -Atc 'SELECT system_identifier::text FROM pg_control_system()')"
@@ -195,6 +195,14 @@ jobs:
           test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payday_setting' AND column_name='company_display_name'")" = 0
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
+          ledger_ddl=docs/erd/changes/20261209_presentation_ai_ledger.sql
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=wrong_db -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ledger_ddl"; then
+            echo 'Wrong ledger target unexpectedly accepted'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT to_regclass('public.presentation_ai_ledger') IS NULL")" = t
+          psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ledger_ddl"
+          psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ledger_ddl"
+          test "$(psql -X -w -Atc 'SELECT count(*) FROM public.presentation_ai_ledger')" = 0
           python3 scripts/dev_seed_v21.py --mode review --action inspect
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
@@ -495,7 +503,7 @@ jobs:
             echo '백업 복원 후 원본과 복원본의 데이터 또는 카탈로그가 일치하지 않습니다.'
             exit 1
           fi
-          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 42
+          test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'" -d payday_seed_recovery_review)" = 43
           echo '격리 DB 백업/복구의 전체 행, 컬럼, 제약, 인덱스 및 시퀀스 대조 완료'
       - name: 신규 적재 경로의 시연 계정 활성화 확인
         run: |

@@ -19,4 +19,4 @@ app.ai.presentation.shared-ledger=true 및 기존 presentation 모드와 승인 
 행사 도중 금융 DB 복원, 장부 삭제/초기화 금지. 장부 독립 백업 및 정책 파일 변경 통제가 필요하다.
 DB 연결은 동일 primary를 사용해야 하며 비동기 복제본 승격 시 예약 기록 유실 여부를 확인하기 전 호출을 중단한다.
 
-미완료: 정식 ERD/데이터 사전/schema_model 및 고정 스키마 검증기 반영, 동시성 통합 테스트, 운영 설정 대조.
+ERD·데이터 사전·schema_model·참고 DDL 반영. 미완료: 고정 스키마 검증기 반영, 동시성 통합 테스트, 운영 설정 대조.
