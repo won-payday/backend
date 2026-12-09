@@ -70,8 +70,8 @@ public class JudgeAccessService {
             if (!env.getProperty("app.judge.enabled", Boolean.class, false)
                     || !env.getProperty("app.judge.access-controls-approved", Boolean.class, false)) throw unavailable();
             UUID event = UUID.fromString(env.getRequiredProperty("app.judge.event"));
-            Instant start = Instant.parse(env.getRequiredProperty("app.judge.starts-at"));
-            Instant end = Instant.parse(env.getRequiredProperty("app.judge.ends-at"));
+            Instant start = Instant.parse(env.getProperty("app.judge.starts-at", "1970-01-01T00:00:00Z"));
+            Instant end = Instant.parse(env.getProperty("app.judge.ends-at", "9999-12-31T23:59:59Z"));
             String origin = env.getRequiredProperty("app.judge.origin");
             byte[] key = Base64.getUrlDecoder().decode(env.getRequiredProperty("app.judge.key"));
             int limit = env.getRequiredProperty("app.judge.max-accounts", Integer.class);
@@ -79,7 +79,7 @@ public class JudgeAccessService {
             if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
                     || uri.getQuery() != null || uri.getFragment() != null || !uri.getPath().isEmpty()
                     || key.length != 32 || limit < 1 || limit > 50
-                    || !end.isAfter(start) || end.isAfter(start.plusSeconds(TTL))
+                    || !end.isAfter(start)
                     || clock.instant().isBefore(start) || !clock.instant().isBefore(end)) throw unavailable();
             return new Config(event, start, end, origin, key, limit);
         } catch (RuntimeException invalid) { throw unavailable(); }
@@ -104,7 +104,7 @@ public class JudgeAccessService {
         if (!MessageDigest.isEqual(hmac(c, "cookie:" + signed).getBytes(StandardCharsets.US_ASCII),
                 p[2].getBytes(StandardCharsets.US_ASCII))) return null;
         Instant exp = Instant.ofEpochSecond(Long.parseLong(p[1]));
-        if (!clock.instant().isBefore(exp) || exp.isAfter(c.end()) || exp.isAfter(clock.instant().plusSeconds(TTL))) return null;
+        if (!clock.instant().isBefore(exp) || exp.isAfter(clock.instant().plusSeconds(TTL))) return null;
         String loginId = "J9" + HexFormat.of().withUpperCase().formatHex(
                 Base64.getUrlDecoder().decode(hmac(c, "id:" + signed)), 0, 4);
         return new Credential(raw, loginId, hmac(c, "password:" + signed), exp);
@@ -118,7 +118,7 @@ public class JudgeAccessService {
             byte[] bytes = new byte[32];
             RANDOM.nextBytes(bytes);
             String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-            long exp = Math.min(c.end().getEpochSecond(), clock.instant().getEpochSecond() + TTL);
+            long exp = clock.instant().getEpochSecond() + TTL;
             String raw = nonce + "." + exp + "." + hmac(c, "cookie:" + c.event() + ":" + nonce + ":" + exp);
             current = credential(c, raw);
         }
@@ -164,7 +164,7 @@ public class JudgeAccessService {
             if (account == null) throw unavailable();
             long remaining = Math.min(JwtTokenService.EXPIRES_IN_SECONDS, access.expires().getEpochSecond()-clock.instant().getEpochSecond());
             if (remaining < 1) throw unavailable();
-            return new LoginData(tokens.issueDemo(account.id(), account.hash(), c.event()), "Bearer", remaining,
+            return new LoginData(tokens.issueDemo(account.id(), account.hash(), c.event(), access.expires()), "Bearer", remaining,
                     new LoginData.User("user_" + account.id(), account.name()));
         } catch (org.springframework.dao.DataAccessException unavailable) { throw unavailable(); }
     }
@@ -186,9 +186,10 @@ public class JudgeAccessService {
     private boolean ownerActive(Config c, long owner) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM public.users WHERE id=? AND login_id ~ '^J9[A-F0-9]{8}$'
-                  AND created_at>=? AND created_at<?)
+                  AND created_at>=? AND created_at<? AND created_at>?)
                 """, Boolean.class, owner, java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
-                java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC)));
+                java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC),
+                java.time.OffsetDateTime.ofInstant(clock.instant().minusSeconds(TTL),java.time.ZoneOffset.UTC)));
     }
 
     private static BusinessException unavailable() { return new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE); }
