@@ -253,7 +253,7 @@ class AnalysisRunServiceTest {
             guard.run();
             return result;
         });
-        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).start(1,id,"key",input);
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,mock(StudentAnalysisAccess.class)).start(1,id,"key",input);
         verify(store).publish(third,"sync",null,result);
         verify(store,never()).publish(eq(initial),any(),any(),any());
     }
@@ -319,7 +319,7 @@ class AnalysisRunServiceTest {
         when(prompts.activationAllowed()).thenReturn(true);
         when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any()))
                 .thenThrow(new com.won.payday.ai.client.LlmProviderException(503,false));
-        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,mock(V5ModelGateway.class))
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,mock(V5ModelGateway.class),mock(StudentAnalysisAccess.class))
                 .start(1,id,"key",input);
         var issue=ArgumentCaptor.forClass(Issue.class);
         verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
