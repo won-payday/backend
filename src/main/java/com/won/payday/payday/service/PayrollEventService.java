@@ -6,9 +6,7 @@ import static com.won.payday.payday.service.SalaryPrincipalService.WOORI_BANK;
 import com.won.payday.account.repository.BankAccountRepository;
 import com.won.payday.global.domain.FinanceEnums.ClassificationSource;
 import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
-import com.won.payday.global.domain.FinanceEnums.DedupStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
-import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.member.service.SetupMutationService;
@@ -50,9 +48,14 @@ public class PayrollEventService implements PayrollEvents {
     private final SetupReceipts setupReceipts;
     private final SetupMutationService mutation;
 
-    private record Assessment(Match match, String salaryId, Long owner, Long transactionId, boolean notifyAllowed) {
+    /** 직전 확정 월급 기준선을 찾으려 훑는 최근 월급 수(규칙 승격분을 건너뛰기 위한 여유). */
+    private static final int BASELINE_SCAN = 36;
+
+    /** promote: 접수 성공 후 급여로 저장할 거래. 이미 급여로 확정됐거나 판정 실패면 null. */
+    private record Assessment(Match match, String salaryId, Long owner, Long transactionId, boolean notifyAllowed,
+                              BankTransaction promote) {
         static Assessment withoutMatch(Match match) {
-            return new Assessment(match, null, null, null, false);
+            return new Assessment(match, null, null, null, false, null);
         }
     }
 
@@ -69,6 +72,7 @@ public class PayrollEventService implements PayrollEvents {
         var now = OffsetDateTime.now(clock);
         if (receipts.insertIfAbsent(key, fingerprint, result.match().name(), result.salaryId(), now) == 0)
             return replay(event, fingerprint, receipts.findByEventKeyHash(key).orElseThrow());
+        if (result.promote() != null && result.match() == Match.MATCHED) promote(result.owner(), result.promote());
         if (result.notifyAllowed()) notifications.insertPendingIfAbsent(result.owner(), result.transactionId(), now);
         // PENDING은 후보 등록이다. 발송 서비스의 성공으로 표시하지 않는다.
         return new Matched(event.eventId(), result.match(), result.salaryId(), false);
@@ -102,40 +106,57 @@ public class PayrollEventService implements PayrollEvents {
                 || !matchesPayday(txn.getTransDate(), setting)
                 || transactions.hasRelatedReversal(owner, txn.getId()))
             return Assessment.withoutMatch(Match.UNCONFIRMED);
-        // 종류 미확인 입금은 설정과 직전 월급 기준이 맞을 때만 급여 확정으로 올린 뒤 같은 경로로 판정한다.
-        if (event.kind() == Kind.UNKNOWN && !promoteUnknownToSalary(owner, account.getId(), txn))
+        // 종류 미확인 입금이 아직 급여로 확정되지 않았으면 저장 없이 "급여로 확정했다고 가정"하고 판정한다.
+        // 실제 저장은 receive에서 접수 기록(insertIfAbsent)이 성공하고 결과가 MATCHED일 때만 한다.
+        boolean assumed = event.kind() == Kind.UNKNOWN && !isConfirmedSalary(txn);
+        if (assumed) {
+            if (!canAssumeSalary(owner, account.getId(), txn)
+                    || !SalaryPrincipalService.hasSalaryShape(txn)
+                    || !salaries.isVerifiedSalaryIfConfirmed(owner, txn.getId()))
+                return Assessment.withoutMatch(Match.UNCONFIRMED);
+        } else if (!SalaryPrincipalService.isSalarySource(txn) || !salaries.isVerifiedSalary(owner, txn.getId())) {
             return Assessment.withoutMatch(Match.UNCONFIRMED);
-        if (!SalaryPrincipalService.isSalarySource(txn) || !salaries.isVerifiedSalary(owner, txn.getId()))
-            return Assessment.withoutMatch(Match.UNCONFIRMED);
+        }
         return new Assessment(Match.MATCHED, txn.getSourceRowKey(), owner, txn.getId(),
                 Boolean.TRUE.equals(setting.getSalaryNotificationEnabled())
-                        && SetupReceipts.isNewSalary(txn.getTransAt(), setupReceipts.firstCompletedAt(owner)));
+                        && SetupReceipts.isNewSalary(txn.getTransAt(), setupReceipts.firstCompletedAt(owner)),
+                assumed ? txn : null);
+    }
+
+    private static boolean isConfirmedSalary(BankTransaction txn) {
+        return txn.getCategory() == TransactionCategory.SALARY
+                && txn.getClassificationStatus() == ClassificationStatus.CONFIRMED;
     }
 
     /**
-     * 종류 미확인 입금을 급여 확정(SALARY, CONFIRMED, RULE)으로 올린다. receive의 트랜잭션 안에서 호출한다.
-     * 입금·중복 확정이 아니거나, 직전 확정 월급이 없거나 ±10%를 벗어나거나, 고객이 다른 분류로 정한 거래면 false.
+     * 저장하지 않고 종류 미확인 입금을 급여로 올려도 되는지 본다.
+     * 직전 확정 월급(원천·고객 확정만, 규칙 승격분 제외)이 없거나 ±10%를 벗어나거나,
+     * 고객·원천이 이미 다른 분류로 정한 거래면 false.
      */
-    private boolean promoteUnknownToSalary(long owner, long accountId, BankTransaction txn) {
-        if (txn.getDirection() != TransactionDirection.IN || txn.getDedupStatus() != DedupStatus.CONFIRMED
-                || txn.getReversalOfId() != null || txn.getId() == null || !SalaryPrincipalService.positiveKrw(txn.getAmount()))
-            return false;
-        var previous = transactions.findPreviousConfirmedSalaries(owner, accountId, txn.getId(),
-                txn.getTransDate(), PageRequest.of(0, 1));
-        if (previous.isEmpty() || !SalaryPrincipalService.positiveKrw(previous.getFirst().getAmount())
-                || !PatternRules.withinRatio(txn.getAmount(), previous.getFirst().getAmount(), 0.10))
-            return false;
-        boolean salary = txn.getCategory() == TransactionCategory.SALARY;
-        // 고객이 직접 정한 다른 분류는 덮어쓰지 않는다.
-        if (txn.getClassificationSource() == ClassificationSource.CUSTOMER && !salary) return false;
-        if (salary && txn.getClassificationStatus() == ClassificationStatus.CONFIRMED) return true;
+    private boolean canAssumeSalary(long owner, long accountId, BankTransaction txn) {
+        if (txn.getId() == null || !SalaryPrincipalService.positiveKrw(txn.getAmount())) return false;
+        // 고객이 정한 다른 분류와 원천이 이미 확정한 다른 분류는 자동 분류가 바꾸지 않는다.
+        if (txn.getClassificationSource() == ClassificationSource.CUSTOMER
+                || txn.getClassificationSource() == ClassificationSource.SOURCE
+                        && txn.getClassificationStatus() == ClassificationStatus.CONFIRMED) return false;
+        // 규칙으로 승격된 월급이 기준선을 끌고 가지 않도록 원천·고객 확정만 기준으로 삼는다.
+        var baseline = transactions.findPreviousConfirmedSalaries(owner, accountId, txn.getId(),
+                txn.getTransDate(), PageRequest.of(0, BASELINE_SCAN)).stream()
+                .filter(t -> t.getClassificationSource() == ClassificationSource.SOURCE
+                        || t.getClassificationSource() == ClassificationSource.CUSTOMER)
+                .findFirst();
+        return baseline.isPresent() && SalaryPrincipalService.positiveKrw(baseline.get().getAmount())
+                && PatternRules.withinRatio(txn.getAmount(), baseline.get().getAmount(), 0.10);
+    }
+
+    /** 접수 기록이 성공한 급여 판정에만 분류를 저장한다(SALARY, CONFIRMED, RULE, 소비 제외). */
+    private void promote(long owner, BankTransaction txn) {
         txn.setCategory(TransactionCategory.SALARY);
         txn.setClassificationStatus(ClassificationStatus.CONFIRMED);
         txn.setClassificationSource(ClassificationSource.RULE);
-        // 확정된 급여는 소비에 넣지 않는다(자동 분류의 확정 규칙과 동일).
         txn.setConsumptionIncluded(false);
+        transactions.save(txn);
         mutation.invalidateAnalysis(owner);
-        return true;
     }
 
     private static boolean matchesPayday(LocalDate day, PaydaySetting setting) {

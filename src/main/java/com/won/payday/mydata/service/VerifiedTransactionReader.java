@@ -2,6 +2,8 @@ package com.won.payday.mydata.service;
 
 import com.won.payday.account.repository.CardBillRepository;
 import com.won.payday.account.repository.CardUsageRepository;
+import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.mydata.service.MockMydataPolicy.Scope;
@@ -35,6 +37,15 @@ public class VerifiedTransactionReader {
 
     @Transactional
     public Batch read(long owner) {
+        return read(owner, null);
+    }
+
+    /**
+     * assumedSalaryId가 있으면 그 은행 거래를 SALARY·CONFIRMED로 가정해 분류만 계산한다.
+     * 분류 계산은 조회 없는 순수 계산이라 flush가 일어나지 않고, 끝나면 즉시 원래 값으로 되돌려 저장하지 않는다.
+     */
+    @Transactional
+    public Batch read(long owner, Long assumedSalaryId) {
         // 같은 트랜잭션에서 고객 잠금·현재 유효 동의·15개 완료 범위를 확인한다.
         var verified=mydata.requireVerifiedSync(owner);
         var banks=bank.findAllOwnedByUserId(owner);
@@ -61,7 +72,22 @@ public class VerifiedTransactionReader {
             };
             if(!owned) throw conflict();
         }
-        var decisions=classifier.classifyOwnedSnapshot(banks,cards,billRows,links);
+        var assumed=assumedSalaryId==null?null:banks.stream().filter(t->assumedSalaryId.equals(t.getId())).findFirst().orElse(null);
+        var category=assumed==null?null:assumed.getCategory();
+        var status=assumed==null?null:assumed.getClassificationStatus();
+        List<Decision> decisions;
+        try {
+            if(assumed!=null) {
+                assumed.setCategory(TransactionCategory.SALARY);
+                assumed.setClassificationStatus(ClassificationStatus.CONFIRMED);
+            }
+            decisions=classifier.classifyOwnedSnapshot(banks,cards,billRows,links);
+        } finally {
+            if(assumed!=null) {
+                assumed.setCategory(category);
+                assumed.setClassificationStatus(status);
+            }
+        }
         // 작업 중 원천/동의/조회 그룹이 달라지면 예전 검증 결과를 사용하지 않는다.
         if(!verified.equals(mydata.requireVerifiedSync(owner))) throw conflict();
         return new Batch(owner,verified.syncId(),verified.sourceAsOf(),decisions);

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -223,6 +224,7 @@ class PayrollEventServiceTest {
         when(transactions.findPreviousConfirmedSalaries(eq(OWNER), eq(ACCOUNT_ID), eq(TXN_ID), eq(PAY_DATE),
                 ArgumentMatchers.any())).thenReturn(prior);
         when(salaries.isVerifiedSalary(OWNER, TXN_ID)).thenReturn(true);
+        when(salaries.isVerifiedSalaryIfConfirmed(OWNER, TXN_ID)).thenReturn(true);
         when(receipts.insertIfAbsent(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
                 ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(1);
         return txn;
@@ -256,6 +258,7 @@ class PayrollEventServiceTest {
         assertEquals(ClassificationStatus.CONFIRMED, txn.getClassificationStatus());
         assertEquals(ClassificationSource.RULE, txn.getClassificationSource());
         assertEquals(Boolean.FALSE, txn.getConsumptionIncluded());
+        verify(transactions).save(txn);
         verify(mutation).invalidateAnalysis(OWNER);
     }
 
@@ -312,6 +315,64 @@ class PayrollEventServiceTest {
         assertEquals(MATCHED, service.receive(event).state());
         assertEquals(ClassificationSource.SOURCE, txn.getClassificationSource());
         verifyNoInteractions(mutation);
+    }
+
+    @Test
+    @DisplayName("원천이 이미 확정한 급여 외 분류는 종류 미확인 입금이어도 덮어쓰지 않는다")
+    void unknownKindSourceConfirmedNonSalaryStaysUnconfirmed() {
+        var event = event(Kind.UNKNOWN, NOW.toInstant(), 3_200_000);
+        var txn = arrangeUnknown(event, COMPANY, PRIOR_AMOUNT);
+        txn.setClassificationSource(ClassificationSource.SOURCE);
+        txn.setClassificationStatus(ClassificationStatus.CONFIRMED);
+        assertEquals(UNCONFIRMED, service.receive(event).state());
+        assertEquals(TransactionCategory.OTHER_INCOME, txn.getCategory());
+        verify(transactions, never()).save(ArgumentMatchers.any());
+        verifyNoInteractions(mutation);
+    }
+
+    @Test
+    @DisplayName("급여 검증이 거절하면 거래를 저장하지 않고 분석도 무효화하지 않는다")
+    void unknownKindVerificationRejectedLeavesRowUntouched() {
+        var event = event(Kind.UNKNOWN, NOW.toInstant(), 3_200_000);
+        var txn = arrangeUnknown(event, COMPANY, PRIOR_AMOUNT);
+        when(salaries.isVerifiedSalaryIfConfirmed(OWNER, TXN_ID)).thenReturn(false);
+        assertEquals(UNCONFIRMED, service.receive(event).state());
+        assertEquals(TransactionCategory.OTHER_INCOME, txn.getCategory());
+        assertEquals(ClassificationSource.PATTERN, txn.getClassificationSource());
+        verify(transactions, never()).save(ArgumentMatchers.any());
+        verifyNoInteractions(mutation);
+    }
+
+    @Test
+    @DisplayName("접수 기록이 이미 있으면 재생만 하고 거래를 저장하지 않는다")
+    void unknownKindWritesOnlyAfterReceiptInserted() {
+        var event = event(Kind.UNKNOWN, NOW.toInstant(), 3_200_000);
+        var txn = arrangeUnknown(event, COMPANY, PRIOR_AMOUNT);
+        when(receipts.insertIfAbsent(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(0);
+        var receipt = mock(PayrollEventReceipt.class);
+        when(receipt.getRequestFingerprint()).thenReturn(fingerprint(event));
+        when(receipt.getMatchState()).thenReturn(MATCHED);
+        when(receipts.findByEventKeyHash(SetupReceipts.keyHash(ID))).thenReturn(Optional.empty(), Optional.of(receipt));
+        assertEquals(MATCHED, service.receive(event).state());
+        assertEquals(TransactionCategory.OTHER_INCOME, txn.getCategory());
+        verify(transactions, never()).save(ArgumentMatchers.any());
+        verifyNoInteractions(mutation);
+    }
+
+    @Test
+    @DisplayName("규칙으로 승격된 월급은 직전 월급 기준에서 제외한다")
+    void baselineIgnoresRulePromotedSalary() {
+        var event = event(Kind.UNKNOWN, NOW.toInstant(), 3_200_000);
+        arrangeUnknown(event, COMPANY, PRIOR_AMOUNT);
+        var promoted = newEntity(BankTransaction.class);
+        promoted.setAmount(4_000_000L);
+        promoted.setClassificationSource(ClassificationSource.RULE);
+        var original = newEntity(BankTransaction.class);
+        original.setAmount(PRIOR_AMOUNT);
+        when(transactions.findPreviousConfirmedSalaries(eq(OWNER), eq(ACCOUNT_ID), eq(TXN_ID), eq(PAY_DATE),
+                ArgumentMatchers.any())).thenReturn(List.of(promoted, original));
+        assertEquals(MATCHED, service.receive(event).state());
     }
 
     @Test

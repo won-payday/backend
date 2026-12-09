@@ -129,9 +129,20 @@ public class SalaryPrincipalService implements SalaryLookup {
                 .anyMatch(d -> d.ref().source() == Source.BANK && d.ref().id() == id && d.salaryEligible());
     }
 
+    /** 거래를 SALARY·CONFIRMED로 확정했다고 가정했을 때의 검증 결과. 저장된 분류는 바꾸지 않는다. */
+    boolean isVerifiedSalaryIfConfirmed(long owner, long id) {
+        return verifiedTransactions.read(owner, id).decisions().stream()
+                .anyMatch(d -> d.ref().source() == Source.BANK && d.ref().id() == id && d.salaryEligible());
+    }
+
     static boolean isSalarySource(BankTransaction txn) {
-        return txn.getCategory() == TransactionCategory.SALARY && txn.getDirection() == TransactionDirection.IN
-                && txn.getClassificationStatus() == ClassificationStatus.CONFIRMED
+        return txn.getCategory() == TransactionCategory.SALARY
+                && txn.getClassificationStatus() == ClassificationStatus.CONFIRMED && hasSalaryShape(txn);
+    }
+
+    /** 분류(SALARY/CONFIRMED)를 제외한 급여 원천의 나머지 조건. */
+    static boolean hasSalaryShape(BankTransaction txn) {
+        return txn.getDirection() == TransactionDirection.IN
                 && txn.getDedupStatus() == DedupStatus.CONFIRMED && txn.getReversalOfId() == null
                 && txn.getSourceRowKey() != null && !txn.getSourceRowKey().isBlank()
                 && txn.getTransDate() != null && positiveKrw(txn.getAmount())
