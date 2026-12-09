@@ -18,3 +18,14 @@ springdoc:
 app:
   jwt:
     secret: ${JWT_SECRET}
+
+  # #229 운영 시연 활성화 후보: 접근/AI 비용/정원 승인 및 PR 리뷰 후에만 병합한다.
+  # GitHub main 배포로 비밀이 아닌 설정만 제공한다. 명시적 환경변수(OFF 포함)가 우선한다.
+  signup:
+    enabled: ${APP_SIGNUP_ENABLED:true}
+    rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:true}
+    max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:350}
+    # 이 값은 PR 병합 전 운영 검증·승인을 요구한다. 실제 승인 여부를 자동 감지하지 않는다.
+    access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:true}
+    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:120}
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:2}
