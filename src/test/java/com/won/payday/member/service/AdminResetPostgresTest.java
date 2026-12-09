@@ -37,8 +37,8 @@ import static org.mockito.Mockito.doReturn;
 @SpringBootTest(properties={
         "spring.jpa.hibernate.ddl-auto=validate","spring.sql.init.mode=never","spring.ai.model.chat=none",
         "app.signup.enabled=false","app.admin.enabled=true","app.admin.access-controls-approved=true",
-        "app.admin.reset-registry-active=true","app.admin.reset-enabled=true","app.admin.reset-maintenance=true",
-        "app.admin.reset-drained-and-backup-approved=true","app.push.enabled=false","app.push.in-app-enabled=false",
+        "app.admin.reset-registry-active=true","app.admin.reset-enabled=true","app.admin.reset-maintenance=false",
+        "app.admin.reset-online-approved=true","app.push.enabled=false","app.push.in-app-enabled=false",
         "app.mydata.mock.enabled=true","app.mydata.mock.terms-version=signup-review",
         "app.mydata.mock.consent-validity-seconds=86400"
 })
@@ -53,6 +53,8 @@ class AdminResetPostgresTest {
     @Autowired PasswordVerifier passwords;
     @Autowired JwtTokenService tokens;
     @Autowired AdminResetService reset;
+    @Autowired com.won.payday.admin.service.AdminResetRegistry registry;
+    @Autowired org.springframework.web.context.WebApplicationContext context;
     @Autowired DemoReviewClock clock;
     @Autowired PlatformTransactionManager transactions;
     @MockitoSpyBean JdbcTemplate jdbc;
@@ -81,7 +83,7 @@ class AdminResetPostgresTest {
     private void change(long owner,String persona){
         assertEquals(1,jdbc.update("UPDATE public.bank_account SET balance=balance-100000,withdrawable_amount=withdrawable_amount-100000 WHERE user_id=? AND source_account_key=?",owner,"SG"+owner+"-"+persona+"-B001"));
     }
-    @Test void restoresOneAndSelectedWithRollbackAndRejectsUnprovenAll() throws java.io.IOException, InterruptedException {
+    @Test void restoresOneAndSelectedWithRollbackAndRejectsUnprovenAll() throws Exception {
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         clock.set(TIME.toInstant());
         doReturn(TIME).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
@@ -114,13 +116,24 @@ class AdminResetPostgresTest {
         assertEquals(1,p.eligibleCount());assertNotNull(p.ticket());
         assertEquals(3350000L,balance(a,"P01"));
         assertThrows(BusinessException.class,()->reset.confirm(new ConfirmInput(p.ticket(),"잘못된 확인")));
-        assertEquals(1,reset.confirm(confirm(p.ticket())).results().size());
+        // A의 이미 진행 중인 요청은 기존 preview도 무효화한다. B의 작업은 A의 복원을 막지 않는다.
+        try(var work=registry.enter(a)){
+            var busy=reset.preview(new PreviewInput(Scope.SELECTED,List.of(id(a))));
+            assertNull(busy.ticket());
+            assertEquals("WORK_UNRESOLVED",busy.candidates().getFirst().status());
+            assertThrows(BusinessException.class,()->reset.confirm(confirm(p.ticket())));
+            assertEquals(3350000L,balance(a,"P01"));
+        }
+        try(var other=registry.enter(b)){
+            assertEquals(1,reset.confirm(confirm(p.ticket())).results().size());
+        }
         assertEquals(baselineA,state(a));assertEquals(beforeB,state(b));
         assertEquals(1L,scalar("SELECT generation FROM payday_reset.baseline WHERE owner_id=?",a));
         assertEquals(hash,jdbc.queryForObject("SELECT password_hash FROM public.users WHERE id=?",String.class,a));
         assertFalse(tokens.matchesCurrentCredential(tokens.verify(jwt).orElseThrow(),hash));
         assertTrue(tokens.matchesCurrentCredential(tokens.verify(tokens.issue(a,hash)).orElseThrow(),hash));
         assertThrows(BusinessException.class,()->reset.confirm(confirm(p.ticket())));
+        verifyOwnerIsolation(tx,a,b,hash);
         // 최초 기준선이 누락된 경우를 격리 트랜잭션에서만 재현. 등록 고객을 ALL에서 몰래 제외하지 않는다.
         tx.executeWithoutResult(s->{
             long fixed=scalar("SELECT id FROM public.users WHERE login_id='PAYDAY'");
@@ -177,5 +190,56 @@ class AdminResetPostgresTest {
         assertEquals(original,jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
         assertEquals(5L,scalar("SELECT count(*) FROM payday_reset.baseline WHERE generation=0 AND catalog_version='verified-seed-2026-11-25-standard'"));
         System.out.println("ADMIN_CUSTOMER_RESET_ALL_VERIFIED");
+    }
+
+    /** 다른 DB 트랜잭션/HTTP 요청에서 A가 잠긴 동안 B는 계속 사용 가능해야 한다. */
+    private void verifyOwnerIsolation(TransactionTemplate tx,long a,long b,String hash)throws Exception{
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
+                .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity()).build();
+        String aToken=tokens.issue(a,hash),bToken=tokens.issue(b,hash);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/v1/internal/admin/reset/users").secure(true).header("Authorization","Bearer "+ADMIN)
+                .header("X-Payday-Admin","1").header("Origin","https://admin.example.invalid"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        var acquired=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        var hold=worker.submit(()->tx.executeWithoutResult(s->{
+            jdbc.query("SELECT payday_reset.lock_owner(?)",(rs,n)->Boolean.TRUE,a);
+            acquired.countDown();
+            try {
+                if(!release.await(20,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("owner fence timeout");
+            } catch(InterruptedException interrupted) {
+                Thread.currentThread().interrupt();throw new AssertionError(interrupted);
+            }
+            s.setRollbackOnly();
+        }));
+        try {
+            assertTrue(acquired.await(10,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(com.won.payday.global.exception.ErrorCode.TEMPORARILY_UNAVAILABLE,
+                    assertThrows(BusinessException.class,()->registry.enter(a)).getErrorCode());
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                    ()->jdbc.query("SELECT payday_reset.guard_writer(?)",(rs,n)->Boolean.TRUE,a));
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/auth/session")
+                    .header("Authorization","Bearer "+aToken))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isServiceUnavailable());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/auth/session")
+                    .header("Authorization","Bearer "+bToken))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+            // B의 실제 다른 금융 행에 쓰기 가능(격리 테스트에서 rollback). A의 DML은 제한 시간 내 실패.
+            try(var other=registry.enter(b)){
+                tx.executeWithoutResult(s->{change(b,"P02");s.setRollbackOnly();});
+            }
+            assertThrows(org.springframework.dao.DataAccessException.class,()->tx.executeWithoutResult(s->{
+                jdbc.execute("SET LOCAL lock_timeout='250ms'");
+                change(a,"P01");
+            }));
+        } finally {
+            release.countDown();
+            try{hold.get(10,java.util.concurrent.TimeUnit.SECONDS);}finally{worker.shutdownNow();}
+        }
+        try(var again=registry.enter(a)){assertNotNull(again);}
+        assertEquals(0L,scalar("SELECT count(*) FROM payday_reset.activity"));
+        System.out.println("ADMIN_CUSTOMER_RESET_ONLINE_ISOLATION_VERIFIED");
     }
 }

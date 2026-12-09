@@ -36,6 +36,8 @@ public class SecurityConfig {
     static final String ADMIN_PREFIX = "/api/v1/internal/admin";
     @Value("${app.admin.reset-maintenance:false}")
     private boolean resetMaintenance;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/prometheus"
@@ -68,6 +70,7 @@ public class SecurityConfig {
                     DemoInviteService service = demoInvites.getIfAvailable();
                     return service != null && service.sessionActive(owner, invite);
                 }, admins.getIfAvailable());
+        filter.setResetRegistry(resetRegistry);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

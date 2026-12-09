@@ -26,20 +26,19 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class AdminResetService {
     private static final int MAX_ALL=100;
-    private static final String KIND="CUSTOMER_RESET_V1";
+    private static final String KIND="CUSTOMER_RESET_ONLINE_V2";
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final AdminAccess access;
     private final AdminResetRegistry registry;
     private final JdbcTemplate jdbc;
-    private final boolean enabled,maintenance,drained;
+    private final boolean enabled,onlineApproved;
 
     public AdminResetService(AdminAccess access,AdminResetRegistry registry,JdbcTemplate jdbc,
             @Value("${app.admin.reset-enabled:false}") boolean enabled,
-            @Value("${app.admin.reset-maintenance:false}") boolean maintenance,
-            @Value("${app.admin.reset-drained-and-backup-approved:false}") boolean drained) {
+            @Value("${app.admin.reset-online-approved:false}") boolean onlineApproved) {
         this.access=access;this.registry=registry;this.jdbc=jdbc;
-        this.enabled=enabled;this.maintenance=maintenance;this.drained=drained;
+        this.enabled=enabled;this.onlineApproved=onlineApproved;
     }
 
     record Target(long owner,long generation) {}
@@ -49,7 +48,7 @@ public class AdminResetService {
 
     private void gate(){
         access.requireActive();
-        if(!enabled||!maintenance||!drained||!registry.active())throw unavailable();
+        if(!enabled||!onlineApproved||!registry.active())throw unavailable();
     }
     private static BusinessException unavailable(){return new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);}
     private static BusinessException invalid(){return new BusinessException(ErrorCode.INVALID_INPUT);}
@@ -81,7 +80,7 @@ public class AdminResetService {
         return rows.isEmpty()?new Row(publicId(owner),publicId(owner),"NO_ACCOUNT",null,null):rows.getFirst();
     }
 
-    /** 별도 승인된 유지보수에서만 전체 합성 등록 계정 목록을 제공한다. 실제 급여 권한은 부여하지 않는다. */
+    /** 별도 승인된 고객별 초기화 목록. 실제 급여 권한은 부여하지 않는다. */
     public Roster users(String cursor,int size){
         gate();if(size<1||size>50)throw invalid();
         long after=cursor==null?0:ownerId(cursor);
@@ -138,7 +137,13 @@ public class AdminResetService {
         try{
             jdbc.execute("SET LOCAL lock_timeout='3s'");
             jdbc.execute("SET LOCAL statement_timeout='90s'");
-            jdbc.query("SELECT payday_reset.lock_graph()",(rs,n)->Boolean.TRUE);
+            // ALL에만 신규 가입 전역 락을 짧게 획득하여 대상 집합이 달라지지 않게 한다.
+            // 개인/선택 초기화는 가입 전역 락을 획득하지 않는다.
+            if(ticket.scope()==Scope.ALL&&!Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT pg_try_advisory_xact_lock(149,1)",Boolean.class)))throw unavailable();
+            // 대상 전체를 고정된 순서로 잠근다. 한 명이라도 작업 중이면 일괄 rollback.
+            for(var target:ticket.targets().stream().sorted(java.util.Comparator.comparingLong(Target::owner)).toList())
+                jdbc.query("SELECT payday_reset.lock_owner(?)",(rs,n)->Boolean.TRUE,target.owner());
             var date=day();
             if(!date.toString().equals(ticket.date())||ticket.expiresAt()<=access.now())throw invalid();
             if(ticket.scope()==Scope.ALL&&!owners(Scope.ALL,List.of()).equals(ticket.targets().stream().map(Target::owner).toList()))throw invalid();
@@ -148,13 +153,14 @@ public class AdminResetService {
             }
             var restored=new ArrayList<Restored>();
             for(var target:ticket.targets()){
-                if(!access.active())throw unavailable();
+                if(!access.active()||ticket.expiresAt()<=access.now()||!date.equals(day()))throw unavailable();
                 Long generation=jdbc.queryForObject("SELECT payday_reset.restore_one(?,?,?,?)",Long.class,
                         target.owner(),target.generation(),date,ticket.operationId());
                 if(generation==null||generation!=Math.addExact(target.generation(),1))throw unavailable();
                 restored.add(new Restored(publicId(target.owner()),generation,"RESET"));
             }
             access.requireActive();
+            if(ticket.expiresAt()<=access.now()||!date.equals(day()))throw unavailable();
             return new Result(ticket.operationId(),date,List.copyOf(restored));
         }catch(DataAccessException failure){throw unavailable();} // RuntimeException: 배치 전체 rollback, 원문 로그 금지
     }

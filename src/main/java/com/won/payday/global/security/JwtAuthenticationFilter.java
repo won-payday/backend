@@ -31,6 +31,9 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final byte[] depositToken;
     private final BiPredicate<Long, UUID> demoSession;
     private final AdminAccess admin;
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
+
+    void setResetRegistry(com.won.payday.admin.service.AdminResetRegistry registry){this.resetRegistry=registry;}
 
     JwtAuthenticationFilter(JwtTokenService tokens, PaydayUserRepository users,
                             SecurityErrorWriter errors, String payrollToken) {
@@ -138,6 +141,15 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         var verified = claims.orElseThrow();
+        // 서명 검증 후, 현재 credential/세대 검증보다 먼저 활동 등록한다.
+        // 초기화 전 인증된 요청이 복원 후에 쓰기를 시작할 수 없도록 응답까지 유지한다.
+        com.won.payday.admin.service.AdminResetRegistry.Activity activity;
+        try { activity=resetRegistry==null?null:resetRegistry.enter(verified.userId()); }
+        catch(BusinessException|DataAccessException busy) {
+            errors.write(response,ErrorCode.TEMPORARILY_UNAVAILABLE);
+            return;
+        }
+        try(activity) {
         boolean student = false;
         try {
             if (verified.demoInviteId() != null && (!headers.isEmpty()
@@ -163,6 +175,7 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         authenticate(new CustomerPrincipal(verified.userId(), verified.demoInviteId() != null, student), "ROLE_CUSTOMER");
         chain.doFilter(request, response);
+        }
     }
 
     private void authenticateAdmin(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

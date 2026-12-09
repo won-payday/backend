@@ -1,5 +1,5 @@
 -- #67 검토 후보. 자동 실행 금지. PostgreSQL 17 격리 복원본에서만 먼저 검증.
--- 별도 운영 스키마이며 public JPA 42개 업무 테이블에 컬럼을 추가하지 않는다.
+-- 별도 운영 스키마: 고객별 online fence 및 원본/저널. public 업무 테이블 컬럼 추가 없음.
 BEGIN;
 CREATE SCHEMA payday_reset;
 REVOKE ALL ON SCHEMA payday_reset FROM PUBLIC;
@@ -26,7 +26,60 @@ CREATE TABLE payday_reset.journal (
     PRIMARY KEY(operation_id,owner_id),
     UNIQUE(owner_id,previous_generation)
 );
+-- 요청/백그라운드 작업의 짧은 DB 기록. TTL로 강제 제거하지 않는다.
+-- 프로세스 장애로 남으면 해당 고객의 초기화만 차단; 별도 검증 후 DBA 정리.
+CREATE TABLE payday_reset.activity (
+    owner_id bigint NOT NULL CHECK(owner_id>0),
+    token uuid NOT NULL PRIMARY KEY,
+    started_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX activity_owner_idx ON payday_reset.activity(owner_id);
 REVOKE ALL ON ALL TABLES IN SCHEMA payday_reset FROM PUBLIC;
+
+CREATE FUNCTION payday_reset.owner_key(p_owner bigint)
+RETURNS bigint LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $key$
+    SELECT hashtextextended('payday-reset-owner-v1:'||p_owner::text,0)
+$key$;
+
+-- 트랜잭션의 데이터 쓰기와 활동 등록은 같은 고객의 reset exclusive lock과 상호 배타적.
+CREATE FUNCTION payday_reset.guard_writer(p_owner bigint)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $guard$
+BEGIN
+    IF p_owner IS NULL OR p_owner<=0 THEN RAISE EXCEPTION 'reset owner unresolved'; END IF;
+    IF NOT pg_try_advisory_xact_lock_shared(payday_reset.owner_key(p_owner)) THEN
+        RAISE EXCEPTION 'customer reset busy' USING ERRCODE='55P03';
+    END IF;
+END
+$guard$;
+
+CREATE FUNCTION payday_reset.begin_activity(p_owner bigint,p_token uuid)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $begin$
+BEGIN
+    PERFORM payday_reset.guard_writer(p_owner);
+    IF p_token IS NULL OR NOT EXISTS(SELECT 1 FROM public.users WHERE id=p_owner)
+        THEN RAISE EXCEPTION 'reset activity owner invalid'; END IF;
+    INSERT INTO payday_reset.activity(owner_id,token) VALUES(p_owner,p_token);
+END
+$begin$;
+
+CREATE FUNCTION payday_reset.end_activity(p_owner bigint,p_token uuid)
+RETURNS void LANGUAGE sql SET search_path=pg_catalog AS $end$
+    DELETE FROM payday_reset.activity WHERE owner_id=p_owner AND token=p_token
+$end$;
+
+CREATE FUNCTION payday_reset.current_generation(p_owner bigint)
+RETURNS bigint LANGUAGE plpgsql SET search_path=pg_catalog AS $generation$
+DECLARE value bigint;
+BEGIN
+    PERFORM payday_reset.guard_writer(p_owner);
+    SELECT coalesce((SELECT CASE WHEN b.login_id=u.login_id AND b.user_created_at=u.created_at
+                     THEN b.generation ELSE -1 END
+                     FROM payday_reset.baseline b JOIN public.users u ON u.id=b.owner_id
+                     WHERE b.owner_id=p_owner),0) INTO value;
+    IF value<0 THEN RAISE EXCEPTION 'reset identity changed'; END IF;
+    RETURN value;
+END
+$generation$;
 
 -- 고정 allowlist. 요청/파일에서 SQL 또는 테이블명을 받지 않는다.
 -- FK 순서에 따라 삽입, 역순 삭제. expense_schedule.origin_cashflow_id 순환은 별도 처리.
@@ -171,54 +224,76 @@ BEGIN
 END
 $capture$;
 
--- 기존 DB의 다른 업무를 잠그는 유지보수 전용 짧은 트랜잭션. 미완료 DML이 있으면 즉시 실패.
-CREATE FUNCTION payday_reset.lock_graph()
-RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $lock$
+-- 누락/비활성/다른 함수의 fence가 하나라도 있으면 초기화를 실행하지 않는다.
+CREATE FUNCTION payday_reset.fences_ready()
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $ready$
+    SELECT current_setting('session_replication_role')='origin' AND NOT EXISTS(
+        SELECT name FROM (SELECT table_name AS name FROM payday_reset.graph() UNION ALL SELECT 'users') g
+        WHERE NOT EXISTS(SELECT 1 FROM pg_trigger tr
+            JOIN pg_class c ON c.oid=tr.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relname=g.name AND tr.tgname='payday_reset_owner_fence'
+            AND tr.tgenabled IN ('O','A') AND NOT tr.tgisinternal AND tr.tgtype=31
+            AND tr.tgfoid=to_regprocedure('payday_reset.guard_graph_write()')))
+$ready$;
+
+-- 외부 고객이 소유 그래프에 FK를 걸어둔 상태에서는 복원 금지.
+-- 현재 소유 행 잠금 후 실행하므로 FK의 신규 참조 검사와도 경쟁하지 않는다.
+CREATE FUNCTION payday_reset.assert_no_external_references(p_state jsonb)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $external$
+DECLARE k record; found_external boolean;
 BEGIN
-    LOCK TABLE public.allocation_approval,
-    public.allocation_execution,
-    public.allocation_item,
-    public.allocation_plan,
-    public.analysis_session,
-    public.auto_transfer,
-    public.bank_account,
-    public.bank_transaction,
-    public.card,
-    public.card_bill,
-    public.card_bill_line,
-    public.card_usage,
-    public.execution_check,
-    public.expense_schedule,
-    public.finance_access_request,
-    public.finance_connection,
-    public.finance_sync,
-    public.financial_product,
-    public.loan,
-    public.loan_repayment,
-    public.loan_repayment_quote,
-    public.loan_schedule,
-    public.payday_notification,
-    public.payday_setting,
-    public.payroll_event_receipt,
-    public.planned_cashflow,
-    public.product_code,
-    public.product_rate_option,
-    public.product_score_evidence,
-    public.product_terms,
-    public.push_client,
-    public.push_delivery,
-    public.push_device,
-    public.savings_benefit,
-    public.savings_benefit_progress,
-    public.savings_contract,
-    public.savings_deposit,
-    public.securities_account,
-    public.securities_holding,
-    public.securities_transaction,
-    public.transaction_match,
-    public.users
-    IN SHARE ROW EXCLUSIVE MODE NOWAIT;
-    LOCK TABLE payday_reset.baseline,payday_reset.journal IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+    FOR k IN
+        SELECT src.relname AS child_table,dst.relname AS parent_table,
+          string_agg(format('x.%I=p.%I',sa.attname,da.attname),' AND ' ORDER BY cols.ord) AS join_condition
+        FROM pg_constraint c
+        JOIN pg_class src ON src.oid=c.conrelid JOIN pg_namespace sn ON sn.oid=src.relnamespace
+        JOIN pg_class dst ON dst.oid=c.confrelid JOIN pg_namespace dn ON dn.oid=dst.relnamespace
+        CROSS JOIN LATERAL unnest(c.conkey,c.confkey) WITH ORDINALITY AS cols(srcnum,dstnum,ord)
+        JOIN pg_attribute sa ON sa.attrelid=src.oid AND sa.attnum=cols.srcnum
+        JOIN pg_attribute da ON da.attrelid=dst.oid AND da.attnum=cols.dstnum
+        WHERE c.contype='f' AND sn.nspname='public' AND dn.nspname='public'
+            AND dst.relname IN (SELECT table_name FROM payday_reset.graph())
+        GROUP BY c.oid,src.relname,dst.relname
+    LOOP
+        EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I x JOIN public.%I p ON %s
+            WHERE EXISTS(SELECT 1 FROM jsonb_array_elements($1->%L) v WHERE v->''id''=to_jsonb(p)->''id'')
+              AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce($1->%L,''[]''::jsonb)) v
+                  WHERE v->''id''=to_jsonb(x)->''id''))',
+                  k.child_table,k.parent_table,k.join_condition,k.parent_table,k.child_table)
+            INTO found_external USING p_state;
+        IF found_external THEN RAISE EXCEPTION 'reset external reference'; END IF;
+    END LOOP;
+END
+$external$;
+
+-- 기존 고객 그래프만 잠근다. NOWAIT으로 이미 처리 중인 고객을 차단한다.
+-- DML guard와 동일한 키를 먼저 획득한다. 활성 요청/큐/작업이 있다면 복원하지 않는다.
+-- 실제 소유 행 FOR UPDATE는 교차 FK의 신규 참조도 막는다. CASCADE/SET NULL 등은 허용하지 않는다.
+CREATE FUNCTION payday_reset.lock_owner(p_owner bigint)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $lock$
+DECLARE t record;
+BEGIN
+    IF p_owner IS NULL OR p_owner<=0 THEN RAISE EXCEPTION 'reset owner invalid'; END IF;
+    IF NOT payday_reset.fences_ready() THEN RAISE EXCEPTION 'reset fence incomplete'; END IF;
+    IF NOT pg_try_advisory_xact_lock(payday_reset.owner_key(p_owner)) THEN
+        RAISE EXCEPTION 'customer reset busy' USING ERRCODE='55P03';
+    END IF;
+    IF EXISTS(SELECT 1 FROM payday_reset.activity WHERE owner_id=p_owner) THEN
+        RAISE EXCEPTION 'customer activity unresolved' USING ERRCODE='55P03';
+    END IF;
+    PERFORM 1 FROM public.users WHERE id=p_owner FOR UPDATE NOWAIT;
+    IF NOT FOUND THEN RAISE EXCEPTION 'reset owner missing'; END IF;
+    IF EXISTS(SELECT 1 FROM pg_constraint c
+        JOIN pg_class dst ON dst.oid=c.confrelid JOIN pg_namespace dn ON dn.oid=dst.relnamespace
+        WHERE c.contype='f' AND dn.nspname='public'
+          AND dst.relname IN (SELECT table_name FROM payday_reset.graph())
+          AND c.confdeltype NOT IN ('a','r')) THEN
+        RAISE EXCEPTION 'reset foreign key delete action unsupported';
+    END IF;
+    FOR t IN SELECT * FROM payday_reset.graph() ORDER BY ord LOOP
+        EXECUTE format('SELECT x.id FROM public.%I x WHERE %s ORDER BY x.id FOR UPDATE NOWAIT',
+            t.table_name,t.predicate) USING p_owner;
+    END LOOP;
 END
 $lock$;
 
@@ -234,6 +309,7 @@ BEGIN
     IF u.password_hash !~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$' THEN RETURN 'INACTIVE_ACCOUNT'; END IF;
     IF b.business_date<>p_date THEN RETURN 'BASELINE_DATE_MISMATCH'; END IF;
     IF b.schema_hash IS DISTINCT FROM payday_reset.schema_hash() THEN RETURN 'SCHEMA_CHANGED'; END IF;
+    IF EXISTS(SELECT 1 FROM payday_reset.activity WHERE owner_id=p_owner) THEN RETURN 'WORK_UNRESOLVED'; END IF;
     IF EXISTS(SELECT 1 FROM public.analysis_session WHERE user_id=p_owner AND
         (status='RUNNING' OR work_token IS NOT NULL OR jsonb_path_exists(session_data,'$.** ? (@.status == "RUNNING" || @.state == "RUNNING" || @.status == "PENDING" || @.state == "PENDING")')))
        OR EXISTS(SELECT 1 FROM public.allocation_execution e JOIN public.allocation_plan p ON p.id=e.plan_id
@@ -245,18 +321,19 @@ BEGIN
 END
 $eligible$;
 
--- 호출자는 동일 트랜잭션에서 lock_graph 및 배치 전체 대상 확인을 선행한다.
+-- 호출자는 동일 트랜잭션에서 대상 lock_owner 및 배치 전체 대상 확인을 선행한다.
 CREATE FUNCTION payday_reset.restore_one(p_owner bigint,p_generation bigint,p_date date,p_operation uuid)
 RETURNS bigint LANGUAGE plpgsql SET search_path=pg_catalog AS $restore$
 DECLARE b payday_reset.baseline%ROWTYPE; t record; before_state jsonb; rows_json jsonb; affected bigint; new_generation bigint;
 BEGIN
     IF p_owner IS NULL OR p_owner<=0 OR p_generation IS NULL OR p_generation<0 OR p_date IS NULL OR p_operation IS NULL THEN RAISE EXCEPTION 'reset input invalid'; END IF;
     -- 함수 직접 호출도 잠금 없이 수행할 수 없도록 재확인한다.
-    PERFORM payday_reset.lock_graph();
+    PERFORM payday_reset.lock_owner(p_owner);
     IF payday_reset.eligibility(p_owner,p_date)<>'READY' THEN RAISE EXCEPTION 'reset target not ready'; END IF;
     SELECT * INTO STRICT b FROM payday_reset.baseline WHERE owner_id=p_owner FOR UPDATE;
     IF b.generation<>p_generation THEN RAISE EXCEPTION 'reset confirmation stale'; END IF;
     before_state:=payday_reset.snapshot(p_owner);
+    PERFORM payday_reset.assert_no_external_references(before_state);
     PERFORM payday_reset.assert_graph(p_owner,b.snapshot);
     INSERT INTO payday_reset.journal(operation_id,owner_id,previous_generation,business_date,baseline_hash,before_state)
       VALUES(p_operation,p_owner,p_generation,p_date,md5(b.snapshot::text),before_state);
@@ -285,7 +362,83 @@ BEGIN
     RETURN new_generation;
 END
 $restore$;
+-- 고정 소유자 매핑. 부모가 없거나 식별할 수 없는 금융 행은 실패로 처리.
+-- receipt만 소유자가 없는 UNCONFIRMED/IGNORED 원천을 보존하므로 null을 허용.
+CREATE FUNCTION payday_reset.row_owner(p_table text,p_row jsonb)
+RETURNS bigint LANGUAGE plpgsql SET search_path=pg_catalog AS $owner$
+DECLARE owner bigint; matches bigint; ref text; namespaced bigint;
+BEGIN
+    IF p_table='users' THEN RETURN (p_row->>'id')::bigint; END IF;
+    IF p_row ? 'user_id' THEN RETURN (p_row->>'user_id')::bigint; END IF;
+    CASE p_table
+      WHEN 'bank_transaction' THEN
+        SELECT user_id INTO owner FROM public.bank_account WHERE id=(p_row->>'account_id')::bigint;
+      WHEN 'auto_transfer' THEN
+        SELECT user_id INTO owner FROM public.bank_account WHERE id=(p_row->>'source_account_id')::bigint;
+      WHEN 'loan_schedule','loan_repayment_quote','loan_repayment' THEN
+        SELECT user_id INTO owner FROM public.loan WHERE id=(p_row->>'loan_id')::bigint;
+      WHEN 'card_usage' THEN
+        SELECT user_id INTO owner FROM public.card WHERE id=(p_row->>'card_id')::bigint;
+      WHEN 'card_bill_line' THEN
+        SELECT user_id INTO owner FROM public.card_bill WHERE id=(p_row->>'bill_id')::bigint;
+      WHEN 'savings_benefit_progress','savings_deposit' THEN
+        SELECT user_id INTO owner FROM public.savings_contract WHERE id=(p_row->>'contract_id')::bigint;
+      WHEN 'securities_holding','securities_transaction' THEN
+        SELECT user_id INTO owner FROM public.securities_account WHERE id=(p_row->>'account_id')::bigint;
+      WHEN 'transaction_match' THEN
+        SELECT a.user_id INTO owner FROM public.bank_transaction t JOIN public.bank_account a ON a.id=t.account_id
+            WHERE t.id=(p_row->>'bank_transaction_id')::bigint;
+      WHEN 'allocation_item','allocation_approval','execution_check','allocation_execution' THEN
+        SELECT user_id INTO owner FROM public.allocation_plan WHERE id=(p_row->>'plan_id')::bigint;
+      WHEN 'push_client','push_delivery' THEN
+        SELECT user_id INTO owner FROM public.push_device WHERE id=(p_row->>'device_id')::bigint;
+      WHEN 'payroll_event_receipt' THEN
+        ref:=p_row->>'salary_ref';
+        IF ref IS NULL THEN RETURN NULL; END IF;
+        SELECT min(a.user_id),count(DISTINCT a.user_id) INTO owner,matches
+          FROM public.bank_transaction t JOIN public.bank_account a ON a.id=t.account_id WHERE t.source_row_key=ref;
+        IF ref ~ '^SG[1-9][0-9]*-' THEN namespaced:=substring(ref from '^SG([1-9][0-9]*)-')::bigint; END IF;
+        IF matches>1 OR (owner IS NOT NULL AND namespaced IS NOT NULL AND owner<>namespaced) THEN
+            RAISE EXCEPTION 'reset receipt owner ambiguous';
+        END IF;
+        RETURN coalesce(owner,namespaced);
+      ELSE RAISE EXCEPTION 'reset row owner mapping missing';
+    END CASE;
+    IF owner IS NULL THEN RAISE EXCEPTION 'reset parent owner missing'; END IF;
+    RETURN owner;
+END
+$owner$;
+
+CREATE FUNCTION payday_reset.guard_graph_write()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $trigger$
+DECLARE old_owner bigint; new_owner bigint;
+BEGIN
+    IF TG_OP<>'INSERT' THEN old_owner:=payday_reset.row_owner(TG_TABLE_NAME,to_jsonb(OLD)); END IF;
+    IF TG_OP<>'DELETE' THEN new_owner:=payday_reset.row_owner(TG_TABLE_NAME,to_jsonb(NEW)); END IF;
+    IF old_owner IS NOT NULL THEN PERFORM payday_reset.guard_writer(old_owner); END IF;
+    IF new_owner IS NOT NULL AND new_owner IS DISTINCT FROM old_owner THEN
+        PERFORM payday_reset.guard_writer(new_owner);
+    END IF;
+    IF TG_TABLE_NAME<>'payroll_event_receipt' AND old_owner IS NULL AND new_owner IS NULL THEN
+        RAISE EXCEPTION 'reset graph owner missing';
+    END IF;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END
+$trigger$;
+
+-- 모든 35개 그래프 + users. 복원 자신의 트랜잭션은 exclusive/shared를 함께 보유 가능.
+-- 다른 고객에 대한 쓰기는 다른 키로 진행; 잠긴 고객만 실패한다.
+DO $install$
+DECLARE t record;
+BEGIN
+    FOR t IN SELECT table_name FROM payday_reset.graph() UNION ALL SELECT 'users' LOOP
+        EXECUTE format('CREATE TRIGGER payday_reset_owner_fence BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION payday_reset.guard_graph_write()',t.table_name);
+    END LOOP;
+END
+$install$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA payday_reset FROM PUBLIC;
 COMMIT;
 -- 승인 후 권한: 운영 DBA가 별도 앱 역할에 USAGE 및 필요한 SELECT/INSERT/UPDATE/EXECUTE만 검토 부여.
--- baseline DELETE, journal UPDATE/DELETE 및 공용 접근 금지. SQL은 DDL 후보이며 자동 적용하지 않는다.
+-- baseline DELETE, journal UPDATE/DELETE 및 공용 접근 금지. activity의 SELECT/INSERT/DELETE 및 필요한 함수 EXECUTE를 최소 권한 검토.
+-- 외부 DML/trigger disable/TRUNCATE는 승인 운영 역할에 허용하지 않는다. SQL은 DDL 후보이며 자동 적용하지 않는다.

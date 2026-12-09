@@ -100,10 +100,10 @@ GET 사용자 조회의 registeredUsers/onlineUsers는 전체 DB 집계다. 상�
 ## 12/09 사용자 결정 — 일반 공지 제외, 모든 등록 모의 고객 초기화 (#67)
 
 - 일반 공지/익명 학생 제어 #209 경로는 사용하지 않는다. 월급 입금 알림은 유지. 기존 급여 지급 승인 및 API는 변경하지 않는다.
-- 초기화 전용 세 API: GET /reset/users (별도 승인 유지보수에서 전체 등록 고객과 초기화 가능 여부), POST /reset/preview (기존 scope/userIds; 개인 SELECTED 1명, 선택 1~50명, 전체 ALL 빈 배열 최대 100명), POST /reset/confirm (ticket, confirmation=초기화). 상세 [OpenAPI](admin-openapi.yaml). 전체에 차단 고객이 하나라도 있으면 확인권 없음, 부분 성공 금지. 서버 승인된 복원 원본이 없는 고객은 NO_BASELINE. 현재 DB를 무조건 최초 상태로 취급하지 않는다.
-- 모든 WAS/작업/기관 호출 drain, 독립 전체 백업·복구 확인 후 maintenance WAS에서만 사용. reset-registry-active=true는 사용 이후 모든 WAS에 계속 유지, reset-enabled/reset-maintenance/reset-drained-and-backup-approved는 승인 작업 중만 true. 평시 기본 OFF, 유지보수에서는 기존 지급/고객 경로 차단. 동일 비밀번호로 재로그인, 세대 변경 JWT 무효화. [별도 운영 스키마 검토안](../erd/v2.1/ADMIN_RESET_REVIEW.md), 실제 DB 변경 승인 전 배포 활성화 금지.
+- 초기화 전용 세 API: GET /reset/users (별도 승인 온라인 초기화의 전체 등록 고객과 가능 여부), POST /reset/preview (기존 scope/userIds; 개인 SELECTED 1명, 선택 1~50명, 전체 ALL 빈 배열 최대 100명), POST /reset/confirm (ticket, confirmation=초기화). 상세 [OpenAPI](admin-openapi.yaml). 전체에 차단 고객이 하나라도 있으면 확인권 없음, 부분 성공 금지. 서버 승인된 복원 원본이 없는 고객은 NO_BASELINE. 현재 DB를 무조건 최초 상태로 취급하지 않는다.
+- 모든 WAS 동일 고객별 fence 및 독립 전체 백업·복구/권한 승인 후 온라인 모드 사용. reset-registry-active=true는 사용 이후 모든 WAS에 계속 유지, reset-enabled/reset-online-approved는 별도 승인된 경우만 true, reset-maintenance=false 유지. 대상만 잠금·활동 차단, 다른 고객 이용 유지. 동일 비밀번호/복구 QR로 재로그인, 세대 변경 JWT 및 이전 급여 확인권 무효화. [별도 운영 스키마 검토안](../erd/v2.1/ADMIN_RESET_REVIEW.md), 실제 DB 변경 승인 전 배포 활성화 금지.
 - 기존 가입자는 검증된 최초 archive/가입 원천을 동일 ID로 대조·등록한 경우만 복원. 신규 가입은 registry 활성 상태에서 승인된 복제 트랜잭션 직후 최초 그래프 캡처. 초기화 직전 이력의 저널은 비공개 보존, 고객 계정과 공유 상품은 삭제하지 않는다. 소유권 불명확한 무소유 급여 이벤트 영수증은 삭제하지 않는다. 실제 운영 적용/권한/백업/FE·기기 검증 전 완료 아님.
 
 ### 12/10 PRD 이식 및 안전 게이트
 
-#211 develop 후보의 초기화 기능만 최신 main에 이식했다. #227 심사위원 승인 자료, #234 학생 승인 자료, #231 운영 가입 설정 및 SSE를 보존한다. 평상시 모든 초기화 플래그 OFF, 공개 QR 운영 중 초기화 금지. 관리자 초기화는 SQL/운영 스키마·기준선 등록·권한·백업 복구·모든 WAS 및 워커 drain 확인 후 승인 유지보수에 한정한다. 유지보수 중 학생/심사위원 포함 신규 인증·가입, SSE 및 급여 지급을 차단한다. 기존 공유 AI 예산 장부는 초기화하지 않는다. main 자동 배포로 코드만 들어갈 수 있어도 별도 DB/운영 승인 없이는 기능을 사용할 수 없다. 실제 PRD DB 변경 없음.
+#211 develop 후보의 초기화 기능만 최신 main에 이식했다. #227 심사위원 승인 자료, #234 학생 승인 자료, #231 운영 가입 설정 및 SSE를 보존한다. 평상시 초기화 기본 OFF. 후속 고객별 온라인 구현에서는 SQL/스키마·원본 등록·권한·백업 복구 및 모든 WAS 동일 fence 승인 이후 대상 고객만 제한하고 다른 고객의 QR 가입/인증·지급·SSE를 유지한다. 진행 중 요청·분석·미확정 지급/푸시·세대 변경 시 대상 초기화는 fail closed. 비상 전체 유지보수 스위치는 별도이며 일반 온라인 초기화에 필요하지 않다. 기존 공유 AI 예산 장부는 초기화하지 않는다. main 자동 배포로 코드만 들어갈 수 있어도 별도 DB/운영 승인 없이는 기능을 사용할 수 없다. 실제 PRD DB 변경 없음.

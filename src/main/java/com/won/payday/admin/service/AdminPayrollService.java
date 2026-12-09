@@ -41,6 +41,15 @@ public class AdminPayrollService {
     private final PushService push;
     private final boolean studentTargets;
     private final JudgeAccessService judges;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private AdminResetRegistry resetRegistry;
+
+    private AdminResetRegistry.Activity activity(long owner){
+        return resetRegistry==null?null:resetRegistry.enter(owner);
+    }
+    private Long generation(long owner){
+        return resetRegistry!=null&&resetRegistry.active()?resetRegistry.generation(owner):null;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdminPayrollService(AdminAccess access, JdbcTemplate jdbc, PendingPayrollSource pending,
@@ -61,7 +70,10 @@ public class AdminPayrollService {
         this(access,jdbc,pending,deposits,push,false);
     }
 
-    record Target(long owner, String loginId, String role, String persona, String ref, long amountKrw) {
+    record Target(long owner, String loginId, String role, String persona, String ref, long amountKrw,Long generation) {
+        Target(long owner,String loginId,String role,String persona,String ref,long amountKrw){
+            this(owner,loginId,role,persona,ref,amountKrw,null);
+        }
         @Override public String toString() { return "AdminTarget[REDACTED]"; }
     }
     record Ticket(UUID operationId, String date, long expiresAt, List<Target> targets) {
@@ -399,7 +411,7 @@ public class AdminPayrollService {
 
     private Checked check(long owner,AdminAccess.Approved a,LocalDate date) {
         if(a==null)return excluded(owner,null,"NOT_APPROVED","NOT_APPROVED",null);
-        try {
+        try(var work=activity(owner)) {
             var plan=source(a,date);
             if(plan==null)return excluded(owner,a,"NO_APPROVED_SOURCE","NO_APPROVED_SOURCE",null);
             var result=legacyJudge(a.loginId())
@@ -410,7 +422,7 @@ public class AdminPayrollService {
             if(!"READY".equals(result.state()))
                 return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
             return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
-                    new Target(owner,a.loginId(),a.role(),a.persona(),plan.depositRef(),result.amountKrw()));
+                    new Target(owner,a.loginId(),a.role(),a.persona(),plan.depositRef(),result.amountKrw(),generation(owner)));
         } catch(BusinessException rejected) {
             return excluded(owner,a,"BLOCKED",rejected.getErrorCode().getCode(),null);
         } catch(RuntimeException unavailable) {
@@ -451,7 +463,9 @@ public class AdminPayrollService {
         if(!access.active()||ticket.expiresAt()<=access.now())
             return new Payment(id,"BLOCKED","PREVIEW_EXPIRED",null,null,null,"NOT_APPLICABLE");
         DemoPayrollDepositService.Deposit result;
-        try {
+        try(var work=activity(target.owner())) {
+            if(!java.util.Objects.equals(target.generation(),generation(target.owner())))
+                return new Payment(id,"BLOCKED","PREVIEW_EXPIRED",null,null,null,"NOT_APPLICABLE");
             var a=approved(date,List.of(target.owner()),false).get(target.owner());
             if(a==null||!a.loginId().equals(target.loginId())||!a.persona().equals(target.persona())||!a.role().equals(target.role()))
                 return new Payment(id,"BLOCKED","NOT_APPROVED",null,null,null,"NOT_APPLICABLE");
@@ -464,15 +478,15 @@ public class AdminPayrollService {
                     :usesJudgePack(target.loginId())
                         ?deposits.adminDepositJudge(date,target.ref(),target.owner(),target.loginId(),judgeDeadline(ticket.expiresAt()))
                         :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
+            String status;
+            try { status=notification(target.owner(),result.salaryId()); }
+            catch(RuntimeException uncertain) { status="UNKNOWN"; }
+            return new Payment(id,result.state(),null,result.amountKrw(),result.salaryId(),result.creditedAt(),status);
         } catch(BusinessException rejected) {
             return new Payment(id,"BLOCKED",rejected.getErrorCode().getCode(),null,null,null,"NOT_APPLICABLE");
         } catch(RuntimeException uncertain) {
             return new Payment(id,"UNKNOWN","VERIFY_BEFORE_RETRY",null,null,null,"UNKNOWN");
         }
-        String status;
-        try { status=notification(target.owner(),result.salaryId()); }
-        catch(RuntimeException uncertain) { status="UNKNOWN"; }
-        return new Payment(id,result.state(),null,result.amountKrw(),result.salaryId(),result.creditedAt(),status);
     }
 
     private String notification(long owner,String ref) {

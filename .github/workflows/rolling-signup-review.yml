@@ -460,4 +460,6 @@ jobs:
           markers=(root.findtext('system-out') or '').splitlines()
           assert 'ADMIN_CUSTOMER_RESET_VERIFIED' in markers
           assert 'ADMIN_CUSTOMER_RESET_ALL_VERIFIED' in markers
+          assert 'ADMIN_CUSTOMER_RESET_ONLINE_ISOLATION_VERIFIED' in markers
+          print('ADMIN_CUSTOMER_RESET_ONLINE_ISOLATION_VERIFIED')
           PY

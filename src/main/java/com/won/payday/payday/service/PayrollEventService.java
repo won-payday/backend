@@ -39,6 +39,8 @@ public class PayrollEventService implements PayrollEvents {
     private final PaydayNotificationRepository notifications;
     private final Clock clock;
     private final SetupReceipts setupReceipts;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
 
     private record Assessment(Match match, String salaryId, Long owner, Long transactionId, boolean notifyAllowed) {
         static Assessment withoutMatch(Match match) {
@@ -71,6 +73,7 @@ public class PayrollEventService implements PayrollEvents {
         if (found.size() != 1) return Assessment.withoutMatch(Match.UNCONFIRMED);
         var account = found.getFirst();
         long owner = account.getUserId();
+        if(resetRegistry!=null)resetRegistry.guardTransaction(owner);
         // 조회 검증에서 이미 고객 존재 확인과 행 잠금을 수행한다.
         var sync = mydata.findVerifiedSyncOrThrowIfUnavailable(owner);
         if (sync.isEmpty() || !PayrollSettingsService.eligible(account, sync.orElseThrow()))

@@ -33,6 +33,8 @@ public class DemoPayrollDepositService {
     private final PendingPayrollSource pending;
     private final boolean enabled;
     private final JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
     private final BankAccountRepository accounts;
     private final BankTransactionRepository transactions;
     private final PaydaySettingRepository settings;
@@ -120,6 +122,7 @@ public class DemoPayrollDepositService {
         if(owners.size()!=1)throw conflict();
         long owner=owners.getFirst();
         if(expectedOwner!=null && owner!=expectedOwner)throw error(ErrorCode.FORBIDDEN);
+        if(resetRegistry!=null)resetRegistry.guardTransaction(owner);
         // 검증 조회가 고객 행 잠금을 획득하고 트랜잭션 끝까지 유지한다.
         var proof=mydata.requireVerifiedSync(owner);
         if(expectedOwner!=null) {
