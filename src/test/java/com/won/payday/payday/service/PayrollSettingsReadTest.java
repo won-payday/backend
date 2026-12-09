@@ -111,6 +111,7 @@ class PayrollSettingsReadTest {
             var customer=mock(com.won.payday.member.domain.PaydayUser.class);
             when(customer.getLoginId()).thenReturn(login);
             when(users.findById(1L)).thenReturn(Optional.of(customer));
+            when(bank.hasPresentationPreCreditTerms(1L)).thenReturn(true);
             var account=mock(BankAccount.class);
             when(account.getUserId()).thenReturn(1L);
             when(account.getInstitutionCode()).thenReturn("0010001");
@@ -133,6 +134,7 @@ class PayrollSettingsReadTest {
         var customer=mock(com.won.payday.member.domain.PaydayUser.class);
         when(customer.getLoginId()).thenReturn("STUTEST");
         when(users.lockAuthenticatedCustomer(1L)).thenReturn(Optional.of(customer));
+        when(bank.hasPresentationPreCreditTerms(1L)).thenReturn(true);
         var proof=mock(MockMydataService.VerifiedSync.class);
         when(mydata.requireVerifiedSync(1L)).thenReturn(proof);
         var account=mock(BankAccount.class);
@@ -145,5 +147,22 @@ class PayrollSettingsReadTest {
         var rejected=assertThrows(com.won.payday.global.exception.BusinessException.class,()->service.save(1L,input));
         assertEquals(com.won.payday.global.exception.ErrorCode.INVALID_INPUT,rejected.getErrorCode());
         verifyNoInteractions(settings,mutation);
+    }
+
+    @Test
+    @DisplayName("입금 전 약정이 없는 일반 rolling 학생은 기존 급여일과 회사명을 유지한다")
+    void rollingStudentIsNotPresentation() {
+        var setting=saved();
+        setting.setCompanyDisplayName("기존 회사");
+        setting.setPaydayDayOfMonth(7);
+        var customer=mock(com.won.payday.member.domain.PaydayUser.class);
+        when(customer.getLoginId()).thenReturn("STUROLL");
+        when(users.findById(1L)).thenReturn(Optional.of(customer));
+        when(bank.hasPresentationPreCreditTerms(1L)).thenReturn(false);
+        var result=service.get(1L);
+        assertEquals(7,result.payday());
+        assertEquals("기존 회사",result.employer());
+        assertEquals("LIVING",result.livingAccountRef());
+        verify(bank,never()).findAllOwnedByUserId(1L);
     }
 }

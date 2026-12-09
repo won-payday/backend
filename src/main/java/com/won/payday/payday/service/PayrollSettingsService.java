@@ -70,7 +70,7 @@ public class PayrollSettingsService implements PayrollSettings {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         var accounts=bank.findAllOwnedByUserId(owner);
         var customer=users.lockAuthenticatedCustomer(owner).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
-        var fixed=FixedQrPayroll.find(owner,customer.getLoginId(),accounts);
+        var fixed=fixedPayroll(owner,customer.getLoginId(),accounts);
         if(fixed!=null && (!fixed.accountRef().equals(input.salaryAccountRef())
                 || !fixed.accountRef().equals(input.livingAccountRef())
                 || !fixed.company().equals(input.employer().strip())
@@ -122,7 +122,7 @@ public class PayrollSettingsService implements PayrollSettings {
             || s.getSalaryNotificationEnabled()==null
             || (s.getPaydayShiftRule()!=PayrollCalendar.RULE && s.getPaydayShiftRule()!=PaydayShiftRule.CALENDAR_DAY)) return false;
         var accounts=bank.findAllOwnedByUserId(owner);
-        var fixed=FixedQrPayroll.find(owner,users.findById(owner).map(u -> u.getLoginId()).orElse(null),accounts);
+        var fixed=fixedPayroll(owner,users.findById(owner).map(u -> u.getLoginId()).orElse(null),accounts);
         if(fixed!=null && (!fixed.company().equals(s.getCompanyDisplayName())
                 || !fixed.companyToken().equals(s.getCompanyMatchToken())
                 || !Objects.equals(fixed.date().getDayOfMonth(),s.getPaydayDayOfMonth())
@@ -135,8 +135,13 @@ public class PayrollSettingsService implements PayrollSettings {
     }
 
     private PendingPayrollSource.Pending fixedPayroll(long owner,String loginId) {
-        if(!FixedQrPayroll.qrLogin(loginId)) return null;
+        if(!FixedQrPayroll.qrLogin(loginId) || !bank.hasPresentationPreCreditTerms(owner)) return null;
         return FixedQrPayroll.find(owner,loginId,bank.findAllOwnedByUserId(owner));
+    }
+
+    private PendingPayrollSource.Pending fixedPayroll(long owner,String loginId,List<BankAccount> accounts) {
+        if(!FixedQrPayroll.qrLogin(loginId) || !bank.hasPresentationPreCreditTerms(owner)) return null;
+        return FixedQrPayroll.find(owner,loginId,accounts);
     }
 
     public static BankAccount resolve(List<BankAccount> accounts, VerifiedSync verified, String ref) {

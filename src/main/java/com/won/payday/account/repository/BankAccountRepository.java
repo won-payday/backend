@@ -21,4 +21,14 @@ public interface BankAccountRepository extends JpaRepository<BankAccount, Long> 
 
     @Query("select e from BankAccount e where e.id = :id and e.userId = :userId")
     Optional<BankAccount> findOwnedById(@Param("id") Long id, @Param("userId") Long userId);
+
+    /** 관리자 지급 승인과 동일한 소유자별 입금 전 모의 약정 표지. 지급 이후에도 유지된다. */
+    @Query(value = """
+            SELECT EXISTS(SELECT 1 FROM public.product_terms t
+                WHERE t.terms_version LIKE '%-PRECREDIT-V1-20261210'
+                  AND t.rules_json->>'source'='MOCK_CONTRACT'
+                  AND (EXISTS(SELECT 1 FROM public.loan l WHERE l.user_id=:owner AND l.applied_terms_id=t.id)
+                    OR EXISTS(SELECT 1 FROM public.savings_contract s WHERE s.user_id=:owner AND s.applied_terms_id=t.id)))
+            """, nativeQuery = true)
+    boolean hasPresentationPreCreditTerms(@Param("owner") Long owner);
 }
