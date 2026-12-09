@@ -103,7 +103,8 @@
           "FIXED_SAVING_INVESTMENT",
           "FIXED_DEBT",
           "TRANSFER_DUPLICATE"
-        ]
+        ],
+        "suggested": null
       }
     ]
   },

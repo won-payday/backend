@@ -2,6 +2,7 @@ package com.won.payday.expense.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -28,7 +29,11 @@ import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
+import com.won.payday.global.domain.FinanceEnums.TransactionMatchStatus;
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
 import com.won.payday.transaction.domain.BankTransaction;
+import com.won.payday.transaction.domain.TransactionMatch;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -116,6 +121,10 @@ class ExpenseClassificationServiceTest {
     private record Fixture(ExpenseClassificationService service, BankTransactionRepository bank, SetupMutationService mutation, String ref) {}
 
     private static Fixture fixture(BankTransaction t, ClassificationStatus decisionStatus) {
+        return fixture(t, decisionStatus, List.of());
+    }
+
+    private static Fixture fixture(BankTransaction t, ClassificationStatus decisionStatus, List<TransactionMatch> links) {
         var verified = mock(VerifiedTransactionReader.class);
         var mydata = mock(MockMydataService.class);
         var bank = mock(BankTransactionRepository.class);
@@ -127,7 +136,7 @@ class ExpenseClassificationServiceTest {
             t.getConsumptionIncluded(), null, null, null, false, false);
         when(verified.read(OWNER)).thenReturn(new VerifiedTransactionReader.Batch(OWNER, "sync-1", AS_OF, List.of(decision)));
         when(mydata.requireVerifiedSync(OWNER)).thenReturn(new MockMydataService.VerifiedSync(OWNER, "sync-1", AS_OF, Map.of()));
-        when(matches.findAllOwnedByUserId(OWNER)).thenReturn(List.of());
+        when(matches.findAllOwnedByUserId(OWNER)).thenReturn(links);
         when(bank.findAllOwnedByUserId(OWNER)).thenReturn(List.of(t));
         when(card.findAllOwnedByUserId(OWNER)).thenReturn(List.of());
         var service = new ExpenseClassificationService(verified, mydata, bank, mock(BankAccountRepository.class), card, matches,
@@ -170,5 +179,117 @@ class ExpenseClassificationServiceTest {
         CardUsage t = mock(CardUsage.class);
         ExpenseClassificationService.applyCustomerAnswer(t, TransactionCategory.VARIABLE_INCLUDED, ClassificationStatus.CONFIRMED, true);
         verify(t).setClassificationSource(ClassificationSource.CUSTOMER);
+    }
+
+    private static BankTransaction incomeCandidate(TransactionCategory suggested) throws Exception {
+        BankTransaction t = realBank(ClassificationStatus.CANDIDATE, suggested, null);
+        t.setDirection(TransactionDirection.IN);
+        return t;
+    }
+
+    private static TransactionMatch link(TransactionMatchStatus status) {
+        var m = mock(TransactionMatch.class);
+        when(m.getBankTransactionId()).thenReturn(5L);
+        when(m.getMatchStatus()).thenReturn(status);
+        return m;
+    }
+
+    @Test
+    @DisplayName("입금 후보는 추정값과 입금 선택지로 질문 목록에 나온다")
+    void unclearListsCandidatesWithSuggestion() throws Exception {
+        var f = fixture(incomeCandidate(TransactionCategory.SALARY), ClassificationStatus.NEEDS_CONFIRMATION);
+        var list = f.service().unclear(OWNER);
+        assertEquals(1, list.size());
+        assertEquals(Category.SALARY, list.getFirst().suggested());
+        assertEquals(List.of(Category.SALARY, Category.OTHER_INCOME), list.getFirst().candidateCategories());
+    }
+
+    @Test
+    @DisplayName("패턴 후보 출금은 추정 카테고리를, 미확인 출금은 null을 추정값으로 낸다")
+    void suggestedOnlyForCandidates() throws Exception {
+        var candidate = realBank(ClassificationStatus.CANDIDATE, TransactionCategory.FIXED_SAVING, null);
+        assertEquals(Category.FIXED_SAVING_INVESTMENT,
+            fixture(candidate, ClassificationStatus.NEEDS_CONFIRMATION).service().unclear(OWNER).getFirst().suggested());
+        var unsure = realBank(ClassificationStatus.NEEDS_CONFIRMATION, TransactionCategory.NEEDS_CONFIRMATION, null);
+        assertNull(fixture(unsure, ClassificationStatus.NEEDS_CONFIRMATION).service().unclear(OWNER).getFirst().suggested());
+    }
+
+    @Test
+    @DisplayName("입금 후보를 월급으로 답하면 CUSTOMER 출처로 확정하고 분석을 무효화한다")
+    void incomeCandidateConfirmedAsSalary() throws Exception {
+        BankTransaction t = incomeCandidate(TransactionCategory.SALARY);
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+        f.service().classify(OWNER, f.ref(), Category.SALARY);
+        assertEquals(TransactionCategory.SALARY, t.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+        assertEquals(ClassificationSource.CUSTOMER, t.getClassificationSource());
+        verify(f.mutation()).invalidateAnalysis(OWNER);
+    }
+
+    @Test
+    @DisplayName("입금 후보를 추정과 다른 기타 수입으로 확정할 수 있다")
+    void incomeCandidateRejectedAsOtherIncome() throws Exception {
+        BankTransaction t = incomeCandidate(TransactionCategory.SALARY);
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+        f.service().classify(OWNER, f.ref(), Category.OTHER_INCOME);
+        assertEquals(TransactionCategory.OTHER_INCOME, t.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+    }
+
+    @Test
+    @DisplayName("출금은 월급·기타 수입으로 분류할 수 없다")
+    void outflowCannotBeSalary() throws Exception {
+        var t = realBank(ClassificationStatus.NEEDS_CONFIRMATION, TransactionCategory.NEEDS_CONFIRMATION, null);
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+        var e = assertThrows(BusinessException.class, () -> f.service().classify(OWNER, f.ref(), Category.SALARY));
+        assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("입금은 지출 분류로 답할 수 없다")
+    void inflowCannotBeExpense() throws Exception {
+        var f = fixture(incomeCandidate(TransactionCategory.SALARY), ClassificationStatus.NEEDS_CONFIRMATION);
+        var e = assertThrows(BusinessException.class, () -> f.service().classify(OWNER, f.ref(), Category.FIXED_LIVING));
+        assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("후보 출금은 추정과 다른 답으로 확정할 수 있다")
+    void candidateOutflowCanTakeDifferentAnswer() throws Exception {
+        var t = realBank(ClassificationStatus.CANDIDATE, TransactionCategory.FIXED_LIVING, true);
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+        f.service().classify(OWNER, f.ref(), Category.VARIABLE_INCLUDED);
+        assertEquals(TransactionCategory.VARIABLE_INCLUDED, t.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+    }
+
+    @Test
+    @DisplayName("확정된 월급은 다른 답으로 바꿀 수 없다")
+    void confirmedSalaryStillLocked() throws Exception {
+        BankTransaction t = incomeCandidate(TransactionCategory.SALARY);
+        t.setClassificationStatus(ClassificationStatus.CONFIRMED);
+        var f = fixture(t, ClassificationStatus.CONFIRMED);
+        var e = assertThrows(BusinessException.class, () -> f.service().classify(OWNER, f.ref(), Category.OTHER_INCOME));
+        assertEquals(ErrorCode.CLASSIFICATION_CONFLICT, e.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("모호한 연결만 있는 미확인 출금도 목록에 나오고 답할 수 있으며 연결은 건드리지 않는다")
+    void ambiguousLinkedOutflowIsListedAndAnswerable() throws Exception {
+        var t = realBank(ClassificationStatus.NEEDS_CONFIRMATION, TransactionCategory.NEEDS_CONFIRMATION, null);
+        var links = List.of(link(TransactionMatchStatus.AMBIGUOUS), link(TransactionMatchStatus.REJECTED));
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION, links);
+        assertEquals(1, f.service().unclear(OWNER).size());
+        f.service().classify(OWNER, f.ref(), Category.VARIABLE_INCLUDED);
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+        links.forEach(m -> verify(m, never()).setMatchStatus(any()));
+    }
+
+    @Test
+    @DisplayName("확정·후보 연결이 있는 거래는 질문 목록에서 제외한다")
+    void confirmedLinkedOutflowIsExcluded() throws Exception {
+        var t = realBank(ClassificationStatus.NEEDS_CONFIRMATION, TransactionCategory.NEEDS_CONFIRMATION, null);
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION, List.of(link(TransactionMatchStatus.CANDIDATE)));
+        assertEquals(0, f.service().unclear(OWNER).size());
     }
 }

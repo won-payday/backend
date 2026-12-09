@@ -1,5 +1,11 @@
 # API 변경 이력
 
+## 2026-12-09 · 거래 자동 분류: 월급 등 입금 확인 지원
+
+- **API 변경.** API-08 `Unclear`: `suggested`(서버 추정 분류, 없으면 null) 추가. 입금 후보 거래도 목록에 나오며 `candidateCategories`는 `["SALARY","OTHER_INCOME"]`이다. 모호한 연결(AMBIGUOUS)만 있는 미확인 거래도 이제 목록에 나온다.
+- **API 변경.** API-10 `category` 및 응답, `Unclear.candidateCategories` enum에 `SALARY`·`OTHER_INCOME` 추가. 입금 거래에는 `SALARY`·`OTHER_INCOME`·`UNKNOWN`만, 출금 거래에는 `SALARY`·`OTHER_INCOME` 불가(400 COMMON_400). 후보 거래는 추정과 다른 답으로도 확정할 수 있고, 확정된 월급·기타 수입의 다른 답은 409 CLASSIFICATION_CONFLICT.
+- 경로·DB·의존성 변경 없음.
+
 ## 2026-12-08 · #196 발표용 QR·PC 접속 코드 인증 후보
 
 - API-44 번호 제안, HTTPS 브라우저 Cookie 교환과 401/409/429/503 계약 추가. 금융 DB 스키마 및 기존 가입/로그인 계약 유지. 43 operation / 115 schema / 90 카탈로그 선별 모델. 승인된 영속 장부/운영 및 실환경 검증 전 OFF.

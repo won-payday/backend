@@ -21,7 +21,9 @@ import java.util.Set;
 public final class ExpenseDtos {
     private ExpenseDtos() {}
     public enum Purpose { LIVING, SAVING_INVESTMENT, DEBT, CARD, OTHER }
-    public enum Category { FIXED_LIVING, FIXED_SAVING_INVESTMENT, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN }
+    public enum Category { FIXED_LIVING, FIXED_SAVING_INVESTMENT, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN,
+        // 입금 확인용. 입금 거래에만 쓸 수 있다.
+        SALARY, OTHER_INCOME }
 
     /** 화면의 세부 항목. 각 항목의 목적(purpose)은 도메인 ExpenseItemType과 같다. */
     public enum ItemType {
@@ -37,8 +39,9 @@ public final class ExpenseDtos {
     }
     // accountRef는 은행 출금 통장(카드 이용은 null), recurringDay는 같은 출금이 두 달 이상 반복된 날(아니면 null)이다.
     // candidateCategories는 화면에 먼저 보여줄 선택지이며 API-10은 전체 분류를 그대로 허용한다.
+    // suggested는 서버가 후보로 추정해 둔 분류이며 추정이 없으면 null이다. 고객은 다른 답으로 확정할 수 있다.
     public record Unclear(String transactionId,LocalDate date,String label,long amountKrw,String accountRef,
-                          Integer recurringDay,List<Category> candidateCategories) {
+                          Integer recurringDay,List<Category> candidateCategories,Category suggested) {
         public Unclear { candidateCategories=List.copyOf(candidateCategories); }
         @Override public String toString() { return "Unclear[redacted]"; }
     }

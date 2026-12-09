@@ -63,15 +63,16 @@ public class ExpenseClassificationService implements TransactionClassification {
         for(var t:bankRows) {
             Row row=bankRow(t);
             if(candidates.contains(row.ref()) && confirmable(row,links) && t.getExpenseScheduleId()==null) {
-                Integer day=recurringDay(t,bankRows);
+                boolean income=row.direction()==TransactionDirection.IN;
+                Integer day=income?null:recurringDay(t,bankRows);
                 rows.add(new Unclear(ref(owner,row.ref()),t.getTransDate(),t.getMemoMasked()==null||t.getMemoMasked().isBlank()?"용도 확인 필요":t.getMemoMasked(),
-                    t.getAmount(),accountRef(owned,t.getAccountId()),day,day==null?ONE_OFF_CHOICES:RECURRING_CHOICES));
+                    t.getAmount(),accountRef(owned,t.getAccountId()),day,income?INCOME_CHOICES:day==null?ONE_OFF_CHOICES:RECURRING_CHOICES,suggested(row)));
             }
         }
         for(var t:card.findAllOwnedByUserId(owner)) {
             Row row=cardRow(t);
             if(candidates.contains(row.ref()) && confirmable(row,links))
-                rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount(),null,null,CARD_CHOICES));
+                rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount(),null,null,CARD_CHOICES,suggested(row)));
         }
         requireSameSync(owner,batch);
         return List.copyOf(rows);
@@ -82,6 +83,7 @@ public class ExpenseClassificationService implements TransactionClassification {
         Category.FIXED_DEBT,Category.TRANSFER_DUPLICATE);
     private static final List<Category> ONE_OFF_CHOICES=List.of(Category.VARIABLE_INCLUDED,Category.VARIABLE_EXCLUDED,
         Category.TRANSFER_DUPLICATE);
+    private static final List<Category> INCOME_CHOICES=List.of(Category.SALARY,Category.OTHER_INCOME);
     private static final List<Category> CARD_CHOICES=List.of(Category.VARIABLE_INCLUDED,Category.VARIABLE_EXCLUDED,
         Category.FIXED_LIVING);
 
@@ -100,6 +102,15 @@ public class ExpenseClassificationService implements TransactionClassification {
         same.forEach(t->counts.merge(t.getTransDate().getDayOfMonth(),1L,Long::sum));
         return same.stream().max(Comparator.<BankTransaction>comparingLong(t->counts.get(t.getTransDate().getDayOfMonth()))
             .thenComparing(BankTransaction::getTransDate)).map(t->t.getTransDate().getDayOfMonth()).orElse(null);
+    }
+    // 분류기가 후보(CANDIDATE)로 저장한 행만 추정값을 내려주고, 추정이 없는 행은 null이다.
+    private static Category suggested(Row row) {
+        if(row.classificationStatus()!=ClassificationStatus.CANDIDATE) return null;
+        return switch(row.category()) {
+            case FIXED_SAVING -> Category.FIXED_SAVING_INVESTMENT;
+            case FIXED_LIVING,FIXED_DEBT,VARIABLE_INCLUDED,VARIABLE_EXCLUDED,TRANSFER_DUPLICATE,SALARY,OTHER_INCOME -> Category.valueOf(row.category().name());
+            default -> null;
+        };
     }
     private static String accountRef(List<BankAccount> owned,Long id) {
         return owned.stream().filter(a->Objects.equals(a.getId(),id)).map(BankAccount::getSourceAccountKey).findFirst().orElse(null);
@@ -171,11 +182,16 @@ public class ExpenseClassificationService implements TransactionClassification {
             && row.classificationStatus()!=ClassificationStatus.UNKNOWN) throw new BusinessException(ErrorCode.CLASSIFICATION_CONFLICT);
     }
     private static boolean confirmable(Row row,List<TransactionMatch> links) {
-        if(row.direction()!=TransactionDirection.OUT || row.dedupStatus()!=DedupStatus.CONFIRMED || row.reversalOfId()!=null
+        // 출금이거나, 분류기가 후보로 남긴 은행 입금만 고객이 확인할 수 있다.
+        boolean candidateIncome=row.direction()==TransactionDirection.IN && row.ref().source()==Source.BANK
+            && row.classificationStatus()==ClassificationStatus.CANDIDATE;
+        if(row.direction()!=TransactionDirection.OUT && !candidateIncome || row.dedupStatus()!=DedupStatus.CONFIRMED || row.reversalOfId()!=null
             || "06".equals(row.rawType()) || "07".equals(row.rawType())
-            || row.category()==TransactionCategory.SALARY || row.category()==TransactionCategory.OTHER_INCOME
+            || row.classificationStatus()==ClassificationStatus.CONFIRMED
+                && (row.category()==TransactionCategory.SALARY || row.category()==TransactionCategory.OTHER_INCOME)
             || row.ref().source()==Source.CARD && row.cardStatus()!=CardUsageStatus.APPROVED) return false;
-        return links.stream().noneMatch(m->m.getMatchStatus()!=TransactionMatchStatus.REJECTED &&
+        // 모호(AMBIGUOUS)·거절 연결만 있는 거래는 고객이 답할 수 있고, 확정·후보 연결이 있으면 자동 처리 대상이라 제외한다.
+        return links.stream().noneMatch(m->m.getMatchStatus()!=TransactionMatchStatus.REJECTED && m.getMatchStatus()!=TransactionMatchStatus.AMBIGUOUS &&
             (row.ref().source()==Source.BANK && (Objects.equals(m.getBankTransactionId(),row.ref().id())
                 || Objects.equals(m.getOtherBankTransactionId(),row.ref().id()))
              || row.ref().source()==Source.CARD && Objects.equals(m.getCardUsageId(),row.ref().id())));

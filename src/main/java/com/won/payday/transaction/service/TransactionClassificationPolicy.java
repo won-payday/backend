@@ -302,7 +302,7 @@ public class TransactionClassificationPolicy {
     private static boolean isCustomerAnswer(TransactionCategory answer) {
         return answer != null && switch (answer) {
             case FIXED_LIVING, FIXED_SAVING, FIXED_DEBT, VARIABLE_INCLUDED,
-                 VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN -> true;
+                 VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, UNKNOWN, SALARY, OTHER_INCOME -> true;
             default -> false;
         };
     }
@@ -311,12 +311,18 @@ public class TransactionClassificationPolicy {
         if (!usable(row) || row.reversalOfId() != null) return false;
         if ("06".equals(row.rawType()) || "07".equals(row.rawType())) return false;
         if (row.cardStatus() != null && row.cardStatus() != CardUsageStatus.APPROVED) return false;
-        return row.category() != TransactionCategory.SALARY && row.category() != TransactionCategory.OTHER_INCOME;
+        // 확정된 월급·기타 수입은 잠그고, 후보(CANDIDATE) 입금은 고객이 확정할 수 있다.
+        boolean income = row.category() == TransactionCategory.SALARY || row.category() == TransactionCategory.OTHER_INCOME;
+        return !(income && row.classificationStatus() == ClassificationStatus.CONFIRMED);
     }
 
     private static boolean isAnswerCompatibleWithDirection(Row row, TransactionCategory answer) {
-        return row.direction() == TransactionDirection.OUT
-            || answer == TransactionCategory.UNKNOWN || answer == TransactionCategory.TRANSFER_DUPLICATE;
+        boolean incomeAnswer = answer == TransactionCategory.SALARY || answer == TransactionCategory.OTHER_INCOME;
+        return switch (row.direction()) {
+            case OUT -> !incomeAnswer;
+            case IN -> incomeAnswer || answer == TransactionCategory.UNKNOWN;
+            case UNKNOWN -> answer == TransactionCategory.UNKNOWN || answer == TransactionCategory.TRANSFER_DUPLICATE;
+        };
     }
 
     public record MaskedRow(String transactionRef, String scopeRef, long relativeDay,

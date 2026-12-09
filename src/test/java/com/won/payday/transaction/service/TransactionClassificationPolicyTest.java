@@ -235,4 +235,39 @@ class TransactionClassificationPolicyTest {
             DedupStatus.CONFIRMED, false, null, "06", null);
         assertFalse(policy.classify(List.of(reversal), List.of(), List.of()).getFirst().salaryEligible());
     }
+
+    @Test @DisplayName("입금 후보 월급은 월급으로 확정하면 분석을 무효화하고, 다른 답으로도 확정할 수 있다")
+    void incomeCandidateConfirm() {
+        var row = bank(1, 1, "I1", 3_000_000, TransactionDirection.IN, TransactionCategory.SALARY, ClassificationStatus.CANDIDATE);
+        var salary = policy.confirm(row, TransactionCategory.SALARY);
+        assertTrue(salary.invalidateFactPack());
+        assertEquals(ClassificationStatus.CONFIRMED, salary.updated().classificationStatus());
+        var other = policy.confirm(row, TransactionCategory.OTHER_INCOME);
+        assertEquals(TransactionCategory.OTHER_INCOME, other.updated().category());
+        assertEquals(ClassificationStatus.CONFIRMED, other.updated().classificationStatus());
+        assertEquals(ErrorCode.INVALID_INPUT, assertThrows(BusinessException.class,
+            () -> policy.confirm(row, TransactionCategory.FIXED_LIVING)).getErrorCode());
+    }
+
+    @Test @DisplayName("출금은 월급·기타 수입으로 분류할 수 없다")
+    void outflowCannotBeSalary() {
+        var row = bank(1, 1, "O1", 50_000, TransactionDirection.OUT, TransactionCategory.NEEDS_CONFIRMATION, ClassificationStatus.NEEDS_CONFIRMATION);
+        assertEquals(ErrorCode.INVALID_INPUT, assertThrows(BusinessException.class,
+            () -> policy.confirm(row, TransactionCategory.OTHER_INCOME)).getErrorCode());
+    }
+
+    @Test @DisplayName("후보 출금은 추정과 다른 답으로 확정할 수 있다")
+    void candidateOutflowCanTakeDifferentAnswer() {
+        var row = bank(1, 1, "O2", 50_000, TransactionDirection.OUT, TransactionCategory.FIXED_LIVING, ClassificationStatus.CANDIDATE);
+        var result = policy.confirm(row, TransactionCategory.VARIABLE_INCLUDED);
+        assertTrue(result.invalidateFactPack());
+        assertEquals(TransactionCategory.VARIABLE_INCLUDED, result.updated().category());
+    }
+
+    @Test @DisplayName("확정된 월급은 다른 답에 409 충돌")
+    void confirmedSalaryStillLocked() {
+        var row = bank(1, 1, "I2", 3_000_000, TransactionDirection.IN, TransactionCategory.SALARY, ClassificationStatus.CONFIRMED);
+        assertEquals(ErrorCode.CLASSIFICATION_CONFLICT, assertThrows(BusinessException.class,
+            () -> policy.confirm(row, TransactionCategory.OTHER_INCOME)).getErrorCode());
+    }
 }
