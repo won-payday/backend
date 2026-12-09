@@ -31,3 +31,8 @@ app:
     # 가입/중복 확인은 별도 창. DB 전역 가입 락과 풀 여유를 고려한 보수적 후보 4건/WAS.
     # 80명 QR 목표는 #232 배포 및 동일 한도의 혼합 부하 검증으로 확인한다.
     max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:4}
+    # #234 승인 학생 입금 전 자료가 main에 먼저 병합되어야 한다.
+    # 학생 공개 진입은 별도 운영 승인 전까지 OFF. 명시적 런타임 설정은 우선한다.
+    student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:true}
+    student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:https://wonpayday.site}
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}

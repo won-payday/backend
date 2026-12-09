@@ -33,7 +33,10 @@ class SignupProdConfigurationTest {
         assertEquals(240, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
         assertEquals(4, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
         assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
-        assertEquals(false, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
+        assertEquals(true, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
+        assertEquals("https://wonpayday.site", env.getRequiredProperty("app.signup.student-origin"));
+        for (String key : new String[]{"file","digest","date"})
+            assertEquals("", env.getRequiredProperty("app.signup.student-pre-credit-"+key));
         assertEquals("off", env.getRequiredProperty("app.ai.presentation.mode"));
     }
 
@@ -47,6 +50,9 @@ class SignupProdConfigurationTest {
         assertEquals(0, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
         assertEquals(0, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
         assertEquals(0, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
+        assertEquals(false, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
+        assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
+        assertEquals("", env.getRequiredProperty("app.signup.student-origin"));
     }
 
     @Test
@@ -77,5 +83,22 @@ class SignupProdConfigurationTest {
         assertEquals(0, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
         assertEquals(0, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
         assertEquals(0, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
+    }
+    @Test
+    @DisplayName("학생 자료 prod 후보 기본값도 명시적인 OFF와 외부 설정을 존중한다")
+    void explicitStudentOverrides() {
+        var env = load("prod", Map.of(
+                "APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED","false",
+                "APP_SIGNUP_STUDENT_ENABLED","false",
+                "APP_SIGNUP_STUDENT_ORIGIN","https://example.invalid",
+                "APP_SIGNUP_STUDENT_PRE_CREDIT_FILE","/review/catalog.json",
+                "APP_SIGNUP_STUDENT_PRE_CREDIT_DIGEST","test-only-digest",
+                "APP_SIGNUP_STUDENT_PRE_CREDIT_DATE","2026-12-10"));
+        assertEquals(false, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
+        assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
+        assertEquals("https://example.invalid",env.getRequiredProperty("app.signup.student-origin"));
+        assertEquals("/review/catalog.json",env.getRequiredProperty("app.signup.student-pre-credit-file"));
+        assertEquals("test-only-digest",env.getRequiredProperty("app.signup.student-pre-credit-digest"));
+        assertEquals("2026-12-10",env.getRequiredProperty("app.signup.student-pre-credit-date"));
     }
 }

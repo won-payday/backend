@@ -177,3 +177,10 @@ COMMIT;
 main 병합 및 동일 SHA의 PRD 확인 이후 공통 컨벤션에 따라 main → develop 별도 동기화 PR(merge commit)로 반영한다. 병합 전 차이를 비교하여 이번 설정·테스트·문서 및 충돌 해결 범위를 확인하고, 다른 PR이나 미승인 활성화 변경을 무심코 반영하지 않는다. DEV local 기본 OFF/0 및 실제 프로필을 재확인하고 CI·팀 리뷰 후 담당자가 병합한다. FE #317의 별도 main → develop 동기화도 확인한다. 직접 push/자동 병합 없음.
 
 - 12/10 #227 main 병합(d5b9d67) 이후 확인: 승인된 심사위원 전용 pack 경로에서도 신규 계정은 `catalog.requirePrepared()` 및 공동 정원 검사를 통과해야 하며 기존 J9 복구는 그 이전에 처리된다. 기존 P01~P04 순차 발급·입금 전 원천/동적 지급/행사 경계와 등록 pack은 그대로 보존한다. #227 병합 사실은 실제 PRD 배포 및 #229 운영 승인과 별개다.
+
+## 12/10 학생 내장 자료 GitHub prod 기본값 연동 (#234)
+
+- 백엔드 담당자가 12/10 학생 P01 catalog 운영 등록을 명시 승인했다. [#234](https://github.com/won-payday/backend/pull/234)의 승인 manifest/자료/최종 CI 및 팀 리뷰를 먼저 완료하고 main에 병합해야 한다. 이 PR은 학생 자료 파일이나 자동 발급 코드를 변경하지 않는다.
+- #231 prod 후보 기본값에 `APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED=true`, `APP_SIGNUP_STUDENT_ORIGIN=https://wonpayday.site`, `APP_SIGNUP_STUDENT_ENABLED=false`를 추가한다. 명시 env가 우선하며 local 기본 OFF는 유지한다. FILE/DIGEST/DATE는 기존 빈 기본값 그대로 유지; 세 값이 모두 비어야 #234 내장 자료 선택. 명시 외부 파일 설정이 있으면 기존 외부 경로가 우선한다. 불완전/오류 시 503. 학생 등록 승인과 공개 접근·admission·부하 및 실제 배포 승인 별개.
+- main 자동 배포는 사용자 확인 사항. **#234 승인 pack 및 loader 먼저, #231 운영 승인·설정 적용, #232 최신 main/CI/자동 발급 배포 후 학생 공개 스위치를 마지막으로 승인 활성화**한다. #231 병합 전 두 WAS 학생 가입 OFF 확인, 실제 prod 프로필 및 명시 env 확인. 이미 학생 enabled=true가 명시돼 있으면 GitHub 기본 OFF가 강제하지 못하므로 운영 승인된 방법으로 먼저 닫는다. 이전 리뷰의 WAS당 동시 8 후보는 최신 4로 대체; 공동 정원 350·분당 240·동시 4(모두 별도 운영 승인 후보).
+- 관리자·앱 알림·학생 고정 AI/실모델 권한은 별도 운영 승인 스위치이며 이 변경에서 활성화하지 않는다. 비밀값·실제 AWS env는 변경하지 않는다. 기존 명시 OFF/0 및 외부 설정은 그대로 존중한다. 학생 공개 ON을 GitHub prod 기본값으로 관리하려면 관련 PR/실환경 검증과 접근 승인 이후 최종 활성화 변경을 별도로 리뷰한다. 당일 자료는 12/10 KST 06:00 이후만 유효하며 행사 종료 후 승인된 정리/롤백 필요.
