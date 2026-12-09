@@ -158,6 +158,21 @@ class TransactionAutoClassifierTest {
     }
 
     @Test
+    @DisplayName("규칙 승격 월급은 재조회해도 CONFIRMED 유지")
+    void promotedSalarySurvivesResync() throws Exception {
+        when(accounts.findAllOwnedByUserId(OWNER)).thenReturn(List.of(account(1L)));
+        var promoted = bankRow(10L, 1L, TransactionDirection.IN, 3_200_000L, TransactionCategory.SALARY,
+                ClassificationStatus.CONFIRMED, ClassificationSource.RULE, false);
+        when(bank.findAllOwnedByUserId(OWNER)).thenReturn(List.of(promoted));
+
+        assertEquals(new TransactionAutoClassifier.Result(0, 0, false), classifier.run(OWNER, TODAY));
+        assertEquals(TransactionCategory.SALARY, promoted.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, promoted.getClassificationStatus());
+        assertEquals(ClassificationSource.RULE, promoted.getClassificationSource());
+        verify(mutations, never()).invalidateAnalysis(anyLong());
+    }
+
+    @Test
     @DisplayName("자동이체 수취 계좌가 본인 적금·대출이면 계약 id로 연결하고, 증권 입금 여부는 거래 유형으로 정한다")
     void loaderResolvesDestinationsAndSecuritiesDirection() throws Exception {
         when(accounts.findAllOwnedByUserId(OWNER)).thenReturn(List.of(account(1L)));

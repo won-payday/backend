@@ -215,6 +215,37 @@ class ExpenseClassificationServiceTest {
     }
 
     @Test
+    @DisplayName("추정값이 반복 여부로 고른 선택지에 없으면 맨 앞에 넣고, 그 추정값으로 답할 수 있다")
+    void suggestedAlwaysInCandidates() throws Exception {
+        // 대출 상환 후보는 회차마다 금액이 달라 반복 출금으로 보지 않아 일회성 선택지가 고정 부채를 빠뜨린다.
+        var t = realBank(ClassificationStatus.CANDIDATE, TransactionCategory.FIXED_DEBT, null);
+        t.setCounterpartyToken("LOAN");
+        t.setAmount(412_000L);
+        var older = realBank(ClassificationStatus.CANDIDATE, TransactionCategory.FIXED_DEBT, null);
+        var id = BankTransaction.class.getDeclaredField("id");
+        id.setAccessible(true);
+        id.set(older, 4L);
+        older.setCounterpartyToken("LOAN");
+        older.setAmount(415_000L);
+        older.setTransDate(LocalDate.parse("2026-10-20"));
+        var f = fixture(t, ClassificationStatus.NEEDS_CONFIRMATION);
+        when(f.bank().findAllOwnedByUserId(OWNER)).thenReturn(List.of(older, t));
+
+        var item = f.service().unclear(OWNER).getFirst();
+
+        assertNull(item.recurringDay());
+        assertEquals(Category.FIXED_DEBT, item.suggested());
+        assertEquals(List.of(Category.FIXED_DEBT, Category.VARIABLE_INCLUDED, Category.VARIABLE_EXCLUDED,
+            Category.TRANSFER_DUPLICATE), item.candidateCategories());
+
+        f.service().classify(OWNER, f.ref(), Category.FIXED_DEBT);
+
+        assertEquals(TransactionCategory.FIXED_DEBT, t.getCategory());
+        assertEquals(ClassificationStatus.CONFIRMED, t.getClassificationStatus());
+        assertEquals(ClassificationSource.CUSTOMER, t.getClassificationSource());
+    }
+
+    @Test
     @DisplayName("입금 후보를 월급으로 답하면 CUSTOMER 출처로 확정하고 분석을 무효화한다")
     void incomeCandidateConfirmedAsSalary() throws Exception {
         BankTransaction t = incomeCandidate(TransactionCategory.SALARY);

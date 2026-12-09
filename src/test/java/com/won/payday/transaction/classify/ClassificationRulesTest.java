@@ -496,6 +496,20 @@ class ClassificationRulesTest {
     }
 
     @Test
+    @DisplayName("급여 이벤트로 승격된 월급(SALARY+CONFIRMED+RULE)은 보호하고, 다른 규칙 확정 행은 다시 분류한다")
+    void ruleConfirmedSalaryIsProtected() {
+        var b = new Builder();
+        b.bank.add(new BankTxn(40, 1, SEP_PAY, 3_200_000, TransactionDirection.IN, DedupStatus.CONFIRMED, null,
+                TransactionCategory.SALARY, ClassificationStatus.CONFIRMED, ClassificationSource.RULE,
+                "01", null, null, null));
+        b.bank.add(new BankTxn(41, 1, LocalDate.of(2026, 11, 3), 10_000, TransactionDirection.OUT,
+                DedupStatus.CONFIRMED, null, TransactionCategory.FIXED_LIVING, ClassificationStatus.CONFIRMED,
+                ClassificationSource.RULE, "01", null, null, null));
+
+        assertThat(classify(b, List.of(), TODAY)).containsOnlyKeys(bank(41));
+    }
+
+    @Test
     @DisplayName("고객이 월급으로 확정한 지난 입금은 패턴 근거로 쓰되 결과에는 넣지 않는다")
     void protectedSalaryCountsAsEvidence() {
         var b = new Builder();

@@ -8631,7 +8631,7 @@
                 "type": "null"
               }
             ],
-            "description": "서버가 후보로 추정해 둔 분류. 추정이 없으면 null. 고객은 추정과 다른 답으로 확정할 수 있다. 입금 거래는 월급(SALARY) 후보만 목록에 나오며 candidateCategories는 SALARY·OTHER_INCOME이다."
+            "description": "서버가 후보로 추정해 둔 분류. 추정이 없으면 null. 고객은 추정과 다른 답으로 확정할 수 있다. 입금 거래는 월급(SALARY) 후보만 목록에 나오며 candidateCategories는 SALARY·OTHER_INCOME이다. suggested가 있으면 candidateCategories에 항상 포함된다(반복 여부로 고른 선택지에 없으면 맨 앞에 둔다)."
           }
         },
         "required": [

@@ -42,7 +42,7 @@ public final class ClassificationRules {
     public static Map<Ref, Proposal> classify(ClassifyInput in, List<MatchProposal> matches, LocalDate today) {
         Map<Ref, Proposal> result = new HashMap<>();
         for (CardTxn card : in.card()) {
-            if (usableCard(card) && !isProtected(card.classificationSource(), card.classificationStatus())) {
+            if (usableCard(card) && !isProtected(card.category(), card.classificationSource(), card.classificationStatus())) {
                 result.put(card.ref(), rule(TransactionCategory.VARIABLE_INCLUDED));
             }
         }
@@ -57,7 +57,7 @@ public final class ClassificationRules {
         List<BankTxn> open = new ArrayList<>();
         List<BankTxn> remainder = new ArrayList<>();
         for (BankTxn row : rows) {
-            if (isProtected(row.classificationSource(), row.classificationStatus())) {
+            if (isProtected(row.category(), row.classificationSource(), row.classificationStatus())) {
                 known.put(row.id(), row.category());
                 continue;
             }
@@ -101,10 +101,15 @@ public final class ClassificationRules {
         return new Proposal(category, ClassificationStatus.CONFIRMED, ClassificationSource.RULE);
     }
 
-    /** 고객 답(CUSTOMER)과 원천이 확정한 분류(SOURCE+CONFIRMED)는 다시 분류하지 않는다. */
-    static boolean isProtected(ClassificationSource source, ClassificationStatus status) {
+    /**
+     * 고객 답(CUSTOMER), 원천이 확정한 분류(SOURCE+CONFIRMED), 급여 이벤트로 승격된 월급(SALARY+CONFIRMED+RULE)은
+     * 다시 분류하지 않는다. 분류기는 SALARY를 RULE로 내지 않으므로 그 밖의 RULE 행은 계속 다시 판단한다.
+     */
+    static boolean isProtected(TransactionCategory category, ClassificationSource source, ClassificationStatus status) {
         return source == ClassificationSource.CUSTOMER
-                || source == ClassificationSource.SOURCE && status == ClassificationStatus.CONFIRMED;
+                || source == ClassificationSource.SOURCE && status == ClassificationStatus.CONFIRMED
+                || source == ClassificationSource.RULE && status == ClassificationStatus.CONFIRMED
+                    && category == TransactionCategory.SALARY;
     }
 
     /** 취소·중복 의심·원거래 없는 취소(06/07)·방향 미상 행은 분류하지 않는다. */

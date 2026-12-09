@@ -40,6 +40,7 @@ public final class ExpenseDtos {
     // accountRef는 은행 출금 통장(카드 이용은 null), recurringDay는 같은 출금이 두 달 이상 반복된 날(아니면 null)이다.
     // candidateCategories는 화면에 먼저 보여줄 선택지이며 API-10은 전체 분류를 그대로 허용한다.
     // suggested는 서버가 후보로 추정해 둔 분류이며 추정이 없으면 null이다. 고객은 다른 답으로 확정할 수 있다.
+    // suggested가 있으면 candidateCategories에 항상 포함된다(선택지에 없으면 맨 앞에 둔다).
     public record Unclear(String transactionId,LocalDate date,String label,long amountKrw,String accountRef,
                           Integer recurringDay,List<Category> candidateCategories,Category suggested) {
         public Unclear { candidateCategories=List.copyOf(candidateCategories); }

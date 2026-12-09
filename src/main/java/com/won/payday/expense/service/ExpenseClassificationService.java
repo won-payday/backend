@@ -67,14 +67,18 @@ public class ExpenseClassificationService implements TransactionClassification {
             if(candidates.contains(row.ref()) && !otherIncome && confirmable(row,links) && t.getExpenseScheduleId()==null) {
                 boolean income=row.direction()==TransactionDirection.IN;
                 Integer day=income?null:recurringDay(t,bankRows);
+                Category guess=suggested(row);
                 rows.add(new Unclear(ref(owner,row.ref()),t.getTransDate(),t.getMemoMasked()==null||t.getMemoMasked().isBlank()?"용도 확인 필요":t.getMemoMasked(),
-                    t.getAmount(),accountRef(owned,t.getAccountId()),day,income?INCOME_CHOICES:day==null?ONE_OFF_CHOICES:RECURRING_CHOICES,suggested(row)));
+                    t.getAmount(),accountRef(owned,t.getAccountId()),day,
+                    withSuggested(income?INCOME_CHOICES:day==null?ONE_OFF_CHOICES:RECURRING_CHOICES,guess),guess));
             }
         }
         for(var t:card.findAllOwnedByUserId(owner)) {
             Row row=cardRow(t);
-            if(candidates.contains(row.ref()) && confirmable(row,links))
-                rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount(),null,null,CARD_CHOICES,suggested(row)));
+            if(candidates.contains(row.ref()) && confirmable(row,links)) {
+                Category guess=suggested(row);
+                rows.add(new Unclear(ref(owner,row.ref()),t.getApprovalDate(),"카드 이용내역",t.getAmount(),null,null,withSuggested(CARD_CHOICES,guess),guess));
+            }
         }
         requireSameSync(owner,batch);
         return List.copyOf(rows);
@@ -88,6 +92,15 @@ public class ExpenseClassificationService implements TransactionClassification {
     private static final List<Category> INCOME_CHOICES=List.of(Category.SALARY,Category.OTHER_INCOME);
     private static final List<Category> CARD_CHOICES=List.of(Category.VARIABLE_INCLUDED,Category.VARIABLE_EXCLUDED,
         Category.FIXED_LIVING);
+
+    // 추정값이 있으면 선택지에 항상 넣는다. 반복 여부로 고른 목록에 없으면 맨 앞에 두고 나머지 순서는 그대로 둔다.
+    static List<Category> withSuggested(List<Category> choices,Category suggested) {
+        if(suggested==null || choices.contains(suggested)) return choices;
+        var merged=new ArrayList<Category>(choices.size()+1);
+        merged.add(suggested);
+        merged.addAll(choices);
+        return merged;
+    }
 
     /**
      * 같은 통장에서 같은 상대(없으면 마스킹 메모)에게 같은 금액이 두 달 이상 나갔으면 반복 출금으로 본다.

@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 마이데이터 조회 뒤 거래를 자동으로 연결·분류해 저장한다(설계 4장 ②~⑤).
  * 새 연결만 추가하고 기존 연결은 고치거나 지우지 않는다. 분류는 값이 실제로 달라진 행만 고친다.
- * 고객 답(CUSTOMER)과 원천 확정(SOURCE+CONFIRMED) 행은 분류도, 그 행이 들어가는 새 연결도 만들지 않는다.
+ * 고객 답(CUSTOMER), 원천 확정(SOURCE+CONFIRMED), 급여 이벤트로 승격된 월급(SALARY+CONFIRMED+RULE) 행은 분류도, 그 행이 들어가는 새 연결도 만들지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -51,7 +51,7 @@ public class TransactionAutoClassifier {
         var loaded = loader.load(owner);
         var input = loaded.input();
         Set<Long> locked = input.bank().stream()
-                .filter(b -> ClassificationRules.isProtected(b.classificationSource(), b.classificationStatus()))
+                .filter(b -> ClassificationRules.isProtected(b.category(), b.classificationSource(), b.classificationStatus()))
                 .map(BankTxn::id).collect(Collectors.toSet());
         // 보호 행이 들어가는 연결은 만들지 않는다. 분류도 저장할 연결과 같은 근거로 판단한다.
         List<MatchProposal> proposals = TransactionMatcher.match(input).stream()
@@ -85,7 +85,7 @@ public class TransactionAutoClassifier {
     }
 
     private static boolean apply(BankTransaction t, Proposal p) {
-        if (ClassificationRules.isProtected(t.getClassificationSource(), t.getClassificationStatus())
+        if (ClassificationRules.isProtected(t.getCategory(), t.getClassificationSource(), t.getClassificationStatus())
                 || same(t.getCategory(), t.getClassificationStatus(), t.getClassificationSource(), p)) return false;
         t.setCategory(p.category());
         t.setClassificationStatus(p.status());
@@ -95,7 +95,7 @@ public class TransactionAutoClassifier {
     }
 
     private static boolean apply(CardUsage t, Proposal p) {
-        if (ClassificationRules.isProtected(t.getClassificationSource(), t.getClassificationStatus())
+        if (ClassificationRules.isProtected(t.getCategory(), t.getClassificationSource(), t.getClassificationStatus())
                 || same(t.getCategory(), t.getClassificationStatus(), t.getClassificationSource(), p)) return false;
         t.setCategory(p.category());
         t.setClassificationStatus(p.status());
