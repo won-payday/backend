@@ -34,6 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class ApprovalExecutionService {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final SecureRandom RANDOM=new SecureRandom();
@@ -124,6 +127,7 @@ public class ApprovalExecutionService {
         var snapshot=new ApprovedSnapshot("approval-v1",keyHash,requestHash,response,List.copyOf(checked));
         approvals.saveAndFlush(AllocationApproval.approve(plan,response.approvalId(),commitTime,JSON.writeValueAsString(snapshot)));
         if(plan.getConfirmedAt()==null)plan.setConfirmedAt(commitTime);
+        com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
         if(plan.getStatus()==PlanStatus.READY_FOR_CONFIRMATION)plan.setStatus(PlanStatus.CONFIRMED);
         return new ApprovalResult(response,false);
     }

@@ -26,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PayrollSettingsService implements PayrollSettings {
+    // 선택 기능: 기존 직접 생성 테스트/슬라이스에서도 안전한 no-op.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminRealtimeService adminRealtime;
     private final MockMydataService mydata;
     private final BankAccountRepository bank;
     private final PaydaySettingRepository settings;
@@ -91,6 +94,7 @@ public class PayrollSettingsService implements PayrollSettings {
             setting.setSalaryNotificationEnabled(input.notifications());
             setting.setPaydayShiftRule(shift);
             settings.saveAndFlush(setting);
+            com.won.payday.admin.service.AdminRealtimeService.changed(adminRealtime);
             if(changed) mutation.invalidateAnalysis(owner);
         }
         if(!verified.equals(mydata.requireVerifiedSync(owner))) throw new BusinessException(ErrorCode.SYNC_CONFLICT);
