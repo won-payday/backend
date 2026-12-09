@@ -338,15 +338,25 @@ jobs:
             export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
             export PAYDAY_JUDGE_P03_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p03-precredit-$day"
             export PAYDAY_JUDGE_P04_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p04-precredit-$day"
-            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
-            python3 - <<'PY'
+            gradle_status=0
+            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest' || gradle_status=$?
+            python3 - "$gradle_status" <<'PY'
           import os
+          import re
+          import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
           day = os.environ['PAYDAY_PRE_CREDIT_BATCH_DATE']
           files = list(Path('build/test-results/test').glob('TEST-*StudentPreCreditAdminPostgresTest.xml'))
           assert len(files) == 1
           root = ET.parse(files[0]).getroot()
+          # 실패 시에도 민감값 없는 HTTP 상태와 실측 marker만 출력한다.
+          diagnostic = re.compile(r'STUDENT_ADMIN_HTTP date=\d{4}-\d{2}-\d{2} method=[A-Z]+ handler=[A-Za-z0-9_.$]+ expected=\d{3} actual=\d{3}')
+          metric = re.compile(r'ADMIN_PAYROLL_BATCH_VERIFIED date=\d{4}-\d{2}-\d{2} clients=80 previewMs=\d+ confirmMs=\d+')
+          for line in (root.findtext('system-out') or '').splitlines():
+              if diagnostic.fullmatch(line) or metric.fullmatch(line):
+                  print(line)
+          assert int(sys.argv[1]) == 0, 'student/admin integration test failed'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date='):
@@ -357,7 +367,7 @@ jobs:
               batch = [line for line in (root.findtext('system-out') or '').splitlines()
                        if line.startswith('ADMIN_PAYROLL_BATCH_VERIFIED date=' + day + ' clients=80 ')]
               assert len(batch) == 1, 'missing actual 80-customer payroll evidence'
-              print(batch[0])
+              # 위 metric 출력과 별도로 누락/중복은 계속 실패 처리한다.
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

@@ -89,6 +89,10 @@ tasks.named('test') {
     if (System.getenv('PAYDAY_ROLLING_FINANCE_TEST') == 'true') {
         maxHeapSize = '1536m'
     }
+    // 실제 학생 100명 복제·80명 온보딩/일괄 지급/멱등 회귀의 격리 테스트 worker에만 적용.
+    if (System.getenv('PAYDAY_STUDENT_PRE_CREDIT_TEST') == 'true') {
+        maxHeapSize = '2048m'
+    }
     def agent = objects.newInstance(MockitoAgentArgumentProvider)
     agent.agentClasspath.from(configurations.mockitoAgent)
     jvmArgumentProviders.add(agent)

@@ -26,6 +26,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import javax.sql.DataSource;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.auditing.AuditingHandler;
 import org.springframework.data.auditing.DateTimeProvider;
@@ -44,7 +48,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -63,7 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mydata.mock.consent-validity-seconds=86400","app.mydata.mock.terms-contract-enabled=false",
         "payday.execution.recovery-delay=PT1H"
 })
-@Import(DemoReviewClock.Config.class)
+@Import({DemoReviewClock.Config.class,StudentPreCreditAdminPostgresTest.JdbcClockConfig.class})
 @ActiveProfiles("local")
 @EnabledIfEnvironmentVariable(named="PAYDAY_STUDENT_PRE_CREDIT_TEST",matches="true")
 class StudentPreCreditAdminPostgresTest {
@@ -72,7 +75,7 @@ class StudentPreCreditAdminPostgresTest {
     private static final String ORIGIN="https://admin.example.invalid";
     private static final LocalDate DAY=LocalDate.parse(System.getenv().getOrDefault("PAYDAY_PRE_CREDIT_BATCH_DATE","2026-12-09"));
     private static final OffsetDateTime SOURCE=DAY.atTime(6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
-    @MockitoSpyBean JdbcTemplate jdbc;
+    @Autowired JdbcTemplate jdbc;
     @Autowired JwtTokenService tokens;
     @Autowired WebApplicationContext context;
     @Autowired SignupProvisioner provisioner;
@@ -84,6 +87,27 @@ class StudentPreCreditAdminPostgresTest {
     @Autowired DemoReviewClock clock;
     private MockMvc mvc;
     private final java.util.Set<String> judgeTokens=new java.util.HashSet<>();
+
+    /**
+     * 날짜를 바꾸는 한 SQL만 대체하고 나머지는 실제 PostgreSQL JDBC를 수행한다.
+     * 100개 복제와 80개 전체 온보딩/급여 처리의 호출 인자·스택을 Mockito가 보관하지 않게 한다.
+     * 운영 Bean이나 다른 테스트에는 적용되지 않는다.
+     */
+    @TestConfiguration(proxyBeanMethods=false)
+    static class JdbcClockConfig {
+        @Bean @Primary
+        JdbcTemplate jdbcTemplate(DataSource dataSource,DemoReviewClock clock) {
+            return new JdbcTemplate(dataSource) {
+                @Override
+                @SuppressWarnings("unchecked")
+                public <T> T queryForObject(String sql,RowMapper<T> rowMapper) {
+                    if("SELECT clock_timestamp()".equals(sql))
+                        return (T)OffsetDateTime.ofInstant(clock.instant(),SignupCatalog.KST);
+                    return super.queryForObject(sql,rowMapper);
+                }
+            };
+        }
+    }
 
     private static String random(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
 
@@ -121,7 +145,8 @@ class StudentPreCreditAdminPostgresTest {
     private void time(OffsetDateTime at){
         clock.set(at.toInstant());
         auditing.setDateTimeProvider(()->Optional.of(at));
-        doReturn(at).when(jdbc).queryForObject(eq("SELECT clock_timestamp()"),org.mockito.ArgumentMatchers.<RowMapper<OffsetDateTime>>any());
+        assertEquals(at,jdbc.queryForObject("SELECT clock_timestamp()",
+                (rs,n)->rs.getObject(1,OffsetDateTime.class)));
     }
     private long scalar(String sql,Object... args){return jdbc.queryForObject(sql,Long.class,args);}
     private String account(long owner){return "SG"+owner+"-P01-B001";}
@@ -134,7 +159,18 @@ class StudentPreCreditAdminPostgresTest {
                     .header("X-Payday-Browser","1").header("Sec-Fetch-Site","same-origin");
         else b.header("Authorization","Bearer "+token);
         if(admin)b.secure(true).header("X-Payday-Admin","1").header("Sec-Fetch-Site","same-origin").header("Origin",ORIGIN);
-        String raw=mvc.perform(b).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        var result=mvc.perform(b).andReturn();
+        var response=result.getResponse();
+        if(response.getStatus()!=expected){
+            // 실패한 경로의 HTTP 상태만 기록한다. 토큰/확인권/본문/사용자 데이터는 출력하지 않는다.
+            var handler=result.getHandler();
+            String route=handler instanceof org.springframework.web.method.HandlerMethod method
+                    ?method.getBeanType().getSimpleName()+"."+method.getMethod().getName():"UNRESOLVED";
+            System.out.printf("STUDENT_ADMIN_HTTP date=%s method=%s handler=%s expected=%d actual=%d%n",
+                    DAY,result.getRequest().getMethod(),route,expected,response.getStatus());
+        }
+        assertEquals(expected,response.getStatus(),"student/admin HTTP status");
+        String raw=response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         var envelope=JSON.readValue(raw,Map.class);
         assertEquals(true,envelope.get("success"));
         return (Map<?,?>)envelope.get("data");
@@ -277,7 +313,6 @@ class StudentPreCreditAdminPostgresTest {
         var readyOwners=DAY.equals(LocalDate.of(2026,12,10))?batchOwners.subList(2,82):List.<Long>of();
         for(long owner:readyOwners){
             setup(owner,false);
-            org.mockito.Mockito.clearInvocations(jdbc);
         }
         time(SOURCE.plusHours(1).plusMinutes(2));
         long previewStart=System.nanoTime();
