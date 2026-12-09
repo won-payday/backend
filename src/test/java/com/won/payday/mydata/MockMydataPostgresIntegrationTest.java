@@ -1703,7 +1703,8 @@ class MockMydataPostgresIntegrationTest {
         assertEquals(expiry,recovered.expiresAt());
         assertEquals("FAILED",jdbc.queryForObject("SELECT status FROM analysis_session WHERE id=?",String.class,id));
         assertEquals(Boolean.TRUE,jdbc.queryForObject("SELECT work_token IS NULL AND work_expires_at IS NULL FROM analysis_session WHERE id=?",Boolean.class,id));
-        assertEquals("3",jdbc.queryForObject("SELECT session_data #>> '{meeting,planRejections,dooji.prepare}' FROM analysis_session WHERE id=?",String.class,id));
+        assertEquals(String.valueOf(com.won.payday.ai.service.AnalysisWorkflow.MAX_PLAN_REJECTIONS),
+                jdbc.queryForObject("SELECT session_data #>> '{meeting,planRejections,dooji.prepare}' FROM analysis_session WHERE id=?",String.class,id));
         var replay=analysisRuns.start(p01.id(),id,"question-calc-explicit-retry",new RunInput(0,2L));
         assertNull(replay.lease());
         assertEquals("FAILED",replay.response().state());
