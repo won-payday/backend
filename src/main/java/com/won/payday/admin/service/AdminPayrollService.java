@@ -89,19 +89,23 @@ public class AdminPayrollService {
         catch (NumberFormatException e) { throw invalid(); }
     }
 
-    /** 행사 내 활성 학생의 소유 P01 입금 전 약정 증빙을 확인한다. */
-    private Map<Long,AdminAccess.Approved> approved(LocalDate date) {
-        return approved(date,true);
-    }
-
-    // 상세 조회는 지급 배치 상한과 별개다. 지급 경로는 기존 50명 제한을 유지한다.
-    private Map<Long,AdminAccess.Approved> approved(LocalDate date, boolean enforcePaymentCap) {
+    /**
+     * selected가 null이면 전체 승인 후보, 그 외에는 요청된 소유자만 조회한다.
+     * 조회 총수와 SELECTED/확인권의 최대 50명, ALL 후보 상한을 분리한다.
+     */
+    private Map<Long,AdminAccess.Approved> approved(LocalDate date,List<Long> selected,boolean enforceAllCap) {
         var fixed=access.approved();
-        if(!studentTargets)return fixed;
-        var combined=new java.util.LinkedHashMap<Long,AdminAccess.Approved>(fixed);
+        var combined=new java.util.LinkedHashMap<Long,AdminAccess.Approved>();
+        fixed.forEach((owner,target)->{if(selected==null||selected.contains(owner))combined.put(owner,target);});
+        if(!studentTargets||selected!=null&&selected.isEmpty())return Map.copyOf(combined);
+        String selectedClause=selected==null?"":" AND u.id IN ("+
+                String.join(",",java.util.Collections.nCopies(selected.size(),"?"))+")";
         var from=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.startsAt()),KST);
         var until=OffsetDateTime.ofInstant(java.time.Instant.ofEpochSecond(access.expiresAt()),KST);
         String suffix="%-PRECREDIT-V1-"+date.toString().replace("-","");
+        var args=new ArrayList<Object>();
+        args.add(from);args.add(until);args.add(suffix);
+        if(selected!=null)args.addAll(selected);
         var students=jdbc.query("""
                 SELECT u.id,u.login_id FROM users u
                 WHERE u.login_id ~ '^STU[A-Z0-9]{1,7}$'
@@ -111,13 +115,13 @@ public class AdminPayrollService {
                     AND b.source_account_key=concat('SG',u.id,'-P01-B001'))
                   AND EXISTS(SELECT 1 FROM loan l JOIN product_terms t ON t.id=l.applied_terms_id
                     WHERE l.user_id=u.id AND t.terms_version LIKE ? AND t.rules_json->>'source'='MOCK_CONTRACT')
-                ORDER BY u.id
-                """+(enforcePaymentCap?" LIMIT 51":""),(rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),from,until,suffix);
+                """+selectedClause+" ORDER BY u.id"+(enforceAllCap?" LIMIT 51":""),
+                (rs,n)->new AdminAccess.Approved(rs.getLong(1),rs.getString(2),"STUDENT","P01"),args.toArray());
         for(var student:students) {
             var existing=combined.putIfAbsent(student.owner(),student);
             if(existing!=null&&!existing.equals(student))throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
         }
-        if(enforcePaymentCap&&combined.size()>50)throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        if(enforceAllCap&&combined.size()>50)throw new BusinessException(ErrorCode.ADMIN_BATCH_LIMIT);
         return Map.copyOf(combined);
     }
 
@@ -136,7 +140,7 @@ public class AdminPayrollService {
                 """,Long.class,now,now) : null;
         // 조회 대상과 지급 승인 대상은 분리한다. 활성 합성 가입 고객도 목록에 포함하되,
         // 서버 발급 소유 원천 키와 모의 조회 증빙이 없는 미승인 고객은 상세 노출하지 않는다.
-        var mappings=approved(day(now),false);
+        var mappings=approved(day(now),null,false);
         String pairs=mappings.isEmpty()?"FALSE":"(u.id,u.login_id) IN ("+
                 String.join(",",java.util.Collections.nCopies(mappings.size(),"(?,?)"))+")";
         var args=new ArrayList<Object>();
@@ -200,7 +204,9 @@ public class AdminPayrollService {
                 args.toArray());
         LocalDate businessDay=day(now);
         var result=new ArrayList<UserRow>();
-        for(Customer row:rows.stream().limit(size).toList()) {
+        var pageRows=rows.stream().limit(size).toList();
+        var details=judgeDetails(pageRows,judgeWindow,now);
+        for(Customer row:pageRows) {
             var approved=mappings.get(row.owner());
             // 오래된 승인 배정이 다른 로그인에 권한을 부여하지 않도록 한다.
             if(approved!=null&&!approved.loginId().equals(row.loginId())) approved=null;
@@ -212,10 +218,8 @@ public class AdminPayrollService {
                     ("P01".equals(persona)&&row.loginId().matches("STU[A-Z0-9]{1,7}$")?"STUDENT":"MEMBER");
             // 행사 예약 ID·발급 시간·생성 별칭·소유 모의 원천을 함께 확인한다.
             // 이 분류는 현황 조회용이며 지급/AI 승인을 새로 부여하지 않는다.
-            boolean commonJudge=judgeWindow!=null&&JudgeAccessService.reserved(row.loginId())
-                    && row.verifiedMock()&&row.alias()!=null&&row.alias().matches("심사위원[0-9]{2}")
-                    && !row.createdAt().isBefore(judgeWindow.startsAt())&&row.createdAt().isBefore(judgeWindow.endsAt());
-            JudgeDetail judge=commonJudge?judgeDetail(row,judgeWindow,now):null;
+            JudgeDetail judge=details.get(row.owner());
+            boolean commonJudge=judge!=null;
             if(commonJudge){role="JUDGE";persona=row.mockPersona();}
             var plan=approved==null?null:source(approved,businessDay);
             String state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
@@ -245,18 +249,32 @@ public class AdminPayrollService {
         return new JudgeEvent(count,window.maxAccounts(),window.startsAt(),window.endsAt());
     }
 
-    private JudgeDetail judgeDetail(Customer row,JudgeAccessService.AdminWindow window,OffsetDateTime now) {
-        // 실제 상태/확정 증빙만 읽는다. 모델/원문/금액/호출을 조회하거나 생성하지 않는다.
-        String analysis=jdbc.queryForObject("""
-                SELECT coalesce((SELECT CASE WHEN expires_at<=? THEN 'EXPIRED' ELSE status END
-                  FROM analysis_session WHERE user_id=? AND created_at>=? AND created_at<?
-                  ORDER BY created_at DESC,id DESC LIMIT 1),'NOT_RECORDED')
-                """,String.class,now,row.owner(),window.startsAt(),window.endsAt());
-        boolean confirmed=Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM allocation_plan WHERE user_id=?
-                  AND confirmed_at>=? AND confirmed_at<?)
-                """,Boolean.class,row.owner(),window.startsAt(),window.endsAt()));
-        return new JudgeDetail(row.createdAt(),analysis,confirmed);
+    private Map<Long,JudgeDetail> judgeDetails(List<Customer> page,JudgeAccessService.AdminWindow window,OffsetDateTime now) {
+        if(window==null)return Map.of();
+        var ids=page.stream().filter(row->JudgeAccessService.reserved(row.loginId())
+                &&row.verifiedMock()&&row.alias()!=null&&row.alias().matches("심사위원[0-9]{2}")
+                &&!row.createdAt().isBefore(window.startsAt())&&row.createdAt().isBefore(window.endsAt()))
+                .map(Customer::owner).toList();
+        if(ids.isEmpty())return Map.of();
+        // 페이지의 확인된 행사 계정만 한 SQL에서 조회한다. 일반 고객과 학생은 추가 쿼리가 없다.
+        var args=new ArrayList<Object>();
+        args.add(now);args.add(window.startsAt());args.add(window.endsAt());
+        args.add(window.startsAt());args.add(window.endsAt());args.addAll(ids);
+        String placeholders=String.join(",",java.util.Collections.nCopies(ids.size(),"?"));
+        var details=new java.util.HashMap<Long,JudgeDetail>();
+        jdbc.query("""
+                SELECT u.id,u.created_at,
+                  coalesce((SELECT CASE WHEN a.expires_at<=? THEN 'EXPIRED' ELSE a.status END
+                    FROM analysis_session a WHERE a.user_id=u.id AND a.created_at>=? AND a.created_at<?
+                    ORDER BY a.created_at DESC,a.id DESC LIMIT 1),'NOT_RECORDED') AS analysis_status,
+                  EXISTS(SELECT 1 FROM allocation_plan p WHERE p.user_id=u.id
+                    AND p.confirmed_at>=? AND p.confirmed_at<?) AS confirmed
+                FROM users u WHERE u.id IN (%s)
+                """.formatted(placeholders),(org.springframework.jdbc.core.RowCallbackHandler) rs->
+                details.put(rs.getLong("id"),new JudgeDetail(rs.getObject("created_at",OffsetDateTime.class),
+                        rs.getString("analysis_status"),rs.getBoolean("confirmed"))),args.toArray());
+        if(details.size()!=ids.size())throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        return Map.copyOf(details);
     }
 
     private boolean recorded(long owner,PendingPayrollSource.Pending plan) {
@@ -283,12 +301,13 @@ public class AdminPayrollService {
         access.requireActive();
         if(request==null||request.scope()==null||request.userIds()==null||request.userIds().size()>50)throw invalid();
         LocalDate date=day(stamp());
-        Map<Long,AdminAccess.Approved> approved=approved(date);
         List<Long> selected=request.userIds().stream().map(AdminPayrollService::ownerId).toList();
         if(new HashSet<>(selected).size()!=selected.size()
                 || request.scope()==Scope.ALL&&!selected.isEmpty()
                 || request.scope()==Scope.SELECTED&&selected.isEmpty())throw invalid();
-        List<Long> owners=request.scope()==Scope.ALL?approved.keySet().stream().sorted().toList():selected;
+        boolean all=request.scope()==Scope.ALL;
+        Map<Long,AdminAccess.Approved> approved=approved(date,all?null:selected,all);
+        List<Long> owners=all?approved.keySet().stream().sorted().toList():selected;
         var candidates=new ArrayList<Candidate>();
         var targets=new ArrayList<Target>();
         for(long owner:owners) {
@@ -353,7 +372,7 @@ public class AdminPayrollService {
             return new Payment(id,"BLOCKED","PREVIEW_EXPIRED",null,null,null,"NOT_APPLICABLE");
         DemoPayrollDepositService.Deposit result;
         try {
-            var a=approved(date).get(target.owner());
+            var a=approved(date,List.of(target.owner()),false).get(target.owner());
             if(a==null||!a.loginId().equals(target.loginId())||!a.persona().equals(target.persona())||!a.role().equals(target.role()))
                 return new Payment(id,"BLOCKED","NOT_APPROVED",null,null,null,"NOT_APPLICABLE");
             var plan=source(a,date);

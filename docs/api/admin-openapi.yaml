@@ -285,6 +285,16 @@
               }
             }
           },
+          "409": {
+            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 50명 초과, 부분 지급/확인권 없음. SELECTED 50명 이하로 요청.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
             "content": {
@@ -315,7 +325,8 @@
               }
             }
           }
-        }
+        },
+        "description": " SELECTED는 1~50개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 50명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 50명 및 각 대상의 현재 승인을 재검증."
       }
     },
     "/payroll/confirm": {

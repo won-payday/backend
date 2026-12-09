@@ -75,6 +75,8 @@ class StudentPreCreditAdminPostgresTest {
     @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired JwtTokenService tokens;
     @Autowired WebApplicationContext context;
+    @Autowired SignupProvisioner provisioner;
+    @Autowired SignupCatalog catalog;
     @Autowired AuditingHandler auditing;
     @Autowired DateTimeProvider auditClock;
     @Autowired DemoReviewClock clock;
@@ -186,8 +188,30 @@ class StudentPreCreditAdminPostgresTest {
         time(SOURCE.plusHours(1).plusMinutes(1));
         var page=request(get("/api/v1/internal/admin/users"),ADMIN,200,true);
         var rows=(List<?>)page.get("users");
-        assertEquals(2,rows.size());
-        assertTrue(rows.stream().allMatch(x->"STUDENT".equals(((Map<?,?>)x).get("role"))&&"P01".equals(((Map<?,?>)x).get("persona"))));
+        var expectedStudents=java.util.Set.of("user_"+a,"user_"+b);
+        var found=new java.util.HashSet<String>();
+        // 이전 날짜 검증 자료 및 활성 seed가 남아 있어도 이번 행사 대상만 지급 승인된다.
+        String cursor=(String)page.get("nextCursor");
+        int pages=0;
+        for(;;){
+            assertTrue(++pages<=((Number)page.get("registeredUsers")).longValue()+1);
+            for(Object item:rows){
+                var row=(Map<?,?>)item;
+                String id=(String)row.get("userId");
+                if(expectedStudents.contains(id)){
+                    assertTrue(found.add(id));
+                    assertEquals("STUDENT",row.get("role"));assertEquals("P01",row.get("persona"));
+                    assertEquals("CHECK_REQUIRED",row.get("payrollStatus"));
+                }else{
+                    assertTrue(List.of("MEMBER","STUDENT").contains(row.get("role")));
+                    assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));assertNull(row.get("amountKrw"));
+                }
+            }
+            if(cursor==null)break;
+            page=request(get("/api/v1/internal/admin/users").param("cursor",cursor),ADMIN,200,true);
+            rows=(List<?>)page.get("users");cursor=(String)page.get("nextCursor");
+        }
+        assertEquals(expectedStudents,found);
         var preview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+a)),ADMIN,200,true);
         assertEquals(1,((Number)preview.get("eligibleCount")).intValue());
         String ticket=(String)preview.get("ticket");assertNotNull(ticket);
@@ -214,6 +238,42 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals(1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",a));
         assertEquals(0L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",b));
         assertEquals(originals,jdbc.queryForList("SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
+        // 동일 격리 검토본의 실제 P01 복제 경로로 승인 후보 51명을 만든다.
+        // 해시 생성 비용만 재사용하며 금융 원천, 소유자 ID, 계좌와 급여 참조는 별개다.
+        var selection=catalog.requireStudentSelection(SOURCE.plusHours(1).plusMinutes(1));
+        String hash=jdbc.queryForObject("SELECT password_hash FROM users WHERE id=?",String.class,a);
+        long extra=0;
+        for(int i=0;i<49;i++){
+            String login="STU"+DAY.toString().substring(8)+"L%03d".formatted(i);
+            var created=provisioner.createSelected(new com.won.payday.member.dto.SignupInput(login,
+                    "synthetic-test-only","격리 상한 검증"),hash,selection,"P01",1000);
+            assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1),created.owner()));
+            extra=created.owner();
+        }
+        assertEquals(51L,scalar("""
+                SELECT count(*) FROM users WHERE (login_id LIKE ? OR login_id LIKE ?) AND created_at>=? AND created_at<?
+                ""","STU"+DAY.toString().substring(8)+"L%","STUPC"+DAY.toString().substring(8)+"%",SOURCE.minusMinutes(1),SOURCE.plusHours(12)));
+        var over=mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin",ORIGIN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("scope","ALL","userIds",List.of()))))
+                .andExpect(status().isConflict()).andReturn().getResponse();
+        var error=JSON.readValue(over.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class);
+        assertEquals("ADMIN_BATCH_LIMIT",((Map<?,?>)error.get("error")).get("code"));
+        assertNull(error.get("data"));
+        assertEquals(250_000L,balance(extra));
+        // 이미 발급한 확인권도 전체 학생 수에 영향받지 않는다.
+        var replay=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",ticket),ADMIN,200,true);
+        assertEquals("ALREADY_PAID",((Map<?,?>)((List<?>)replay.get("results")).getFirst()).get("state"));
+        setup(extra,false);
+        var single=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+extra)),ADMIN,200,true);
+        assertEquals(1,((Number)single.get("eligibleCount")).intValue());
+        assertEquals(1,((List<?>)single.get("candidates")).size());
+        var singlePaid=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",single.get("ticket")),ADMIN,200,true);
+        assertEquals("PAID",((Map<?,?>)((List<?>)singlePaid.get("results")).getFirst()).get("state"));
+        assertEquals(3_450_000L,balance(extra));
+        assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
         System.out.println("STUDENT_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
     }
 }
