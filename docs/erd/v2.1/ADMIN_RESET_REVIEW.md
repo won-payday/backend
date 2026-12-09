@@ -33,3 +33,48 @@
 - `APP_ADMIN_RESET_REGISTRY_ACTIVE`, `APP_ADMIN_RESET_ENABLED`, 신규 `APP_ADMIN_RESET_ONLINE_APPROVED` 모두 기본 false. 기존 `APP_ADMIN_RESET_MAINTENANCE=false` 유지(비상 전체 중단 전용, 일반 온라인 복원에는 불필요). 이전 drain 승인 플래그를 온라인 승인으로 자동 상속하지 않는다. 실제 DB DDL, 권한, 전체 DB 백업 및 격리 복구, 양 WAS/모든 writer 동일 버전과 registry 활성, 원본 등록 및 새 온라인 검증·승인 전 활성화 금지. 최초 사용 이후 registry OFF/구버전 혼용/이전 JWT 부활 금지.
 - 운영 DB 역할: 스키마 USAGE, 관련 함수 EXECUTE, activity 최소 SELECT/INSERT/DELETE, baseline 필요한 SELECT/INSERT/세대 UPDATE, journal INSERT/필요한 감사 조회만 검토. baseline DELETE, journal UPDATE/DELETE, trigger disable 및 TRUNCATE 금지. activity 해제 실패·프로세스 중단 시 잔류 기록으로 해당 고객 초기화만 안전 차단; TTL·자동 정리·운영자 임의 해제 API 없음. DBA가 관련 프로세스 종료와 DB/외부 작업 완결을 확인한 경우에만 별도 승인 정리. DDL은 자동 실행하지 않는다. 공개 QR 사용 중에는 대상 초기화에만 잠금이 생기며 운영 도입 시 DDL/기준선 준비를 먼저 별도 승인해야 한다.
 - 격리 테스트: 기존 최초 Seed 5명+신규 2명 개인·선택·전체/롤백·저널·세대 단언 보존, A 작업 중 미리보기 및 확인권 차단/B 활동 중 A 복원 허용. 독립 트랜잭션 A 잠금 동안 A 인증 503·DB 쓰기 실패, B 인증 200 및 실제 금융 행 DML 성공(테스트 rollback) 확인. 실제 다중 WAS·대규모 동시 사용/100명 전체 복원 시간, push/실모델 in-flight 및 PRD 검증은 별도이며 CI 미통과 시 운영 금지.
+
+## 12/10 PRD 활성화 요청과 선행 점검 (#67, #235 후속)
+
+사용자 요청에 따라 prod의 `APP_ADMIN_RESET_ENABLED` 기본값만 true 후보로 변경한다. 기존 명시 env(false 포함)가 우선한다. 이것은 초기화 사용 의사를 코드로 설정한 것이지 실제 DB 적용 또는 운영 승인 완료가 아니다. 일반 관리자 인증/행사 승인, `APP_ADMIN_RESET_REGISTRY_ACTIVE`, `APP_ADMIN_RESET_ONLINE_APPROVED`는 기존 독립 게이트를 유지한다. 후자의 기본값은 false이며, 둘 다 승인된 런타임 설정 true가 아니면 초기화 API는 503으로 차단된다. `APP_ADMIN_RESET_MAINTENANCE=false` 유지. local/DEV 기본 설정, 학생/심사위원 QR 및 AI 설정은 변경하지 않는다.
+
+**registry를 준비 없이 활성화하지 않는다.** 활성 상태에서 JWT 발급·검증, 보호 요청 활동 등록, 신규 가입 원본 캡처 및 급여 처리가 payday_reset 함수/테이블을 직접 호출한다. 스키마/권한이 없으면 일반 로그인·신규 QR·지급까지 실패할 수 있다. 승인된 운영 DB에서 기존 검토 DDL을 수동 적용하고 백업/격리 복구, 모든 writer 동일 버전 및 권한/원본을 확인해야 한다. GitHub main 자동 배포는 별도 SQL 적용을 의미하지 않는다. 자동 DDL/현재 DB의 임의 최초 기준선 캡처는 추가하지 않는다.
+
+### 운영 담당자의 읽기 전용 확인 (미실행)
+
+운영 연결 권한이 있는 담당자가 승인된 PRD의 애플리케이션 DB 역할로 아래 첫 쿼리를 실행한다. 모두 true가 아니면 후속 조회/활성화 금지. 결과는 여부/집계만 공유한다. 실제 DB/역할·전체 함수/trigger 정의 및 권한은 승인 DDL과 별도로 대조한다.
+
+```sql
+BEGIN READ ONLY;
+SELECT
+  to_regnamespace('payday_reset') IS NOT NULL AS reset_schema,
+  to_regclass('payday_reset.baseline') IS NOT NULL AS baseline,
+  to_regclass('payday_reset.journal') IS NOT NULL AS journal,
+  to_regclass('payday_reset.activity') IS NOT NULL AS activity,
+  to_regprocedure('payday_reset.begin_activity(bigint,uuid)') IS NOT NULL AS begin_activity,
+  to_regprocedure('payday_reset.current_generation(bigint)') IS NOT NULL AS current_generation,
+  to_regprocedure('payday_reset.capture_initial(bigint,date,text)') IS NOT NULL AS capture_initial,
+  to_regprocedure('payday_reset.fences_ready()') IS NOT NULL AS fences_ready_function,
+  to_regprocedure('payday_reset.eligibility(bigint,date)') IS NOT NULL AS eligibility,
+  to_regprocedure('payday_reset.restore_one(bigint,bigint,date,uuid)') IS NOT NULL AS restore_one;
+COMMIT;
+```
+
+존재/권한·정확한 DDL 확인 후 다음 집계만 수행한다. snapshot/고객 ID/해시/비밀값을 출력하지 않는다. READY는 조회 당시 상태이며 confirm의 실제 잠금 획득을 보장하지 않는다.
+
+```sql
+BEGIN READ ONLY;
+SELECT payday_reset.fences_ready() AS fences_ready;
+SELECT payday_reset.eligibility(id,(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date) AS state,
+       count(*) AS customers
+FROM public.users
+GROUP BY 1
+ORDER BY 1;
+COMMIT;
+```
+
+- 최초 archive/가입 원천이 입증된 대상만 기준선 등록 승인; NO_BASELINE 등은 계속 차단한다. 기존 고객을 현재 상태로 임의 캡처하지 않는다.
+- 운영 승인과 두 WAS 동일 DB/이미지/설정·writer·관리자 권한 및 승인된 접근 경로 확인 뒤 registry와 online-approved를 명시적으로 켜고, 격리 환경 및 승인된 합성 고객으로 검증한다. 실제 초기화 실행은 별도 대상/행위 승인 필요.
+- 중단은 reset-enabled=false 또는 reset-online-approved=false로 신규 초기화만 막고 진행 중 작업 결과/저널을 확인한다. 이미 사용한 registry를 OFF하거나 구버전으로 롤백하면 이전 JWT가 부활할 수 있으므로 금지. 승인된 롤백 계획 없이 registry/스키마/저널을 삭제하지 않는다.
+
+실제 운영 DDL, 승인, 환경변수, 기준선, DB 집계, 전체 writer 및 실환경 연동은 현재 미확인이다. 본 PR로 실제 초기화 기능이 열린다고 보장하지 않는다.
