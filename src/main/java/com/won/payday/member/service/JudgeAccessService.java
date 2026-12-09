@@ -85,6 +85,19 @@ public class JudgeAccessService {
         } catch (RuntimeException invalid) { throw unavailable(); }
     }
 
+    /** 운영자 현황 조회에 필요한 공개 가능 행사 범위만 반환한다. 키/쿠키/권한은 반환하지 않는다. */
+    public record AdminWindow(java.time.OffsetDateTime startsAt, java.time.OffsetDateTime endsAt, int maxAccounts) {}
+
+    public AdminWindow adminWindow() {
+        try {
+            Config c=config();
+            return new AdminWindow(c.start().atOffset(java.time.ZoneOffset.UTC),
+                    c.end().atOffset(java.time.ZoneOffset.UTC),c.limit());
+        } catch(BusinessException unavailable) {
+            return null;
+        }
+    }
+
     public void requireOrigin(List<String> origins) {
         if (!origins.equals(List.of(config().origin()))) throw new BusinessException(ErrorCode.FORBIDDEN);
     }

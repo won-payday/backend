@@ -3,6 +3,7 @@ package com.won.payday.admin.service;
 import com.won.payday.admin.dto.AdminDtos.*;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.service.JudgeAccessService;
 import com.won.payday.notification.service.PushService;
 import com.won.payday.payday.service.DemoPayrollDepositService;
 import com.won.payday.payday.service.PendingPayrollSource;
@@ -39,13 +40,20 @@ public class AdminPayrollService {
     private final DemoPayrollDepositService deposits;
     private final PushService push;
     private final boolean studentTargets;
+    private final JudgeAccessService judges;
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdminPayrollService(AdminAccess access, JdbcTemplate jdbc, PendingPayrollSource pending,
                                DemoPayrollDepositService deposits, PushService push,
-                               @org.springframework.beans.factory.annotation.Value("${app.admin.student-targets-enabled:false}") boolean studentTargets) {
+                               @org.springframework.beans.factory.annotation.Value("${app.admin.student-targets-enabled:false}") boolean studentTargets,
+                               JudgeAccessService judges) {
         this.access=access;this.jdbc=jdbc;this.pending=pending;this.deposits=deposits;this.push=push;
-        this.studentTargets=studentTargets;
+        this.studentTargets=studentTargets;this.judges=judges;
+    }
+
+    public AdminPayrollService(AdminAccess access,JdbcTemplate jdbc,PendingPayrollSource pending,
+                               DemoPayrollDepositService deposits,PushService push,boolean studentTargets) {
+        this(access,jdbc,pending,deposits,push,studentTargets,null);
     }
 
     public AdminPayrollService(AdminAccess access,JdbcTemplate jdbc,PendingPayrollSource pending,
@@ -60,7 +68,8 @@ public class AdminPayrollService {
         @Override public String toString() { return "AdminTicket[REDACTED]"; }
     }
     private record Customer(long owner, String loginId, boolean active, OffsetDateTime seen, boolean online,
-                            String setup, Boolean consent, boolean subscribed, String mockPersona) {}
+                            String setup, Boolean consent, boolean subscribed, String mockPersona,
+                            String alias, OffsetDateTime createdAt, boolean verifiedMock) {}
     private record Checked(Candidate candidate, Target target) {}
 
     public Session session() {
@@ -118,6 +127,8 @@ public class AdminPayrollService {
         long after = cursor == null ? 0 : ownerId(cursor);
         OffsetDateTime now = stamp();
         boolean presence = push.inAppEnabled();
+        var judgeWindow=judges==null?null:judges.adminWindow();
+        JudgeEvent judgeEvent=cursor==null&&judgeWindow!=null?judgeEvent(judgeWindow):null;
         long registered = jdbc.queryForObject("SELECT count(*) FROM users",Long.class);
         Long online = presence ? jdbc.queryForObject("""
                 SELECT count(DISTINCT d.user_id) FROM push_device d JOIN push_client c ON c.device_id=d.id
@@ -143,6 +154,7 @@ public class AdminPayrollService {
                             WHEN j.payload_json->'completed'='false'::jsonb THEN 'RECORDED_INCOMPLETE'
                             ELSE 'UNKNOWN' END AS setup,
                        s.salary_notification_enabled,mock.persona AS mock_persona,
+                       u.name AS stored_name,u.created_at,verified.valid AS verified_mock,
                        EXISTS(SELECT 1 FROM push_device p WHERE p.user_id=u.id AND p.sealed_subscription IS NOT NULL
                              AND p.subscribed_at IS NOT NULL AND (p.expires_at IS NULL OR p.expires_at>?)) AS subscribed
                 FROM users u
@@ -157,6 +169,16 @@ public class AdminPayrollService {
                         WHEN 'PAYDAY05' THEN 'P05-B001' END)
                   HAVING count(*)=1
                 ) mock ON true
+                LEFT JOIN LATERAL (
+                  SELECT (mock.persona IS NOT NULL
+                    AND EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
+                      AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                      AND f.scope_key=concat(mock.persona,':MOCK_AGGREGATED'))
+                    AND NOT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
+                      AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
+                      AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$'
+                      AND f.scope_key<>concat(mock.persona,':MOCK_AGGREGATED'))) AS valid
+                ) verified ON true
                 LEFT JOIN payday_setting s ON s.user_id=u.id
                 LEFT JOIN LATERAL (
                   SELECT id,payload_json FROM finance_access_request WHERE user_id=u.id AND operation='ONBOARDING'
@@ -168,19 +190,13 @@ public class AdminPayrollService {
                   FROM push_device d JOIN push_client c ON c.device_id=d.id WHERE d.user_id=u.id
                 ) h ON true
                 WHERE u.id>? AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
-                  AND ((%s) OR (mock.persona IS NOT NULL
-                    AND EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
-                      AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
-                      AND f.scope_key=concat(mock.persona,':MOCK_AGGREGATED'))
-                    AND NOT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=u.id
-                      AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-001'
-                      AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$'
-                      AND f.scope_key<>concat(mock.persona,':MOCK_AGGREGATED'))))
+                  AND ((%s) OR verified.valid)
                 ORDER BY u.id LIMIT ?
                 """.formatted(pairs),(rs,n)->new Customer(rs.getLong("id"),rs.getString("login_id"),rs.getBoolean("active"),
                         rs.getObject("last_seen",OffsetDateTime.class),rs.getBoolean("online"),rs.getString("setup"),
                         rs.getObject("salary_notification_enabled",Boolean.class),rs.getBoolean("subscribed"),
-                        rs.getString("mock_persona")),
+                        rs.getString("mock_persona"),rs.getString("stored_name"),
+                        rs.getObject("created_at",OffsetDateTime.class),rs.getBoolean("verified_mock")),
                 args.toArray());
         LocalDate businessDay=day(now);
         var result=new ArrayList<UserRow>();
@@ -194,6 +210,13 @@ public class AdminPayrollService {
             // 학생 표시는 조회용 분류이며 현재 행사 참여/지급/실AI 권한의 증거가 아니다.
             String role=approved!=null?approved.role():
                     ("P01".equals(persona)&&row.loginId().matches("STU[A-Z0-9]{1,7}$")?"STUDENT":"MEMBER");
+            // 행사 예약 ID·발급 시간·생성 별칭·소유 모의 원천을 함께 확인한다.
+            // 이 분류는 현황 조회용이며 지급/AI 승인을 새로 부여하지 않는다.
+            boolean commonJudge=judgeWindow!=null&&JudgeAccessService.reserved(row.loginId())
+                    && row.verifiedMock()&&row.alias()!=null&&row.alias().matches("심사위원[0-9]{2}")
+                    && !row.createdAt().isBefore(judgeWindow.startsAt())&&row.createdAt().isBefore(judgeWindow.endsAt());
+            JudgeDetail judge=commonJudge?judgeDetail(row,judgeWindow,now):null;
+            if(commonJudge){role="JUDGE";persona=row.mockPersona();}
             var plan=approved==null?null:source(approved,businessDay);
             String state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
             Long amount=null;
@@ -207,10 +230,33 @@ public class AdminPayrollService {
             }
             String status=!presence||row.seen()==null||row.seen().isAfter(now)?"UNKNOWN":row.online()?"ONLINE":
                     row.seen().isAfter(now.minusSeconds(60))?"RECENT":"OFFLINE";
-            result.add(new UserRow(userId(row.owner()), row.loginId(),
-                    role,persona,row.active(),status,presence?row.seen():null,row.setup(),row.consent(),row.subscribed(),state,amount,notification));
+            result.add(new UserRow(userId(row.owner()), commonJudge?row.alias():row.loginId(),
+                    role,persona,row.active(),status,presence?row.seen():null,row.setup(),row.consent(),row.subscribed(),state,amount,notification,judge));
         }
-        return new UserPage(registered,online,presence,now,rows.size()>size?result.getLast().userId():null,List.copyOf(result));
+        return new UserPage(registered,online,presence,now,rows.size()>size?result.getLast().userId():null,List.copyOf(result),judgeEvent);
+    }
+
+    private JudgeEvent judgeEvent(JudgeAccessService.AdminWindow window) {
+        // 기존 공통 QR 발급 한도와 동일한 예약 ID/행사 시간 범위. 상세가 없는 기록도 한도에는 포함한다.
+        long count=jdbc.queryForObject("""
+                SELECT count(*) FROM users WHERE login_id ~ '^J9[A-F0-9]{8}$'
+                  AND created_at>=? AND created_at<?
+                """,Long.class,window.startsAt(),window.endsAt());
+        return new JudgeEvent(count,window.maxAccounts(),window.startsAt(),window.endsAt());
+    }
+
+    private JudgeDetail judgeDetail(Customer row,JudgeAccessService.AdminWindow window,OffsetDateTime now) {
+        // 실제 상태/확정 증빙만 읽는다. 모델/원문/금액/호출을 조회하거나 생성하지 않는다.
+        String analysis=jdbc.queryForObject("""
+                SELECT coalesce((SELECT CASE WHEN expires_at<=? THEN 'EXPIRED' ELSE status END
+                  FROM analysis_session WHERE user_id=? AND created_at>=? AND created_at<?
+                  ORDER BY created_at DESC,id DESC LIMIT 1),'NOT_RECORDED')
+                """,String.class,now,row.owner(),window.startsAt(),window.endsAt());
+        boolean confirmed=Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM allocation_plan WHERE user_id=?
+                  AND confirmed_at>=? AND confirmed_at<?)
+                """,Boolean.class,row.owner(),window.startsAt(),window.endsAt()));
+        return new JudgeDetail(row.createdAt(),analysis,confirmed);
     }
 
     private boolean recorded(long owner,PendingPayrollSource.Pending plan) {

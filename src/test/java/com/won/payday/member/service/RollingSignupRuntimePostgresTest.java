@@ -70,6 +70,7 @@ class RollingSignupRuntimePostgresTest {
     @Autowired SignupCatalog catalog;
     @Autowired SignupProvisioner provisioner;
     @Autowired PasswordVerifier passwords;
+    @Autowired JudgeAccessService judges;
     @Autowired WebApplicationContext context;
 
     @DynamicPropertySource
@@ -89,6 +90,15 @@ class RollingSignupRuntimePostgresTest {
         registry.add("app.admin.ends-at",()->now.plusSeconds(3600).toString());
         registry.add("app.admin.targets",()->"");
         registry.add("app.admin.student-targets-enabled",()->false);
+        String event=UUID.randomUUID().toString(), judgeKey=adminKey();
+        registry.add("app.judge.enabled",()->true);
+        registry.add("app.judge.access-controls-approved",()->true);
+        registry.add("app.judge.event",()->event);
+        registry.add("app.judge.key",()->judgeKey);
+        registry.add("app.judge.origin",()->"https://judge.example.invalid");
+        registry.add("app.judge.starts-at",()->now.minusSeconds(60).toString());
+        registry.add("app.judge.ends-at",()->now.plusSeconds(3600).toString());
+        registry.add("app.judge.max-accounts",()->4);
     }
 
     private static Path packDir() {
@@ -332,5 +342,47 @@ class RollingSignupRuntimePostgresTest {
         assertEquals(8L, count("SELECT count(*) FROM users"));
         assertEquals(originalTerms, jdbc.queryForList("SELECT * FROM product_terms WHERE terms_version NOT LIKE '%-ROLLING-V1-%' ORDER BY id"));
         assertEquals(originalBalances, jdbc.queryForList("SELECT id,balance FROM bank_account WHERE source_account_key !~ '^SG[0-9]+-' ORDER BY id"));
+
+        // 공통 QR과 동일한 prepare/enter 서비스로 독립 브라우저 4개를 발급하고 복구/한도/조회 경계를 검증한다.
+        time(FIRST);
+        var judgeIds=new java.util.LinkedHashSet<String>();
+        for(int i=1;i<=4;i++){
+            var prepared=judges.prepare(null);
+            var login=judges.enter(prepared.cookie());
+            assertTrue(judgeIds.add(login.user().id()));
+            assertEquals("심사위원%02d".formatted(i),login.user().name());
+            assertEquals(login.user().id(),judges.enter(prepared.cookie()).user().id());
+            long owner=Long.parseLong(login.user().id().substring(5));
+            assertEquals(1L,count("SELECT count(*) FROM bank_account WHERE user_id=? AND source_account_key ~ '^SG[0-9]+-P0[1-5]-B001$'",owner));
+        }
+        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
+                ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
+        assertEquals(12L,count("SELECT count(*) FROM users"));
+        var judgeResponse=mvc.perform(get("/api/v1/internal/admin/users").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                .param("size","50"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.judgeEvent.registeredAccounts").value(4))
+                .andExpect(jsonPath("$.data.judgeEvent.maxAccounts").value(4)).andReturn().getResponse();
+        var result=(Map<?,?>)JSON.readValue(judgeResponse.getContentAsString(StandardCharsets.UTF_8),Map.class).get("data");
+        var visible=new java.util.LinkedHashSet<String>();
+        for(Object item:(java.util.List<?>)result.get("users")){
+            var row=(Map<?,?>)item;
+            if(row.get("judge")==null)continue;
+            assertEquals("JUDGE",row.get("role"));
+            assertTrue(((String)row.get("displayName")).matches("심사위원[0-9]{2}"));
+            assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));
+            assertEquals("NOT_RECORDED",((Map<?,?>)row.get("judge")).get("analysisStatus"));
+            assertEquals(false,((Map<?,?>)row.get("judge")).get("confirmedPlan"));
+            visible.add((String)row.get("userId"));
+        }
+        assertEquals(judgeIds,visible);
+        mvc.perform(post("/api/v1/internal/admin/payroll/preview").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("scope","SELECTED","userIds",judgeIds.stream().toList()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.eligibleCount").value(0))
+                .andExpect(jsonPath("$.data.ticket").isEmpty());
     }
 }
