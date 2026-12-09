@@ -60,7 +60,7 @@ class AnalysisWorkflow {
     static final int MAX_CALC_STEPS = 8;
     static final int CALC_CORRECTIONS = 2;
     // PREPARE의 PLAN/QUESTION 의미 거절 합산: 최초 + 최대 2회 교정. CALC/게이트웨이 재시도와 별개.
-    static final int MAX_PLAN_REJECTIONS = 3;
+    static final int MAX_PLAN_REJECTIONS = 5;
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
@@ -222,7 +222,17 @@ class AnalysisWorkflow {
             var payload=new LinkedHashMap<>(baseRequest.payload());
             payload.put("candidate_explanation_facts",catalog);
             var request=assembler.checked(baseRequest.key(),scope,payload,baseRequest.evidenceIds());
-            var proposed=call(request,invoke,checkLease);
+            WireResult proposed;
+            boolean serverFallback=false;
+            try {
+                proposed=call(request,invoke,checkLease);
+            } catch (V5ModelGateway.OpenResponseUnavailable unavailable) {
+                // 금융 후보는 이미 Java 검산을 통과했다. 공개 설명만 서버가 후보의 검산 근거로 생성한다.
+                checkLease.run();
+                proposed=StudentFixedAnalysis.openingFallback(request);
+                serverFallback=true;
+                log.warn("AI_OPEN_SERVER_FALLBACK role={} stage=open reason=MODEL_OUTPUT_UNAVAILABLE",speaker);
+            }
             Map<String,Object> explanation;
             try {
                 guard.validateResponse(proposed.stage(),proposed.response(),null,request.evidenceIds());
@@ -235,13 +245,13 @@ class AnalysisWorkflow {
             var explained=new LinkedHashMap<>(validated.get(index));
             explained.put("model_explanation",explanation);
             var explainedCard=publicCard(explained,day);
-            // 설명과 첫 발표는 모두 모델 작성 결과를 검증한 뒤 그대로 고정한다.
+            // 모델 결과 또는 서버가 검산 카탈로그에서 만든 설명을 동일한 계약으로 고정한다.
             var frozen = meeting.freeze(request, proposed, true);
             validated.set(index,explained);
             cards.set(index,explainedCard);
             history.add(frozen);
             speeches.add(row("messageId", frozen.get("speech_id"), "seq", frozen.get("turn_no"), "role", speaker,
-                    "stage", "OPENING", "message", frozen.get("text"), "source", "MODEL_AUTHORED",
+                    "stage", "OPENING", "message", frozen.get("text"), "source", serverFallback?"SERVER_VERIFIED_FALLBACK":"MODEL_AUTHORED",
                     "replyToMessageIds", List.of(), "candidateId", card.get("candidateId"), "evidenceSummaries", List.of()));
             // 같은 작업권 체크포인트에 검산된 모델 설명과 해당 첫 발표를 함께 저장한다.
             progress.update(d -> d.withMeeting(List.copyOf(validated), List.copyOf(history), List.copyOf(speeches)));
@@ -391,12 +401,15 @@ class AnalysisWorkflow {
                         checkLease.run();
                         progress.update(d -> d.withPlanRejection(key));
                         int count = progress.current().planRejections().get(key);
-                        if (rejected instanceof PlanRejected plan)
+                        Request retryRequest=request;
+                        if (rejected instanceof PlanRejected plan) {
                             log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",role,plan.reason(),count);
-                        else log.warn("AI_QUESTION_REJECTED role={} rejectedAttempts={}",role,count);
+                            retryRequest=request.forPlanCorrection(plan.reason());
+                        } else log.warn("AI_QUESTION_REJECTED role={} rejectedAttempts={}",role,count);
                         if (count >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
                         // 동일 완료 큐/체크포인트/작업권으로 실패 역할만 교정한다. 다른 후보는 보존한다.
-                        pending.put(responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response()),request);
+                        Request correctionRequest=retryRequest;
+                        pending.put(responses.submit(() -> callWithCalculations(input, correctionRequest, invoke, checkLease,progress).response()),request);
                         continue;
                     }
                     AnalysisQuestionPolicy.verifyPreference(role, candidate, input.answers());

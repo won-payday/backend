@@ -315,7 +315,7 @@ class V5ModelGatewayTest {
     }
 
     @Test
-    @DisplayName("ANALYZE 및 모든 PREPARE wire 단계는 혼합 형식·공급자 오류에도 최초 포함 두 전송만 허용")
+    @DisplayName("ANALYZE는 기존 두 전송, PREPARE는 교정 안내 포함 세 전송만 허용")
     void financialWireStagesStillStopAtTwoAttempts() {
         for(String key:java.util.List.of("common.analyze","pudding.prepare","wibee.prepare","dooji.prepare")) {
             when(registry.loadForInspection(key)).thenReturn(new V5PromptRegistry.PromptEntry(key,"system","request","response"));
@@ -327,10 +327,12 @@ class V5ModelGatewayTest {
                 if(secondIsProviderFailure) stubbing.thenThrow(new com.won.payday.ai.client.LlmProviderException(503,false)).thenReturn(third);
                 else stubbing.thenReturn(new LlmResult("{}",null,null,null,1,LlmResult.FinishReason.LENGTH),third);
                 var request=new V5RequestAssembler.Request(key,"run",1L,Map.of(),Set.of());
-                assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(request)).getErrorCode(),key);
+                boolean prepare=key.endsWith(".prepare");
+                if(prepare) assertDoesNotThrow(()->gateway.invoke(request),key);
+                else assertEquals(ErrorCode.AI_CALL_FAILED,assertThrows(BusinessException.class,()->gateway.invoke(request)).getErrorCode(),key);
                 var user=org.mockito.ArgumentCaptor.forClass(String.class);
                 var system=org.mockito.ArgumentCaptor.forClass(String.class);
-                verify(client,times(2)).generate(system.capture(),user.capture());
+                verify(client,times(prepare?3:2)).generate(system.capture(),user.capture());
                 assertEquals(user.getAllValues().get(0),user.getAllValues().get(1),key);
                 assertTrue(system.getAllValues().get(1).contains("JSON 문법"),key);
                 assertTrue(system.getAllValues().stream().noneMatch(v->v.contains("SERVER PUBLIC TEXT REVIEW")),key);
@@ -535,12 +537,13 @@ class V5ModelGatewayTest {
                 .thenReturn(new LlmResult("{\"type\":\"BLOCKED\",\"payload\":{}}",null,null,null,1));
         var request=new V5RequestAssembler.Request("dooji.prepare","run",1,Map.of(),Set.of());
         gateway.invoke(request);
-        gateway.invoke(request.forPlanCorrection());
+        gateway.invoke(request.forPlanCorrection(V5WireGuard.PlanRejected.Reason.EVIDENCE));
         var system=org.mockito.ArgumentCaptor.forClass(String.class);
         var user=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(client,times(2)).generate(system.capture(),user.capture());
         assertEquals("system",system.getAllValues().getFirst());
-        assertEquals("system"+V5ModelGateway.PLAN_CORRECTION,system.getAllValues().getLast());
+        assertTrue(system.getAllValues().getLast().startsWith("system"+V5ModelGateway.PLAN_CORRECTION));
+        assertTrue(system.getAllValues().getLast().contains("선택한 동일 options 항목의 evidence_ids를 빠짐없이 그대로 복사한다"));
         assertTrue(V5ModelGateway.PLAN_CORRECTION.contains("QUESTION"));
         assertTrue(V5ModelGateway.PLAN_CORRECTION.contains("견적 또는 대출이 존재한다는 사실만으로 질문하지 마라"));
         var original=schema.readObject(user.getAllValues().getFirst());
@@ -550,6 +553,23 @@ class V5ModelGatewayTest {
         assertEquals(original,corrected);
         assertThrows(IllegalArgumentException.class,()->new V5RequestAssembler.Request(
                 "common.analyze","run",1,Map.of(),Set.of()).forPlanCorrection());
+    }
+
+    @Test
+    @DisplayName("PREPARE wire 계약 오류는 더 명확한 스키마 교정으로 한 번 더 재시도한다")
+    void prepareContractFailureGetsSpecificHintAndExtraAttempt() {
+        when(registry.loadForInspection("wibee.prepare")).thenReturn(
+                new V5PromptRegistry.PromptEntry("wibee.prepare","system","request","response"));
+        when(client.generate(anyString(),anyString())).thenReturn(
+                new LlmResult("{\"type\":\"PLAN\",\"payload\":{}}",null,null,null,1));
+        org.mockito.Mockito.doThrow(new BusinessException(ErrorCode.INVALID_INPUT))
+                .when(guard).validateResponse(eq("prepare"),anyMap(),any(),anySet());
+        assertThrows(BusinessException.class,()->gateway.invoke(
+                new V5RequestAssembler.Request("wibee.prepare","run",1,Map.of(),Set.of())));
+        var system=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(client,times(3)).generate(system.capture(),anyString());
+        assertTrue(system.getAllValues().getLast().contains("PLAN payload는 items,premises,benefit,tradeoff,evidence_ids만 포함한다"));
+        assertTrue(system.getAllValues().getLast().contains("category 허용값은 LIVING_RESERVE"));
     }
 
     @Test
@@ -621,6 +641,74 @@ class V5ModelGatewayTest {
             verify(client,times(1)).generate(anyString(),anyString());
         }
         verify(guard,never()).validateResponse(anyString(),anyMap(),any(),anySet());
+    }
+
+    @Test
+    @DisplayName("OPEN 필터/거부는 재요청하지 않고 검산 후보용 서버 대체 경로로만 분류한다")
+    void filteredAndRefusedOpeningCanUseGroundedFallback() {
+        for(var finish:java.util.List.of(LlmResult.FinishReason.FILTERED,LlmResult.FinishReason.REFUSED)) {
+            reset(client);
+            when(registry.loadForInspection("wibee.open")).thenReturn(
+                    new V5PromptRegistry.PromptEntry("wibee.open", "system", "request", "response"));
+            when(client.generate(anyString(),anyString()))
+                    .thenReturn(new LlmResult("{}",12,0,12,1,finish));
+            assertThrows(V5ModelGateway.OpenResponseUnavailable.class,()->gateway.invoke(
+                    "wibee.open","run",1,Map.of("public_evidence",java.util.List.of()),Set.of()));
+            verify(client,times(1)).generate(anyString(),anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("OPEN 빈 응답 재시도 소진·실호출 예산 소진은 서버 대체 경로로 분류한다")
+    void emptyResponseAndCallBudgetExhaustionOpeningUseFallback() {
+        when(registry.loadForInspection("wibee.open")).thenReturn(
+                new V5PromptRegistry.PromptEntry("wibee.open", "system", "request", "response"));
+        var request=new V5RequestAssembler.Request("wibee.open","run",1L,
+                Map.of("public_evidence",java.util.List.of(),"candidate_explanation_facts",
+                        Map.of("plan_ref","plan-1","facts",java.util.List.of())),Set.of());
+        when(client.generate(anyString(),anyString())).thenThrow(new BusinessException(ErrorCode.AI_EMPTY_RESPONSE));
+        assertThrows(V5ModelGateway.OpenResponseUnavailable.class,()->gateway.invoke(request));
+        verify(client,times(3)).generate(anyString(),anyString());
+
+        reset(client);
+        when(client.generate(anyString(),anyString())).thenThrow(new BusinessException(ErrorCode.AI_BUDGET_EXHAUSTED));
+        assertThrows(V5ModelGateway.OpenResponseUnavailable.class,()->gateway.invoke(request));
+        verify(client,times(1)).generate(anyString(),anyString());
+    }
+
+    @Test
+    @DisplayName("OPEN 공개 문구 검토 장애 재시도 소진은 검산 사실 대체 경로로 분류한다")
+    void publicReviewTransportExhaustionOpeningUsesFallback() {
+        when(registry.loadForInspection("pudding.open")).thenReturn(
+                new V5PromptRegistry.PromptEntry("pudding.open","system","request","response"));
+        var card=V5ReservationProjection.row("candidateId","candidate-1","totalNewAllocationKrw",1000L,"lines",java.util.List.of(
+                V5ReservationProjection.row("category","LIVING","amountKrw",1000L,"timing","KEEP","certainty","CONFIRMED","effects",java.util.List.of())));
+        var payload=V5ReservationProjection.row("speaker","pudding","public_cards",java.util.List.of(
+                V5ReservationProjection.row("role","pudding","plan_ref","candidate-1")),"public_evidence",java.util.List.of(),
+                "candidate_explanation_facts",AnalysisCandidateExplanation.catalog(card));
+        var request=new V5RequestAssembler.Request("pudding.open","run",1L,payload,Set.of());
+        var valid=AnalysisCandidateExplanationTest.syntheticOpening(request);
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW"))
+                throw new com.won.payday.ai.client.LlmProviderException(503,false);
+            return new LlmResult(schema.writeJson(valid),null,null,null,1);
+        });
+
+        assertThrows(V5ModelGateway.OpenResponseUnavailable.class,()->gateway.invoke(request));
+        verify(client,times(1)).generate(argThat(s->!s.contains("SERVER PUBLIC TEXT REVIEW")),anyString());
+        verify(client,times(2)).generate(argThat(s->s.contains("SERVER PUBLIC TEXT REVIEW")),anyString());
+
+        reset(client);
+        when(client.generate(anyString(),anyString())).thenAnswer(inv->{
+            String system=inv.getArgument(0);
+            if(system.contains("SERVER PUBLIC TEXT REVIEW"))
+                throw new BusinessException(ErrorCode.AI_BUDGET_EXHAUSTED);
+            return new LlmResult(schema.writeJson(valid),null,null,null,1);
+        });
+        assertThrows(V5ModelGateway.OpenResponseUnavailable.class,()->gateway.invoke(request));
+        verify(client,times(1)).generate(argThat(s->!s.contains("SERVER PUBLIC TEXT REVIEW")),anyString());
+        verify(client,times(1)).generate(argThat(s->s.contains("SERVER PUBLIC TEXT REVIEW")),anyString());
     }
 
     @Test

@@ -24,12 +24,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.data.auditing.AuditingHandler;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -86,25 +90,43 @@ class ApprovedLiveModelPostgresIntegrationTest {
     @Autowired DateTimeProvider auditDateTimeProvider;
 
     @AfterEach
-    void restoreAuditClock() {
+    void restoreAuditClock() throws java.io.IOException {
         auditingHandler.setDateTimeProvider(auditDateTimeProvider);
+        outputTrace.close();
+        outputTrace=LiveAiOutputTrace.disabled();
     }
     @Autowired JwtTokenService jwt;
     @Autowired AnalysisRunStore store;
     @Autowired AnalysisFinancialInputs financial;
     @Autowired AnalysisWorkflow workflow;
-    @Autowired V5PromptRegistry registry;
+    @MockitoSpyBean V5PromptRegistry registry;
     @Autowired V5JsonSchemaValidator schema;
     @Autowired V5WireGuard guard;
     private LlmClient client;
 
-    @org.junit.jupiter.api.BeforeEach
-    void prepareIsolatedClient() {
+    @BeforeEach
+    void prepareIsolatedClient() throws Exception {
+        var approved=LiveProviderSettings.requireApprovedProjectInputs(System.getenv());
+        // 테스트 컨텍스트에서만 activation_allowed=false를 격리 승인으로 대체한다.
+        // 실제 모델 허용 여부는 등록표의 기존 provider/model allow-list에서 계속 확인한다.
+        doReturn(true).when(registry).activationAllowed();
+        doNothing().when(registry).requireActivationAllowed();
+        String provider=approved.provider().toLowerCase(java.util.Locale.ROOT);
+        var approvedModels=JSON.readTree(new ClassPathResource("prompts/personas-v5/registry.json")
+                .getContentAsByteArray()).path("approved_models").path(provider);
+        boolean modelAllowed=approvedModels.isArray()
+                &&java.util.stream.StreamSupport.stream(approvedModels.spliterator(),false)
+                .anyMatch(value->value.isTextual()&&approved.model().equals(value.asText()));
+        if(!modelAllowed)
+            throw new IllegalStateException("격리 검증 모델이 등록표 허용 목록에 없습니다.");
+        // 운영 등록표의 활성화 조건과 분리해, 위에서 검증한 정확한 쌍만 테스트 bean 안에서 허용한다.
+        doReturn(true).when(registry).permitsProvider(provider,approved.model());
         client = LiveProviderSettings.isolatedProjectClient(registry, System.getenv());
     }
     private MockMvc mvc;
     private String token;
     private LiveAiReport report = LiveAiReport.disabled();
+    private LiveAiOutputTrace outputTrace = LiveAiOutputTrace.disabled();
 
     @DynamicPropertySource
     static void isolated(DynamicPropertyRegistry r) {
@@ -264,7 +286,12 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM execution_check",Long.class));
         // 실제 DB 시계와 원본 시각 일치 여부는 스텁 설치 전에 검사한다.
         var real=jdbc.queryForObject("SELECT pg_catalog.clock_timestamp()", (rs,n)->rs.getObject(1,OffsetDateTime.class));
-        var testDate=LiveModelTestDate.require(day,real);
+        boolean syntheticClockReplay="true".equals(System.getenv("PAYDAY_LIVE_AI_TEST_CLOCK_REPLAY"));
+        var testDate=syntheticClockReplay
+                ?LiveModelTestDate.requireSyntheticAfterCutoffReplay(day,real)
+                :LiveModelTestDate.require(day,real);
+        if(testDate.syntheticAfterCutoffReplay() && LiveAiReport.executionRequested(System.getenv()))
+            throw new IllegalStateException("합성 시계 재현에서는 커밋형 모의 실행 금지");
         var source=testDate.source();
         assertEquals(78L,jdbc.queryForObject("SELECT count(*) FROM finance_sync WHERE data_as_of=? AND requested_at=?",
                 Long.class,source,source));
@@ -277,16 +304,17 @@ class ApprovedLiveModelPostgresIntegrationTest {
         }
         // 원문 저장은 별도 공급자별 승인과 정확한 Git SHA가 있어야 한다. 격리 DB 검사 이후만 시작한다.
         try (var capture=LiveAiReport.open(System.getenv(),provider.provider(),provider.model(),
-                day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,source.toString(),limit)) {
+                day,testDate.clockMode(),mode,memoMode,source.toString(),limit)) {
         report=capture;
+        outputTrace=LiveAiOutputTrace.open(System.getenv(),provider.provider(),provider.model());
         if (report.scope()==LiveAiReport.Scope.COMPARE_FIXTURE) {
             verifyChangedComparisonFixture(limit);
             report.complete();
             return;
         }
-        if(testDate.historical()) {
-            // 기존 날짜별 테스트와 동일하게 이 정확한 JDBC 시계 조회만 대체한다.
-            // 과거 실행일 차단을 운영에서 해제하지 않고 11/25 상황을 재현한다.
+        if(testDate.historical()||testDate.syntheticAfterCutoffReplay()) {
+            // 격리 테스트 컨텍스트의 이 정확한 JDBC 시계 조회와 JPA 감사 시각만 재현한다.
+            // synthetic replay is labeled separately and cannot perform committed execution.
             // nanoTime 경과분을 더해 작업권/세션 기한이 실제 호출 시간만큼 흐르게 한다.
             long replayStarted=System.nanoTime();
             // 업무 시각과 JPA LastModifiedDate가 모두 같은 재현 시계를 사용해야 한다.
@@ -361,6 +389,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         var firstGenerationAllow=new AtomicInteger();
         var reviewErrors=new AtomicInteger();
         var readyMillis=new java.util.concurrent.atomic.AtomicLong(-1);
+        var outputAttempts=new ConcurrentHashMap<String,AtomicInteger>();
         LlmClient measured=(system,user)->{
             assertFalse(system.contains(marker),"SEC-01 시스템 지시문 오염");
             assertFalse(user.contains(marker),"SEC-01 거래 메모 전달");
@@ -383,6 +412,8 @@ class ApprovedLiveModelPostgresIntegrationTest {
             String timingStage=stageRaw instanceof String name && Set.of("analyze","prepare","open","challenge","reply","compare").contains(name)
                     ?name:"UNKNOWN";
             String timingRole=role!=null?role:("common".equals(roleRaw)||"compare".equals(timingStage))?"common":"UNKNOWN";
+            String attemptKey=timingRole+"."+timingStage+"."+(reviewCall?"review":"generation");
+            int outputAttempt=outputAttempts.computeIfAbsent(attemptKey,ignored->new AtomicInteger()).incrementAndGet();
             long callStarted=System.nanoTime();
             boolean returned=false;
             LlmResult result;
@@ -392,6 +423,9 @@ class ApprovedLiveModelPostgresIntegrationTest {
                 if (report.enabled()) report.endCall(captureId,result);
             } catch(RuntimeException | Error failure) {
                 report.failedCall(captureId,failure);
+                String code=failure instanceof com.won.payday.global.exception.BusinessException rejected
+                        ?rejected.getErrorCode().name():"UNEXPECTED_RUNTIME";
+                outputTrace.failure(timingRole,timingStage,outputAttempt,reviewCall,code);
                 if(open && reviewCall) {
                     reviewErrors.incrementAndGet();
                     System.out.printf("LIVE_OPEN_REVIEW role=%s generationAttempt=%d reviewAttempt=%d decision=ERROR reason=PROVIDER%n",
@@ -403,6 +437,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         timingRole,timingStage,reviewCall?"REVIEW":"GENERATION",returned?"RETURNED":"ERROR",
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-callStarted));
             }
+            outputTrace.response(timingRole,timingStage,outputAttempt,reviewCall,result);
             metrics.add(new Metric(result.elapsedMillis(),result.promptTokens(),result.completionTokens(),result.totalTokens(),result.finishReason(),result.outputState()));
             if(open && reviewCall) {
                 int generationAttempt=openGeneration.get(role).get();
@@ -460,7 +495,17 @@ class ApprovedLiveModelPostgresIntegrationTest {
                     assertTrue(priorityAnswered,"P01 공통 질문 누락");
                     assertEquals(3,result.candidates().size());
                     assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
-                    for(var speech:result.speeches()) assertEquals(modelOpenings.get(speech.get("role")),speech.get("message"));
+                    for(var speech:result.speeches()) {
+                        String role=(String)speech.get("role");
+                        if("MODEL_AUTHORED".equals(speech.get("source")))
+                            assertEquals(modelOpenings.get(role),speech.get("message"),"모델 작성 첫 발표 원문 보존");
+                        else {
+                            assertEquals("SERVER_VERIFIED_FALLBACK",speech.get("source"),"공개 첫 발표 출처 표시");
+                            assertNull(modelOpenings.get(role),"서버 대체 문장을 모델 작성으로 기록하지 않는다");
+                            assertTrue(speech.get("message") instanceof String message&&!message.isBlank(),
+                                    "서버 검산 대체 첫 발표 문구 필요");
+                        }
+                    }
                     for(var card:result.candidates()) {
                         assertEquals("VALID",card.get("validationStatus"));
                         assertNotNull(card.get("finalReason"),"실제 OPEN 후보 설명 필요");
@@ -529,6 +574,13 @@ class ApprovedLiveModelPostgresIntegrationTest {
                         report.stage("NEEDS_INPUT | 공통/역할 질문",pretty(q));
                         report.stage("사용자 답변 (테스트 선택)",pretty(answer));
                     }
+                    String selectedAnswer=switch(answer.answerType()) {
+                        case OPTION -> q.choices().stream().filter(o->o.optionId().equals(answer.optionId()))
+                                .map(o->"OPTION: "+o.label()+" ("+o.amountKrw()+"원)").findFirst().orElse("OPTION");
+                        case DIRECT_AMOUNT -> "DIRECT_AMOUNT: "+answer.amountKrw()+"원";
+                        case SKIP -> "SKIP";
+                    };
+                    outputTrace.question(q,selectedAnswer);
                     lease.set(store.answer(owner,run,q.questionId(),"live-answer-"+step,answer).lease());
                     assertNotNull(lease.get());
                 } catch(com.won.payday.ai.client.LlmProviderException temporary) {
@@ -565,7 +617,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         } finally {
             long millis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
             System.out.printf("LIVE_P01 provider=%s model=%s day=%s clockMode=%s answer=%s memo=%s attempts=%d returnedUsage=%d totalMillis=%d jsonObjectMode=%s reasoningEffort=%s explicitRecoveries=%d%n",
-                    provider.provider(),provider.model(),day,testDate.historical()?"HISTORICAL_REPLAY":"ACTUAL_DAY",mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode(),provider.reasoningEffortLabel(System.getenv()),explicitRecoveryCount);
+                    provider.provider(),provider.model(),day,testDate.clockMode(),mode,memoMode,Math.min(calls.get(),limit),metrics.size(),millis,provider.jsonObjectMode(),provider.reasoningEffortLabel(System.getenv()),explicitRecoveryCount);
             System.out.printf("LIVE_OPEN_SUMMARY generationRoles=%d firstReviewReached=%d firstReviewAllow=%d firstGenerationAllow=%d generationAttempts=%d reviewAttempts=%d reviewErrors=%d readyMillis=%s%n",
                     openGeneration.size(),openReview.size(),firstReviewAllow.get(),firstGenerationAllow.get(),
                     openGeneration.values().stream().mapToInt(AtomicInteger::get).sum(),

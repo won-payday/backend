@@ -296,8 +296,8 @@ class AnalysisWorkflowTest {
             requests.add(r.key());
             return reply(r, r.key().equals("dooji.prepare"));
         }, () -> {}, ignored -> {}));
-        assertEquals(6, requests.size());
-        assertEquals(3, requests.stream().filter("dooji.prepare"::equals).count());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS+3, requests.size());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS, requests.stream().filter("dooji.prepare"::equals).count());
         assertFalse(requests.stream().anyMatch(k->k.endsWith(".open")));
     }
 
@@ -341,9 +341,9 @@ class AnalysisWorkflowTest {
             return reply(r,"dooji.prepare".equals(r.key()));
         },()->{},saved::set));
         assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
-        assertEquals(3,calls.stream().filter("dooji.prepare"::equals).count());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS,calls.stream().filter("dooji.prepare"::equals).count());
         assertEquals(2,saved.get().validated().size());
-        assertEquals(Map.of("dooji.prepare",3),saved.get().planRejections());
+        assertEquals(Map.of("dooji.prepare",AnalysisWorkflow.MAX_PLAN_REJECTIONS),saved.get().planRejections());
         var json=JsonMapper.builder().build();
         var persisted=json.writeValueAsString(saved.get());
         var restored=json.readValue(persisted,AnalysisWorkflow.Draft.class);
@@ -404,7 +404,7 @@ class AnalysisWorkflowTest {
             return cashPlan(r,"dooji.prepare".equals(r.key()));
         },()->{},saved::set));
         assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
-        assertEquals(Map.of("dooji.prepare",3),saved.get().planRejections());
+        assertEquals(Map.of("dooji.prepare",AnalysisWorkflow.MAX_PLAN_REJECTIONS),saved.get().planRejections());
         assertEquals(1,saved.get().validated().size());
         assertFalse(calls.stream().anyMatch(k->k.endsWith(".open")));
         calls.clear();
@@ -651,6 +651,23 @@ class AnalysisWorkflowTest {
         assertEquals(3,result.candidates().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.speeches().stream().allMatch(s->"MODEL_AUTHORED".equals(s.get("source"))));
+    }
+
+    @Test
+    @DisplayName("모델 OPEN 검증 재시도 소진 시 검산 근거 기반 서버 발표로 후보 생성을 마친다")
+    void fallsBackToServerVerifiedOpeningAfterModelOutputExhaustion() throws Exception {
+        var input=prepared();
+        var result=workflow.run(input,"sync",null,r->{
+            if("wibee.open".equals(r.key())) throw new V5ModelGateway.OpenResponseUnavailable();
+            return reply(r,false);
+        },()->{},ignored->{});
+
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        var fallback=result.speeches().stream().filter(s->"WIBEE".equals(s.get("role"))).findFirst().orElseThrow();
+        assertEquals("SERVER_VERIFIED_FALLBACK",fallback.get("source"));
+        var card=result.candidates().stream().filter(c->"WIBEE".equals(c.get("role"))).findFirst().orElseThrow();
+        assertNotNull(card.get("finalReason"));
+        assertTrue(AnalysisMeetingSpeech.validOpening(AnalysisCandidateExplanation.catalog(card),fallback.get("message")));
     }
 
     @Test
@@ -1034,9 +1051,9 @@ class AnalysisWorkflowTest {
             return reply(r,false);
         },()->{},saved::set));
         assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
-        assertEquals(3,count.get());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS,count.get());
         assertEquals(2,saved.get().validated().size());
-        assertEquals(Map.of("wibee.prepare",3),saved.get().planRejections());
+        assertEquals(Map.of("wibee.prepare",AnalysisWorkflow.MAX_PLAN_REJECTIONS),saved.get().planRejections());
         assertFalse(calls.stream().anyMatch(k->k.endsWith(".open")));
         var json=JsonMapper.builder().build();
         var restored=json.readValue(json.writeValueAsString(saved.get()),AnalysisWorkflow.Draft.class);
@@ -1127,7 +1144,8 @@ class AnalysisWorkflowTest {
             return reply(request,false);
         });
         new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,mock(StudentAnalysisAccess.class)).start(lease.owner(),lease.id(),"key",start);
-        assertEquals(List.of("wibee.prepare","wibee.prepare","wibee.prepare"),List.copyOf(questioned));
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS,questioned.size());
+        assertTrue(questioned.stream().allMatch("wibee.prepare"::equals));
         var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
         verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
         assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());

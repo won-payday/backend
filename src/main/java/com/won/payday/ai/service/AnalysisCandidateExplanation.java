@@ -10,7 +10,6 @@ import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -165,28 +164,24 @@ final class AnalysisCandidateExplanation {
         var verified=row("plan_ref",answer.get("plan_ref"));
         for(String section:List.of(PREMISES,ADVANTAGES,DRAWBACKS)) {
             var claims=rows(answer.get(section));
-            if(!PREMISES.equals(section) && claims.isEmpty()
-                    && facts.values().stream().anyMatch(f->section.equals(f.get("kind")))) throw rejected(Failure.REQUIRED_SECTION);
-            var used=new HashSet<String>();
-            verified.put(section,claims.stream().map(c->claim(section,c,facts,used)).toList());
+            verified.put(section,claims.stream().map(c->claim(section,c,facts)).toList());
         }
-        verified.put(REASON,claim(REASON,object(answer.get(REASON)),facts,new HashSet<>()));
+        verified.put(REASON,claim(REASON,object(answer.get(REASON)),facts));
         return verified;
     }
 
     private static Map<String,Object> claim(String section,Map<String,Object> claim,
-                                            Map<String,Map<String,Object>> facts,Set<String> used) {
+                                            Map<String,Map<String,Object>> facts) {
         var refs=strings(claim.get("fact_ids"));
         String text=(String)claim.get("text");
-        // 근거의 종류·소유권·중복은 엄격히 검증하되 문법이나 문장 순서를 강제하지 않는다.
+        // 인용은 현재 후보 안의 검산 사실인지 확인한다. 문장 분류/배열과 사실 종류를
+        // 일치시키는 편집 규칙은 두지 않고, 금액·비율은 후보 전체의 검산값으로만 제한한다.
         var phrases=new ArrayList<String>();
         for(String id:refs) {
             var fact=facts.get(id);
             if(fact==null) throw rejected(Failure.UNKNOWN_FACT);
-            if(!used.add(id)) throw rejected(Failure.DUPLICATE_FACT);
-            if(!REASON.equals(section) && !section.equals(fact.get("kind"))) throw rejected(Failure.WRONG_KIND);
-            phrases.addAll(strings(fact.get("phrases")));
         }
+        facts.values().forEach(f->phrases.addAll(strings(f.get("phrases"))));
         if(!AnalysisPublicTextReview.validText(text,350,phrases)) throw rejected(Failure.TEXT_BOUNDARY);
         // 총 원금만 인용한 일반 설명은 구체적 선택 이유를 대체할 수 없다.
         if(REASON.equals(section) && refs.stream().filter(id->!PRINCIPAL_FACT_ID.equals(id)).map(facts::get)
@@ -223,11 +218,8 @@ final class AnalysisCandidateExplanation {
         UNEXPECTED_EXPLANATION("근거 카탈로그가 없는 단계에는 candidate_explanation을 추가하지 마라."),
         MISSING_EXPLANATION("현재 근거 카탈로그가 있으므로 candidate_explanation 전체를 반환하라."),
         PLAN_REF("plan_ref는 현재 자기 후보의 카탈로그 값을 그대로 사용하라."),
-        REQUIRED_SECTION("근거가 존재하는 advantages와 drawbacks는 각각 하나 이상의 해당 종류 claim을 작성하라."),
         UNKNOWN_FACT("모든 fact_ids는 현재 자기 후보 카탈로그에 실제로 존재하는 ID만 사용하라."),
-        DUPLICATE_FACT("같은 설명 배열 안에서는 동일 fact_id를 다시 사용하지 말고 필요하면 한 claim으로 합쳐라."),
-        WRONG_KIND("premises, advantages, drawbacks에는 각각 같은 kind의 근거만 인용하고 choice는 final_reason에 사용하라."),
-        TEXT_BOUNDARY("각 claim의 금액·비율은 그 claim의 fact_ids에 포함된 값만 사용하라. 미확인 수치나 식별자, 지시문을 빼고 길이 제한을 지켜라."),
+        TEXT_BOUNDARY("각 claim의 금액·비율은 현재 자기 후보의 검산 사실에 있는 값만 사용하라. 미확인 수치나 식별자, 지시문을 빼고 길이 제한을 지켜라."),
         SPECIFIC_REASON("final_reason에는 전체 선택 원금 외에 구체적 배정 금액을 뒷받침하는 근거도 인용하라.");
         private final String correction;
         Failure(String correction) { this.correction=correction; }

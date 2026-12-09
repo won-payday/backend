@@ -7,7 +7,7 @@ Spring AI 2.0.0 BOM 및 OpenAI Starter를 사용한다. #120은 동일 OpenAI �
 $env:AI_CHAT_PROVIDER="none"
 # 승인된 격리 서비스 검증에서만 아래 중 하나를 선택하고 해당 모델·키를 주입한다.
 # $env:AI_CHAT_PROVIDER="gemini"; $env:GEMINI_MODEL="gemini-3.5-flash-lite"
-# $env:AI_CHAT_PROVIDER="openai"; $env:OPENAI_MODEL="gpt-5-mini"
+# $env:AI_CHAT_PROVIDER="openai"; $env:OPENAI_MODEL="gpt-5.4-mini"
 # 실제 키는 승인된 비밀 전달 경로로 주입한다.
 .\gradlew.bat bootRun --args="--spring.profiles.active=local"
 ```
@@ -55,7 +55,7 @@ try {
 | AI_CHAT_PROVIDER | none | gemini | openai |
 | GEMINI_MODEL | 불필요 | 승인 모델명(현재 로컬 검증 예: gemini-3.5-flash-lite) | 불필요 |
 | GEMINI_API_KEY | 불필요 | WAS 런타임 비밀 | 불필요 |
-| OPENAI_MODEL | 불필요 | 불필요 | 승인 모델명(기본 gpt-5-mini) |
+| OPENAI_MODEL | 불필요 | 불필요 | 승인 모델명(기본 gpt-5.4-mini) |
 | OPENAI_REASONING_EFFORT | 무시 | 무시 | 공란(공급자 기본값)/low/medium/high; Terra 첫 비교 medium |
 | OPENAI_API_KEY | 불필요 | 불필요 | WAS 런타임 비밀 |
 

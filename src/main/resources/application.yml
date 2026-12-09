@@ -85,7 +85,7 @@ app:
       output-tokens: ${AI_PRESENTATION_OUTPUT_TOKENS:0}
       shared-ledger: ${AI_PRESENTATION_SHARED_LEDGER:false}
     openai:
-      model: ${OPENAI_MODEL:gpt-5-mini}
+      model: ${OPENAI_MODEL:gpt-5.4-mini}
       api-key: ${OPENAI_API_KEY:}
       reasoning-effort: ${OPENAI_REASONING_EFFORT:}
     gemini:

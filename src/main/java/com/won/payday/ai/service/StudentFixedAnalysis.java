@@ -98,6 +98,12 @@ final class StudentFixedAnalysis {
      * #150 OPEN 계약: 서버가 만든 자기 후보 근거 카탈로그의 문구만 인용해 설명과 첫 발표를 고정한다.
      * 새 금액·비율을 만들지 않으며, 검증은 실모델 응답과 같은 AnalysisCandidateExplanation/OPEN 검사기를 거친다.
      */
+    static V5ModelGateway.WireResult openingFallback(V5RequestAssembler.Request request) {
+        String[] key=request.key().split("\\.");
+        if(key.length!=2 || !AnalysisWorkflow.SEATS.contains(key[0]) || !"open".equals(key[1])) throw denied();
+        return new V5ModelGateway.WireResult(UUID.randomUUID().toString(),key[0],key[1],opening(key[0],request.payload()));
+    }
+
     private static Map<String,Object> opening(String role, Map<String,Object> payload) {
         if (!(payload.get("candidate_explanation_facts") instanceof Map<?,?> raw)) throw denied();
         var catalog = V5RequestAssembler.object(raw);
