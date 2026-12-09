@@ -187,6 +187,11 @@ final class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         authenticate("presentation-operator", "ROLE_PRESENTATION_ADMIN");
+        if ("GET".equals(request.getMethod()) && request.getRequestURI().equals(
+                request.getContextPath()+SecurityConfig.ADMIN_PREFIX+"/events")) {
+            new org.springframework.security.web.context.RequestAttributeSecurityContextRepository()
+                    .saveContext(SecurityContextHolder.getContext(),request,response);
+        }
         chain.doFilter(request,response);
     }
 
