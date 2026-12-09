@@ -143,6 +143,12 @@ class LlmConfigurationTest {
                     assertNull(ctx.getStartupFailure());
                     assertFalse(ctx.getBean(LlmClient.class).enabled());
                 });
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_MODEL=gpt-5.4-mini",
+                "OPENAI_API_KEY=synthetic-openai")
+                .run(ctx -> {
+                    assertNull(ctx.getStartupFailure());
+                    assertTrue(ctx.getBean(LlmClient.class).enabled());
+                });
         // 실제 SDK 전송은 실행하지 않는다. 전송 직전 차단은 위 checksApprovalEverySend에서 모의 delegate로 검증한다.
     }
 
