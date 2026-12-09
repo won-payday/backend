@@ -23,6 +23,22 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
             """)
     boolean hasRelatedReversal(@Param("owner") long owner, @Param("txnId") long txnId);
 
+    /** 해당 계좌에서 기준 거래보다 앞선 확정 월급을 최신순으로 조회한다. 첫 건이 직전 확정 월급이다. */
+    @Query("""
+            select e from BankTransaction e
+            where e.accountRef.userId = :owner and e.accountId = :accountId and e.id <> :excludeId
+              and e.transDate < :before
+              and e.category = com.won.payday.global.domain.FinanceEnums.TransactionCategory.SALARY
+              and e.classificationStatus = com.won.payday.global.domain.FinanceEnums.ClassificationStatus.CONFIRMED
+              and e.direction = com.won.payday.global.domain.FinanceEnums.TransactionDirection.IN
+              and e.dedupStatus = com.won.payday.global.domain.FinanceEnums.DedupStatus.CONFIRMED
+              and e.reversalOfId is null
+            order by e.transDate desc, e.id desc
+            """)
+    List<BankTransaction> findPreviousConfirmedSalaries(@Param("owner") long owner,
+            @Param("accountId") long accountId, @Param("excludeId") long excludeId,
+            @Param("before") java.time.LocalDate before, org.springframework.data.domain.Pageable page);
+
     @Query("select e from BankTransaction e where e.accountRef.userId = :userId order by e.id")
     List<BankTransaction> findAllOwnedByUserId(@Param("userId") Long userId);
 
