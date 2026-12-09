@@ -243,6 +243,22 @@ class ClassificationRulesTest {
                 Map.entry(bank(42), SALARY), Map.entry(bank(43), SALARY));
     }
 
+    @Test
+    @DisplayName("말일 급여처럼 30일·31일 급여일이 같은 날짜를 설명하면 같은 패턴으로 보아 월급 후보다")
+    void monthEndPaydayIsSalary() {
+        // 9/30(수), 10/31 토요일 → 10/30(금), 11/30(월): 급여일 30과 31이 같은 날짜를 낸다
+        assertThat(List.of(9, 10, 11)).allSatisfy(m -> assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, m), 30))
+                .isEqualTo(PayrollCalendar.expectedPayday(YearMonth.of(2026, m), 31)));
+        var b = new Builder();
+        b.bank.add(in(40, 1, LocalDate.of(2026, 9, 30), 3_200_000, "CO"));
+        b.bank.add(in(41, 1, LocalDate.of(2026, 10, 30), 3_200_000, "CO"));
+        b.bank.add(in(42, 1, LocalDate.of(2026, 11, 30), 3_200_000, "CO"));
+
+        var result = classify(b, List.of(), TODAY);
+
+        assertThat(result).containsOnly(Map.entry(bank(40), SALARY), Map.entry(bank(41), SALARY), Map.entry(bank(42), SALARY));
+    }
+
     /** 10일 급여를 from부터 count개월 동안 급여일 규칙(휴일이면 앞당김)대로 넣는다. id는 200부터. */
     private static void monthlySalary(Builder b, YearMonth from, int count) {
         for (int i = 0; i < count; i++) {

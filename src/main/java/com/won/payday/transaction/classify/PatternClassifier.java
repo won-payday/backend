@@ -73,7 +73,7 @@ final class PatternClassifier {
      * 월급: 우리은행 원화·사용 중·마이너스 아닌 입출금 계좌의 같은 계좌·반복 키 입금(today 이전)을 묶는다.
      * 달력 월이 아니라 급여 주기로 판단한다. 명목 급여일 d(1~31)마다 각 입금을 급여 주기(직전 예정 급여일 초과 ~
      * 이번 예정 급여일 이하)에 넣고, 2건 이상 든 주기는 통째로 빼며(상여 의심), 예정 급여일에 들어온 단독 입금만 회차로 본다.
-     * today 기준 최근 4개월 회차가 중앙값 ±10% 안에서 3회 이상·연속 주기일 때 패턴이 성립하고, 성립하는 d가 하나일 때만 쓴다.
+     * today 기준 최근 4개월 회차가 중앙값 ±10% 안에서 3회 이상·연속 주기일 때 패턴이 성립하고, 성립하는 d들이 모두 같은 행을 월급으로 볼 때만 쓴다.
      * 패턴이 성립하면 4개월보다 오래된 입금도 같은 기준(단독·예정 급여일·중앙값 ±10%)에 맞으면 월급 후보다.
      */
     private void salary(List<Account> accounts, LocalDate today) {
@@ -86,14 +86,17 @@ final class PatternClassifier {
         }
         LocalDate windowStart = today.minusMonths(4);
         for (var group : groups.values()) {
-            SalaryPattern found = null;
-            int count = 0;
+            // 말일 급여(30일·31일)처럼 여러 급여일이 같은 행을 설명하면 같은 패턴이다. 맞는 행 집합이 서로 다를 때만 버린다.
+            Set<List<Long>> fitSets = new HashSet<>();
+            List<BankTxn> fitting = List.of();
             for (int day = 1; day <= 31; day++) {
                 var pattern = SalaryPattern.establish(group, day, windowStart);
-                if (pattern != null) { found = pattern; count++; }
+                if (pattern == null) continue;
+                fitting = group.stream().filter(pattern::fits).sorted(Comparator.comparingLong(BankTxn::id)).toList();
+                fitSets.add(fitting.stream().map(BankTxn::id).toList());
             }
-            if (count != 1) continue;
-            for (BankTxn row : group) if (found.fits(row)) assign(row, TransactionCategory.SALARY);
+            if (fitSets.size() != 1) continue;
+            fitting.forEach(row -> assign(row, TransactionCategory.SALARY));
         }
     }
 
