@@ -150,8 +150,8 @@ class LlmConfigurationTest {
                     assertNull(ctx.getStartupFailure());
                     assertFalse(ctx.getBean(LlmClient.class).enabled());
                 });
-        actualContext.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_MODEL=gpt-5.4-mini",
-                "OPENAI_API_KEY=synthetic-openai")
+        // With no OPENAI_MODEL override, the application default must match the approved registry model.
+        actualContext.withPropertyValues("AI_CHAT_PROVIDER=openai", "OPENAI_API_KEY=synthetic-openai")
                 .run(ctx -> {
                     assertNull(ctx.getStartupFailure());
                     assertTrue(ctx.getBean(LlmClient.class).enabled());
