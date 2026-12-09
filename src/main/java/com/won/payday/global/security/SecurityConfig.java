@@ -31,6 +31,8 @@ public class SecurityConfig {
     static final String DEMO_INVITE_PATH = "/api/v1/auth/demo-invite/exchange";
     static final String JUDGE_PREPARE_PATH = "/api/v1/auth/judge/prepare";
     static final String JUDGE_ENTER_PATH = "/api/v1/auth/judge/enter";
+    static final String STUDENT_PREPARE_PATH = "/api/v1/auth/student/prepare";
+    static final String STUDENT_ENTER_PATH = "/api/v1/auth/student/enter";
     static final String ADMIN_PREFIX = "/api/v1/internal/admin";
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
@@ -82,7 +84,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((req, res, e) -> errors.write(res, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((req, res, e) -> errors.write(res, ErrorCode.FORBIDDEN)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH, JUDGE_PREPARE_PATH, JUDGE_ENTER_PATH).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/availability", "/api/v1/auth/logout", DEMO_INVITE_PATH, JUDGE_PREPARE_PATH, JUDGE_ENTER_PATH, STUDENT_PREPARE_PATH, STUDENT_ENTER_PATH).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PAYROLL_EVENT_PATH).hasRole("MOCK_PAYROLL_BANK")
                         .requestMatchers(HttpMethod.POST, DEMO_DEPOSIT_PATH).hasRole("MOCK_PAYROLL_DEPOSIT")

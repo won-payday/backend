@@ -21,7 +21,7 @@ jobs:
 
   rolling-postgres:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -338,21 +338,34 @@ jobs:
             export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/precredit-$day"
             export PAYDAY_JUDGE_P03_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p03-precredit-$day"
             export PAYDAY_JUDGE_P04_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p04-precredit-$day"
+            set +e
             ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
-            python3 - <<'PY'
+            result=$?
+            set -e
+            python3 - "$result" <<'PY'
           import os
+          import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
           day = os.environ['PAYDAY_PRE_CREDIT_BATCH_DATE']
           files = list(Path('build/test-results/test').glob('TEST-*StudentPreCreditAdminPostgresTest.xml'))
           assert len(files) == 1
           root = ET.parse(files[0]).getroot()
+          burst = [line for line in (root.findtext('system-out') or '').splitlines()
+                   if line.startswith('STUDENT_ENTRY_BURST date=' + day + ' ')]
+          for line in burst:
+              print(line)
+          assert int(sys.argv[1]) == 0, 'student capacity/financial regression failed'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date='):
               marker = prefix + day
               assert marker in (root.findtext('system-out') or '').splitlines(), day
               print(marker)
+          assert len(burst) == 1, day
+          expected = 80 if day == '2026-12-10' else 30
+          assert f'clients={expected} ' in burst[0] and f'http200={expected} ' in burst[0], day
+          assert 'maxInFlight=4 ' in burst[0] and 'perMinute=240 ' in burst[0], day
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)
