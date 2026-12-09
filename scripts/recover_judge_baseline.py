@@ -84,7 +84,7 @@ DECLARE
     staged_state jsonb;
     graph_entry record;
     affected bigint;
-    account_id bigint;
+    v_account_id bigint;
     restored_generation bigint;
     probe_id uuid := gen_random_uuid();
 BEGIN
@@ -132,12 +132,12 @@ BEGIN
 {statements}
         IF (SELECT count(*) FROM pg_temp.signup_seed_ids)<>{1+len(master)+len(plan)}
             THEN RAISE EXCEPTION 'catalog stage count mismatch'; END IF;
-        SELECT b.id INTO STRICT account_id FROM public.bank_account b
+        SELECT b.id INTO STRICT v_account_id FROM public.bank_account b
             WHERE b.user_id=owner_id AND b.institution_code='0010001' AND b.source_account_key={account}
               AND b.balance={int(p["beforeBalanceKrw"])} AND b.withdrawable_amount={int(p["beforeWithdrawableKrw"])}
               AND b.balance_as_of=TIMESTAMPTZ '{SOURCE}';
         IF (SELECT array_agg(t.source_row_key::text ORDER BY t.source_row_key)
-            FROM public.bank_transaction t WHERE t.account_id=account_id AND t.direction='IN'
+            FROM public.bank_transaction t WHERE t.account_id=v_account_id AND t.direction='IN'
               AND t.category='SALARY' AND t.counterparty_token={literal(p["companyToken"])}) IS DISTINCT FROM {prior}
            OR EXISTS(SELECT 1 FROM public.bank_transaction t JOIN public.bank_account b ON b.id=t.account_id
               WHERE b.user_id=owner_id AND (t.trans_date>=DATE '{DATE}'
@@ -148,7 +148,7 @@ BEGIN
                 AND f.result_count={int(p["beforeSourceCount"])} AND f.range_end>=DATE '{DATE}')<>1
            THEN RAISE EXCEPTION 'approved payroll proof mismatch'; END IF;
         UPDATE public.payday_setting s SET company_display_name={literal(p["company"])}, living_account_id=s.salary_account_id
-            WHERE s.user_id=owner_id AND s.salary_account_id=account_id
+            WHERE s.user_id=owner_id AND s.salary_account_id=v_account_id
               AND s.company_match_token={literal(p["companyToken"])} AND s.payday_day_of_month=10
               AND s.payday_shift_rule='PREVIOUS_BUSINESS_DAY'
               AND s.living_account_id IS NULL AND s.salary_notification_enabled IS NULL;
