@@ -35,6 +35,22 @@ public class AnalysisRunService implements AnalysisRunCommands {
     private final AnalysisWorkflow workflow;
     private final V5ModelGateway model;
     private final StudentAnalysisAccess students;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
+
+    /** 등록부터 큐 대기·모델 호출·저장 완료까지 동일 고객 활동을 보존한다. */
+    private void submit(long owner,Runnable task) {
+        com.won.payday.admin.service.AdminResetRegistry.Activity activity;
+        try { activity=resetRegistry==null?null:resetRegistry.enter(owner); }
+        catch(BusinessException blocked) {
+            throw new TaskRejectedException("customer activity unavailable",blocked);
+        }
+        try { executor.execute(()->{try(activity){task.run();}}); }
+        catch(RuntimeException rejected) {
+            if(activity!=null)activity.close();
+            throw rejected;
+        }
+    }
 
     public AnalysisRunService(AnalysisRunStore store, V5PromptRegistry prompts,
                               @Qualifier("applicationTaskExecutor") TaskExecutor executor,
@@ -71,7 +87,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
             throw denied;
         }
         try {
-            executor.execute(() -> generateOpinion(started.lease()));
+            submit(owner,() -> generateOpinion(started.lease()));
         } catch (TaskRejectedException rejected) {
             store.failOpinion(started.lease(),WORK_FAILED);
             return new OpinionAccepted(store.get(owner,id),true);
@@ -116,7 +132,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 throw denied;
             }
             try {
-                executor.execute(() -> compare(started.lease()));
+                submit(owner,() -> compare(started.lease()));
             } catch (TaskRejectedException rejected) {
                 store.failRevision(started.lease(), WORK_FAILED, FAILED);
                 return store.get(owner, id);
@@ -171,7 +187,7 @@ public class AnalysisRunService implements AnalysisRunCommands {
                 throw denied;
             }
             try {
-                executor.execute(() -> analyze(started.lease()));
+                submit(owner,() -> analyze(started.lease()));
             } catch (TaskRejectedException rejected) {
                 store.stop(started.lease(), WORK_FAILED, FAILED);
                 return store.get(owner, id);

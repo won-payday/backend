@@ -43,6 +43,8 @@ public class JwtTokenService {
             .build();
     private final byte[] key;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
 
     public JwtTokenService(@Value("${app.jwt.secret:}") String secret, Clock clock) {
         this.key = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
@@ -147,7 +149,9 @@ public class JwtTokenService {
     }
 
     private String credentialTag(long id, String hash) {
-        return B64.encodeToString(hmac("credential-v1:" + id + ":" + hash));
+        long generation=resetRegistry==null?0:resetRegistry.generation(id);
+        return B64.encodeToString(hmac(generation==0?"credential-v1:"+id+":"+hash:
+                "credential-reset-v1:"+id+":"+generation+":"+hash));
     }
 
     private byte[] hmac(String text) {

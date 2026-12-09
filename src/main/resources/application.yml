@@ -70,6 +70,12 @@ app:
     starts-at: ${APP_ADMIN_STARTS_AT:}
     ends-at: ${APP_ADMIN_ENDS_AT:}
     targets: ${APP_ADMIN_TARGETS:}
+    # #67 온라인 초기화 검토 후보. 운영 스키마/백업/권한/모든 WAS 동일 fence 승인 전 OFF.
+    reset-registry-active: ${APP_ADMIN_RESET_REGISTRY_ACTIVE:false}
+    reset-enabled: ${APP_ADMIN_RESET_ENABLED:false}
+    reset-online-approved: ${APP_ADMIN_RESET_ONLINE_APPROVED:false}
+    # 비상 운영용 기존 전체 유지보수 스위치. 평시 온라인 초기화에는 필요하지 않다.
+    reset-maintenance: ${APP_ADMIN_RESET_MAINTENANCE:false}
     student-targets-enabled: ${APP_ADMIN_STUDENT_TARGETS_ENABLED:false}
     sse:
       enabled: ${APP_ADMIN_SSE_ENABLED:false}

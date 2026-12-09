@@ -24,6 +24,8 @@ public class SignupProvisioner {
     private final JdbcTemplate jdbc;
     private final MockSourceReplay replay;
     private final MockMydataPolicy policy;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.won.payday.admin.service.AdminResetRegistry resetRegistry;
 
     record Created(long owner, String name) {}
 
@@ -34,7 +36,9 @@ public class SignupProvisioner {
     @Transactional
     public Created create(SignupInput input, String hash, SignupCatalog.Catalog catalog,
                           String persona, int maxAccounts) {
-        return createInternal(input, hash, catalog, null, persona, maxAccounts);
+        var created=createInternal(input, hash, catalog, null, persona, maxAccounts);
+        captureInitial(created,catalog);
+        return created;
     }
 
     @Transactional
@@ -62,7 +66,12 @@ public class SignupProvisioner {
             if(plans.size()!=1)throw unavailable();
             DemoPreCreditCatalog.verifySource(jdbc,created.owner(),plans.getFirst());
         }
+        captureInitial(created,catalog);
         return created;
+    }
+
+    private void captureInitial(Created created,SignupCatalog.Catalog catalog) {
+        if(resetRegistry!=null)resetRegistry.captureNew(created.owner(),LocalDate.parse(catalog.date()),catalog.version());
     }
 
     private Created createInternal(SignupInput input, String hash, SignupCatalog.Catalog catalog,

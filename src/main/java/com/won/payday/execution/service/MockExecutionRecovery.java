@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 /** 미확정 실행을 복구할 뿐 새로운 금융 작업을 만들지 않는다. */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="app.admin.reset-maintenance",havingValue="false",matchIfMissing=true)
 @RequiredArgsConstructor
 class MockExecutionRecovery {
     private final MockExecutionService service;
