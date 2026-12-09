@@ -39,6 +39,6 @@ public class DemoInviteController {
             throw new BusinessException(ErrorCode.DEMO_INVITE_SESSION_CONFLICT);
         // getRemoteAddr는 WAS의 직접 peer. 전달된 X-Forwarded-For는 신뢰하지 않는다.
         // 실제 클라이언트 IP와 비정상 요청 전체 제한은 승인된 Gateway의 필수 조건이다.
-        return ApiResponse.ok(BrowserSession.login(invites.exchange(input, request.getRemoteAddr()), request, response));
+        return ApiResponse.ok(BrowserSession.loginDemo(invites.exchange(input, request.getRemoteAddr()), request, response));
     }
 }

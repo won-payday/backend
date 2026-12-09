@@ -170,6 +170,9 @@ class DemoInvitePostgresIntegrationTest {
         assertNotNull(cookie);
         assertTrue(cookie.startsWith(SESSION + "=") && cookie.contains("HttpOnly")
                 && cookie.contains("Secure") && cookie.contains("SameSite=Strict"));
+        assertTrue(cookie.contains("Max-Age="));
+        long cookieAge = Long.parseLong(cookie.split("Max-Age=")[1].split(";")[0]);
+        assertTrue(cookieAge > 0 && cookieAge <= 3600);
         return new Cookie(SESSION, cookie.substring(cookie.indexOf('=') + 1, cookie.indexOf(';')));
     }
 

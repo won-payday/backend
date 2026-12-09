@@ -1137,3 +1137,5 @@ API-15 시작 요청에는 API-14 응답의 `planVersion`과 `revision`을 함�
 ### #196 심사위원 PWA 재진입
 
 API-39 `GET /api/v1/auth/session`의 `data.demoInvite`는 서명·계정·초대 장부 검증을 통과한 초대 세션이면 true, 일반 로그인/가입 세션이면 false이다. FE는 심사위원 화면을 복원할 때 true만 인정하며 기존 일반 고객 쿠키를 임의로 교환하지 않는다. 기존 userId 계약은 유지한다. 이 값은 UI 분기용이며 금융/AI 접근 권한은 기존 서버 정책이 별도로 강제한다.
+
+초대 교환 응답의 HttpOnly/Secure/SameSite=Strict 쿠키에만 `Max-Age=expiresIn`을 부여한다(최대 3600초 및 행사 잔여 시간). 브라우저/PWA 저장소가 분리되는 실제 기기는 재발급 절차를 검증한다. 일반 로그인/가입은 기존 세션 쿠키 그대로 유지한다.
