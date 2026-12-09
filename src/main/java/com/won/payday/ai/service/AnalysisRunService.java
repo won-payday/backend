@@ -28,6 +28,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
     private static final Issue WORK_FAILED = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
             "분석 작업을 처리할 수 없습니다. 다시 시도해 주세요.", true);
 
+    private static final Issue PROVIDER_TEMPORARY = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
+            "AI 연결이 일시적으로 불안정합니다. 분석 다시 시도를 누르면 저장된 검산·발표 단계부터 이어갑니다.", true);
+    private static final Issue OPINION_PROVIDER_TEMPORARY = new Issue(ErrorCode.AI_CALL_FAILED.getCode(),
+            "AI 연결이 일시적으로 불안정합니다. 의견을 다시 요청하면 완료한 발언을 보존합니다.", true);
+
     private final AnalysisRunStore store;
     private final V5PromptRegistry prompts;
     private final TaskExecutor executor;
@@ -114,7 +119,10 @@ public class AnalysisRunService implements AnalysisRunCommands {
         } catch (LeaseLost obsolete) {
             // 큐 대기/재시도 중 이전 작업권은 공급자 전송 및 결과 저장 금지.
         } catch (BusinessException rejected) {
-            store.failOpinion(lease, accessError(rejected.getErrorCode()) ? issue(rejected) : WORK_FAILED);
+            // 공급자 일시 오류(LlmProviderException)도 BusinessException이므로 여기서 재시도 안내를 구분한다.
+            store.failOpinion(lease, accessError(rejected.getErrorCode()) ? issue(rejected)
+                    : rejected instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable()
+                    ? OPINION_PROVIDER_TEMPORARY : WORK_FAILED);
         } catch (RuntimeException rejected) {
             // 의견만 실패한다. READY, 기존 후보, 질문 및 다른 조합에는 영향을 주지 않는다.
             store.failOpinion(lease,WORK_FAILED);
@@ -154,11 +162,12 @@ public class AnalysisRunService implements AnalysisRunCommands {
             boolean fixed = students.fixedMode(lease.owner());
             var result = workflow.revise(loaded.prepared(), work, ()->!fixed && model.comparisonEnabled(), request -> {
                 if (fixed) throw new BusinessException(ErrorCode.AI_ACCESS_DENIED);
-                if (store.revisionWork(lease) == null) throw new LeaseLost();
-                // 큐 대기/재시도 뒤에도 같은 수정 작업권을 재확인한다.
-                return model.invoke(lease.owner(),request,()->{
-                    if (store.revisionWork(lease)==null) throw new LeaseLost();
-                });
+                // 각 생성/교정/의미 검토 호출 직전, 이미 만료되거나 인계된 수정 토큰은 갱신하지 않는다.
+                Runnable checkLease = () -> {
+                    if (store.renewProviderWork(lease,true)==null) throw new LeaseLost();
+                };
+                checkLease.run();
+                return model.invoke(lease.owner(),request,checkLease);
             });
             store.finishRevision(lease, work.revision(), loaded.syncId(), result);
         } catch (LeaseLost obsolete) {
@@ -223,9 +232,11 @@ public class AnalysisRunService implements AnalysisRunCommands {
             }
             try {
                 Runnable checkLease = () -> {
-                    // 병렬 PREPARE와 게이트웨이 재시도가 최신 체크포인트의 작업권을 확인한다.
+                    // 병렬 PREPARE와 게이트웨이의 생성/검토 호출이 최신 버전을 함께 사용한다.
                     synchronized (current) {
-                        if (store.work(current.get()) == null) throw new LeaseLost();
+                        var next = store.renewProviderWork(current.get(),false);
+                        if (next == null) throw new LeaseLost();
+                        current.set(next);
                     }
                 };
                 var result = workflow.run(loaded.prepared(), loaded.syncId(), meeting,
@@ -248,7 +259,9 @@ public class AnalysisRunService implements AnalysisRunCommands {
             switch (rejected.getErrorCode()) {
                 case AI_DISABLED, AI_ACCESS_DENIED, AI_BUDGET_EXHAUSTED, AI_BUDGET_UNAVAILABLE ->
                         store.stop(current.get(), issue(rejected), BLOCKED);
-                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(), WORK_FAILED, FAILED);
+                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> store.stop(current.get(),
+                        rejected instanceof com.won.payday.ai.client.LlmProviderException provider && provider.retryable()
+                                ?PROVIDER_TEMPORARY:WORK_FAILED, FAILED);
                 default -> store.stop(current.get(), INPUTS_UNVERIFIED, BLOCKED);
             }
         } catch (RuntimeException unexpected) {

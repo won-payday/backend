@@ -7,6 +7,8 @@ import static com.won.payday.ai.service.V5ReservationProjection.row;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.dto.AnalysisRunDtos.Change;
+import com.won.payday.ai.dto.AnalysisRunDtos.AiComparisonExplanation;
+import com.won.payday.ai.dto.AnalysisRunDtos.AiComparisonChange;
 import com.won.payday.ai.dto.AnalysisRunDtos.EditLine;
 import com.won.payday.ai.dto.AnalysisRunDtos.Impact;
 import com.won.payday.ai.dto.AnalysisRunDtos.Issue;
@@ -118,6 +120,8 @@ final class AnalysisRevisionWorkflow {
         }
         // 미리보기의 금융 유효성은 Java 검산에서 결정한다. AI는 선택적 비교 설명 단계다.
         String modelNotice = null; // 의도적인 OFF는 고객 안내 없이 검산 결과만 반환한다.
+        AiComparisonExplanation aiExplanation = null;
+        var card = AnalysisCandidateVerifier.publicCard(edited.checked(), day);
         if (modelEnabled.getAsBoolean()) {
             var editedCandidate = object(edited.checked().get("candidate"));
             var originalCandidate = object(baseline.checked().get("candidate"));
@@ -139,7 +143,13 @@ final class AnalysisRevisionWorkflow {
             var request = assembler.compare(input.scope(), originalCandidate, editedCandidate, List.copyOf(calculationResults),
                     row("executable", true, "blockers", List.of()), wireChanges, input.analyze().evidenceIds());
             // 요청 조립/계약 오류, 금융/작업권 불일치는 모델 응답 실패와 구분하여 그대로 전파한다.
-            modelNotice = compareWithModel(request, changes, invoke);
+            var payload=new LinkedHashMap<>(request.payload());
+            payload.put("comparison_facts",row("original",AnalysisCandidateExplanation.catalog(baselineCard),
+                    "edited",AnalysisCandidateExplanation.catalog(card)));
+            request=assembler.checked(request.key(),input.scope(),payload,request.evidenceIds());
+            var modelResult=compareWithModel(request, changes, invoke);
+            modelNotice=modelResult.notice();
+            aiExplanation=modelResult.explanation();
         }
         // REST 호환 필드 benefits/tradeoffs는 증감 설명과 주의사항만 담는다.
         // 증가=이익, 감소=손해로 판단하지 않는다. FE의 중립 분류 기준은 changes.deltaKrw이다.
@@ -149,35 +159,41 @@ final class AnalysisRevisionWorkflow {
                 .map(Change::description).toList());
         if (!changes.isEmpty()) decreasesAndNotices.add("직접 실행 항목은 적용 및 실행 전에 최신 조건을 다시 확인해야 합니다.");
         if (modelNotice != null) decreasesAndNotices.add(modelNotice);
-        var card = AnalysisCandidateVerifier.publicCard(edited.checked(), day);
         return new Result(new Impact(0, UUID.randomUUID().toString(), work.originalLines(), rows(card.get("lines")),
                 changes, true, increases, List.copyOf(decreasesAndNotices), List.of(),
-                AnalysisFinancialEffects.score(baselineCard), AnalysisFinancialEffects.score(card), input.scope().asOf()), edited.checked());
+                AnalysisFinancialEffects.score(baselineCard), AnalysisFinancialEffects.score(card), input.scope().asOf(), aiExplanation), edited.checked());
     }
 
-    /**
-     * 금융 검산과 별개로 공급자 실패/빈 응답/잘못된 비교 응답만 격리한다.
-     * 임의 RuntimeException, 요청 계약 오류, 작업권 상실 및 stale 등은 성공으로 바꾸지 않는다.
-     * 모델 원문과 실패 세부 정보는 저장하거나 공개하지 않는다.
-     */
-    private String compareWithModel(V5RequestAssembler.Request request, List<Change> changes,
+    private record ComparisonModelResult(String notice,AiComparisonExplanation explanation) {}
+    private static ComparisonModelResult unavailableModel() {
+        return new ComparisonModelResult(MODEL_FAILED_NOTICE,null);
+    }
+
+    /** 기존 금융 미리보기는 유지하며 검토를 통과한 모델 문장을 별도 필드에 그대로 투영한다. */
+    private ComparisonModelResult compareWithModel(V5RequestAssembler.Request request, List<Change> changes,
                                     Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke) {
         try {
-            var response = invoke.apply(request);
-            if (response == null || !"common".equals(response.role()) || !"compare".equals(response.stage())
-                    || response.response() == null) return MODEL_FAILED_NOTICE;
+            var result = invoke.apply(request);
+            if (result == null || !"common".equals(result.role()) || !"compare".equals(result.stage())
+                    || result.response() == null) return unavailableModel();
+            var response=result.response();
             try {
-                guard.validateCompare(response.response(), request.evidenceIds(),
+                guard.validateCompare(response, request.evidenceIds(),
                         changes.stream().map(Change::lineId).collect(java.util.stream.Collectors.toSet()), Set.of());
+                AnalysisPublicTextReview.validateComparison(request.payload(),response);
             } catch (BusinessException invalidModelResponse) {
-                if (invalidModelResponse.getErrorCode() == ErrorCode.INVALID_INPUT) return MODEL_FAILED_NOTICE;
+                if (invalidModelResponse.getErrorCode() == ErrorCode.INVALID_INPUT) return unavailableModel();
                 throw invalidModelResponse;
             }
-            return null;
+            var explanations=rows(response.get("changes")).stream().map(c->new AiComparisonChange(
+                    (String)c.get("item_ref"),(String)c.get("explanation"))).toList();
+            var benefits=rows(response.get("benefits")).stream().map(c->(String)c.get("text")).toList();
+            var tradeoffs=rows(response.get("tradeoffs")).stream().map(c->(String)c.get("text")).toList();
+            return new ComparisonModelResult(null,new AiComparisonExplanation(explanations,benefits,tradeoffs));
         } catch (BusinessException modelFailure) {
             return switch (modelFailure.getErrorCode()) {
-                case AI_DISABLED -> null;
-                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> MODEL_FAILED_NOTICE;
+                case AI_DISABLED -> new ComparisonModelResult(null,null);
+                case AI_CALL_FAILED, AI_EMPTY_RESPONSE -> unavailableModel();
                 default -> throw modelFailure;
             };
         }
@@ -226,8 +242,10 @@ final class AnalysisRevisionWorkflow {
             if (livingIncrease) {
                 chosen = recalculateLiving(input, source, value, calculations);
             } else if (matches.size() == 1) chosen = matches.getFirst();
-            else if (allowEdit && matches.isEmpty() && "SECURITIES_DEPOSIT".equals(old.get("purpose"))
-                    && !source.required() && Objects.equals(execution, oldDay)) {
+            // 원안 재검산(allowEdit=false)도 두지 분할안처럼 검산 범위 안의 일부 증권 입금을 같은 규칙으로 다시 계산한다.
+            else if (matches.isEmpty() && "SECURITIES_DEPOSIT".equals(old.get("purpose"))
+                    && !source.required() && Objects.equals(execution, oldDay)
+                    && (allowEdit || edit == null && value == oldAmount)) {
                 chosen = recalculateSecurities(input, source, value, execution, caps, baseCalculations, calculations);
             } else throw new InvalidEdit();
             requireEdit(chosen != null);
@@ -314,42 +332,11 @@ final class AnalysisRevisionWorkflow {
     private Rule recalculateSecurities(AnalysisWorkflow.Prepared input, Rule source, long value, Long execution,
                                        Map<String,Long> caps, List<Map<String,Object>> base,
                                        List<Map<String,Object>> calculations) {
-        var refs = strings(source.option().get("calculation_refs"));
-        if (refs.size() != 1) return null;
-        var matches = base.stream().filter(c -> refs.getFirst().equals(c.get("calculation_id"))
-                && c.get("option") instanceof Map<?,?>).toList();
-        if (matches.size() != 1) return null;
-        var originalCalc = matches.getFirst();
-        var raw = object(originalCalc.get("option"));
-        var range = object(raw.get("amount_range"));
-        long min = amount(range.get("min_krw")), max = amount(range.get("max_krw")), step = amount(range.get("step_krw"));
-        if (!"SECURITIES_DEPOSIT".equals(raw.get("purpose")) || !identity(raw, source.option())
-                || !Objects.equals(raw.get("option_id"), source.option().get("option_id"))
-                || execution == null || amount(raw.get("execution_day")) != execution
-                || step <= 0 || value < min || value > max || value > amount(source.option().get("new_allocation_krw"))
-                || (value - min) % step != 0
-                || !"CONDITIONAL".equals(originalCalc.get("status")) || !List.of().equals(originalCalc.get("blockers"))
-                || raw.get("obligation_ref") != null || !List.of().equals(raw.get("existing_funding"))) return null;
-        String id = "calc-" + UUID.randomUUID();
-        var option = new LinkedHashMap<>(source.option());
-        option.put("new_allocation_krw", value);
-        option.put("execution_total_krw", value);
-        option.put("calculation_refs", List.of(id));
-        option.put("amount_range", row("min_krw", value, "max_krw", value, "step_krw", 1));
-        // 내부 계산 옵션의 원래 구조를 보존한다.
-        var calculated = new LinkedHashMap<>(raw);
-        for (String key : List.of("new_allocation_krw","execution_total_krw","calculation_refs","amount_range"))
-            calculated.put(key, option.get(key));
-        var context = object(input.analyze().payload().get("context"));
-        var calculation = row("request_id", "req-" + UUID.randomUUID(), "calculation_id", id, "context", context,
-                "status", "CONDITIONAL", "amount_krw", value, "effects", List.of(), "option", calculated,
-                "forecast", null, "asset_score", null, "blockers", List.of(), "evidence_refs", calculated.get("evidence_refs"));
-        schema.validate("internal/calculation-result", calculation);
-        var admitted = AnalysisFinancialInputs.admissibleOptional(option, List.of(calculation), context, caps,
-                input.budget(), Math.toIntExact(amount(context.get("next_payday"))));
-        if (admitted == null) return null;
-        calculations.add(calculation);
-        return AnalysisFinancialInputs.rule(admitted);
+        var result = SecuritiesDepositSplit.recalculate(schema, object(input.analyze().payload().get("context")),
+                source, value, execution, caps, input.budget(), base);
+        if (result == null) return null;
+        calculations.add(result.calculation());
+        return result.rule();
     }
 
     private static boolean identity(Map<String,Object> option, Map<String,Object> old) {

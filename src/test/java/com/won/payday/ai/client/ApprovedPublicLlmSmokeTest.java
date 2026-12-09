@@ -35,8 +35,8 @@ class ApprovedPublicLlmSmokeTest {
             // 파싱 실패 시 공급자 원문/예외 메시지를 로그에 노출하지 않는다.
             fail("비기밀 JSON 응답 파싱 실패");
         }
-        System.out.printf("PUBLIC_LLM_SMOKE provider=%s model=%s jsonObjectMode=%s millis=%d input=%s output=%s total=%s finishReason=%s%n",
-                settings.provider(),settings.model(),settings.jsonObjectMode(),result.elapsedMillis(),result.promptTokens(),
+        System.out.printf("PUBLIC_LLM_SMOKE provider=%s model=%s reasoningEffort=%s jsonObjectMode=%s millis=%d input=%s output=%s total=%s finishReason=%s%n",
+                settings.provider(),settings.model(),settings.reasoningEffortLabel(env),settings.jsonObjectMode(),result.elapsedMillis(),result.promptTokens(),
                 result.completionTokens(),result.totalTokens(),result.finishReason());
     }
 }

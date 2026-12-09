@@ -82,6 +82,9 @@
                 "$ref": "wire-public-speech.schema.json"
               },
               "maxItems": 14
+            },
+            "candidate_explanation_facts": {
+              "$ref": "internal/candidate-explanation-facts.schema.json"
             }
           },
           "required": [
@@ -136,6 +139,9 @@
               },
               "referenced_speech": {
                 "$ref": "wire-public-speech.schema.json"
+              },
+              "candidate_explanation_facts": {
+                "type": "null"
               }
             }
           }

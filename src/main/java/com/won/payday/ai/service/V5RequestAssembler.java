@@ -87,16 +87,26 @@ public class V5RequestAssembler {
     }
 
     public record Request(String key, String runId, long dataVersion, Map<String,Object> payload,
-                          Set<String> evidenceIds, boolean planCorrection) {
+                          Set<String> evidenceIds, boolean planCorrection,
+                          V5WireGuard.PlanRejected.Reason planCorrectionReason) {
         public Request(String key, String runId, long dataVersion, Map<String,Object> payload,
                        Set<String> evidenceIds) {
-            this(key,runId,dataVersion,payload,evidenceIds,false);
+            this(key,runId,dataVersion,payload,evidenceIds,false,null);
+        }
+        public Request(String key, String runId, long dataVersion, Map<String,Object> payload,
+                       Set<String> evidenceIds, boolean planCorrection) {
+            this(key,runId,dataVersion,payload,evidenceIds,planCorrection,null);
         }
         public Request {
             if (planCorrection && !Set.of("pudding.prepare","wibee.prepare","dooji.prepare").contains(key))
                 throw new IllegalArgumentException("PREPARE 역할의 서버 교정만 허용");
+            if (!planCorrection && planCorrectionReason!=null)
+                throw new IllegalArgumentException("PLAN 교정 사유 범위 오류");
         }
-        Request forPlanCorrection() { return new Request(key,runId,dataVersion,payload,evidenceIds,true); }
+        Request forPlanCorrection() { return new Request(key,runId,dataVersion,payload,evidenceIds,true,planCorrectionReason); }
+        Request forPlanCorrection(V5WireGuard.PlanRejected.Reason reason) {
+            return new Request(key,runId,dataVersion,payload,evidenceIds,true,Objects.requireNonNull(reason));
+        }
         @Override public String toString() { return "Request[redacted]"; }
     }
 

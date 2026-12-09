@@ -43,6 +43,8 @@ public class LlmConfiguration {
         String prefix = provider.propertyPrefix();
         String modelName = provider.requireModel(env.getProperty(prefix + ".model"));
         String key = provider.requireKey(env.getProperty(prefix + ".api-key"));
+        String effort = provider == LlmProvider.OPENAI
+                ? env.getProperty(prefix + ".reasoning-effort", "") : "";
         var observationRegistry = observations.getIfUnique(() -> ObservationRegistry.NOOP);
         String accessMode = env.getProperty("app.ai.presentation.mode", "off");
         int outputCap = env.getProperty("app.ai.presentation.output-tokens", Integer.class, 0);
@@ -50,7 +52,7 @@ public class LlmConfiguration {
                 provider.id(), modelName, outputCap, judges,
                 env.getProperty("app.ai.presentation.shared-ledger", Boolean.class, false)
                         ? sharedLedgers.getObject() : null);
-        var options = provider.optionsBuilder(modelName, key);
+        var options = provider.optionsBuilder(modelName, key, effort);
         if ("presentation".equals(accessMode)) provider.applyOutputCap(options, outputCap);
         var model = OpenAiChatModel.builder()
                 .options(options.build())

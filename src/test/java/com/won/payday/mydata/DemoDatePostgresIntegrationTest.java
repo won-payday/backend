@@ -457,6 +457,13 @@ class DemoDatePostgresIntegrationTest {
             assertEquals("CONDITIONAL",bonus.getFirst().get("certainty"));
             assertEquals("PRE_TAX",bonus.getFirst().get("taxBasis"));
         }
+        for (Object cardRaw:cards) {
+            var candidate=(Map<?,?>)cardRaw;
+            assertInstanceOf(List.class,candidate.get("advantages"));
+            assertFalse(((List<?>)candidate.get("premises")).isEmpty());
+            assertNotNull(candidate.get("finalReason"));
+            assertFalse(candidate.get("finalReason").toString().isBlank());
+        }
         var card = directInvestment?cards.stream().map(x->(Map<?,?>)x)
                 .filter(x->"DOOJI".equals(x.get("role"))).findFirst().orElseThrow():(Map<?,?>)cards.getFirst();
         String candidateId = (String)card.get("candidateId");
@@ -474,6 +481,8 @@ class DemoDatePostgresIntegrationTest {
             assertEquals(1,effects.size());
             assertEquals("POST_DEPOSIT_SCORE",effects.getFirst().get("metric"));
             assertScore(expectedScore,effects.getFirst().get("score"));
+            assertTrue(card.get("finalReason").toString().contains("직접 증권계좌 입금"));
+            assertTrue(card.get("finalReason").toString().contains("실제 매수 아님"));
             assertNull(card.get("hypotheticalPurchaseScore"));
             if (!execute) {
                 // 실제 API-20 검산 및 저장/재조회, 적용까지 동일 입금 효과를 유지한다.

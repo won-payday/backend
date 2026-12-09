@@ -86,7 +86,9 @@ tasks.named('test') {
     useJUnitPlatform()
     // 격리 PostgreSQL의 20명 금융 검산과 실제 모의 실행 테스트 전용 JVM.
     // 일반 테스트/bootRun/DEV WAS의 메모리 설정에는 영향을 주지 않는다.
-    if (System.getenv('PAYDAY_ROLLING_FINANCE_TEST') == 'true') {
+    // FULL 실모델 검증은 Spring/JPA와 합성 입출력 증빙을 함께 유지한다. 테스트 worker만 증설한다.
+    if (System.getenv('PAYDAY_ROLLING_FINANCE_TEST') == 'true' ||
+            System.getenv('PAYDAY_APPROVED_LIVE_AI_TEST') == 'true') {
         maxHeapSize = '1536m'
     }
     // 실제 학생 100명 복제·80명 온보딩/일괄 지급/멱등 회귀의 격리 테스트 worker에만 적용.

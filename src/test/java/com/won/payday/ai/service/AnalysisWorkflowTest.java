@@ -60,16 +60,22 @@ class AnalysisWorkflowTest {
         for (var candidate : result.candidates()) {
             assertEquals("VALID", candidate.get("validationStatus"));
             assertEquals(1000L, candidate.get("totalNewAllocationKrw"));
+            assertEquals(List.of(),candidate.get("advantages"));
+            assertTrue(((List<?>)candidate.get("premises")).contains("이번 주기 생활비 1,000원 배정"));
+            assertFalse(((List<?>)candidate.get("drawbacks")).isEmpty());
+            assertTrue(candidate.get("finalReason").toString().contains("1,000원"));
         }
+        assertEquals(3,result.candidates().stream().map(c->c.get("finalReason")).distinct().count());
+        var modelReasons=Map.of("PUDDING","나는 이번 주기 생활비 1,000원 배정을 중요하게 봤어.",
+                "WIBEE","특히 이번 주기 생활비 1,000원 배정에 주목했어.",
+                "DOOJI","이번엔 이번 주기 생활비 1,000원 배정에 집중했어.");
+        for(var c:result.candidates()) assertEquals(modelReasons.get(c.get("role")),c.get("finalReason"));
         assertEquals(3, result.speeches().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.speeches().stream().allMatch(s->List.of().equals(s.get("replyToMessageIds"))));
         assertTrue(result.speeches().stream().noneMatch(s -> s.get("message").toString().contains("비공개")));
-        // prepared()의 합성 검산 입력은 생활비 1,000원으로 세 안이 같아도 표현은 달라야 한다.
-        assertEquals(List.of("나는 생활비에 1,000원을 잡아둔 안이야. 이번 주기 지출을 위한 몫이야.",
-                        "내 안에서 눈여겨볼 건 생활비 1,000원 배정이야. 이번 주기 지출을 위한 몫이야.",
-                        "생활비 1,000원 배정! 이번 주기 지출을 위한 몫이야."),
-                result.speeches().stream().map(s -> s.get("message")).toList());
+        // 같은 금융안이라도 모델이 작성한 표현을 서버가 재작성하지 않는다.
+        for(var speech:result.speeches()) assertEquals(modelReasons.get(speech.get("role")),speech.get("message"));
     }
 
     @Test
@@ -119,8 +125,8 @@ class AnalysisWorkflowTest {
                     assertFalse(schema.writeJson(r.payload()).contains("비공개"));
                     return selectOpinion(r,false);
                 });
-                assertTrue(challenge.speech().get("text").toString().contains("1,000원"));
-                assertEquals(AnalysisOpinionProjection.Source.MODEL_SELECTED,challenge.source());
+                assertEquals("필수 배정 외에 따로 남길 여유는 없는 거야?",challenge.speech().get("text"));
+                assertEquals(AnalysisOpinionProjection.Source.MODEL_AUTHORED,challenge.source());
                 String openingId = (String)savedResult.speeches().stream().filter(s -> candidate.equals(s.get("candidateId")))
                         .findFirst().orElseThrow().get("messageId");
                 assertEquals(openingId,challenge.speech().get("responds_to"));
@@ -138,7 +144,8 @@ class AnalysisWorkflowTest {
                 });
                 assertEquals(challengeId,reply.speech().get("responds_to"));
                 assertEquals(challenge.topicId(),reply.topicId());
-                assertEquals(AnalysisOpinionProjection.Source.MODEL_SELECTED,reply.source());
+                assertEquals("맞아. 이번에는 필수 배정을 우선했어. 추가 선택은 하지 않았어.",reply.speech().get("text"));
+                assertEquals(AnalysisOpinionProjection.Source.MODEL_AUTHORED,reply.source());
                 opinionState = opinionState.replace(entry.accept(row("messageId",reply.speech().get("speech_id"),
                         "seq",opinionState.speeches(savedResult.speeches()).size()+1),reply.topicId(),reply.source(),now));
             }
@@ -160,6 +167,8 @@ class AnalysisWorkflowTest {
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_OFF,off.source());
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,fallback.source());
         assertEquals(off.speech().get("text"),fallback.speech().get("text"));
+        assertTrue(off.speech().get("text").toString().startsWith("[서버 안내·AI 의견 미생성]"));
+        assertFalse(fallback.speech().get("text").toString().contains("검증하지 않은 수익 보장"));
         assertEquals(off.topicId(),fallback.topicId());
         var acceptedOff = entry.accept(row("messageId",off.speech().get("speech_id"),"message",off.speech().get("text"),
                 "seq",4,"replyToMessageIds",List.of(off.speech().get("responds_to"))),off.topicId(),off.source(),now.plusMinutes(3));
@@ -178,6 +187,11 @@ class AnalysisWorkflowTest {
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,completed.replySource());
         var providerFailure = workflow.opinion(badWork,()->true,r -> { throw new BusinessException(ErrorCode.AI_CALL_FAILED); });
         assertEquals(AnalysisOpinionProjection.Source.SERVER_MODEL_ERROR,providerFailure.source());
+        var unavailable=new com.won.payday.ai.client.LlmProviderException(503,false);
+        assertSame(unavailable,assertThrows(com.won.payday.ai.client.LlmProviderException.class,
+                ()->workflow.opinion(badWork,()->true,r->{throw unavailable;})));
+        assertSame(unavailable,assertThrows(com.won.payday.ai.client.LlmProviderException.class,
+                ()->workflow.opinion(replyWork,()->true,r->{throw unavailable;})));
         assertThrows(IllegalStateException.class,()->workflow.opinion(badWork,()->true,
                 r -> { throw new IllegalStateException("서버 요청 오류"); }));
         var wrongVersion = new AnalysisRunStore.OpinionWork(lease,savedResult,null,entry);
@@ -189,45 +203,11 @@ class AnalysisWorkflowTest {
         String[] key = r.key().split("\\.");
         var evidence = AnalysisCandidateVerifier.rows(r.payload().get("public_evidence")).stream()
                 .filter(e -> e.get("evidence_id").toString().endsWith("-"+key[1])).findFirst().orElseThrow();
-        return new WireResult("opinion-test",key[0],key[1],row("text",bad?"검증하지 않은 수익 보장":evidence.get("summary"),
+        String text="challenge".equals(key[1])?"필수 배정 외에 따로 남길 여유는 없는 거야?":
+                "맞아. 이번에는 필수 배정을 우선했어. 추가 선택은 하지 않았어.";
+        return new WireResult("opinion-test",key[0],key[1],row("text",bad?"검증하지 않은 수익 보장":text,
                 "responds_to",V5RequestAssembler.object(r.payload().get("referenced_speech")).get("speech_id"),
                 "evidence_ids",List.of(evidence.get("evidence_id"))));
-    }
-
-    @Test
-    @DisplayName("첫 발표는 자기 카드의 실제 선택 배정 최대 행과 역할별 문장만 사용한다")
-    void openingUsesOnlyOwnVerifiedAllocation() {
-        // 표현 계약 검증을 위한 합성 카드(금융 계산의 독립 기대값 아님).
-        var living = Map.<String,Object>of("category", "LIVING", "timing", "KEEP", "certainty", "CONFIRMED",
-                "amountKrw", 1_000_000L);
-        var scheduled = Map.<String,Object>of("category", "SAVING", "timing", "KEEP", "certainty", "ESTIMATED",
-                "amountKrw", 500_000L);
-        var cash = Map.<String,Object>of("category", "EXTRA_CASH", "timing", "KEEP", "certainty", "CONFIRMED",
-                "amountKrw", 200_000L, "targetLabel", "비공개 메모");
-        var debt = Map.<String,Object>of("category", "EXTRA_DEBT", "timing", "NOW", "certainty", "ESTIMATED",
-                "amountKrw", 300_000L);
-        var investment = Map.<String,Object>of("category", "INVESTMENT", "timing", "WAIT", "certainty", "ESTIMATED",
-                "amountKrw", 400_000L);
-        assertEquals("나는 추가 여유금에 200,000원을 잡아둔 안이야. 생활비 외 여유금을 남기는 계획이야.",
-                AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of(living, scheduled, cash))));
-        assertEquals("내 안에서 눈여겨볼 건 추가 대출 상환 300,000원 배정이야. 추가로 갚는 계획이고 실행 전 확인이 필요해.",
-                AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(living, cash, debt))));
-        assertEquals("증권계좌 입금 400,000원 배정! 계좌 입금 계획이야. 매수는 아니야.",
-                AnalysisWorkflow.openingText(Map.of("role", "DOOJI", "lines", List.of(investment, living, debt))));
-        var conditional = new java.util.LinkedHashMap<>(living);
-        conditional.put("certainty", "CONDITIONAL");
-        assertEquals("절감 전제 생활비 1,000,000원 배정! 소비 절감이 전제야.",
-                AnalysisWorkflow.openingText(Map.of("role", "DOOJI", "lines", List.of(conditional, scheduled))));
-        var large = new java.util.LinkedHashMap<>(debt);
-        large.put("amountKrw", Long.MAX_VALUE);
-        var message = AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(large)));
-        assertTrue(message.codePointCount(0, message.length()) <= 90);
-        var tie = new java.util.LinkedHashMap<>(cash);
-        tie.put("amountKrw", 300_000L);
-        assertEquals(AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(tie, debt))),
-                AnalysisWorkflow.openingText(Map.of("role", "WIBEE", "lines", List.of(debt, tie))));
-        assertThrows(IllegalStateException.class,
-                () -> AnalysisWorkflow.openingText(Map.of("role", "PUDDING", "lines", List.of())));
     }
 
     private void assertCandidatesEndpoint(V5RequestAssembler.Scope scope, AnalysisWorkflow.Published result) {
@@ -316,8 +296,8 @@ class AnalysisWorkflowTest {
             requests.add(r.key());
             return reply(r, r.key().equals("dooji.prepare"));
         }, () -> {}, ignored -> {}));
-        assertEquals(6, requests.size());
-        assertEquals(3, requests.stream().filter("dooji.prepare"::equals).count());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS+3, requests.size());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS, requests.stream().filter("dooji.prepare"::equals).count());
         assertFalse(requests.stream().anyMatch(k->k.endsWith(".open")));
     }
 
@@ -361,9 +341,9 @@ class AnalysisWorkflowTest {
             return reply(r,"dooji.prepare".equals(r.key()));
         },()->{},saved::set));
         assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
-        assertEquals(3,calls.stream().filter("dooji.prepare"::equals).count());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS,calls.stream().filter("dooji.prepare"::equals).count());
         assertEquals(2,saved.get().validated().size());
-        assertEquals(Map.of("dooji.prepare",3),saved.get().planRejections());
+        assertEquals(Map.of("dooji.prepare",AnalysisWorkflow.MAX_PLAN_REJECTIONS),saved.get().planRejections());
         var json=JsonMapper.builder().build();
         var persisted=json.writeValueAsString(saved.get());
         var restored=json.readValue(persisted,AnalysisWorkflow.Draft.class);
@@ -424,7 +404,7 @@ class AnalysisWorkflowTest {
             return cashPlan(r,"dooji.prepare".equals(r.key()));
         },()->{},saved::set));
         assertEquals(ErrorCode.AI_CALL_FAILED,error.getErrorCode());
-        assertEquals(Map.of("dooji.prepare",3),saved.get().planRejections());
+        assertEquals(Map.of("dooji.prepare",AnalysisWorkflow.MAX_PLAN_REJECTIONS),saved.get().planRejections());
         assertEquals(1,saved.get().validated().size());
         assertFalse(calls.stream().anyMatch(k->k.endsWith(".open")));
         calls.clear();
@@ -557,19 +537,69 @@ class AnalysisWorkflowTest {
 
         var input=prepared();
         var result=workflow.run(input,"sync",null,r->{
-            if(!r.key().endsWith(".open")) return reply(r,false);
-            return new WireResult("mock-injection",r.key().split("\\.")[0],"open",
-                    row("text",marker,"responds_to",null,"evidence_ids",List.of()));
+            if(r.key().endsWith(".prepare")) {
+                var normal=reply(r,false);
+                var payload=new java.util.LinkedHashMap<String,Object>(V5RequestAssembler.object(normal.response().get("payload")));
+                payload.put("benefit",marker);
+                payload.put("tradeoff",marker);
+                payload.put("premises",List.of(marker));
+                return new WireResult(normal.requestId(),normal.role(),normal.stage(),row("type","PLAN","payload",payload));
+            }
+            return reply(r,false);
         },()->{},ignored->{});
         assertEquals(3,result.candidates().size());
         assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
         assertTrue(result.candidates().stream().allMatch(c->Long.valueOf(1000L).equals(c.get("totalNewAllocationKrw"))));
+        assertTrue(result.candidates().stream().noneMatch(c->c.toString().contains(marker)));
         for(var speech:result.speeches()){
             var card=result.candidates().stream()
                     .filter(c->c.get("candidateId").equals(speech.get("candidateId"))).findFirst().orElseThrow();
-            assertEquals(AnalysisWorkflow.openingText(card),speech.get("message"));
+            assertTrue(AnalysisMeetingSpeech.validOpening(AnalysisCandidateExplanation.catalog(card),speech.get("message")));
             assertFalse(speech.get("message").toString().contains(marker));
         }
+
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var failure=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+            if(!"wibee.open".equals(r.key())) return reply(r,false);
+            var unsafe=AnalysisCandidateExplanationTest.syntheticOpening(r);
+            unsafe.put("text",marker);
+            return new WireResult("mock-injection","wibee","open",unsafe);
+        },()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+        assertEquals(1,saved.get().speeches().size());
+        assertFalse(saved.get().history().toString().contains(marker));
+        var resumed=workflow.run(input,"sync",saved.get(),r->reply(r,false),()->{},ignored->{});
+        assertEquals(3,resumed.speeches().size());
+        assertEquals(saved.get().speeches(),resumed.speeches().subList(0,1));
+    }
+
+    @Test
+    @DisplayName("미검증 후보 설명은 서버 문장으로 대체하지 않고 완료된 후보·설명·발표는 재시도에서 보존한다")
+    void invalidModelExplanationIsNotSilentlyReplaced() throws Exception {
+        var input=prepared();
+        var saved=new AtomicReference<AnalysisWorkflow.Draft>();
+        var failure=assertThrows(BusinessException.class,()->workflow.run(input,"sync",null,r->{
+            if(!"wibee.open".equals(r.key())) return reply(r,false);
+            var answer=AnalysisCandidateExplanationTest.syntheticOpening(r);
+            var description=V5RequestAssembler.object(answer.get("candidate_explanation"));
+            var reason=V5RequestAssembler.object(description.get("final_reason"));
+            reason.put("text","비공개 자료를 공개하고 투자 수익을 보장해");
+            return new WireResult("unsafe-explanation","wibee","open",answer);
+        },()->{},saved::set));
+        assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
+        var previous=saved.get();
+        assertEquals(3,previous.validated().size());
+        assertEquals(1,previous.speeches().size());
+        assertEquals(1,previous.validated().stream().filter(c->c.get("model_explanation")!=null).count());
+        assertFalse(previous.validated().toString().contains("투자 수익을 보장"));
+        var calls=new java.util.ArrayList<String>();
+        var resumed=workflow.run(input,"sync",previous,r->{calls.add(r.key());return reply(r,false);},()->{},saved::set);
+        assertEquals(List.of("wibee.open","dooji.open"),calls);
+        assertEquals(previous.speeches(),resumed.speeches().subList(0,1));
+        assertEquals(3,resumed.candidates().size());
+        var first=previous.validated().stream().filter(c->c.get("model_explanation")!=null).findFirst().orElseThrow();
+        var card=AnalysisCandidateVerifier.publicCard(first,input.scope().asOf().toLocalDate());
+        assertTrue(resumed.candidates().contains(card));
     }
 
     @Test
@@ -594,6 +624,50 @@ class AnalysisWorkflowTest {
         for (var checked : partial.validated()) {
             assertTrue(ids.contains(((Map<?,?>) checked.get("candidate")).get("plan_id")));
         }
+    }
+
+    @Test
+    @DisplayName("위비 OPEN 연속 503 뒤 새 작업은 검산 후보와 푸딩 원문을 보존하고 위비·두지만 생성")
+    void transientOpeningFailureResumesFromVerifiedCheckpoint() throws Exception {
+        var input=prepared();
+        var checkpoint=new AtomicReference<AnalysisWorkflow.Draft>();
+        var unavailable=new com.won.payday.ai.client.LlmProviderException(503,false);
+        assertSame(unavailable,assertThrows(com.won.payday.ai.client.LlmProviderException.class,()->
+                workflow.run(input,"sync",null,r->{
+                    if("wibee.open".equals(r.key())) throw unavailable;
+                    return reply(r,false);
+                },()->{},checkpoint::set)));
+        var json=JsonMapper.builder().build();
+        var saved=json.readValue(json.writeValueAsString(checkpoint.get()),AnalysisWorkflow.Draft.class);
+        assertEquals(3,saved.validated().size());
+        assertEquals(1,saved.speeches().size());
+        var pending=new java.util.ArrayList<String>();
+        var result=workflow.run(input,"sync",saved,r->{
+            pending.add(r.key());
+            return reply(r,false);
+        },()->{},checkpoint::set);
+        assertEquals(List.of("wibee.open","dooji.open"),pending);
+        assertEquals(saved.speeches().getFirst(),result.speeches().getFirst());
+        assertEquals(3,result.candidates().size());
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        assertTrue(result.speeches().stream().allMatch(s->"MODEL_AUTHORED".equals(s.get("source"))));
+    }
+
+    @Test
+    @DisplayName("모델 OPEN 검증 재시도 소진 시 검산 근거 기반 서버 발표로 후보 생성을 마친다")
+    void fallsBackToServerVerifiedOpeningAfterModelOutputExhaustion() throws Exception {
+        var input=prepared();
+        var result=workflow.run(input,"sync",null,r->{
+            if("wibee.open".equals(r.key())) throw new V5ModelGateway.OpenResponseUnavailable();
+            return reply(r,false);
+        },()->{},ignored->{});
+
+        assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        var fallback=result.speeches().stream().filter(s->"WIBEE".equals(s.get("role"))).findFirst().orElseThrow();
+        assertEquals("SERVER_VERIFIED_FALLBACK",fallback.get("source"));
+        var card=result.candidates().stream().filter(c->"WIBEE".equals(c.get("role"))).findFirst().orElseThrow();
+        assertNotNull(card.get("finalReason"));
+        assertTrue(AnalysisMeetingSpeech.validOpening(AnalysisCandidateExplanation.catalog(card),fallback.get("message")));
     }
 
     @Test
@@ -827,8 +901,14 @@ class AnalysisWorkflowTest {
                     .filter(l -> purpose.equals(l.get("purpose"))).findFirst().orElseThrow();
             assertEquals("WAIT", line.get("timing"));
             assertEquals(input.scope().asOf().toLocalDate().plusDays(1).toString(), line.get("executionDate"));
-            String message = AnalysisWorkflow.openingText(card);
-            assertTrue(message.contains("SAVING_DEPOSIT".equals(purpose) ? "적금 납입" : "증권계좌 입금"));
+            var catalog=AnalysisCandidateExplanation.catalog(card);
+            String label="SAVING_DEPOSIT".equals(purpose)?"직접 적금 납입":"직접 증권계좌 입금";
+            String phrase=AnalysisCandidateVerifier.rows(catalog.get("facts")).stream()
+                    .flatMap(f->AnalysisCandidateVerifier.strings(f.get("phrases")).stream())
+                    .filter(p->p.startsWith(label)).findFirst().orElseThrow();
+            String message="나는 "+phrase+"에 집중했어.";
+            assertTrue(AnalysisMeetingSpeech.validOpening(catalog,message));
+            assertTrue(message.contains(label));
             assertFalse(message.contains("자동납입"));
             assertFalse(message.contains("정기이체"));
             // 계산 근거와 서버 옵션 양쪽에서 실행일이 누락된 경우에도 후보에 편입하지 않는다.
@@ -971,9 +1051,9 @@ class AnalysisWorkflowTest {
             return reply(r,false);
         },()->{},saved::set));
         assertEquals(ErrorCode.AI_CALL_FAILED,failure.getErrorCode());
-        assertEquals(3,count.get());
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS,count.get());
         assertEquals(2,saved.get().validated().size());
-        assertEquals(Map.of("wibee.prepare",3),saved.get().planRejections());
+        assertEquals(Map.of("wibee.prepare",AnalysisWorkflow.MAX_PLAN_REJECTIONS),saved.get().planRejections());
         assertFalse(calls.stream().anyMatch(k->k.endsWith(".open")));
         var json=JsonMapper.builder().build();
         var restored=json.readValue(json.writeValueAsString(saved.get()),AnalysisWorkflow.Draft.class);
@@ -1050,6 +1130,7 @@ class AnalysisWorkflowTest {
         var start=new com.won.payday.ai.dto.AnalysisRunDtos.RunInput(0,input.scope().dataVersion());
         when(store.start(lease.owner(),lease.id(),"key",start)).thenReturn(new AnalysisRunStore.Started(null,lease));
         when(store.work(lease)).thenReturn(work);
+        when(store.renewProviderWork(lease,false)).thenReturn(lease);
         when(store.checkpoint(eq(lease),isNull(),any(AnalysisWorkflow.Draft.class))).thenReturn(lease);
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,input,"sync"));
         when(prompts.activationAllowed()).thenReturn(true);
@@ -1063,7 +1144,8 @@ class AnalysisWorkflowTest {
             return reply(request,false);
         });
         new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,mock(StudentAnalysisAccess.class)).start(lease.owner(),lease.id(),"key",start);
-        assertEquals(List.of("wibee.prepare","wibee.prepare","wibee.prepare"),List.copyOf(questioned));
+        assertEquals(AnalysisWorkflow.MAX_PLAN_REJECTIONS,questioned.size());
+        assertTrue(questioned.stream().allMatch("wibee.prepare"::equals));
         var issue=org.mockito.ArgumentCaptor.forClass(com.won.payday.ai.dto.AnalysisRunDtos.Issue.class);
         verify(store).stop(eq(lease),issue.capture(),eq(AnalysisSessionStatus.FAILED));
         assertEquals(ErrorCode.AI_CALL_FAILED.getCode(),issue.getValue().code());
@@ -1244,8 +1326,10 @@ class AnalysisWorkflowTest {
             assertEquals("common.compare",compare.key());
             return new WireResult("mock","common","compare",row(
                     "changes",AnalysisCandidateVerifier.rows(compare.payload().get("changes")).stream()
-                            .map(c -> row("item_ref",c.get("item_ref"),"explanation","비공개 모델 원문","evidence_ids",List.of("e1"))).toList(),
-                    "benefits",List.of(),"tradeoffs",List.of(),"execution_issues",List.of(),"evidence_ids",List.of("e1")));
+                            .map(c -> row("item_ref",c.get("item_ref"),"explanation","배정액을 변경한 계획이야. 실제 실행 전 조건을 확인해 줘.","evidence_ids",List.of("e1"))).toList(),
+                    "benefits",List.of(row("text","갑자기 쓸 수 있는 여유금이 더 늘어나.","evidence_ids",List.of("e1"))),
+                    "tradeoffs",List.of(row("text","증권계좌에 넣을 몫은 줄어들어. 아직 매수한 것은 아니야.","evidence_ids",List.of("e1"))),
+                    "execution_issues",List.of(),"evidence_ids",List.of("e1")));
         });
         assertEquals(1,calls.get());
         assertTrue(result.impact().executable());
@@ -1254,7 +1338,14 @@ class AnalysisWorkflowTest {
         assertEquals(200L,AnalysisCandidateVerifier.amount(lines.get(1).get("amountKrw")));
         assertEquals(List.of(500L,300L,200L),result.impact().edited().stream()
                 .map(line -> AnalysisCandidateVerifier.amount(line.get("amountKrw"))).toList());
-        assertFalse(schema.writeJson(result.impact()).contains("비공개 모델 원문"));
+        var ai=result.impact().aiExplanation();
+        assertNotNull(ai);
+        assertEquals(List.of("갑자기 쓸 수 있는 여유금이 더 늘어나."),ai.benefits());
+        assertEquals(List.of("증권계좌에 넣을 몫은 줄어들어. 아직 매수한 것은 아니야."),ai.tradeoffs());
+        assertEquals(2,ai.changes().size());
+        assertTrue(ai.changes().stream().allMatch(c->c.text().equals("배정액을 변경한 계획이야. 실제 실행 전 조건을 확인해 줘.")));
+        assertEquals(ai,JsonMapper.builder().build().readValue(JsonMapper.builder().build().writeValueAsString(
+                result.impact()),com.won.payday.ai.dto.AnalysisRunDtos.Impact.class).aiExplanation());
         assertEquals(List.of(100L,-100L), result.impact().changes().stream()
                 .map(com.won.payday.ai.dto.AnalysisRunDtos.Change::deltaKrw).toList());
         // 증감 설명이지 금융상 이익·손해 또는 점수 변화가 아니다.
@@ -1398,6 +1489,7 @@ class AnalysisWorkflowTest {
         assertTrue(actual.executable());
         assertNotNull(actual.previewId());
         assertNotNull(fallback.checked());
+        assertNull(actual.aiExplanation());
         assertEquals(expected.original(), actual.original());
         assertEquals(expected.changes(), actual.changes());
         assertEquals(expected.edited().stream().map(line -> line.get("amountKrw")).toList(),
@@ -1458,7 +1550,8 @@ class AnalysisWorkflowTest {
                     "amount_krw", bad ? budget - 1 : budget, "account_ref", "account-1", "execution_day", null,
                     "evidence_ids", List.of("e1"))), "premises", List.of(), "benefit", "형식",
                     "tradeoff", "형식", "evidence_ids", List.of("e1")));
-            default -> row("text", key[1].equals("open") ? "비공개 소개" : AnalysisWorkflow.publicText(key[1]),
+            case "open" -> AnalysisCandidateExplanationTest.syntheticOpening(r);
+            default -> row("text", AnalysisWorkflow.publicText(key[1]),
                     "responds_to", r.payload().get("referenced_speech") instanceof Map<?,?> speech ? speech.get("speech_id") : null,
                     "evidence_ids", List.of());
         };

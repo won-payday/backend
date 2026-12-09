@@ -166,8 +166,8 @@ class PresentationAiBudgetTest {
         try (var channel = FileChannel.open(directory.resolve("usage.log"), StandardOpenOption.WRITE);
              var ignored = channel.lock()) {
             denied(ErrorCode.AI_BUDGET_UNAVAILABLE, () -> budget().reserve(1, "s", "u"));
-            assertEquals(1, Files.readAllLines(directory.resolve("usage.log")).size());
         }
+        assertEquals(1, Files.readAllLines(directory.resolve("usage.log")).size());
     }
 
     @Test @DisplayName("예약 출력 토큰 초과는 전역 중단을 영속화한다")

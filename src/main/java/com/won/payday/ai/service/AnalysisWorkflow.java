@@ -5,6 +5,7 @@ import static com.won.payday.ai.service.V5RequestAssembler.object;
 import static com.won.payday.ai.service.V5RequestAssembler.require;
 import static com.won.payday.ai.service.V5ReservationProjection.row;
 
+import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.ai.contract.V5WireGuard;
 import com.won.payday.ai.contract.V5WireGuard.PlanRejected;
 import com.won.payday.ai.service.V5ModelGateway.WireResult;
@@ -13,7 +14,6 @@ import com.won.payday.ai.service.V5RequestAssembler.Scope;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -39,6 +39,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 class AnalysisWorkflow {
     static final List<String> SEATS = List.of("pudding", "wibee", "dooji");
+    private static final String DOOJI = "dooji";
+    private static final V5JsonSchemaValidator SCHEMA = new V5JsonSchemaValidator();
     static final int OPENING_COUNT = SEATS.size();
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
@@ -58,7 +60,7 @@ class AnalysisWorkflow {
     static final int MAX_CALC_STEPS = 8;
     static final int CALC_CORRECTIONS = 2;
     // PREPARE의 PLAN/QUESTION 의미 거절 합산: 최초 + 최대 2회 교정. CALC/게이트웨이 재시도와 별개.
-    static final int MAX_PLAN_REJECTIONS = 3;
+    static final int MAX_PLAN_REJECTIONS = 5;
 
     record Prepared(Scope scope, Request analyze, long budget, List<Rule> rules, V5References.Saved aliases,
                     Map<String,Map<String,Object>> existingFunds, List<V5InputProjection.ScopedAnswer> answers,
@@ -183,43 +185,81 @@ class AnalysisWorkflow {
         var progress = new Progress(draft,checkpoint);
         if (draft.commonAccepted() && draft.calculations().containsKey(input.analyze().key()))
             AnalysisCalcCheckpoint.restore(input.analyze(),draft.calculations().get(input.analyze().key()));
-        var validated = draft.validated().size() == SEATS.size() ? draft.validated()
-                : validateCandidates(input, progress, invoke, checkLease);
+        var validated = new ArrayList<>(draft.validated().size() == SEATS.size() ? draft.validated()
+                : validateCandidates(input, progress, invoke, checkLease));
         meeting.validateCandidates(scope, validated);
         var day = scope.asOf().atZoneSameInstant(SEOUL).toLocalDate();
-        var cards = validated.stream().map(c -> publicCard(c, day)).toList();
+        var cards = new ArrayList<>(validated.stream().map(c -> publicCard(c, day)).toList());
         var history = new ArrayList<>(draft.history());
         var speeches = new ArrayList<>(draft.speeches());
         require(validOpeningPrefix(cards, speeches) && history.size() == speeches.size(), "첫 발표 체크포인트 오류");
         for (int i = 0; i < history.size(); i++) {
             var turn = history.get(i);
             var speech = speeches.get(i);
+            require(validated.stream().anyMatch(c->Objects.equals(turn.get("speaker"),
+                    object(c.get("candidate")).get("agent_type")) && c.get("model_explanation")!=null),
+                    "기존 첫 발표의 후보 설명 미확정");
             require(SEATS.get(i).equals(turn.get("speaker")) && "open".equals(turn.get("stage"))
                     && turn.get("turn_no") instanceof Number n && n.longValue() == i + 1
                     && Objects.equals(turn.get("speech_id"), speech.get("messageId"))
                     && Objects.equals(turn.get("text"), speech.get("message"))
                     && turn.get("responds_to") == null && List.of().equals(turn.get("evidence_ids")),
                     "저장된 첫 발표 불일치");
+            var ownCard=cards.stream().filter(c->role(turn.get("speaker")).equals(c.get("role"))).findFirst().orElseThrow();
+            require(AnalysisMeetingSpeech.validOpening(AnalysisCandidateExplanation.catalog(ownCard),turn.get("text")),
+                    "저장된 모델 첫 발표 검산 불일치");
         }
         // 비공개 답변·근거 상세는 회의 또는 REST 발언에 복사하지 않는다.
         while (history.size() < OPENING_COUNT) {
-            var request = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
-            var proposed = call(request, invoke, checkLease);
-            guard.validateResponse(proposed.stage(), proposed.response(), null, request.evidenceIds());
-            String speaker = role(proposed.role());
-            var card = cards.stream().filter(c -> speaker.equals(c.get("role"))).findFirst().orElseThrow();
-            // 모델 자유 서술 대신 해당 역할의 검산된 공개 배분 항목과 서버 고정 문장만 사용한다.
-            var safe = row("text", openingText(card), "responds_to", null, "evidence_ids", List.of());
-            var frozen = meeting.freeze(request, new WireResult(proposed.requestId(), proposed.role(), proposed.stage(), safe), true);
+            var baseRequest = meeting.next(scope, validated, SEATS, List.copyOf(history), List.of());
+            String speaker=role(baseRequest.payload().get("speaker"));
+            int index=-1;
+            for(int i=0;i<cards.size();i++) if(speaker.equals(cards.get(i).get("role"))) { index=i; break; }
+            require(index>=0,"후보 설명 대상 누락");
+            var card=cards.get(index);
+            require(validated.get(index).get("model_explanation")==null,"후보 설명 중복 확정");
+            var catalog=AnalysisCandidateExplanation.catalog(card);
+            var payload=new LinkedHashMap<>(baseRequest.payload());
+            payload.put("candidate_explanation_facts",catalog);
+            var request=assembler.checked(baseRequest.key(),scope,payload,baseRequest.evidenceIds());
+            WireResult proposed;
+            boolean serverFallback=false;
+            try {
+                proposed=call(request,invoke,checkLease);
+            } catch (V5ModelGateway.OpenResponseUnavailable unavailable) {
+                // 금융 후보는 이미 Java 검산을 통과했다. 공개 설명만 서버가 후보의 검산 근거로 생성한다.
+                checkLease.run();
+                proposed=StudentFixedAnalysis.openingFallback(request);
+                serverFallback=true;
+                log.warn("AI_OPEN_SERVER_FALLBACK role={} stage=open reason=MODEL_OUTPUT_UNAVAILABLE",speaker);
+            }
+            Map<String,Object> explanation;
+            try {
+                guard.validateResponse(proposed.stage(),proposed.response(),null,request.evidenceIds());
+                AnalysisMeetingSpeech.validateForRequest("open",request.payload(),proposed.response());
+                explanation=AnalysisCandidateExplanation.validate(catalog,proposed.response().get("candidate_explanation"));
+            } catch(BusinessException invalid) {
+                if(invalid.getErrorCode()!=ErrorCode.INVALID_INPUT) throw invalid;
+                throw new BusinessException(ErrorCode.AI_CALL_FAILED,"후보 설명을 검증할 수 없습니다.");
+            }
+            var explained=new LinkedHashMap<>(validated.get(index));
+            explained.put("model_explanation",explanation);
+            var explainedCard=publicCard(explained,day);
+            // 모델 결과 또는 서버가 검산 카탈로그에서 만든 설명을 동일한 계약으로 고정한다.
+            var frozen = meeting.freeze(request, proposed, true);
+            validated.set(index,explained);
+            cards.set(index,explainedCard);
             history.add(frozen);
             speeches.add(row("messageId", frozen.get("speech_id"), "seq", frozen.get("turn_no"), "role", speaker,
-                    "stage", "OPENING", "message", frozen.get("text"),
+                    "stage", "OPENING", "message", frozen.get("text"), "source", serverFallback?"SERVER_VERIFIED_FALLBACK":"MODEL_AUTHORED",
                     "replyToMessageIds", List.of(), "candidateId", card.get("candidateId"), "evidenceSummaries", List.of()));
-            progress.update(d -> d.withMeeting(validated, List.copyOf(history), List.copyOf(speeches)));
+            // 같은 작업권 체크포인트에 검산된 모델 설명과 해당 첫 발표를 함께 저장한다.
+            progress.update(d -> d.withMeeting(List.copyOf(validated), List.copyOf(history), List.copyOf(speeches)));
         }
         checkLease.run();
-        require(openingsComplete(cards, speeches), "첫 발표 미완료");
-        return new Published(syncId, scope.dataVersion(), scope.asOf(), cards, List.copyOf(speeches));
+        require(openingsComplete(cards, speeches) && validated.stream().allMatch(c->c.get("model_explanation")!=null),
+                "첫 발표 또는 후보 설명 미완료");
+        return new Published(syncId, scope.dataVersion(), scope.asOf(), List.copyOf(cards), List.copyOf(speeches));
     }
 
     AnalysisOpinionProjection.Proposed opinion(AnalysisRunStore.OpinionWork work,
@@ -257,55 +297,6 @@ class AnalysisWorkflow {
                     || message.codePointCount(0, message.length()) > 90) return false;
         }
         return true;
-    }
-
-    /** 선택 배정 중 가장 큰 양수 행(없으면 전체 최대 행)을 소개한다. 합계·수익·비공개 이유를 추정하지 않는다. */
-    static String openingText(Map<String,Object> card) {
-        var lines = rows(card.get("lines")).stream()
-                .filter(line -> amount(line.get("amountKrw")) > 0).toList();
-        var order = Comparator.comparingLong((Map<String,Object> line) -> amount(line.get("amountKrw")))
-                .thenComparing(line -> (String) line.get("category"))
-                .thenComparing(line -> (String) line.get("timing"))
-                .thenComparing(line -> (String) line.get("certainty"));
-        var highlight = lines.stream().filter(AnalysisWorkflow::optionalOpeningLine).max(order)
-                .orElseGet(() -> lines.stream().max(order)
-                        .orElseThrow(() -> new IllegalStateException("첫 발표 배정 항목 누락")));
-        String money = String.format(Locale.KOREA, "%,d원", amount(highlight.get("amountKrw")));
-        boolean keep = "KEEP".equals(highlight.get("timing"));
-        boolean conditional = "CONDITIONAL".equals(highlight.get("certainty"));
-        String category = (String) highlight.get("category");
-        String label = switch (category) {
-            case "LIVING" -> conditional ? "절감 전제 생활비" : "생활비";
-            case "EXTRA_CASH" -> "추가 여유금";
-            case "REQUIRED_DEBT" -> "약정 상환";
-            case "EXTRA_DEBT" -> "추가 대출 상환";
-            case "SAVING" -> keep ? "적금 자동납입" : "적금 납입";
-            case "INVESTMENT" -> keep ? "증권 정기이체" : "증권계좌 입금";
-            default -> throw new IllegalStateException("첫 발표 항목 유형 오류");
-        };
-        String reason = switch (category) {
-            case "LIVING" -> conditional ? "소비 절감이 전제야." : "이번 주기 지출을 위한 몫이야.";
-            case "EXTRA_CASH" -> "생활비 외 여유금을 남기는 계획이야.";
-            case "REQUIRED_DEBT" -> "약정 납부를 위한 몫이야.";
-            case "EXTRA_DEBT" -> "추가로 갚는 계획이고 실행 전 확인이 필요해.";
-            case "SAVING" -> keep ? "예정된 자동납입을 위한 몫이야." : "납입 계획이고 실행 전 확인이 필요해.";
-            case "INVESTMENT" -> keep ? "예정된 계좌 이체용 몫이야." : "계좌 입금 계획이야. 매수는 아니야.";
-            default -> throw new IllegalStateException("첫 발표 항목 유형 오류");
-        };
-        return switch ((String) card.get("role")) {
-            case "PUDDING" -> "나는 " + label + "에 " + money + "을 잡아둔 안이야. " + reason;
-            case "WIBEE" -> "내 안에서 눈여겨볼 건 " + label + " " + money + " 배정이야. " + reason;
-            case "DOOJI" -> label + " " + money + " 배정! " + reason;
-            default -> throw new IllegalStateException("첫 발표 역할 오류");
-        };
-    }
-
-    private static boolean optionalOpeningLine(Map<String,Object> line) {
-        return switch ((String) line.get("category")) {
-            case "EXTRA_CASH", "EXTRA_DEBT" -> true;
-            case "SAVING", "INVESTMENT" -> !"KEEP".equals(line.get("timing"));
-            default -> false;
-        };
     }
 
     AnalysisRevisionWorkflow.Result revise(Prepared input, AnalysisRunStore.RevisionWork work,
@@ -369,7 +360,10 @@ class AnalysisWorkflow {
             var responses = new ExecutorCompletionService<WireResult>(workers);
             var pending = new LinkedHashMap<Future<WireResult>,Request>();
             for (String role : missing) {
-                var request = assembler.prepare(scope, role, context, facts, input.answers(),
+                // 두지는 당일 직접 증권 입금의 검산 범위 안에서 일부만 입금하고 나머지를 추가 여유금으로 남길 수 있다.
+                var roleFacts = DOOJI.equals(role)
+                        ? SecuritiesDepositSplit.exposeRanges(facts, input.rules(), calculations) : facts;
+                var request = assembler.prepare(scope, role, context, roleFacts, input.answers(),
                         DoojiReductionQuestion.calculations(input,role,calculations),
                         DoojiReductionQuestion.localContext(input,role,context), common.evidenceIds());
                 checkLease.run();
@@ -381,6 +375,7 @@ class AnalysisWorkflow {
                 var request = Objects.requireNonNull(pending.remove(finished),"역할 요청 누락");
                 String role = request.key().substring(0,request.key().indexOf('.'));
                 Map<String,Object> candidate;
+                List<Rule> effectRules = null;
                 try {
                     WireResult proposal = finished.get();
                     boolean question="QUESTION".equals(proposal.response().get("type"));
@@ -390,10 +385,15 @@ class AnalysisWorkflow {
                             questions.put(role, acceptModelQuestion(input, request, proposal, draft.syncId()));
                             continue;
                         }
+                        var roleRules = local==null?input.rules():local.options().rules();
+                        var roleCaps = local==null?input.optionalAccountCaps():local.options().caps();
+                        if (DOOJI.equals(role)) roleRules = SecuritiesDepositSplit.rulesForPlan(SCHEMA, context,
+                                proposal.response(), roleRules, roleCaps, input.budget(),
+                                DoojiReductionQuestion.calculations(input,role,calculations));
                         candidate = verifier.verify(scope, role, context, proposal.response(), input.budget(),
-                                local==null?input.rules():local.options().rules(), common.evidenceIds(),
-                                local==null?input.existingFunds():local.options().funds(),
-                                local==null?input.optionalAccountCaps():local.options().caps());
+                                roleRules, common.evidenceIds(),
+                                local==null?input.existingFunds():local.options().funds(), roleCaps);
+                        effectRules = roleRules;
                     } catch (PlanRejected | RejectedModelQuestion rejected) {
                         // 명시적인 모델 PLAN/QUESTION 의미 거절만 같은 PREPARE 교정 한도에 포함한다.
                         // 원천/서버 오류·고객 API-17 답변·공통 ANALYZE는 이 경계 밖이다.
@@ -401,18 +401,21 @@ class AnalysisWorkflow {
                         checkLease.run();
                         progress.update(d -> d.withPlanRejection(key));
                         int count = progress.current().planRejections().get(key);
-                        if (rejected instanceof PlanRejected plan)
+                        Request retryRequest=request;
+                        if (rejected instanceof PlanRejected plan) {
                             log.warn("AI_PLAN_REJECTED role={} reason={} rejectedAttempts={}",role,plan.reason(),count);
-                        else log.warn("AI_QUESTION_REJECTED role={} rejectedAttempts={}",role,count);
+                            retryRequest=request.forPlanCorrection(plan.reason());
+                        } else log.warn("AI_QUESTION_REJECTED role={} rejectedAttempts={}",role,count);
                         if (count >= MAX_PLAN_REJECTIONS) throw planCorrectionsExhausted();
                         // 동일 완료 큐/체크포인트/작업권으로 실패 역할만 교정한다. 다른 후보는 보존한다.
-                        pending.put(responses.submit(() -> callWithCalculations(input, request, invoke, checkLease,progress).response()),request);
+                        Request correctionRequest=retryRequest;
+                        pending.put(responses.submit(() -> callWithCalculations(input, correctionRequest, invoke, checkLease,progress).response()),request);
                         continue;
                     }
                     AnalysisQuestionPolicy.verifyPreference(role, candidate, input.answers());
                     if(local!=null) DoojiReductionQuestion.markConditional(candidate,local);
                     var effectPort=local==null?input.calculationPort():local.port();
-                    if(effectPort!=null) effectPort.attachEffects(candidate,local==null?input.rules():local.options().rules());
+                    if(effectPort!=null) effectPort.attachEffects(candidate,effectRules);
                 } catch (ExecutionException e) {
                     failures.put(role,e.getCause() instanceof RuntimeException cause ? cause
                             : new IllegalStateException("후보 분석 호출 실패", e));
