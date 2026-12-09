@@ -286,7 +286,7 @@
             }
           },
           "409": {
-            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 50명 초과, 부분 지급/확인권 없음. SELECTED 50명 이하로 요청.",
+            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 100명 초과, 부분 지급/확인권 없음. SELECTED 100명 이하로 요청.",
             "content": {
               "application/json": {
                 "schema": {
@@ -326,7 +326,7 @@
             }
           }
         },
-        "description": " SELECTED는 1~50개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 50명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 50명 및 각 대상의 현재 승인을 재검증."
+        "description": " SELECTED는 1~100개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 100명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 100명 및 각 대상의 현재 승인을 재검증."
       }
     },
     "/payroll/confirm": {
@@ -528,7 +528,7 @@
     "/reset/users": {
       "get": {
         "summary": "모의 DB 전체 등록 고객의 초기화 가능 여부 (별도 승인 온라인 초기화)",
-        "description": "급여 지급 승인의 범위와 별개. 최초 기준선/날짜/활성 계정/진행 중 요청 및 미확정 작업 확인 후 READY. 대상별 잠금/활동 경쟁 또는 OFF/미승인 시 503. 다른 고객 요청은 유지.",
+        "description": "급여 지급 승인의 범위와 별개. 최초 기준선/날짜/활성 계정/진행 중 요청 및 미확정 작업을 조회한다. 활동 기록이 있으면 200 응답 행에 WORK_UNRESOLVED. 잠금만 보유한 경우 READY일 수 있으며, READY는 잠금 획득 보장이 아니다. confirm에서 대상 잠금·상태를 재검사하고 경합 시 복원하지 않는다. OFF/미승인 또는 조회 불가 시 503. 다른 고객 요청은 유지.",
         "parameters": [
           {
             "name": "X-Payday-Admin",
@@ -661,7 +661,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PreviewInput"
+                "$ref": "#/components/schemas/ResetPreviewInput"
               }
             }
           }
@@ -1058,13 +1058,13 @@
           },
           "userIds": {
             "type": "array",
-            "maxItems": 50,
+            "maxItems": 100,
             "uniqueItems": true,
             "items": {
               "type": "string",
               "pattern": "^user_[1-9][0-9]{0,18}$"
             },
-            "description": "ALL은 빈 배열; SELECTED는 1~50개."
+            "description": "ALL은 빈 배열; SELECTED는 1~100개."
           }
         },
         "required": [
@@ -1141,6 +1141,7 @@
           },
           "candidates": {
             "type": "array",
+            "maxItems": 100,
             "items": {
               "$ref": "#/components/schemas/Candidate"
             }
@@ -1148,13 +1149,14 @@
           "eligibleCount": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 50
+            "maximum": 100
           },
           "ticket": {
             "type": [
               "string",
               "null"
             ],
+            "maxLength": 48000,
             "description": "READY 대상만 서명된 확인권. 기밀 저장소가 아니며 메모리만 사용."
           }
         },
@@ -1174,7 +1176,7 @@
           "ticket": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 24000,
+            "maxLength": 48000,
             "writeOnly": true
           }
         },
@@ -1253,6 +1255,7 @@
           },
           "results": {
             "type": "array",
+            "maxItems": 100,
             "items": {
               "$ref": "#/components/schemas/Payment"
             }
@@ -1725,6 +1728,56 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "ResetPreviewInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ]
+          },
+          "userIds": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^user_[1-9][0-9]{0,18}$"
+            },
+            "description": "ALL은 빈 배열; SELECTED는 고유 ID 1~50개."
+          }
+        },
+        "required": [
+          "scope",
+          "userIds"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "scope": {
+                "const": "ALL"
+              },
+              "userIds": {
+                "maxItems": 0
+              }
+            }
+          },
+          {
+            "properties": {
+              "scope": {
+                "const": "SELECTED"
+              },
+              "userIds": {
+                "minItems": 1,
+                "maxItems": 50
+              }
+            }
+          }
+        ]
       }
     }
   }

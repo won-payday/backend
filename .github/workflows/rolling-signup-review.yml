@@ -344,6 +344,7 @@ jobs:
             set -e
             python3 - "$result" <<'PY'
           import os
+          import re
           import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -355,6 +356,15 @@ jobs:
                    if line.startswith('STUDENT_ENTRY_BURST date=' + day + ' ')]
           for line in burst:
               print(line)
+          diagnostic = re.compile(r'STUDENT_ADMIN_HTTP date=\d{4}-\d{2}-\d{2} method=[A-Z]+ handler=[A-Za-z0-9_.$]+ expected=\d{3} actual=\d{3}')
+          metric80 = re.compile(r'ADMIN_PAYROLL_BATCH_VERIFIED date=' + day + r' clients=80 previewMs=\d+ confirmMs=\d+')
+          metric100 = re.compile(r'ADMIN_PAYROLL_SELECTED_100_VERIFIED date=' + day + r' clients=100 previewMs=\d+ confirmMs=\d+')
+          lines = (root.findtext('system-out') or '').splitlines()
+          batch80 = [line for line in lines if metric80.fullmatch(line)]
+          batch100 = [line for line in lines if metric100.fullmatch(line)]
+          for line in lines:
+              if diagnostic.fullmatch(line) or metric80.fullmatch(line) or metric100.fullmatch(line):
+                  print(line)
           assert int(sys.argv[1]) == 0, 'student capacity/financial regression failed'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
@@ -366,6 +376,8 @@ jobs:
           expected = 80 if day == '2026-12-10' else 30
           assert f'clients={expected} ' in burst[0] and f'http200={expected} ' in burst[0], day
           assert 'maxInFlight=4 ' in burst[0] and 'perMinute=240 ' in burst[0], day
+          if day == '2026-12-10':
+              assert len(batch80) == 1 and len(batch100) == 1, 'missing actual payroll batch evidence'
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

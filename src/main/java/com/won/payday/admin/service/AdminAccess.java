@@ -1,5 +1,6 @@
 package com.won.payday.admin.service;
 
+import static com.won.payday.admin.dto.AdminDtos.MAX_PAYROLL_TICKET_LENGTH;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.net.URI;
@@ -149,12 +150,15 @@ public final class AdminAccess {
     public String seal(byte[] data) {
         requireActive();
         String body = Base64.getUrlEncoder().withoutPadding().encodeToString(data);
-        return body + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(mac(body));
+        String signed = body + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(mac(body));
+        if (signed.length() > MAX_PAYROLL_TICKET_LENGTH)
+            throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        return signed;
     }
 
     public byte[] open(String ticket) {
         requireActive();
-        if (ticket == null || ticket.length() > 24000 || !ticket.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}"))
+        if (ticket == null || ticket.length() > MAX_PAYROLL_TICKET_LENGTH || !ticket.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}"))
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         int split = ticket.indexOf('.');
         String body = ticket.substring(0, split);

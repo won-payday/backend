@@ -91,6 +91,11 @@ class AdminResetPostgresTest {
         String raw="synthetic-"+UUID.randomUUID(),hash=passwords.encodeForSignup(raw);
         var original=jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account ORDER BY id");
         assertEquals(5L,scalar("SELECT count(*) FROM public.users"));
+        // #233의 공용 지급 DTO 상한은 100명이지만 초기화 SELECTED는 50명까지만 허용.
+        var tooMany=java.util.stream.LongStream.rangeClosed(1,51).mapToObj(this::id).toList();
+        assertThrows(BusinessException.class,()->reset.preview(new PreviewInput(Scope.SELECTED,tooMany)));
+        assertThrows(BusinessException.class,()->reset.preview(new PreviewInput(Scope.SELECTED,List.of())));
+        assertThrows(BusinessException.class,()->reset.preview(new PreviewInput(Scope.ALL,List.of(id(1)))));
         assertEquals(List.of("P01","P02","P03","P04","P05"),jdbc.queryForList("SELECT login_id FROM public.users ORDER BY login_id",String.class));
         // 실운영 비밀번호가 아니라 매 실행 새로 생성한 격리 합성 해시만 사용한다.
         var activate=new ProcessBuilder("python3","scripts/activate_demo_accounts.py","--review","--capture-reset-baseline");
