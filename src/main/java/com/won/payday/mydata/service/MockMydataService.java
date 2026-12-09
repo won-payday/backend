@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import com.won.payday.member.service.SetupMutationService;
+import com.won.payday.transaction.classify.TransactionAutoClassifier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,7 @@ public class MockMydataService implements MydataOperations {
     private final EntityManager entityManager;
     private final TermsCatalog terms;
     private final ServiceTermsConsent serviceTerms;
+    private final TransactionAutoClassifier autoClassifier;
 
     // 조회 근거와 현재 동의 세대를 함께 저장하고, 응답에는 내부 근거 ID를 포함하지 않는다.
     public record Snapshot(String syncId, String parentId, String rootId,
@@ -187,6 +189,8 @@ public class MockMydataService implements MydataOperations {
         var snapshot=new Snapshot(syncId,parent,root,consentIds,cumulative);
         requireCurrent(owner,dbNow(),consentIds);
         save(owner,SYNC,null,hash,fingerprint,ref,snapshot,now);
+        // 새 조회에서만 자동 분류한다(재전송 분기 제외). 분류·연결 컬럼은 조회 증빙 digest 밖이다.
+        autoClassifier.run(owner,read.sourceAsOf().atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate());
         mutations.invalidateSessions(owner);
         // 외부 호출 없는 짧은 모의 재생은 접수 트랜잭션 안에서 종결한다.
         // 202는 접수 확인만 의미하며 GET에서 저장된 완료/부분/실패 결과를 읽는다.
