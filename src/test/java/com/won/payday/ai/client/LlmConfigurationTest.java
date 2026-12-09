@@ -6,6 +6,7 @@ import com.won.payday.ai.prompt.PromptLoader;
 import com.won.payday.ai.contract.V5JsonSchemaValidator;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.service.JudgeAccessService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -21,6 +22,7 @@ class LlmConfigurationTest {
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(LlmConfiguration.class)
             .withBean(V5PromptRegistry.class, () -> registry)
+            .withBean(JudgeAccessService.class, () -> mock(JudgeAccessService.class))
             .withBean(StudentAnalysisAccess.class, () -> mock(StudentAnalysisAccess.class));
 
     @Test
@@ -121,6 +123,7 @@ class LlmConfigurationTest {
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withUserConfiguration(LlmConfiguration.class)
                 .withBean(V5PromptRegistry.class, () -> actualRegistry)
+                .withBean(JudgeAccessService.class, () -> mock(JudgeAccessService.class))
                 .withBean(StudentAnalysisAccess.class, () -> mock(StudentAnalysisAccess.class));
         actualContext.withPropertyValues("AI_CHAT_PROVIDER=none", "OPENAI_API_KEY=", "GEMINI_API_KEY=")
                 .run(ctx -> {

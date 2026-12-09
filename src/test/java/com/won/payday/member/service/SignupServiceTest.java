@@ -119,7 +119,7 @@ class SignupServiceTest {
     @Test
     @DisplayName("예약 ID와 잘못된 비밀번호 및 닉네임을 거절한다")
     void rejectsInvalidSignup() {
-        for (String id : java.util.List.of("PAYDAY", "PAYDAY02", "P01", "P05", "D194ABCDE1", "D194ABCDE6", "STUABC1")) {
+        for (String id : java.util.List.of("PAYDAY", "PAYDAY02", "P01", "P05", "D194ABCDE1", "D194ABCDE6", "STUABC1", "J9ABCDEF12")) {
             assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE, assertThrows(BusinessException.class,
                     () -> SignupService.validate(new SignupInput(id, "synthetic-test", "체험"))).getErrorCode());
         }
@@ -150,7 +150,7 @@ class SignupServiceTest {
         assertDoesNotThrow(()->SignupService.validate(input,true));
         assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE,assertThrows(BusinessException.class,
                 ()->SignupService.validate(input)).getErrorCode());
-        for(String id:java.util.List.of("USER1","STU","PAYDAY","D194ABCDE1"))
+        for(String id:java.util.List.of("USER1","STU","PAYDAY","D194ABCDE1","J9ABCDEF12"))
             assertEquals(ErrorCode.LOGIN_ID_UNAVAILABLE,assertThrows(BusinessException.class,
                     ()->SignupService.validate(new SignupInput(id,"synthetic-test","체험"),true)).getErrorCode());
     }

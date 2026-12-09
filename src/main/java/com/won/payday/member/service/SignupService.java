@@ -65,6 +65,6 @@ public class SignupService {
 
     static boolean reservedLoginId(String loginId) {
         return loginId.matches("PAYDAY[0-9]*|P0[1-5]") || DemoAccountBatch.isReserved(loginId)
-                || loginId.startsWith("STU");
+                || JudgeAccessService.reserved(loginId) || loginId.startsWith("STU");
     }
 }

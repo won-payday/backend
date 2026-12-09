@@ -4,6 +4,7 @@ import com.won.payday.ai.prompt.V5PromptRegistry;
 import com.won.payday.ai.service.StudentAnalysisAccess;
 import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.member.service.JudgeAccessService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
@@ -20,6 +21,7 @@ public class LlmConfiguration {
     @Bean
     LlmClient llmClient(Environment env, V5PromptRegistry registry,
                         ObjectProvider<ObservationRegistry> observations, ObjectProvider<MeterRegistry> meters,
+                        JudgeAccessService judges, ObjectProvider<SharedPresentationLedger> sharedLedgers,
                         StudentAnalysisAccess students) {
         if (!"none".equals(env.getProperty("spring.ai.model.chat", "none")))
             throw new IllegalStateException("Spring AI 자동 공급자 대신 AI_CHAT_PROVIDER를 사용해야 합니다.");
@@ -45,7 +47,9 @@ public class LlmConfiguration {
         String accessMode = env.getProperty("app.ai.presentation.mode", "off");
         int outputCap = env.getProperty("app.ai.presentation.output-tokens", Integer.class, 0);
         var budget = new PresentationAiBudget(accessMode, env.getProperty("app.ai.presentation.directory", ""),
-                provider.id(), modelName, outputCap);
+                provider.id(), modelName, outputCap, judges,
+                env.getProperty("app.ai.presentation.shared-ledger", Boolean.class, false)
+                        ? sharedLedgers.getObject() : null);
         var options = provider.optionsBuilder(modelName, key);
         if ("presentation".equals(accessMode)) provider.applyOutputCap(options, outputCap);
         var model = OpenAiChatModel.builder()
