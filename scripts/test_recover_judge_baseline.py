@@ -18,6 +18,12 @@ class RecoveryGenerationTest(unittest.TestCase):
                 self.assertIn("EXCEPTION WHEN SQLSTATE 'PZ248'", sql)
                 self.assertIn("EXCEPTION WHEN SQLSTATE 'PZ249'", sql)
                 self.assertIn("salary_notification_enabled IS NULL", sql)
+                # PL/pgSQL 변수와 실제 컬럼명이 같으면 실행 중 ambiguous_column 발생.
+                self.assertIn("v_account_id bigint;", sql)
+                self.assertIn("INTO STRICT v_account_id FROM", sql)
+                self.assertIn("t.account_id=v_account_id", sql)
+                self.assertIn("s.salary_account_id=v_account_id", sql)
+                self.assertNotIn("t.account_id=account_id", sql)
 
     def test_rejects_nonreview_database_and_invalid_identity(self):
         for owner, login, persona, db in [
