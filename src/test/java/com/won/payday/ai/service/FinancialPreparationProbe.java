@@ -9,6 +9,10 @@ import org.springframework.context.ApplicationContext;
 public final class FinancialPreparationProbe {
     private FinancialPreparationProbe() {}
 
+    public static int maxPlanRejections() {
+        return AnalysisWorkflow.MAX_PLAN_REJECTIONS;
+    }
+
     public record Result(Map<String,Object> fact, Long shortfallKrw, Integer nextPaydayOffset,
                          Map<String,Object> analyzePayload, List<Map<String,Object>> preparePayloads) {}
 
