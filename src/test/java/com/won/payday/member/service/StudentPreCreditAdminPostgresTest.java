@@ -74,7 +74,7 @@ class StudentPreCreditAdminPostgresTest {
     private static final String ADMIN=random(),SIGN=random(),JWT=random();
     private static final String ORIGIN="https://admin.example.invalid";
     private static final LocalDate DAY=LocalDate.parse(System.getenv().getOrDefault("PAYDAY_PRE_CREDIT_BATCH_DATE","2026-12-09"));
-    private static final OffsetDateTime SOURCE=DAY.atTime(6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
+    private static final OffsetDateTime SOURCE=DAY.atTime(DAY.equals(LocalDate.of(2026,12,10))?3:6,0).atZone(SignupCatalog.KST).toOffsetDateTime();
     @Autowired JdbcTemplate jdbc;
     @MockitoSpyBean PasswordVerifier passwords;
     @Autowired JwtTokenService tokens;
@@ -241,9 +241,10 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals("payday_seed_review",jdbc.queryForObject("SELECT current_database()",String.class));
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         var originals=jdbc.queryForList("SELECT id,balance,withdrawable_amount,balance_as_of FROM bank_account ORDER BY id");
-        time(SOURCE.plusHours(1));
+        time(SOURCE); // 12/10은 정확히 KST 03:00부터 신규 학생 가입을 검증
         long a=signup("STUPC"+DAY.toString().substring(8)+"A"),b=signup("STUPC"+DAY.toString().substring(8)+"B");
         assertNotEquals(a,b);
+        time(SOURCE.plusHours(1));
         for(long owner:List.of(a,b)) {
             assertEquals(250_000L,balance(owner));
             assertEquals(3L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account a ON a.id=t.account_id WHERE a.user_id=? AND t.category='SALARY'",owner));
@@ -418,7 +419,7 @@ class StudentPreCreditAdminPostgresTest {
         assertThrows(BusinessException.class,()->pack.choose(SOURCE.minusSeconds(1),0));
         assertTrue(pack.personas(DAY.plusDays(1)).isEmpty());
         assertEquals(List.of("P01","P02","P03","P04"),pack.personas(DAY));
-        for(int i=0;i<4;i++)assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE.plusHours(1),i).persona());
+        for(int i=0;i<4;i++)assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE,i).persona());
         assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
                 ()->pack.choose(SOURCE.plusHours(1),4)).getErrorCode());
         assertThrows(BusinessException.class,()->JudgePreCreditCatalog.read(

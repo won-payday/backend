@@ -115,4 +115,22 @@ class PendingPayrollSourceTest {
         assertThrows(BusinessException.class,()->source.resolveLegacyJudge(date,source.judge(date,"P03").depositRef(),100,"J9ABCDEF12"));
         assertThrows(BusinessException.class,()->source.forLegacyJudge(date,100,"STUCLASS1"));
     }
+
+    @Test @DisplayName("12/10 QR 입금 전 원천만 03시, 일반 및 고정 P02 원천은 06시 유지")
+    void earlyQrScope() {
+        var source=new PendingPayrollSource();
+        var day=LocalDate.parse("2026-12-10");
+        var early=OffsetDateTime.parse("2026-12-10T03:00:00+09:00");
+        var legacy=early.plusHours(3);
+        assertEquals(early,source.student(day).sourceAsOf());
+        for(String persona:List.of("P01","P02","P03","P04"))
+            assertEquals(early,source.judge(day,persona).sourceAsOf());
+        assertEquals(early,source.forAdminOwner(day,100,"STUCLASS1").getFirst().sourceAsOf());
+        assertTrue(source.forAdminOwner(day,100,"J9ABCDEF12").stream().allMatch(p->p.sourceAsOf().isEqual(early)));
+        assertEquals(legacy,source.resolve(day,null).sourceAsOf());
+        assertEquals(legacy,source.forAdminOwner(day,100,"D194ABCDE1").getFirst().sourceAsOf());
+        assertEquals(OffsetDateTime.parse("2026-12-09T06:00:00+09:00"),source.student(day.minusDays(1)).sourceAsOf());
+        assertEquals(250000L,source.student(day).beforeBalanceKrw());
+        assertEquals(3200000L,source.student(day).amountKrw());
+    }
 }
