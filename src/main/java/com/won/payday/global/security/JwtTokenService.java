@@ -58,15 +58,21 @@ public class JwtTokenService {
     }
 
     public String issue(long userId, String currentHash) {
-        return issueInternal(userId, currentHash, null);
+        return issueInternal(userId, currentHash, null, null);
     }
 
     /** 초대 교환으로만 발급하는 서명된 세션. 보호 요청에서 별도 장부를 반드시 확인한다. */
     public String issueDemo(long userId, String currentHash, UUID inviteId) {
-        return issueInternal(userId, currentHash, java.util.Objects.requireNonNull(inviteId));
+        return issueInternal(userId, currentHash, java.util.Objects.requireNonNull(inviteId), null);
     }
 
-    private String issueInternal(long userId, String currentHash, UUID inviteId) {
+    /** 심사위원 복구 자격의 고정 만료 시각을 넘는 JWT는 발급하지 않는다. */
+    public String issueDemo(long userId, String currentHash, UUID inviteId, java.time.Instant expiresAt) {
+        return issueInternal(userId, currentHash, java.util.Objects.requireNonNull(inviteId),
+                java.util.Objects.requireNonNull(expiresAt));
+    }
+
+    private String issueInternal(long userId, String currentHash, UUID inviteId, java.time.Instant expiresAt) {
         requireConfigured();
         if (userId <= 0 || !PasswordVerifier.isActiveHash(currentHash)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
@@ -77,7 +83,10 @@ public class JwtTokenService {
         claims.put("aud", AUDIENCE);
         claims.put("sub", Long.toString(userId));
         claims.put("iat", now);
-        claims.put("exp", Math.addExact(now, EXPIRES_IN_SECONDS));
+        long expiry = Math.addExact(now, EXPIRES_IN_SECONDS);
+        if (expiresAt != null) expiry = Math.min(expiry, expiresAt.getEpochSecond());
+        if (expiry <= now) throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        claims.put("exp", expiry);
         claims.put("jti", UUID.randomUUID().toString());
         claims.put("cv", credentialTag(userId, currentHash));
         if (inviteId != null) claims.put("di", inviteId.toString());
@@ -113,7 +122,8 @@ public class JwtTokenService {
             long exp = integer(data.get("exp"));
             long now = clock.instant().getEpochSecond();
             if (iat < 0 || iat > Math.addExact(now, IAT_CLOCK_SKEW_SECONDS)
-                    || exp != Math.addExact(iat, EXPIRES_IN_SECONDS)
+                    || exp <= iat || exp > Math.addExact(iat, EXPIRES_IN_SECONDS)
+                    || (!data.containsKey("di") && exp != Math.addExact(iat, EXPIRES_IN_SECONDS))
                     || now >= exp) return Optional.empty();
             UUID inviteId = null;
             if (data.containsKey("di")) {
