@@ -31,7 +31,7 @@ class SignupProdConfigurationTest {
         assertEquals(true, env.getRequiredProperty("app.signup.access-controls-approved", Boolean.class));
         assertEquals(350, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
         assertEquals(240, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
-        assertEquals(8, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
+        assertEquals(4, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
         assertEquals(false, env.getRequiredProperty("app.signup.student-enabled", Boolean.class));
         assertEquals(false, env.getRequiredProperty("app.signup.student-pre-credit-enabled", Boolean.class));
         assertEquals("off", env.getRequiredProperty("app.ai.presentation.mode"));
@@ -65,5 +65,17 @@ class SignupProdConfigurationTest {
         assertEquals(40, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
         assertEquals(10, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
         assertEquals(1, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
+    }
+
+    @Test
+    @DisplayName("prod의 명시적 정원 및 요청 상한 0은 후보 기본값으로 치환되지 않는다")
+    void explicitZeroOverrides() {
+        var env = load("prod", Map.of(
+                "APP_SIGNUP_MAX_ACCOUNTS", "0",
+                "APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE", "0",
+                "APP_SIGNUP_MAX_IN_FLIGHT", "0"));
+        assertEquals(0, env.getRequiredProperty("app.signup.max-accounts", Integer.class));
+        assertEquals(0, env.getRequiredProperty("app.signup.max-attempts-per-minute", Integer.class));
+        assertEquals(0, env.getRequiredProperty("app.signup.max-in-flight", Integer.class));
     }
 }

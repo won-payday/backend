@@ -28,5 +28,6 @@ app:
     # 이 값은 PR 병합 전 운영 검증·승인을 요구한다. 실제 승인 여부를 자동 감지하지 않는다.
     access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:true}
     max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:240}
-    # 80명 동시 접속 목표: 실제 가입/BCrypt는 WAS별 8건으로 제한, 학생 FE는 제한 응답 재시도(#232/FE #318).
-    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:8}
+    # 가입/중복 확인은 별도 창. DB 전역 가입 락과 풀 여유를 고려한 보수적 후보 4건/WAS.
+    # 80명 QR 목표는 #232 배포 및 동일 한도의 혼합 부하 검증으로 확인한다.
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:4}
