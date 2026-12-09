@@ -122,7 +122,7 @@ $assert$;
 
 CREATE FUNCTION payday_reset.snapshot(p_owner bigint)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $snapshot$
-DECLARE t record; rows_json jsonb; result jsonb:='{}'::jsonb;
+DECLARE graph_entry record; rows_json jsonb; result jsonb:='{}'::jsonb;
 BEGIN
     IF p_owner<=0 OR NOT EXISTS(SELECT 1 FROM public.users WHERE id=p_owner)
        OR NOT EXISTS(SELECT 1 FROM public.bank_account WHERE user_id=p_owner)
@@ -145,10 +145,10 @@ BEGIN
       JOIN public.bank_account a ON a.id=t.account_id
       WHERE e.salary_ref LIKE ('SG'||p_owner||'-%') AND a.user_id<>p_owner
     ) THEN RAISE EXCEPTION 'reset receipt ownership ambiguous'; END IF;
-    FOR t IN SELECT * FROM payday_reset.graph() ORDER BY ord LOOP
-        EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id),''[]''::jsonb) FROM public.%I x WHERE %s',t.table_name,t.predicate)
+    FOR graph_entry IN SELECT * FROM payday_reset.graph() ORDER BY ord LOOP
+        EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id),''[]''::jsonb) FROM public.%I x WHERE %s',graph_entry.table_name,graph_entry.predicate)
           INTO rows_json USING p_owner;
-        result:=result||jsonb_build_object(t.table_name,rows_json);
+        result:=result||jsonb_build_object(graph_entry.table_name,rows_json);
     END LOOP;
     PERFORM payday_reset.assert_graph(p_owner,result);
     RETURN result;
