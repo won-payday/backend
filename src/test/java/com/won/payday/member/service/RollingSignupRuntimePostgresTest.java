@@ -194,6 +194,15 @@ class RollingSignupRuntimePostgresTest {
         assertEquals(0L, terms(FIRST));
         assertEquals(0L, terms(SECOND));
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        // SSE 기본 OFF: 실제 SecurityFilterChain은 기존 인증을 먼저 확인하고 새 경로만 허용한다.
+        mvc.perform(get("/api/v1/internal/admin/events").secure(true)
+                .header("X-Payday-Admin","1").header("Sec-Fetch-Site","same-origin")
+                .header("Origin","https://admin.example.invalid"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/internal/admin/events").secure(true)
+                .header("Authorization","Bearer "+ADMIN).header("X-Payday-Admin","1")
+                .header("Sec-Fetch-Site","same-origin").header("Origin","https://admin.example.invalid"))
+                .andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
         String raw = "synthetic-" + UUID.randomUUID();
         time(FIRST);
         mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
