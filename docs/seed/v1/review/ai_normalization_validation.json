@@ -1,0 +1,10 @@
+{
+  "status": "STATIC_ONLY",
+  "aiRef": "367c08a59fffc608580add2bf31bf3a6c01c9527",
+  "changed": 28,
+  "checkedPayloads": 8,
+  "errors": [],
+  "expectedResultsChanged": false,
+  "gradle": "NOT_RUN",
+  "postgresql": "NOT_RUN"
+}

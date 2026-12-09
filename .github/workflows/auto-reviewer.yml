@@ -1,0 +1,38 @@
+name: 리뷰어 자동 지정
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  assign:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 작성자에 맞는 리뷰어 지정
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$AUTHOR" in
+            cheiwonlee) REVIEWER="quipu1" ;;
+            *) REVIEWER="cheiwonlee" ;;
+          esac
+          # PR 코드를 체크아웃하거나 실행하지 않는다. 메타데이터만 변경한다.
+          if ! gh api --method POST "repos/$REPO/pulls/$PR_NUMBER/requested_reviewers" -f "reviewers[]=$REVIEWER" >/dev/null; then
+            echo "::error::리뷰어 $REVIEWER 지정 실패. 접근 권한과 Actions 설정을 확인하세요."
+            exit 1
+          fi
+          gh api "repos/$REPO/pulls/$PR_NUMBER/requested_reviewers" --jq '.users[].login' | grep -Fx "$REVIEWER" >/dev/null || {
+            echo "::error::리뷰 요청 결과를 확인하지 못했습니다."
+            exit 1
+          }
+          echo "### 리뷰어 지정: @$REVIEWER" >> "$GITHUB_STEP_SUMMARY"

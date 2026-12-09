@@ -1,0 +1,46 @@
+{
+  "plan_id": "shape-test",
+  "agent_type": "pudding",
+  "context": {
+    "run_id": "shape-run",
+    "snapshot_id": "shape-test",
+    "revision": 1,
+    "data_version": 1,
+    "contract_version": "5.0.0-review",
+    "calculation_policy_version": "shape-test",
+    "score_policy_version": "shape-test",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "AFTER_TAX",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 0
+  },
+  "scenario_id": null,
+  "total_new_allocation_krw": 1,
+  "items": [
+    {
+      "item_ref": "shape-test",
+      "option_id": null,
+      "purpose": "LIVING_RESERVE",
+      "target_ref": null,
+      "account_ref": null,
+      "obligation_ref": null,
+      "new_allocation_krw": 1,
+      "existing_funding": [],
+      "execution_total_krw": null,
+      "execution_day": null,
+      "deadline_day": null,
+      "quote_ref": null,
+      "conditions": [],
+      "calculation_refs": [],
+      "evidence_refs": []
+    }
+  ],
+  "advantages": [],
+  "downsides": [],
+  "conditions": [],
+  "post_deposit_score": null,
+  "hypothetical_purchase_score": null,
+  "evidence_refs": []
+}

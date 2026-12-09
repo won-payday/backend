@@ -1,0 +1,148 @@
+{
+  "provenance": {
+    "kind": "SEED_PERSISTENCE_EXPECTATIONS_NOT_FINANCIAL_CALCULATION",
+    "commit": "ab0a94ded6d0f718439d906513e4505b09975013",
+    "validationPath": "docs/seed/v2.1/validation.json",
+    "validationBlob": "97e3940b73480d982abc087f9bb66edbcd6f7002",
+    "customerSeedPath": "docs/seed/v2.1/customer/customer_seed.json",
+    "customerSeedBlob": "be1aba1355bf728f35630fa9a3d92b634d71e626",
+    "description": "#60에서 병합된 합성 원천/validation의 고정 값 전사. DB 적재와 조회 검증용이며 58건 독립 금융 계산 기대값과 별도. 실제 모델 입력 금지.",
+    "cardBillInclusion": "12/02 #20 기존 합성 12월 청구 및 연결 예정 출금 기준. 이전 고정 원천 blob 및 독립 금융 기대값 보존.",
+    "payrollEventReceipt": "#54 급여 이벤트 접수 테이블은 최초 적재 직후 0행이다.",
+    "initialCashPolicy": "12/03 normal demo all 5; separate historical exception replay"
+  },
+  "totalTables": 43,
+  "totalRows": 551,
+  "tableCounts": {
+    "allocation_approval": 0,
+    "allocation_execution": 0,
+    "allocation_item": 0,
+    "allocation_plan": 0,
+    "analysis_session": 0,
+    "auto_transfer": 2,
+    "bank_account": 6,
+    "bank_transaction": 106,
+    "card": 5,
+    "card_bill": 20,
+    "card_bill_line": 60,
+    "card_usage": 80,
+    "execution_check": 0,
+    "expense_schedule": 15,
+    "finance_access_request": 0,
+    "finance_connection": 0,
+    "finance_sync": 78,
+    "financial_product": 5,
+    "loan": 2,
+    "loan_repayment": 6,
+    "loan_repayment_quote": 3,
+    "loan_schedule": 8,
+    "payday_notification": 0,
+    "payday_setting": 5,
+    "payroll_event_receipt": 0,
+    "planned_cashflow": 24,
+    "product_code": 8,
+    "product_rate_option": 2,
+    "product_score_evidence": 2,
+    "product_terms": 9,
+    "savings_benefit": 8,
+    "savings_benefit_progress": 8,
+    "savings_contract": 4,
+    "savings_deposit": 36,
+    "securities_account": 5,
+    "securities_holding": 2,
+    "securities_transaction": 1,
+    "transaction_match": 36,
+    "users": 5,
+    "push_device": 0,
+    "push_client": 0,
+    "push_delivery": 0,
+    "presentation_ai_ledger": 0
+  },
+  "loginIds": [
+    "P01",
+    "P02",
+    "P03",
+    "P04",
+    "P05"
+  ],
+  "ownerCounts": {
+    "P01": {
+      "bankAccounts": 2,
+      "bankTransactions": 33,
+      "loans": 1,
+      "quotes": 3,
+      "holdings": 2
+    },
+    "P02": {
+      "bankAccounts": 1,
+      "bankTransactions": 19,
+      "loans": 0,
+      "quotes": 0,
+      "holdings": 0
+    }
+  },
+  "salaryAccount": {
+    "key": "P01-B001",
+    "balance": 3450000,
+    "withdrawableAmount": 3450000
+  },
+  "p01ReservationInputs": {
+    "salaryTransactionKey": "P01-SAL-20261125",
+    "salaryAmount": 3200000,
+    "plannedCashflowOccurrenceKey": "P01-SAVE-DEC",
+    "plannedSavingsAmount": 300000,
+    "excludedOpeningBalance": 250000
+  },
+  "reservations": {},
+  "scoreEvidence": {
+    "SCORE:SAMSUNG:2026-06-17": {
+      "grade": 5,
+      "internalScore": 2
+    },
+    "SCORE:NH:2026-11-19": {
+      "grade": 1,
+      "internalScore": 6
+    }
+  },
+  "holdingEvidence": {
+    "P01-SEC001-SAMSUNG": "SCORE:SAMSUNG:2026-06-17",
+    "P01-SEC001-NH": "SCORE:NH:2026-11-19"
+  },
+  "cardBillInclusion": {
+    "P01": {
+      "key": "P01-BILL-202612",
+      "confirmedAmount": 300000,
+      "paidAmount": 0,
+      "unpaidAmount": 300000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P02": {
+      "key": "P02-BILL-202612",
+      "confirmedAmount": 240000,
+      "paidAmount": 0,
+      "unpaidAmount": 240000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P03": {
+      "key": "P03-BILL-202612",
+      "confirmedAmount": 250000,
+      "paidAmount": 0,
+      "unpaidAmount": 250000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P04": {
+      "key": "P04-BILL-202612",
+      "confirmedAmount": 240000,
+      "paidAmount": 0,
+      "unpaidAmount": 240000,
+      "unpaidInConfirmedAmount": true
+    },
+    "P05": {
+      "key": "P05-BILL-202612",
+      "confirmedAmount": 200000,
+      "paidAmount": 0,
+      "unpaidAmount": 200000,
+      "unpaidInConfirmedAmount": true
+    }
+  }
+}

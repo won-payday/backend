@@ -1,0 +1,20 @@
+{
+  "item_ref": "item-4",
+  "confirmed_amount_krw": 600000,
+  "currently_executable_krw": null,
+  "remaining_unexecuted_krw": 600000,
+  "changed_conditions": [],
+  "requires_customer_confirmation": true,
+  "blockers": [
+    {
+      "code": "NOT_VERIFIED",
+      "message": "형식·화면 예시일 뿐, 백엔드 금융 검증 미실행",
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    }
+  ],
+  "evidence_refs": [
+    "ev-demo"
+  ]
+}

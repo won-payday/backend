@@ -1,0 +1,66 @@
+{
+  "context": {
+    "analysis_id": "analysis-demo",
+    "snapshot_id": "snapshot-demo",
+    "revision": 1,
+    "fact_pack_version": 1,
+    "contract_version": "4.0.0-review",
+    "calculation_policy_version": "demo-policy",
+    "score_policy_version": "demo-score-policy",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "UNKNOWN",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 29
+  },
+  "mode": "ANALYZE",
+  "salary_transaction_ref": "salary-demo",
+  "salary_amount_krw": 3200000,
+  "allocation_budget_krw": 3200000,
+  "available_allocation_krw": 3200000,
+  "salary_day": 0,
+  "previous_salary_day": null,
+  "salary_account_ref": "account-demo",
+  "living_account_ref": null,
+  "lookup_status": {
+    "bank": "UNKNOWN",
+    "card": "NOT_CONNECTED",
+    "loan": "UNKNOWN",
+    "savings": "UNKNOWN",
+    "securities": "NOT_CONNECTED"
+  },
+  "cashflow": {
+    "accounts": [],
+    "completed_salary_cycles": [],
+    "planned_flows": [],
+    "card_bills": [],
+    "earmarks": [],
+    "prior_unexecuted": [],
+    "forecast_policy_ref": null
+  },
+  "debt": {
+    "contracts": [],
+    "quotes": [],
+    "completed_repayments": []
+  },
+  "saving_investment": {
+    "contracts": [],
+    "holdings": [],
+    "securities_accounts": [],
+    "target_score": 2.5,
+    "salary_already_in_assets": null
+  },
+  "common_answers": [],
+  "calculation_results": [],
+  "evidence": [
+    {
+      "evidence_id": "ev-demo",
+      "source_type": "SERVICE_ASSUMPTION",
+      "source_ref": null,
+      "as_of_day": 0,
+      "certainty": "estimated",
+      "summary": "기획안의 시연 가정(독립 검산값 아님)"
+    }
+  ]
+}

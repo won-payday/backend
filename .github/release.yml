@@ -1,0 +1,19 @@
+# GitHub Release의 "Generate release notes"가 PR을 라벨별로 묶어 보여 주는 설정입니다.
+# PR 라벨은 'PR 규칙 검사' 워크플로가 PR 제목 타입을 보고 자동으로 붙입니다.
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: 새 기능
+      labels: [feature]
+    - title: 버그 수정
+      labels: [bug]
+    - title: 리팩터링
+      labels: [refactor]
+    - title: 인프라·설정·테스트
+      labels: [chore, Infra]
+    - title: 문서
+      labels: [docs]
+    - title: 기타
+      labels: ["*"]

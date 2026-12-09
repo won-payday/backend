@@ -1,0 +1,116 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.2'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.won'
+version = '0.0.1-SNAPSHOT'
+description = 'WON Payday backend'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+    mockitoAgent {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    set('springAiVersion', '2.0.0')
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.ai:spring-ai-bom:${springAiVersion}"
+    }
+}
+
+dependencies {
+    // AI (OpenAI ChatClient)
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+
+    // 웹·검증·보안
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+
+    // 데이터 (PostgreSQL 17 + JPA)
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    // 모니터링 (Actuator + Prometheus)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+
+    // API 문서 (Swagger UI) - Spring Boot 4.0·4.1용 3.1.x
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1'
+
+    // Lombok
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // 테스트 (JUnit 5 + Mockito)
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    mockitoAgent 'org.mockito:mockito-core'
+}
+
+abstract class MockitoAgentArgumentProvider implements CommandLineArgumentProvider {
+    @Classpath
+    abstract ConfigurableFileCollection getAgentClasspath()
+
+    @Override
+    Iterable<String> asArguments() {
+        return ['-javaagent:' + agentClasspath.singleFile.absolutePath]
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // 격리 PostgreSQL의 20명 금융 검산과 실제 모의 실행 테스트 전용 JVM.
+    // 일반 테스트/bootRun/DEV WAS의 메모리 설정에는 영향을 주지 않는다.
+    if (System.getenv('PAYDAY_ROLLING_FINANCE_TEST') == 'true') {
+        maxHeapSize = '1536m'
+    }
+    def agent = objects.newInstance(MockitoAgentArgumentProvider)
+    agent.agentClasspath.from(configurations.mockitoAgent)
+    jvmArgumentProviders.add(agent)
+}
+
+// 운영자 전용 일회성 계정 준비. WAS 기동·웹 API·기존 공개 가입 설정과 무관하다.
+springBoot {
+    mainClass = 'com.won.payday.PaydayApplication'
+}
+
+tasks.register('prepareDemoAccounts', JavaExec) {
+    group = 'application'
+    description = 'Prepare six approved synthetic demo accounts (explicit operator confirmation required)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.won.paydayops.DemoAccountCli'
+    systemProperty 'logback.configurationFile', 'logback-demo-accounts.xml'
+}
+
+// #196 운영자 전용 초대 발급/폐기. WAS·DB 스키마 기동 없음.
+tasks.register('manageDemoInvites', JavaExec) {
+    group = 'application'
+    description = 'Manage approved one-time demo invitations (explicit operator confirmation required)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.won.paydayops.DemoInviteCli'
+    systemProperty 'logback.configurationFile', 'logback-demo-accounts.xml'
+}

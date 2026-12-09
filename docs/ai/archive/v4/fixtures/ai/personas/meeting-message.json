@@ -1,0 +1,12 @@
+{
+  "message_id": "message-demo",
+  "agent_type": "PUDDING",
+  "phase": "OPENING",
+  "sequence_no": 1,
+  "reply_to_message_ids": [],
+  "candidate_id": "candidate-pudding",
+  "text": "여유금을 남기는 안을 검토합니다. 검증은 아직 완료되지 않았어요.",
+  "evidence_refs": [
+    "ev-demo"
+  ]
+}

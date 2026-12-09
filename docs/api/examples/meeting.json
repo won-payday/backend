@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "data": {
+    "runId": "contract-demo-run",
+    "planVersion": 0,
+    "revision": 1,
+    "snapshotId": "contract-demo-snapshot",
+    "factPackVersion": 1,
+    "phase": "MEETING",
+    "state": "RUNNING",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "contract-demo-run",
+    "dataAsOf": "2026-12-01T09:00:00+09:00",
+    "currentQuestion": null,
+    "speeches": [
+      {
+        "messageId": "contract-demo-speech-1",
+        "seq": 1,
+        "role": "PUDDING",
+        "stage": "OPENING",
+        "message": "합성 계약 테스트 1번 발언",
+        "replyToMessageIds": [],
+        "candidateId": "contract-demo-pudding",
+        "evidenceSummaries": []
+      }
+    ],
+    "impact": null,
+    "issues": [],
+    "expiresAt": "2026-12-01T09:30:00+09:00",
+    "opinions": []
+  },
+  "error": null
+}

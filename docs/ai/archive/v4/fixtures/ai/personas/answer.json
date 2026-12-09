@@ -1,0 +1,10 @@
+{
+  "question_id": "q-pudding",
+  "scope": "LOCAL_PREFERENCE",
+  "owner_agent": "PUDDING",
+  "answer_type": "OPTION",
+  "option_id": "choice-200",
+  "amount_krw": null,
+  "global_application_confirmed": false,
+  "scenario_id": null
+}

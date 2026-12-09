@@ -1,0 +1,254 @@
+name: Demo date seed verification
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.gitattributes'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'docs/erd/**/*.sql'
+      - 'docs/erd/**/*.json'
+      - 'docs/seed/**/*.sql'
+      - 'docs/seed/**/*.json'
+      - 'docs/seed/**/*.csv'
+      - 'scripts/project_demo_date_v21.mjs'
+      - 'scripts/project_seed_v21.py'
+      - 'scripts/dev_seed_v21.py'
+      - 'scripts/verify_demo_date_finance.py'
+      - 'scripts/activate_demo_account.py'
+      - 'scripts/activate_demo_accounts.py'
+      - 'scripts/expand_expense_schedule.py'
+      - 'scripts/expand_finance_access_request_operation.py'
+      - 'src/main/java/**/domain/**'
+      - 'src/main/java/**/config/**'
+      - 'src/main/java/**/PayrollCalendar.java'
+      - 'src/main/java/**/CompanyMatchToken.java'
+      - 'src/main/resources/application*.yml'
+      - 'src/main/resources/application*.yaml'
+      - 'src/main/resources/application*.properties'
+      - 'src/main/resources/db/**'
+      - 'src/main/resources/schema*.sql'
+      - 'src/main/resources/data*.sql'
+      - 'src/main/resources/mock/**'
+      - 'src/test/resources/fixtures/verification/v2.1/**'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      verification_only:
+        description: Run all dated checks without publishing deployment archives
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  demo-date:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        date: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: review-only
+          POSTGRES_DB: payday_seed_review
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d payday_seed_review"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: postgres
+      PAYDAY_JPA_TEST_DB_PASSWORD: review-only
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: review-only
+      PGDATABASE: payday_seed_review
+      DEMO_DATE: ${{ matrix.date }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Reproduce dated calculation and compare checked-in report
+        run: |
+          node scripts/project_demo_date_v21.mjs "$DEMO_DATE" --out "$RUNNER_TEMP/demo-date"
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const got=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/demo-date/verification.json")); const expected=JSON.parse(fs.readFileSync("docs/seed/v2.1/demo-date/verification.json")).dates.find(x=>x.date===process.env.DEMO_DATE); assert.deepEqual(got,expected);'
+      - name: Create real Hibernate schema in empty review DB
+        env:
+          PAYDAY_JPA_CREATE_TEST: 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew test --no-daemon --tests '*HibernateSchemaCreationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*HibernateSchemaCreationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY
+      - name: Complete constraints and atomically seed dated data
+        run: |
+          set -euo pipefail
+          python3 scripts/dev_seed_v21.py --mode review --action constraints
+          python3 scripts/dev_seed_v21.py --mode review --action check
+          # seed inserts both product and customer rows; do not pre-insert products.
+          python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE"
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+      - name: Refuse overwrite
+        run: |
+          if python3 scripts/dev_seed_v21.py --mode review --action seed --demo-date "$DEMO_DATE"; then
+            echo "Unexpected successful overwrite"
+            exit 1
+          fi
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+
+      - name: Independently recheck persisted financial arithmetic
+        run: python3 scripts/verify_demo_date_finance.py "$DEMO_DATE"
+      - name: P01 dated HTTP and Java regression with test-only dated clock
+        env:
+          PAYDAY_DATED_HTTP_TEST: 'true'
+          PAYDAY_DATED_EXECUTION_COMMIT_TEST: 'true'
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$PGDATABASE" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          archive="$RUNNER_TEMP/pre-committed-execution.dump"
+          docker exec -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_dump -U postgres -d payday_seed_review --format=custom --no-owner --no-acl > "$archive"
+          test -s "$archive"
+          restore_initial() {
+            docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          }
+          trap restore_initial EXIT
+          ./gradlew test --no-daemon --tests '*DemoDatePostgresIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*DemoDatePostgresIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 8 and all(not any(c.find(t) is not None for t in ('failure','error','skipped')) for c in cases)
+          PY
+          restore_initial
+          trap - EXIT
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+      - name: Prepare and restore-check isolated dated backup
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$PGDATABASE" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          mkdir -p "$RUNNER_TEMP/demo-archive"
+          archive="$RUNNER_TEMP/demo-archive/payday-demo-$DEMO_DATE.dump"
+          # Use PostgreSQL 17 client from this job's isolated service container.
+          docker exec -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_dump -U postgres -d payday_seed_review --format=custom --no-owner --no-acl > "$archive"
+          test -s "$archive"
+          docker exec -i "$POSTGRES_CONTAINER_ID" pg_restore --list < "$archive" > "$RUNNER_TEMP/demo-archive/TOC.txt"
+          # Use the existing JPA backup verifier: row hashes, columns, parsed CHECKs, indexes, sequences.
+          fingerprint() {
+            docker exec -i "$POSTGRES_CONTAINER_ID" psql -X -q -At -U postgres -d payday_seed_review -v ON_ERROR_STOP=1 \
+              < docs/erd/v2.1/verify_backup_roundtrip.sql
+          }
+          fingerprint > "$RUNNER_TEMP/demo-before.txt"
+          # Simulate changed non-empty data; only the disposable CI service is mutated.
+          psql -X -w -q -v ON_ERROR_STOP=1 -c "UPDATE users SET name='CI_RESTORE_PROBE' WHERE login_id='P01'"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE name='CI_RESTORE_PROBE'")" = 1
+          # Destructive restore is confined to the disposable CI service, never DEV.
+          docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          fingerprint > "$RUNNER_TEMP/demo-after.txt"
+          if ! cmp -s "$RUNNER_TEMP/demo-before.txt" "$RUNNER_TEMP/demo-after.txt"; then
+            diff -u "$RUNNER_TEMP/demo-before.txt" "$RUNNER_TEMP/demo-after.txt" || true
+            exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE name='CI_RESTORE_PROBE'")" = 0
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          python3 scripts/verify_demo_date_finance.py "$DEMO_DATE"
+          psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+          # Do not let round-trip normalization accept a weakened CHECK.
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.allocation_execution RENAME CONSTRAINT ck_allocation_execution_erd_v21 TO ck_ci_original_execution;
+          ALTER TABLE public.allocation_execution ADD CONSTRAINT ck_allocation_execution_erd_v21 CHECK (true);
+          SQL
+          if output="$(python3 scripts/dev_seed_v21.py --mode review --action check 2>&1)"; then
+            echo 'Unexpected successful weakened CHECK validation'; exit 1
+          fi
+          grep -Fq 'Missing or invalid CHECK: allocation_execution' <<< "$output"
+          psql -X -w -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.allocation_execution DROP CONSTRAINT ck_allocation_execution_erd_v21;
+          ALTER TABLE public.allocation_execution RENAME CONSTRAINT ck_ci_original_execution TO ck_allocation_execution_erd_v21;
+          SQL
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          fingerprint > "$RUNNER_TEMP/demo-final.txt"
+          cmp "$RUNNER_TEMP/demo-before.txt" "$RUNNER_TEMP/demo-final.txt"
+          # Exercise the exact operator activation scripts against the dated restored seed,
+          # with fresh ephemeral hashes, a wrong-date guard, and no secrets in the artifact.
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION pgcrypto;'
+          ids="$(psql -X -w -Atc "SELECT string_agg(id::text, ',' ORDER BY email) FROM users")"
+          export PAYDAY_DEMO_DB_CONFIRM=payday_seed_review
+          for persona in P01 P02 P03 P04 P05; do
+            export "PAYDAY_DEMO_PASSWORD_HASH_$persona=$(psql -X -w -Atc "SELECT crypt(gen_random_uuid()::text, gen_salt('bf', 12))")"
+          done
+          wrong_date=2026-12-07
+          if [ "$DEMO_DATE" = "$wrong_date" ]; then wrong_date=2026-12-08; fi
+          export PAYDAY_DEMO_PASSWORD_HASH="$PAYDAY_DEMO_PASSWORD_HASH_P01"
+          if python3 scripts/activate_demo_account.py --review --demo-date "$wrong_date"; then
+            echo 'Unexpected single-account activation on wrong date'; exit 1
+          fi
+          if python3 scripts/activate_demo_accounts.py --review --demo-date "$wrong_date"; then
+            echo 'Unexpected five-account activation on wrong date'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'")" = 5
+          python3 scripts/activate_demo_account.py --review --demo-date "$DEMO_DATE"
+          test "$(psql -X -w -Atc "SELECT count(*) FROM users WHERE login_id='PAYDAY' AND email='p01@example.invalid'")" = 1
+          if python3 scripts/activate_demo_account.py --review --demo-date "$DEMO_DATE"; then
+            echo 'Unexpected repeated single-account activation'; exit 1
+          fi
+          # Restore only the isolated CI service, never a shared database.
+          docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE"
+          test "$(psql -X -w -Atc "SELECT string_agg(id::text, ',' ORDER BY email) FROM users")" = "$ids"
+          for persona in P01 P02 P03 P04 P05; do
+            login=PAYDAY
+            if [ "$persona" != P01 ]; then login="PAYDAY${persona#P}"; fi
+            hash_var="PAYDAY_DEMO_PASSWORD_HASH_$persona"
+            test "$(psql -X -w -Atc "SELECT password_hash FROM users WHERE login_id='$login' AND email=lower('$persona') || '@example.invalid'")" = "${!hash_var}"
+          done
+          if python3 scripts/activate_demo_accounts.py --review --demo-date "$DEMO_DATE"; then
+            echo 'Unexpected repeated five-account activation'; exit 1
+          fi
+          unset PAYDAY_DEMO_PASSWORD_HASH PAYDAY_DEMO_PASSWORD_HASH_P01 PAYDAY_DEMO_PASSWORD_HASH_P02 PAYDAY_DEMO_PASSWORD_HASH_P03 PAYDAY_DEMO_PASSWORD_HASH_P04 PAYDAY_DEMO_PASSWORD_HASH_P05
+          psql -X -w -q -v ON_ERROR_STOP=1 -c 'DROP EXTENSION pgcrypto;'
+          docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$archive"
+          python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"
+          fingerprint > "$RUNNER_TEMP/demo-after-activation.txt"
+          cmp "$RUNNER_TEMP/demo-before.txt" "$RUNNER_TEMP/demo-after-activation.txt"
+          cd "$RUNNER_TEMP/demo-archive"
+          sha256sum "payday-demo-$DEMO_DATE.dump" > SHA256SUMS
+          printf 'tested_commit=%s\npr_head=%s\n' "$GITHUB_SHA" "$PR_HEAD_SHA" > COMMIT_SHA
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request' && inputs.verification_only != true
+        with:
+          name: payday-demo-${{ matrix.date }}
+          path: ${{ runner.temp }}/demo-archive/
+          if-no-files-found: error
+          retention-days: 14

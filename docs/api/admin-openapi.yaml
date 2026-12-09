@@ -1,0 +1,1057 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "우리WON 페이데이 내부 운영 API (#205)",
+    "version": "0.1.0-review",
+    "description": "공개 고객 API 번호/Swagger와 분리된 팀 운영 계약 후보. 실제 DEV 승인 전 OFF. 기존 고정 P02/P03 및 #208 P02 입금 전 전용 D194 독립 계정의 승인 원천만 처리."
+  },
+  "servers": [
+    {
+      "url": "/api/v1/internal/admin"
+    }
+  ],
+  "security": [
+    {
+      "operatorBearer": []
+    }
+  ],
+  "paths": {
+    "/session": {
+      "get": {
+        "summary": "운영자 인증 확인",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "summary": "전체 등록·관측 접속 집계 및 활성 모의 가입·승인 고객 상세 페이지",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^user_[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "registeredUsers/onlineUsers는 전체 DB 집계, users/nextCursor는 활성 승인 owner/login 또는 소유 모의 원천·BANK-001 증빙을 확인한 가입 고객의 상세 페이지. 미검증 고객은 집계만 포함. 조회는 지급 승인과 별개이며 미승인 모의 고객은 NO_APPROVED_SOURCE, amountKrw=null, notificationStatus=NOT_APPLICABLE. 관측 OFF면 onlineUsers=null. 첫 페이지 judgeEvent 및 각 행 judge는 현재 활성 공통 QR 행사의 발급 기록·조회 증빙·최근 분석/확정 상태. 발급 기록 수는 실제 사람 수 아님."
+      }
+    },
+    "/payroll/preview": {
+      "post": {
+        "summary": "승인 합성 고객의 당일 지급 가능 여부 검산",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "브라우저의 승인 HTTPS Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 50명 초과, 부분 지급/확인권 없음. SELECTED 50명 이하로 요청.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": " SELECTED는 1~50개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 50명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 50명 및 각 대상의 현재 승인을 재검증."
+      }
+    },
+    "/payroll/confirm": {
+      "post": {
+        "summary": "서명 확인권으로 모의 급여 지급",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "브라우저의 승인 HTTPS Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "정상 응답, Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청/서명/만료 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/의도/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료 또는 일시 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operatorBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "별도 행사 운영자 고엔트로피 비공개 자격. 고객 JWT 아님."
+      }
+    },
+    "schemas": {
+      "Session": {
+        "type": "object",
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "expiresAtEpochSeconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "authenticated",
+          "expiresAtEpochSeconds"
+        ],
+        "additionalProperties": false
+      },
+      "UserRow": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^user_[1-9][0-9]{0,18}$"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "JUDGE",
+              "PRESENTER",
+              "RESERVE",
+              "MEMBER",
+              "STUDENT"
+            ]
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountActive": {
+            "type": "boolean",
+            "description": "활성 계정이며 승인 배정 또는 소유 모의 가입 원천 검증을 통과한 행"
+          },
+          "presence": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "RECENT",
+              "OFFLINE",
+              "UNKNOWN"
+            ]
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "setupEvidence": {
+            "type": "string",
+            "enum": [
+              "NOT_RECORDED",
+              "RECORDED_COMPLETE",
+              "RECORDED_INCOMPLETE",
+              "UNKNOWN"
+            ]
+          },
+          "salaryNotifications": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "devicePushRegistered": {
+            "type": "boolean"
+          },
+          "payrollStatus": {
+            "type": "string",
+            "enum": [
+              "NO_APPROVED_SOURCE",
+              "CHECK_REQUIRED",
+              "PAID_RECORDED"
+            ]
+          },
+          "amountKrw": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "notificationStatus": {
+            "$ref": "#/components/schemas/NotificationStatus"
+          },
+          "judge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JudgeDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 유한 행사 범위 및 공통 QR 계정 증빙이 확인된 경우만 제공. 기간 미설정/열린 범위/행사 비활성 시 null. 기존 고정 JUDGE 승인과 별개."
+          }
+        },
+        "required": [
+          "userId",
+          "displayName",
+          "role",
+          "persona",
+          "accountActive",
+          "presence",
+          "lastSeenAt",
+          "setupEvidence",
+          "salaryNotifications",
+          "devicePushRegistered",
+          "payrollStatus",
+          "amountKrw",
+          "notificationStatus"
+        ],
+        "additionalProperties": false,
+        "description": "검증된 활성 모의 가입자 또는 승인 배정 고객. 공통 QR 계정의 별칭·현황은 조회 전용."
+      },
+      "UserPage": {
+        "type": "object",
+        "properties": {
+          "registeredUsers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 DB 등록 고객 수"
+          },
+          "onlineUsers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "전체 DB 고객의 중복 제거된 최근 관측 접속 수, 관측 OFF면 null"
+          },
+          "presenceEnabled": {
+            "type": "boolean"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "다음 상세 고객 페이지 커서, 마지막 또는 빈 페이지 null"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserRow"
+            },
+            "description": "검증된 활성 모의 가입자 및 승인 배정 고객 상세"
+          },
+          "judgeEvent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JudgeEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "첫 페이지에만 현재 승인·활성 행사 집계. 양쪽 실제 유한 시작·종료가 명시된 경우만 제공. #217 기본 열린 범위(1970~9999), 일부 미설정, 기간 외, OFF/설정 오류/후속 페이지는 null."
+          }
+        },
+        "required": [
+          "registeredUsers",
+          "onlineUsers",
+          "presenceEnabled",
+          "observedAt",
+          "nextCursor",
+          "users"
+        ],
+        "additionalProperties": false
+      },
+      "PreviewInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ]
+          },
+          "userIds": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^user_[1-9][0-9]{0,18}$"
+            },
+            "description": "ALL은 빈 배열; SELECTED는 1~50개."
+          }
+        },
+        "required": [
+          "scope",
+          "userIds"
+        ],
+        "additionalProperties": false
+      },
+      "Candidate": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^user_[1-9][0-9]{0,18}$"
+          },
+          "role": {
+            "type": "string"
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "ALREADY_PAID",
+              "BLOCKED",
+              "NOT_APPROVED",
+              "NO_APPROVED_SOURCE",
+              "UNKNOWN"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amountKrw": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "persona",
+          "status",
+          "reason",
+          "amountKrw"
+        ],
+        "additionalProperties": false
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "demoDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresAtEpochSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "eligibleCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50
+          },
+          "ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "READY 대상만 서명된 확인권. 기밀 저장소가 아니며 메모리만 사용."
+          }
+        },
+        "required": [
+          "operationId",
+          "demoDate",
+          "expiresAtEpochSeconds",
+          "candidates",
+          "eligibleCount",
+          "ticket"
+        ],
+        "additionalProperties": false
+      },
+      "ConfirmInput": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24000,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "ticket"
+        ],
+        "additionalProperties": false
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^user_[1-9][0-9]{0,18}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "ALREADY_PAID",
+              "BLOCKED",
+              "UNKNOWN"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amountKrw": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "salaryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creditedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "notificationStatus": {
+            "$ref": "#/components/schemas/NotificationStatus"
+          }
+        },
+        "required": [
+          "userId",
+          "state",
+          "reason",
+          "amountKrw",
+          "salaryId",
+          "creditedAt",
+          "notificationStatus"
+        ],
+        "additionalProperties": false
+      },
+      "BatchResult": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "demoDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Payment"
+            }
+          }
+        },
+        "required": [
+          "operationId",
+          "demoDate",
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "NotificationStatus": {
+        "type": "string",
+        "enum": [
+          "NOT_APPLICABLE",
+          "NOT_OPTED_IN",
+          "NOT_CREATED",
+          "PENDING",
+          "APP_ACKNOWLEDGED",
+          "OS_PROVIDER_ACCEPTED",
+          "FAILED_OR_UNKNOWN",
+          "SUPPRESSED",
+          "EXPIRED_UNCONFIRMED",
+          "UNKNOWN"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
+          },
+          "data": {
+            "type": "null"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "SessionResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/Session"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "UserPageResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/UserPage"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "PreviewResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/Preview"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "BatchResultResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BatchResult"
+          },
+          "error": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "JudgeDetail": {
+        "type": "object",
+        "description": "현재 행사 공통 QR 발급 계정의 최소 조회 정보. 분석은 최근 저장 상태이며 실제 호출량을 뜻하지 않음.",
+        "properties": {
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "analysisStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_RECORDED",
+              "RUNNING",
+              "NEEDS_INPUT",
+              "READY",
+              "BLOCKED",
+              "FAILED",
+              "EXPIRED"
+            ]
+          },
+          "confirmedPlan": {
+            "type": "boolean",
+            "description": "행사 범위 내 확정 시각이 있는 계획 기록 존재"
+          }
+        },
+        "required": [
+          "registeredAt",
+          "analysisStatus",
+          "confirmedPlan"
+        ],
+        "additionalProperties": false
+      },
+      "JudgeEvent": {
+        "type": "object",
+        "properties": {
+          "registeredAccounts": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "행사 시간 내 예약 ID 발급 기록 수. 상세 미검증/비활성도 한도 기록에 포함."
+          },
+          "maxAccounts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "registeredAccounts",
+          "maxAccounts",
+          "startsAt",
+          "endsAt"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

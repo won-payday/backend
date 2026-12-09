@@ -1,0 +1,108 @@
+name: Scoped backend review
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: CI 변경 영향 분석
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.scope.outputs.build }}
+      jpa: ${{ steps.scope.outputs.jpa }}
+      hibernate: ${{ steps.scope.outputs.hibernate }}
+      seed: ${{ steps.scope.outputs.seed }}
+      dated: ${{ steps.scope.outputs.dated }}
+      pre_credit: ${{ steps.scope.outputs.pre_credit }}
+      rolling: ${{ steps.scope.outputs.rolling }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate scope rules
+        run: python3 -B -m unittest discover -s scripts -p 'test_ci_scope.py'
+      - name: Select specialist CI suites
+        id: scope
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B scripts/ci_scope.py plan
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  jpa:
+    needs: plan
+    if: needs.plan.outputs.jpa == 'true'
+    uses: ./.github/workflows/jpa-review.yml
+
+  hibernate:
+    needs: plan
+    if: needs.plan.outputs.hibernate == 'true'
+    uses: ./.github/workflows/hibernate-schema-review.yml
+
+  seed:
+    needs: plan
+    if: needs.plan.outputs.seed == 'true'
+    uses: ./.github/workflows/seed-review.yml
+
+  dated:
+    needs: plan
+    if: needs.plan.outputs.dated == 'true'
+    uses: ./.github/workflows/demo-date-review.yml
+    with:
+      verification_only: true
+
+  pre_credit:
+    needs: plan
+    if: needs.plan.outputs.pre_credit == 'true'
+    uses: ./.github/workflows/pre-credit-review.yml
+    with:
+      verification_only: true
+
+  rolling:
+    needs: plan
+    if: needs.plan.outputs.rolling == 'true'
+    uses: ./.github/workflows/rolling-signup-review.yml
+
+  gate:
+    name: CI 전문 검사 결과 게이트
+    if: always()
+    needs: [plan, build, jpa, hibernate, seed, dated, pre_credit, rolling]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify selected jobs completed without skip or failure
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          EXPECT_BUILD: ${{ needs.plan.outputs.build }}
+          RESULT_BUILD: ${{ needs.build.result }}
+          EXPECT_JPA: ${{ needs.plan.outputs.jpa }}
+          RESULT_JPA: ${{ needs.jpa.result }}
+          EXPECT_HIBERNATE: ${{ needs.plan.outputs.hibernate }}
+          RESULT_HIBERNATE: ${{ needs.hibernate.result }}
+          EXPECT_SEED: ${{ needs.plan.outputs.seed }}
+          RESULT_SEED: ${{ needs.seed.result }}
+          EXPECT_DATED: ${{ needs.plan.outputs.dated }}
+          RESULT_DATED: ${{ needs.dated.result }}
+          EXPECT_PRE_CREDIT: ${{ needs.plan.outputs.pre_credit }}
+          RESULT_PRE_CREDIT: ${{ needs.pre_credit.result }}
+          EXPECT_ROLLING: ${{ needs.plan.outputs.rolling }}
+          RESULT_ROLLING: ${{ needs.rolling.result }}
+        run: python3 -B scripts/ci_scope.py gate

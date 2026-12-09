@@ -1,0 +1,14 @@
+{
+  "success": true,
+  "data": {
+    "hasPlan": false,
+    "reservedKrw": null,
+    "remainingLivingKrw": null,
+    "spentKrw": null,
+    "pending": [],
+    "currentSalaryId": null,
+    "availableSalaryId": "P01-SAL-20261125",
+    "asOf": "2026-11-25T12:00:00+09:00"
+  },
+  "error": null
+}

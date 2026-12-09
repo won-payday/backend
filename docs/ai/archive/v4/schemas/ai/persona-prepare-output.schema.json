@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-prepare-output.schema.json",
+  "title": "Payday personas prepare-output (review)",
+  "type": "object",
+  "properties": {
+    "context": {
+      "$ref": "persona-context.schema.json"
+    },
+    "mode": {
+      "const": "PREPARE"
+    },
+    "agent_type": {
+      "type": "string",
+      "enum": [
+        "PUDDING",
+        "WIBI",
+        "DUJI"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "NEEDS_INPUT",
+        "NEEDS_CALCULATION",
+        "NEEDS_REANALYSIS",
+        "BLOCKED",
+        "FAILED"
+      ]
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-question.schema.json"
+      }
+    },
+    "calculation_requests": {
+      "type": "array",
+      "items": {
+        "$ref": "persona-calculation-request.schema.json"
+      }
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "persona-prepare-result.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "evidence_refs"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "context",
+    "mode",
+    "agent_type",
+    "status",
+    "questions",
+    "calculation_requests",
+    "result",
+    "issues"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,1227 @@
+{
+  "schema": "v2.1 review",
+  "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
+  "counts": {
+    "tables": 43,
+    "columns": 668,
+    "singleForeignKeys": 114,
+    "checks": 231,
+    "compositeForeignKeys": 12,
+    "partialOrUnmappedIndexes": 2
+  },
+  "tables": [
+    {
+      "table": "users",
+      "class": "com.won.payday.member.domain.PaydayUser",
+      "repository": "com.won.payday.member.repository.PaydayUserRepository",
+      "columns": 6,
+      "owner": "id",
+      "audit": "CreatedTimeEntity",
+      "foreignKeys": 0,
+      "enums": []
+    },
+    {
+      "table": "bank_account",
+      "class": "com.won.payday.account.domain.BankAccount",
+      "repository": "com.won.payday.account.repository.BankAccountRepository",
+      "columns": 14,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 2,
+      "enums": []
+    },
+    {
+      "table": "payday_setting",
+      "class": "com.won.payday.payday.domain.PaydaySetting",
+      "repository": "com.won.payday.payday.repository.PaydaySettingRepository",
+      "columns": 10,
+      "owner": "userId",
+      "audit": "UpdatedTimeEntity",
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "payday_shift_rule",
+          "enum": "PaydayShiftRule",
+          "values": [
+            "PREVIOUS_BUSINESS_DAY",
+            "NEXT_BUSINESS_DAY",
+            "CALENDAR_DAY",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "finance_sync",
+      "class": "com.won.payday.mydata.domain.FinanceSync",
+      "repository": "com.won.payday.mydata.repository.FinanceSyncRepository",
+      "columns": 16,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "lookup_status",
+          "enum": "LookupStatus",
+          "values": [
+            "SUCCESS",
+            "PARTIAL",
+            "FAILED",
+            "NOT_CONNECTED"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "bank_transaction",
+      "class": "com.won.payday.transaction.domain.BankTransaction",
+      "repository": "com.won.payday.transaction.repository.BankTransactionRepository",
+      "columns": 21,
+      "owner": "accountRef.userId",
+      "audit": null,
+      "foreignKeys": 4,
+      "enums": [
+        {
+          "column": "dedup_status",
+          "enum": "DedupStatus",
+          "values": [
+            "CONFIRMED",
+            "AMBIGUOUS",
+            "DUPLICATE"
+          ]
+        },
+        {
+          "column": "direction",
+          "enum": "TransactionDirection",
+          "values": [
+            "IN",
+            "OUT",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "category",
+          "enum": "TransactionCategory",
+          "values": [
+            "SALARY",
+            "OTHER_INCOME",
+            "FIXED_LIVING",
+            "FIXED_SAVING",
+            "FIXED_DEBT",
+            "VARIABLE_INCLUDED",
+            "VARIABLE_EXCLUDED",
+            "TRANSFER_DUPLICATE",
+            "NEEDS_CONFIRMATION",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "classification_status",
+          "enum": "ClassificationStatus",
+          "values": [
+            "CONFIRMED",
+            "CANDIDATE",
+            "NEEDS_CONFIRMATION",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "expense_schedule",
+      "class": "com.won.payday.expense.domain.ExpenseSchedule",
+      "repository": "com.won.payday.expense.repository.ExpenseScheduleRepository",
+      "columns": 19,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 4,
+      "enums": [
+        {
+          "column": "schedule_type",
+          "enum": "ExpenseScheduleType",
+          "values": [
+            "RECURRING",
+            "ONE_TIME"
+          ]
+        },
+        {
+          "column": "payment_method",
+          "enum": "PaymentMethod",
+          "values": [
+            "BANK",
+            "CARD",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "source_type",
+          "enum": "ExpenseSourceType",
+          "values": [
+            "USER_INPUT",
+            "HISTORY_INFERRED",
+            "MOCK"
+          ]
+        },
+        {
+          "column": "confirmation_status",
+          "enum": "ExpenseConfirmationStatus",
+          "values": [
+            "CONFIRMED",
+            "ESTIMATED",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "purpose",
+          "enum": "ExpensePurpose",
+          "values": [
+            "LIVING",
+            "SAVING_INVESTMENT",
+            "DEBT",
+            "CARD",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "item_type",
+          "enum": "ExpenseItemType",
+          "values": [
+            "RENT",
+            "MAINTENANCE_FEE",
+            "GAS",
+            "ELECTRICITY",
+            "WATER",
+            "TELECOM",
+            "INSURANCE",
+            "LIVING_TRANSFER",
+            "LIVING_OTHER",
+            "CARD_BILL",
+            "SAVINGS_AUTO_DEPOSIT",
+            "SECURITIES_TRANSFER",
+            "SAVING_INVESTMENT_OTHER",
+            "LOAN_INSTALLMENT",
+            "DEBT_OTHER",
+            "OTHER"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "auto_transfer",
+      "class": "com.won.payday.transaction.domain.AutoTransfer",
+      "repository": "com.won.payday.transaction.repository.AutoTransferRepository",
+      "columns": 15,
+      "owner": "sourceAccountRef.userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "AutoTransferStatus",
+          "values": [
+            "ACTIVE",
+            "INACTIVE",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "rule_status",
+          "enum": "AutoTransferRuleStatus",
+          "values": [
+            "VERIFIED",
+            "MOCK",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "financial_product",
+      "class": "com.won.payday.product.domain.FinancialProduct",
+      "repository": "com.won.payday.product.repository.FinancialProductRepository",
+      "columns": 8,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 0,
+      "enums": [
+        {
+          "column": "product_type",
+          "enum": "ProductType",
+          "values": [
+            "DEPOSIT",
+            "SAVINGS",
+            "LOAN",
+            "FUND",
+            "ETF",
+            "STOCK",
+            "BOND",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "sale_status",
+          "enum": "ProductSaleStatus",
+          "values": [
+            "ON_SALE",
+            "CLOSED",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "verification_status",
+          "enum": "VerificationStatus",
+          "values": [
+            "VERIFIED",
+            "PARTIAL",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "product_code",
+      "class": "com.won.payday.product.domain.ProductCode",
+      "repository": "com.won.payday.product.repository.ProductCodeRepository",
+      "columns": 7,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "code_kind",
+          "enum": "ProductCodeKind",
+          "values": [
+            "FSS_PRODUCT",
+            "BANK_PRODUCT",
+            "FUND_CLASS",
+            "STANDARD_FUND",
+            "OTHER"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "product_terms",
+      "class": "com.won.payday.product.domain.ProductTerms",
+      "repository": "com.won.payday.product.repository.ProductTermsRepository",
+      "columns": 13,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "verification_status",
+          "enum": "VerificationStatus",
+          "values": [
+            "VERIFIED",
+            "PARTIAL",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "product_rate_option",
+      "class": "com.won.payday.product.domain.ProductRateOption",
+      "repository": "com.won.payday.product.repository.ProductRateOptionRepository",
+      "columns": 15,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "accumulation_type",
+          "enum": "AccumulationType",
+          "values": [
+            "FIXED",
+            "FLEXIBLE",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "savings_contract",
+      "class": "com.won.payday.account.domain.SavingsContract",
+      "repository": "com.won.payday.account.repository.SavingsContractRepository",
+      "columns": 34,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 5,
+      "enums": [
+        {
+          "column": "product_type",
+          "enum": "SavingsProductType",
+          "values": [
+            "DEPOSIT",
+            "SAVINGS"
+          ]
+        },
+        {
+          "column": "accumulation_type",
+          "enum": "AccumulationType",
+          "values": [
+            "FIXED",
+            "FLEXIBLE",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "maturity_handling",
+          "enum": "MaturityHandling",
+          "values": [
+            "AUTO_CLOSE",
+            "RENEW",
+            "MANUAL",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "ContractStatus",
+          "values": [
+            "ACTIVE",
+            "CLOSED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "savings_benefit",
+      "class": "com.won.payday.product.domain.SavingsBenefit",
+      "repository": "com.won.payday.product.repository.SavingsBenefitRepository",
+      "columns": 19,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "condition_type",
+          "enum": "SavingsConditionType",
+          "values": [
+            "AMOUNT",
+            "COUNT",
+            "SALARY",
+            "CARD",
+            "TRANSFER",
+            "NEW_CUSTOMER",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "verification_status",
+          "enum": "VerificationStatus",
+          "values": [
+            "VERIFIED",
+            "PARTIAL",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "savings_benefit_progress",
+      "class": "com.won.payday.account.domain.SavingsBenefitProgress",
+      "repository": "com.won.payday.account.repository.SavingsBenefitProgressRepository",
+      "columns": 14,
+      "owner": "contractRef.userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "SavingsBenefitProgressStatus",
+          "values": [
+            "MET",
+            "NOT_MET",
+            "CONDITIONAL",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "source_type",
+          "enum": "SavingsBenefitProgressSourceType",
+          "values": [
+            "MOCK",
+            "CUSTOMER_CONFIRMED",
+            "DERIVED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "savings_deposit",
+      "class": "com.won.payday.account.domain.SavingsDeposit",
+      "repository": "com.won.payday.account.repository.SavingsDepositRepository",
+      "columns": 15,
+      "owner": "contractRef.userId",
+      "audit": null,
+      "foreignKeys": 4,
+      "enums": [
+        {
+          "column": "transaction_type",
+          "enum": "SavingsTransactionType",
+          "values": [
+            "DEPOSIT",
+            "WITHDRAWAL",
+            "REVERSAL",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "transfer_method",
+          "enum": "SavingsTransferMethod",
+          "values": [
+            "AUTO_TRANSFER",
+            "MANUAL",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "FinancialTransactionStatus",
+          "values": [
+            "COMPLETED",
+            "CANCELLED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "loan",
+      "class": "com.won.payday.account.domain.Loan",
+      "repository": "com.won.payday.account.repository.LoanRepository",
+      "columns": 46,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 5,
+      "enums": [
+        {
+          "column": "contract_event_type",
+          "enum": "LoanContractEventType",
+          "values": [
+            "NEW",
+            "INCREASE",
+            "RENEWAL",
+            "EXTENSION",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "interest_rate_type",
+          "enum": "LoanInterestRateType",
+          "values": [
+            "FIXED",
+            "VARIABLE",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "exemption_rule_status",
+          "enum": "LoanExemptionRuleStatus",
+          "values": [
+            "VERIFIED",
+            "MOCK",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "ContractStatus",
+          "values": [
+            "ACTIVE",
+            "CLOSED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "loan_schedule",
+      "class": "com.won.payday.account.domain.LoanSchedule",
+      "repository": "com.won.payday.account.repository.LoanScheduleRepository",
+      "columns": 10,
+      "owner": "loanRef.userId",
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "LoanScheduleStatus",
+          "values": [
+            "SCHEDULED",
+            "PARTIALLY_PAID",
+            "PAID",
+            "OVERDUE",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "source_type",
+          "enum": "LoanScheduleSourceType",
+          "values": [
+            "MOCK",
+            "CUSTOMER_CONFIRMED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "loan_repayment",
+      "class": "com.won.payday.account.domain.LoanRepayment",
+      "repository": "com.won.payday.account.repository.LoanRepaymentRepository",
+      "columns": 20,
+      "owner": "loanRef.userId",
+      "audit": null,
+      "foreignKeys": 5,
+      "enums": [
+        {
+          "column": "transaction_type",
+          "enum": "LoanRepaymentType",
+          "values": [
+            "DISBURSEMENT",
+            "REPAYMENT",
+            "CORRECTION",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "FinancialTransactionStatus",
+          "values": [
+            "COMPLETED",
+            "CANCELLED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "loan_repayment_quote",
+      "class": "com.won.payday.account.domain.LoanRepaymentQuote",
+      "repository": "com.won.payday.account.repository.LoanRepaymentQuoteRepository",
+      "columns": 17,
+      "owner": "loanRef.userId",
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "verification_status",
+          "enum": "QuoteVerificationStatus",
+          "values": [
+            "MOCK_CONFIRMED",
+            "PARTIAL",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "card",
+      "class": "com.won.payday.account.domain.Card",
+      "repository": "com.won.payday.account.repository.CardRepository",
+      "columns": 18,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 4,
+      "enums": [
+        {
+          "column": "card_type",
+          "enum": "CardType",
+          "values": [
+            "CREDIT",
+            "DEBIT",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "card_bill",
+      "class": "com.won.payday.account.domain.CardBill",
+      "repository": "com.won.payday.account.repository.CardBillRepository",
+      "columns": 21,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "CardBillStatus",
+          "values": [
+            "ESTIMATED",
+            "CONFIRMED",
+            "PARTIALLY_PAID",
+            "PAID",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "card_usage",
+      "class": "com.won.payday.account.domain.CardUsage",
+      "repository": "com.won.payday.account.repository.CardUsageRepository",
+      "columns": 21,
+      "owner": "cardRef.userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "dedup_status",
+          "enum": "DedupStatus",
+          "values": [
+            "CONFIRMED",
+            "AMBIGUOUS",
+            "DUPLICATE"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "CardUsageStatus",
+          "values": [
+            "APPROVED",
+            "CANCELLED",
+            "CORRECTED",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "category",
+          "enum": "TransactionCategory",
+          "values": [
+            "SALARY",
+            "OTHER_INCOME",
+            "FIXED_LIVING",
+            "FIXED_SAVING",
+            "FIXED_DEBT",
+            "VARIABLE_INCLUDED",
+            "VARIABLE_EXCLUDED",
+            "TRANSFER_DUPLICATE",
+            "NEEDS_CONFIRMATION",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "classification_status",
+          "enum": "ClassificationStatus",
+          "values": [
+            "CONFIRMED",
+            "CANDIDATE",
+            "NEEDS_CONFIRMATION",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "card_bill_line",
+      "class": "com.won.payday.account.domain.CardBillLine",
+      "repository": "com.won.payday.account.repository.CardBillLineRepository",
+      "columns": 18,
+      "owner": "billRef.userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "match_status",
+          "enum": "CardBillLineMatchStatus",
+          "values": [
+            "MATCHED",
+            "UNMATCHED",
+            "AMBIGUOUS"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "securities_account",
+      "class": "com.won.payday.account.domain.SecuritiesAccount",
+      "repository": "com.won.payday.account.repository.SecuritiesAccountRepository",
+      "columns": 16,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": []
+    },
+    {
+      "table": "securities_holding",
+      "class": "com.won.payday.account.domain.SecuritiesHolding",
+      "repository": "com.won.payday.account.repository.SecuritiesHoldingRepository",
+      "columns": 27,
+      "owner": "accountRef.userId",
+      "audit": null,
+      "foreignKeys": 5,
+      "enums": [
+        {
+          "column": "asset_class",
+          "enum": "AssetClass",
+          "values": [
+            "STABLE",
+            "RISK",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "securities_transaction",
+      "class": "com.won.payday.account.domain.SecuritiesTransaction",
+      "repository": "com.won.payday.account.repository.SecuritiesTransactionRepository",
+      "columns": 18,
+      "owner": "accountRef.userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "FinancialTransactionStatus",
+          "values": [
+            "COMPLETED",
+            "CANCELLED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "planned_cashflow",
+      "class": "com.won.payday.expense.domain.PlannedCashflow",
+      "repository": "com.won.payday.expense.repository.PlannedCashflowRepository",
+      "columns": 21,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 8,
+      "enums": [
+        {
+          "column": "source_kind",
+          "enum": "CashflowSourceKind",
+          "values": [
+            "EXPENSE",
+            "AUTO_TRANSFER",
+            "LOAN",
+            "CARD",
+            "SAVINGS",
+            "SAVINGS_MATURITY",
+            "OTHER"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "PlannedCashflowStatus",
+          "values": [
+            "SCHEDULED",
+            "PARTIALLY_PAID",
+            "PAID",
+            "CANCELLED",
+            "FAILED",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "certainty",
+          "enum": "Certainty",
+          "values": [
+            "CONFIRMED",
+            "ESTIMATED",
+            "UNKNOWN"
+          ]
+        },
+        {
+          "column": "source_type",
+          "enum": "PlannedCashflowSourceType",
+          "values": [
+            "USER_INPUT",
+            "MOCK",
+            "DERIVED"
+          ]
+        },
+        {
+          "column": "direction",
+          "enum": "PlannedCashflowDirection",
+          "values": [
+            "IN",
+            "OUT"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "transaction_match",
+      "class": "com.won.payday.transaction.domain.TransactionMatch",
+      "repository": "com.won.payday.transaction.repository.TransactionMatchRepository",
+      "columns": 13,
+      "owner": "bankTransactionRef.accountRef.userId",
+      "audit": null,
+      "foreignKeys": 8,
+      "enums": [
+        {
+          "column": "match_type",
+          "enum": "TransactionMatchType",
+          "values": [
+            "INTERNAL_TRANSFER",
+            "CARD_SETTLEMENT",
+            "DEBIT_CARD",
+            "LOAN_PAYMENT",
+            "SAVING_PAYMENT",
+            "SECURITIES_TRANSFER",
+            "SCHEDULE_PAYMENT"
+          ]
+        },
+        {
+          "column": "match_status",
+          "enum": "TransactionMatchStatus",
+          "values": [
+            "CONFIRMED",
+            "CANDIDATE",
+            "REJECTED",
+            "AMBIGUOUS"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "allocation_plan",
+      "class": "com.won.payday.allocation.domain.AllocationPlan",
+      "repository": "com.won.payday.allocation.repository.AllocationPlanRepository",
+      "columns": 23,
+      "owner": "userId",
+      "audit": "BaseTimeEntity",
+      "foreignKeys": 2,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "PlanStatus",
+          "values": [
+            "READY_FOR_CONFIRMATION",
+            "CONFIRMED",
+            "PARTIALLY_EXECUTED",
+            "COMPLETED",
+            "CANCELLED"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "allocation_item",
+      "class": "com.won.payday.allocation.domain.AllocationItem",
+      "repository": "com.won.payday.allocation.repository.AllocationItemRepository",
+      "columns": 21,
+      "owner": "planRef.userId",
+      "audit": "CreatedTimeEntity",
+      "foreignKeys": 7,
+      "enums": [
+        {
+          "column": "category",
+          "enum": "AllocationCategory",
+          "values": [
+            "LIVING",
+            "DEBT",
+            "SAVING",
+            "INVESTMENT",
+            "CASH_HOLD",
+            "CASH_BUFFER"
+          ]
+        },
+        {
+          "column": "purpose",
+          "enum": "AllocationPurpose",
+          "values": [
+            "LIVING_RESERVE",
+            "REQUIRED_PAYMENT",
+            "EXTRA_REPAYMENT",
+            "SAVING_DEPOSIT",
+            "EXTRA_CASH_RESERVE",
+            "SECURITIES_DEPOSIT",
+            "CASH_HOLD"
+          ]
+        },
+        {
+          "column": "execution_timing",
+          "enum": "ExecutionTiming",
+          "values": [
+            "KEEP",
+            "WAIT",
+            "NOW"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "ItemStatus",
+          "values": [
+            "PENDING",
+            "PARTIALLY_EXECUTED",
+            "EXECUTED",
+            "DEFERRED",
+            "FAILED",
+            "CANCELLED"
+          ]
+        },
+        {
+          "column": "effect_status",
+          "enum": "EffectStatus",
+          "values": [
+            "CONFIRMED",
+            "ESTIMATED",
+            "CONDITIONAL",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "allocation_execution",
+      "class": "com.won.payday.execution.domain.AllocationExecution",
+      "repository": "com.won.payday.execution.repository.AllocationExecutionRepository",
+      "columns": 26,
+      "owner": "itemRef.planRef.userId",
+      "audit": null,
+      "foreignKeys": 5,
+      "enums": [
+        {
+          "column": "execution_kind",
+          "enum": "ExecutionKind",
+          "values": [
+            "MOCK_APPROVED",
+            "OBSERVED_SETTLEMENT"
+          ]
+        },
+        {
+          "column": "status",
+          "enum": "ExecutionStatus",
+          "values": [
+            "PENDING",
+            "EXECUTED",
+            "PARTIALLY_EXECUTED",
+            "DEFERRED",
+            "FAILED"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "finance_connection",
+      "class": "com.won.payday.mydata.domain.FinanceConnection",
+      "repository": "com.won.payday.mydata.repository.FinanceConnectionRepository",
+      "columns": 10,
+      "owner": "userId",
+      "audit": "UpdatedTimeEntity",
+      "foreignKeys": 1,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "FinanceConnectionStatus",
+          "values": [
+            "CONNECTED",
+            "NOT_CONNECTED",
+            "REVOKED",
+            "UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "payday_notification",
+      "class": "com.won.payday.notification.domain.PaydayNotification",
+      "repository": "com.won.payday.notification.repository.PaydayNotificationRepository",
+      "columns": 6,
+      "owner": "userId",
+      "audit": "CreatedTimeEntity",
+      "foreignKeys": 2,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "NotificationStatus",
+          "values": [
+            "PENDING",
+            "SENT",
+            "FAILED",
+            "SUPPRESSED"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "payroll_event_receipt",
+      "class": "com.won.payday.payday.domain.PayrollEventReceipt",
+      "repository": "com.won.payday.payday.repository.PayrollEventReceiptRepository",
+      "columns": 6,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 0,
+      "enums": [
+        "matchState"
+      ]
+    },
+    {
+      "table": "product_score_evidence",
+      "class": "com.won.payday.product.domain.ProductScoreEvidence",
+      "repository": "com.won.payday.product.repository.ProductScoreEvidenceRepository",
+      "columns": 17,
+      "owner": null,
+      "audit": "CreatedTimeEntity",
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "allocation_approval",
+      "class": "com.won.payday.allocation.domain.AllocationApproval",
+      "repository": "com.won.payday.allocation.repository.AllocationApprovalRepository",
+      "columns": 8,
+      "owner": "planRef.userId",
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "analysis_session",
+      "class": "com.won.payday.ai.domain.AnalysisSession",
+      "repository": "com.won.payday.ai.repository.AnalysisSessionRepository",
+      "columns": 15,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 2,
+      "enums": [
+        {
+          "column": "status",
+          "enum": "AnalysisSessionStatus",
+          "values": [
+            "RUNNING",
+            "NEEDS_INPUT",
+            "READY",
+            "BLOCKED",
+            "FAILED"
+          ]
+        }
+      ]
+    },
+    {
+      "table": "execution_check",
+      "class": "com.won.payday.execution.domain.ExecutionCheck",
+      "repository": "com.won.payday.execution.repository.ExecutionCheckRepository",
+      "columns": 10,
+      "owner": "planRef.userId",
+      "audit": null,
+      "foreignKeys": 3,
+      "enums": []
+    },
+    {
+      "table": "finance_access_request",
+      "class": "com.won.payday.mydata.domain.FinanceAccessRequest",
+      "repository": "com.won.payday.mydata.repository.FinanceAccessRequestRepository",
+      "columns": 9,
+      "owner": "userId",
+      "audit": null,
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "push_device",
+      "class": "com.won.payday.notification.domain.PushDevice",
+      "repository": null,
+      "writeAccess": "PushService (JdbcTemplate)",
+      "columns": 8,
+      "owner": "userId",
+      "audit": "명시적 DB 시각",
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "push_client",
+      "class": "com.won.payday.notification.domain.PushClient",
+      "repository": null,
+      "writeAccess": "PushService (JdbcTemplate)",
+      "columns": 6,
+      "owner": "deviceId → push_device.user_id",
+      "audit": "명시적 DB 시각",
+      "foreignKeys": 1,
+      "enums": []
+    },
+    {
+      "table": "push_delivery",
+      "class": "com.won.payday.notification.domain.PushDelivery",
+      "repository": null,
+      "writeAccess": "PushService (JdbcTemplate)",
+      "columns": 9,
+      "owner": "deviceId → push_device.user_id",
+      "audit": "명시적 DB 시각",
+      "foreignKeys": 2,
+      "enums": []
+    },
+    {
+      "table": "presentation_ai_ledger",
+      "class": "com.won.payday.ai.client.PresentationAiLedgerEntity",
+      "repository": null,
+      "access": "SharedPresentationLedger (JdbcTemplate)",
+      "columns": 2,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 0,
+      "enums": []
+    }
+  ],
+  "compositeFksReferenceDdlOnly": [
+    {
+      "table": "payday_setting",
+      "sql": "FOREIGN KEY (user_id, salary_account_id) REFERENCES bank_account (user_id, id)"
+    },
+    {
+      "table": "payday_setting",
+      "sql": "FOREIGN KEY (user_id, living_account_id) REFERENCES bank_account (user_id, id)"
+    },
+    {
+      "table": "savings_contract",
+      "sql": "FOREIGN KEY (product_id, applied_terms_id) REFERENCES product_terms (product_id, id)"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "sql": "FOREIGN KEY (contract_id, terms_id) REFERENCES savings_contract (id, applied_terms_id)"
+    },
+    {
+      "table": "savings_benefit_progress",
+      "sql": "FOREIGN KEY (terms_id, benefit_id) REFERENCES savings_benefit (terms_id, id)"
+    },
+    {
+      "table": "loan",
+      "sql": "FOREIGN KEY (product_id, applied_terms_id) REFERENCES product_terms (product_id, id)"
+    },
+    {
+      "table": "securities_holding",
+      "sql": "FOREIGN KEY (product_id, applied_terms_id) REFERENCES product_terms (product_id, id)"
+    },
+    {
+      "table": "securities_holding",
+      "sql": "FOREIGN KEY (product_id, score_evidence_id) REFERENCES product_score_evidence (product_id, id)"
+    },
+    {
+      "table": "allocation_execution",
+      "sql": "FOREIGN KEY (plan_id, plan_version, item_id) REFERENCES allocation_item (plan_id, plan_version, id)"
+    },
+    {
+      "table": "allocation_execution",
+      "sql": "FOREIGN KEY (plan_id, plan_version, approval_id) REFERENCES allocation_approval (plan_id, plan_version, id)"
+    },
+    {
+      "table": "execution_check",
+      "sql": "FOREIGN KEY (plan_id, plan_version, item_id) REFERENCES allocation_item (plan_id, plan_version, id)"
+    },
+    {
+      "table": "execution_check",
+      "sql": "FOREIGN KEY (plan_id, plan_version, approval_id) REFERENCES allocation_approval (plan_id, plan_version, id)"
+    }
+  ],
+  "partialIndexesReferenceDdlOnly": [
+    {
+      "table": "allocation_execution",
+      "sql": "CREATE UNIQUE INDEX ux_execution_pending_item ON allocation_execution (item_id) WHERE execution_kind = 'MOCK_APPROVED' AND status = 'PENDING';"
+    },
+    {
+      "table": "allocation_approval",
+      "sql": "CREATE UNIQUE INDEX ux_approval_active_plan ON allocation_approval (plan_id) WHERE revoked_at IS NULL;"
+    }
+  ]
+}

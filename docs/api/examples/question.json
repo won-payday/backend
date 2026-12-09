@@ -1,0 +1,47 @@
+{
+  "success": true,
+  "data": {
+    "runId": "contract-demo-run",
+    "planVersion": 0,
+    "revision": 1,
+    "snapshotId": "contract-demo-snapshot",
+    "factPackVersion": null,
+    "phase": "ANALYZE",
+    "state": "NEEDS_INPUT",
+    "mode": "INITIAL",
+    "isCurrent": true,
+    "currentRunId": "contract-demo-run",
+    "dataAsOf": "2026-11-25T12:00:00+09:00",
+    "currentQuestion": {
+      "questionId": "contract-demo-q-extra-cash",
+      "askedBy": "COMMON",
+      "scope": "GLOBAL_CONSTRAINT",
+      "text": "필수 생활비와 약정 납부 등을 먼저 확보한 뒤 추가 현금으로 남겨 둘 금액을 선택해 주세요.",
+      "affects": [
+        "AMOUNT",
+        "CONDITION"
+      ],
+      "choices": [
+        {
+          "optionId": "cash-choice-a",
+          "label": "추가 현금 200,000원 확보",
+          "amountKrw": 200000
+        },
+        {
+          "optionId": "cash-choice-b",
+          "label": "추가 현금 100,000원 확보",
+          "amountKrw": 100000
+        }
+      ],
+      "allowDirectAmount": false,
+      "allowSkip": true,
+      "requiresGlobalConfirmation": true
+    },
+    "speeches": [],
+    "impact": null,
+    "issues": [],
+    "expiresAt": "2026-12-01T09:30:00+09:00",
+    "opinions": []
+  },
+  "error": null
+}

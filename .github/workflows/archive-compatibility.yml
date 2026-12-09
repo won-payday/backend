@@ -1,0 +1,162 @@
+name: Reuse initial demo archive verification
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'scripts/verify_demo_archive.py'
+      - 'scripts/test_verify_demo_archive.py'
+      - '.github/workflows/archive-compatibility.yml'
+      - '.github/workflows/demo-date-review.yml'
+      - '.github/workflows/pre-credit-review.yml'
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful develop archive generation run ID (not PR or compatibility run)
+        required: true
+        type: string
+      date:
+        description: Initial archive date (KST)
+        required: true
+        type: choice
+        options: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
+      variant:
+        description: Initial archive variant
+        required: true
+        type: choice
+        options: ['standard', 'pre-credit-p02']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verifier-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scripts -p 'test_verify_demo_archive.py'
+
+  compatibility:
+    if: github.event_name == 'workflow_dispatch'
+    needs: verifier-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: review-only
+          POSTGRES_DB: payday_seed_review
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d payday_seed_review"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PAYDAY_JPA_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+      PAYDAY_JPA_TEST_DB_USERNAME: postgres
+      PAYDAY_JPA_TEST_DB_PASSWORD: review-only
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: review-only
+      PGDATABASE: payday_seed_review
+      DEMO_DATE: ${{ inputs.date }}
+      ARCHIVE_VARIANT: ${{ inputs.variant }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify immutable source and data version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/develop
+          python3 scripts/verify_demo_archive.py --repository "$GITHUB_REPOSITORY" --source-run "$SOURCE_RUN_ID" --target "$GITHUB_SHA" --date "$DEMO_DATE" --variant "$ARCHIVE_VARIANT" --out "$RUNNER_TEMP/archive-source"
+      - name: Restore and verify current code in disposable PostgreSQL 17
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$POSTGRES_CONTAINER_ID"
+          test "$PGDATABASE" = payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          test "$(psql -X -w -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0
+          source="$RUNNER_TEMP/archive-source"
+          variant="$ARCHIVE_VARIANT"
+          if [ "$variant" = standard ]; then
+            dump="$source/payday-demo-$DEMO_DATE.dump"
+            flags=()
+            export PAYDAY_DATED_HTTP_TEST=true PAYDAY_DATED_EXECUTION_COMMIT_TEST=true
+            suite=DemoDatePostgresIntegrationTest
+            expected=6
+          else
+            dump="$source/payday-pre-credit-p02-$DEMO_DATE.dump"
+            flags=(--pre-credit-persona P02)
+            export PRE_CREDIT_PERSONA=P02 PAYDAY_PRE_CREDIT_HTTP_TEST=true
+            suite=DemoPayrollDepositPostgresIntegrationTest
+            expected=1
+          fi
+          docker exec -i "$POSTGRES_CONTAINER_ID" pg_restore --list < "$dump" | grep -E '^[0-9]+;' > "$RUNNER_TEMP/actual-toc"
+          grep -E '^[0-9]+;' "$source/TOC.txt" > "$RUNNER_TEMP/source-toc"
+          cmp "$RUNNER_TEMP/source-toc" "$RUNNER_TEMP/actual-toc"
+          restore_initial() {
+            docker exec -i -e PGPASSWORD="$PGPASSWORD" "$POSTGRES_CONTAINER_ID" pg_restore -U postgres -d payday_seed_review --clean --if-exists --single-transaction --exit-on-error --no-owner --no-acl < "$dump"
+          }
+          verify_initial() {
+            python3 scripts/dev_seed_v21.py --mode review --action check
+            python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE" "${flags[@]}"
+            if [ "$variant" != standard ] && python3 scripts/dev_seed_v21.py --mode review --action verify --demo-date "$DEMO_DATE"; then
+              echo 'Unexpected standard verification of pre-credit source'; exit 1
+            fi
+            psql -X -w -v ON_ERROR_STOP=1 -f docs/seed/v2.1/verify_integrity.sql
+            python3 scripts/verify_demo_date_finance.py "$DEMO_DATE"
+          }
+          fingerprint() {
+            docker exec -i "$POSTGRES_CONTAINER_ID" psql -X -q -At -U postgres -d payday_seed_review -v ON_ERROR_STOP=1 < docs/erd/v2.1/verify_backup_roundtrip.sql
+          }
+          restore_initial
+          verify_initial
+          fingerprint > "$RUNNER_TEMP/before"
+          trap restore_initial EXIT
+          ./gradlew test --no-daemon --tests "*$suite"
+          python3 - "$suite" "$expected" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path("build/test-results/test").glob("TEST-*" + sys.argv[1] + ".xml"))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall("testcase")
+          assert len(cases) == int(sys.argv[2]) and all(c.find(t) is None for c in cases for t in ("failure","error","skipped"))
+          PY
+          restore_initial
+          trap - EXIT
+          verify_initial
+          fingerprint > "$RUNNER_TEMP/after"
+          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+          python3 - "$source/source.json" "$RUNNER_TEMP/compatibility.json" "$suite" "$expected" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          proof = json.loads(Path(sys.argv[1]).read_text())
+          proof.update(status="PASS", postgres_major=17, compatibility_run=int(os.environ["GITHUB_RUN_ID"]),
+                       run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), suite=sys.argv[3],
+                       tests=int(sys.argv[4]), failures=0, errors=0, skipped=0)
+          Path(sys.argv[2]).write_text(json.dumps(proof, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compatibility-${{ inputs.variant }}-${{ inputs.date }}
+          path: ${{ runner.temp }}/compatibility.json
+          if-no-files-found: error
+          retention-days: 14

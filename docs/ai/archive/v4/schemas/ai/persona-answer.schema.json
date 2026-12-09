@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/personas/persona-answer.schema.json",
+  "title": "Payday personas answer (review)",
+  "type": "object",
+  "properties": {
+    "question_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "FACT",
+        "GLOBAL_CONSTRAINT",
+        "LOCAL_PREFERENCE",
+        "LOCAL_CONDITION"
+      ]
+    },
+    "owner_agent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "PUDDING",
+            "WIBI",
+            "DUJI"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "answer_type": {
+      "type": "string",
+      "enum": [
+        "OPTION",
+        "DIRECT_AMOUNT",
+        "SKIP"
+      ]
+    },
+    "option_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "amount_krw": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "global_application_confirmed": {
+      "type": "boolean"
+    },
+    "scenario_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "question_id",
+    "scope",
+    "owner_agent",
+    "answer_type",
+    "option_id",
+    "amount_krw",
+    "global_application_confirmed",
+    "scenario_id"
+  ],
+  "additionalProperties": false
+}

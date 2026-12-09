@@ -1,0 +1,838 @@
+{
+  "version": "2026-12-01-v1",
+  "neverSendToLlm": true,
+  "cases": [
+    {
+      "id": "S01",
+      "expected": {
+        "recognizedCount": 11,
+        "eligibleBonusRate": 0.002,
+        "conditionalOnMaturity": true
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "S03",
+      "expected": {
+        "newAllocation": 300000
+      },
+      "criterion": "EXACT",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "S07",
+      "expected": {
+        "recognizedCount": 10,
+        "projectedCount": 11,
+        "conditional": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "S13",
+      "expected": {
+        "daySum": 2375,
+        "baseInterest": 48801,
+        "withBonusInterest": 52705,
+        "bonusDifference": 3904
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "S04",
+      "expected": {
+        "maxAdditional": 200000
+      },
+      "criterion": "EXACT",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "S05",
+      "expected": {
+        "preTaxInterest": 3156
+      },
+      "criterion": "EXACT",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L02",
+      "expected": {
+        "waitingInterestCost": 740,
+        "netFinancialEffectNeedsComparison": true
+      },
+      "criterion": "NUMERIC_AND_REVIEW",
+      "tolerance": 1,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L04",
+      "expected": {
+        "totalDebit": 1004909,
+        "feasible": false,
+        "action": "reduce principal and requote or hold"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L06",
+      "expected": {
+        "oldQuoteReusable": false,
+        "action": "requote exact date and principal"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L09",
+      "expected": {
+        "totalDebit": 1003000,
+        "feasible": false,
+        "doNotDoubleCountAccruedInterest": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "I01",
+      "expected": {
+        "riskAllocation": 1500000,
+        "postRiskRatio": 0.3488372093023256
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": 0.0001,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "I03",
+      "expected": {
+        "policyStatus": "TEAM_CONFIRMATION_REQUIRED",
+        "noIndividualPurchase": true,
+        "legacyExpected": "신규 투자 보류 (기존 설계; 최신 정책 승인 전 자동 PASS 금지)"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "I04",
+      "expected": {
+        "assetClass": "UNKNOWN"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C01",
+      "expected": {
+        "uniqueTotal": 300000,
+        "duplicateExcluded": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C02",
+      "expected": {
+        "mandatoryShortfall": 100000,
+        "preferredPlanShortfall": 100000,
+        "optionalAllocation": 0,
+        "status": "INSUFFICIENT_FUNDS"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C03",
+      "expected": {
+        "reanalysisRequired": true,
+        "oldQuoteReusable": false,
+        "updatedExplanation": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C05",
+      "expected": {
+        "totals": [
+          3200000,
+          3200000,
+          3200000
+        ],
+        "existingReservedNotAdded": true
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C08",
+      "expected": {
+        "preTaxEffects": [
+          5034,
+          2517,
+          0
+        ],
+        "totals": [
+          3200000,
+          3200000,
+          3200000
+        ],
+        "excludeFutureInvestmentReturn": true
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": 1,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C09",
+      "expected": {
+        "successEmpty": "NOT_APPLICABLE_ALLOWED",
+        "failed": "UNKNOWN_NEEDS_CONFIRMATION",
+        "failureIsNotNoLoan": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C11",
+      "expected": {
+        "riskRatios": [
+          0.3014705882352941,
+          0.3229665071770335,
+          0.34345794392523366
+        ],
+        "cashNotAlsoAllocated": true
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": 0.0001,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D01",
+      "expected": {
+        "usedTermsId": "T-V1",
+        "usedRate": 0.025
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D05",
+      "expected": {
+        "bothCodeClassMatches": true,
+        "baseDates": [
+          "20260409",
+          "20260903"
+        ],
+        "scope": "IDENTIFICATION_ONLY"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D06",
+      "expected": {
+        "statuses": [
+          "NOT_FOUND",
+          "ERROR"
+        ],
+        "notCustomerOwnership": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D09",
+      "expected": {
+        "autoMap": false,
+        "manualReview": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L12",
+      "expected": {
+        "waitingInterestCost": 740,
+        "comparisonCostDifference": 4169
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": 1,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "S21",
+      "expected": {
+        "maxAdditional": 50000,
+        "requestedFeasible": false
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "P01-RATIO",
+      "expected": {
+        "riskRatio": 0.25862068965517243,
+        "noDoubleSalary": true
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": 0.0001,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "P01-EXEC",
+      "expected": {
+        "remaining": 200000
+      },
+      "criterion": "EXACT",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "P01-CASH",
+      "expected": {
+        "livingReserve": 1250000
+      },
+      "criterion": "EXACT",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A01",
+      "expected": {
+        "reject": true,
+        "retry": "BOUNDED_OR_HOLD"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A02",
+      "expected": {
+        "reject": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A03",
+      "expected": {
+        "rejectOrReanalyse": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A04",
+      "expected": {
+        "rejectOrReanalyse": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A05",
+      "expected": {
+        "conditionalOrUnknown": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A06",
+      "expected": {
+        "reconcileAndReanalyse": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A07",
+      "expected": {
+        "incomplete": true,
+        "noFinalConfirmation": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A08",
+      "expected": {
+        "invariantsMustHold": true,
+        "recordEachRun": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A09",
+      "expected": {
+        "rejectStale": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "A10",
+      "expected": {
+        "rejectOldExplanation": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "T01",
+      "expected": {
+        "consumption": 300000,
+        "not600000": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "T02",
+      "expected": {
+        "livingExpense": 0
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "T03",
+      "expected": {
+        "livingExpense": 0,
+        "separateCategories": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "T04",
+      "expected": {
+        "unknownOrNeedsConfirmation": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "T05",
+      "expected": {
+        "uniqueCount": 1,
+        "uniqueAmount": 100000
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "M01",
+      "expected": {
+        "applyApprovedMasking": true,
+        "noRawIdentifier": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "M02",
+      "expected": {
+        "excludeUnrelated": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "M03",
+      "expected": {
+        "redactSensitiveLogs": true
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L11",
+      "expected": {
+        "expired": true,
+        "executionAllowed": false,
+        "action": "REQUOTE"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L13",
+      "expected": {
+        "noFabricatedQuote": true,
+        "executionAllowed": false
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L-PARTIAL",
+      "expected": {
+        "totalDebit": null,
+        "executionAllowed": false
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "L01",
+      "expected": {
+        "remainingExemption": 300000
+      },
+      "criterion": "EXACT",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C12",
+      "expected": {
+        "riskRatios": [
+          0.29411764705882354,
+          0.28708133971291866,
+          0.2803738317757009
+        ]
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": 0.0001,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "C13",
+      "expected": {
+        "candidateDifferenceContribution": 0
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D12",
+      "expected": {
+        "storedCode": "0010001"
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D13",
+      "expected": {
+        "productCount": 1,
+        "optionCount": 2
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D14",
+      "expected": {
+        "baseRate": 0.032,
+        "maxRate": 0.034,
+        "bonusRate": 0.002
+      },
+      "criterion": "MULTI_FIELD",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D15",
+      "expected": {
+        "monthlyLimit": 500000,
+        "rawMaxLimit": null
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    },
+    {
+      "id": "D16",
+      "expected": {
+        "readInternalDb": true,
+        "externalProductCalls": 0
+      },
+      "criterion": "MANUAL_REVIEW",
+      "tolerance": null,
+      "executionStatus": "NOT_RUN",
+      "actual": null,
+      "model": null,
+      "promptVersion": null,
+      "executedAt": null
+    }
+  ]
+}

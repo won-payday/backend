@@ -1,0 +1,38 @@
+{
+  "context": {
+    "analysis_id": "analysis-demo",
+    "snapshot_id": "snapshot-demo",
+    "revision": 1,
+    "fact_pack_version": 1,
+    "contract_version": "4.0.0-review",
+    "calculation_policy_version": "demo-policy",
+    "score_policy_version": "demo-score-policy",
+    "currency": "KRW",
+    "rate_unit": "DECIMAL_RATIO",
+    "tax_basis": "UNKNOWN",
+    "timezone": "Asia/Seoul",
+    "comparison_end_day": null,
+    "next_payday": 29
+  },
+  "mode": "ANALYZE",
+  "agent_type": "COMMON",
+  "status": "NEEDS_CALCULATION",
+  "questions": [],
+  "calculation_requests": [
+    {
+      "request_id": "calc-demo",
+      "kind": "DEBT_QUOTE",
+      "target_ref": "loan-demo",
+      "option_id": null,
+      "scenario_id": null,
+      "amount_krw": 600000,
+      "execution_day": 7,
+      "comparison_end_day": null,
+      "evidence_refs": [
+        "ev-demo"
+      ]
+    }
+  ],
+  "result": null,
+  "issues": []
+}

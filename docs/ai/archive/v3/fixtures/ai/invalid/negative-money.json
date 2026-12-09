@@ -1,0 +1,30 @@
+{
+  "analysisId": "ANALYSIS-001",
+  "snapshotId": "SNAPSHOT-001",
+  "requestRevision": 1,
+  "analysisMode": "INITIAL",
+  "dataAsOf": "2026-11-25T09:00:00+09:00",
+  "analysisDate": "2026-11-25",
+  "salaryTransactionId": "TX-001",
+  "salaryDate": "2026-11-25",
+  "salaryAmount": 3200000,
+  "allocationBudget": -1,
+  "availableAllocationAmount": 3200000,
+  "assignedBudget": null,
+  "nextPayday": "2026-12-25",
+  "comparisonEndDate": "2027-01-05",
+  "currency": "KRW",
+  "rateUnit": "DECIMAL_RATIO",
+  "taxBasis": "PRE_TAX",
+  "timezone": "Asia/Seoul",
+  "dataLookupStatus": {
+    "bank": "SUCCESS",
+    "card": "SUCCESS",
+    "loan": "SUCCESS",
+    "securities": "SUCCESS"
+  },
+  "customerAnswers": [],
+  "skippedQuestionIds": [],
+  "automaticReanalysisLimit": 1,
+  "automaticReanalysisCount": 0
+}

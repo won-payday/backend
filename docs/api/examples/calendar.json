@@ -1,0 +1,131 @@
+{
+  "success": true,
+  "data": {
+    "month": "2026-12",
+    "entries": [
+      {
+        "entryId": "P01-PCF-VAR",
+        "date": "2026-12-04",
+        "direction": "OUT",
+        "amountKrw": 200000,
+        "label": "예상 생활비",
+        "state": "ESTIMATED",
+        "certainty": "ESTIMATED"
+      },
+      {
+        "entryId": "P01-PCF-SAVE-DEC",
+        "date": "2026-12-07",
+        "direction": "OUT",
+        "amountKrw": 300000,
+        "label": "우리자유적금",
+        "state": "ESTIMATED",
+        "certainty": "ESTIMATED"
+      },
+      {
+        "entryId": "P01-PCF-L-SCH-01",
+        "date": "2026-12-15",
+        "direction": "OUT",
+        "amountKrw": 500000,
+        "label": "우리 플랫폼WON주택대출",
+        "state": "SCHEDULED",
+        "certainty": "CONFIRMED"
+      },
+      {
+        "entryId": "P01-PCF-CARD-DEC",
+        "date": "2026-12-21",
+        "direction": "OUT",
+        "amountKrw": 300000,
+        "label": "카드 결제",
+        "state": "SCHEDULED",
+        "certainty": "CONFIRMED"
+      },
+      {
+        "entryId": "example-salary-20261224",
+        "date": "2026-12-24",
+        "direction": "IN",
+        "amountKrw": null,
+        "label": "급여 입금 예정",
+        "state": "ESTIMATED",
+        "certainty": "ESTIMATED"
+      }
+    ],
+    "days": [
+      {
+        "date": "2026-12-04",
+        "marker": "OUT",
+        "entries": [
+          {
+            "entryId": "P01-PCF-VAR",
+            "date": "2026-12-04",
+            "direction": "OUT",
+            "amountKrw": 200000,
+            "label": "예상 생활비",
+            "state": "ESTIMATED",
+            "certainty": "ESTIMATED"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-07",
+        "marker": "OUT",
+        "entries": [
+          {
+            "entryId": "P01-PCF-SAVE-DEC",
+            "date": "2026-12-07",
+            "direction": "OUT",
+            "amountKrw": 300000,
+            "label": "우리자유적금",
+            "state": "ESTIMATED",
+            "certainty": "ESTIMATED"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-15",
+        "marker": "OUT",
+        "entries": [
+          {
+            "entryId": "P01-PCF-L-SCH-01",
+            "date": "2026-12-15",
+            "direction": "OUT",
+            "amountKrw": 500000,
+            "label": "우리 플랫폼WON주택대출",
+            "state": "SCHEDULED",
+            "certainty": "CONFIRMED"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-21",
+        "marker": "OUT",
+        "entries": [
+          {
+            "entryId": "P01-PCF-CARD-DEC",
+            "date": "2026-12-21",
+            "direction": "OUT",
+            "amountKrw": 300000,
+            "label": "카드 결제",
+            "state": "SCHEDULED",
+            "certainty": "CONFIRMED"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-24",
+        "marker": "IN",
+        "entries": [
+          {
+            "entryId": "example-salary-20261224",
+            "date": "2026-12-24",
+            "direction": "IN",
+            "amountKrw": null,
+            "label": "급여 입금 예정",
+            "state": "ESTIMATED",
+            "certainty": "ESTIMATED"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

@@ -1,0 +1,160 @@
+{
+  "note": "API-32 합성 요청/접수/재사용 예시. 실제 호출·독립 금융 검산 결과 아님. 현재 신규 접수는 RUNNING부터 시작.",
+  "request": {
+    "candidateId": "contract-demo-duji",
+    "opponentRole": "WIBEE",
+    "revision": 1,
+    "factPackVersion": 1,
+    "planVersion": 0
+  },
+  "accepted": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "planVersion": 0,
+      "revision": 1,
+      "snapshotId": "contract-demo-snapshot",
+      "factPackVersion": 1,
+      "phase": "COMPLETE",
+      "state": "READY",
+      "mode": "INITIAL",
+      "isCurrent": true,
+      "currentRunId": "contract-demo-run",
+      "dataAsOf": "2026-12-01T09:00:00+09:00",
+      "currentQuestion": null,
+      "speeches": [
+        {
+          "messageId": "contract-demo-speech-1",
+          "seq": 1,
+          "role": "PUDDING",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 1번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-pudding",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-2",
+          "seq": 2,
+          "role": "WIBEE",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 2번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-3",
+          "seq": 3,
+          "role": "DOOJI",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 3번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        }
+      ],
+      "impact": null,
+      "issues": [],
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "opinions": [
+        {
+          "candidateId": "contract-demo-duji",
+          "opponentRole": "WIBEE",
+          "status": "RUNNING",
+          "challengeMessageId": null,
+          "replyMessageId": null,
+          "issues": []
+        }
+      ]
+    },
+    "error": null
+  },
+  "completed": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "planVersion": 0,
+      "revision": 1,
+      "snapshotId": "contract-demo-snapshot",
+      "factPackVersion": 1,
+      "phase": "COMPLETE",
+      "state": "READY",
+      "mode": "INITIAL",
+      "isCurrent": true,
+      "currentRunId": "contract-demo-run",
+      "dataAsOf": "2026-12-01T09:00:00+09:00",
+      "currentQuestion": null,
+      "speeches": [
+        {
+          "messageId": "contract-demo-speech-1",
+          "seq": 1,
+          "role": "PUDDING",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 1번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-pudding",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-2",
+          "seq": 2,
+          "role": "WIBEE",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 2번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-3",
+          "seq": 3,
+          "role": "DOOJI",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 3번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-4",
+          "seq": 4,
+          "role": "WIBEE",
+          "stage": "CHALLENGE",
+          "message": "대출 상환을 늘리는 선택은 생활비 여유를 줄일 수 있어요.",
+          "replyToMessageIds": [
+            "contract-demo-speech-3"
+          ],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-5",
+          "seq": 5,
+          "role": "DOOJI",
+          "stage": "REPLY",
+          "message": "필수 지출을 먼저 배정한 뒤 남은 원금에서만 상환해요.",
+          "replyToMessageIds": [
+            "contract-demo-speech-4"
+          ],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        }
+      ],
+      "impact": null,
+      "issues": [],
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "opinions": [
+        {
+          "candidateId": "contract-demo-duji",
+          "opponentRole": "WIBEE",
+          "status": "COMPLETED",
+          "challengeMessageId": "contract-demo-speech-4",
+          "replyMessageId": "contract-demo-speech-5",
+          "issues": []
+        }
+      ]
+    },
+    "error": null
+  }
+}

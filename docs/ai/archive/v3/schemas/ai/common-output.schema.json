@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/won-payday/ai/v3/common-output.schema.json",
+  "title": "Payday v3 common-output",
+  "description": "공통 출력 계약. 역할별 출력은 이 구조를 포함하며 역할별 필드 추가. 분석 성공과 금융 검산/실행 성공은 별개.",
+  "type": "object",
+  "properties": {
+    "analysisId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "requestRevision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "dataAsOf": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "agentType": {
+      "type": "string",
+      "enum": [
+        "CASHFLOW",
+        "LOAN",
+        "SAVING_INVESTMENT",
+        "SUPERVISOR"
+      ]
+    },
+    "analysisStatus": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "NOT_APPLICABLE",
+        "NEEDS_INPUT",
+        "NEEDS_REANALYSIS",
+        "BLOCKED",
+        "FAILED"
+      ]
+    },
+    "effectStatus": {
+      "type": "string",
+      "enum": [
+        "CONFIRMED",
+        "ESTIMATED",
+        "CONDITIONAL",
+        "UNKNOWN"
+      ]
+    },
+    "sourceIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      }
+    },
+    "unknownConditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "calculationDetails": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "KRW",
+              "DECIMAL_RATIO",
+              "DAYS",
+              "COUNT",
+              "OTHER"
+            ]
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "formula",
+          "result",
+          "unit",
+          "sourceIds"
+        ],
+        "additionalProperties": false,
+        "description": "빈 배열만 제공된 원문을 보완한 제안. 계산 근거 요약이며 독립 검산 아님."
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "customer-question.schema.json"
+      }
+    },
+    "reasonSummary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validationStatus": {
+      "const": "NOT_INDEPENDENTLY_VERIFIED"
+    }
+  },
+  "required": [
+    "analysisId",
+    "snapshotId",
+    "requestRevision",
+    "dataAsOf",
+    "agentType",
+    "analysisStatus",
+    "effectStatus",
+    "sourceIds",
+    "unknownConditions",
+    "assumptions",
+    "calculationDetails",
+    "questions",
+    "reasonSummary",
+    "validationStatus"
+  ],
+  "additionalProperties": false
+}

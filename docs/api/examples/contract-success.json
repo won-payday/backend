@@ -1,0 +1,711 @@
+{
+  "note": "합성 상태 전이 예시; 실제 P01 또는 현재 구현 성공 아님. 첫 발표 3개 이후 의견 없이도 선택.",
+  "salary": {
+    "success": true,
+    "data": {
+      "salaryId": "contract-demo-salary",
+      "employerLabel": "합성 테스트 급여",
+      "creditedDate": "2026-12-01",
+      "creditedAt": "2026-12-01T09:00:00+09:00",
+      "amountKrw": 200000,
+      "selectableMaxKrw": 200000,
+      "currency": "KRW",
+      "existingPlanId": null,
+      "eligibility": "ELIGIBLE"
+    },
+    "error": null
+  },
+  "draft": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "salaryId": "contract-demo-salary",
+      "principalKrw": 200000,
+      "unallocatedKrw": 0,
+      "planVersion": 0,
+      "status": "DRAFT",
+      "selectedCandidateId": null,
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "revision": 1
+    },
+    "error": null
+  },
+  "run": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "planVersion": 0,
+      "revision": 1,
+      "snapshotId": "contract-demo-snapshot",
+      "factPackVersion": null,
+      "phase": "ANALYZE",
+      "state": "RUNNING",
+      "mode": "INITIAL",
+      "isCurrent": true,
+      "currentRunId": "contract-demo-run",
+      "dataAsOf": "2026-12-01T09:00:00+09:00",
+      "currentQuestion": null,
+      "speeches": [],
+      "impact": null,
+      "issues": [],
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "opinions": []
+    },
+    "error": null
+  },
+  "meeting": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "planVersion": 0,
+      "revision": 1,
+      "snapshotId": "contract-demo-snapshot",
+      "factPackVersion": 1,
+      "phase": "COMPLETE",
+      "state": "READY",
+      "mode": "INITIAL",
+      "isCurrent": true,
+      "currentRunId": "contract-demo-run",
+      "dataAsOf": "2026-12-01T09:00:00+09:00",
+      "currentQuestion": null,
+      "speeches": [
+        {
+          "messageId": "contract-demo-speech-1",
+          "seq": 1,
+          "role": "PUDDING",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 1번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-pudding",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-2",
+          "seq": 2,
+          "role": "WIBEE",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 2번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-wibi",
+          "evidenceSummaries": []
+        },
+        {
+          "messageId": "contract-demo-speech-3",
+          "seq": 3,
+          "role": "DOOJI",
+          "stage": "OPENING",
+          "message": "합성 계약 테스트 3번 발언",
+          "replyToMessageIds": [],
+          "candidateId": "contract-demo-duji",
+          "evidenceSummaries": []
+        }
+      ],
+      "impact": null,
+      "issues": [],
+      "expiresAt": "2026-12-01T09:30:00+09:00",
+      "opinions": []
+    },
+    "error": null
+  },
+  "candidates": {
+    "success": true,
+    "data": {
+      "runId": "contract-demo-run",
+      "revision": 1,
+      "factPackVersion": 1,
+      "candidates": [
+        {
+          "candidateId": "contract-demo-pudding",
+          "role": "PUDDING",
+          "totalNewAllocationKrw": 200000,
+          "lines": [
+            {
+              "lineId": "draft-pudding-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 200000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 200000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "premises": [
+            "합성 계약 테스트 전용"
+          ],
+          "advantages": [],
+          "drawbacks": [],
+          "validationStatus": "VALID",
+          "selectable": true,
+          "issues": [],
+          "postDepositScore": null,
+          "hypotheticalPurchaseScore": null,
+          "finalReason": null
+        },
+        {
+          "candidateId": "contract-demo-wibi",
+          "role": "WIBEE",
+          "totalNewAllocationKrw": 200000,
+          "lines": [
+            {
+              "lineId": "draft-wibi-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 200000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 200000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "premises": [
+            "합성 계약 테스트 전용"
+          ],
+          "advantages": [],
+          "drawbacks": [],
+          "validationStatus": "VALID",
+          "selectable": true,
+          "issues": [],
+          "postDepositScore": null,
+          "hypotheticalPurchaseScore": null,
+          "finalReason": null
+        },
+        {
+          "candidateId": "contract-demo-duji",
+          "role": "DOOJI",
+          "totalNewAllocationKrw": 200000,
+          "lines": [
+            {
+              "lineId": "draft-duji-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 200000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 200000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "premises": [
+            "합성 계약 테스트 전용"
+          ],
+          "advantages": [],
+          "drawbacks": [],
+          "validationStatus": "VALID",
+          "selectable": true,
+          "issues": [],
+          "postDepositScore": null,
+          "hypotheticalPurchaseScore": null,
+          "finalReason": null
+        }
+      ]
+    },
+    "error": null
+  },
+  "selection": {
+    "request": {
+      "candidateId": "contract-demo-wibi",
+      "revision": 1,
+      "factPackVersion": 1,
+      "planVersion": 0
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "salaryId": "contract-demo-salary",
+        "principalKrw": 200000,
+        "unallocatedKrw": 0,
+        "planVersion": 0,
+        "status": "SELECTED",
+        "selectedCandidateId": "contract-demo-wibi",
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "revision": 1
+      },
+      "error": null
+    }
+  },
+  "edit": {
+    "request": {
+      "planVersion": 0,
+      "revision": 1,
+      "factPackVersion": 1,
+      "items": [
+        {
+          "lineId": "draft-wibi-1",
+          "amountKrw": 200000,
+          "executionDate": "2026-12-01"
+        }
+      ]
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 2,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "USER_EDIT",
+        "state": "RUNNING",
+        "mode": "USER_EDIT",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": null,
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": []
+      },
+      "error": null
+    },
+    "result": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 2,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "COMPLETE",
+        "state": "READY",
+        "mode": "USER_EDIT",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": {
+          "planVersion": 0,
+          "previewId": "contract-demo-preview",
+          "original": [
+            {
+              "lineId": "draft-wibi-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 200000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 200000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "edited": [
+            {
+              "lineId": "draft-wibi-1",
+              "category": "SAVING",
+              "purpose": "SAVING_DEPOSIT",
+              "targetAccountRef": "contract-demo-bank",
+              "targetLabel": "합성 계약 테스트용 적금",
+              "targetRef": "contract-demo-saving",
+              "amountKrw": 200000,
+              "existingFundingKrw": 0,
+              "executionTotalKrw": 200000,
+              "executionDate": "2026-12-01",
+              "deadline": null,
+              "timing": "NOW",
+              "quoteRef": null,
+              "conditions": [],
+              "effects": [],
+              "certainty": "CONFIRMED"
+            }
+          ],
+          "changes": [],
+          "executable": true,
+          "benefits": [],
+          "tradeoffs": [],
+          "issues": [],
+          "originalPostDepositScore": null,
+          "editedPostDepositScore": null,
+          "comparisonAsOf": "2026-12-01T09:00:00+09:00"
+        },
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": []
+      },
+      "error": null
+    }
+  },
+  "apply": {
+    "request": {
+      "salaryId": "contract-demo-salary",
+      "revision": 2,
+      "factPackVersion": 1,
+      "expectedPlanVersion": 0,
+      "candidateId": "contract-demo-wibi",
+      "source": "PREVIEW",
+      "previewId": "contract-demo-preview"
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "planId": "contract-demo-plan",
+        "salaryId": "contract-demo-salary",
+        "principalKrw": 200000,
+        "unallocatedKrw": 0,
+        "version": 1,
+        "status": "READY_FOR_CONFIRMATION",
+        "approvalId": null
+      },
+      "error": null
+    }
+  },
+  "approval": {
+    "request": {
+      "planVersion": 1,
+      "confirmed": true,
+      "confirmedQuotes": []
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "planId": "contract-demo-plan",
+        "planVersion": 1,
+        "approvalId": "contract-demo-approval",
+        "items": [
+          {
+            "lineId": "contract-item-1",
+            "category": "SAVING",
+            "purpose": "SAVING_DEPOSIT",
+            "targetAccountRef": "contract-demo-bank",
+            "targetLabel": "합성 계약 테스트용 적금",
+            "targetRef": "contract-demo-saving",
+            "amountKrw": 200000,
+            "existingFundingKrw": 0,
+            "executionTotalKrw": 200000,
+            "executionDate": "2026-12-01",
+            "deadline": null,
+            "timing": "NOW",
+            "quoteRef": null,
+            "conditions": [],
+            "effects": [],
+            "certainty": "CONFIRMED"
+          }
+        ]
+      },
+      "error": null
+    }
+  },
+  "check": {
+    "request": {
+      "approvalId": "contract-demo-approval",
+      "planVersion": 1,
+      "requestedKrw": 200000
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "checkRef": "DEMO_NOT_A_REAL_CHECK_TOKEN",
+        "status": "READY",
+        "lineId": "contract-item-1",
+        "approvalId": "contract-demo-approval",
+        "planVersion": 1,
+        "requestedKrw": 200000,
+        "remainingKrw": 200000,
+        "currentlyExecutableKrw": 200000,
+        "availableKrw": 200000,
+        "quote": null,
+        "checkedAt": "2026-12-01T09:00:00+09:00",
+        "expiresAt": "2026-12-01T09:05:00+09:00",
+        "requiresReapproval": false,
+        "issues": [],
+        "existingExecutionId": null
+      },
+      "error": null
+    }
+  },
+  "execute": {
+    "request": {
+      "approvalId": "contract-demo-approval",
+      "planVersion": 1,
+      "checkRef": "DEMO_NOT_A_REAL_CHECK_TOKEN",
+      "requestedKrw": 200000,
+      "confirmed": true
+    },
+    "response": {
+      "success": true,
+      "data": {
+        "executionId": "contract-demo-execution",
+        "lineId": "contract-item-1",
+        "status": "PENDING",
+        "requestedKrw": 200000,
+        "executedKrw": null,
+        "remainingKrw": 200000,
+        "asOf": "2026-12-01T09:01:00+09:00",
+        "reason": null,
+        "investmentFollowupAvailable": false
+      },
+      "error": null
+    }
+  },
+  "receipt": {
+    "success": true,
+    "data": {
+      "executionId": "contract-demo-execution",
+      "lineId": "contract-item-1",
+      "status": "SUCCEEDED",
+      "requestedKrw": 200000,
+      "executedKrw": 200000,
+      "remainingKrw": 0,
+      "asOf": "2026-12-01T09:02:00+09:00",
+      "reason": null,
+      "investmentFollowupAvailable": false
+    },
+    "error": null
+  },
+  "opinion": {
+    "request": {
+      "candidateId": "contract-demo-duji",
+      "opponentRole": "WIBEE",
+      "revision": 1,
+      "factPackVersion": 1,
+      "planVersion": 0
+    },
+    "accepted": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 1,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "COMPLETE",
+        "state": "READY",
+        "mode": "INITIAL",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": null,
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": [
+          {
+            "candidateId": "contract-demo-duji",
+            "opponentRole": "WIBEE",
+            "status": "PENDING",
+            "challengeMessageId": null,
+            "replyMessageId": null,
+            "issues": []
+          }
+        ]
+      },
+      "error": null
+    },
+    "completed": {
+      "success": true,
+      "data": {
+        "runId": "contract-demo-run",
+        "planVersion": 0,
+        "revision": 1,
+        "snapshotId": "contract-demo-snapshot",
+        "factPackVersion": 1,
+        "phase": "COMPLETE",
+        "state": "READY",
+        "mode": "INITIAL",
+        "isCurrent": true,
+        "currentRunId": "contract-demo-run",
+        "dataAsOf": "2026-12-01T09:00:00+09:00",
+        "currentQuestion": null,
+        "speeches": [
+          {
+            "messageId": "contract-demo-speech-1",
+            "seq": 1,
+            "role": "PUDDING",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 1번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-pudding",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-2",
+            "seq": 2,
+            "role": "WIBEE",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 2번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-3",
+            "seq": 3,
+            "role": "DOOJI",
+            "stage": "OPENING",
+            "message": "합성 계약 테스트 3번 발언",
+            "replyToMessageIds": [],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-4",
+            "seq": 4,
+            "role": "WIBEE",
+            "stage": "CHALLENGE",
+            "message": "대출 상환을 늘리는 선택은 생활비 여유를 줄일 수 있어요.",
+            "replyToMessageIds": [
+              "contract-demo-speech-3"
+            ],
+            "candidateId": "contract-demo-wibi",
+            "evidenceSummaries": []
+          },
+          {
+            "messageId": "contract-demo-speech-5",
+            "seq": 5,
+            "role": "DOOJI",
+            "stage": "REPLY",
+            "message": "필수 지출을 먼저 배정한 뒤 남은 원금에서만 상환해요.",
+            "replyToMessageIds": [
+              "contract-demo-speech-4"
+            ],
+            "candidateId": "contract-demo-duji",
+            "evidenceSummaries": []
+          }
+        ],
+        "impact": null,
+        "issues": [],
+        "expiresAt": "2026-12-01T09:30:00+09:00",
+        "opinions": [
+          {
+            "candidateId": "contract-demo-duji",
+            "opponentRole": "WIBEE",
+            "status": "COMPLETED",
+            "challengeMessageId": "contract-demo-speech-4",
+            "replyMessageId": "contract-demo-speech-5",
+            "issues": []
+          }
+        ]
+      },
+      "error": null
+    }
+  }
+}

@@ -1,0 +1,146 @@
+spring:
+  application:
+    name: payday
+  profiles:
+    default: local
+  ai:
+    model:
+      chat: none # 공급자 선택은 app.ai.provider에서 수행한다.
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    openai:
+      # 기존 설정의 위험한 덮어쓰기를 검사한다. 실제 SDK 옵션은 LlmProvider에서 고정한다.
+      max-retries: 0
+      chat:
+        max-retries: 0
+    chat:
+      client:
+        observations:
+          log-prompt: false
+          log-completion: false
+      observations:
+        log-prompt: false
+        log-completion: false
+  datasource:
+    # 기본값은 README의 로컬 Docker PostgreSQL 기준입니다. 배포 환경은 환경 변수로 덮어씁니다.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/lifeplanning}
+    username: ${DB_USERNAME:wlp}
+    password: ${DB_PASSWORD:wlp-local}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway를 쓰지 않으므로 JPA가 엔티티를 보고 테이블을 만들고 고칩니다.
+      # update는 모든 변경을 안전하게 처리하지 않습니다. 데이터 영향 변경은 DB_RULES.md에 따라 사전 공유합니다.
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: Asia/Seoul
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+app:
+  admin:
+    enabled: ${APP_ADMIN_ENABLED:false}
+    access-controls-approved: ${APP_ADMIN_ACCESS_CONTROLS_APPROVED:false}
+    token: ${APP_ADMIN_TOKEN:}
+    ticket-key: ${APP_ADMIN_TICKET_KEY:}
+    origin: ${APP_ADMIN_ORIGIN:}
+    starts-at: ${APP_ADMIN_STARTS_AT:}
+    ends-at: ${APP_ADMIN_ENDS_AT:}
+    targets: ${APP_ADMIN_TARGETS:}
+    student-targets-enabled: ${APP_ADMIN_STUDENT_TARGETS_ENABLED:false}
+  ai:
+    provider: ${AI_CHAT_PROVIDER:none}
+    # 학생 전용 고정 분석. 실제 공급자 전송 승인과 독립적이며 기본 OFF.
+    student-fixed-enabled: ${APP_AI_STUDENT_FIXED_ENABLED:false}
+    # #197: 별도 운영 장부와 승인 없이는 실모델 전송 금지.
+    presentation:
+      mode: ${AI_ACCESS_MODE:off}
+      directory: ${AI_PRESENTATION_BUDGET_DIR:}
+      output-tokens: ${AI_PRESENTATION_OUTPUT_TOKENS:0}
+      shared-ledger: ${AI_PRESENTATION_SHARED_LEDGER:false}
+    openai:
+      model: ${OPENAI_MODEL:gpt-5-mini}
+      api-key: ${OPENAI_API_KEY:}
+    gemini:
+      model: ${GEMINI_MODEL:}
+      api-key: ${GEMINI_API_KEY:}
+  # #16 정책/스키마 승인 후 런타임 주입. 기본값은 모의 조회 비활성.
+  mydata:
+    mock:
+      enabled: ${APP_MYDATA_MOCK_ENABLED:false}
+      terms-version: ${APP_MYDATA_MOCK_TERMS_VERSION:}
+      terms-contract-enabled: ${APP_MYDATA_TERMS_CONTRACT_ENABLED:false}
+      consent-validity-seconds: ${APP_MYDATA_MOCK_CONSENT_VALIDITY_SECONDS:0}
+  # #149 최종 승인된 당일 합성 템플릿과 운영 허용량 확인 전 기본 OFF.
+  signup:
+    # 학생용 P01 DB 가입 후보. 고정 AI/관리자 연동 및 공개 접근 검증 후 별도 승인.
+    student-enabled: ${APP_SIGNUP_STUDENT_ENABLED:false}
+    student-origin: ${APP_SIGNUP_STUDENT_ORIGIN:}
+    student-pre-credit-enabled: ${APP_SIGNUP_STUDENT_PRE_CREDIT_ENABLED:false}
+    student-pre-credit-file: ${APP_SIGNUP_STUDENT_PRE_CREDIT_FILE:}
+    student-pre-credit-digest: ${APP_SIGNUP_STUDENT_PRE_CREDIT_DIGEST:}
+    student-pre-credit-date: ${APP_SIGNUP_STUDENT_PRE_CREDIT_DATE:}
+    enabled: ${APP_SIGNUP_ENABLED:false}
+    # #167: 승인된 배포 pack이 별도로 있어야 하며 기본 OFF.
+    rolling-enabled: ${APP_SIGNUP_ROLLING_ENABLED:false}
+    max-accounts: ${APP_SIGNUP_MAX_ACCOUNTS:0}
+    # Gateway 접근/호출량과 GPT 비용 제한의 실환경 검증 승인 후에만 명시적으로 활성화.
+    access-controls-approved: ${APP_SIGNUP_ACCESS_CONTROLS_APPROVED:false}
+    max-attempts-per-minute: ${APP_SIGNUP_MAX_ATTEMPTS_PER_MINUTE:0}
+    max-in-flight: ${APP_SIGNUP_MAX_IN_FLIGHT:0}
+  jwt:
+    secret: ${JWT_SECRET:}
+  payday:
+    mock-payroll-token: ${APP_PAYDAY_MOCK_PAYROLL_TOKEN:}
+    demo-deposit:
+      enabled: ${APP_PAYDAY_DEMO_DEPOSIT_ENABLED:false}
+      token: ${APP_PAYDAY_DEMO_DEPOSIT_TOKEN:}
+
+  # 선택 기능. 운영 승인·두 WAS 동일 키·새 알림 시작시각이 없으면 OFF.
+  push:
+    in-app-enabled: ${APP_PUSH_IN_APP_ENABLED:false}
+    in-app-not-before: ${APP_PUSH_IN_APP_NOT_BEFORE:}
+    enabled: ${APP_PUSH_ENABLED:false}
+    vapid-public-key: ${APP_PUSH_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${APP_PUSH_VAPID_PRIVATE_KEY:}
+    subject: ${APP_PUSH_VAPID_SUBJECT:}
+    storage-key: ${APP_PUSH_STORAGE_KEY:}
+    not-before: ${APP_PUSH_NOT_BEFORE:}
+
+  # #196: 승인된 HTTPS/접근 제한·동일 영속 장부 확인 전 OFF.
+  demo-invite:
+    enabled: ${APP_DEMO_INVITE_ENABLED:false}
+    access-controls-approved: ${APP_DEMO_INVITE_ACCESS_CONTROLS_APPROVED:false}
+    path: ${APP_DEMO_INVITE_PATH:}
+    event: ${APP_DEMO_INVITE_EVENT:}
+    key: ${APP_DEMO_INVITE_KEY:}
+    origin: ${APP_DEMO_INVITE_ORIGIN:}
+    starts-at: ${APP_DEMO_INVITE_STARTS_AT:}
+    ends-at: ${APP_DEMO_INVITE_ENDS_AT:}
+    global-limit: ${APP_DEMO_INVITE_GLOBAL_LIMIT:0}
+    peer-limit: ${APP_DEMO_INVITE_PEER_LIMIT:0}
+    owner-limit: ${APP_DEMO_INVITE_OWNER_LIMIT:0}
+    allowed-owners: ${APP_DEMO_INVITE_ALLOWED_OWNERS:}

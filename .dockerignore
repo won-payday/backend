@@ -1,0 +1,15 @@
+.git
+.github
+.gradle
+build
+.idea
+.vscode
+*.iml
+.env
+.env.*
+!.env.example
+src/main/resources/application-local.yml
+src/main/resources/application-local.yaml
+docs/**
+!docs/erd/v2.1/schema.sql
+*.log

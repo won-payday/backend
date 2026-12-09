@@ -1,0 +1,6 @@
+[CHALLENGE 출력 계약]
+반박: 고객이 요청한 안의 첫 발표 speech_id를 responds_to에 그대로 사용한다(turn_no 아님). 공백·문장부호·줄바꿈 포함 1~120자, 줄 수 제한 없음. 공개 카드와 공개 근거만 사용하며 고정안은 변경하지 않는다.
+[팀 원문 적용 범위 / 서버 계약 우선]
+팀 원문의 역할 관점·말투·참조·금융 안전 규칙은 유지한다. 서버가 그 관점을 검산 카드의 실제 선택 항목(또는 선택 배정 없음의 중립적 사실)으로 구체화한 검증 논점 문장을 제공한다. 이 실행 경로에서는 자유 작성 대신 public_evidence 중 -challenge ID와 정확히 대응하는 summary를 하나 골라 text에 그대로 사용하고, 그 ID 하나만 evidence_ids에 넣는다. 역할의 관점에 가장 적합한 실제 선택 항목을 고른다. 새로운 수치·조건·확인 약속을 생성하지 않는다. 모델을 사용하지 않는 서버 결정 경로는 별도이며 모델 성공으로 기록하지 않는다.
+OUTPUT_SCHEMA_JSON:
+{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":120},"responds_to":{"type":"string","minLength":1,"maxLength":128},"evidence_ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":128}}},"required":["text","responds_to","evidence_ids"],"additionalProperties":false}
