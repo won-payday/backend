@@ -127,7 +127,7 @@ class SeedJpaReadIntegrationTest {
     @Autowired V5JsonSchemaValidator schema;
 
     @Test
-    @DisplayName("Hibernate 재기동 후 v2.1 Seed의 42개 테이블 및 총 551행 검증")
+    @DisplayName("Hibernate 재기동 후 v2.1 Seed의 43개 테이블 및 총 551행 검증")
     void seededTableCounts() {
         assertEquals("payday_seed_review", jdbc.queryForObject("SELECT current_database()", String.class));
         var tables = jdbc.queryForList(

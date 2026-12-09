@@ -106,7 +106,7 @@
     },
     "/users": {
       "get": {
-        "summary": "전체 등록·관측 접속 집계 및 승인 활성 고객 상세 페이지",
+        "summary": "전체 등록·관측 접속 집계 및 활성 모의 가입·승인 고객 상세 페이지",
         "parameters": [
           {
             "name": "X-Payday-Admin",
@@ -208,7 +208,7 @@
             }
           }
         },
-        "description": "registeredUsers/onlineUsers는 전체 DB 집계, users/nextCursor는 승인된 활성 owner/login 상세만 포함. 관측 OFF면 onlineUsers=null. 비승인 개인별 정보는 반환하지 않는다."
+        "description": "registeredUsers/onlineUsers는 전체 DB 집계, users/nextCursor는 활성 승인 owner/login 또는 소유 모의 원천·BANK-001 증빙을 확인한 가입 고객의 상세 페이지. 미검증 고객은 집계만 포함. 조회는 지급 승인과 별개이며 미승인 모의 고객은 NO_APPROVED_SOURCE, amountKrw=null, notificationStatus=NOT_APPLICABLE. 관측 OFF면 onlineUsers=null. 첫 페이지 judgeEvent 및 각 행 judge는 현재 활성 공통 QR 행사의 발급 기록·조회 증빙·최근 분석/확정 상태. 발급 기록 수는 실제 사람 수 아님."
       }
     },
     "/payroll/preview": {
@@ -285,6 +285,16 @@
               }
             }
           },
+          "409": {
+            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 50명 초과, 부분 지급/확인권 없음. SELECTED 50명 이하로 요청.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "ADMIN_RATE_LIMIT 또는 Gateway 제한(비JSON 가능)",
             "content": {
@@ -315,7 +325,8 @@
               }
             }
           }
-        }
+        },
+        "description": " SELECTED는 1~50개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 50명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 50명 및 각 대상의 현재 승인을 재검증."
       }
     },
     "/payroll/confirm": {
@@ -424,6 +435,95 @@
           }
         }
       }
+    },
+    "/events": {
+      "get": {
+        "summary": "관리자 읽기 전용 SSE 변경 신호 (#220 후보)",
+        "description": "별도 APP_ADMIN_SSE_ENABLED 및 APPROVED 승인, 기존 관리자 HTTPS·Bearer·X-Payday-Admin·행사 검증 필요. ready/invalidate/keepalive, 고정 data {\"v\":1}. 목록/권한은 기존 GET/preview/confirm이 정답. 최대 WAS당 4연결·5분 및 행사 만료 상한, 유휴 keepalive 5초(실제 연결 종료 감지 보장 아님). 재연결·주기 조회로 유실 복구.",
+        "parameters": [
+          {
+            "name": "X-Payday-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UTF-8 SSE, no-store, X-Accel-Buffering: no",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "관리자 자격 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS/출처/권한 불일치",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SSE OFF/미지원",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ADMIN_SSE_UNAVAILABLE: listener 연결 미확인",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ADMIN_RATE_LIMIT(공통 GET 분당 120 상한; 자동 조회 정지) 또는 ADMIN_SSE_STREAM_LIMIT(인증/공통 GET 검사 이후 스트림 슬롯 4개 초과; SSE만 일시 복구). Gateway/미확인 429도 공통 제한으로 취급.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "관리자 OFF/행사 종료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -468,7 +568,8 @@
               "JUDGE",
               "PRESENTER",
               "RESERVE",
-              "MEMBER"
+              "MEMBER",
+              "STUDENT"
             ]
           },
           "persona": {
@@ -479,7 +580,7 @@
           },
           "accountActive": {
             "type": "boolean",
-            "description": "승인 owner/login 및 활성 계정 검증을 통과한 행"
+            "description": "활성 계정이며 승인 배정 또는 소유 모의 가입 원천 검증을 통과한 행"
           },
           "presence": {
             "type": "string",
@@ -532,6 +633,17 @@
           },
           "notificationStatus": {
             "$ref": "#/components/schemas/NotificationStatus"
+          },
+          "judge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JudgeDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 유한 행사 범위 및 공통 QR 계정 증빙이 확인된 경우만 제공. 기간 미설정/열린 범위/행사 비활성 시 null. 기존 고정 JUDGE 승인과 별개."
           }
         },
         "required": [
@@ -550,7 +662,7 @@
           "notificationStatus"
         ],
         "additionalProperties": false,
-        "description": "승인된 활성 합성 고객 상세만. 비승인 고객 행은 반환하지 않는다."
+        "description": "검증된 활성 모의 가입자 또는 승인 배정 고객. 공통 QR 계정의 별칭·현황은 조회 전용."
       },
       "UserPage": {
         "type": "object",
@@ -580,14 +692,25 @@
               "string",
               "null"
             ],
-            "description": "다음 승인 고객 페이지 커서, 마지막 또는 빈 페이지 null"
+            "description": "다음 상세 고객 페이지 커서, 마지막 또는 빈 페이지 null"
           },
           "users": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UserRow"
             },
-            "description": "승인된 활성 고객만 포함"
+            "description": "검증된 활성 모의 가입자 및 승인 배정 고객 상세"
+          },
+          "judgeEvent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JudgeEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "첫 페이지에만 현재 승인·활성 행사 집계. 양쪽 실제 유한 시작·종료가 명시된 경우만 제공. #217 기본 열린 범위(1970~9999), 일부 미설정, 기간 외, OFF/설정 오류/후속 페이지는 null."
           }
         },
         "required": [
@@ -952,6 +1075,69 @@
           "success",
           "data",
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "JudgeDetail": {
+        "type": "object",
+        "description": "현재 행사 공통 QR 발급 계정의 최소 조회 정보. 분석은 최근 저장 상태이며 실제 호출량을 뜻하지 않음.",
+        "properties": {
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "analysisStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_RECORDED",
+              "RUNNING",
+              "NEEDS_INPUT",
+              "READY",
+              "BLOCKED",
+              "FAILED",
+              "EXPIRED"
+            ]
+          },
+          "confirmedPlan": {
+            "type": "boolean",
+            "description": "행사 범위 내 확정 시각이 있는 계획 기록 존재"
+          }
+        },
+        "required": [
+          "registeredAt",
+          "analysisStatus",
+          "confirmedPlan"
+        ],
+        "additionalProperties": false
+      },
+      "JudgeEvent": {
+        "type": "object",
+        "properties": {
+          "registeredAccounts": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "행사 시간 내 예약 ID 발급 기록 수. 상세 미검증/비활성도 한도 기록에 포함."
+          },
+          "maxAccounts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "registeredAccounts",
+          "maxAccounts",
+          "startsAt",
+          "endsAt"
         ],
         "additionalProperties": false
       }

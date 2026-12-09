@@ -216,31 +216,57 @@ class DemoPreCreditAdminPostgresTest {
             if(i<4)jwt.add(setup(owner,i!=3));
         }
         time(SOURCE.plusHours(1).plusMinutes(1));
-        // 모든 등록 수는 유지하지만 승인된 활성 owner/login의 상세 행만 keyset 페이지에 포함한다.
-        var listed=new ArrayList<String>();
+        // 기존 승인 6명은 모두 포함하고, 추가 모의 계정은 읽기 전용이다.
+        var listed=new java.util.LinkedHashSet<String>();
+        var approvedIds=owners.stream().map(id->"user_"+id).collect(java.util.stream.Collectors.toSet());
+        var approvedListed=new java.util.HashSet<String>();
         String cursor=null;
-        for(int page=0;page<3;page++){
+        long registered=scalar("SELECT count(*) FROM users");
+        int pages=0;
+        long previous=0;
+        do {
+            assertTrue(++pages<=registered+1,"cursor must terminate");
             var query=get("/api/v1/internal/admin/users").param("size","2");
             if(cursor!=null)query.param("cursor",cursor);
             var data=request(query,ADMIN,200,true);
-            assertEquals(scalar("SELECT count(*) FROM users"),((Number)data.get("registeredUsers")).longValue());
+            assertEquals(registered,((Number)data.get("registeredUsers")).longValue());
             assertEquals(false,data.get("presenceEnabled"));
             assertNull(data.get("onlineUsers"));
             var rows=(List<?>)data.get("users");
-            assertEquals(2,rows.size());
+            assertTrue(rows.size()<=2);
             for(Object item:rows) {
                 var row=(Map<?,?>)item;
                 assertEquals(true,row.get("accountActive"));
-                assertNotEquals("UNVERIFIED",row.get("role"));
                 assertEquals("UNKNOWN",row.get("presence"));
                 assertNull(row.get("lastSeenAt"));
-                listed.add((String)row.get("userId"));
+                String id=(String)row.get("userId");
+                long owner=Long.parseLong(id.substring(5));
+                assertTrue(owner>previous);
+                previous=owner;
+                assertTrue(listed.add(id));
+                if(approvedIds.contains(id)){
+                    approvedListed.add(id);
+                    int slot=owners.indexOf(owner);
+                    assertEquals(slot<4?"JUDGE":slot==4?"PRESENTER":"RESERVE",row.get("role"));
+                    assertEquals("P02",row.get("persona"));
+                }else{
+                    assertTrue(List.of("MEMBER","STUDENT").contains(row.get("role")));
+                    assertEquals("NO_APPROVED_SOURCE",row.get("payrollStatus"));
+                    assertNull(row.get("amountKrw"));
+                    assertEquals("NOT_APPLICABLE",row.get("notificationStatus"));
+                    assertTrue(scalar("""
+                            SELECT count(*) FROM bank_account b WHERE b.user_id=?
+                              AND b.institution_code='0010001' AND b.source_account_key ~ '(P0[1-5])-B001$'
+                            """,owner)>0,"extra row requires synthetic source evidence");
+                }
             }
             cursor=(String)data.get("nextCursor");
-            if(page<2)assertNotNull(cursor);
-        }
-        assertNull(cursor);
-        assertEquals(owners.stream().sorted().map(id->"user_"+id).toList(),listed);
+            if(cursor!=null){
+                assertEquals(2,rows.size());
+                assertEquals("user_"+previous,cursor);
+            }
+        }while(cursor!=null);
+        assertEquals(approvedIds,approvedListed);
         var preview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","ALL","userIds",List.of()),ADMIN,200,true);
         assertEquals(4,((Number)preview.get("eligibleCount")).intValue());
         assertEquals(6,((List<?>)preview.get("candidates")).size());

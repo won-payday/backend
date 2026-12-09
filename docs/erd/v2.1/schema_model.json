@@ -5392,5 +5392,27 @@
     "indexes": [
       "CREATE INDEX idx_push_delivery_device_state ON push_delivery (device_id, state);"
     ]
+  },
+  "presentation_ai_ledger": {
+    "group": "분석·확정·실행",
+    "priority": "P0",
+    "description": "발표 행사별 공유 AI 비용 장부. 금융 데이터와 독립된 운영 기록이며 원시 모델 응답 및 인증정보 미저장.",
+    "columns": [
+      {
+        "name": "event_id",
+        "sql": "UUID PRIMARY KEY",
+        "required": true,
+        "references": null,
+        "meaning": "행사 UUID. 운영자가 승인한 행만 사전 초기화."
+      },
+      {
+        "name": "records",
+        "sql": "TEXT NOT NULL",
+        "required": true,
+        "references": null,
+        "meaning": "R/A/D/S 누적 기록. 행 잠금 및 독립 트랜잭션으로 원자적 예약·완료·중단."
+      }
+    ],
+    "constraints": []
   }
 }

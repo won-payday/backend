@@ -42,7 +42,7 @@ class AnalysisRunServiceTest {
             return proposed;
         });
         when(store.publishOpinion(lease,proposed)).thenReturn(true);
-        var service = new AnalysisRunService(store,prompts,Runnable::run,null,workflow,model);
+        var service = new AnalysisRunService(store,prompts,Runnable::run,null,workflow,model, mock(StudentAnalysisAccess.class));
         assertEquals(true,service.opinion(1,id,"key",input).accepted());
         assertEquals(false,service.opinion(1,id,"key",input).accepted());
         verify(store,times(2)).publishOpinion(lease,proposed);
@@ -68,7 +68,7 @@ class AnalysisRunServiceTest {
         var model = mock(V5ModelGateway.class);
         var service = new AnalysisRunService(store,null, task -> {
             throw new org.springframework.core.task.TaskRejectedException("busy");
-        },null,null,model);
+        },null,null,model, mock(StudentAnalysisAccess.class));
         assertEquals(stopped,service.revise(1,id,"key",input));
         verify(model).admitRequest(1L);
         verifyNoMoreInteractions(model);
@@ -98,7 +98,7 @@ class AnalysisRunServiceTest {
         when(store.revisionWork(lease)).thenReturn(revision);
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases,prepared,"sync"));
         when(workflow.revise(eq(prepared),eq(revision),any(),any())).thenThrow(new BusinessException(ErrorCode.INVALID_EDIT));
-        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model).revise(1,id,"key",input);
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model, mock(StudentAnalysisAccess.class)).revise(1,id,"key",input);
         var issue = ArgumentCaptor.forClass(Issue.class);
         verify(store).failRevision(eq(lease),issue.capture(),eq(AnalysisSessionStatus.BLOCKED));
         assertEquals(ErrorCode.INVALID_EDIT.getCode(),issue.getValue().code());
@@ -141,7 +141,7 @@ class AnalysisRunServiceTest {
                 if (available.getAsBoolean()) invoke.apply(request);
                 return result;
             });
-            var service = new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model);
+            var service = new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model, mock(StudentAnalysisAccess.class));
             service.revise(1,id,"key",input);
             verify(model).admitRequest(1L);
             verify(model).comparisonEnabled();
@@ -175,7 +175,7 @@ class AnalysisRunServiceTest {
         var model = mock(V5ModelGateway.class);
         var service = new AnalysisRunService(store, null, task -> {
             throw new org.springframework.core.task.TaskRejectedException("busy");
-        }, null, null, model);
+        }, null, null, model, mock(StudentAnalysisAccess.class));
         assertEquals(stopped, service.start(1, id, "key", input));
         verify(model).admitRequest(1L);
         verifyNoMoreInteractions(model);
@@ -210,7 +210,7 @@ class AnalysisRunServiceTest {
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(aliases, null, "sync", shortfall));
         when(store.start(1, id, "key", input)).thenReturn(new AnalysisRunStore.Started(null, lease));
         var workflow = mock(AnalysisWorkflow.class);
-        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, model).start(1, id, "key", input);
+        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, model, mock(StudentAnalysisAccess.class)).start(1, id, "key", input);
         verify(store).stopShortfall(renewed, "sync", aliases, shortfall);
         verify(model).admitRequest(1L);
         verifyNoMoreInteractions(model);
@@ -251,7 +251,7 @@ class AnalysisRunServiceTest {
         when(workflow.run(eq(prepared), eq("sync"), isNull(), any(), any(), any())).thenReturn(result);
         doThrow(new IllegalStateException("첫 발표 완료 결과 저장 조건 불일치"))
                 .when(store).publish(lease, "sync", null, result);
-        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, mock(V5ModelGateway.class))
+        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, mock(V5ModelGateway.class), mock(StudentAnalysisAccess.class))
                 .start(1, id, "key", input);
         var issue = ArgumentCaptor.forClass(Issue.class);
         verify(store).stop(eq(lease), issue.capture(), eq(AnalysisSessionStatus.FAILED));
@@ -276,7 +276,7 @@ class AnalysisRunServiceTest {
         when(prompts.activationAllowed()).thenReturn(true);
         when(workflow.run(eq(prepared), eq("sync"), isNull(), any(), any(), any()))
                 .thenThrow(new BusinessException(failure));
-        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, mock(V5ModelGateway.class))
+        new AnalysisRunService(store, prompts, Runnable::run, financial, workflow, mock(V5ModelGateway.class), mock(StudentAnalysisAccess.class))
                 .start(1, id, "key", input);
         var issue = ArgumentCaptor.forClass(Issue.class);
         verify(store).stop(eq(lease), issue.capture(), eq(status));
@@ -300,7 +300,7 @@ class AnalysisRunServiceTest {
         when(store.start(1, id, "key", input))
                 .thenReturn(new AnalysisRunStore.Started(null, lease), new AnalysisRunStore.Started(null, null));
         var model = mock(V5ModelGateway.class);
-        var service = new AnalysisRunService(store, prompts, Runnable::run, financial, mock(AnalysisWorkflow.class), model);
+        var service = new AnalysisRunService(store, prompts, Runnable::run, financial, mock(AnalysisWorkflow.class), model, mock(StudentAnalysisAccess.class));
         service.start(1, id, "key", input);
         service.start(1, id, "key", input);
         var issue = ArgumentCaptor.forClass(Issue.class);
@@ -327,7 +327,7 @@ class AnalysisRunServiceTest {
             var lease = new AnalysisRunStore.Lease(1, id, 1, 1, UUID.randomUUID());
             when(store.start(1, id, "key", input)).thenReturn(new AnalysisRunStore.Started(null, lease));
             doThrow(new BusinessException(code)).when(model).admitRequest(1L);
-            var service = new AnalysisRunService(store, prompts, executor, financial, workflow, model);
+            var service = new AnalysisRunService(store, prompts, executor, financial, workflow, model, mock(StudentAnalysisAccess.class));
             assertEquals(code, assertThrows(BusinessException.class,
                     () -> service.start(1, id, "key", input)).getErrorCode());
             var issue = ArgumentCaptor.forClass(Issue.class);
@@ -338,5 +338,34 @@ class AnalysisRunServiceTest {
             verifyNoMoreInteractions(model);
             verifyNoInteractions(executor, prompts, financial, workflow);
         }
+    }
+
+    @Test
+    @DisplayName("학생 분석은 등록표 OFF에서도 검산 작업으로 진행하며 실제 모델 접수와 전송은 0회")
+    void studentFixedRouteNeverCallsProvider() throws Exception {
+        var store=mock(AnalysisRunStore.class);
+        var prompts=mock(V5PromptRegistry.class);
+        var model=mock(V5ModelGateway.class);
+        var students=mock(StudentAnalysisAccess.class);
+        var financial=mock(AnalysisFinancialInputs.class);
+        var workflow=mock(AnalysisWorkflow.class);
+        var prepared=LiveAiComparisonFixture.prepared(new com.won.payday.ai.contract.V5JsonSchemaValidator());
+        var id=prepared.scope().runId();
+        var input=new RunInput(0,1L);
+        var lease=new AnalysisRunStore.Lease(1,id,1,1,UUID.randomUUID());
+        var work=new AnalysisRunStore.Work(lease,1,1000L,UUID.randomUUID(),null,null);
+        var published=mock(AnalysisWorkflow.Published.class);
+        when(students.fixedMode(1L)).thenReturn(true);
+        when(store.start(1,id,"student",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
+        when(store.work(lease)).thenReturn(work);
+        when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
+        when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any())).thenAnswer(call -> {
+            java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke=call.getArgument(3);
+            assertEquals("FACT_PACK",invoke.apply(prepared.analyze()).response().get("type"));
+            return published;
+        });
+        new AnalysisRunService(store,prompts,Runnable::run,financial,workflow,model,students).start(1,id,"student",input);
+        verify(store).publish(lease,"sync",null,published);
+        verifyNoInteractions(model,prompts);
     }
 }

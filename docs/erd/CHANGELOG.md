@@ -17,7 +17,7 @@
 
 12/01 이전 설계 추가 리뷰 반영: 모의 실행 접수/금융 실행/실패 기록 분리, 장시간 PENDING 복구 및 동일 멱등 키 재요청 규칙. allocation_execution에 accepted_at 및 request_fingerprint 추가, 처리 중 요청 유일 인덱스 및 상태 제약 보완(41개/677컬럼). 기존 Seed 및 고객 금융 값 불변, 실제 Entity·DB 적용 및 통합 테스트 필요.
 
-12/09 거래 자동 분류: bank_transaction·card_usage에 classification_source(VARCHAR(32) NOT NULL DEFAULT 'SOURCE', CHECK SOURCE/RULE/PATTERN/CUSTOMER) 추가(42/666 → 42/668, CHECK 231 → 233조건). 기존 행은 SOURCE, mydata 동기화 digest 제외. 변경 SQL `changes/20261209_classification_source.sql`(재실행 안전, 승인·백업 후 수동 실행).
+12/09 거래 자동 분류: bank_transaction·card_usage에 classification_source(VARCHAR(32) NOT NULL DEFAULT 'SOURCE', CHECK SOURCE/RULE/PATTERN/CUSTOMER) 추가(43/668 → 43/670, CHECK 231 → 233조건). 기존 행은 SOURCE, mydata 동기화 digest 제외. 변경 SQL `changes/20261209_classification_source.sql`(재실행 안전, 승인·백업 후 수동 실행).
 
 12/09 거래 자동 분류 문서 보완(스키마 변경 없음): 데이터 사전에 classification_status·classification_source 값의 의미(CANDIDATE는 고객 확인 전이라 계산 미반영 등)를, 계산 계약에 자동 분류 단계(CONFIRMED만 계산 반영, 급여 후보는 고객 확인 필요, 기타 수입 후보는 질문하지 않음)를 추가. 격리 DB에서 seed 분류와 자동 분류 결과를 비교하는 검증 테스트 추가.
 
@@ -75,3 +75,7 @@
 ### 2026-12-07 · #155 (검토)
 
 - `payday_setting.company_display_name` VARCHAR(100) NULL 추가. 기존 42/665 → 42/666. 기존 설정 및 원본 Seed 보존; 표시용 원문은 인증 본인 REST 조회 전용, AI·로그 제외. 별도 승인 SQL 및 검증 필요.
+
+## 2026-12-09 · #197 발표 AI 공유 장부 (검토)
+
+- 42/666 → 43/668. `presentation_ai_ledger(event_id UUID PK, records TEXT NOT NULL)` 추가. 기존 금융 데이터·FK·인덱스·Seed 변경 없음. 실제 운영 적용 및 통합 검증 전 승인 필요.

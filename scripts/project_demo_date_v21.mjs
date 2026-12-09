@@ -69,7 +69,7 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
   const feeFor=(principal,start,end,today)=>round(BigInt(principal)*73n*BigInt(day(end)-day(today)),10000n*BigInt(day(end)-day(start)));
   assert(feeFor(1000000,"2025-12-01","2028-12-01",original)===4909,"historic fee derivation must reproduce independent L02");
   const fee=feeFor(1000000,originDate,feeEnd,target), waitingInterest=round(1000000n*45n*BigInt(reset-now),1000n*365n);
-  assert(!preCreditMasters||(preCredit?.persona==="P02"&&rollingNominal===null),"operator pre-credit master mode");
+  assert(!preCreditMasters||(["P01","P02"].includes(preCredit?.persona)&&rollingNominal===null),"operator pre-credit master mode");
   const out=clone(base);
   const tables=out.tables;
   // Translate only typed synthetic source dates. Never move actual public evidence/disclosure dates.
@@ -266,7 +266,21 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
     const tx=tables.bank_transaction.find(t=>t._key===profile.salaryTransactionId);
     const acct=tables.bank_account.find(t=>t._key===profile.salaryAccountId);
     const source=sync.get(tx.sync_id);
-    const prior=tables.bank_transaction.filter(t=>t.account_id===acct._key&&t._key!==tx._key);
+    // P01 has two independently pinned later same-day rows. They have not happened
+    // in the student pre-credit variant; never delete them from a live customer.
+    const later=profile.personaId==="P01"?tables.bank_transaction.filter(t=>t.account_id===acct._key
+      &&t._key!==tx._key&&t.trans_date===target):[];
+    if(profile.personaId==="P01"){
+      assert(later.length===2&&later[0]._key==="P01-BONUS-20261125"&&later[0].direction==="IN"
+        &&later[0].category==="OTHER_INCOME"&&later[0].amount===100000
+        &&later[1]._key==="P01-EXCLUDED-20261125"&&later[1].direction==="OUT"
+        &&later[1].category==="VARIABLE_EXCLUDED"&&later[1].amount===100000
+        &&later.every(t=>t.sync_id===tx.sync_id&&t.trans_at>tx.trans_at)
+        &&later[0].balance_after===tx.balance_after+100000&&later[1].balance_after===tx.balance_after,
+        "student P01 withheld later transactions");
+    }
+    const withheld=[tx,...later];
+    const prior=tables.bank_transaction.filter(t=>t.account_id===acct._key&&!withheld.includes(t));
     const exp=expected.personas.find(x=>x.id===profile.personaId);
     const before=acct.balance-tx.amount,withdrawable=acct.withdrawable_amount-tx.amount;
     assert(tx.category==="SALARY"&&tx.direction==="IN"&&tx.amount===exp.salary
@@ -279,19 +293,19 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
     const derived={depositRef:"demo-payroll-"+profile.personaId+"-"+target,date:target,defaultForDate:preCredit.defaultForDate,
       persona:profile.personaId,accountRef:acct.source_account_key,company:tx.memo_masked.slice("급여: ".length),
       companyToken:tx.counterparty_token,withheldRef:tx.source_row_key,sourceScope:source.scope_key,sourceAsOf:asOf,
-      amountKrw:tx.amount,beforeBalanceKrw:before,beforeWithdrawableKrw:withdrawable,beforeSourceCount:source.result_count-1,
+      amountKrw:tx.amount,beforeBalanceKrw:before,beforeWithdrawableKrw:withdrawable,beforeSourceCount:source.result_count-withheld.length,
       priorSalaryRefs:salaries.map(t=>t.source_row_key).sort()};
     assert(eq(derived,preCredit),"approved pending deposit manifest differs from projected source");
-    assert(Object.entries(tables).every(([name,rows])=>name==="bank_transaction"||rows.every(r=>!Object.values(r).includes(tx._key))),"withheld salary has references");
-    omitted.add("bank_transaction:"+tx._key);
-    tables.bank_transaction=tables.bank_transaction.filter(t=>t._key!==tx._key);
-    acct.balance=before;acct.withdrawable_amount=withdrawable;source.result_count--;
+    assert(Object.entries(tables).every(([name,rows])=>name==="bank_transaction"||rows.every(r=>withheld.every(t=>!Object.values(r).includes(t._key)))),"withheld rows have references");
+    for(const t of withheld)omitted.add("bank_transaction:"+t._key);
+    tables.bank_transaction=tables.bank_transaction.filter(t=>!withheld.includes(t));
+    acct.balance=before;acct.withdrawable_amount=withdrawable;source.result_count-=withheld.length;
     const last=salaries.at(-1);
     profile.salaryTransactionId=last._key;profile.salaryDate=last.trans_date;profile.nextPayday=target;
     out.metadata.datasetVersion+="-pre-credit-"+profile.personaId.toLowerCase();
     out.metadata.validationStatus="PRE_CREDIT_STATIC_ONLY";
     out.metadata.preCredit=derived;
-    report.preCredit=derived;report.counts.customerRows--;report.replayCount--;
+    report.preCredit=derived;report.counts.customerRows-=withheld.length;report.replayCount-=withheld.length;
     report.status="PRE_CREDIT_STATIC_ONLY";
   }
   const lookup=new Map(), updates=new Set();
@@ -322,7 +336,7 @@ export function project(base, sql, expected, proposed, target, holidayList, preC
   if(preCredit){
     const marker="(SELECT count(*) FROM payday_seed_ids) <> 537";
     assert(rendered.split(marker).length===2,"pre-credit SQL count guard");
-    rendered=rendered.replace(marker,"(SELECT count(*) FROM payday_seed_ids) <> 536");
+    rendered=rendered.replace(marker,"(SELECT count(*) FROM payday_seed_ids) <> "+(537-omitted.size));
   }
   assert(updates.size===lookup.size,"missing projected rows "+[...lookup.keys()].filter(k=>!updates.has(k)).slice(0,5).join(","));
   assert(rendered.includes("current_database() <> 'payday_seed_review'")&&rendered.includes("Synthetic users already exist; no overwrite")&&rendered.includes("COMMIT;"),"review guard");

@@ -363,17 +363,23 @@ public final class FinancialPreparationProbe {
 
     /** 실제 검산 원천과 기존 회의 작업을 이용하며 외부 모델은 호출하지 않는다. */
     public static void publishForSelection(ApplicationContext context, AnalysisRunStore store, AnalysisRunStore.Lease lease) {
-        publishForSelection(context,store,lease,false);
+        publishForSelection(context,store,lease,false,false);
     }
 
     /** 시연일의 검증된 직접 증권 입금 후보를 사용한다. 합성 모델 응답이며 원천 및 기대값은 그대로 유지한다. */
     public static void publishForSelectionWithDirectInvestment(ApplicationContext context, AnalysisRunStore store,
             AnalysisRunStore.Lease lease) {
-        publishForSelection(context,store,lease,true);
+        publishForSelection(context,store,lease,true,false);
+    }
+
+    /** 학생 고정 응답을 실제 금융 검산·저장 작업에 연결한다. 격리 DB 검증 전용. */
+    public static void publishStudentFixedForSelection(ApplicationContext context, AnalysisRunStore store,
+            AnalysisRunStore.Lease lease) {
+        publishForSelection(context,store,lease,true,true);
     }
 
     private static void publishForSelection(ApplicationContext context, AnalysisRunStore store,
-            AnalysisRunStore.Lease lease,boolean directInvestment) {
+            AnalysisRunStore.Lease lease,boolean directInvestment,boolean studentFixed) {
         var work=java.util.Objects.requireNonNull(store.work(lease));
         var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
         var input=java.util.Objects.requireNonNull(loaded.prepared());
@@ -385,6 +391,7 @@ public final class FinancialPreparationProbe {
                 .findFirst().orElseThrow(()->new AssertionError("검증된 당일 직접 증권 입금 후보 필요")):null;
         var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
         var result=context.getBean(AnalysisWorkflow.class).run(input,loaded.syncId(),work.meeting(),request -> {
+            if(studentFixed) return StudentFixedAnalysis.respond(input,request);
             String[] key=request.key().split("\\.");
             if ("analyze".equals(key[1])) return new V5ModelGateway.WireResult("common","common","analyze",
                     V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));

@@ -498,7 +498,7 @@ class ApprovedLiveModelPostgresIntegrationTest {
         assertEquals("READY",ready.get("state"));
         assertEquals(List.of(),ready.get("opinions"));
         var cards=LiveAiFollowup.rows(getData(path+"/candidates").get("candidates"));
-        var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway);
+        var service=new AnalysisRunService(store,registry,new org.springframework.core.task.SyncTaskExecutor(),financial,workflow,gateway,context.getBean(StudentAnalysisAccess.class));
         var modelProblems=new ArrayList<String>();
         var coverageProblems=new ArrayList<String>();
         boolean full=report.scope()==LiveAiReport.Scope.FULL;

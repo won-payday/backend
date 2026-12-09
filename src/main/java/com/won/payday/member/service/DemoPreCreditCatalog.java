@@ -54,7 +54,11 @@ public final class DemoPreCreditCatalog {
     void verify(JdbcTemplate jdbc,long owner,String loginId) {
         var plans=new PendingPayrollSource().forAdminOwner(date,owner,loginId);
         if(plans.size()!=1)throw unavailable();
-        var p=plans.getFirst();
+        verifySource(jdbc,owner,plans.getFirst());
+    }
+
+    static void verifySource(JdbcTemplate jdbc,long owner,PendingPayrollSource.Pending p) {
+        var date=p.date();
         var accounts=jdbc.query("""
                 SELECT id FROM public.bank_account
                 WHERE user_id=? AND source_account_key=? AND institution_code='0010001'

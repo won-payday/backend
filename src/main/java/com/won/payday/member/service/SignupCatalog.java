@@ -29,6 +29,8 @@ public class SignupCatalog {
     private final int maxAccounts;
     private final Map<LocalDate, Catalog> catalogs;
     private final RollingSignupPack rolling;
+    private final boolean studentPreCredit;
+    private final StudentPreCreditCatalog studentCatalog;
 
     record Selection(Catalog catalog, SignupSqlGuard.RollingMasters rollingMasters) {
         @Override public String toString() { return "SignupSelection[REDACTED]"; }
@@ -56,8 +58,23 @@ public class SignupCatalog {
 
     @org.springframework.beans.factory.annotation.Autowired
     public SignupCatalog(@Value("${app.signup.enabled:false}") boolean enabled,
-                         @Value("${app.signup.max-accounts:0}") int maxAccounts, RollingSignupPack rolling) {
-        this(enabled, maxAccounts, loadProduction(), rolling);
+                         @Value("${app.signup.max-accounts:0}") int maxAccounts, RollingSignupPack rolling,
+                         @Value("${app.signup.student-pre-credit-enabled:false}") boolean studentPreCredit,
+                         @Value("${app.signup.student-pre-credit-file:}") String studentFile,
+                         @Value("${app.signup.student-pre-credit-digest:}") String studentDigest,
+                         @Value("${app.signup.student-pre-credit-date:}") String studentDate) {
+        this(enabled, maxAccounts, loadProduction(), rolling, studentPreCredit,
+                loadStudent(studentPreCredit,studentFile,studentDigest,studentDate));
+    }
+
+    public SignupCatalog(boolean enabled,int maxAccounts,RollingSignupPack rolling) {
+        this(enabled,maxAccounts,loadProduction(),rolling);
+    }
+
+    private static StudentPreCreditCatalog loadStudent(boolean enabled,String file,String digest,String date) {
+        if(!enabled)return null;
+        try { return StudentPreCreditCatalog.read(java.nio.file.Path.of(file),digest,LocalDate.parse(date)); }
+        catch(RuntimeException invalid) { log.warn("STUDENT_PRE_CREDIT_CATALOG_INVALID"); return null; }
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Catalog catalog) {
@@ -69,6 +86,12 @@ public class SignupCatalog {
     }
 
     SignupCatalog(boolean enabled, int maxAccounts, Map<LocalDate, Catalog> catalogs, RollingSignupPack rolling) {
+        this(enabled,maxAccounts,catalogs,rolling,false,null);
+    }
+
+    private SignupCatalog(boolean enabled,int maxAccounts,Map<LocalDate,Catalog> catalogs,RollingSignupPack rolling,
+                          boolean studentPreCredit,StudentPreCreditCatalog studentCatalog) {
+        this.studentPreCredit=studentPreCredit;this.studentCatalog=studentCatalog;
         this.enabled = enabled;
         this.rolling = java.util.Objects.requireNonNull(rolling);
         this.maxAccounts = maxAccounts;
@@ -141,6 +164,16 @@ public class SignupCatalog {
         // rolling 자료 누락/손상 시 다른 날짜나 고정 자료로 우회하지 않는다.
         if (rolling.requested()) return rolling.require(now);
         return new Selection(requireApproved(now), null);
+    }
+
+    void requireStudentPrepared() {
+        if(!studentPreCredit){requirePrepared();return;}
+        if(!enabled||maxAccounts<1||studentCatalog==null)throw new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);
+    }
+
+    Selection requireStudentSelection(OffsetDateTime now) {
+        requireStudentPrepared();
+        return studentPreCredit?studentCatalog.require(now):requireSelection(now);
     }
 
     int maxAccounts() { return maxAccounts; }

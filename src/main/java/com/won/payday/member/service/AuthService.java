@@ -25,7 +25,7 @@ public class AuthService implements CustomerLogin {
             var user = users.findByLoginId(input.loginId()).orElse(null);
             String hash = user == null ? null : user.passwordHashForAuthentication();
             // 등록되지 않은 ID, 비활성/손상된 해시, 잘못된 비밀번호는 동일 비용/응답.
-            if (!passwords.matches(input.password(), hash) || user == null) {
+            if (!passwords.matches(input.password(), hash) || user == null || JudgeAccessService.reserved(input.loginId())) {
                 throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
             }
             String accessToken = tokens.issue(user.getId(), hash);

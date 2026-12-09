@@ -4,6 +4,10 @@ import com.won.payday.global.exception.BusinessException;
 import com.won.payday.global.exception.ErrorCode;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.TreeSet;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -40,8 +44,17 @@ final class PresentationAiBudget {
     private final String provider;
     private final String model;
     private final int outputCap;
+    private final com.won.payday.member.service.JudgeAccessService judges;
+    private final SharedPresentationLedger shared;
 
     PresentationAiBudget(String mode, String directory, String provider, String model, int outputCap) {
+        this(mode, directory, provider, model, outputCap, null, null);
+    }
+
+    PresentationAiBudget(String mode, String directory, String provider, String model, int outputCap,
+                         com.won.payday.member.service.JudgeAccessService judges, SharedPresentationLedger shared) {
+        this.judges = judges;
+        this.shared = shared;
         if (!Set.of("off", "presentation").contains(mode))
             throw new IllegalArgumentException("AI 접근 모드 설정 오류");
         this.presentation = "presentation".equals(mode);
@@ -55,8 +68,7 @@ final class PresentationAiBudget {
 
     void admitRequest(long owner) {
         requireMode();
-        withLedger(ledger -> {
-            Policy p = policy();
+        withLedger((ledger, p) -> {
             State s = ledger.read(p.event);
             authorize(owner, p, s);
             Counts u = s.customer(owner);
@@ -72,8 +84,7 @@ final class PresentationAiBudget {
     Attempt reserve(long owner, String system, String user) {
         requireMode();
         withNonempty(system, user);
-        return withLedger(ledger -> {
-            Policy p = policy();
+        return withLedger((ledger, p) -> {
             State s = ledger.read(p.event);
             authorize(owner, p, s);
             long bytes = (long) system.getBytes(StandardCharsets.UTF_8).length
@@ -96,7 +107,7 @@ final class PresentationAiBudget {
     void complete(Attempt attempt, LlmResult result) {
         // 정상적으로 반환된 응답만 동시성 슬롯을 해제한다.
         // 예외/시간 초과/프로세스 중단은 공급자 종료를 증명하지 못하므로 슬롯도 보존한다.
-        withLedger(ledger -> {
+        boolean valid = withLedger((ledger, p) -> {
             State s = ledger.read(attempt.event);
             if (!Long.valueOf(attempt.owner).equals(s.active.get(attempt.id)))
                 throw new IllegalStateException("호출 장부 불일치");
@@ -110,12 +121,13 @@ final class PresentationAiBudget {
             if (!usageValid) {
                 ledger.append("S");
                 log.warn("AI_DEMO_USAGE_UNVERIFIED_STOP");
-                throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
+                return false;
             }
             ledger.append("D " + attempt.owner + " " + attempt.id);
             log.info("AI_DEMO_ATTEMPT_COMPLETED");
-            return null;
+            return true;
         });
+        if (!valid) throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
     }
 
     private void requireMode() {
@@ -127,10 +139,12 @@ final class PresentationAiBudget {
             throw error(ErrorCode.INVALID_INPUT);
     }
 
-    private static void authorize(long owner, Policy p, State s) {
+    private void authorize(long owner, Policy p, State s) {
         if (!p.enabled || !Instant.now().isBefore(p.expiresAt) || s.stopped)
             throw error(ErrorCode.AI_DISABLED);
-        if (owner <= 0 || !p.owners.contains(owner)) throw error(ErrorCode.AI_ACCESS_DENIED);
+        if (owner <= 0 || !(judges != null && judges.ownsEvent(p.event)
+                ? shared != null && judges.activeOwner(owner, p.event)
+                : p.owners.contains(owner))) throw error(ErrorCode.AI_ACCESS_DENIED);
     }
 
     private static boolean fits(long used, long add, long limit) {
@@ -175,6 +189,28 @@ final class PresentationAiBudget {
                           long userConcurrent, long totalConcurrent, long reserveTokens,
                           long reserveMicros, long maxPromptBytes) {}
 
+    // Canonical UTF-8 encoding; the database header pins the approved policy across WAS.
+    private String fingerprint(Policy p) {
+        String canonical = String.join("\n", "PAYDAY-AI-POLICY-V1",
+                p.event.toString(), Boolean.toString(p.enabled), p.expiresAt.toString(),
+                provider, model, Integer.toString(outputCap), new TreeSet<>(p.owners).toString(),
+                Long.toString(p.userRequests), Long.toString(p.totalRequests),
+                Long.toString(p.userCalls), Long.toString(p.totalCalls),
+                Long.toString(p.userTokens), Long.toString(p.totalTokens),
+                Long.toString(p.userMicros), Long.toString(p.totalMicros),
+                Long.toString(p.userConcurrent), Long.toString(p.totalConcurrent),
+                Long.toString(p.reserveTokens), Long.toString(p.reserveMicros), Long.toString(p.maxPromptBytes));
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    String approvedSharedHeader() throws IOException {
+        Policy p = policy();
+        return HEADER + p.event + " " + fingerprint(p) + "\n";
+    }
+
     private static String required(Properties p, String key) {
         String value = p.getProperty(key);
         if (value == null || value.isBlank()) throw new IllegalArgumentException("승인 설정 누락");
@@ -188,9 +224,26 @@ final class PresentationAiBudget {
     }
 
     @FunctionalInterface
-    private interface Operation<T> { T run(Ledger ledger) throws IOException; }
+    private interface Operation<T> { T run(LedgerAccess ledger, Policy policy) throws IOException; }
 
     private <T> T withLedger(Operation<T> action) {
+        if (shared != null) {
+            try {
+                Policy p = policy();
+                return shared.execute(p.event, ledger -> {
+                    String expected = HEADER + p.event + " " + fingerprint(p) + "\n";
+                    if (!ledger.content().startsWith(expected)) throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
+                    try { return action.run(new LedgerAccess() {
+                        public State read(UUID event) throws IOException {
+                            if (!p.event.equals(event)) throw new IOException("행사 불일치");
+                            return parse(event, HEADER + event + "\n" + ledger.content().substring(expected.length()));
+                        }
+                        public void append(String record) { ledger.append(record); }
+                    }, p); } catch (IOException e) { throw error(ErrorCode.AI_BUDGET_UNAVAILABLE); }
+                });
+            } catch (BusinessException e) { throw e; }
+            catch (IOException | RuntimeException e) { throw error(ErrorCode.AI_BUDGET_UNAVAILABLE); }
+        }
         // 같은 JVM 및 다른 WAS 프로세스의 짧은 경합만 대기한다. 장부의 I/O 실패는 재시도하지 않는다.
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LOCK_WAIT_MILLIS);
         boolean locked = false;
@@ -202,7 +255,9 @@ final class PresentationAiBudget {
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ,
                     StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                  FileLock lock = acquireFileLock(channel, deadline)) {
-                return action.run(new Ledger(channel));
+                Policy p = policy();
+                if (judges != null && judges.ownsEvent(p.event)) throw error(ErrorCode.AI_BUDGET_UNAVAILABLE);
+                return action.run(new Ledger(channel), p);
             }
         } catch (BusinessException expected) {
             throw expected;
@@ -287,8 +342,22 @@ final class PresentationAiBudget {
         }
     }
 
-    private record Ledger(FileChannel channel) {
-        State read(UUID event) throws IOException {
+    private interface LedgerAccess {
+        State read(UUID event) throws IOException;
+        void append(String record) throws IOException;
+    }
+
+    private static State parse(UUID event, String content) throws IOException {
+        if (content.length() > MAX_LEDGER_BYTES || !content.endsWith("\n")) throw new IOException("장부 오류");
+        String[] lines = content.split("\n", -1);
+        if (!lines[0].equals(HEADER + event)) throw new IOException("행사 장부 불일치");
+        State state = new State();
+        for (int i = 1; i < lines.length - 1; i++) state.accept(lines[i]);
+        return state;
+    }
+
+    private record Ledger(FileChannel channel) implements LedgerAccess {
+        public State read(UUID event) throws IOException {
             long size = channel.size();
             if (size <= 0 || size > MAX_LEDGER_BYTES) throw new IOException("장부 크기 오류");
             ByteBuffer data = ByteBuffer.allocate((int) size);
@@ -305,7 +374,7 @@ final class PresentationAiBudget {
             return state;
         }
 
-        void append(String record) throws IOException {
+        public void append(String record) throws IOException {
             byte[] bytes = (record + "\n").getBytes(StandardCharsets.US_ASCII);
             long size = channel.size();
             if (size + bytes.length > MAX_LEDGER_BYTES) throw new IOException("장부 상한");

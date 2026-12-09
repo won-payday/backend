@@ -17,7 +17,7 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 MODEL = json.loads((ROOT / "docs/erd/v2.1/schema_model.json").read_text(encoding="utf-8"))
 MAPPING = json.loads((ROOT / "docs/erd/v2.1/jpa_mapping.json").read_text(encoding="utf-8"))
 TABLES = sorted(MODEL)
-if len(TABLES) != 42 or sum(len(v["columns"]) for v in MODEL.values()) != 668:
+if len(TABLES) != 43 or sum(len(v["columns"]) for v in MODEL.values()) != 670:
     raise SystemExit("ERD가 변경되었으므로 초기 적재 도구를 먼저 검토하세요.")
 
 
@@ -254,7 +254,7 @@ def schema_checks(full):
                 "true" if col["required"] else "false", "true" if identity else "false",
                 literal(default) if default is not None else "NULL",
             ]) + ")")
-    checks.append(require("(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')=668",
+    checks.append(require("(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')=670",
                           "Unexpected column count"))
     checks.append("""DO $columns$
 DECLARE r record; actual record; d text;
@@ -290,8 +290,11 @@ BEGIN
 END $columns$;""")
     for table in TABLES:
         spec = MODEL[table]
+        primary_keys = [col['name'] for col in spec['columns'] if 'PRIMARY KEY' in col['sql']]
+        if len(primary_keys) != 1:
+            raise ValueError(f'Unexpected primary key declaration: {table}')
         checks.append(require(
-            f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='p' AND c.conrelid='public.{table}'::regclass AND {key_columns('c.conkey','c.conrelid')}=ARRAY['id']::text[])",
+            f"EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype='p' AND c.conrelid='public.{table}'::regclass AND {key_columns('c.conkey','c.conrelid')}={names(primary_keys)})",
             f"Missing primary key: {table}"))
         expected_checks = [x for x in spec.get("constraints", []) if x.startswith("CHECK (")]
         if expected_checks:

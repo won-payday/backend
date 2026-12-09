@@ -2,7 +2,7 @@
   "schema": "v2.1 review",
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
-    "tables": 42,
+    "tables": 43,
     "columns": 668,
     "singleForeignKeys": 114,
     "checks": 233,
@@ -1170,6 +1170,17 @@
       "owner": "deviceId → push_device.user_id",
       "audit": "명시적 DB 시각",
       "foreignKeys": 2,
+      "enums": []
+    },
+    {
+      "table": "presentation_ai_ledger",
+      "class": "com.won.payday.ai.client.PresentationAiLedgerEntity",
+      "repository": null,
+      "access": "SharedPresentationLedger (JdbcTemplate)",
+      "columns": 2,
+      "owner": null,
+      "audit": null,
+      "foreignKeys": 0,
       "enums": []
     }
   ],

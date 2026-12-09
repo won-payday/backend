@@ -594,11 +594,11 @@
       "path": "/api/v1/auth/signup",
       "auth": "공개(승인된 체험 환경)",
       "request": "SignupInput",
-      "requestFields": "loginId, password, name; X-Payday-Browser: 1 (선택 헤더)",
+      "requestFields": "loginId, password, name; X-Payday-Browser: 1 (선택 헤더); X-Payday-Student: 1 (학생 전용 선택 헤더)",
       "response": "200 LoginData (data)",
       "responseModel": "LoginData",
       "errors": "LOGIN_ID_UNAVAILABLE, SIGNUP_LIMIT_REACHED, SIGNUP_RATE_LIMIT, PAYDAY_TEMPORARILY_UNAVAILABLE",
-      "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.",
+      "description": "승인된 합성 체험용 회원가입. 서버가 검증된 P01~P05 중 하나를 1회 무작위 배정하고 신규 고객 소유 금융 원천을 원자적으로 생성한 후 기존 로그인 인증 응답을 반환한다. 기존 PAYDAY와 다른 고객 데이터는 변경하지 않는다. 기본 OFF 및 최종 당일 자료 승인 전 503. P02~P05 수정 자료·실제 FE/DEV 검증 대기. API-33 번호는 제안. 공개 접근/GPT 비용 제한 승인 및 WAS별 요청·동시 처리 한도 설정 전 비활성. 같은 이미지에 승인된 날짜별 자료를 포함하며 KST 당일 승인 자료만 선택한다.\n\n#160 병합: 브라우저 의도 헤더가 있으면 accessToken=null, tokenType=Cookie, Set-Cookie. 생략하면 기존 Bearer. 동일 출처 HTTPS 브라우저 쿠키 또는 기존 JWT Bearer. 쿠키 변경 요청은 X-Payday-Browser: 1 및 제공된 Sec-Fetch-Site=same-origin 필수. 두 인증을 동시 전송하지 않는다.\n\n학생 DB 가입 후보: X-Payday-Student: 1을 명시한 승인된 동일 출처 HTTPS 브라우저(Origin 일치, X-Payday-Browser: 1, 기존 세션/Authorization 없음)에서는 STU+대문자 영문·숫자 1~7자 ID만 허용하고 서버가 P01로 고정 배정한다. 일반 가입은 STU 접두사 예약 및 기존 P01~P05 무작위 유지. 기존 JSON/응답/가입 정원·검산·롤링 자료 승인 재사용. 기본 OFF, 고정 AI 및 관리자 연동 검증 후 승인. 헤더/ID 접두사 자체는 관리자 또는 실AI 권한 증거가 아니다.",
       "priority": "P1",
       "review": "API 번호/입력 정책 FE 합의 대기",
       "contractStatus": "PROPOSED_PENDING_FE_ALIGNMENT",
@@ -706,7 +706,7 @@
       "response": "200 BrowserSessionStatus (data)",
       "responseModel": "BrowserSessionStatus",
       "errors": "공통 오류",
-      "description": "현재 인증된 고객의 userId만 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
+      "description": "현재 인증된 고객의 userId 및 검증된 초대 세션 여부(demoInvite)를 조회. 토큰/이름/만료 연장 없음. 미인증/만료 401, 인증 DB 장애 503. 문서 ID 팀 확인 전 제안.",
       "priority": "P0",
       "review": "번호 팀 확인 대기; 경로 구현",
       "contractStatus": "NEW_ENDPOINT_REVIEW",
@@ -6031,10 +6031,15 @@
           "userId": {
             "type": "string",
             "minLength": 1
+          },
+          "demoInvite": {
+            "type": "boolean",
+            "description": "서버가 검증한 일회성 초대 세션 여부"
           }
         },
         "required": [
-          "userId"
+          "userId",
+          "demoInvite"
         ],
         "additionalProperties": false
       }

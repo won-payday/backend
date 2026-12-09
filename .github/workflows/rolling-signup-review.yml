@@ -147,7 +147,7 @@ jobs:
           if [ -e "$release_dir" ] || [ -L "$release_dir" ]; then
             node scripts/verify_rolling_signup_pack.mjs "$release_dir" --release "$PAYDAY_ROLLING_REVIEW_PACK"
           fi
-          ./gradlew test --no-daemon --tests '*RollingSignupRuntimePostgresTest'
+          ./gradlew test --no-daemon --tests '*RollingSignupRuntimePostgresTest' --tests '*AdminRealtimePostgresTest'
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -155,6 +155,14 @@ jobs:
           assert len(files) == 1
           cases = ET.parse(files[0]).getroot().findall('testcase')
           assert len(cases) == 2 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          files = list(Path('build/test-results/test').glob('TEST-*AdminRealtimePostgresTest.xml'))
+          assert len(files) == 1
+          root = ET.parse(files[0]).getroot()
+          cases = root.findall('testcase')
+          assert len(cases) == 3 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          assert 'ADMIN_REALTIME_POSTGRES_VERIFIED' in (root.findtext('system-out') or '').splitlines()
+          assert 'ADMIN_REALTIME_PRESENCE_VERIFIED' in (root.findtext('system-out') or '').splitlines()
+          assert 'ADMIN_REALTIME_STREAM_CAPACITY_VERIFIED' in (root.findtext('system-out') or '').splitlines()
           PY
       - name: Verify operator-only six-account batch in isolated PostgreSQL
         env:
@@ -259,6 +267,7 @@ jobs:
           set -euo pipefail
           for day in 2026-12-07 2026-12-08 2026-12-09 2026-12-10; do
             node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/precredit-$day"
+            node scripts/prepare_demo_precredit_catalog.mjs "$day" "$RUNNER_TEMP/student-precredit-$day" --student-p01
           done
       - name: Verify six pre-credit accounts and four independent administrator deposits
         env:
@@ -285,11 +294,37 @@ jobs:
           print(marker)
           PY
           done
+      - name: Verify independent student signup and admin payroll
+        env:
+          PAYDAY_STUDENT_PRE_CREDIT_TEST: 'true'
+        run: |
+          set -euo pipefail
+          for day in 2026-12-09 2026-12-10; do
+            export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
+            export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
+            ./gradlew test --no-daemon --rerun-tasks --no-build-cache --tests '*StudentPreCreditAdminPostgresTest'
+            python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          day = os.environ['PAYDAY_PRE_CREDIT_BATCH_DATE']
+          files = list(Path('build/test-results/test').glob('TEST-*StudentPreCreditAdminPostgresTest.xml'))
+          assert len(files) == 1
+          root = ET.parse(files[0]).getroot()
+          cases = root.findall('testcase')
+          assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
+          marker = 'STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=' + day
+          assert marker in (root.findtext('system-out') or '').splitlines(), day
+          print(marker)
+          PY
+          done
       - name: Upload operator pre-credit review catalogs (not an approval)
         uses: actions/upload-artifact@v4
         with:
           name: demo-precredit-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/precredit-2026-12-*/
+          path: |
+            ${{ runner.temp }}/precredit-2026-12-*/
+            ${{ runner.temp }}/student-precredit-2026-12-*/
           if-no-files-found: error
           retention-days: 14
       - name: Upload verified synthetic review pack (not an approval)

@@ -51,3 +51,16 @@ jobs:
           assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
           print('Hibernate schema creation test passed; not skipped.')
           PY
+      - name: 두 독립 WAS 연결 공유 AI 장부 검증
+        env:
+          PAYDAY_SHARED_LEDGER_TEST: 'true'
+        run: |
+          ./gradlew test --no-daemon --tests '*SharedPresentationLedgerIntegrationTest'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path('build/test-results/test').glob('TEST-*SharedPresentationLedgerIntegrationTest.xml'))
+          assert len(files) == 1
+          cases = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(cases) == 1 and not any(cases[0].find(t) is not None for t in ('failure','error','skipped'))
+          PY

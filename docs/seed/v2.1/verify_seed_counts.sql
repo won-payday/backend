@@ -3,6 +3,8 @@
 BEGIN READ ONLY;
 DO $guard$ BEGIN IF current_database() <> 'payday_seed_review' THEN RAISE EXCEPTION 'Use payday_seed_review only'; END IF; END $guard$;
 WITH counts AS (
+SELECT 'presentation_ai_ledger' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.presentation_ai_ledger
+UNION ALL
 SELECT 'allocation_approval' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_approval
 UNION ALL
 SELECT 'allocation_execution' AS table_name, 0::bigint AS expected, COUNT(*) AS actual FROM public.allocation_execution
@@ -89,6 +91,7 @@ SELECT 'users' AS table_name, 5::bigint AS expected, COUNT(*) AS actual FROM pub
 ) SELECT table_name, expected, actual, CASE WHEN expected=actual THEN 'PASS' ELSE 'FAIL' END AS result FROM counts ORDER BY table_name;
 DO $verify$
 BEGIN
+  IF (SELECT COUNT(*) FROM public.presentation_ai_ledger) <> 0 THEN RAISE EXCEPTION 'presentation_ai_ledger: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.allocation_approval) <> 0 THEN RAISE EXCEPTION 'allocation_approval: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.allocation_execution) <> 0 THEN RAISE EXCEPTION 'allocation_execution: expected 0 rows'; END IF;
   IF (SELECT COUNT(*) FROM public.allocation_item) <> 0 THEN RAISE EXCEPTION 'allocation_item: expected 0 rows'; END IF;

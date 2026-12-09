@@ -60,11 +60,12 @@ class ErdJpaMappingTest {
             com.won.payday.product.domain.ProductScoreEvidence.class,
             com.won.payday.allocation.domain.AllocationApproval.class,
             com.won.payday.ai.domain.AnalysisSession.class,
-            com.won.payday.execution.domain.ExecutionCheck.class
+            com.won.payday.execution.domain.ExecutionCheck.class,
+            com.won.payday.ai.client.PresentationAiLedgerEntity.class
     );
 
     @Test
-    @DisplayName("검토 ERD v2.1 42개 테이블과 668개 컬럼의 JPA 매핑이 일치한다")
+    @DisplayName("검토 ERD v2.1 43개 테이블과 670개 컬럼의 JPA 매핑이 일치한다")
     void columnsMatchReferenceDdl() throws Exception {
         String ddl = Files.readString(Path.of("docs/erd/v2.1/schema.sql"));
         Map<String, Class<?>> byTable = new HashMap<>();
@@ -136,8 +137,8 @@ class ErdJpaMappingTest {
             }
             assertTrue(relationships.isEmpty(), table + " unexpected FK");
         }
-        assertEquals(42, tableCount);
-        assertEquals(668, columnCount);
+        assertEquals(43, tableCount);
+        assertEquals(670, columnCount);
         assertEquals(9, defaultCount);
         assertConstraintMappings(ddl, byTable);
     }

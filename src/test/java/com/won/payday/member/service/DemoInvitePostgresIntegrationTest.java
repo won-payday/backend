@@ -143,7 +143,8 @@ class DemoInvitePostgresIntegrationTest {
             long owner = owners.get(i);
             for (Cookie c : List.of(qrCookies.get(i), pcCookies.get(i))) {
                 mvc.perform(get("/api/v1/auth/session").cookie(c)).andExpect(status().isOk())
-                        .andExpect(jsonPath("$.data.userId").value("user_" + owner));
+                        .andExpect(jsonPath("$.data.userId").value("user_" + owner))
+                        .andExpect(jsonPath("$.data.demoInvite").value(true));
             }
         }
         ledger.revoke(owners.getFirst(), Set.of(Kind.QR));
@@ -169,6 +170,9 @@ class DemoInvitePostgresIntegrationTest {
         assertNotNull(cookie);
         assertTrue(cookie.startsWith(SESSION + "=") && cookie.contains("HttpOnly")
                 && cookie.contains("Secure") && cookie.contains("SameSite=Strict"));
+        assertTrue(cookie.contains("Max-Age="));
+        long cookieAge = Long.parseLong(cookie.split("Max-Age=")[1].split(";")[0]);
+        assertTrue(cookieAge > 0 && cookieAge <= 3600);
         return new Cookie(SESSION, cookie.substring(cookie.indexOf('=') + 1, cookie.indexOf(';')));
     }
 
