@@ -294,6 +294,61 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals("PAID",((Map<?,?>)((List<?>)singlePaid.get("results")).getFirst()).get("state"));
         assertEquals(3_450_000L,balance(extra));
         assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
+        verifyAutomaticStudentEntry();
         System.out.println("STUDENT_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
+    }
+
+    private MockHttpServletRequestBuilder studentEntry(String step) {
+        return post("/api/v1/auth/student/"+step).secure(true).header("Origin",ORIGIN)
+                .header("X-Payday-Browser","1").header("X-Payday-Student","1")
+                .header("Sec-Fetch-Site","same-origin");
+    }
+
+    private jakarta.servlet.http.Cookie browserCookie(org.springframework.mock.web.MockHttpServletResponse response,String name) {
+        String header=response.getHeader("Set-Cookie");
+        assertNotNull(header);
+        assertTrue(header.startsWith(name+"="));
+        assertTrue(header.contains("HttpOnly")&&header.contains("Secure")&&header.contains("SameSite=Strict"));
+        return new jakarta.servlet.http.Cookie(name,header.substring(name.length()+1,header.indexOf(';')));
+    }
+
+    private void verifyAutomaticStudentEntry() throws Exception {
+        long before=scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'");
+        mvc.perform(post("/api/v1/auth/student/prepare").secure(true).header("Origin",ORIGIN)
+                .header("X-Payday-Browser","1")).andExpect(status().isForbidden());
+        mvc.perform(studentEntry("prepare").header("Origin","https://other.example.invalid"))
+                .andExpect(status().isForbidden());
+        mvc.perform(studentEntry("enter")).andExpect(status().isBadRequest());
+        var prepared=mvc.perform(studentEntry("prepare")).andExpect(status().isOk()).andReturn().getResponse();
+        var recovery=browserCookie(prepared,"__Host-payday-student-recovery");
+        assertEquals(before,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        var first=mvc.perform(studentEntry("enter").cookie(recovery))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var session=browserCookie(first,"__Host-payday-session");
+        var firstData=(Map<?,?>)JSON.readValue(first.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        assertEquals("Cookie",firstData.get("tokenType"));assertNull(firstData.get("accessToken"));
+        String id=(String)((Map<?,?>)firstData.get("user")).get("id");
+        long owner=Long.parseLong(id.substring(5));
+        assertEquals(250_000L,balance(owner));
+        assertEquals(1L,scalar("SELECT count(*) FROM users WHERE id=? AND login_id ~ '^STU[A-Z0-9]{7}$'",owner));
+        var statusResponse=mvc.perform(get("/api/v1/auth/session").cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var statusData=(Map<?,?>)JSON.readValue(statusResponse.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        assertEquals(id,statusData.get("userId"));assertEquals(true,statusData.get("student"));assertEquals(false,statusData.get("demoInvite"));
+        mvc.perform(studentEntry("enter").cookie(recovery,session)).andExpect(status().isForbidden());
+        var restored=mvc.perform(studentEntry("prepare").cookie(recovery)).andExpect(status().isOk()).andReturn().getResponse();
+        var restoredCookie=browserCookie(restored,"__Host-payday-student-recovery");
+        assertEquals(recovery.getValue(),restoredCookie.getValue());
+        var repeat=mvc.perform(studentEntry("enter").cookie(restoredCookie)).andExpect(status().isOk()).andReturn().getResponse();
+        var repeatData=(Map<?,?>)JSON.readValue(repeat.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        assertEquals(id,((Map<?,?>)repeatData.get("user")).get("id"));
+        assertEquals(before+1,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        var other=browserCookie(mvc.perform(studentEntry("prepare")).andExpect(status().isOk()).andReturn().getResponse(),
+                "__Host-payday-student-recovery");
+        var second=mvc.perform(studentEntry("enter").cookie(other)).andExpect(status().isOk()).andReturn().getResponse();
+        var secondData=(Map<?,?>)JSON.readValue(second.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class).get("data");
+        String secondId=(String)((Map<?,?>)secondData.get("user")).get("id");
+        assertNotEquals(id,secondId);assertEquals(250_000L,balance(Long.parseLong(secondId.substring(5))));
+        assertEquals(before+2,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
     }
 }
