@@ -195,7 +195,14 @@ jobs:
           test "$(psql -X -w -Atc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payday_setting' AND column_name='company_display_name'")" = 0
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
           psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ddl"
-          psql -X -w -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.presentation_ai_ledger (event_id UUID PRIMARY KEY, records TEXT NOT NULL)'
+          ledger_ddl=docs/erd/changes/20261209_presentation_ai_ledger.sql
+          if psql -X -w -v ON_ERROR_STOP=1 -v expected_db=wrong_db -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ledger_ddl"; then
+            echo 'Wrong ledger target unexpectedly accepted'; exit 1
+          fi
+          test "$(psql -X -w -Atc "SELECT to_regclass('public.presentation_ai_ledger') IS NULL")" = t
+          psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ledger_ddl"
+          psql -X -w -v ON_ERROR_STOP=1 -v expected_db=payday_seed_review -v expected_db_oid="$db_oid" -v expected_system_identifier="$sys_id" -f "$ledger_ddl"
+          test "$(psql -X -w -Atc 'SELECT count(*) FROM public.presentation_ai_ledger')" = 0
           python3 scripts/dev_seed_v21.py --mode review --action inspect
       - name: 실제 생성 스키마 제약 보완 및 원자적 Seed 검증
         run: |
