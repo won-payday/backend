@@ -13,6 +13,9 @@ import java.util.UUID;
 public final class AdminDtos {
     private AdminDtos() {}
 
+    public static final int MAX_PAYROLL_TARGETS = 100;
+    public static final int MAX_PAYROLL_TICKET_LENGTH = 48000;
+
     public record Session(boolean authenticated, long expiresAtEpochSeconds) {}
     public record UserRow(String userId, String displayName, String role, String persona,
                           boolean accountActive, String presence, OffsetDateTime lastSeenAt, String setupEvidence,
@@ -46,18 +49,18 @@ public final class AdminDtos {
     public record BatchResult(UUID operationId, String demoDate, List<Payment> results) {}
 
     public enum Scope { ALL, SELECTED }
-    public record PreviewInput(@NotNull Scope scope, @NotNull @Size(max=50) List<String> userIds) {
+    public record PreviewInput(@NotNull Scope scope, @NotNull @Size(max=MAX_PAYROLL_TARGETS) List<String> userIds) {
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static PreviewInput fromJson(Map<String,Object> fields) {
             if (!RequestFields.exactly(fields, Set.of("scope","userIds"))
                     || !(fields.get("scope") instanceof String scope)
-                    || !(fields.get("userIds") instanceof List<?> ids) || ids.size()>50
+                    || !(fields.get("userIds") instanceof List<?> ids) || ids.size()>MAX_PAYROLL_TARGETS
                     || ids.stream().anyMatch(id -> !(id instanceof String)))
                 throw new IllegalArgumentException("운영 대상 입력 오류");
             return new PreviewInput(Scope.valueOf(scope),ids.stream().map(String.class::cast).toList());
         }
     }
-    public record ConfirmInput(@NotNull @Size(min=1,max=24000) String ticket) {
+    public record ConfirmInput(@NotNull @Size(min=1,max=MAX_PAYROLL_TICKET_LENGTH) String ticket) {
         @JsonCreator(mode=JsonCreator.Mode.DELEGATING)
         public static ConfirmInput fromJson(Map<String,Object> fields) {
             if (!RequestFields.exactly(fields, Set.of("ticket")) || !(fields.get("ticket") instanceof String ticket))

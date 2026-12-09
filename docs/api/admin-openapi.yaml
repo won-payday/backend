@@ -286,7 +286,7 @@
             }
           },
           "409": {
-            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 50명 초과, 부분 지급/확인권 없음. SELECTED 50명 이하로 요청.",
+            "description": "ADMIN_BATCH_LIMIT: ALL의 승인 후보 100명 초과, 부분 지급/확인권 없음. SELECTED 100명 이하로 요청.",
             "content": {
               "application/json": {
                 "schema": {
@@ -326,7 +326,7 @@
             }
           }
         },
-        "description": " SELECTED는 1~50개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 50명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 50명 및 각 대상의 현재 승인을 재검증."
+        "description": " SELECTED는 1~100개 요청된 소유자의 승인만 검증한다. ALL의 전체 승인 후보가 100명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 100명 및 각 대상의 현재 승인을 재검증."
       }
     },
     "/payroll/confirm": {
@@ -735,13 +735,13 @@
           },
           "userIds": {
             "type": "array",
-            "maxItems": 50,
+            "maxItems": 100,
             "uniqueItems": true,
             "items": {
               "type": "string",
               "pattern": "^user_[1-9][0-9]{0,18}$"
             },
-            "description": "ALL은 빈 배열; SELECTED는 1~50개."
+            "description": "ALL은 빈 배열; SELECTED는 1~100개."
           }
         },
         "required": [
@@ -818,6 +818,7 @@
           },
           "candidates": {
             "type": "array",
+            "maxItems": 100,
             "items": {
               "$ref": "#/components/schemas/Candidate"
             }
@@ -825,13 +826,14 @@
           "eligibleCount": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 50
+            "maximum": 100
           },
           "ticket": {
             "type": [
               "string",
               "null"
             ],
+            "maxLength": 48000,
             "description": "READY 대상만 서명된 확인권. 기밀 저장소가 아니며 메모리만 사용."
           }
         },
@@ -851,7 +853,7 @@
           "ticket": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 24000,
+            "maxLength": 48000,
             "writeOnly": true
           }
         },
@@ -930,6 +932,7 @@
           },
           "results": {
             "type": "array",
+            "maxItems": 100,
             "items": {
               "$ref": "#/components/schemas/Payment"
             }
