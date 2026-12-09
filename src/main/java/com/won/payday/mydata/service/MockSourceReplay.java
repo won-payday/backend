@@ -99,6 +99,9 @@ public class MockSourceReplay {
 
     // 원천별 업무 행의 정규 JSON digest만 DB에서 반환한다. 메모/금융 원문은 기록·반환하지 않는다.
     // endpoint와 table/join은 enum에 대응하는 고정 SQL만 사용한다. 고객 ID는 바인딩한다.
+    // 고객 분류 결과와 분류 출처는 원천이 아니므로 digest에서 뺀다(자동 분류가 동기화 증빙을 깨지 않게).
+    static final String BANK_TRANSACTION_DIGEST="to_jsonb(x)-'category'-'classification_status'-'classification_source'-'consumption_included'-'cashflow_included'-'expense_schedule_id'";
+    static final String CARD_USAGE_DIGEST="to_jsonb(x)-'category'-'classification_status'-'classification_source'-'consumption_included'";
     private String dataRevision(long owner,Scope scope) {
         List<String> parts=new ArrayList<>();
         switch(scope) {
@@ -111,7 +114,7 @@ public class MockSourceReplay {
                 // 고객의 지출 분류 및 서비스 내부 일정/매칭은 기관이 내려준 원천과 분리한다.
                 // #17은 이를 변경할 때 분석 자료 버전을 무효화하되 동의·조회 자체를 다시 요구하지 않는다.
                 parts.add(digest("bank_transaction x join bank_account a on a.id=x.account_id","a.user_id",owner,
-                        "to_jsonb(x)-'category'-'classification_status'-'consumption_included'-'cashflow_included'-'expense_schedule_id'"));
+                        BANK_TRANSACTION_DIGEST));
                 parts.add(digest("savings_deposit x join savings_contract a on a.id=x.contract_id","a.user_id",owner));
             }
             case BANK_LOAN, BANK_LOAN_DETAIL -> parts.add(digest("loan x","x.user_id",owner));
@@ -124,7 +127,7 @@ public class MockSourceReplay {
             case CARD_TRANSACTION -> {
                 parts.add(digest("card x","x.user_id",owner));
                 parts.add(digest("card_usage x join card a on a.id=x.card_id","a.user_id",owner,
-                        "to_jsonb(x)-'category'-'classification_status'-'consumption_included'"));
+                        CARD_USAGE_DIGEST));
             }
             case SEC_ACCOUNT, SEC_DETAIL -> parts.add(digest("securities_account x","x.user_id",owner));
             case SEC_TRANSACTION -> parts.add(digest("securities_transaction x join securities_account a on a.id=x.account_id","a.user_id",owner));

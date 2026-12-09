@@ -40,6 +40,8 @@ public final class FinanceEnums {
     public enum TransactionDirection { IN, OUT, UNKNOWN }
     public enum TransactionCategory { SALARY, OTHER_INCOME, FIXED_LIVING, FIXED_SAVING, FIXED_DEBT, VARIABLE_INCLUDED, VARIABLE_EXCLUDED, TRANSFER_DUPLICATE, NEEDS_CONFIRMATION, UNKNOWN }
     public enum ClassificationStatus { CONFIRMED, CANDIDATE, NEEDS_CONFIRMATION, UNKNOWN }
+    /** 거래 분류가 어디서 정해졌는지. SOURCE는 기관 원천/기본값, RULE·PATTERN은 자동 분류, CUSTOMER는 고객 답변. */
+    public enum ClassificationSource { SOURCE, RULE, PATTERN, CUSTOMER }
     public enum ExpenseScheduleType { RECURRING, ONE_TIME }
     public enum ExpensePurpose { LIVING, SAVING_INVESTMENT, DEBT, CARD, OTHER }
     /** 정기지출 화면의 세부 항목. 각 항목은 하나의 목적(purpose)에만 속한다. */

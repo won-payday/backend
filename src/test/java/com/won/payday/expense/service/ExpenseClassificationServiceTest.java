@@ -3,9 +3,14 @@ package com.won.payday.expense.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.won.payday.account.domain.CardUsage;
+import com.won.payday.global.domain.FinanceEnums.ClassificationSource;
+import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
+import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
 import com.won.payday.global.domain.FinanceEnums.TransactionDirection;
 import com.won.payday.transaction.domain.BankTransaction;
 import java.time.LocalDate;
@@ -67,5 +72,23 @@ class ExpenseClassificationServiceTest {
         var oct = tx(1, 30_000, "2026-10-12", null, " ");
         var nov = tx(1, 30_000, "2026-11-12", null, null);
         assertNull(ExpenseClassificationService.recurringDay(nov, List.of(oct, nov)));
+    }
+
+    @Test
+    @DisplayName("고객 답변으로 은행 거래 분류가 바뀌면 분류 출처를 CUSTOMER로 기록한다")
+    void classifySetsCustomerSource() {
+        BankTransaction t = mock(BankTransaction.class);
+        ExpenseClassificationService.applyCustomerAnswer(t, TransactionCategory.FIXED_LIVING, ClassificationStatus.CONFIRMED, true);
+        verify(t).setCategory(TransactionCategory.FIXED_LIVING);
+        verify(t).setClassificationStatus(ClassificationStatus.CONFIRMED);
+        verify(t).setClassificationSource(ClassificationSource.CUSTOMER);
+    }
+
+    @Test
+    @DisplayName("고객 답변으로 카드 이용 분류가 바뀌면 분류 출처를 CUSTOMER로 기록한다")
+    void classifySetsCustomerSourceOnCard() {
+        CardUsage t = mock(CardUsage.class);
+        ExpenseClassificationService.applyCustomerAnswer(t, TransactionCategory.VARIABLE_INCLUDED, ClassificationStatus.CONFIRMED, true);
+        verify(t).setClassificationSource(ClassificationSource.CUSTOMER);
     }
 }

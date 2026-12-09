@@ -4,7 +4,7 @@
 
 - 현재 Git에 등록된 승인된 페이데이 ERD 버전: **없음**.
 - v0.1 (2026-11-30, 기존 18개 테이블)은 최초 원본 기준선으로 보존할 예정입니다. 아직 원본 파일 및 SQL/JPA 원본은 등록되지 않았습니다.
-- [v2.1 현행 develop 검토 기준](v2.1/README.md) — 42개 테이블, 666개 컬럼, 단일 FK 114개 + 복합 FK 12개, 명시적 인덱스 15개(일반 13/부분 UNIQUE 2). #154 알림 전용 3테이블·#156 표시 회사명 컬럼 병합. #89 선택 원금 정책 및 #93 급여일·만기 조회, #96 login_id CHECK 전환 및 #114 적용 원천 시각/KEEP CHECK 확장 머지. [#70 DEV 운영 가이드](v2.1/dev-apply/README.md). PostgreSQL 기한부 분석 세션과 최종 적용/승인/실행 저장 분리. 코드 병합과 설계 정식 승인 및 공유 DEV 적용은 별도이며 실제 DB 상태는 미확인. 41개 테이블·660개 컬럼은 이전 검토 이력. [PR 리뷰 처리 내역](v2.1/REVIEW_RESPONSE.md).
+- [v2.1 현행 develop 검토 기준](v2.1/README.md) — 42개 테이블, 668개 컬럼, 단일 FK 114개 + 복합 FK 12개, 명시적 인덱스 15개(일반 13/부분 UNIQUE 2). #154 알림 전용 3테이블·#156 표시 회사명 컬럼 병합. #89 선택 원금 정책 및 #93 급여일·만기 조회, #96 login_id CHECK 전환 및 #114 적용 원천 시각/KEEP CHECK 확장 머지. [#70 DEV 운영 가이드](v2.1/dev-apply/README.md). PostgreSQL 기한부 분석 세션과 최종 적용/승인/실행 저장 분리. 코드 병합과 설계 정식 승인 및 공유 DEV 적용은 별도이며 실제 DB 상태는 미확인. 41개 테이블·660개 컬럼은 이전 검토 이력. [PR 리뷰 처리 내역](v2.1/REVIEW_RESPONSE.md).
 - [PR #153 머지](https://github.com/won-payday/backend/pull/153) — develop 41e4e1c, 39개 테이블 / 642개 컬럼 / 논리 CHECK 225조건. `allocation_plan.unallocated_amount` 추가. 코드 병합 확인, 실제 DEV 적용은 미확인. [#70 배포 선행 게이트](v2.1/dev-apply/README.md).
 - [v2.0 이전 통합 설계 검토안](archive/v2.0/README.md) — 34개 테이블, 554개 컬럼. 이전 설계이며 최신 구현 기준이 아닙니다. 관련 [Issue #47](https://github.com/won-payday/backend/issues/47).
 - 기존 Life Planning 자료는 [archive](../archive/life-planning/README.md)에 보존하며 현행 설계로 사용하지 않습니다.

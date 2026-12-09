@@ -3,9 +3,9 @@
   "sourceDevelop": "b57cec375f23576c10100c39316eff1e8e2353f0",
   "counts": {
     "tables": 42,
-    "columns": 666,
+    "columns": 668,
     "singleForeignKeys": 114,
-    "checks": 231,
+    "checks": 233,
     "compositeForeignKeys": 12,
     "partialOrUnmappedIndexes": 2
   },
@@ -76,7 +76,7 @@
       "table": "bank_transaction",
       "class": "com.won.payday.transaction.domain.BankTransaction",
       "repository": "com.won.payday.transaction.repository.BankTransactionRepository",
-      "columns": 21,
+      "columns": 22,
       "owner": "accountRef.userId",
       "audit": null,
       "foreignKeys": 4,
@@ -123,6 +123,16 @@
             "CANDIDATE",
             "NEEDS_CONFIRMATION",
             "UNKNOWN"
+          ]
+        },
+        {
+          "column": "classification_source",
+          "enum": "ClassificationSource",
+          "values": [
+            "SOURCE",
+            "RULE",
+            "PATTERN",
+            "CUSTOMER"
           ]
         }
       ]
@@ -666,7 +676,7 @@
       "table": "card_usage",
       "class": "com.won.payday.account.domain.CardUsage",
       "repository": "com.won.payday.account.repository.CardUsageRepository",
-      "columns": 21,
+      "columns": 22,
       "owner": "cardRef.userId",
       "audit": null,
       "foreignKeys": 3,
@@ -714,6 +724,16 @@
             "CANDIDATE",
             "NEEDS_CONFIRMATION",
             "UNKNOWN"
+          ]
+        },
+        {
+          "column": "classification_source",
+          "enum": "ClassificationSource",
+          "values": [
+            "SOURCE",
+            "RULE",
+            "PATTERN",
+            "CUSTOMER"
           ]
         }
       ]

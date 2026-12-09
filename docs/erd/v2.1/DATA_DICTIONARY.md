@@ -1,6 +1,6 @@
 # DB 명세서 · 데이터 사전 v2.1
 
-> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 666개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
+> 2026-12-03 선택 원금 기준 및 공유 임시 세션/실행 확인 반영 · 리뷰용 · PostgreSQL 17 / JPA. 42개 테이블, 668개 컬럼. 실제 Entity/DB 적용 전 승인 필요.
 
 원화 BIGINT(원), 금리·비율 NUMERIC(DECIMAL_RATIO), 내부 점수 1~6, DATE/KST 업무일, TIMESTAMPTZ 시각. NULL=미확인/미제공, 0/false와 구분. 기본 BIGINT identity PK, analysis_session/execution_check UUID PK, FK 기본 NO ACTION. JSONB에는 허용된 구조화 자료·승인/실행 증빙·기한부 임시 상태만 저장. 원시 모델 응답·인증정보·내부 추론 전문 금지.
 
@@ -371,6 +371,7 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 | `memo_masked` | `TEXT` | Y | — | — | PII 제거 적요; 원문 AI 금지 |
 | `category` | `VARCHAR(32)` | N | — | — | 7가지 분류 및 SALARY OTHER_INCOME UNKNOWN |
 | `classification_status` | `VARCHAR(32)` | N | — | — | CONFIRMED CANDIDATE NEEDS_CONFIRMATION UNKNOWN |
+| `classification_source` | `VARCHAR(32)` | N | — | `'SOURCE'` | 분류 출처 SOURCE(기본) RULE PATTERN CUSTOMER; mydata digest 제외 |
 | `consumption_included` | `BOOLEAN` | Y | — | — | 소비 분석 포함 여부; 미확인 null |
 | `cashflow_included` | `BOOLEAN` | Y | — | — | 계좌 현금흐름 포함 여부 |
 | `reversal_of_id` | `BIGINT` | Y | FK → bank_transaction.id | — | 검증된 취소/정정 원거래 |
@@ -383,6 +384,7 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 - `CHECK (direction IN ('IN', 'OUT', 'UNKNOWN'))`
 - `CHECK (dedup_status IN ('CONFIRMED', 'AMBIGUOUS', 'DUPLICATE'))`
 - `CHECK (classification_status IN ('CONFIRMED', 'CANDIDATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))`
+- `CHECK (classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'))`
 - `CHECK (category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))`
 
 **인덱스**
@@ -978,6 +980,7 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 | `installment_count` | `INTEGER` | Y | — | — | 전체 할부회차; 원본 미제공 시 null |
 | `category` | `VARCHAR(32)` | N | — | — | 백엔드 분류 |
 | `classification_status` | `VARCHAR(32)` | N | — | — | CONFIRMED CANDIDATE NEEDS_CONFIRMATION UNKNOWN |
+| `classification_source` | `VARCHAR(32)` | N | — | `'SOURCE'` | 분류 출처 SOURCE(기본) RULE PATTERN CUSTOMER; mydata digest 제외 |
 | `consumption_included` | `BOOLEAN` | Y | — | — | 소비 분석 포함 여부 |
 | `reversal_of_id` | `BIGINT` | Y | FK → card_usage.id | — | 확인된 취소 원거래 |
 | `merchant_token` | `VARCHAR(128)` | Y | — | — | 반복 거래 식별용 가명 가맹점 키 |
@@ -989,6 +992,7 @@ PWA 고객 소유 기기 및 암호화 구독. 고객 변경 시 이전 구독 �
 - `CHECK (amount >= 0)`
 - `CHECK (installment_count >= 0)`
 - `CHECK (unbilled_amount >= 0)`
+- `CHECK (classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'))`
 
 ### `card_bill_line` · P0
 

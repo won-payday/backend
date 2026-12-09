@@ -2,6 +2,7 @@ package com.won.payday.transaction.domain;
 
 import com.won.payday.account.domain.BankAccount;
 import com.won.payday.expense.domain.ExpenseSchedule;
+import com.won.payday.global.domain.FinanceEnums.ClassificationSource;
 import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
@@ -15,6 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -30,7 +32,8 @@ import org.hibernate.type.SqlTypes;
     "(direction IN ('IN', 'OUT', 'UNKNOWN'))" + " AND " +
     "(dedup_status IN ('CONFIRMED', 'AMBIGUOUS', 'DUPLICATE'))" + " AND " +
     "(classification_status IN ('CONFIRMED', 'CANDIDATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))" + " AND " +
-    "(category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))")
+    "(category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))" + " AND " +
+    "(classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'))")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -93,6 +96,13 @@ public class BankTransaction {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "classification_status", nullable = false, length = 32)
     private ClassificationStatus classificationStatus;
+
+    // 분류 출처. 기존 행과 기관 원천은 SOURCE이며 mydata 동기화 digest에는 포함하지 않는다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'SOURCE'")
+    @Column(name = "classification_source", nullable = false, length = 32)
+    private ClassificationSource classificationSource = ClassificationSource.SOURCE;
 
     @Column(name = "consumption_included", nullable = true)
     private Boolean consumptionIncluded;

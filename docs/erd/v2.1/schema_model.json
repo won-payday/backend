@@ -494,6 +494,13 @@
         "meaning": "CONFIRMED CANDIDATE NEEDS_CONFIRMATION UNKNOWN"
       },
       {
+        "name": "classification_source",
+        "sql": "VARCHAR(32) NOT NULL DEFAULT 'SOURCE'",
+        "required": true,
+        "references": null,
+        "meaning": "분류 출처 SOURCE(기본) RULE PATTERN CUSTOMER; mydata digest 제외"
+      },
+      {
         "name": "consumption_included",
         "sql": "BOOLEAN",
         "required": false,
@@ -535,7 +542,8 @@
       "CHECK (direction IN ('IN', 'OUT', 'UNKNOWN'))",
       "CHECK (dedup_status IN ('CONFIRMED', 'AMBIGUOUS', 'DUPLICATE'))",
       "CHECK (classification_status IN ('CONFIRMED', 'CANDIDATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))",
-      "CHECK (category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))"
+      "CHECK (category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'))",
+      "CHECK (classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'))"
     ],
     "indexes": [
       "CREATE INDEX ix_bank_txn_date ON bank_transaction (account_id, trans_date);"
@@ -2962,6 +2970,13 @@
         "meaning": "CONFIRMED CANDIDATE NEEDS_CONFIRMATION UNKNOWN"
       },
       {
+        "name": "classification_source",
+        "sql": "VARCHAR(32) NOT NULL DEFAULT 'SOURCE'",
+        "required": true,
+        "references": null,
+        "meaning": "분류 출처 SOURCE(기본) RULE PATTERN CUSTOMER; mydata digest 제외"
+      },
+      {
         "name": "consumption_included",
         "sql": "BOOLEAN",
         "required": false,
@@ -3001,7 +3016,8 @@
       "UNIQUE (card_id, source_row_key)",
       "CHECK (amount >= 0)",
       "CHECK (installment_count >= 0)",
-      "CHECK (unbilled_amount >= 0)"
+      "CHECK (unbilled_amount >= 0)",
+      "CHECK (classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'))"
     ]
   },
   "card_bill_line": {

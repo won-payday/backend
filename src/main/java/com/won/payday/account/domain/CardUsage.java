@@ -1,6 +1,7 @@
 package com.won.payday.account.domain;
 
 import com.won.payday.global.domain.FinanceEnums.CardUsageStatus;
+import com.won.payday.global.domain.FinanceEnums.ClassificationSource;
 import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
@@ -13,6 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -24,7 +26,8 @@ import org.hibernate.type.SqlTypes;
 @Check(name = "ck_card_usage_erd_v21", constraints =
     "(amount >= 0)" + " AND " +
     "(installment_count >= 0)" + " AND " +
-    "(unbilled_amount >= 0)")
+    "(unbilled_amount >= 0)" + " AND " +
+    "(classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'))")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -87,6 +90,13 @@ public class CardUsage {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "classification_status", nullable = false, length = 32)
     private ClassificationStatus classificationStatus;
+
+    // 분류 출처. 기존 행과 기관 원천은 SOURCE이며 mydata 동기화 digest에는 포함하지 않는다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'SOURCE'")
+    @Column(name = "classification_source", nullable = false, length = 32)
+    private ClassificationSource classificationSource = ClassificationSource.SOURCE;
 
     @Column(name = "consumption_included", nullable = true)
     private Boolean consumptionIncluded;

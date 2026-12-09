@@ -81,6 +81,7 @@ CREATE TABLE bank_transaction (
     memo_masked TEXT,
     category VARCHAR(32) NOT NULL,
     classification_status VARCHAR(32) NOT NULL,
+    classification_source VARCHAR(32) NOT NULL DEFAULT 'SOURCE',
     consumption_included BOOLEAN,
     cashflow_included BOOLEAN,
     reversal_of_id BIGINT,
@@ -461,6 +462,7 @@ CREATE TABLE card_usage (
     installment_count INTEGER,
     category VARCHAR(32) NOT NULL,
     classification_status VARCHAR(32) NOT NULL,
+    classification_source VARCHAR(32) NOT NULL DEFAULT 'SOURCE',
     consumption_included BOOLEAN,
     reversal_of_id BIGINT,
     merchant_token VARCHAR(128),
@@ -856,6 +858,7 @@ ALTER TABLE bank_transaction ADD CHECK (direction IN ('IN', 'OUT', 'UNKNOWN'));
 ALTER TABLE bank_transaction ADD CHECK (dedup_status IN ('CONFIRMED', 'AMBIGUOUS', 'DUPLICATE'));
 ALTER TABLE bank_transaction ADD CHECK (classification_status IN ('CONFIRMED', 'CANDIDATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'));
 ALTER TABLE bank_transaction ADD CHECK (category IN ('SALARY', 'OTHER_INCOME', 'FIXED_LIVING', 'FIXED_SAVING', 'FIXED_DEBT', 'VARIABLE_INCLUDED', 'VARIABLE_EXCLUDED', 'TRANSFER_DUPLICATE', 'NEEDS_CONFIRMATION', 'UNKNOWN'));
+ALTER TABLE bank_transaction ADD CHECK (classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'));
 ALTER TABLE expense_schedule ADD CHECK (amount >= 0);
 ALTER TABLE expense_schedule ADD CHECK (schedule_type IN ('RECURRING', 'ONE_TIME'));
 ALTER TABLE expense_schedule ADD CHECK ((schedule_type = 'RECURRING' AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 31 AND expense_date IS NULL) OR (schedule_type = 'ONE_TIME' AND day_of_month IS NULL AND expense_date IS NOT NULL));
@@ -966,6 +969,7 @@ ALTER TABLE card_usage ADD UNIQUE (card_id, source_row_key);
 ALTER TABLE card_usage ADD CHECK (amount >= 0);
 ALTER TABLE card_usage ADD CHECK (installment_count >= 0);
 ALTER TABLE card_usage ADD CHECK (unbilled_amount >= 0);
+ALTER TABLE card_usage ADD CHECK (classification_source IN ('SOURCE', 'RULE', 'PATTERN', 'CUSTOMER'));
 ALTER TABLE card_bill_line ADD UNIQUE (bill_id, source_row_key);
 ALTER TABLE card_bill_line ADD CHECK (installment_total > 0);
 ALTER TABLE card_bill_line ADD CHECK (installment_current > 0);

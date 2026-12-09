@@ -8,6 +8,7 @@ import com.won.payday.expense.dto.ExpenseDtos.Category;
 import com.won.payday.expense.dto.ExpenseDtos.Classification;
 import com.won.payday.expense.dto.ExpenseDtos.Unclear;
 import com.won.payday.global.domain.FinanceEnums.CardUsageStatus;
+import com.won.payday.global.domain.FinanceEnums.ClassificationSource;
 import com.won.payday.global.domain.FinanceEnums.ClassificationStatus;
 import com.won.payday.global.domain.FinanceEnums.DedupStatus;
 import com.won.payday.global.domain.FinanceEnums.TransactionCategory;
@@ -104,6 +105,20 @@ public class ExpenseClassificationService implements TransactionClassification {
         return owned.stream().filter(a->Objects.equals(a.getId(),id)).map(BankAccount::getSourceAccountKey).findFirst().orElse(null);
     }
 
+    // 고객이 답한 분류는 출처를 CUSTOMER로 남겨 이후 자동 분류가 덮어쓰지 않게 한다.
+    static void applyCustomerAnswer(BankTransaction t,TransactionCategory category,ClassificationStatus status,Boolean consumption) {
+        t.setCategory(category);
+        t.setClassificationStatus(status);
+        t.setConsumptionIncluded(consumption);
+        t.setClassificationSource(ClassificationSource.CUSTOMER);
+    }
+    static void applyCustomerAnswer(CardUsage t,TransactionCategory category,ClassificationStatus status,Boolean consumption) {
+        t.setCategory(category);
+        t.setClassificationStatus(status);
+        t.setConsumptionIncluded(consumption);
+        t.setClassificationSource(ClassificationSource.CUSTOMER);
+    }
+
     @Transactional
     @Override
     public Classification classify(long owner,String transactionRef,Category answer) {
@@ -117,9 +132,7 @@ public class ExpenseClassificationService implements TransactionClassification {
             requireCandidate(batch,row,links,target,t.getExpenseScheduleId()!=null);
             var result=policy.confirm(row,target);
             if(result.invalidateFactPack()) {
-                t.setCategory(result.updated().category());
-                t.setClassificationStatus(result.updated().classificationStatus());
-                t.setConsumptionIncluded(result.updated().sourceConsumption());
+                applyCustomerAnswer(t,result.updated().category(),result.updated().classificationStatus(),result.updated().sourceConsumption());
                 bank.saveAndFlush(t);
                 mutation.invalidateAnalysis(owner);
             }
@@ -132,9 +145,7 @@ public class ExpenseClassificationService implements TransactionClassification {
             requireCandidate(batch,row,links,target,false);
             var result=policy.confirm(row,target);
             if(result.invalidateFactPack()) {
-                t.setCategory(result.updated().category());
-                t.setClassificationStatus(result.updated().classificationStatus());
-                t.setConsumptionIncluded(result.updated().sourceConsumption());
+                applyCustomerAnswer(t,result.updated().category(),result.updated().classificationStatus(),result.updated().sourceConsumption());
                 card.saveAndFlush(t);
                 mutation.invalidateAnalysis(owner);
             }
