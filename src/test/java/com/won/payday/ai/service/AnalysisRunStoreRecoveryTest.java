@@ -55,7 +55,7 @@ class AnalysisRunStoreRecoveryTest {
     @Test
     @DisplayName("만료된 소진 작업의 동일 접수 키는 모델 인계 없이 FAILED를 복구하고 정상 후보·한도를 유지")
     void sameKeyRepairsFailureWithoutNewLease() {
-        var entity=session(3,false);
+        var entity=session(5,false);
         var expires=entity.getExpiresAt();
         var before=JSON.readValue(entity.getSessionData(),AnalysisRunState.class);
         var recovered=store.start(1,entity.getId(),"original",new RunInput(0,1L));
