@@ -19,6 +19,8 @@ class LlmConfigurationTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(LlmConfiguration.class)
+                .withBean(com.won.payday.member.service.JudgeAccessService.class,
+                        () -> mock(com.won.payday.member.service.JudgeAccessService.class))
             .withBean(V5PromptRegistry.class, () -> registry);
 
     @Test
@@ -113,6 +115,8 @@ class LlmConfigurationTest {
         var actualContext = new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withUserConfiguration(LlmConfiguration.class)
+                .withBean(com.won.payday.member.service.JudgeAccessService.class,
+                        () -> mock(com.won.payday.member.service.JudgeAccessService.class))
                 .withBean(V5PromptRegistry.class, () -> actualRegistry);
         actualContext.withPropertyValues("AI_CHAT_PROVIDER=none", "OPENAI_API_KEY=", "GEMINI_API_KEY=")
                 .run(ctx -> {
