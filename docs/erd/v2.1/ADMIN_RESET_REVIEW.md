@@ -14,3 +14,7 @@
 1. 실제 DB 대상·합성 데이터 전용 확인, 현재 DB 백업/격리 복원 및 schema fingerprint 대조. DDL을 **격리 DB에서만** 시험. public 업무 ERD 및 JPA 매핑 변경 없음. 별도 schema 운영 계약은 팀 승인 필요.
 2. 기존 고객의 최초 원천은 정확한 archive/가입 pack 및 ID 대응이 입증된 경우만 등록. 격리 원본에서 `payday_reset.capture_initial(owner,date,catalog_version)`을 호출해 생성한 baseline 행을 승인된 보안 경로로 옮겨야 한다. 원본/현재 고객 식별 및 공유 FK 대응 불일치 시 등록 금지. 실제 고객 기준선은 아직 준비되지 않음.
 3. 리뷰·격리 PG 전체/선택/개인·롤백·중복·타 고객 불변·JWT 재인증·두 WAS 및 복구 검증. SQL/설정/운영 절차 승인 후 적용한다. 현재 후보는 실제 DEV 적용하지 않음.
+
+### 12/09 후속 격리 검증
+
+기존 rolling 금융/초대/지급 테스트는 합성 고객을 실제 커밋하는 경로도 있으므로 초기화 검증을 별도 CI PostgreSQL 서비스(`admin-reset-postgres`)로 분리한다. 기존 5명 Seed와 신규 P01/P02 두 명의 총 7명 개인/선택/전체 복원, 기존 5명 활성화·기준선 등록은 오직 격리 CI 트랜잭션에서 수행 후 롤백. 기존 해시/공유 상품/고객별 원본 보존 및 저널 증빙을 검증한다. 실제 DEV 기준선 승인·등록이나 초기화 수행이 아님. 기존 모의 카드 원천 `MOCK_WOORI_CARD`는 WOORICARD endpoint/기관 일치 조건으로 허용한다.

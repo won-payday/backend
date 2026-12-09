@@ -88,6 +88,8 @@ class AdminResetPostgresTest {
         var catalog=SignupCatalog.read("mock/signup/review-catalog.json");
         String raw="synthetic-"+UUID.randomUUID(),hash=passwords.encodeForSignup(raw);
         var original=jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account ORDER BY id");
+        assertEquals(5L,scalar("SELECT count(*) FROM public.users"));
+        assertEquals(List.of("P01","P02","P03","P04","P05"),jdbc.queryForList("SELECT login_id FROM public.users ORDER BY login_id",String.class));
         long a=provisioner.create(new SignupInput("RSOWNERA",raw,"체험"),hash,catalog,"P01",1000).owner();
         long b=provisioner.create(new SignupInput("RSOWNERB",raw,"체험"),hash,catalog,"P02",1000).owner();
         assertEquals(3450000L,balance(a,"P01"));assertEquals(7500000L,balance(b,"P02"));
@@ -128,5 +130,40 @@ class AdminResetPostgresTest {
         assertEquals(3L,scalar("SELECT count(*) FROM payday_reset.journal WHERE owner_id IN (?,?)",a,b));
         assertEquals(original,jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
         System.out.println("ADMIN_CUSTOMER_RESET_VERIFIED");
+
+        // 최초 합성 Seed 5명만 존재하는 독립 CI DB. 기존 기준선 등록·전체 초기화 경로를 추가 검증.
+        // 실제 DB/계정 활성화 SQL이 아니며, 아래 시나리오는 테스트 트랜잭션에서만 사용 후 되돌린다.
+        tx.executeWithoutResult(s->{
+            var fixed=jdbc.queryForList("SELECT id FROM public.users WHERE login_id IN ('P01','P02','P03','P04','P05') ORDER BY id",Long.class);
+            assertEquals(5,fixed.size());
+            for(long owner:fixed){
+                assertEquals(1,jdbc.update("UPDATE public.users SET password_hash=? WHERE id=? AND password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'",hash,owner));
+                jdbc.query("SELECT payday_reset.capture_initial(?,?,?)",(rs,n)->Boolean.TRUE,owner,DAY,"ci-original-verified-seed");
+            }
+            var accounts=jdbc.queryForList("SELECT id FROM public.users ORDER BY id",Long.class);
+            assertEquals(7,accounts.size());
+            var initial=new java.util.LinkedHashMap<Long,String>();
+            for(long owner:accounts)initial.put(owner,state(owner));
+            var shared=jdbc.queryForObject("SELECT md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text,'')) FROM public.product_terms t",String.class);
+            var identities=jdbc.queryForList("SELECT id,login_id,password_hash,name,created_at FROM public.users ORDER BY id");
+
+            for(long owner:accounts){
+                assertTrue(jdbc.update("UPDATE public.bank_account SET balance=balance-1,withdrawable_amount=withdrawable_amount-1 WHERE user_id=? AND balance>1 AND withdrawable_amount>1",owner)>0);
+            }
+            var offer=reset.preview(new PreviewInput(Scope.ALL,List.of()));
+            assertEquals(7,offer.eligibleCount());
+            assertNotNull(offer.ticket());
+            assertEquals(accounts.stream().map(this::id).toList(),offer.candidates().stream().map(r->r.userId()).toList());
+            var result=reset.confirm(confirm(offer.ticket()));
+            assertEquals(accounts.stream().map(this::id).toList(),result.results().stream().map(r->r.userId()).toList());
+            for(long owner:accounts)assertEquals(initial.get(owner),state(owner));
+            assertEquals(7L,scalar("SELECT count(*) FROM payday_reset.journal WHERE operation_id=?",offer.operationId()));
+            assertEquals(identities,jdbc.queryForList("SELECT id,login_id,password_hash,name,created_at FROM public.users ORDER BY id"));
+            assertEquals(shared,jdbc.queryForObject("SELECT md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text,'')) FROM public.product_terms t",String.class));
+            s.setRollbackOnly();
+        });
+        assertEquals(original,jdbc.queryForList("SELECT id,balance,withdrawable_amount FROM public.bank_account WHERE user_id NOT IN (?,?) ORDER BY id",a,b));
+        assertEquals(5L,scalar("SELECT count(*) FROM public.users WHERE password_hash='!MOCK_FIXTURE_LOGIN_DISABLED!'"));
+        System.out.println("ADMIN_CUSTOMER_RESET_ALL_VERIFIED");
     }
 }
