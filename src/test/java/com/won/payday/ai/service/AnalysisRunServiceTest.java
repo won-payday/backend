@@ -427,6 +427,8 @@ class AnalysisRunServiceTest {
         when(students.fixedMode(1L)).thenReturn(true);
         when(store.start(1,id,"student",input)).thenReturn(new AnalysisRunStore.Started(null,lease));
         when(store.work(lease)).thenReturn(work);
+        // #150: 각 호출 직전 작업권은 renewProviderWork로 갱신 확인한다.
+        when(store.renewProviderWork(lease,false)).thenReturn(lease);
         when(financial.load(work)).thenReturn(new AnalysisFinancialInputs.Loaded(null,prepared,"sync"));
         when(workflow.run(eq(prepared),eq("sync"),isNull(),any(),any(),any())).thenAnswer(call -> {
             java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> invoke=call.getArgument(3);

@@ -33,13 +33,7 @@ final class StudentFixedAnalysis {
         } else if (AnalysisWorkflow.SEATS.contains(role) && "prepare".equals(stage)) {
             response = plan(input, role);
         } else if (AnalysisWorkflow.SEATS.contains(role) && "open".equals(stage)) {
-            // 공개 첫 발표는 기존 서버의 검산된 카드 기반 문장으로 확정된다.
-            response = row("text",switch(role) {
-                case "pudding" -> "필수 생활비와 안전한 여유 자금을 먼저 확보해요.";
-                case "wibee" -> "약정된 상환액을 먼저 확보하고 남는 원금을 비교해요.";
-                case "dooji" -> "검산된 선택 범위 안에서 저축과 투자 가능성을 비교해요.";
-                default -> throw denied();
-            },"responds_to",null,"evidence_ids",List.of());
+            response = opening(role, request.payload());
         } else {
             // 선택형 의견·수정은 기존 검산 서버 경로만 사용한다. 실모델로 우회하지 않는다.
             throw denied();
@@ -98,6 +92,45 @@ final class StudentFixedAnalysis {
     private static Map<String,Object> item(AllowedOptionRange limit,long amount) {
         return row("category",limit.category(),"amount_krw",amount,"account_ref",limit.accountRef(),
                 "execution_day",limit.executionDay(),"evidence_ids",limit.evidenceIds().stream().sorted().toList());
+    }
+
+    /**
+     * #150 OPEN 계약: 서버가 만든 자기 후보 근거 카탈로그의 문구만 인용해 설명과 첫 발표를 고정한다.
+     * 새 금액·비율을 만들지 않으며, 검증은 실모델 응답과 같은 AnalysisCandidateExplanation/OPEN 검사기를 거친다.
+     */
+    private static Map<String,Object> opening(String role, Map<String,Object> payload) {
+        if (!(payload.get("candidate_explanation_facts") instanceof Map<?,?> raw)) throw denied();
+        var catalog = V5RequestAssembler.object(raw);
+        var facts = AnalysisCandidateVerifier.rows(catalog.get("facts"));
+        var advantages = facts.stream().filter(f -> "advantages".equals(f.get("kind"))).limit(2)
+                .map(f -> claim(f, "특히 ", "을 확인했어요.")).toList();
+        var drawbacks = facts.stream().filter(f -> "drawbacks".equals(f.get("kind"))).limit(2)
+                .map(f -> claim(f, "다만 ", "도 함께 확인해야 해요.")).toList();
+        String preferred = switch (role) {
+            case "pudding" -> "저축";
+            case "wibee" -> "상환";
+            case "dooji" -> "증권";
+            default -> throw denied();
+        };
+        var specific = facts.stream().filter(f -> !"f1".equals(f.get("fact_id"))
+                && phrase(f).matches(".*[0-9][0-9,]*원.*")).toList();
+        var reason = specific.stream().filter(f -> phrase(f).contains(preferred)).findFirst()
+                .orElse(specific.isEmpty() ? null : specific.getFirst());
+        if (reason == null) throw new IllegalStateException("학생 첫 발표 근거 미확인");
+        String text = "이번엔 " + phrase(reason) + "에 집중했어요.";
+        if (text.codePointCount(0, text.length()) > 90) text = "검산된 금액 범위 안에서 이번 안을 골랐어요.";
+        var explanation = row("plan_ref", catalog.get("plan_ref"), "premises", List.of(),
+                "advantages", advantages, "drawbacks", drawbacks,
+                "final_reason", claim(reason, "이번엔 ", "에 집중했어요."));
+        return row("text", text, "responds_to", null, "evidence_ids", List.of(), "candidate_explanation", explanation);
+    }
+
+    private static String phrase(Map<String,Object> fact) {
+        return AnalysisCandidateVerifier.strings(fact.get("phrases")).getFirst();
+    }
+
+    private static Map<String,Object> claim(Map<String,Object> fact, String intro, String ending) {
+        return row("fact_ids", List.of(fact.get("fact_id")), "text", intro + phrase(fact) + ending);
     }
 
     private static BusinessException denied() {
