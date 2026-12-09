@@ -65,6 +65,17 @@ public class SignupProvisioner {
                     .filter(p->p.persona().equals(persona)).toList();
             if(plans.size()!=1)throw unavailable();
             DemoPreCreditCatalog.verifySource(jdbc,created.owner(),plans.getFirst());
+            // 금융 원천 검증 후 최초 백업 전, 표시명과 생활비 계좌만 채운다.
+            // 알림 동의는 고객 선택 전 null을 유지한다.
+            var plan=plans.getFirst();
+            one(jdbc.update("""
+                    UPDATE public.payday_setting s
+                    SET company_display_name=?, living_account_id=s.salary_account_id
+                    FROM public.bank_account b
+                    WHERE s.user_id=? AND b.user_id=s.user_id AND b.id=s.salary_account_id
+                      AND b.source_account_key=? AND s.company_match_token=?
+                      AND s.payday_day_of_month=? AND s.payday_shift_rule='PREVIOUS_BUSINESS_DAY'
+                    """,plan.company(),created.owner(),plan.accountRef(),plan.companyToken(),plan.date().getDayOfMonth()));
         }
         captureInitial(created,catalog);
         return created;
