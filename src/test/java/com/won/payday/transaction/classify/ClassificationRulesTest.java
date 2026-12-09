@@ -259,6 +259,40 @@ class ClassificationRulesTest {
         assertThat(result).containsOnly(Map.entry(bank(40), SALARY), Map.entry(bank(41), SALARY), Map.entry(bank(42), SALARY));
     }
 
+    @Test
+    @DisplayName("말일 급여의 과거 31일 회차도 급여일 31로만 설명되면 함께 월급 후보다")
+    void monthEndPaydayWithOlderThirtyFirstIsSalary() {
+        // 7/31(금)·8/31(월)은 영업일이고 급여일 31만 그날을 예정한다(급여일 30은 7/30, 8/28)
+        assertThat(PayrollCalendar.isBusinessDay(LocalDate.of(2026, 7, 31))).isTrue();
+        assertThat(PayrollCalendar.isBusinessDay(LocalDate.of(2026, 8, 31))).isTrue();
+        assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 7), 31)).contains(LocalDate.of(2026, 7, 31));
+        assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 8), 31)).contains(LocalDate.of(2026, 8, 31));
+        assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 7), 30)).contains(LocalDate.of(2026, 7, 30));
+        assertThat(PayrollCalendar.expectedPayday(YearMonth.of(2026, 8), 30)).contains(LocalDate.of(2026, 8, 28));
+        var b = new Builder();
+        b.bank.add(in(38, 1, LocalDate.of(2026, 7, 31), 3_200_000, "CO"));
+        b.bank.add(in(39, 1, LocalDate.of(2026, 8, 31), 3_200_000, "CO"));
+        b.bank.add(in(40, 1, LocalDate.of(2026, 9, 30), 3_200_000, "CO"));
+        b.bank.add(in(41, 1, LocalDate.of(2026, 10, 30), 3_200_000, "CO"));
+        b.bank.add(in(42, 1, LocalDate.of(2026, 11, 30), 3_200_000, "CO"));
+
+        assertThat(classify(b, List.of(), TODAY)).hasSize(5)
+                .allSatisfy((ref, proposal) -> assertThat(proposal).isEqualTo(SALARY));
+    }
+
+    @Test
+    @DisplayName("최근 회차는 급여일 30·31이 같게 설명하고 과거 31일 회차는 31로만 설명되면, 더 많이 설명하는 31을 쓴다")
+    void monthEndPaydayDisagreeingOnlyOnOlderRowUsesSuperset() {
+        var b = new Builder();
+        b.bank.add(in(38, 1, LocalDate.of(2026, 7, 31), 3_200_000, "CO")); // 8월 회차 없음
+        b.bank.add(in(40, 1, LocalDate.of(2026, 9, 30), 3_200_000, "CO"));
+        b.bank.add(in(41, 1, LocalDate.of(2026, 10, 30), 3_200_000, "CO"));
+        b.bank.add(in(42, 1, LocalDate.of(2026, 11, 30), 3_200_000, "CO"));
+
+        assertThat(classify(b, List.of(), TODAY)).hasSize(4)
+                .allSatisfy((ref, proposal) -> assertThat(proposal).isEqualTo(SALARY));
+    }
+
     /** 10일 급여를 from부터 count개월 동안 급여일 규칙(휴일이면 앞당김)대로 넣는다. id는 200부터. */
     private static void monthlySalary(Builder b, YearMonth from, int count) {
         for (int i = 0; i < count; i++) {
