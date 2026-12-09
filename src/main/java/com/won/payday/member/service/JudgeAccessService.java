@@ -1,0 +1,195 @@
+package com.won.payday.member.service;
+
+import com.won.payday.global.exception.BusinessException;
+import com.won.payday.global.exception.ErrorCode;
+import com.won.payday.global.security.JwtTokenService;
+import com.won.payday.global.security.PasswordVerifier;
+import com.won.payday.member.dto.LoginData;
+import com.won.payday.member.dto.SignupInput;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 공통 QR 전용. 자동 생성 계정은 일반 로그인과 분리하고 PostgreSQL에서 가입을 직렬화한다. */
+@Service
+public class JudgeAccessService {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final long TTL = 14_400;
+    private final Environment env;
+    private final JdbcTemplate jdbc;
+    private final SignupCatalog catalog;
+    private final SignupProvisioner provisioner;
+    private final SignupAdmission admission;
+    private final PasswordVerifier passwords;
+    private final JwtTokenService tokens;
+    private final Clock clock;
+    private final TransactionTemplate transaction;
+
+    public JudgeAccessService(Environment env, JdbcTemplate jdbc, SignupCatalog catalog,
+            SignupProvisioner provisioner, SignupAdmission admission, PasswordVerifier passwords,
+            JwtTokenService tokens, Clock clock, PlatformTransactionManager manager) {
+        this.env = env;
+        this.jdbc = jdbc;
+        this.catalog = catalog;
+        this.provisioner = provisioner;
+        this.admission = admission;
+        this.passwords = passwords;
+        this.tokens = tokens;
+        this.clock = clock;
+        this.transaction = new TransactionTemplate(manager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    private record Config(UUID event, Instant start, Instant end, String origin, byte[] key, int limit) {}
+    private record Credential(String raw, String loginId, String password, Instant expires) {}
+    public record Prepared(String cookie, long maxAge) {
+        @Override public String toString() { return "Prepared[REDACTED]"; }
+    }
+    private record Account(long id, String name, String hash) {}
+
+    public static boolean reserved(String loginId) {
+        return loginId != null && loginId.matches("J9[A-F0-9]{8}");
+    }
+
+    private Config config() {
+        try {
+            if (!env.getProperty("app.judge.enabled", Boolean.class, false)
+                    || !env.getProperty("app.judge.access-controls-approved", Boolean.class, false)) throw unavailable();
+            UUID event = UUID.fromString(env.getRequiredProperty("app.judge.event"));
+            Instant start = Instant.parse(env.getRequiredProperty("app.judge.starts-at"));
+            Instant end = Instant.parse(env.getRequiredProperty("app.judge.ends-at"));
+            String origin = env.getRequiredProperty("app.judge.origin");
+            byte[] key = Base64.getUrlDecoder().decode(env.getRequiredProperty("app.judge.key"));
+            int limit = env.getRequiredProperty("app.judge.max-accounts", Integer.class);
+            var uri = java.net.URI.create(origin);
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
+                    || uri.getQuery() != null || uri.getFragment() != null || !uri.getPath().isEmpty()
+                    || key.length != 32 || limit < 1 || limit > 50
+                    || !end.isAfter(start) || end.isAfter(start.plusSeconds(TTL))
+                    || clock.instant().isBefore(start) || !clock.instant().isBefore(end)) throw unavailable();
+            return new Config(event, start, end, origin, key, limit);
+        } catch (RuntimeException invalid) { throw unavailable(); }
+    }
+
+    public void requireOrigin(List<String> origins) {
+        if (!origins.equals(List.of(config().origin()))) throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+
+    private static String hmac(Config c, String value) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(c.key(), "HmacSHA256"));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException e) { throw unavailable(); }
+    }
+
+    private Credential credential(Config c, String raw) {
+        if (raw == null || !raw.matches("[A-Za-z0-9_-]{43}\\.[0-9]{1,12}\\.[A-Za-z0-9_-]{43}")) return null;
+        String[] p = raw.split("\\.");
+        String signed = c.event() + ":" + p[0] + ":" + p[1];
+        if (!MessageDigest.isEqual(hmac(c, "cookie:" + signed).getBytes(StandardCharsets.US_ASCII),
+                p[2].getBytes(StandardCharsets.US_ASCII))) return null;
+        Instant exp = Instant.ofEpochSecond(Long.parseLong(p[1]));
+        if (!clock.instant().isBefore(exp) || exp.isAfter(c.end()) || exp.isAfter(clock.instant().plusSeconds(TTL))) return null;
+        String loginId = "J9" + HexFormat.of().withUpperCase().formatHex(
+                Base64.getUrlDecoder().decode(hmac(c, "id:" + signed)), 0, 4);
+        return new Credential(raw, loginId, hmac(c, "password:" + signed), exp);
+    }
+
+    /** 계정 생성보다 먼저 쿠키를 발급해 응답 유실 시 동일 자격으로 재시도한다. */
+    public Prepared prepare(String existing) {
+        Config c = config();
+        Credential current = credential(c, existing);
+        if (current == null) {
+            byte[] bytes = new byte[32];
+            RANDOM.nextBytes(bytes);
+            String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+            long exp = Math.min(c.end().getEpochSecond(), clock.instant().getEpochSecond() + TTL);
+            String raw = nonce + "." + exp + "." + hmac(c, "cookie:" + c.event() + ":" + nonce + ":" + exp);
+            current = credential(c, raw);
+        }
+        if (current == null) throw unavailable();
+        return new Prepared(current.raw(), current.expires().getEpochSecond() - clock.instant().getEpochSecond());
+    }
+
+    public LoginData enter(String raw) {
+        Config c = config();
+        Credential access = credential(c, raw);
+        if (access == null) throw new BusinessException(ErrorCode.DEMO_INVITE_INVALID);
+        tokens.requireConfigured();
+        try (var permit = admission.acquire()) {
+            Account account = transaction.execute(status -> {
+                jdbc.execute("SET LOCAL lock_timeout = '5s'");
+                jdbc.execute("SET LOCAL statement_timeout = '30s'");
+                jdbc.execute("SELECT pg_advisory_xact_lock(149, 1)");
+                if (!clock.instant().isBefore(access.expires())) throw unavailable();
+                List<Account> existing = jdbc.query("""
+                        SELECT id,name,password_hash FROM public.users WHERE login_id=? AND created_at>=? AND created_at<?
+                        """, (rs,n) -> new Account(rs.getLong(1),rs.getString(2),rs.getString(3)),
+                        access.loginId(), java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
+                        java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC));
+                if (!existing.isEmpty()) {
+                    Account found = existing.getFirst();
+                    if (!passwords.matches(access.password(), found.hash()))
+                        throw new BusinessException(ErrorCode.LOGIN_ID_UNAVAILABLE);
+                    return found;
+                }
+                Long count = jdbc.queryForObject("""
+                        SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$' AND created_at>=? AND created_at<?
+                        """, Long.class, java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
+                        java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC));
+                if (count == null || count >= c.limit()) throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
+                var selection = catalog.requireSelection(provisioner.databaseNow());
+                String hash = passwords.encodeForSignup(access.password());
+                String name = String.format(java.util.Locale.ROOT, "심사위원%02d", count + 1);
+                var created = provisioner.createSelected(new SignupInput(access.loginId(), access.password(), name),
+                        hash, selection, SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size())), catalog.maxAccounts());
+                if (!clock.instant().isBefore(access.expires())) throw unavailable();
+                return new Account(created.owner(), created.name(), hash);
+            });
+            if (account == null) throw unavailable();
+            long remaining = Math.min(JwtTokenService.EXPIRES_IN_SECONDS, access.expires().getEpochSecond()-clock.instant().getEpochSecond());
+            if (remaining < 1) throw unavailable();
+            return new LoginData(tokens.issueDemo(account.id(), account.hash(), c.event()), "Bearer", remaining,
+                    new LoginData.User("user_" + account.id(), account.name()));
+        } catch (org.springframework.dao.DataAccessException unavailable) { throw unavailable(); }
+    }
+
+    /** 기존 JWT에 행사 UUID를 넣어 일반 로그인과 구분한다. JWT/계정 해시는 기존 필터가 검증한다. */
+    public boolean sessionActive(long owner, UUID event) {
+        try {
+            Config c = config();
+            return c.event().equals(event) && ownerActive(c, owner);
+        } catch (BusinessException unavailable) { return false; }
+    }
+
+    public boolean ownsEvent(UUID event) {
+        return event != null && event.toString().equals(env.getProperty("app.judge.event", ""));
+    }
+
+    public boolean activeOwner(long owner, UUID event) { return sessionActive(owner, event); }
+
+    private boolean ownerActive(Config c, long owner) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM public.users WHERE id=? AND login_id ~ '^J9[A-F0-9]{8}$'
+                  AND created_at>=? AND created_at<?)
+                """, Boolean.class, owner, java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
+                java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC)));
+    }
+
+    private static BusinessException unavailable() { return new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE); }
+}
