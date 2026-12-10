@@ -659,6 +659,8 @@ class StudentPreCreditAdminPostgresTest {
                 com.won.payday.payday.service.GeneratedMockPayroll.MARKER));
         assertEquals(5L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.category='SALARY'",normal));
         assertEquals(1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",normal));
+        var paidPage=request(get("/api/v1/internal/admin/users").param("cursor","user_"+(normal-1)).param("size","1"),ADMIN,200,true);
+        assertEquals("PAID_RECORDED",((Map<?,?>)((List<?>)paidPage.get("users")).getFirst()).get("payrollStatus"));
         assertEquals(salaryRef,read("/dashboard",token).get("currentSalaryId"));
         var salary=read("/salaries/"+salaryRef+"?includeRecommendation=true",token);
         assertEquals("ELIGIBLE",salary.get("eligibility"));

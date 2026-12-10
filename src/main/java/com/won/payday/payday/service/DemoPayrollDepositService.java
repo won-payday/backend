@@ -185,9 +185,9 @@ public class DemoPayrollDepositService {
         var ledger=transactions.findAllOwnedByUserId(owner);
         // 기존 표준 자료에 이미 있는 과거 급여는 보존한다. 추가 시연 급여는 고객별 월 1회,
         // 당일 실제 합성 급여와 중복하거나 기존 거래 시각을 덮어쓰지 않는다.
-        if(ledger.stream().anyMatch(t->t.getCategory()==TransactionCategory.SALARY
-                &&(day.equals(t.getTransDate())||(GeneratedMockPayroll.MARKER.equals(t.getRawTransClass())
-                &&YearMonth.from(day).equals(YearMonth.from(t.getTransDate()))))))throw conflict();
+        if(ledger.stream().anyMatch(t->(t.getCategory()==TransactionCategory.SALARY&&day.equals(t.getTransDate()))
+                ||(GeneratedMockPayroll.MARKER.equals(t.getRawTransClass())
+                &&YearMonth.from(day).equals(YearMonth.from(t.getTransDate())))))throw conflict();
         if(ledger.stream().anyMatch(t->t.getTransDate().isAfter(day)
                 ||(Objects.equals(t.getAccountId(),account.getId())&&day.equals(t.getTransDate())
                     &&(t.getTransAt()==null||!t.getTransAt().isBefore(stamp)))))throw conflict();

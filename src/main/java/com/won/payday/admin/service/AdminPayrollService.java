@@ -90,7 +90,7 @@ public class AdminPayrollService {
     private record Checked(Candidate candidate, Target target) {}
     private record ManualIdentity(String loginId,String alias,String persona) {}
     private record ManualTarget(AdminAccess.Approved approval,PendingPayrollSource.Pending plan) {}
-    private record GeneratedHint(long amount,boolean paid) {}
+    private record GeneratedHint(long amount,String paidRef) {}
 
     public Session session() {
         access.requireActive();
@@ -308,14 +308,9 @@ public class AdminPayrollService {
             String state=plan!=null||hint!=null?"CHECK_REQUIRED":"NO_APPROVED_SOURCE";
             Long amount=hint==null?null:hint.amount();
             String notification="NOT_APPLICABLE";
-            if(hint!=null&&hint.paid()){
+            if(hint!=null&&hint.paidRef()!=null){
                 state="PAID_RECORDED";
-                // 생성 원천의 확인된 실제 지급 상태 및 알림만 표시한다.
-                var ref=jdbc.queryForObject("""
-                        SELECT t.source_row_key FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id
-                        WHERE b.user_id=? AND t.raw_trans_class=? AND t.trans_date>=? AND t.trans_date<=?
-                        """,String.class,row.owner(),GeneratedMockPayroll.MARKER,businessDay.withDayOfMonth(1),businessDay);
-                notification=notification(row.owner(),ref);
+                notification=notification(row.owner(),hint.paidRef());
             }
             if(plan!=null) {
                 amount=plan.amountKrw();
@@ -465,9 +460,9 @@ public class AdminPayrollService {
                         boolean valid=paidDate.withDayOfMonth(1).equals(date.withDayOfMonth(1))
                                 &&GeneratedMockPayroll.reference(owner,rs.getLong("account_id"),paidDate,rs.getString("company_match_token")).equals(key)
                                 &&key.equals(rs.getString("external_txn_id"))&&rs.getBoolean("paid");
-                        return valid?new GeneratedHint(rs.getLong("amount"),true):null;
+                        return valid?new GeneratedHint(rs.getLong("amount"),key):null;
                     }
-                    return paidDate.isBefore(date)?new GeneratedHint(rs.getLong("amount"),false):null;
+                    return paidDate.isBefore(date)?new GeneratedHint(rs.getLong("amount"),null):null;
                 },owner,account,date.minusMonths(2),date);
         return rows.size()==1?rows.getFirst():null;
     }
@@ -538,17 +533,19 @@ public class AdminPayrollService {
             if(manual!=null)a=manual.approval();
         }
         if(a==null&&allowManual){
-            try(var work=activity(owner)){
+            try{
                 var row=verifiedManualIdentity(owner);
                 if(row!=null&&GeneratedMockPayroll.allowedLogin(row.loginId())){
                     var hint=generatedHint(owner,row.loginId(),row.persona(),date);
                     if(hint!=null){
                         a=new AdminAccess.Approved(owner,row.loginId(),"MEMBER",row.persona());
-                        var result=deposits.adminPreviewGeneratedMock(date,owner,row.loginId(),row.persona(),
-                                manualDeadline(row.loginId(),access.expiresAt()));
-                        if(!"READY".equals(result.state()))return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
-                        return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
-                                new Target(owner,a.loginId(),a.role(),a.persona(),result.salaryId(),result.amountKrw(),generation(owner),true));
+                        try(var work=activity(owner)){
+                            var result=deposits.adminPreviewGeneratedMock(date,owner,row.loginId(),row.persona(),
+                                    manualDeadline(row.loginId(),access.expiresAt()));
+                            if(!"READY".equals(result.state()))return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
+                            return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
+                                    new Target(owner,a.loginId(),a.role(),a.persona(),result.salaryId(),result.amountKrw(),generation(owner),true));
+                        }
                     }
                 }
             }catch(BusinessException rejected){return excluded(owner,a,"BLOCKED",rejected.getErrorCode().getCode(),null);}
