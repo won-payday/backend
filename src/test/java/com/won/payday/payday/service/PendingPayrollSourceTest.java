@@ -102,6 +102,25 @@ class PendingPayrollSourceTest {
         assertThrows(BusinessException.class,()->source.judge(date,"P05"));
         assertEquals(List.of("P01"),source.forAdminOwner(date,100,"STUCLASS1").stream().map(PendingPayrollSource.Pending::persona).toList());
     }
+    @Test @DisplayName("수동 모의 선택은 같은 소유자의 승인 후보만 조회하고 일반 기관/고정 계정 우회를 차단한다")
+    void manualMockSources() {
+        var source=new PendingPayrollSource();
+        var date=LocalDate.parse("2026-12-10");
+        var plans=source.forManualMockOwner(date,100,"MOCK100");
+        assertEquals(List.of("P01","P02","P03","P04"),plans.stream().map(PendingPayrollSource.Pending::persona).toList());
+        for(var plan:plans){
+            assertTrue(plan.accountRef().startsWith("SG100-"));
+            assertEquals(plan,source.resolveManualMock(date,plan.depositRef(),100,"MOCK100"));
+            assertThrows(BusinessException.class,()->source.resolveManualMock(date,plan.depositRef(),101,"MOCK101"));
+            assertThrows(BusinessException.class,()->source.resolveAdmin(date,plan.depositRef(),100,"MOCK100"));
+            assertThrows(BusinessException.class,()->source.resolve(date,plan.depositRef()));
+        }
+        assertTrue(source.forManualMockOwner(date.plusDays(1),100,"MOCK100").isEmpty());
+        assertTrue(source.forManualMockOwner(date,100,"D194ABCDE1").isEmpty());
+        assertEquals(source.forDay(date),source.forManualMockOwner(date,100,"PAYDAY02"));
+        assertEquals(List.of("P01"),source.forManualMockOwner(date,100,"STUCLASS1").stream().map(PendingPayrollSource.Pending::persona).toList());
+    }
+
     @Test @DisplayName("pack 없는 기존 고정 J9는 기존 비-SG 원천만 보존하고 신규 원천으로 우회하지 못한다")
     void legacyJudgeSourceIsStrictlySeparate() {
         var source=new PendingPayrollSource();

@@ -156,6 +156,26 @@ public class PendingPayrollSource {
                 p.priorSalaryRefs().stream().map(ref->prefix+ref).toList());
     }
 
+    /** 명시적인 관리자 선택의 원천 후보. 실제 지급은 소유/원장/승인 증빙을 별도로 검산한다.
+     * 일반 기관 API/기존 자동 ALL/고정 D194 승인에는 이 경로를 사용하지 않는다.
+     */
+    public List<Pending> forManualMockOwner(LocalDate date,long owner,String loginId) {
+        if(owner<=0||loginId==null||!loginId.matches("[A-Z0-9]{1,10}"))
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        if(loginId.matches("D194[A-Z0-9]{5}[1-6]"))return List.of();
+        if(loginId.matches("STU[A-Z0-9]{1,7}")||loginId.matches("J9[A-F0-9]{8}"))
+            return forAdminOwner(date,owner,loginId);
+        if(loginId.matches("PAYDAY(?:0[2-5])?"))return forDay(date);
+        return judgeSources(date).stream().map(plan->namespace(plan,owner)).toList();
+    }
+
+    public Pending resolveManualMock(LocalDate date,String ref,long owner,String loginId) {
+        if(ref==null||ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
+        var found=forManualMockOwner(date,owner,loginId).stream().filter(p->p.depositRef().equals(ref)).toList();
+        if(found.size()!=1)throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return found.getFirst();
+    }
+
     public Pending resolveAdmin(LocalDate date,String ref,long owner,String loginId) {
         if(ref==null||ref.isBlank())throw new BusinessException(ErrorCode.INVALID_INPUT);
         var found=forAdminOwner(date,owner,loginId).stream().filter(p->p.depositRef().equals(ref)).toList();
