@@ -376,7 +376,7 @@ jobs:
           assert int(sys.argv[1]) == 0, 'student capacity/financial regression failed'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
-          for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date='):
+          for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_SIX_P01_PRE_CREDIT_VERIFIED date='):
               marker = prefix + day
               assert marker in (root.findtext('system-out') or '').splitlines(), day
               print(marker)

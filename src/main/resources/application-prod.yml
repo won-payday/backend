@@ -55,7 +55,7 @@ app:
     origin: ${APP_JUDGE_ORIGIN:https://wonpayday.site}
     starts-at: ${APP_JUDGE_STARTS_AT:2026-12-09T18:00:00Z}
     ends-at: ${APP_JUDGE_ENDS_AT:2026-12-10T15:00:00Z}
-    max-accounts: ${APP_JUDGE_MAX_ACCOUNTS:4}
+    max-accounts: ${APP_JUDGE_MAX_ACCOUNTS:50}
     key: ${APP_JUDGE_KEY:}
 
   # #67 사용자 요청: prod 초기화 3개 스위치 ON 후보. 명시 env는 우선한다.
