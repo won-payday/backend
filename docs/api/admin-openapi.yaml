@@ -208,7 +208,7 @@
             }
           }
         },
-        "description": "registeredUsers/onlineUsers는 전체 DB 집계, users/nextCursor는 활성 승인 owner/login 또는 소유 모의 원천·BANK-001 증빙을 확인한 가입 고객의 상세 페이지. 미검증 고객은 집계만 포함. 조회는 지급 승인과 별개이며, 기존 배정이 없는 모의 고객도 당일 승인된 입금 전 원천과 소유 계좌 및 BANK-004 증빙이 맞으면 CHECK_REQUIRED(개인/선택 검산 전용), 일치하는 입금 기록은 PAID_RECORDED, 그 외는 NO_APPROVED_SOURCE 및 amountKrw=null, notificationStatus=NOT_APPLICABLE. ALL 자동 승인 범위는 확대하지 않는다. 관측 OFF면 onlineUsers=null. 첫 페이지 judgeEvent 및 각 행 judge는 현재 활성 공통 QR 행사의 발급 기록·조회 증빙·최근 분석/확정 상태. 발급 기록 수는 실제 사람 수 아님."
+        "description": "registeredUsers/onlineUsers는 전체 DB 집계, users/nextCursor는 활성 승인 owner/login 또는 소유 모의 원천·BANK-001 증빙을 확인한 가입 고객의 상세 페이지. 미검증 고객은 집계만 포함. 조회는 지급 승인과 별개이며, 기존 배정이 없는 모의 고객도 당일 승인된 입금 전 원천과 소유 계좌 및 BANK-004 증빙이 맞으면 CHECK_REQUIRED(개인/선택 검산 전용), 일치하는 입금 기록은 PAID_RECORDED, 그 외는 NO_APPROVED_SOURCE 및 amountKrw=null, notificationStatus=NOT_APPLICABLE. 일반 활성 모의 계정은 기존 승인 원천이 없어도 검증 후보일 때 CHECK_REQUIRED로 표시하고, 개인/선택 검산에서 최근 확인 급여를 근거로 추가 모의 급여를 생성할 수 있다. ALL 자동 승인 범위는 확대하지 않는다. 관측 OFF면 onlineUsers=null. 첫 페이지 judgeEvent 및 각 행 judge는 현재 활성 공통 QR 행사의 발급 기록·조회 증빙·최근 분석/확정 상태. 발급 기록 수는 실제 사람 수 아님."
       }
     },
     "/payroll/preview": {
@@ -326,7 +326,7 @@
             }
           }
         },
-        "description": " SELECTED는 1~100개 요청된 소유자의 기존 승인 또는 당일 승인 입금 전 원천과 일치하는 활성 모의 계정의 수동 검산을 수행한다. ALL의 기존 자동 승인 후보가 100명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 100명이며 자동/수동 경로, 소유권, 원천, 기한과 초기화 세대를 재검증한다. 미검증 자료에 대한 임의 급여 생성은 없다."
+        "description": " SELECTED는 1~100개 요청된 소유자의 기존 승인 또는 당일 승인 입금 전 원천과 일치하는 활성 모의 계정의 수동 검산을 수행한다. ALL의 기존 자동 승인 후보가 100명 초과이면 ADMIN_BATCH_LIMIT(409), 부분 미리보기/확인권 없음. 확인권은 최대 100명이며 자동/수동 경로, 소유권, 원천, 기한과 초기화 세대를 재검증한다. 일반 모의 계정의 추가 시연 급여는 별도 관리자 생성 참조와 최근 검증 급여액으로 제한한다. 원장·금액·본인 설정·동의·동일일 중복·동일월 추가 생성 1회 검증을 유지하며 요청으로 임의 금액을 받지 않는다. QR 전용 계정의 승인 조건과 ALL 범위는 유지한다."
       }
     },
     "/payroll/confirm": {

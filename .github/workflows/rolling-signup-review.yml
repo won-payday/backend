@@ -411,6 +411,9 @@ jobs:
           assert 'maxInFlight=4 ' in burst[0] and 'perMinute=240 ' in burst[0], day
           if day == '2026-12-10':
               assert len(batch80) == 1 and len(batch100) == 1, 'missing actual payroll batch evidence'
+              marker = 'ADMIN_GENERATED_MOCK_PAYROLL_VERIFIED date=' + day
+              assert lines.count(marker) == 1, 'missing generated mock payroll evidence'
+              print(marker)
           PY
           done
       - name: Upload operator pre-credit review catalogs (not an approval)

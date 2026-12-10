@@ -197,6 +197,9 @@ class StudentPreCreditAdminPostgresTest {
         return setup(owner,notify,"P01",loginToken(owner));
     }
     private String setup(long owner,boolean notify,String persona,String token)throws Exception{
+        return setup(owner,notify,persona,token,DAY.getDayOfMonth(),3);
+    }
+    private String setup(long owner,boolean notify,String persona,String token,int payday,int samples)throws Exception{
         String account="SG"+owner+"-"+persona+"-B001";
         var ids=new ArrayList<String>();
         var scopes=Map.of("BANK",List.of("ACCOUNT","TRANSACTION","LOAN"),"CARD",List.of("ACCOUNT","BILL","TRANSACTION"),
@@ -210,10 +213,10 @@ class StudentPreCreditAdminPostgresTest {
         assertEquals("COMPLETED",read("/syncs/"+sync,token).get("state"));
         var recommend=(Map<?,?>)read("/assets",token).get("payrollRecommendation");
         assertNotNull(recommend);assertEquals(account,recommend.get("salaryAccountRef"));
-        assertEquals(3,((Number)recommend.get("sampleCount")).intValue());
+        assertEquals(samples,((Number)recommend.get("sampleCount")).intValue());
         request(put("/api/v1/settings/payroll").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(
                 Map.of("salaryAccountRef",account,"livingAccountRef",account,"employer","모의회사 "+persona,
-                        "payday",DAY.getDayOfMonth(),"notifications",notify,"paydayShiftRule","PREVIOUS_BUSINESS_DAY"))),token,200,false);
+                        "payday",payday,"notifications",notify,"paydayShiftRule","PREVIOUS_BUSINESS_DAY"))),token,200,false);
         postData("/onboarding/complete","pc-complete",Map.of(),token,200,false);
         assertNull(read("/dashboard",token).get("currentSalaryId"));
         return token;
@@ -618,7 +621,55 @@ class StudentPreCreditAdminPostgresTest {
                 assertEquals(1,jdbc.update("UPDATE users SET created_at=? WHERE id=?",SOURCE.plusHours(1).plusMinutes(5),owner));
             verify100SelectedPayments(selectedOwners);
         }
+        if(DAY.equals(LocalDate.of(2026,12,10)))verifyGeneratedMockPayroll();
         System.out.println("STUDENT_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
+    }
+
+    /** 표준 rolling P01에는 어제 급여가 이미 존재한다. 그 원장을 그대로 두고 별도 시연 급여를 생성한다. */
+    private void verifyGeneratedMockPayroll()throws Exception {
+        time(SOURCE.plusHours(3));
+        var normal=provisioner.createSelected(new com.won.payday.member.dto.SignupInput("MOCKPAY10","synthetic-test-only","일반 모의 검증"),
+                passwords.encodeForSignup("synthetic-test-only"),catalog.requireSelection(SOURCE.plusHours(3)),"P01",350).owner();
+        String token=setup(normal,true,"P01",loginToken(normal),9,4);
+        long before=balance(normal);
+        long oldSalaryCount=scalar("""
+                SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id
+                WHERE b.user_id=? AND t.category='SALARY'
+                """,normal);
+        assertEquals(4L,oldSalaryCount);
+        time(SOURCE.plusHours(3).plusSeconds(5));
+        var rowPage=request(get("/api/v1/internal/admin/users").param("cursor","user_"+(normal-1)).param("size","1"),ADMIN,200,true);
+        var row=(Map<?,?>)((List<?>)rowPage.get("users")).getFirst();
+        assertEquals("user_"+normal,row.get("userId"));
+        assertEquals("CHECK_REQUIRED",row.get("payrollStatus"));
+        assertEquals(3_200_000L,((Number)row.get("amountKrw")).longValue());
+        var preview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+normal)),ADMIN,200,true);
+        assertEquals(1,((Number)preview.get("eligibleCount")).intValue(),()->"generated preview "+((Map<?,?>)((List<?>)preview.get("candidates")).getFirst()).get("reason"));
+        String ticket=(String)preview.get("ticket");assertNotNull(ticket);
+        String salaryRef=null;
+        for(String expected:List.of("PAID","ALREADY_PAID")){
+            var paid=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",ticket),ADMIN,200,true);
+            var payment=(Map<?,?>)((List<?>)paid.get("results")).getFirst();
+            assertEquals(expected,payment.get("state"),()->"generated confirm "+payment.get("reason"));
+            salaryRef=(String)payment.get("salaryId");
+            assertEquals(before+3_200_000L,balance(normal));
+        }
+        assertTrue(com.won.payday.payday.service.GeneratedMockPayroll.isReference(salaryRef));
+        assertEquals(1L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.raw_trans_class=?",normal,
+                com.won.payday.payday.service.GeneratedMockPayroll.MARKER));
+        assertEquals(5L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.category='SALARY'",normal));
+        assertEquals(1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",normal));
+        var paidPage=request(get("/api/v1/internal/admin/users").param("cursor","user_"+(normal-1)).param("size","1"),ADMIN,200,true);
+        assertEquals("PAID_RECORDED",((Map<?,?>)((List<?>)paidPage.get("users")).getFirst()).get("payrollStatus"));
+        assertEquals(salaryRef,read("/dashboard",token).get("currentSalaryId"));
+        var salary=read("/salaries/"+salaryRef+"?includeRecommendation=true",token);
+        assertEquals("ELIGIBLE",salary.get("eligibility"));
+        assertEquals(3_200_000L,((Number)salary.get("selectableMaxKrw")).longValue());
+        assertEquals(9L,scalar("SELECT payday_day_of_month FROM payday_setting WHERE user_id=?",normal));
+        var duplicate=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+normal)),ADMIN,200,true);
+        assertEquals(0,((Number)duplicate.get("eligibleCount")).intValue());
+        assertNull(duplicate.get("ticket"));
+        System.out.println("ADMIN_GENERATED_MOCK_PAYROLL_VERIFIED date="+DAY);
     }
 
     private MockHttpServletRequestBuilder studentEntry(String step) {

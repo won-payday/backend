@@ -8,6 +8,7 @@ import com.won.payday.member.service.JudgeAccessService;
 import com.won.payday.notification.service.PushService;
 import com.won.payday.payday.service.DemoPayrollDepositService;
 import com.won.payday.payday.service.PendingPayrollSource;
+import com.won.payday.payday.service.GeneratedMockPayroll;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -89,6 +90,7 @@ public class AdminPayrollService {
     private record Checked(Candidate candidate, Target target) {}
     private record ManualIdentity(String loginId,String alias,String persona) {}
     private record ManualTarget(AdminAccess.Approved approval,PendingPayrollSource.Pending plan) {}
+    private record GeneratedHint(long amount,String paidRef) {}
 
     public Session session() {
         access.requireActive();
@@ -301,9 +303,15 @@ public class AdminPayrollService {
             var manual=approved==null&&row.verifiedMock()
                     ?manualTarget(row.owner(),new ManualIdentity(row.loginId(),row.alias(),row.mockPersona()),businessDay):null;
             var plan=approved!=null?source(approved,businessDay):manual==null?null:manual.plan();
-            String state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
-            Long amount=null;
+            var hint=plan==null&&approved==null&&row.verifiedMock()&&"RECORDED_COMPLETE".equals(row.setup())
+                    ?generatedHint(row.owner(),row.loginId(),row.mockPersona(),businessDay):null;
+            String state=plan!=null||hint!=null?"CHECK_REQUIRED":"NO_APPROVED_SOURCE";
+            Long amount=hint==null?null:hint.amount();
             String notification="NOT_APPLICABLE";
+            if(hint!=null&&hint.paidRef()!=null){
+                state="PAID_RECORDED";
+                notification=notification(row.owner(),hint.paidRef());
+            }
             if(plan!=null) {
                 amount=plan.amountKrw();
                 if(recorded(row.owner(),plan)) {
@@ -398,7 +406,7 @@ public class AdminPayrollService {
      * BANK-001 원천 및 당일 승인 manifest의 정확한 입금 전 BANK-004 증빙을 확인한다.
      * ALL이나 기존 계정 로그인·실AI 권한은 확대하지 않는다.
      */
-    private ManualTarget manualTarget(long owner,LocalDate date) {
+    private ManualIdentity verifiedManualIdentity(long owner) {
         var rows=jdbc.query("""
                 SELECT u.login_id,u.name,substring(b.source_account_key from '(P0[1-5])-B001$') AS persona
                 FROM users u JOIN bank_account b ON b.user_id=u.id AND b.institution_code='0010001'
@@ -417,7 +425,46 @@ public class AdminPayrollService {
                    AND NOT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=? AND f.source_system='MOCK_MYDATA'
                    AND f.endpoint_code='BANK-001' AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$' AND f.scope_key<>?)
                 """,Boolean.class,owner,row.persona()+":MOCK_AGGREGATED",owner,row.persona()+":MOCK_AGGREGATED")))return null;
-        return manualTarget(owner,row,date);
+        return row;
+    }
+
+    private ManualTarget manualTarget(long owner,LocalDate date) {
+        var row=verifiedManualIdentity(owner);
+        return row==null?null:manualTarget(owner,row,date);
+    }
+
+    /** 목록의 후보만 표시하는 경량 조회. 실제 지급 승인·잠금·금액 검증은 preview/confirm에서 수행한다. */
+    private GeneratedHint generatedHint(long owner,String login,String persona,LocalDate date){
+        String account=GeneratedMockPayroll.accountRef(owner,login,persona);
+        if(account==null)return null;
+        var rows=jdbc.query("""
+                SELECT t.amount,t.trans_date,t.raw_trans_class,t.source_row_key,t.external_txn_id,
+                       s.company_match_token,b.id AS account_id,
+                       EXISTS(SELECT 1 FROM payroll_event_receipt e WHERE e.salary_ref=t.source_row_key
+                              AND e.match_state='MATCHED') AS paid
+                FROM payday_setting s JOIN bank_account b ON b.id=s.salary_account_id AND b.user_id=s.user_id
+                JOIN LATERAL (
+                    SELECT * FROM bank_transaction t WHERE t.account_id=b.id
+                    AND t.category='SALARY' AND t.direction='IN' AND t.dedup_status='CONFIRMED'
+                    AND t.classification_status='CONFIRMED' AND t.reversal_of_id IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM bank_transaction r WHERE r.reversal_of_id=t.id)
+                    ORDER BY t.trans_date DESC,t.trans_at DESC NULLS LAST,t.id DESC LIMIT 1
+                ) t ON true
+                WHERE s.user_id=? AND b.institution_code='0010001' AND b.source_account_key=?
+                    AND s.company_match_token=t.counterparty_token
+                    AND t.amount>=200000 AND t.trans_date BETWEEN ? AND ?
+                """,(rs,n)->{
+                    var paidDate=rs.getObject("trans_date",LocalDate.class);
+                    String key=rs.getString("source_row_key");
+                    if(GeneratedMockPayroll.MARKER.equals(rs.getString("raw_trans_class"))){
+                        boolean valid=paidDate.withDayOfMonth(1).equals(date.withDayOfMonth(1))
+                                &&GeneratedMockPayroll.reference(owner,rs.getLong("account_id"),paidDate,rs.getString("company_match_token")).equals(key)
+                                &&key.equals(rs.getString("external_txn_id"))&&rs.getBoolean("paid");
+                        return valid?new GeneratedHint(rs.getLong("amount"),key):null;
+                    }
+                    return paidDate.isBefore(date)?new GeneratedHint(rs.getLong("amount"),null):null;
+                },owner,account,date.minusMonths(2),date);
+        return rows.size()==1?rows.getFirst():null;
     }
 
     private ManualTarget manualTarget(long owner,ManualIdentity row,LocalDate date) {
@@ -485,6 +532,25 @@ public class AdminPayrollService {
             catch(RuntimeException unavailable){return excluded(owner,null,"UNKNOWN","CHECK_UNAVAILABLE",null);}
             if(manual!=null)a=manual.approval();
         }
+        if(a==null&&allowManual){
+            try{
+                var row=verifiedManualIdentity(owner);
+                if(row!=null&&GeneratedMockPayroll.allowedLogin(row.loginId())){
+                    var hint=generatedHint(owner,row.loginId(),row.persona(),date);
+                    if(hint!=null){
+                        a=new AdminAccess.Approved(owner,row.loginId(),"MEMBER",row.persona());
+                        try(var work=activity(owner)){
+                            var result=deposits.adminPreviewGeneratedMock(date,owner,row.loginId(),row.persona(),
+                                    manualDeadline(row.loginId(),access.expiresAt()));
+                            if(!"READY".equals(result.state()))return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
+                            return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
+                                    new Target(owner,a.loginId(),a.role(),a.persona(),result.salaryId(),result.amountKrw(),generation(owner),true));
+                        }
+                    }
+                }
+            }catch(BusinessException rejected){return excluded(owner,a,"BLOCKED",rejected.getErrorCode().getCode(),null);}
+            catch(RuntimeException unavailable){return excluded(owner,a,"UNKNOWN","CHECK_UNAVAILABLE",null);}
+        }
         if(a==null)return excluded(owner,null,"NOT_APPROVED","NOT_APPROVED",null);
         try(var work=activity(owner)) {
             var plan=manual==null?source(a,date):manual.plan();
@@ -545,6 +611,19 @@ public class AdminPayrollService {
                 return new Payment(id,"BLOCKED","PREVIEW_EXPIRED",null,null,null,"NOT_APPLICABLE");
             var a=approved(date,List.of(target.owner()),false).get(target.owner());
             ManualTarget manual=null;
+            if(target.manualMock()&&GeneratedMockPayroll.isReference(target.ref())){
+                var row=verifiedManualIdentity(target.owner());
+                if(a!=null||row==null||!"MEMBER".equals(target.role())
+                        ||!GeneratedMockPayroll.allowedLogin(row.loginId())||!row.loginId().equals(target.loginId())
+                        ||!row.persona().equals(target.persona())||manualTarget(target.owner(),row,date)!=null)
+                    return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
+                result=deposits.adminDepositGeneratedMock(date,target.owner(),target.loginId(),target.persona(),
+                        manualDeadline(target.loginId(),ticket.expiresAt()),target.ref(),target.amountKrw());
+                String status;
+                try{status=notification(target.owner(),result.salaryId());}
+                catch(RuntimeException uncertain){status="UNKNOWN";}
+                return new Payment(id,result.state(),null,result.amountKrw(),result.salaryId(),result.creditedAt(),status);
+            }
             if(target.manualMock()){
                 if(a!=null)return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
                 manual=manualTarget(target.owner(),date);
