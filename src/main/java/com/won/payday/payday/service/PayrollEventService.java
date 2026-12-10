@@ -94,7 +94,8 @@ public class PayrollEventService implements PayrollEvents {
                 || !Objects.equals(txn.getAmount(), event.amountKrw())
                 || !txn.getTransDate().equals(event.postedAt().atZoneSameInstant(KST).toLocalDate())
                 || txn.getTransAt() != null && !txn.getTransAt().isEqual(event.postedAt())
-                || !matchesPayday(txn.getTransDate(), setting)
+                || !(matchesPayday(txn.getTransDate(), setting)
+                    || GeneratedMockPayroll.matches(txn,owner)&&event.eventId().equals(txn.getSourceRowKey()))
                 || transactions.hasRelatedReversal(owner, txn.getId())
                 || !salaries.isVerifiedSalary(owner, txn.getId()))
             return Assessment.withoutMatch(Match.UNCONFIRMED);

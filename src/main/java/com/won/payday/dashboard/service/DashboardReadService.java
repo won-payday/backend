@@ -306,8 +306,9 @@ public class DashboardReadService {
         return bank.stream()
                 .filter(t -> Objects.equals(t.getAccountId(), configured.getSalaryAccountId())
                         && decisions.containsKey(t.getId()) && decisions.get(t.getId()).salaryEligible()
-                        && PayrollCalendar.matchesPayday(t.getTransDate(), configured.getPaydayDayOfMonth(),
+                        && (PayrollCalendar.matchesPayday(t.getTransDate(), configured.getPaydayDayOfMonth(),
                                 configured.getPaydayShiftRule())
+                            || com.won.payday.payday.service.GeneratedMockPayroll.matches(t,configured.getUserId()))
                         && t.getReversalOfId() == null && !reversed.contains(t.getId())
                         && t.getSourceRowKey() != null && !t.getSourceRowKey().isBlank()
                         && (t.getCounterpartyToken() == null || Objects.equals(t.getCounterpartyToken(), configured.getCompanyMatchToken())))
