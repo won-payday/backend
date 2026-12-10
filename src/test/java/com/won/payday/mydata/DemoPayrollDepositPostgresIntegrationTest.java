@@ -257,7 +257,8 @@ class DemoPayrollDepositPostgresIntegrationTest {
         long foreignSources=scalar("SELECT count(*) FROM finance_sync WHERE user_id<>? AND data_as_of=?",owner,source);
         long otherBalance=scalar("SELECT sum(balance) FROM bank_account WHERE user_id<>?",owner);
         long oldVersion=scalar("SELECT data_version FROM analysis_session WHERE id=?",oldRun);
-        setTime(credited);
+        // PostgreSQL JDBC의 실제 UTC 반환과 정책의 KST 반환 차이를 재현한다.
+        setTime(credited.withOffsetSameInstant(ZoneOffset.UTC));
         // 실제 원장/조회 갱신이 이뤄진 다음 완료 증빙 단계에서 실패를 주입하여 전체 롤백을 확인한다.
         doThrow(new BusinessException(ErrorCode.SYNC_CONFLICT)).doCallRealMethod().when(setupReceipts)
                 .save(eq(owner),eq("ONBOARDING"),eq("internal-payroll-"+ref),anyString(),anyMap());

@@ -351,8 +351,11 @@ public class MockMydataService implements MydataOperations {
         // JPA 1차 캐시의 이전 FinanceSync를 제거하고 실제 새 원천 지문을 읽는다.
         entityManager.flush();
         entityManager.clear();
-        if(!policy.requireEnabled(owner,dbNow()).isEqual(stamp))throw bad(ErrorCode.SYNC_CONFLICT);
-        var fresh=replay.snapshot(owner,stamp);
+        // JDBC clock_timestamp()은 UTC, 정책의 원천 시각은 KST로 반환될 수 있다.
+        // Proof의 asOf 문자열은 조회/재검증 모두 동일한 정책 시각으로 생성한다.
+        var sourceAsOf=policy.requireEnabled(owner,dbNow());
+        if(!sourceAsOf.isEqual(stamp))throw bad(ErrorCode.SYNC_CONFLICT);
+        var fresh=replay.snapshot(owner,sourceAsOf);
         if(state(fresh)!=State.COMPLETED)throw bad(ErrorCode.SYNC_CONFLICT);
         for(var entry:old.proofs().entrySet()) {
             var before=entry.getValue(); var after=fresh.get(entry.getKey());
