@@ -25,7 +25,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 운영 권한은 SecurityConfig의 별도 역할로 제한. 승인된 고객/원천만 기존 입금 엔진에 위임한다.
+ * 운영 권한은 SecurityConfig의 별도 역할로 제한. 기존 자동 승인 또는 명시 선택한 검증 합성 고객만 기존 입금 엔진에 위임한다.
  * 배치 전체에 금융 트랜잭션을 걸지 않으며 고객별 서비스 호출이 끝난 뒤 결과를 조합한다.
  */
 @Service
@@ -71,9 +71,12 @@ public class AdminPayrollService {
         this(access,jdbc,pending,deposits,push,false);
     }
 
-    record Target(long owner, String loginId, String role, String persona, String ref, long amountKrw,Long generation) {
+    record Target(long owner, String loginId, String role, String persona, String ref, long amountKrw,Long generation,boolean manualMock) {
         Target(long owner,String loginId,String role,String persona,String ref,long amountKrw){
-            this(owner,loginId,role,persona,ref,amountKrw,null);
+            this(owner,loginId,role,persona,ref,amountKrw,null,false);
+        }
+        Target(long owner,String loginId,String role,String persona,String ref,long amountKrw,Long generation){
+            this(owner,loginId,role,persona,ref,amountKrw,generation,false);
         }
         @Override public String toString() { return "AdminTarget[REDACTED]"; }
     }
@@ -84,6 +87,8 @@ public class AdminPayrollService {
                             String setup, Boolean consent, boolean subscribed, String mockPersona,
                             String alias, OffsetDateTime createdAt, boolean verifiedMock) {}
     private record Checked(Candidate candidate, Target target) {}
+    private record ManualIdentity(String loginId,String alias,String persona) {}
+    private record ManualTarget(AdminAccess.Approved approval,PendingPayrollSource.Pending plan) {}
 
     public Session session() {
         access.requireActive();
@@ -293,7 +298,9 @@ public class AdminPayrollService {
             JudgeDetail judge=details.get(row.owner());
             boolean commonJudge=judge!=null;
             if(commonJudge){role="JUDGE";persona=row.mockPersona();}
-            var plan=approved==null?null:source(approved,businessDay);
+            var manual=approved==null&&row.verifiedMock()
+                    ?manualTarget(row.owner(),new ManualIdentity(row.loginId(),row.alias(),row.mockPersona()),businessDay):null;
+            var plan=approved!=null?source(approved,businessDay):manual==null?null:manual.plan();
             String state=plan==null?"NO_APPROVED_SOURCE":"CHECK_REQUIRED";
             Long amount=null;
             String notification="NOT_APPLICABLE";
@@ -386,6 +393,67 @@ public class AdminPayrollService {
         return found.size()==1?found.getFirst():null;
     }
 
+    /**
+     * 수동 선택의 신규 권한은 관리자 확인권에만 한정된다. 활성 모의 계정/고유 소유 계좌/
+     * BANK-001 원천 및 당일 승인 manifest의 정확한 입금 전 BANK-004 증빙을 확인한다.
+     * ALL이나 기존 계정 로그인·실AI 권한은 확대하지 않는다.
+     */
+    private ManualTarget manualTarget(long owner,LocalDate date) {
+        var rows=jdbc.query("""
+                SELECT u.login_id,u.name,substring(b.source_account_key from '(P0[1-5])-B001$') AS persona
+                FROM users u JOIN bank_account b ON b.user_id=u.id AND b.institution_code='0010001'
+                WHERE u.id=? AND u.password_hash ~ '^[$]2[aby][$]12[$][./A-Za-z0-9]{53}$'
+                  AND (b.source_account_key ~ concat('^SG',u.id,'-P0[1-5]-B001$')
+                    OR b.source_account_key=CASE u.login_id
+                      WHEN 'PAYDAY' THEN 'P01-B001' WHEN 'PAYDAY02' THEN 'P02-B001'
+                      WHEN 'PAYDAY03' THEN 'P03-B001' WHEN 'PAYDAY04' THEN 'P04-B001'
+                      WHEN 'PAYDAY05' THEN 'P05-B001' END)
+                """,(rs,n)->new ManualIdentity(rs.getString(1),rs.getString(2),rs.getString(3)),owner);
+        if(rows.size()!=1)return null;
+        var row=rows.getFirst();
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=? AND f.source_system='MOCK_MYDATA'
+                   AND f.endpoint_code='BANK-001' AND f.scope_key=?)
+                   AND NOT EXISTS(SELECT 1 FROM finance_sync f WHERE f.user_id=? AND f.source_system='MOCK_MYDATA'
+                   AND f.endpoint_code='BANK-001' AND f.scope_key ~ '^P0[1-5]:MOCK_AGGREGATED$' AND f.scope_key<>?)
+                """,Boolean.class,owner,row.persona()+":MOCK_AGGREGATED",owner,row.persona()+":MOCK_AGGREGATED")))return null;
+        return manualTarget(owner,row,date);
+    }
+
+    private ManualTarget manualTarget(long owner,ManualIdentity row,LocalDate date) {
+        String login=row.loginId(),persona=row.persona();
+        if(login==null||!login.matches("[A-Z0-9]{1,10}")||persona==null
+                ||login.matches("D194[A-Z0-9]{5}[1-6]"))return null;
+        String role="MEMBER";
+        if(login.matches("STU[A-Z0-9]{1,7}")){
+            if(!studentTargets||!"P01".equals(persona))return null;
+            role="STUDENT";
+        } else if(JudgeAccessService.reserved(login)){
+            // 손상/미승인 pack 또는 비활성 행사에서 기존 고정 J9 승인 경계를 우회하지 않는다.
+            if(judges==null||row.alias()==null||!row.alias().matches("심사위원[0-9]{2}")
+                    ||!judges.approvedPayrollPersonas(date).contains(persona))return null;
+            role="JUDGE";
+        }
+        var plans=pending.forManualMockOwner(date,owner,login).stream()
+                .filter(plan->persona.equals(plan.persona()))
+                .filter(plan->Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS(SELECT 1 FROM bank_account b JOIN finance_sync f ON f.user_id=b.user_id
+                            WHERE b.user_id=? AND b.institution_code='0010001' AND b.source_account_key=?
+                            AND b.balance=? AND b.withdrawable_amount=? AND b.balance_as_of=?
+                            AND f.source_system='MOCK_MYDATA' AND f.endpoint_code='BANK-004' AND f.scope_key=?
+                            AND f.data_as_of=? AND f.result_count=?)
+                        """,Boolean.class,owner,plan.accountRef(),plan.beforeBalanceKrw(),plan.beforeWithdrawableKrw(),
+                        plan.sourceAsOf(),plan.sourceScope(),plan.sourceAsOf(),plan.beforeSourceCount()))
+                        ||recorded(owner,plan)).toList();
+        if(plans.size()!=1)return null;
+        return new ManualTarget(new AdminAccess.Approved(owner,login,role,persona),plans.getFirst());
+    }
+
+    private java.time.Instant manualDeadline(String login,long expiry){
+        if(JudgeAccessService.reserved(login))return judgeDeadline(expiry);
+        return java.time.Instant.ofEpochSecond(Math.min(access.expiresAt(),expiry));
+    }
+
     public Preview preview(PreviewInput request) {
         access.requireActive();
         if(request==null||request.scope()==null||request.userIds()==null||request.userIds().size()>MAX_PAYROLL_TARGETS)throw invalid();
@@ -400,7 +468,7 @@ public class AdminPayrollService {
         var candidates=new ArrayList<Candidate>();
         var targets=new ArrayList<Target>();
         for(long owner:owners) {
-            Checked checked=check(owner,approved.get(owner),date);
+            Checked checked=check(owner,approved.get(owner),date,!all);
             candidates.add(checked.candidate());
             if(checked.target()!=null)targets.add(checked.target());
         }
@@ -410,20 +478,28 @@ public class AdminPayrollService {
         return new Preview(operation,date.toString(),expiry,List.copyOf(candidates),targets.size(),ticket);
     }
 
-    private Checked check(long owner,AdminAccess.Approved a,LocalDate date) {
+    private Checked check(long owner,AdminAccess.Approved a,LocalDate date,boolean allowManual) {
+        ManualTarget manual=null;
+        if(a==null&&allowManual){
+            try {manual=manualTarget(owner,date);}
+            catch(RuntimeException unavailable){return excluded(owner,null,"UNKNOWN","CHECK_UNAVAILABLE",null);}
+            if(manual!=null)a=manual.approval();
+        }
         if(a==null)return excluded(owner,null,"NOT_APPROVED","NOT_APPROVED",null);
         try(var work=activity(owner)) {
-            var plan=source(a,date);
+            var plan=manual==null?source(a,date):manual.plan();
             if(plan==null)return excluded(owner,a,"NO_APPROVED_SOURCE","NO_APPROVED_SOURCE",null);
-            var result=legacyJudge(a.loginId())
-                    ?deposits.adminPreviewLegacyJudge(date,plan.depositRef(),owner,a.loginId())
-                    :usesJudgePack(a.loginId())
-                        ?deposits.adminPreviewJudge(date,plan.depositRef(),owner,a.loginId(),judgeDeadline(access.expiresAt()))
-                        :deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
+            var result=manual!=null
+                    ?deposits.adminPreviewManualMock(date,plan.depositRef(),owner,a.loginId(),manualDeadline(a.loginId(),access.expiresAt()))
+                    :legacyJudge(a.loginId())
+                        ?deposits.adminPreviewLegacyJudge(date,plan.depositRef(),owner,a.loginId())
+                        :usesJudgePack(a.loginId())
+                            ?deposits.adminPreviewJudge(date,plan.depositRef(),owner,a.loginId(),judgeDeadline(access.expiresAt()))
+                            :deposits.adminPreview(date,plan.depositRef(),owner,a.loginId());
             if(!"READY".equals(result.state()))
                 return excluded(owner,a,"ALREADY_PAID","ALREADY_PAID",result.amountKrw());
             return new Checked(new Candidate(userId(owner),a.role(),a.persona(),"READY",null,result.amountKrw()),
-                    new Target(owner,a.loginId(),a.role(),a.persona(),plan.depositRef(),result.amountKrw(),generation(owner)));
+                    new Target(owner,a.loginId(),a.role(),a.persona(),plan.depositRef(),result.amountKrw(),generation(owner),manual!=null));
         } catch(BusinessException rejected) {
             return excluded(owner,a,"BLOCKED",rejected.getErrorCode().getCode(),null);
         } catch(RuntimeException unavailable) {
@@ -468,17 +544,25 @@ public class AdminPayrollService {
             if(!java.util.Objects.equals(target.generation(),generation(target.owner())))
                 return new Payment(id,"BLOCKED","PREVIEW_EXPIRED",null,null,null,"NOT_APPLICABLE");
             var a=approved(date,List.of(target.owner()),false).get(target.owner());
+            ManualTarget manual=null;
+            if(target.manualMock()){
+                if(a!=null)return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
+                manual=manualTarget(target.owner(),date);
+                if(manual!=null)a=manual.approval();
+            }
             if(a==null||!a.loginId().equals(target.loginId())||!a.persona().equals(target.persona())||!a.role().equals(target.role()))
                 return new Payment(id,"BLOCKED","NOT_APPROVED",null,null,null,"NOT_APPLICABLE");
-            var plan=source(a,date);
+            var plan=manual==null?source(a,date):manual.plan();
             if(plan==null||!plan.depositRef().equals(target.ref())||plan.amountKrw()!=target.amountKrw())
                 return new Payment(id,"BLOCKED","SOURCE_CHANGED",null,null,null,"NOT_APPLICABLE");
             // 각 호출은 Spring 프록시의 독립 트랜잭션. 같은 급여 참조 재시도는 원장/이벤트 키로 멱등 처리.
-            result=legacyJudge(target.loginId())
-                    ?deposits.adminDepositLegacyJudge(date,target.ref(),target.owner(),target.loginId())
-                    :usesJudgePack(target.loginId())
-                        ?deposits.adminDepositJudge(date,target.ref(),target.owner(),target.loginId(),judgeDeadline(ticket.expiresAt()))
-                        :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
+            result=manual!=null
+                    ?deposits.adminDepositManualMock(date,target.ref(),target.owner(),target.loginId(),manualDeadline(target.loginId(),ticket.expiresAt()))
+                    :legacyJudge(target.loginId())
+                        ?deposits.adminDepositLegacyJudge(date,target.ref(),target.owner(),target.loginId())
+                        :usesJudgePack(target.loginId())
+                            ?deposits.adminDepositJudge(date,target.ref(),target.owner(),target.loginId(),judgeDeadline(ticket.expiresAt()))
+                            :deposits.adminDeposit(date,target.ref(),target.owner(),target.loginId());
             String status;
             try { status=notification(target.owner(),result.salaryId()); }
             catch(RuntimeException uncertain) { status="UNKNOWN"; }

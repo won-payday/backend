@@ -62,42 +62,55 @@ public class DemoPayrollDepositService {
 
     @Transactional
     public Deposit deposit(LocalDate day,String requestedRef) {
-        return attempt(day,requestedRef,null,null,false,false,null);
+        return attempt(day,requestedRef,null,null,false,false,null,false);
     }
 
     /** 실제 지급과 동일한 검산 경계, 쓰기 없이 현재 가능 여부만 확인한다. 고객 잠금은 짧게 유지. */
     @Transactional
     public Deposit adminPreview(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,true,false,null);
+        return attempt(day,ref,owner,loginId,true,false,null,false);
     }
 
     /** 배치의 각 고객은 독립 트랜잭션으로 커밋/롤백한다. 정상 내부 기관 응답은 그대로 유지한다. */
     @Transactional
     public Deposit adminDeposit(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,false,false,null);
+        return attempt(day,ref,owner,loginId,false,false,null,false);
     }
 
     /** 미등록 pack에서의 기존 고정 J9 경로. 관리자에서 매핑을 재검증한 경우만 호출한다. */
     @Transactional
     public Deposit adminPreviewLegacyJudge(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,true,true,null);
+        return attempt(day,ref,owner,loginId,true,true,null,false);
     }
 
     @Transactional
     public Deposit adminDepositLegacyJudge(LocalDate day,String ref,long owner,String loginId) {
-        return attempt(day,ref,owner,loginId,false,true,null);
+        return attempt(day,ref,owner,loginId,false,true,null,false);
     }
 
     @Transactional
     public Deposit adminPreviewJudge(LocalDate day,String ref,long owner,String loginId,Instant deadline) {
         if(deadline==null)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        return attempt(day,ref,owner,loginId,true,false,deadline);
+        return attempt(day,ref,owner,loginId,true,false,deadline,false);
     }
 
     @Transactional
     public Deposit adminDepositJudge(LocalDate day,String ref,long owner,String loginId,Instant deadline) {
         if(deadline==null)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
-        return attempt(day,ref,owner,loginId,false,false,deadline);
+        return attempt(day,ref,owner,loginId,false,false,deadline,false);
+    }
+
+    /** 수동 선택의 추가 승인 경로만 분리한다. 아래 기존 금융 검산과 쓰기는 동일하다. */
+    @Transactional
+    public Deposit adminPreviewManualMock(LocalDate day,String ref,long owner,String loginId,Instant deadline) {
+        if(deadline==null)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        return attempt(day,ref,owner,loginId,true,false,deadline,true);
+    }
+
+    @Transactional
+    public Deposit adminDepositManualMock(LocalDate day,String ref,long owner,String loginId,Instant deadline) {
+        if(deadline==null)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
+        return attempt(day,ref,owner,loginId,false,false,deadline,true);
     }
 
     private void requireDeadline(OffsetDateTime at,Instant deadline) {
@@ -110,9 +123,10 @@ public class DemoPayrollDepositService {
                 (rs,n)->rs.getObject(1,OffsetDateTime.class)),deadline);
     }
 
-    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview,boolean legacyJudge,Instant deadline) {
+    private Deposit attempt(LocalDate day,String requestedRef,Long expectedOwner,String expectedLogin,boolean preview,boolean legacyJudge,Instant deadline,boolean manualMock) {
         if(!enabled)throw error(ErrorCode.TEMPORARILY_UNAVAILABLE);
         var plan=expectedOwner==null?pending.resolve(day,requestedRef)
+                :manualMock?pending.resolveManualMock(day,requestedRef,expectedOwner,expectedLogin)
                 :legacyJudge?pending.resolveLegacyJudge(day,requestedRef,expectedOwner,expectedLogin)
                 :pending.resolveAdmin(day,requestedRef,expectedOwner,expectedLogin);
         // 고객 잠금 이전에는 JPA 엔티티를 읽지 않아 이전 잔액이 1차 캐시에 남지 않게 한다.
