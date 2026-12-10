@@ -321,6 +321,12 @@ class StudentPreCreditAdminPostgresTest {
         time(SOURCE.plusHours(1).plusMinutes(1).plusSeconds(1));
         String manualToken=setup(manual,false);
         time(SOURCE.plusHours(1).plusMinutes(1).plusSeconds(2));
+        var manualRowPage=request(get("/api/v1/internal/admin/users").param("cursor","user_"+(manual-1))
+                .param("size","1"),ADMIN,200,true);
+        var manualRow=(Map<?,?>)((List<?>)manualRowPage.get("users")).getFirst();
+        assertEquals("user_"+manual,manualRow.get("userId"));
+        assertEquals("CHECK_REQUIRED",manualRow.get("payrollStatus"));
+        assertEquals(3_200_000L,((Number)manualRow.get("amountKrw")).longValue());
         var manualAll=postData("/internal/admin/payroll/preview","unused",Map.of("scope","ALL","userIds",List.of()),ADMIN,200,true);
         assertTrue(((List<?>)manualAll.get("candidates")).stream().noneMatch(x->("user_"+manual).equals(((Map<?,?>)x).get("userId"))));
         var manualPreview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of("user_"+manual)),ADMIN,200,true);
@@ -334,6 +340,11 @@ class StudentPreCreditAdminPostgresTest {
         }
         assertEquals(1L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account ba ON ba.id=t.account_id WHERE ba.user_id=? AND t.source_row_key=?",manual,ref(manual)));
         assertEquals(0L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",manual));
+        var paidRowPage=request(get("/api/v1/internal/admin/users").param("cursor","user_"+(manual-1))
+                .param("size","1"),ADMIN,200,true);
+        var paidRow=(Map<?,?>)((List<?>)paidRowPage.get("users")).getFirst();
+        assertEquals("user_"+manual,paidRow.get("userId"));
+        assertEquals("PAID_RECORDED",paidRow.get("payrollStatus"));
         var manualSalary=read("/salaries/"+ref(manual)+"?includeRecommendation=true",manualToken);
         assertEquals("ELIGIBLE",manualSalary.get("eligibility"));
         assertEquals(3_200_000L,((Number)manualSalary.get("selectableMaxKrw")).longValue());
