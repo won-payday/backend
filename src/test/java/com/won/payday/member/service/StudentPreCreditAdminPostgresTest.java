@@ -647,7 +647,8 @@ class StudentPreCreditAdminPostgresTest {
 
     private String responseErrorCode(org.springframework.mock.web.MockHttpServletResponse response) {
         try {
-            var data=JSON.readValue(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class);
+            // UTF-8 byte decoding does not throw the checked UnsupportedEncodingException of MockHttpServletResponse.
+            var data=JSON.readValue(new String(response.getContentAsByteArray(),java.nio.charset.StandardCharsets.UTF_8),Map.class);
             if(data.get("error") instanceof Map<?,?> e && e.get("code") instanceof String code
                     && java.util.Arrays.stream(ErrorCode.values()).anyMatch(value->value.getCode().equals(code)))return code;
         } catch(RuntimeException invalid) { /* 응답 원문과 예외 내용은 출력하지 않는다. */ }
