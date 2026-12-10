@@ -42,7 +42,7 @@ class SignupProdConfigurationTest {
         assertEquals("2026-12-09T18:00:00Z", env.getRequiredProperty("app.judge.starts-at"));
         assertEquals("2026-12-10T15:00:00Z", env.getRequiredProperty("app.judge.ends-at"));
         assertEquals("https://wonpayday.site", env.getRequiredProperty("app.judge.origin"));
-        assertEquals(50, env.getRequiredProperty("app.judge.max-accounts", Integer.class));
+        assertEquals(4, env.getRequiredProperty("app.judge.max-accounts", Integer.class));
         assertNotNull(java.util.UUID.fromString(env.getRequiredProperty("app.judge.event")));
         assertEquals("", env.getRequiredProperty("app.judge.key"));
         assertEquals("off", env.getRequiredProperty("app.ai.presentation.mode"));

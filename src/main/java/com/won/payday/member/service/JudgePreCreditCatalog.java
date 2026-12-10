@@ -101,20 +101,16 @@ final class JudgePreCreditCatalog {
                 ?PERSONAS:List.of();
     }
 
-    /** 신규 심사위원은 승인된 당일 P01 자료를 각자의 소유 원천으로 독립 복제한다.
-     * 발급 정원은 행사 서비스에서 PostgreSQL 가입 잠금 안에 별도로 검사한다.
-     */
-    Choice chooseP01(OffsetDateTime now) {
-        if(now==null||personas(now.atZoneSameInstant(SignupCatalog.KST).toLocalDate()).isEmpty())throw unavailable();
-        var selection=selections.get("P01");
+    Choice choose(OffsetDateTime now,long count) {
+        if(now==null||count<0)throw unavailable();
+        var choices=personas(now.atZoneSameInstant(SignupCatalog.KST).toLocalDate());
+        if(choices.isEmpty())throw unavailable();
+        // 승인된 네 자리는 순서대로 한 번씩만 사용한다. 정원 설정이 더 커도 반복 배정하지 않는다.
+        if(count>=choices.size())throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
+        String persona=choices.get((int)count);
+        var selection=selections.get(persona);
         if(OffsetDateTime.parse(selection.catalog().sourceAsOf()).isAfter(now))throw unavailable();
-        return new Choice("P01",selection);
-    }
-
-    /** 기존 정상 순차 발급 슬롯만 예외로 인정하며 신규 슬롯은 P01만 허용한다. */
-    static boolean compatibleExistingSlot(int index,String persona) {
-        return index>=0 && ("P01".equals(persona)
-                || (index<PERSONAS.size() && PERSONAS.get(index).equals(persona)));
+        return new Choice(persona,selection);
     }
 
     private static BusinessException unavailable(){return new BusinessException(ErrorCode.TEMPORARILY_UNAVAILABLE);}

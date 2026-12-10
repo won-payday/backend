@@ -90,19 +90,6 @@ class JudgeAccessServiceTest {
         assertNull(at(NOW).adminWindow());
     }
     @Test
-    void existingDistinctSlotsAndRepeatedP01AreCompatibleButMixedSlotsAreNot() {
-        for(int i=0;i<50;i++)assertTrue(JudgePreCreditCatalog.compatibleExistingSlot(i,"P01"));
-        assertTrue(JudgePreCreditCatalog.compatibleExistingSlot(1,"P02"));
-        assertTrue(JudgePreCreditCatalog.compatibleExistingSlot(2,"P03"));
-        assertTrue(JudgePreCreditCatalog.compatibleExistingSlot(3,"P04"));
-        assertFalse(JudgePreCreditCatalog.compatibleExistingSlot(0,"P02"));
-        assertFalse(JudgePreCreditCatalog.compatibleExistingSlot(4,"P02"));
-        assertFalse(JudgePreCreditCatalog.compatibleExistingSlot(4,"P05"));
-        assertFalse(JudgePreCreditCatalog.compatibleExistingSlot(4,null));
-        assertFalse(JudgePreCreditCatalog.compatibleExistingSlot(-1,"P01"));
-    }
-
-    @Test
     void packagedJudgeReleaseIfPresentMustBeValidAndComplete() throws Exception {
         var manifest=new org.springframework.core.io.ClassPathResource("mock/signup/judge-precredit/manifest.json");
         var pack=JudgePreCreditCatalog.load();

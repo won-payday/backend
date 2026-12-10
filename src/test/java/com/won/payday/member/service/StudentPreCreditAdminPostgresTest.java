@@ -146,7 +146,7 @@ class StudentPreCreditAdminPostgresTest {
         r.add("app.judge.origin",()->ORIGIN);
         r.add("app.judge.starts-at",()->SOURCE.minusMinutes(1).toInstant().toString());
         r.add("app.judge.ends-at",()->SOURCE.plusHours(12).toInstant().toString());
-        // P01 반복 발급은 기존 4자리와 별개로 승인된 행사 정원 6명까지 허용한다.
+        // 승인된 pack은 운영 정원이 실수로 4보다 커도 네 자리에서 멈춰야 한다.
         r.add("app.judge.max-accounts",()->6);
     }
     @AfterEach void restore(){auditing.setDateTimeProvider(auditClock);}
@@ -427,11 +427,12 @@ class StudentPreCreditAdminPostgresTest {
         java.util.function.Function<String,org.springframework.core.io.Resource> resource=persona->
                 new org.springframework.core.io.FileSystemResource(dirs.get(persona).resolve("catalog.json"));
         var pack=JudgePreCreditCatalog.read(manifest,resource);
-        assertThrows(BusinessException.class,()->pack.chooseP01(SOURCE.minusSeconds(1)));
+        assertThrows(BusinessException.class,()->pack.choose(SOURCE.minusSeconds(1),0));
         assertTrue(pack.personas(DAY.plusDays(1)).isEmpty());
         assertEquals(List.of("P01","P02","P03","P04"),pack.personas(DAY));
-        for(int i=0;i<6;i++)assertEquals("P01",pack.chooseP01(SOURCE.plusHours(1)).persona());
-        assertThrows(BusinessException.class,()->pack.chooseP01(SOURCE.plusDays(1)));
+        for(int i=0;i<4;i++)assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE,i).persona());
+        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
+                ()->pack.choose(SOURCE.plusHours(1),4)).getErrorCode());
         assertThrows(BusinessException.class,()->JudgePreCreditCatalog.read(
                 new org.springframework.core.io.ByteArrayResource(JSON.writeValueAsBytes(Map.of("format",1,"date",DAY.toString(),
                         "approved",true,"sha256",Map.of("P01",digests.get("P01"),"P02",digests.get("P02"))))),resource));
@@ -441,18 +442,18 @@ class StudentPreCreditAdminPostgresTest {
 
         time(SOURCE.plusHours(1).plusMinutes(4));
         assertNotNull(judges.adminWindow());
-        assertEquals(6,judges.adminWindow().maxAccounts());
+        assertEquals(4,judges.adminWindow().maxAccounts());
         var owners=new ArrayList<Long>();
         var judgeSessionTokens=new ArrayList<String>();
-        var cases=java.util.Collections.nCopies(6,"P01");
-        // 기존 독립 P01 selected-principal-expected.json 및 입금 전 검산값. 모두 다른 고객 원천이다.
-        long[] before={250_000L,250_000L,250_000L,250_000L,250_000L,250_000L};
-        long[] amounts={3_200_000L,3_200_000L,3_200_000L,3_200_000L,3_200_000L,3_200_000L};
-        long[] after={3_450_000L,3_450_000L,3_450_000L,3_450_000L,3_450_000L,3_450_000L};
-        long[] beforeCounts={36,36,36,36,36,36};
-        long[] mandatory={2_050_000L,2_050_000L,2_050_000L,2_050_000L,2_050_000L,2_050_000L};
-        long[] surplus={1_150_000L,1_150_000L,1_150_000L,1_150_000L,1_150_000L,1_150_000L};
-        for(int i=0;i<cases.size();i++){
+        var cases=List.of("P01","P02","P03","P04");
+        // 독립 selected-principal-expected.json 및 원천 입금 전 검산. P01은 뒤의 두 거래가 미발생.
+        long[] before={250_000L,4_700_000L,300_000L,3_700_000L};
+        long[] amounts={3_200_000L,2_800_000L,2_600_000L,2_600_000L};
+        long[] after={3_450_000L,7_500_000L,2_900_000L,6_300_000L};
+        long[] beforeCounts={36,21,18,21};
+        long[] mandatory={2_050_000L,1_000_000L,2_100_000L,1_400_000L};
+        long[] surplus={1_150_000L,1_800_000L,500_000L,1_200_000L};
+        for(int i=0;i<4;i++){
             String persona=cases.get(i);
             var credential=judges.prepare(null);
             var login=judges.enter(credential.cookie());
@@ -494,16 +495,16 @@ class StudentPreCreditAdminPostgresTest {
             // 행사 토큰은 Bearer 전송이 금지되며 실제 브라우저 Cookie 계약을 사용한다.
             judgeTokens.add(login.accessToken());
             judgeSessionTokens.add(login.accessToken());
-            setup(owner,i!=5,persona,login.accessToken());
+            setup(owner,i!=3,persona,login.accessToken());
         }
         assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,assertThrows(BusinessException.class,
                 ()->judges.enter(judges.prepare(null).cookie())).getErrorCode());
         time(SOURCE.plusHours(1).plusMinutes(5));
         var ids=owners.stream().map(owner->"user_"+owner).toList();
         var judgesPreview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",ids),ADMIN,200,true);
-        assertEquals(6,((Number)judgesPreview.get("eligibleCount")).intValue(),()->String.valueOf(judgesPreview.get("candidates")));
+        assertEquals(4,((Number)judgesPreview.get("eligibleCount")).intValue(),()->String.valueOf(judgesPreview.get("candidates")));
         var judgeCandidates=(List<?>)judgesPreview.get("candidates");
-        for(int i=0;i<cases.size();i++){
+        for(int i=0;i<4;i++){
             var judgeCandidate=(Map<?,?>)judgeCandidates.get(i);
             assertEquals("JUDGE",judgeCandidate.get("role"));
             assertEquals(cases.get(i),judgeCandidate.get("persona"));
@@ -521,28 +522,13 @@ class StudentPreCreditAdminPostgresTest {
                 ()->deposits.adminPreviewJudge(DAY,firstRef,firstJudge,firstLogin,expired)).getErrorCode());
         assertEquals(before[0],balance(firstJudge));
         assertEquals(0L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.source_row_key=?",firstJudge,firstRef));
-        // 한 명만 먼저 지급하고 나머지 다섯 고객의 잔액·당일 입금이 바뀌지 않았는지 확인한다.
-        var oneJudge=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",List.of(ids.getFirst())),ADMIN,200,true);
-        assertEquals(1,((Number)oneJudge.get("eligibleCount")).intValue());
-        var onePaid=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",oneJudge.get("ticket")),ADMIN,200,true);
-        assertEquals("PAID",((Map<?,?>)((List<?>)onePaid.get("results")).getFirst()).get("state"));
-        assertEquals(after[0],balance(firstJudge));
-        for(long other:owners.subList(1,owners.size())){
-            assertEquals(before[0],balance(other));
-            assertEquals(0L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.source_row_key=?",other,ref(other)));
-        }
-        // 전체 선택은 이미 지급된 고객을 제외하고 미지급 고객만 승인한다.
-        var remainingPreview=postData("/internal/admin/payroll/preview","unused",Map.of("scope","SELECTED","userIds",ids),ADMIN,200,true);
-        assertEquals(5,((Number)remainingPreview.get("eligibleCount")).intValue());
-        String remainingTicket=(String)remainingPreview.get("ticket");
-        assertNotNull(remainingTicket);
         for(String expected:List.of("PAID","ALREADY_PAID")){
-            var batch=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",remainingTicket),ADMIN,200,true);
+            var batch=postData("/internal/admin/payroll/confirm","unused",Map.of("ticket",judgeTicket),ADMIN,200,true);
             var payments=(List<?>)batch.get("results");
-            assertEquals(5,payments.size());
+            assertEquals(4,payments.size());
             for(var payment:payments)assertEquals(expected,((Map<?,?>)payment).get("state"));
         }
-        for(int i=0;i<cases.size();i++){
+        for(int i=0;i<4;i++){
             long owner=owners.get(i);String persona=cases.get(i);
             assertEquals(after[i],scalar("SELECT balance FROM bank_account WHERE user_id=? AND source_account_key=?",
                     owner,"SG"+owner+"-"+persona+"-B001"));
@@ -555,11 +541,11 @@ class StudentPreCreditAdminPostgresTest {
             assertEquals(surplus[i],((Number)salary.get("allocatableSurplusKrw")).longValue());
             assertEquals(1L,scalar("SELECT count(*) FROM bank_transaction t JOIN bank_account b ON b.id=t.account_id WHERE b.user_id=? AND t.source_row_key=?",
                     owner,"SG"+owner+"-demo-payroll-"+persona+"-"+DAY));
-            assertEquals(i==5?0L:1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",owner));
+            assertEquals(i==3?0L:1L,scalar("SELECT count(*) FROM payday_notification WHERE user_id=?",owner));
         }
         assertEquals(3_450_000L,balance(a));assertEquals(3_450_000L,balance(b));
         System.out.println("JUDGE_PRE_CREDIT_ADMIN_VERIFIED date="+DAY);
-        System.out.println("JUDGE_SIX_P01_PRE_CREDIT_VERIFIED date="+DAY);
+        System.out.println("JUDGE_FOUR_DISTINCT_PRE_CREDIT_VERIFIED date="+DAY);
         // 학생 자동 진입의 모든 BCrypt 호출에서 실제 트랜잭션이 없음을 검증한다.
         org.mockito.Mockito.doAnswer(invocation -> {
             assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());

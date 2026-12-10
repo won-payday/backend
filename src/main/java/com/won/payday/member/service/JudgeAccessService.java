@@ -98,7 +98,7 @@ public class JudgeAccessService {
             // 양쪽이 모두 명시된 유한 범위이고 현재 활성 설정일 때만 반환한다.
             if(!c.start().isAfter(OPEN_START)||!c.end().isBefore(OPEN_END))return null;
             return new AdminWindow(c.start().atOffset(java.time.ZoneOffset.UTC),
-                    c.end().atOffset(java.time.ZoneOffset.UTC),c.limit());
+                    c.end().atOffset(java.time.ZoneOffset.UTC),effectiveLimit(c));
         } catch(BusinessException unavailable) {
             return null;
         }
@@ -109,6 +109,10 @@ public class JudgeAccessService {
 
     /** 파일이 존재하지만 미승인/손상된 경우도 신규 입금 전 모드로 간주하고 우회하지 않는다. */
     public boolean payrollPackConfigured() { return payrollCatalog().configured(); }
+
+    private int effectiveLimit(Config c) {
+        return payrollPackConfigured()?Math.min(c.limit(),JudgePreCreditCatalog.PERSONAS.size()):c.limit();
+    }
 
     /** 조회/지급은 기존 행사 승인과 정확한 당일 자료가 함께 있는 경우만 가능하다. */
     public List<String> approvedPayrollPersonas(java.time.LocalDate date) {
@@ -182,7 +186,7 @@ public class JudgeAccessService {
                         SELECT count(*) FROM public.users WHERE login_id ~ '^J9[A-F0-9]{8}$' AND created_at>=? AND created_at<?
                         """, Long.class, java.time.OffsetDateTime.ofInstant(c.start(),java.time.ZoneOffset.UTC),
                         java.time.OffsetDateTime.ofInstant(c.end(),java.time.ZoneOffset.UTC));
-                if (count == null || count >= c.limit()) throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
+                if (count == null || count >= effectiveLimit(c)) throw new BusinessException(ErrorCode.SIGNUP_LIMIT_REACHED);
                 var now=provisioner.databaseNow();
                 var pack=payrollCatalog();
                 SignupCatalog.Selection selection;
@@ -190,12 +194,12 @@ public class JudgeAccessService {
                 if(pack.configured()) {
                     if(adminWindow()==null)throw unavailable();
                     catalog.requirePrepared();
-                    var choice=pack.chooseP01(now);
+                    var choice=pack.choose(now,count);
                     requireAssignedSlots(c,now,count);
                     selection=choice.selection();persona=choice.persona();
                 } else {
                     selection=catalog.requireSelection(now);
-                    persona="P01";
+                    persona=SignupCatalog.PERSONAS.get(RANDOM.nextInt(SignupCatalog.PERSONAS.size()));
                 }
                 String hash = passwords.encodeForSignup(access.password());
                 String name = String.format(java.util.Locale.ROOT, "심사위원%02d", count + 1);
@@ -214,9 +218,9 @@ public class JudgeAccessService {
 
     private record AssignedSlot(String name,String persona) {}
 
-    /** 동일 가입 잠금 안에서 기존 슬롯의 당일 입금 전 원천과 별칭을 확인한다.
-     * 신규 P01 반복 발급과 이전 P01~P04 순차 발급의 정상 슬롯을 모두 인정한다.
-     * 표준 자료 혼재/누락/중복은 계속 차단하고 기존 계정의 복구 및 원장은 보존한다.
+    /** 동일 가입 잠금 안에서 기존 슬롯이 오늘의 입금 전 P01..Pn인지 확인한다.
+     * 표준 랜덤 계정이 섞이거나 중복/누락된 슬롯이 있으면 추가 발급하지 않는다.
+     * 기존 계정의 복구, 원장 및 이미 지급된 계정은 변경하지 않는다.
      */
     private void requireAssignedSlots(Config c,java.time.OffsetDateTime now,long count) {
         if(count==0)return;
@@ -252,7 +256,7 @@ public class JudgeAccessService {
         if(slots.size()!=count)throw unavailable();
         for(int i=0;i<slots.size();i++){
             var slot=slots.get(i);
-            if(!JudgePreCreditCatalog.compatibleExistingSlot(i,slot.persona())
+            if(!JudgePreCreditCatalog.PERSONAS.get(i).equals(slot.persona())
                     ||!String.format(java.util.Locale.ROOT,"심사위원%02d",i+1).equals(slot.name()))
                 throw unavailable();
         }
