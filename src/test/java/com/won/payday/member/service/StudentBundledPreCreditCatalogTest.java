@@ -103,19 +103,20 @@ class StudentBundledPreCreditCatalogTest {
         assertNull(SignupCatalog.loadStudent(true,temp.resolve("missing.json").toString(),EXPECTED,DAY.toString()));
     }
 
-    @Test @DisplayName("실제 내장 심사위원 네 시나리오는 03시부터 순차 선택하고 전일/익일 및 5번째는 차단")
+    @Test @DisplayName("내장 심사위원 승인 자료는 03시부터 P01 반복 선택, 전일·익일 차단")
     void judgePackBoundary() {
         var pack=JudgePreCreditCatalog.load();
         assertTrue(pack.configured());
         assertEquals(java.util.List.of("P01","P02","P03","P04"),pack.personas(DAY));
-        for(int i=0;i<4;i++) {
-            final int index=i;
-            rejected(()->pack.choose(SOURCE.minusNanos(1),index));
-            assertEquals(pack.personas(DAY).get(i),pack.choose(SOURCE,i).persona());
-            assertEquals(SOURCE,OffsetDateTime.parse(pack.choose(SOURCE,i).selection().catalog().sourceAsOf()));
-            rejected(()->pack.choose(SOURCE.plusDays(1),index));
+        rejected(()->pack.chooseP01(SOURCE.minusNanos(1)));
+        for(int i=0;i<50;i++) {
+            var choice=pack.chooseP01(SOURCE);
+            assertEquals("P01",choice.persona());
+            assertEquals(SOURCE,OffsetDateTime.parse(choice.selection().catalog().sourceAsOf()));
         }
-        assertEquals(ErrorCode.SIGNUP_LIMIT_REACHED,
-                assertThrows(BusinessException.class,()->pack.choose(SOURCE,4)).getErrorCode());
+        rejected(()->pack.chooseP01(SOURCE.minusDays(1)));
+        rejected(()->pack.chooseP01(SOURCE.plusDays(1)));
+        rejected(()->pack.chooseP01(null));
+        // 실제 발급 정원은 서비스의 가입 잠금 아래에서 검사한다.
     }
 }
