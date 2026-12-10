@@ -340,7 +340,28 @@ jobs:
           PAYDAY_STUDENT_PRE_CREDIT_TEST: 'true'
         run: |
           set -euo pipefail
+          # 날짜별 부하 검증은 이전 단계의 합성 고객을 동일하게 보존하되 서로의
+          # 신규 가입을 공동 정원에 누적하지 않는다. CI 전용 로컬 PostgreSQL만 허용.
+          test "$GITHUB_ACTIONS" = true
+          test "$PGHOST" = 127.0.0.1
+          test "$PGPORT" = 5432
+          test "$PGDATABASE" = payday_seed_review
+          test "$PAYDAY_JPA_TEST_DB_URL" = jdbc:postgresql://127.0.0.1:5432/payday_seed_review
+          test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+          baseline_count=$(psql -X -w -At -v ON_ERROR_STOP=1 -c "SELECT count(DISTINCT user_id) FROM public.bank_account WHERE source_account_key ~ '^SG[0-9]+-'")
+          [[ "$baseline_count" =~ ^[0-9]+$ ]]
+          psql -X -w -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE payday_seed_review_student_base TEMPLATE payday_seed_review'
           for day in 2026-12-09 2026-12-10; do
+            if [ "$day" = 2026-12-10 ]; then
+              # 12/09의 검증 DB는 별도 이름으로 보존한다. DB를 삭제하지 않으며,
+              # 기존 JDBC 로컬 이름 검증을 그대로 사용하기 위해 미사용 복제본을 활성화한다.
+              psql -X -w -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE payday_seed_review RENAME TO payday_seed_review_student_dec09'
+              psql -X -w -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE payday_seed_review_student_base RENAME TO payday_seed_review'
+            fi
+            test "$(psql -X -w -Atc 'SELECT current_database()')" = payday_seed_review
+            count=$(psql -X -w -At -v ON_ERROR_STOP=1 -c "SELECT count(DISTINCT user_id) FROM public.bank_account WHERE source_account_key ~ '^SG[0-9]+-'")
+            test "$count" = "$baseline_count"
+            printf 'STUDENT_REVIEW_BASELINE date=%s sgAccounts=%s\n' "$day" "$count"
             export PAYDAY_PRE_CREDIT_BATCH_DATE="$day"
             export PAYDAY_STUDENT_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/student-precredit-$day"
             export PAYDAY_DEMO_PRE_CREDIT_REVIEW_DIR="$RUNNER_TEMP/judge-p02-precredit-$day"
@@ -368,12 +389,16 @@ jobs:
           metric80 = re.compile(r'ADMIN_PAYROLL_BATCH_VERIFIED date=' + day + r' clients=80 previewMs=\d+ confirmMs=\d+')
           metric100 = re.compile(r'ADMIN_PAYROLL_SELECTED_100_VERIFIED date=' + day + r' clients=100 previewMs=\d+ confirmMs=\d+')
           lines = (root.findtext('system-out') or '').splitlines()
+          capacity = re.compile(r'STUDENT_ENTRY_CAPACITY date=' + day + r' before=\d+ limit=350 clients=\d+')
+          rejected = re.compile(r'STUDENT_ENTRY_REJECTED date=' + day + r' phase=(?:prepare|enter) status=\d{3} code=[A-Z0-9_]+')
+          capacity_lines = [line for line in lines if capacity.fullmatch(line)]
           batch80 = [line for line in lines if metric80.fullmatch(line)]
           batch100 = [line for line in lines if metric100.fullmatch(line)]
           for line in lines:
-              if diagnostic.fullmatch(line) or metric80.fullmatch(line) or metric100.fullmatch(line):
+              if diagnostic.fullmatch(line) or metric80.fullmatch(line) or metric100.fullmatch(line) or capacity.fullmatch(line) or rejected.fullmatch(line):
                   print(line)
           assert int(sys.argv[1]) == 0, 'student capacity/financial regression failed'
+          assert len(capacity_lines) == 1, 'missing shared signup capacity evidence'
           cases = root.findall('testcase')
           assert len(cases) == 1 and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases)
           for prefix in ('STUDENT_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_PRE_CREDIT_ADMIN_VERIFIED date=', 'JUDGE_SIX_P01_PRE_CREDIT_VERIFIED date='):

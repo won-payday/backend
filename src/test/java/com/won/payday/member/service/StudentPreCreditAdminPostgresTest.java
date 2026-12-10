@@ -645,11 +645,24 @@ class StudentPreCreditAdminPostgresTest {
     private static final int BURST_ATTEMPTS=24;
     private static final long BURST_BUDGET_NANOS=java.util.concurrent.TimeUnit.SECONDS.toNanos(90);
 
-    private boolean retryable(org.springframework.mock.web.MockHttpServletResponse response,boolean entry) throws Exception {
+    private String responseErrorCode(org.springframework.mock.web.MockHttpServletResponse response) {
+        try {
+            // UTF-8 byte decoding does not throw the checked UnsupportedEncodingException of MockHttpServletResponse.
+            var data=JSON.readValue(new String(response.getContentAsByteArray(),java.nio.charset.StandardCharsets.UTF_8),Map.class);
+            if(data.get("error") instanceof Map<?,?> e && e.get("code") instanceof String code
+                    && java.util.Arrays.stream(ErrorCode.values()).anyMatch(value->value.getCode().equals(code)))return code;
+        } catch(RuntimeException invalid) { /* 응답 원문과 예외 내용은 출력하지 않는다. */ }
+        return "UNKNOWN";
+    }
+
+    private boolean retryable(org.springframework.mock.web.MockHttpServletResponse response,boolean entry) {
         if(response.getStatus()==503)return entry;
-        if(response.getStatus()!=429)return false;
-        var data=JSON.readValue(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8),Map.class);
-        return data.get("error") instanceof Map<?,?> e && "SIGNUP_RATE_LIMIT".equals(e.get("code"));
+        return response.getStatus()==429&&"SIGNUP_RATE_LIMIT".equals(responseErrorCode(response));
+    }
+
+    private void logTerminalRejection(String phase,org.springframework.mock.web.MockHttpServletResponse response) {
+        System.out.printf("STUDENT_ENTRY_REJECTED date=%s phase=%s status=%d code=%s%n",
+                DAY,phase,response.getStatus(),responseErrorCode(response));
     }
 
     private boolean pauseBurst(int attempt,long begin) throws InterruptedException {
@@ -670,8 +683,10 @@ class StudentPreCreditAdminPostgresTest {
             int status=res.getStatus();
             if(status==200){recovery=browserCookie(res,"__Host-payday-student-recovery");break;}
             if(status==429)limited++;if(status==503)unavailable++;
-            if(!retryable(res,false)||!pauseBurst(attempt,begin))
+            if(!retryable(res,false)||!pauseBurst(attempt,begin)){
+                logTerminalRejection("prepare",res);
                 return new BurstResult(status,System.nanoTime()-begin,null,requests,limited,unavailable,0);
+            }
         }
         if(recovery==null)throw new AssertionError("missing prepared student credential");
         for(int attempt=0;attempt<BURST_ATTEMPTS;attempt++){
@@ -691,16 +706,28 @@ class StudentPreCreditAdminPostgresTest {
                 return new BurstResult(200,System.nanoTime()-begin,userId,requests,limited,unavailable,firstEnter);
             }
             if(status==429)limited++;if(status==503)unavailable++;
-            if(!retryable(res,true)||!pauseBurst(attempt,begin))
+            if(!retryable(res,true)||!pauseBurst(attempt,begin)){
+                logTerminalRejection("enter",res);
                 return new BurstResult(status,System.nanoTime()-begin,null,requests,limited,unavailable,firstEnter);
+            }
         }
         throw new AssertionError("student retry loop exhausted");
+    }
+
+    private long sharedSignupCount() {
+        return scalar("SELECT count(DISTINCT user_id) FROM public.bank_account WHERE source_account_key ~ '^SG[0-9]+-'");
     }
 
     /** 격리 단일 WAS 실제 MockMvc+PostgreSQL. 12/09 30명, 12/10 80명 동시 시작. */
     private List<Long> verifyStudentEntryBurst() throws Exception {
         final int count=DAY.equals(LocalDate.of(2026,12,10))?80:30;
         long before=scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'");
+        long sharedBefore=sharedSignupCount();
+        int sharedLimit=catalog.maxAccounts();
+        System.out.printf("STUDENT_ENTRY_CAPACITY date=%s before=%d limit=%d clients=%d%n",
+                DAY,sharedBefore,sharedLimit,count);
+        assertEquals(350,sharedLimit,"production-equivalent shared signup limit");
+        assertTrue(sharedBefore+count<=sharedLimit,"isolated fixture leaves too little shared signup capacity for this burst");
         var ready=new java.util.concurrent.CountDownLatch(count);
         var start=new java.util.concurrent.CountDownLatch(1);
         var pool=java.util.concurrent.Executors.newFixedThreadPool(count);
@@ -741,6 +768,7 @@ class StudentPreCreditAdminPostgresTest {
             assertEquals(250_000L,balance(Long.parseLong(result.userId().substring(5))));
         }
         assertEquals(before+ok,scalar("SELECT count(*) FROM users WHERE login_id LIKE 'STU%'"));
+        assertEquals(sharedBefore+ok,sharedSignupCount(),"only successfully created owners consume shared signup capacity");
         assertEquals(count,ok,"all concurrent students must finish with a unique valid session within bounded retries");
         return owners.stream().map(id->Long.parseLong(id.substring(5))).sorted().toList();
     }
