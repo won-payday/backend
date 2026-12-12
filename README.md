@@ -29,6 +29,10 @@ PAYDAY는 2030 직장인이 **이번 월급에서 필수 지출을 확보하고 
 
 ## 02. Software architecture
 
+![소프트웨어 아키텍처 — React, REST API, Java 금융 계산, AI 오케스트레이션, PostgreSQL](docs/architecture/payday-software-overview.svg)
+
+[SVG 원본](docs/architecture/payday-software-overview.svg)
+
 도메인별 패키지와 계층형 아키텍처로 API, 금융 업무 로직, AI 호출, 데이터 저장의 책임을 분리했습니다.
 
 ```mermaid
@@ -72,6 +76,10 @@ AI에게 금융 계산과 실행을 일임하지 않습니다. 원화 금액은 
 **선택 원금 정책:** 이번 급여의 고객 선택액만 배분합니다. 기존 계좌 잔액·미배분 급여·목적성 확보금·월급 외 유입을 배분 재원에 합산하지 않습니다. 필수 생활비(해당 주기 미납 카드 포함)·약정 원리금·적금 자동납입·증권 정기이체를 중복 없이 우선 배정하고, 기관 자동 처리분은 KEEP으로 구분합니다. 만기 지급 정보는 조회·캘린더 전용입니다.
 
 ### 2) 세 친구의 AI 오케스트레이션과 응답 검증
+
+![AI 전략 생성과 금융 검증 흐름](docs/architecture/payday-ai-workflow.svg)
+
+[SVG 원본](docs/architecture/payday-ai-workflow.svg)
 
 ```mermaid
 flowchart TD
