@@ -211,7 +211,7 @@ Windows에서는 `gradlew.bat`(PowerShell은 `.\gradlew.bat`)를 사용합니다
 | 금융 계산·독립 기대값 | [검산 fixture](src/test/resources/fixtures/verification/v2.1) |
 | JSON 계약 및 AI 흐름 | [AI 테스트](src/test/java/com/won/payday/ai) |
 | DB 스키마·Seed·JPA | [DB 테스트](src/test/java/com/won/payday/global/domain) |
-| 모의 금융 실행 | [실행 테스트](src/test/java/com/won/payday/execution) |
+| 모의 금융 실행 | [승인·실행 통합 테스트](src/test/java/com/won/payday/mydata/MockMydataPostgresIntegrationTest.java) |
 | CI 및 격리 PostgreSQL | [워크플로](.github/workflows) · [Actions 실행 기록](https://github.com/won-payday/backend/actions) |
 
 CI에는 빌드·테스트 및 PR 규칙 검사, 스키마·Seed·JPA·날짜별 금융 회귀 등의 전문 검증이 있습니다. 실제 공급자 호출은 일반 CI와 구분하며 승인된 격리 환경에서만 수행합니다. 테스트·CI 성공을 실제 배포, 모든 실모델 시나리오 성공 또는 금융 거래 보장으로 해석하지 않습니다.
@@ -232,8 +232,8 @@ CI에는 빌드·테스트 및 PR 규칙 검사, 스키마·Seed·JPA·날짜별
 ### 브랜치와 검증 상태 (2026-12-12 확인)
 
 - [develop](https://github.com/won-payday/backend/tree/develop)은 기본 개발 브랜치이며, [main](https://github.com/won-payday/backend/tree/main)은 시연·배포 기준입니다.
-- [#150](https://github.com/won-payday/backend/pull/150)은 develop 대상 AI 원문 발언 개선 Draft입니다. [#243](https://github.com/won-payday/backend/pull/243)으로 일부 기능을 main에 백포트했습니다. main에서 검증을 통과한 모델 발언·후보 설명, 공개 문구 검토 및 증권 예수금 분할 개선 코드를 확인할 수 있습니다. 이 변경을 develop에 이미 반영됐다고 가정하지 않습니다.
-- #243의 main 모델 승인 및 별도 로컬 실모델 검증 기록은 실제 운영 환경의 모델 활성화·배포 및 전체 흐름 검증과 구분합니다. 위 기존 문서의 숫자·상태는 기록 시점 기준이며 최종 환경 실측값을 대신하지 않습니다.
+- [#150](https://github.com/won-payday/backend/pull/150)은 develop 대상 AI 원문 발언 개선 Draft입니다. [#243](https://github.com/won-payday/backend/pull/243)으로 일부 기능을 main에 백포트했습니다. main에는 검증을 통과한 모델 발언·후보 설명만 공개하는 처리, 공개 문구 검토 및 증권 예수금 분할 개선 코드가 포함됩니다. 이 변경을 develop에 이미 반영됐다고 가정하지 않습니다.
+- #243에는 main의 GPT 모델 승인 설정이 포함되어 있으며, 별도 #150 작업 브랜치의 로컬 실모델 READY 검증은 해당 브랜치의 결과입니다. 실제 운영 환경의 모델 활성화·배포 및 전체 흐름 검증과 구분합니다. 위 기존 문서의 숫자·상태는 기록 시점 기준이며 최종 환경 실측값을 대신하지 않습니다.
 - 배포·릴리스·실제 HA 검증은 [infra](https://github.com/won-payday/infra) 및 환경별 승인·검증 기록을 따릅니다. 내부망 LLM 전환은 [설계 목표](docs/architecture/LLM_PORTABILITY.md)이며 구현 완료로 표시하지 않습니다.
 
 ## 09. Collaboration
