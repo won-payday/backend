@@ -74,7 +74,7 @@ class LiveProviderSettingsTest {
     @DisplayName("WAS 공급자 설정 계약은 선택된 키만 바인딩한다")
     void bindsOnlySelectedProvider() {
         var env=Map.of("PAYDAY_LIVE_AI_PROVIDER","GEMINI","GEMINI_MODEL","gemini-test",
-                "GEMINI_API_KEY","test-placeholder");
+                "GEMINI_API_KEY","test-placeholder","OPENAI_REASONING_EFFORT","medium");
         var settings=LiveProviderSettings.from(env);
         var properties=new HashMap<String,Supplier<Object>>();
         DynamicPropertyRegistry registry=(name,supplier)->properties.put(name,supplier);
@@ -83,6 +83,9 @@ class LiveProviderSettingsTest {
         assertEquals("test-placeholder",properties.get("app.ai.gemini.api-key").get());
         assertEquals("gemini-test",properties.get("app.ai.gemini.model").get());
         assertFalse(properties.containsKey("app.ai.openai.api-key"));
+        assertFalse(properties.containsKey("app.ai.openai.reasoning-effort"));
+        assertNull(settings.optionsBuilder(env).build().getReasoningEffort());
+        assertEquals("not-applicable", settings.reasoningEffortLabel(env));
         assertFalse(properties.containsKey("spring.ai.openai.base-url"));
         assertEquals(0,properties.get("spring.ai.openai.max-retries").get());
         assertTrue(settings.jsonObjectMode());
@@ -91,7 +94,7 @@ class LiveProviderSettingsTest {
 
         properties.clear();
         var openaiEnv=Map.of("PAYDAY_LIVE_AI_PROVIDER","OPENAI","OPENAI_MODEL","gpt-test",
-                "OPENAI_API_KEY","openai-placeholder");
+                "OPENAI_API_KEY","openai-placeholder","OPENAI_REASONING_EFFORT","medium");
         var openai=LiveProviderSettings.from(openaiEnv);
         openai.configure(registry,openaiEnv);
         assertFalse(openai.jsonObjectMode());
@@ -99,6 +102,12 @@ class LiveProviderSettingsTest {
         assertEquals("gpt-test",properties.get("app.ai.openai.model").get());
         assertEquals("openai-placeholder",properties.get("app.ai.openai.api-key").get());
         assertFalse(properties.containsKey("app.ai.gemini.api-key"));
+        assertEquals("medium", properties.get("app.ai.openai.reasoning-effort").get());
+        assertEquals("medium", openai.optionsBuilder(openaiEnv).build().getReasoningEffort());
+        assertEquals("medium", openai.reasoningEffortLabel(openaiEnv));
+        assertThrows(IllegalArgumentException.class, () -> openai.reasoningEffort(
+                Map.of("OPENAI_REASONING_EFFORT","invalid")));
+        assertEquals("provider-default", openai.reasoningEffortLabel(Map.of()));
     }
 
     @Test

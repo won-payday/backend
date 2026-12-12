@@ -397,7 +397,7 @@ public final class FinancialPreparationProbe {
                     V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
             if ("prepare".equals(key[1])) return testPlan(input,key[0],"dooji".equals(key[0])?investment:null);
             if ("open".equals(key[1])) return new V5ModelGateway.WireResult("opening",key[0],"open",
-                    V5ReservationProjection.row("text","검산용 발표","responds_to",null,"evidence_ids",List.of()));
+                    AnalysisCandidateExplanationTest.syntheticOpening(request));
             throw new AssertionError("불필요한 모델 단계");
         },()->{},draft->current.set(java.util.Objects.requireNonNull(store.checkpoint(current.get(),loaded.aliases(),draft))));
         if (directInvestment) {
@@ -422,6 +422,75 @@ public final class FinancialPreparationProbe {
             // TODO: 날짜별 독립 결과 파일의 입금 후 점수 기대값 추가는 팀 검산 담당과 확인.
         }
         store.publish(current.get(),loaded.syncId(),loaded.aliases(),result);
+    }
+
+    /** 실제 격리 DB의 FAILED → 새 접수 키 → READY 경계. 외부 모델 대신 합성 응답을 사용한다. */
+    public static void publishAfterTemporaryOpeningFailure(ApplicationContext context, AnalysisRunStore store,
+            AnalysisRunStore.Lease lease, String originalStartKey) {
+        var work=java.util.Objects.requireNonNull(store.work(lease));
+        var loaded=context.getBean(AnalysisFinancialInputs.class).load(work);
+        var input=java.util.Objects.requireNonNull(loaded.prepared());
+        var workflow=context.getBean(AnalysisWorkflow.class);
+        var current=new java.util.concurrent.atomic.AtomicReference<>(lease);
+        java.util.function.Function<V5RequestAssembler.Request,V5ModelGateway.WireResult> synthetic=request->{
+            String[] key=request.key().split("\\.");
+            if ("analyze".equals(key[1])) return new V5ModelGateway.WireResult("common","common","analyze",
+                    V5ReservationProjection.row("type","FACT_PACK","payload",request.payload().get("server_fact_pack")));
+            if ("prepare".equals(key[1])) return testPlan(input,key[0],null);
+            if ("open".equals(key[1])) return new V5ModelGateway.WireResult("opening",key[0],"open",
+                    AnalysisCandidateExplanationTest.syntheticOpening(request));
+            throw new AssertionError("불필요한 모델 단계");
+        };
+        var temporary=new com.won.payday.ai.client.LlmProviderException(503,false);
+        org.junit.jupiter.api.Assertions.assertSame(temporary,org.junit.jupiter.api.Assertions.assertThrows(
+                com.won.payday.ai.client.LlmProviderException.class,()->workflow.run(input,loaded.syncId(),
+                work.meeting(),request->{
+                    if ("wibee.open".equals(request.key())) throw temporary;
+                    return synthetic.apply(request);
+                },()->{},draft->current.set(java.util.Objects.requireNonNull(
+                        store.checkpoint(current.get(),loaded.aliases(),draft))))));
+        var failedLease=current.get();
+        var saved=java.util.Objects.requireNonNull(store.work(failedLease)).meeting();
+        org.junit.jupiter.api.Assertions.assertNotNull(saved);
+        org.junit.jupiter.api.Assertions.assertEquals(3,saved.validated().size());
+        org.junit.jupiter.api.Assertions.assertEquals(1,saved.speeches().size());
+        org.junit.jupiter.api.Assertions.assertEquals("PUDDING",saved.speeches().getFirst().get("role"));
+        org.junit.jupiter.api.Assertions.assertTrue(store.stop(failedLease,
+                new com.won.payday.ai.dto.AnalysisRunDtos.Issue(
+                        com.won.payday.global.exception.ErrorCode.AI_CALL_FAILED.getCode(),"합성 일시 공급자 장애",true),
+                com.won.payday.global.domain.FinanceEnums.AnalysisSessionStatus.FAILED));
+        var failed=store.get(lease.owner(),lease.id());
+        org.junit.jupiter.api.Assertions.assertEquals("FAILED",failed.state());
+        org.junit.jupiter.api.Assertions.assertTrue(failed.issues().getFirst().retryable());
+        var retryInput=new com.won.payday.ai.dto.AnalysisRunDtos.RunInput(failed.planVersion(),failed.revision());
+        var duplicate=store.start(lease.owner(),lease.id(),originalStartKey,retryInput);
+        org.junit.jupiter.api.Assertions.assertNull(duplicate.lease());
+        org.junit.jupiter.api.Assertions.assertEquals("FAILED",duplicate.response().state());
+        var restarted=store.start(lease.owner(),lease.id(),"selection-provider-recovery",retryInput);
+        current.set(java.util.Objects.requireNonNull(restarted.lease()));
+        org.junit.jupiter.api.Assertions.assertNotEquals(failedLease.token(),current.get().token());
+        org.junit.jupiter.api.Assertions.assertNull(store.checkpoint(failedLease,null,null));
+        var recovered=java.util.Objects.requireNonNull(store.work(current.get()));
+        org.junit.jupiter.api.Assertions.assertNotNull(recovered.meeting());
+        org.junit.jupiter.api.Assertions.assertEquals(saved.validated(),recovered.meeting().validated());
+        org.junit.jupiter.api.Assertions.assertEquals(saved.speeches(),recovered.meeting().speeches());
+        var refreshed=context.getBean(AnalysisFinancialInputs.class).load(recovered);
+        var requests=new java.util.ArrayList<String>();
+        var result=workflow.run(java.util.Objects.requireNonNull(refreshed.prepared()),refreshed.syncId(),
+                recovered.meeting(),request->{
+                    requests.add(request.key());
+                    if (!List.of("wibee.open","dooji.open").contains(request.key()))
+                        throw new AssertionError("완료 단계 재호출 금지");
+                    return synthetic.apply(request);
+                },()->{},draft->current.set(java.util.Objects.requireNonNull(
+                        store.checkpoint(current.get(),refreshed.aliases(),draft))));
+        org.junit.jupiter.api.Assertions.assertEquals(List.of("wibee.open","dooji.open"),requests);
+        org.junit.jupiter.api.Assertions.assertEquals(saved.speeches().getFirst(),result.speeches().getFirst());
+        org.junit.jupiter.api.Assertions.assertTrue(AnalysisWorkflow.openingsComplete(result.candidates(),result.speeches()));
+        org.junit.jupiter.api.Assertions.assertTrue(result.speeches().stream()
+                .allMatch(s->"MODEL_AUTHORED".equals(s.get("source"))));
+        store.publish(current.get(),refreshed.syncId(),refreshed.aliases(),result);
+        org.junit.jupiter.api.Assertions.assertEquals("READY",store.get(lease.owner(),lease.id()).state());
     }
 
     /** 실제 검산 원본을 이용해 외부 모델 없이 해당 쌍의 한 발언을 저장한다. */

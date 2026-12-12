@@ -75,3 +75,30 @@ selected_original/edited는 동일 runId 및 공통 data_version의 Java 검산 
 - #126의 ANALYZE 전용 FACT_PACK_ACK는 내부 AI wire 계약 변경이다. REST·DB 물리 구조 및 팀 제공 프롬프트 원문은 변경하지 않는다. ACK와 기존 FACT_PACK은 모두 동일 서버 원본 검증을 거친다. 사용자 승인 기록과 상세 변경 이력은 [PR #126](https://github.com/won-payday/backend/pull/126), [이슈 #58](https://github.com/won-payday/backend/issues/58)에 유지한다.
 - 계약 검토 범위: `src/main/resources/prompts/personas-v5/server-contract/analyze.txt`, `src/main/resources/schemas/ai/v5/wire-analyze-response.schema.json`, V5ModelGateway/V5WireGuard, V5WireContractTest/V5PromptAppendixTest/V5ModelGatewayTest, 기존 독립 금융 검산 및 실제 모델 검증. 팀원 리뷰·필수 CI 및 최종 활성화 승인 조건 유지. 이전 로컬 승인이나 CodeRabbit 결과는 팀 승인·배포 검증을 대신하지 않는다.
 - 시연 종료 후 #58에서 계약 변경·금융/보안 검증과 공급자별 실제 결과를 종합 정리하고 변경된 부록·스키마·검증기·기획 산출물의 정합성을 확인한다. 다른 커밋에서 확보한 성공 사례를 최종 배포 커밋 전체 검증으로 합산하지 않는다.
+
+
+## #135 검산 후 AI 후보 설명 — Draft 계약 확장
+
+> **이전 설계 이력 — 아래 제한 문법/7·19회 총호출 설명은 12/07 자연어 원문 보존 통합 Draft에서 대체됨. 최신 절이 우선한다.**
+
+
+
+팀 원문 14종은 그대로 유지한다. 서버 부록의 조건부 OPEN 확장: 요청 payload에 candidate_explanation_facts={plan_ref,facts:[{fact_id,kind,phrases}]}가 있을 때만 응답 candidate_explanation={plan_ref,premises,advantages,drawbacks,final_reason}을 반드시 포함한다. 각 claim은 {fact_ids,text}, 참조 1~3개; 배열별 최대 4개. 원문의 3필드 제한과 충돌하는 경우 이 조건부 확장에 한하여 부록 우선(팀 리뷰 필수). 없으면 기존 3필드만. 서버가 검산한 자기 후보의 공개 사실 명사구만 전송하고, 모델이 사실 선택·배열·어조·문장 조합을 작성한다. 임의 사실을 허용하지 않는 제한 문법이며 자유 한국어의 완전한 의미 검증은 아니다. 검증된 문장은 재작성하지 않으며 검증 실패 시 기존 Gateway 2회 한도 및 FAILED/명시 재시도 경로를 사용한다. REST/기본 7회/최대 19회(추가 질문/CALC/재시도 제외) 불변. OPEN 응답 길이 90자는 기존 발언 text에만 적용; 후보 설명은 별도 claim 길이 350자. 팀 정책·실제 모델 품질 및 비용/실패율 검증 전 병합 금지.
+
+#135 리뷰 후속: 한국어 받침에 따른 이/가·을/를 검증을 추가하고, 괄호 조건은 제거하지 않으며 조사 판정만 괄호 앞 명사를 기준으로 한다. 중립 어미 사용을 권장한다. 이전 #128 활성화와 이전 #58/#68 실모델 결과는 새 계약의 승인이 아니므로 이 작업 브랜치 운영 등록표를 잠갔다. [실모델 검증 절차](../VERIFICATION_RUNBOOK.md)에 따른 새 승인 및 동일 계약의 반복 검증 전 일반 활성화/머지 금지. 기본 호출 수와 검증 실패 정책은 변경하지 않는다.
+
+
+## #136 실제 AI 발언 (Draft)
+
+> **이전 설계 이력 — 아래 제한 문법/7·19회 총호출 설명은 12/07 자연어 원문 보존 통합 Draft에서 대체됨. 최신 절이 우선한다.**
+
+
+
+OPEN 응답 text는 기존 candidate_explanation_facts의 자기 후보 금액 근거로 작성(90자, evidence_ids=[], responds_to=null). CHALLENGE/REPLY는 기존 public_evidence 객체를 사용하되 opinion-v3-...-challenge/-reply의 summary를 완성 발언 대신 검산된 사실 명사구로 제공한다. 단계별 정확히 하나의 ID, 같은 논점·참조, 120자, 허용 접두사/어미 및 조사·조건 검증 후 모델 text를 그대로 공개한다. 원문 14종·응답 스키마 필드/타입·호출 단계 수 유지. 부록 open/challenge/reply 및 Gateway 의미 검증이 변경되므로 이전 활성화 승인 승계 금지. 비차단 서버 안내는 별도 출처이며 #135/#141/#70 잠금/배포 게이트 유지. 제한 문법의 표현력/성공률은 별도 실모델 검증 필요.
+
+
+## 12/07 자연어 원문 보존 — #135~#137 통합 Draft (최신)
+- OPEN/CHALLENGE/REPLY: phrases/summary는 서버의 검산 사실이며 복사 규칙이 아니다. 모델이 자연어를 자유 작성하고 기존 구조/후보/근거 종류·중복/단계/참조/길이 및 명백한 위험·명시 원화 및 숫자 퍼센트/퍼센트포인트 값을 검사한다. 별도 공개 검토의 decision과 허용된 reason_code만 사용한다. 허용 접두사·어미·조사 및 문장 수 강제는 없다. AI 텍스트는 통과한 그대로 저장한다.
+- COMPARE: 기존 payload의 selected_original, edited, calculation_results, validation, changes에 선택적 comparison_facts={original,edited}를 추가한다(각각 기존 candidate-explanation-facts). 현재 실제 워크플로에서 반드시 제공한다. 응답 스키마는 그대로이고 검토된 text/explanation은 별도 REST aiExplanation에 그대로 전달한다. 금융 검산 및 실행 권한은 불변.
+- 내부 검토는 팀 원문 14종 등록 키와 별도인 public-text-review.txt, internal/public-text-review-response.schema.json. 일회 review_id, decision, reason_code만 반환하며 ALLOW=NONE, REJECT=NONE 이외의 고정 코드이며 스키마·ID·정상 종료·작업권/활성화 검사 통과가 필요하다. 별도 같은 승인 공급자 호출이며 자연어 검토의 완전성/금융 검산을 보장하지 않는다.
+- 정상 생성 7/19회 + 검토 3/15회 = 총 10/34회; 비교 1+1회. 교정·질문·CALC 별도. 비용/지연/오수락 및 잠금 복구 승인 전 병합 금지.

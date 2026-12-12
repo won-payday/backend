@@ -7,7 +7,7 @@ Spring AI 2.0.0 BOM 및 OpenAI Starter를 사용한다. #120은 동일 OpenAI �
 $env:AI_CHAT_PROVIDER="none"
 # 승인된 격리 서비스 검증에서만 아래 중 하나를 선택하고 해당 모델·키를 주입한다.
 # $env:AI_CHAT_PROVIDER="gemini"; $env:GEMINI_MODEL="gemini-3.5-flash-lite"
-# $env:AI_CHAT_PROVIDER="openai"; $env:OPENAI_MODEL="gpt-5-mini"
+# $env:AI_CHAT_PROVIDER="openai"; $env:OPENAI_MODEL="gpt-5.4-mini"
 # 실제 키는 승인된 비밀 전달 경로로 주입한다.
 .\gradlew.bat bootRun --args="--spring.profiles.active=local"
 ```
@@ -55,7 +55,8 @@ try {
 | AI_CHAT_PROVIDER | none | gemini | openai |
 | GEMINI_MODEL | 불필요 | 승인 모델명(현재 로컬 검증 예: gemini-3.5-flash-lite) | 불필요 |
 | GEMINI_API_KEY | 불필요 | WAS 런타임 비밀 | 불필요 |
-| OPENAI_MODEL | 불필요 | 불필요 | 승인 모델명(기본 gpt-5-mini) |
+| OPENAI_MODEL | 불필요 | 불필요 | 승인 모델명(기본 gpt-5.4-mini) |
+| OPENAI_REASONING_EFFORT | 무시 | 무시 | 공란(공급자 기본값)/low/medium/high; Terra 첫 비교 medium |
 | OPENAI_API_KEY | 불필요 | 불필요 | WAS 런타임 비밀 |
 
 - `LlmConfiguration`은 환경 변수를 `app.ai.provider`, `app.ai.openai.{model,api-key}`, `app.ai.gemini.{model,api-key}`로 읽는다. Spring AI 자동 chat 설정은 `none`으로 고정한다. `SPRING_AI_MODEL_CHAT`은 미설정 또는 정확히 `none`이어야 하며, `openai`/`gemini` 등 다른 값은 AI OFF인 WAS에서도 기동 실패로 처리한다. Compose/override, 외부 프로필, JVM 인자 등 최종 유효 값을 머지/자동 배포 전에 확인한다. 기존 `AI_CHAT_PROVIDER`와 키/모델 환경 변수는 유지한다. 직접적인 `SPRING_AI_OPENAI_*_BASE_URL/API_KEY/MODEL/RESPONSE_FORMAT` 계열 override는 새 공급자 옵션에 사용하지 않으므로 제거한다. SDK 상위·chat별 max-retries는 미설정 또는 0만 허용(활성 공급자 기준).
@@ -108,3 +109,7 @@ String response = result.content(); // 응답 본문은 로그에 남기지 않�
 .\gradlew.bat test
 ```
 기본 테스트는 Mockito, 프롬프트 로딩, 공급자 설정/등록표 승인 및 실제 SDK loopback HTTP로 검증하며 외부 API를 호출하지 않는다. `LlmConfigurationTest`, `LiveProviderSettingsTest`, `OpenAiCompatibleEndpointTest`, `V5PromptRegistryTest`, `OpenAiLlmClientTest`, `V5ModelGatewayTest`를 키 없이 우선 실행한다. 실제 연결 확인은 별도 승인된 키와 합성 데이터로 진행한다.
+
+### GPT 시연 전환과 추론 수준 (#120)
+
+[GPT/Gemini 전환 가이드](GPT_DEMO_SWITCH.md)를 따른다. `OPENAI_REASONING_EFFORT`는 선택된 OpenAI 경로와 동일 테스트 옵션에만 적용한다. 비어 있으면 기존 모델 기본값 유지. 새 GPT 모델 운영 허용은 별도 활성화 승인/PR 후에만 가능하다. 실제 SDK timeout 60초, Gateway 재시도/동시 전송/등록표 잠금은 변경하지 않는다.

@@ -125,7 +125,7 @@ public class AnalysisRunStore {
         } else {
             state = currentState(owner, session, now);
             var receipt = checkedReceipt(state.createReceipts().get(key), fingerprint, session.getDataVersion());
-            // 구 원금 정책 또는 하한 미달 작업은 재사용하지 않는다. 유효 원금과 새 키로 재분석한다.
+            // 구 원금/공개 표현 정책 또는 하한 미달 작업은 재사용하지 않는다. 유효 원금과 새 키로 재분석한다.
             boolean oldPolicy = !currentPrincipalPolicy(session);
             if (receipt != null && !state.setupInvalidated() && input.equals(state.input()))
                 return new Created(session(session, state), false);
@@ -396,7 +396,7 @@ public class AnalysisRunStore {
         String speakerCandidate = (String)result.candidates().stream().filter(c -> role.equals(c.get("role")))
                 .findFirst().orElseThrow().get("candidateId");
         Map<String,Object> speech = V5ReservationProjection.row("messageId",messageId,"seq",seq,"role",role,
-                "stage",stage.toUpperCase(java.util.Locale.ROOT),"message",message,"replyToMessageIds",List.of(reference),
+                "stage",stage.toUpperCase(java.util.Locale.ROOT),"message",message,"source",proposed.source().name(),"replyToMessageIds",List.of(reference),
                 "candidateId",speakerCandidate,"evidenceSummaries",List.of(proposed.summary()));
         touch(session,time);
         var next = entry.accept(speech,proposed.topicId(),proposed.source(),earlier(time.plus(workTtl),session.getExpiresAt()));
@@ -765,6 +765,26 @@ public class AnalysisRunStore {
         if (state.selection().pending() != null) return null;
         return new Work(lease, session.getDepositTxnId(), session.getPrincipalAmount(), state.snapshotId(),
                 state.aliases(), state.meeting(), state.questions());
+    }
+
+    /** 공급자 호출 직전만 유효한 토큰을 연장한다. 세션 TTL/절대 만료와 원천 견적은 연장하지 않는다. */
+    @Transactional
+    public Lease renewProviderWork(Lease lease, boolean revision) {
+        lockCustomer(lease.owner());
+        var session = sessions.lockOwnedById(lease.id(), lease.owner()).orElse(null);
+        var time = now();
+        if (!(revision ? currentRevisionWorker(session, lease, time) : currentWorker(session, lease, time))) return null;
+        var state = read(session);
+        if (revision ? state.selection().pending() == null || state.selection().candidateId() == null
+                : state.selection().pending() != null) return null;
+        requireFreshQuotes(session, state.aliases(), time);
+        time = now();
+        if (!(revision ? currentRevisionWorker(session, lease, time) : currentWorker(session, lease, time))
+                || !session.getAbsoluteExpiresAt().isAfter(time)) return null;
+        requireFreshQuotes(session, state.aliases(), time);
+        session.setWorkExpiresAt(earlier(time.plus(workTtl), earlier(session.getExpiresAt(), session.getAbsoluteExpiresAt())));
+        sessions.flush();
+        return new Lease(lease.owner(), lease.id(), lease.revision(), session.getLockVersion(), lease.token());
     }
 
     @Transactional

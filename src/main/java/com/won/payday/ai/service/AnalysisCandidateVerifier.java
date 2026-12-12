@@ -121,13 +121,22 @@ class AnalysisCandidateVerifier {
     static Map<String,Object> publicCard(Map<String,Object> checked, LocalDate asOf) {
         var c = object(checked.get("candidate"));
         var effects=AnalysisFinancialEffects.publicEffects(checked,asOf);
-        return row("candidateId", c.get("plan_id"), "role", AnalysisWorkflow.role(c.get("agent_type")),
+        String role=AnalysisWorkflow.role(c.get("agent_type"));
+        boolean reduction="dooji_reduction".equals(c.get("scenario_id"));
+        var lines=rows(c.get("items")).stream().map(i -> publicLine(i,asOf,reduction,
+                effects.getOrDefault(i.get("item_ref"),List.of()))).toList();
+        // 금융 카드와 모델 설명을 분리한다. 검산 직후/수정 재검산에서는 설명을 임의 생성하지 않는다.
+        var card=row("candidateId", c.get("plan_id"), "role", role,
                 "totalNewAllocationKrw", c.get("total_new_allocation_krw"),
-                "lines", rows(c.get("items")).stream().map(i -> publicLine(i, asOf,
-                        "dooji_reduction".equals(c.get("scenario_id")),effects.getOrDefault(i.get("item_ref"),List.of()))).toList(),
-                "premises", c.get("conditions"), "advantages", c.get("advantages"), "drawbacks", c.get("downsides"),
+                "lines", lines,
                 "validationStatus", "VALID", "selectable", true, "issues", List.of(), "postDepositScore", AnalysisFinancialEffects.singleDepositScore(effects),
-                "hypotheticalPurchaseScore", null, "finalReason", null);
+                "hypotheticalPurchaseScore", null);
+        var explanation=AnalysisCandidateExplanation.project(card,checked.get("model_explanation"),strings(c.get("conditions")));
+        card.put("premises",explanation.premises());
+        card.put("advantages",explanation.advantages());
+        card.put("drawbacks",explanation.drawbacks());
+        card.put("finalReason",explanation.finalReason());
+        return card;
     }
 
     private static Map<String,Object> publicLine(Map<String,Object> i, LocalDate asOf,boolean conditionalReduction,

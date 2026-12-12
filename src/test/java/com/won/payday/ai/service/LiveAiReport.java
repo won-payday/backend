@@ -16,13 +16,6 @@ final class LiveAiReport implements AutoCloseable {
     enum Scope {
         READY,FULL,ORIGINAL_EXECUTION,COMPARE_FIXTURE;
         boolean followup() { return this!=READY; }
-        boolean validLimit(int limit) {
-            return switch(this) {
-                case READY,ORIGINAL_EXECUTION -> limit>=7&&limit<=40;
-                case FULL -> limit>=20&&limit<=40;
-                case COMPARE_FIXTURE -> limit==2;
-            };
-        }
         static Scope from(Map<String,String> env) {
             boolean followup="true".equals(env.get("PAYDAY_LIVE_AI_REPORT_FOLLOWUP"));
             String explicit=env.get("PAYDAY_LIVE_AI_REPORT_SCOPE");
@@ -78,8 +71,8 @@ final class LiveAiReport implements AutoCloseable {
         LiveProviderSettings.requireLocal(env);
         if (!provider.equals(approval)||!provider.equals(env.get("PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER")))
             throw new IllegalStateException("공급자별 프로젝트 전송 및 로컬 원문 보관 승인 필요");
-        if (!scope.validLimit(limit))
-            throw new IllegalStateException("검증 범위별 명시 호출 상한 불일치");
+        if (!LiveAiCallPolicy.validWorkflowLimit(scope,provider,limit))
+            throw new IllegalStateException("공급자·검증 범위별 호출 상한 불일치");
         if (full && !provider.equals(env.get(FOLLOWUP_APPROVAL)))
             throw new IllegalStateException("후속 호출 공급자별 별도 승인 필요");
         if (execute && (!provider.equals(env.get(EXECUTE_APPROVAL))
@@ -155,7 +148,13 @@ final class LiveAiReport implements AutoCloseable {
     Path file() { return directory==null?null:directory.resolve("report.html"); }
     @Override public synchronized void close() throws IOException {
         if(!enabled()) return;
-        var html=new StringBuilder("""
+        var path=file();
+        if(Files.getFileStore(directory).supportsFileAttributeView("posix"))
+            Files.createFile(path,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        else Files.createFile(path);
+        // 전체 HTML/UTF-8 복사본을 힙에 중복 생성하지 않는다. 늦게 등록한 비밀도 출력 직전에 제거한다.
+        try(var html=Files.newBufferedWriter(path,StandardCharsets.UTF_8,StandardOpenOption.WRITE)) {
+            html.append("""
                 <!doctype html><html lang="ko"><head><meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -172,22 +171,21 @@ final class LiveAiReport implements AutoCloseable {
                 <p>승인된 합성 데이터 로컬 검증 전용 · 외부 공유/커밋/업로드 금지</p></header>
                 <div class="meta"><h2>실행 상태
                 """);
-        html.append(completed?" · TEST STEPS PASSED":" · INCOMPLETE / FAILED").append("</h2><dl>");
-        metadata.forEach((k,v)->html.append("<dt>").append(safe(k)).append("</dt><dd>").append(safe(v)).append("</dd>"));
-        html.append("</dl></div><p class=\"note\">공급자 반환 원문은 검증 전 제안이며 서버 공개 결과와 다를 수 있습니다. 알려진 비밀은 REDACTED. 실제 금융 거래·운영 FE·DEV 실행은 범위 밖입니다. 합성 모의 입금은 커밋형 옵션에서만 검증하며 기본 롤백/미도달 단계는 NOT_RUN입니다. JUnit 전체 결과는 별도 확인하세요.</p>");
-        for(int i=0;i<entries.size();i++) {
-            var entry=entries.get(i);
-            html.append("<article><h2>").append(String.format(Locale.ROOT,"%02d",i+1)).append(" · ").append(safe(entry.title)).append("</h2>");
-            for(var part:entry.parts.entrySet()) html.append("<details").append(part.getKey().equals("기록")||part.getKey().equals("사용량 / 종료")?" open":"")
-                    .append("><summary>").append(safe(part.getKey())).append("</summary><pre>").append(safe(part.getValue())).append("</pre></details>");
-            html.append("</article>");
+            html.append(completed?" · TEST STEPS PASSED":" · INCOMPLETE / FAILED").append("</h2><dl>");
+            for(var item:metadata.entrySet())
+                html.append("<dt>").append(safe(item.getKey())).append("</dt><dd>").append(safe(item.getValue())).append("</dd>");
+            html.append("</dl></div><p class=\"note\">공급자 반환 원문은 검증 전 제안이며 서버 공개 결과와 다를 수 있습니다. 알려진 비밀은 REDACTED. 실제 금융 거래·운영 FE·DEV 실행은 범위 밖입니다. 합성 모의 입금은 커밋형 옵션에서만 검증하며 기본 롤백/미도달 단계는 NOT_RUN입니다. JUnit 전체 결과는 별도 확인하세요.</p>");
+            for(int i=0;i<entries.size();i++) {
+                var entry=entries.get(i);
+                html.append("<article><h2>").append(String.format(Locale.ROOT,"%02d",i+1)).append(" · ").append(safe(entry.title)).append("</h2>");
+                for(var part:entry.parts.entrySet()) html.append("<details").append(part.getKey().equals("기록")||part.getKey().equals("사용량 / 종료")?" open":"")
+                        .append("><summary>").append(safe(part.getKey())).append("</summary><pre>").append(safe(part.getValue())).append("</pre></details>");
+                html.append("</article>");
+            }
+            html.append("</main></body></html>");
         }
-        html.append("</main></body></html>");
-        var path=file();
-        if(Files.getFileStore(directory).supportsFileAttributeView("posix"))
-            Files.createFile(path,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        else Files.createFile(path);
-        Files.writeString(path,html.toString(),StandardCharsets.UTF_8,StandardOpenOption.WRITE);
+        entries.clear();
+        secrets.clear();
         // 본문/절대 경로는 로그에 쓰지 않는다. 실행별 별도 파일이라 기존 결과를 덮어쓰지 않는다.
         System.out.printf("LIVE_AI_REPORT directory=%s status=%s%n",directory.getFileName(),completed?"TEST_STEPS_PASSED":"INCOMPLETE");
     }

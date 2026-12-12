@@ -21,11 +21,11 @@ class LiveAiReportTest {
     }
     private LiveAiReport open(Map<String,String> env) throws Exception {
         return LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-11-25",
-                "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",20);
+                "HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",36);
     }
     private LiveAiReport openActual(Map<String,String> env) throws Exception {
         return LiveAiReport.openAt(temp.resolve("reports"),env,"GEMINI","synthetic-test","2026-12-08",
-                "ACTUAL_DAY","AVERAGE","BASELINE","synthetic",20);
+                "ACTUAL_DAY","AVERAGE","BASELINE","synthetic",36);
     }
     @Test void disabledDoesNotWriteAndRequiresExplicitApproval() throws Exception {
         try(var report=open(Map.of())) { assertFalse(report.enabled()); report.stage("ignored","ignored"); }
@@ -44,7 +44,7 @@ class LiveAiReportTest {
         assertThrows(IllegalStateException.class,()->open(env));
         env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER","GEMINI");
         assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
-                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",19));
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",35));
         try(var report=open(env)) { assertTrue(report.followup()); assertFalse(report.execute()); }
         assertFalse(LiveAiReport.executionRequested(env));
         env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","GEMINI");
@@ -67,6 +67,26 @@ class LiveAiReportTest {
         env.put("PAYDAY_LIVE_AI_REPORT_EXECUTE_APPROVED_PROVIDER","OPENAI");
         assertThrows(IllegalStateException.class,()->openActual(env));
         try(var files=Files.list(temp.resolve("reports"))) { assertEquals(directories,files.count()); }
+    }
+
+    @Test void geminiFullSafetyCapDoesNotRelaxApprovalOrAllowOpenAiOverflow() throws Exception {
+        var env=approved();
+        env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP","true");
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",80));
+        env.put("PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER","GEMINI");
+        try(var report=LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",80)) {
+            assertTrue(report.followup());
+            assertFalse(report.execute());
+        }
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "GEMINI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",81));
+        for(String key:java.util.List.of("PAYDAY_LIVE_AI_REPORT_APPROVED_PROVIDER",
+                "PAYDAY_LIVE_AI_PROJECT_INPUTS_APPROVED_PROVIDER","PAYDAY_LIVE_AI_REPORT_FOLLOWUP_APPROVED_PROVIDER"))
+            env.put(key,"OPENAI");
+        assertThrows(IllegalStateException.class,()->LiveAiReport.openAt(temp.resolve("reports"),env,
+                "OPENAI","synthetic-test","2026-11-25","HISTORICAL_REPLAY","AVERAGE","BASELINE","synthetic",80));
     }
 
     @Test void focusedScopesRequireApprovalAndNeverCommitFixture() throws Exception {
@@ -143,9 +163,10 @@ class LiveAiReportTest {
     }
 
     @Test void modelFallbackIsNotRealAcceptance() {
-        assertTrue(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),2));
-        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","SERVER_MODEL_ERROR"),3));
-        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),1));
+        assertTrue(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_AUTHORED","reply_source","MODEL_AUTHORED"),4));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_AUTHORED","reply_source","SERVER_MODEL_ERROR"),4));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_AUTHORED","reply_source","MODEL_AUTHORED"),3));
+        assertFalse(LiveAiFollowup.acceptedOpinion(Map.of("challenge_source","MODEL_SELECTED","reply_source","MODEL_SELECTED"),4));
     }
 
     @Test void recordsActualTextEscapedAndRedactedWithoutOverwrite() throws Exception {
@@ -155,6 +176,10 @@ class LiveAiReportTest {
             report.secret("synthetic-jwt-token");
             int id=report.beginCall("common.analyze","<script>alert(1)</script>","synthetic-secret-never-export");
             report.endCall(id,new LlmResult("{\"content\":\"synthetic-jwt-token\"}",24,5,29,10));
+            // 큰 실제 요청과 같은 모양의 데이터도 전체 HTML 문자열을 만들지 않고 기록한다.
+            report.stage("대형 합성 입출력","<tag> & ".repeat(50_000)+"late-secret-only-for-test");
+            // 뒤늦게 알려진 비밀도 파일에 기록하기 직전에 모든 이전 항목에서 제거한다.
+            report.secret("late-secret-only-for-test");
             report.stage("READY","VALID"); report.complete();
         }
         String html=Files.readString(file);
@@ -165,6 +190,8 @@ class LiveAiReportTest {
         assertTrue(html.contains("TEST STEPS PASSED"));
         assertTrue(html.contains("total=29"));
         assertTrue(html.contains("VALID"));
+        assertTrue(html.contains("&lt;tag&gt; &amp; ".repeat(50_000)+"[REDACTED]"));
+        assertFalse(html.contains("late-secret-only-for-test"));
         try(var second=open(approved())) {
             assertNotEquals(file,second.file());
             int id=second.beginCall("dooji.prepare","system","user");

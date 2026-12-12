@@ -37,14 +37,14 @@ class V5PromptRegistryTest {
     }
 
     @Test
-    @DisplayName("시연 활성화 등록표는 정확한 Gemini 및 OpenAI 모델만 허용한다")
-    void activationPermitsOnlyApprovedModels() {
-        assertDoesNotThrow(registry::requireActivationAllowed);
-        assertTrue(registry.permitsProvider("gemini", "gemini-3.5-flash-lite"));
+    @DisplayName("변경된 OPEN 계약은 재승인 전 기존 Gemini·OpenAI 시연 모델도 허용하지 않는다")
+    void changedContractRequiresNewApproval() {
+        assertFalse(registry.activationAllowed());
+        assertThrows(IllegalStateException.class, registry::requireActivationAllowed);
+        assertFalse(registry.permitsProvider("gemini", "gemini-3.5-flash-lite"));
+        assertFalse(registry.permitsProvider("openai", "gpt-5.4-mini"));
         assertFalse(registry.permitsProvider("gemini", "gemini-other"));
-        assertTrue(registry.permitsProvider("openai", "gpt-5.4-mini"));
         assertFalse(registry.permitsProvider("openai", "gpt-5-mini"));
-        assertFalse(registry.permitsProvider("openai", "gemini-3.5-flash-lite"));
         assertFalse(registry.permitsProvider("other", "gemini-3.5-flash-lite"));
         assertFalse(registry.permitsProvider("gemini", null));
     }
