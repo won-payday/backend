@@ -113,7 +113,8 @@ class AdminRealtimePostgresTest {
     void presenceChangesWithoutPerHeartbeatInvalidation()throws Exception{
         String url=ReviewDatabase.url(),user=System.getenv("PAYDAY_JPA_TEST_DB_USERNAME"),
                 password=System.getenv("PAYDAY_JPA_TEST_DB_PASSWORD");
-        var service=new AdminRealtimeService(active(),true,true,()->DriverManager.getConnection(url,user,password));
+        var presence=new java.util.concurrent.atomic.AtomicBoolean(false);
+        var service=new AdminRealtimeService(active(),true,presence::get,()->DriverManager.getConnection(url,user,password));
         var jdbc=new org.springframework.jdbc.core.JdbcTemplate(new DriverManagerDataSource(url,user,password));
         Long owner=jdbc.queryForObject("SELECT min(id) FROM users",Long.class);
         assertNotNull(owner);
@@ -123,6 +124,10 @@ class AdminRealtimePostgresTest {
             var mvc=MockMvcBuilders.standaloneSetup(new AdminRealtimeController(service)).build();
             service.start();await(service::healthy);
             var stream=mvc.perform(get("/api/v1/internal/admin/events")).andExpect(request().asyncStarted()).andReturn();
+            await(()->body(stream).contains("event:ready"));
+            Thread.sleep(2500);
+            assertEquals(0,service.generation(),"disabled presence must not publish initial fingerprint");
+            presence.set(true);
             await(()->service.generation()>0);
             long before=service.generation();
             jdbc.update("INSERT INTO push_client(device_id,client_ref,sequence,active,last_seen_at) VALUES (?,gen_random_uuid(),1,true,clock_timestamp())",device);
