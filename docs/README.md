@@ -1,5 +1,7 @@
 # 페이데이 개발 기준
 
+[기술 설계 및 구현 근거](engineering/README.md) · [트러블슈팅 사례](engineering/CASE_STUDIES.md) (2026-12-12 코드·PR·검증 이력의 탐색용 문서; 기존 확정 계약 우선).
+
 > 이 문서는 현행 작업의 진입점이다. 정책 개정일(12/04)과 구현·병합·배포·검증 상태는 별개다. 작업 시점에 [최신 develop](https://github.com/won-payday/backend/tree/develop), [열린 PR](https://github.com/won-payday/backend/pulls), [CI 기록](https://github.com/won-payday/backend/actions)을 확인한다. 문서에 인용된 고정 커밋은 변경 이력 또는 특정 검증의 재현 근거로만 사용한다.
 
 ## 기준 우선순위

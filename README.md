@@ -226,6 +226,8 @@ CI에는 빌드·테스트 및 PR 규칙 검사, 스키마·Seed·JPA·날짜별
 
 ## 08. Documentation
 
+**[기술 설계 및 구현 근거](docs/engineering/README.md) · [트러블슈팅 사례](docs/engineering/CASE_STUDIES.md)**
+
 | 문서 | 내용 |
 | :--- | :--- |
 | [로컬 실행 가이드](docs/GETTING_STARTED.md) | Windows CMD·PowerShell·macOS/Linux, Docker·DB·환경 변수 및 오류 해결 |
