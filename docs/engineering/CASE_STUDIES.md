@@ -56,6 +56,8 @@
 
 **검증.** #118의 c8145c8 날짜별 12/07·08·10 CI 성공 기록은 실제 격리 DB에서 모의 증권 입금, 롤백·멱등·중단 복구 및 동시 요청을 다룬다. 실제 금융기관 또는 외부 기관의 부분 성공 보장은 아니다.
 
+**재현 및 확인 포인트.** 유효 실행 1회 접수(202) → 같은 키·같은 본문 재전송(200 및 같은 ID) → 본문 변경 시 409 → 다른 키의 동일 PENDING 항목은 409와 본인 실행 ID. 테스트 DB의 대상기관 쓰기 실패 시 성공 처리·잔액 차감·원장 기록이 함께 롤백되는지 확인한다. 접수 PENDING 증빙은 별도 TX에 남으며 결과 미확정은 GET으로 조회한다. [멱등성·트랜잭션 상세](README.md#멱등성-응답을-잃은-실행-요청) 및 [날짜별 통합 테스트](../../src/test/java/com/won/payday/mydata/DemoDatePostgresIntegrationTest.java) 참고.
+
 **재발 방지.** PENDING/UNKNOWN을 단순 실패로 처리하지 않는다. 성공 흔적 검증 및 기존 실행 상태를 우선하고 KEEP 실행 차단과 타 고객 데이터 보존을 테스트한다.
 
 근거: [PR #118](https://github.com/won-payday/backend/pull/118) · [날짜별 CI](https://github.com/won-payday/backend/actions/runs/47631307957) · [실행 계약](../api/EXECUTION_IMPLEMENTATION.md).
@@ -83,6 +85,8 @@
 **조치.** AI/HTML 보고서와 분리한 실제 PostgreSQL/REST 회귀를 #192에서 추가. 역사 P01 및 12/06~12/10 원안 적용 → 승인 → 같은 키 재전송 → KEEP 차단 → 대시보드 재조회, 생활비·pending·거래/실행 불변을 검사했다.
 
 **검증.** head 07cc291 일반 CI·전문 검사 6종·게이트·PR 검사 성공. PR 기록상 MockMydataPostgresIntegrationTest 44건 및 5개 날짜 matrix 통과. 고정 Seed·합성 원안 경로에서 500이 재현되지 않았다. 실제 모델 후보, 장시간 worker, DEV의 원인은 여전히 미확정이다.
+
+**대표 회귀 코드.** [MockMydataPostgresIntegrationTest](../../src/test/java/com/won/payday/mydata/MockMydataPostgresIntegrationTest.java)와 [날짜별 통합 테스트](../../src/test/java/com/won/payday/mydata/DemoDatePostgresIntegrationTest.java)에서 합성 데이터의 적용, 승인, 실행 확인 및 GET 조회를 연결한다. #192의 PR 변경과 CI 시점에서 검증한 결과이며 이번 문서 변경에서 재실행하지 않았다.
 
 **후속 진단.** 동일 빌드/데이터/요청 상태에서 비식별 예외 스택과 HTTP/DB/메모리 관측을 대조하고, OOM을 원인으로 선언하기 전 재현한다. 회귀만 추가한 PR을 운영 장애 해결로 닫지 않는다.
 
