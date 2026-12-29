@@ -207,6 +207,8 @@ git switch develop
 
 ## 07. Testing & CI
 
+**개발 기준 스냅샷:** [983f354](https://github.com/won-payday/backend/tree/983f354d93a1d771764dd430bf7ee11d939c4f27)에서 OpenAPI **43개 operation**과 Java 소스의 **543개 `@Test` 선언**을 확인했습니다. 이는 API 계약 목록과 정적 테스트 선언의 수이며, 실제 Swagger 노출 수나 실행·성공 테스트 수가 아닙니다. [분류·집계 방법과 대표 테스트](docs/engineering/README.md#7-api와-테스트-집계).
+
 ```bash
 ./gradlew test
 ./gradlew build
@@ -252,6 +254,8 @@ CI에는 빌드·테스트 및 PR 규칙 검사, 스키마·Seed·JPA·날짜별
 | :--- | :--- |
 | 백엔드 설계·개발, 금융 데이터·검산, API·DB, AI | [이채원](https://github.com/cheiwonlee) |
 | 배포·운영 인프라, 인증·AI 운영 및 통합 안정화 | [성루비](https://github.com/quipu1) |
+
+구현 변경의 작성자 및 파일별 대표 근거는 [기여 기록](docs/engineering/README.md#8-기여-근거)을 참고하세요. 팀 리뷰·협력 결과는 개인 단독 작업으로 간주하지 않습니다.
 
 전체 팀원 역할은 [조직 프로필](https://github.com/won-payday)을 참고합니다. 작업은 Issue → 작업 브랜치 → 구현·검증 → PR → 팀 리뷰 및 CI → 승인 후 병합 순서를 따릅니다. [팀 컨벤션](https://github.com/won-payday/.github/blob/main/CONTRIBUTING.md) · [AGENTS.md](AGENTS.md).
 
